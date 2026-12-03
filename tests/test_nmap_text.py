@@ -26,3 +26,18 @@ def test_parse_nmap_without_version() -> None:
     result = parse_nmap_text("Nmap scan report for 192.0.2.5\n22/tcp open ssh")
     assert len(result.services) == 1
     assert result.services[0].version is None
+
+def test_parse_nmap_text_nse_script_finding() -> None:
+    sample = """Nmap scan report for 192.0.2.55
+PORT   STATE SERVICE VERSION
+443/tcp open  https  nginx 1.18.0
+| vulners:
+|   CVE-2021-23017 7.5 https://nvd.nist.gov/vuln/detail/CVE-2021-23017
+|_  CWE-787
+"""
+    result = parse_nmap_text(sample)
+    assert len(result.services) == 1
+    assert len(result.findings) == 1
+    assert result.findings[0].finding_id == "vulners"
+    assert result.findings[0].cve_ids == ["CVE-2021-23017"]
+    assert result.findings[0].cwe_ids == ["CWE-787"]
