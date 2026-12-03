@@ -35,6 +35,7 @@ class Finding(BaseModel):
     title: str
     description: str | None = None
     severity: str | None = None
+    cvss_score: float | None = None
     host: str | None = None
     matched_at: str | None = None
     template_id: str | None = None
