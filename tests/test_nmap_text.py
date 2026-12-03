@@ -85,9 +85,9 @@ Nmap done: 1 IP address (1 host up) scanned
 
 def test_parse_nmap_preserves_non_open_port_states() -> None:
     result = parse_nmap_text(
-        "Nmap scan report for 192.0.2.20\\n"
-        "PORT   STATE SERVICE VERSION\\n"
-        "22/tcp filtered ssh\\n"
+        "Nmap scan report for 192.0.2.20\n"
+        "PORT   STATE SERVICE VERSION\n"
+        "22/tcp filtered ssh\n"
         "80/tcp closed http"
     )
     assert [item.state for item in result.services] == ["filtered", "closed"]
