@@ -38,7 +38,7 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=(
             "auto", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml", "zap_xml",
             "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif", "trivy_json",
-            "sqlmap_text", "whatweb_json", "masscan_json", "openvas_xml", "nikto_text", "burp_xml", "json",
+            "sqlmap_text", "whatweb_json", "masscan_json", "openvas_xml", "nikto_text", "burp_xml", "grype_json", "osv_scanner_json", "json",
         ),
         default="auto",
         help="Input format (default: auto-detect).",
