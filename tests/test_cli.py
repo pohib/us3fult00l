@@ -1,9 +1,23 @@
+import json
 from pathlib import Path
 
+from vre.core.models import ServiceResearch
 from vre.main import _analyze
 
 
-def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys) -> None:
+def _disable_external_research(monkeypatch, tmp_path: Path) -> None:
+    from vre.config import settings
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'history.db'}")
+    monkeypatch.setattr("vre.main.research_cves", lambda identifiers: ([], [], []))
+    monkeypatch.setattr(
+        "vre.main.research_services",
+        lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
+    )
+
+
+def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys, monkeypatch) -> None:
+    _disable_external_research(monkeypatch, tmp_path)
     scan_file = tmp_path / "scan.txt"
     scan_file.write_text(
         "Nmap scan report for 192.0.2.10\n"
@@ -18,9 +32,11 @@ def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys) -> None
     assert exit_code == 0
     assert "192.0.2.10:22/tcp" in output
     assert "OpenSSH 9.3p1" in output
+    assert "Saved to VRE history as report #1" in output
 
 
-def test_cli_analyze_writes_json_report(tmp_path: Path) -> None:
+def test_cli_analyze_writes_json_report(tmp_path: Path, monkeypatch) -> None:
+    _disable_external_research(monkeypatch, tmp_path)
     scan_file = tmp_path / "scan.txt"
     report_file = tmp_path / "report.json"
     scan_file.write_text(
@@ -31,8 +47,6 @@ def test_cli_analyze_writes_json_report(tmp_path: Path) -> None:
     )
 
     exit_code = _analyze(str(scan_file), "auto", str(report_file), False)
-
-    import json
 
     report = json.loads(report_file.read_text(encoding="utf-8"))
     assert exit_code == 0
