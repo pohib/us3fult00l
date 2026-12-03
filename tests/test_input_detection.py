@@ -8,9 +8,9 @@ def test_auto_detects_pasted_nmap_normal_output() -> None:
     result = parse_scan(
         ScanInput(
             raw_text=(
-                "Starting Nmap 7.99\\n"
-                "Nmap scan report for 192.0.2.10\\n"
-                "PORT STATE SERVICE VERSION\\n"
+                "Starting Nmap 7.99\n"
+                "Nmap scan report for 192.0.2.10\n"
+                "PORT STATE SERVICE VERSION\n"
                 "22/tcp open ssh OpenSSH 9.9p1"
             )
         )
