@@ -18,6 +18,9 @@ vre analyze .\scan.xml --format nmap_xml --output .\report.json
 # Pipe terminal output into VRE and print JSON
 nmap -sV -oN - 192.0.2.10 | vre analyze --json
 
+# Paste multiline scanner output manually, then enter .end on a separate line
+vre analyze --paste
+
 # Start the local HTTP API
 vre serve
 ```
