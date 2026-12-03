@@ -14,7 +14,9 @@ def _detect_format(raw: str) -> str:
     stripped = raw.lstrip()
     if stripped.startswith("<?xml") or stripped.startswith("<nmaprun"):
         return "nmap_xml"
-    if any(line.startswith("Host:") and "Ports:" in line for line in raw.splitlines()):
+    if any(
+        line.startswith("Host:") and "Ports:" in line for line in raw.splitlines()
+    ):
         return "nmap_grepable"
     first_line = next((line.strip() for line in raw.splitlines() if line.strip()), "")
     if first_line.startswith("[") and "] [" in first_line and "http" in first_line.lower():
