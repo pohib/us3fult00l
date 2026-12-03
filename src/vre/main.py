@@ -3,8 +3,8 @@
 import argparse
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 import uvicorn
 
@@ -81,7 +81,10 @@ def _render_text(report: ResearchReport) -> str:
 
 def _analyze(input_name: str, input_format: str, output: str | None, as_json: bool) -> int:
     try:
-        raw = sys.stdin.read() if input_name == "-" else Path(input_name).read_text(encoding="utf-8")
+        if input_name == "-":
+            raw = sys.stdin.read()
+        else:
+            raw = Path(input_name).read_text(encoding="utf-8")
         parsed = parse_scan(AnalyzeRequest(raw_text=raw, format=input_format))
     except (OSError, UnicodeError, ScanParseError, ValueError) as exc:
         print(f"vre: {exc}", file=sys.stderr)
