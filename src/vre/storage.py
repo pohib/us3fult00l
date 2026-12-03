@@ -28,9 +28,10 @@ def _database_path() -> str:
 
 
 def _connect() -> sqlite3.Connection:
-    connection = sqlite3.connect(_database_path(), timeout=10)
+    database_path = _database_path()
+    connection = sqlite3.connect(database_path, timeout=10)
     connection.row_factory = sqlite3.Row
-    if _database_path() != ":memory:":
+    if database_path != ":memory:":
         connection.execute("PRAGMA journal_mode=WAL")
     connection.execute(
         """
