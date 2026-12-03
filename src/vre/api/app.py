@@ -7,6 +7,7 @@ from vre.api.schemas import AnalyzeRequest, AnalyzeResponse
 from vre.core.exceptions import ScanParseError
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
+from vre.storage import get_report, list_reports, save_report
 
 app = FastAPI(
     title="Vulnerability Research Engine",
@@ -35,7 +36,7 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
     cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
     vulnerabilities, research_warnings, cve_sources = research_cves(cve_ids)
     service_results, service_warnings, service_sources = research_services(parsed.services)
-    return AnalyzeResponse(
+    report = AnalyzeResponse(
         parser=parsed.parser,
         services=service_results,
         findings=parsed.findings,
@@ -43,3 +44,20 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         warnings=[*parsed.warnings, *research_warnings, *service_warnings],
         sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
     )
+    save_report(report)
+    return report
+
+
+@app.get("/v1/reports")
+def reports_endpoint(limit: int = 20) -> dict[str, object]:
+    """List recent locally stored research reports."""
+    return {"reports": list_reports(limit)}
+
+
+@app.get("/v1/reports/{report_id}", response_model=AnalyzeResponse)
+def report_endpoint(report_id: int) -> AnalyzeResponse:
+    """Return one complete report from local history."""
+    report = get_report(report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Report not found")
+    return AnalyzeResponse.model_validate(report)
