@@ -125,3 +125,19 @@ class ResearchReport(BaseModel):
     vulnerabilities: list[VulnerabilityCandidate] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     sources_queried: list[str] = Field(default_factory=list)
+
+
+class FollowUpRecommendation(BaseModel):
+    """Deterministic next-step recommendation derived from an evidence gap."""
+
+    recommendation_id: str
+    reason: str
+    target: str
+    missing_data: list[str] = Field(default_factory=list)
+    objective: str
+    tool: str
+    command: str
+    expected_evidence: str
+    priority: Literal["critical", "high", "medium", "low"] = "medium"
+    status: Literal["suggested", "executed", "inconclusive", "completed"] = "suggested"
+    next_action: str
