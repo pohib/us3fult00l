@@ -47,8 +47,9 @@ See [docs/open-webui.md](docs/open-webui.md) for setup.
 
 ## Planned data sources
 
-- NVD CVE API 2.0
-- CISA Known Exploited Vulnerabilities (KEV) catalog
+- NVD CVE API 2.0 (implemented for exact CVE IDs and supplied CPEs)
+- CISA Known Exploited Vulnerabilities (KEV) catalog (implemented)
+- GitHub repository search for public PoC references (implemented, metadata only)
 - OSV API for package/ecosystem vulnerabilities
 - GitHub Security Advisories (public data where available)
 - Public PoC references (metadata and links only in the initial release)
