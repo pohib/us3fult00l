@@ -39,7 +39,7 @@ def request_json(
             if isinstance(payload, dict):
                 return payload
             raise SourceUnavailableError(f"{source} returned an unexpected JSON response.")
-        except (httpx.TimeoutException, httpx.TransportError) as exc:
+        except httpx.TransportError as exc:
             if attempt + 1 >= attempts:
                 raise SourceUnavailableError(f"{source} request failed: {exc}") from exc
             delay = settings.source_retry_backoff_seconds * (2**attempt)
