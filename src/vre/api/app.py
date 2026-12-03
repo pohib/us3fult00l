@@ -26,7 +26,7 @@ def health() -> dict[str, str]:
 @app.post("/v1/parse", response_model=AnalyzeResponse, include_in_schema=False)
 @app.post("/v1/analyze", response_model=AnalyzeResponse)
 def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
-    """Accept original pasted scanner output and return normalized service fingerprints."""
+    """Accept original pasted scanner output and return normalized fingerprints and evidence-backed vulnerability candidates."""
     try:
         parsed = parse_scan(request)
     except ScanParseError as exc:
