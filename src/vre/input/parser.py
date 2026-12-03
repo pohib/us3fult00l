@@ -16,6 +16,9 @@ def _detect_format(raw: str) -> str:
         return "nmap_xml"
     if stripped.startswith("Host:") and "Ports:" in stripped:
         return "nmap_grepable"
+    first_line = next((line.strip() for line in raw.splitlines() if line.strip()), "")
+    if first_line.startswith("[") and "] [" in first_line and "http" in first_line.lower():
+        return "nuclei_text"
     if stripped.startswith(("{", "[")):
         try:
             first_payload = json.loads(stripped.splitlines()[0])
@@ -26,9 +29,6 @@ def _detect_format(raw: str) -> str:
         ):
             return "nuclei_jsonl"
         return "json"
-    first_line = next((line.strip() for line in raw.splitlines() if line.strip()), "")
-    if first_line.startswith("[") and "] [" in first_line and "http" in first_line.lower():
-        return "nuclei_text"
     if "Nmap scan report for" in raw or "Starting Nmap" in raw:
         return "nmap"
     return "nmap"
