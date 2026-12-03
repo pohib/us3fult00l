@@ -3,12 +3,30 @@
 from __future__ import annotations
 
 import time
+from threading import Lock
 from typing import Any
 
 import httpx
 
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
+
+_LAST_REQUEST_AT: dict[str, float] = {}
+_RATE_LIMIT_LOCK = Lock()
+
+
+def _wait_for_rate_limit(source: str, interval_seconds: float) -> None:
+    if interval_seconds <= 0:
+        return
+    with _RATE_LIMIT_LOCK:
+        now = time.monotonic()
+        last_request = _LAST_REQUEST_AT.get(source)
+        if last_request is not None:
+            delay = interval_seconds - (now - last_request)
+            if delay > 0:
+                time.sleep(delay)
+                now = time.monotonic()
+        _LAST_REQUEST_AT[source] = now
 
 
 def request_json(
@@ -17,11 +35,13 @@ def request_json(
     *,
     source: str,
     params: dict[str, str] | None = None,
+    min_interval_seconds: float = 0.0,
 ) -> dict[str, Any]:
     """Fetch a JSON object, retrying transient transport and rate-limit failures."""
     attempts = max(settings.source_retry_attempts, 1)
     for attempt in range(attempts):
         try:
+            _wait_for_rate_limit(source, min_interval_seconds)
             response = client.get(url, params=params)
             if response.status_code == 429 or response.status_code >= 500:
                 if attempt + 1 < attempts:
