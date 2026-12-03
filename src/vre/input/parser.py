@@ -4,8 +4,28 @@ import json
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ParseResult, ScanInput, ServiceFingerprint
+from vre.input.nmap_grepable import parse_nmap_grepable
 from vre.input.nmap_text import parse_nmap_text
 from vre.input.nmap_xml import parse_nmap_xml
+from vre.input.nuclei import parse_nuclei_json, parse_nuclei_text
+
+
+def _detect_format(raw: str) -> str:
+    stripped = raw.lstrip()
+    if stripped.startswith("<?xml") or stripped.startswith("<nmaprun"):
+        return "nmap_xml"
+    if stripped.startswith("Host:") and "Ports:" in stripped:
+        return "nmap_grepable"
+    if stripped.startswith(("{", "[")):
+        return "json"
+    first_line = next((line.strip() for line in raw.splitlines() if line.strip()), "")
+    if first_line.startswith("[") and "] [" in first_line and "http" in first_line.lower():
+        return "nuclei_text"
+    if '"template-id"' in raw[:4096] or '"templateID"' in raw[:4096]:
+        return "nuclei_jsonl"
+    if "Nmap scan report for" in raw or "Starting Nmap" in raw:
+        return "nmap"
+    return "nmap"
 
 
 def parse_scan(scan: ScanInput) -> ParseResult:
@@ -15,18 +35,18 @@ def parse_scan(scan: ScanInput) -> ParseResult:
 
     input_format = scan.format
     if input_format == "auto":
-        stripped = raw.lstrip()
-        if stripped.startswith("<?xml") or stripped.startswith("<nmaprun"):
-            input_format = "nmap_xml"
-        elif stripped.startswith("{") or stripped.startswith("["):
-            input_format = "json"
-        else:
-            input_format = "nmap"
+        input_format = _detect_format(raw)
 
     if input_format == "nmap_xml":
         return parse_nmap_xml(raw)
+    if input_format == "nmap_grepable":
+        return parse_nmap_grepable(raw)
     if input_format == "nmap":
         return parse_nmap_text(raw)
+    if input_format in {"nuclei_jsonl", "nuclei_json"}:
+        return parse_nuclei_json(raw)
+    if input_format == "nuclei_text":
+        return parse_nuclei_text(raw)
     if input_format == "json":
         try:
             payload = json.loads(raw)
