@@ -9,6 +9,7 @@ from vre.input.nessus import parse_nessus_xml
 from vre.input.nmap_grepable import parse_nmap_grepable
 from vre.input.nmap_text import parse_nmap_text
 from vre.input.nmap_xml import parse_nmap_xml
+from vre.input.nikto import parse_nikto_text
 from vre.input.nuclei import parse_nuclei_json, parse_nuclei_text
 from vre.input.openvas import parse_openvas_xml
 from vre.input.sarif import parse_sarif
@@ -22,9 +23,9 @@ def _detect_format(raw: str) -> str:
     stripped = raw.lstrip()
     if "<NessusClientData_v2" in stripped:
         return "nessus_xml"
-    if "<report" in stripped.lower() and ("<results>" in stripped.lower() or "<result " in stripped.lower()):
+    if "<report" in raw.lower() and ("<results>" in raw.lower() or "<result " in raw.lower()):
         return "openvas_xml"
-    if "<OWASPZAPReport" in stripped:
+    if "<OWASPZAPReport" in raw:
         return "zap_xml"
     if stripped.startswith("<?xml") or stripped.startswith("<nmaprun"):
         return "nmap_xml"
@@ -90,6 +91,7 @@ def parse_scan(scan: ScanInput) -> ParseResult:
         "whatweb_json": parse_whatweb_json,
         "masscan_json": parse_masscan_json,
         "openvas_xml": parse_openvas_xml,
+        "nikto_text": parse_nikto_text,
     }
     parser = dispatch.get(input_format)
     if parser is not None:
