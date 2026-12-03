@@ -22,6 +22,8 @@ def test_parse_nmap_xml() -> None:
     assert result.services[0].host == "192.0.2.15"
     assert result.services[0].product == "OpenSSH"
     assert result.services[0].cpe == ["cpe:/a:openbsd:openssh:9.3p1"]
+    assert result.hosts[0].address == "192.0.2.15"
+    assert result.hosts[0].status == "up"
 
 def test_parse_nmap_xml_nse_script_finding() -> None:
     xml = """<nmaprun>
