@@ -256,7 +256,13 @@ def _analyze(
             for service in parsed.services
         ]
         service_warnings, service_sources = [], []
-    recommendations = generate_follow_up_recommendations(parsed.services, parsed.hosts)
+    recommendations = generate_follow_up_recommendations(
+        parsed.services,
+        parsed.hosts,
+        service_results,
+        service_warnings,
+        service_sources,
+    )
     saved_statuses = get_recommendation_statuses(
         [item.recommendation_id for item in recommendations]
     )
