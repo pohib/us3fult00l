@@ -10,12 +10,29 @@ class ServiceFingerprint(BaseModel):
     host: str
     port: int = Field(ge=1, le=65535)
     protocol: str = "tcp"
+    state: str = "open"
     service: str | None = None
     product: str | None = None
     version: str | None = None
     extra_info: str | None = None
     cpe: list[str] = Field(default_factory=list)
     source: str = "unknown"
+
+
+class HostFingerprint(BaseModel):
+    """Host-level metadata extracted from scanner output."""
+
+    address: str
+    hostname: str | None = None
+    status: str = "unknown"
+    latency_ms: float | None = None
+    mac_address: str | None = None
+    mac_vendor: str | None = None
+    os_matches: list[str] = Field(default_factory=list)
+    uptime: str | None = None
+    network_distance: str | None = None
+    service_info: str | None = None
+    raw: dict[str, object] = Field(default_factory=dict)
 
 
 class ScanInput(BaseModel):
@@ -53,6 +70,7 @@ class Finding(BaseModel):
 class ParseResult(BaseModel):
     parser: str
     services: list[ServiceFingerprint]
+    hosts: list[HostFingerprint] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
@@ -101,6 +119,7 @@ class ResearchReport(BaseModel):
     generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     parser: str
     services: list[ServiceResearch]
+    hosts: list[HostFingerprint] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     vulnerabilities: list[VulnerabilityCandidate] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
