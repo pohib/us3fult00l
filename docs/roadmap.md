@@ -6,6 +6,7 @@
 - [x] Nmap text and XML parsers
 - [x] Normalized service fingerprint model
 - [x] Initial parser/API tests and CI workflow
+- [x] Add standalone CLI: file/stdin input, human-readable and JSON output
 - [ ] Run CI and fix any failures
 
 ## Milestone 1 — CVE intelligence
