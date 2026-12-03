@@ -103,6 +103,84 @@ def generate_follow_up_recommendations(
             )
         )
 
+        service_name = (service.service or "").casefold()
+        script_group: tuple[str, str, str] | None = None
+        if (
+            service_name in {"http", "https", "ssl/http", "http-proxy"}
+            or service.port in {80, 443, 8000, 8080, 8443, 8888, 9443}
+        ):
+            is_tls = (
+                service_name in {"https", "ssl/http"}
+                or service.port in {443, 8443, 9443}
+            )
+            scripts = "http-title,http-headers,ssl-cert" if is_tls else "http-title,http-headers"
+            script_group = (
+                scripts,
+                "Collect HTTP response metadata and TLS certificate details",
+                "HTTP title, response headers, and (for TLS) certificate metadata.",
+            )
+        elif service_name.startswith("ssh") or service.port in {22, 2222}:
+            script_group = (
+                "ssh2-enum-algos,ssh-hostkey",
+                "Collect SSH algorithm and host-key metadata",
+                "Supported SSH algorithms and public host-key fingerprints.",
+            )
+        elif (
+            service_name.startswith("smb")
+            or service_name == "netbios-ssn"
+            or service.port in {139, 445}
+        ):
+            script_group = (
+                "smb-protocols,smb-security-mode,smb2-security-mode",
+                "Identify SMB protocol and security configuration",
+                "Negotiated SMB dialects and security-mode metadata.",
+            )
+        elif service_name in {"ms-wbt-server", "rdp"} or service.port == 3389:
+            script_group = (
+                "rdp-enum-encryption",
+                "Identify RDP security and encryption configuration",
+                "RDP security protocols and encryption-level metadata.",
+            )
+        elif service_name in {"ldap", "ldaps"} or service.port in {389, 636}:
+            script_group = (
+                "ldap-rootdse",
+                "Collect LDAP RootDSE capability metadata",
+                "RootDSE naming contexts and supported LDAP capabilities.",
+            )
+
+        if script_group is not None:
+            scripts, script_objective, expected = script_group
+            script_id = _recommendation_id(
+                target, service.port, protocol, script_objective
+            )
+            if script_id not in seen:
+                seen.add(script_id)
+                recommendations.append(
+                    FollowUpRecommendation(
+                        recommendation_id=script_id,
+                        reason=(
+                            f"The open {service_name or str(service.port)} endpoint can "
+                            "provide protocol-specific configuration evidence that is "
+                            "not represented in the current fingerprint."
+                        ),
+                        target=f"{target}:{service.port}/{protocol}",
+                        missing_data=["protocol-specific configuration evidence"],
+                        objective=script_objective,
+                        tool="nmap",
+                        command=(
+                            f"nmap --script {scripts} -p "
+                            f"{'T' if protocol == 'tcp' else 'U'}:{service.port} {target}"
+                        ),
+                        expected_evidence=expected,
+                        priority="medium",
+                        status="suggested",
+                        next_action=(
+                            "Review the returned metadata and submit the scan output to VRE "
+                            "for correlation with the existing service evidence."
+                        ),
+                    )
+                )
+
     # A host with no parsed services may indicate missing port-scan coverage.
     # Do not silently assume that no services are exposed: recommend a bounded
     # top-1000 TCP coverage check only when the host is explicitly reported up.
