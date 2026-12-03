@@ -63,13 +63,15 @@ def _enrich_candidates(
     enriched: list[VulnerabilityCandidate] = []
     for candidate in candidates:
         updated = candidate
-        references = poc_references.get(candidate.cve_id, [])
+        references = [
+            *candidate.poc_references,
+            *poc_references.get(candidate.cve_id, []),
+        ]
+        references = list({item.url: item for item in references}.values())
         if references:
             updated = updated.model_copy(
                 update={
-                    "public_poc": any(
-                        item.confidence in {"high", "medium"} for item in references
-                    ),
+                    "public_poc": candidate.public_poc or bool(references),
                     "poc_validated": False,
                     "poc_references": references,
                 }
@@ -148,6 +150,7 @@ def research_services(
     warnings: list[str] = []
     sources: list[str] = []
     lookups: list[tuple[int, str]] = []
+    keyword_lookups: list[tuple[int, str]] = []
     service_notes: dict[int, list[str]] = {}
 
     for index, service in enumerate(services):
@@ -159,9 +162,14 @@ def research_services(
                 )
                 continue
             lookups.append((index, normalized))
+        if not service.cpe and service.product and service.version:
+            keyword_lookups.append((index, f"{service.product} {service.version}"))
 
-    if lookups:
-        sources.append("NVD CPE")
+    if lookups or keyword_lookups:
+        if lookups:
+            sources.append("NVD CPE")
+        if keyword_lookups:
+            sources.append("NVD keyword search")
         try:
             with NVDClient(
                 api_key=settings.nvd_api_key,
@@ -190,8 +198,35 @@ def research_services(
                                 ]
                             }
                         )))
+                remaining = max(0, 3 - min(len(lookups), 3))
+                for index, keyword in keyword_lookups[:remaining]:
+                    try:
+                        candidates = client.fetch_by_keyword(keyword, limit=20)
+                    except SourceUnavailableError as exc:
+                        warnings.append(str(exc))
+                        break
+                    for candidate in candidates:
+                        pending.append((index, candidate.model_copy(
+                            update={
+                                "confidence": "low",
+                                "evidence": [
+                                    SourceEvidence(
+                                        source="NVD keyword search",
+                                        url=f"https://nvd.nist.gov/vuln/detail/{candidate.cve_id}",
+                                        note=(
+                                            f"Description keyword candidate for '{keyword}'. "
+                                            "This is not a product/version applicability match."
+                                        ),
+                                    )
+                                ]
+                            }
+                        )))
             if len(lookups) > 3:
                 warnings.append("NVD CPE lookup was limited to the first 3 CPE values per report.")
+            if len(keyword_lookups) > max(0, 3 - min(len(lookups), 3)):
+                warnings.append(
+                    "NVD keyword search was limited to the remaining 3-query report budget."
+                )
         except SourceUnavailableError as exc:
             warnings.append(str(exc))
 
