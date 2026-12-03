@@ -88,8 +88,16 @@ def _enrich_candidates(
                             source="CISA KEV",
                             url=CISA_KEV_URL,
                             note=(
-                                "Listed in CISA KEV. This indicates exploitation "
-                                "in the wild, not that this specific host is vulnerable."
+                                "Listed in CISA KEV. Vendor: "
+                                + str(kev_entry.get("vendorProject", "unknown"))
+                                + "; product: "
+                                + str(kev_entry.get("product", "unknown"))
+                                + "; date added: "
+                                + str(kev_entry.get("dateAdded", "unknown"))
+                                + "; required action: "
+                                + str(kev_entry.get("requiredAction", "not specified"))
+                                + ". KEV membership indicates exploitation in the wild, "
+                                "not that this specific host is vulnerable."
                             ),
                         ),
                     ],
