@@ -78,7 +78,10 @@ Nmap done: 1 IP address (1 host up) scanned
     assert result.hosts[0].mac_vendor == "Giga-byte Technology"
     assert result.hosts[0].os_matches == ["Microsoft Windows 10"]
     assert result.hosts[0].network_distance == "1 hop"
-    fingerprints = [\n        item for item in result.findings\n        if item.source == "nmap_service_fingerprint"\n    ]
+    fingerprints = [
+        item for item in result.findings
+        if item.source == "nmap_service_fingerprint"
+    ]
     assert [item.port for item in fingerprints] == [9993, 11434]
     assert "401 Unauthorized" in fingerprints[0].description
 
