@@ -1,13 +1,13 @@
 """Domain exceptions."""
 
 
-class VREError(Exception):
-    """Base exception for expected VRE failures."""
+class APTTError(Exception):
+    """Base exception for expected APTT failures."""
 
 
-class ScanParseError(VREError):
+class ScanParseError(APTTError):
     """Raised when input cannot be parsed as a supported scan format."""
 
 
-class SourceUnavailableError(VREError):
+class SourceUnavailableError(APTTError):
     """Raised when an external intelligence source is unavailable."""
