@@ -1,0 +1,74 @@
+import httpx
+
+from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
+from vre.sources.nvd import NVD_API_URL, NVDClient
+
+
+def test_nvd_fetch_by_cve_id_parses_cvss_and_description() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "services.nvd.nist.gov"
+        assert request.url.params["cveIds"] == "CVE-2024-12345"
+        return httpx.Response(
+            200,
+            json={
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-12345",
+                            "descriptions": [{"lang": "en", "value": "Test vulnerability"}],
+                            "published": "2024-01-01T00:00:00.000",
+                            "lastModified": "2024-01-02T00:00:00.000",
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "cvssData": {
+                                            "baseScore": 8.8,
+                                            "baseSeverity": "HIGH",
+                                        }
+                                    }
+                                ]
+                            },
+                        }
+                    }
+                ]
+            },
+        )
+
+    with NVDClient(transport=httpx.MockTransport(handler)) as client:
+        results = client.fetch_by_ids(["cve-2024-12345"])
+    assert len(results) == 1
+    assert results[0].cve_id == "CVE-2024-12345"
+    assert results[0].cvss_score == 8.8
+    assert results[0].severity == "high"
+    assert results[0].affected == "unknown"
+    assert results[0].evidence[0].source == "NVD"
+
+
+def test_cisa_kev_catalog_lookup() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == CISA_KEV_URL
+        return httpx.Response(
+            200,
+            json={
+                "vulnerabilities": [
+                    {
+                        "cveID": "CVE-2023-99999",
+                        "vendorProject": "Example",
+                        "product": "Example Product",
+                        "notes": "Known exploited test record",
+                    }
+                ]
+            },
+        )
+
+    with CISAKEVClient(transport=httpx.MockTransport(handler)) as client:
+        catalog = client.get_catalog()
+    assert catalog["CVE-2023-99999"]["vendorProject"] == "Example"
+
+
+def test_nvd_empty_ids_do_not_make_request() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"Unexpected request to {request.url}")
+
+    with NVDClient(transport=httpx.MockTransport(handler)) as client:
+        assert client.fetch_by_ids([]) == []
