@@ -40,7 +40,7 @@ See [docs/scanner-formats.md](docs/scanner-formats.md) for supported scanner exp
 
 ## Local report history
 
-Every CLI/API analysis is saved to a local SQLite database by default (`./data/vre.db`). Use `vre history list` to browse reports and `vre history show <ID>` to reopen one. Use `vre analyze --no-store` to skip persistence for a one-off run. Change the database location with `VRE_DATABASE_URL`, for example `sqlite:///D:/VRE/data/vre.db` on Windows.
+Every CLI/API analysis is saved to a local SQLite database by default (`./data/vre.db`). Use `vre history list` to browse reports and `vre history show <ID>` to reopen one. Use `vre analyze --no-store` to skip persistence for a one-off run. Change the database location with `VRE_DATABASE_URL`, for example `sqlite:///D:/VRE/data/vre.db` on Windows. NVD responses are cached for 6 hours and the CISA KEV catalog for 24 hours by default; configure `VRE_NVD_CACHE_TTL_SECONDS` and `VRE_KEV_CACHE_TTL_SECONDS` to change these periods.
 
 ## Design principles
 
