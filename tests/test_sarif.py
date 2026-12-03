@@ -1,8 +1,8 @@
 import json
 
-from vre.input.sarif import parse_sarif
-from vre.input.parser import parse_scan
 from vre.core.models import ScanInput
+from vre.input.parser import parse_scan
+from vre.input.sarif import parse_sarif
 
 
 def test_parse_sarif_results_and_extract_cve_cwe() -> None:
