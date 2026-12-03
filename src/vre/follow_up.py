@@ -177,48 +177,117 @@ def generate_follow_up_recommendations(
                     )
                 )
 
-    # A host with no parsed services may indicate missing port-scan coverage.
-    # Do not silently assume that no services are exposed: recommend a bounded
-    # top-1000 TCP coverage check only when the host is explicitly reported up.
-    services_by_host = {item.host for item in services}
+    # A host with no open ports needs a coverage decision, not a false conclusion
+    # that the host exposes no services.
     for host in hosts:
-        if (
-            host.status.casefold() not in {"up", "alive"}
-            or host.address in services_by_host
-        ):
+        if host.status.casefold() not in {"up", "alive"}:
             continue
         target = _safe_host(host.address)
         if target is None:
             continue
-        objective = "Establish common TCP service coverage"
-        recommendation_id = _recommendation_id(target, None, "tcp", objective)
-        if recommendation_id in seen:
+        host_services = [item for item in services if item.host == host.address]
+        if any(item.state.casefold() == "open" for item in host_services):
             continue
-        seen.add(recommendation_id)
-        recommendations.append(
-            FollowUpRecommendation(
-                recommendation_id=recommendation_id,
-                reason=(
-                    "The host is reported up, but the imported scan contains no service "
-                    "fingerprints for it. This is a coverage gap, not proof that no ports "
-                    "are open."
-                ),
-                target=target,
-                missing_data=["TCP port coverage", "open service fingerprints"],
-                objective=objective,
-                tool="nmap",
-                command="nmap -sT --top-ports 1000 " + target,
-                expected_evidence=(
-                    "TCP port states for the 1,000 most common ports and service "
-                    "fingerprints for ports reported open."
-                ),
-                priority="medium",
-                status="suggested",
-                next_action=(
-                    "Import the scan output into VRE. If all ports are filtered or closed, "
-                    "review scan scope, routing, and firewall behavior before concluding."
-                ),
+
+        objective = "Establish common TCP service coverage"
+        if not host_services:
+            recommendation_id = _recommendation_id(target, None, "tcp", objective)
+            if recommendation_id not in seen:
+                seen.add(recommendation_id)
+                recommendations.append(
+                    FollowUpRecommendation(
+                        recommendation_id=recommendation_id,
+                        reason=(
+                            "The host is reported up, but the imported scan contains no "
+                            "service fingerprints. This is a coverage gap, not proof that "
+                            "no ports are open."
+                        ),
+                        target=target,
+                        missing_data=["TCP port coverage", "open service fingerprints"],
+                        objective=objective,
+                        tool="nmap",
+                        command="nmap -sT --top-ports 1000 " + target,
+                        expected_evidence=(
+                            "TCP port states for the 1,000 most common ports and service "
+                            "fingerprints for ports reported open."
+                        ),
+                        priority="medium",
+                        status="suggested",
+                        next_action=(
+                            "Import the scan output into VRE. If all ports are filtered or "
+                            "closed, review scan scope, routing, and firewall behavior."
+                        ),
+                    )
+                )
+            continue
+
+        by_protocol: dict[str, list[ServiceFingerprint]] = {}
+        for item in host_services:
+            protocol = item.protocol.casefold()
+            if protocol in {"tcp", "udp"}:
+                by_protocol.setdefault(protocol, []).append(item)
+
+        for protocol, protocol_services in by_protocol.items():
+            filtered_ports = sorted(
+                {
+                    item.port
+                    for item in protocol_services
+                    if item.state.casefold() in {"filtered", "open|filtered", "closed|filtered"}
+                }
             )
-        )
+            if filtered_ports:
+                scan_flag = "-sT" if protocol == "tcp" else "-sU"
+                port_prefix = "T" if protocol == "tcp" else "U"
+                port_list = ",".join(str(port) for port in filtered_ports)
+                command = (
+                    f"nmap {scan_flag} -Pn --reason -p {port_prefix}:{port_list} {target}"
+                )
+                missing = [f"{protocol.upper()} reachability for filtered ports"]
+                reason = (
+                    "No service was reported open on this host. The imported scan marked "
+                    f"{protocol.upper()} ports as filtered; a targeted follow-up can help "
+                    "distinguish filtering behavior from scan-method limitations."
+                )
+            else:
+                scan_flag = "-sT" if protocol == "tcp" else "-sU"
+                top_ports = 1000 if protocol == "tcp" else 100
+                command = (
+                    f"nmap {scan_flag} -Pn --reason --top-ports {top_ports} {target}"
+                )
+                missing = [f"{protocol.upper()} coverage beyond the imported port set"]
+                reason = (
+                    "The imported scan reported no open ports for this protocol. Its "
+                    "coverage may be narrower than the common-port set; this recommendation "
+                    "checks a bounded additional range."
+                )
+
+            no_ports_objective = f"Investigate no-open-ports result ({protocol.upper()})"
+            recommendation_id = _recommendation_id(
+                target, None, protocol, no_ports_objective
+            )
+            if recommendation_id in seen:
+                continue
+            seen.add(recommendation_id)
+            recommendations.append(
+                FollowUpRecommendation(
+                    recommendation_id=recommendation_id,
+                    reason=reason,
+                    target=target,
+                    missing_data=missing,
+                    objective=no_ports_objective,
+                    tool="nmap",
+                    command=command,
+                    expected_evidence=(
+                        "Port states with Nmap reason codes; any newly open ports can be "
+                        "submitted for service detection and vulnerability correlation."
+                    ),
+                    priority="high" if filtered_ports else "medium",
+                    status="suggested",
+                    next_action=(
+                        "Import the output into VRE. Interpret filtered results alongside "
+                        "routing, firewall policy, scan privileges, and selected scan method."
+                    ),
+                )
+            )
 
     return recommendations
