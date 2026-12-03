@@ -18,7 +18,7 @@ _PRODUCT_VERSION = re.compile(
     r"^(?P<product>.+?)\s+(?P<version>\d[\w.+:~\-]*)(?:\s+(?P<extra>.*))?$"
 )
 _SCRIPT_HEADER = re.compile(
-    r"^\|(?:\s+(?P<script>[A-Za-z0-9_.-]+)|_(?P<final_script>[A-Za-z0-9_.-]+)):"
+    r"^\|(?: (?P<script>[A-Za-z0-9_.-]+)|_(?P<final_script>[A-Za-z0-9_.-]+)):"
     r"\s*(?P<output>.*)$"
 )
 _FINGERPRINT_HEADER = re.compile(r"^SF-Port(?P<port>\d+)-(?P<protocol>TCP|UDP):", re.IGNORECASE)
