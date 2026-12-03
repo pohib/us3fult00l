@@ -50,7 +50,6 @@ class ParseResult(BaseModel):
     parser: str
     services: list[ServiceFingerprint]
     findings: list[Finding] = Field(default_factory=list)
-    vulnerabilities: list[VulnerabilityCandidate] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -89,5 +88,6 @@ class ResearchReport(BaseModel):
     parser: str
     services: list[ServiceResearch]
     findings: list[Finding] = Field(default_factory=list)
+    vulnerabilities: list[VulnerabilityCandidate] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     sources_queried: list[str] = Field(default_factory=list)
