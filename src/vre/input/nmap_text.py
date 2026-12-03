@@ -15,7 +15,7 @@ _HOST_LINE = re.compile(r"^Nmap scan report for\s+(?P<host>.+)$", re.IGNORECASE)
 _PRODUCT_VERSION = re.compile(
     r"^(?P<product>.+?)\s+(?P<version>\d[\w.+:~\-]*)(?:\s+(?P<extra>.*))?$"
 )
-_SCRIPT_HEADER = re.compile(r"^\|_?(?P<script>[A-Za-z0-9_.-]+):\s*(?P<output>.*)$")
+_SCRIPT_HEADER = re.compile(r"^\|_?\s*(?P<script>[A-Za-z0-9_.-]+):\s*(?P<output>.*)$")
 _CVE = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
 _CWE = re.compile(r"\bCWE-\d+\b", re.IGNORECASE)
 
