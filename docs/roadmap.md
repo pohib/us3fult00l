@@ -86,7 +86,8 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [x] Generate structured follow-up recommendations with reason, target, missing data, objective, tool, command, expected evidence, priority, status, and next action for the initial supported cases
 - [ ] Expand evidence-gap rules across protocols and service families; validate command options against supported tool versions
 - [x] Add initial service-specific Nmap NSE templates for HTTP(S)/TLS, SSH, SMB, RDP, and LDAP
-- [ ] Extend service-specific templates to DNS, databases, and common management services; validate all script names and options against supported Nmap versions
+- [x] Extend initial service-specific templates to DNS, SNMP, MySQL, Microsoft SQL Server, MongoDB, Oracle TNS, and Memcached
+- [ ] Validate all Nmap NSE script names/options against the supported Nmap versions and add version-aware fallbacks
 - [ ] Generate narrowly scoped commands using the actual discovered hosts and ports; avoid generic command dumps
 - [x] Add initial no-open-ports branches for hosts without parsed services, filtered TCP/UDP ports, and closed-only port results
 - [ ] Expand the no-open-ports decision tree with host-discovery, routing, firewall, privileges, and scan-method hypotheses
