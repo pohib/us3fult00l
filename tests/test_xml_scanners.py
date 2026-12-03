@@ -1,7 +1,7 @@
-from vre.input.nessus import parse_nessus_xml
-from vre.input.zap import parse_zap_xml
 from vre.core.models import ScanInput
+from vre.input.nessus import parse_nessus_xml
 from vre.input.parser import parse_scan
+from vre.input.zap import parse_zap_xml
 
 
 def test_parse_nessus_report_finding() -> None:
