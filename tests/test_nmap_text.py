@@ -41,6 +41,7 @@ PORT   STATE SERVICE VERSION
     assert result.findings[0].finding_id == "vulners"
     assert result.findings[0].cve_ids == ["CVE-2021-23017"]
     assert result.findings[0].cwe_ids == ["CWE-787"]
+    assert result.findings[0].references == [\n        "https://nvd.nist.gov/vuln/detail/CVE-2021-23017"\n    ]
 
 
 
