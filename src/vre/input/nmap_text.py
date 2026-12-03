@@ -1,40 +1,55 @@
-"""Parser for human-readable Nmap output, including NSE script sections."""
+"""Parser for human-readable Nmap output, including NSE and service fingerprints."""
+
+from __future__ import annotations
 
 import re
 
-from vre.core.models import Finding, ParseResult, ServiceFingerprint
+from vre.core.models import Finding, HostFingerprint, ParseResult, ServiceFingerprint
 
 _PORT_LINE = re.compile(
-    r"^(?P<port>\d{1,5})/(?P<proto>tcp|udp)\s+"
-    r"(?P<state>open|open\|filtered)\s+"
-    r"(?P<service>\S+)"
-    r"(?:\s+(?P<details>.*))?$",
+    r"^(?P<port>\\d{1,5})/(?P<proto>tcp|udp)\\s+"
+    r"(?P<state>[\\w|]+)\\s+"
+    r"(?P<service>\\S+)"
+    r"(?:\\s+(?P<details>.*))?$",
     re.IGNORECASE,
 )
-_HOST_LINE = re.compile(r"^Nmap scan report for\s+(?P<host>.+)$", re.IGNORECASE)
+_HOST_LINE = re.compile(r"^Nmap scan report for\\s+(?P<host>.+)$", re.IGNORECASE)
 _PRODUCT_VERSION = re.compile(
-    r"^(?P<product>.+?)\s+(?P<version>\d[\w.+:~\-]*)(?:\s+(?P<extra>.*))?$"
+    r"^(?P<product>.+?)\\s+(?P<version>\\d[\\w.+:~\\-]*)(?:\\s+(?P<extra>.*))?$"
 )
-_SCRIPT_HEADER = re.compile(r"^\|_?\s*(?P<script>[A-Za-z0-9_.-]+):\s*(?P<output>.*)$")
-_CVE = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
-_CWE = re.compile(r"\bCWE-\d+\b", re.IGNORECASE)
+_SCRIPT_HEADER = re.compile(r"^\\|_?\\s*(?P<script>[A-Za-z0-9_.-]+):\\s*(?P<output>.*)$")
+_FINGERPRINT_HEADER = re.compile(r"^SF-Port(?P<port>\\d+)-(?P<protocol>TCP|UDP):", re.IGNORECASE)
+_CVE = re.compile(r"\\bCVE-\\d{4}-\\d{4,}\\b", re.IGNORECASE)
+_CWE = re.compile(r"\\bCWE-\\d+\\b", re.IGNORECASE)
+_LATENCY = re.compile(r"Host is up \\((?P<latency>[0-9.]+)s latency\\)")
+_MAC = re.compile(r"^MAC Address:\\s*(?P<mac>[0-9A-F:]{17})(?:\\s*\\((?P<vendor>.*)\\))?$", re.IGNORECASE)
 
 
 def parse_nmap_text(text: str) -> ParseResult:
-    """Parse Nmap normal output (-oN) and preserve service/script evidence."""
+    """Parse Nmap normal output (-oN) and retain host, port and probe evidence."""
     current_host = "unknown"
     services: list[ServiceFingerprint] = []
+    hosts: dict[str, HostFingerprint] = {}
     findings: list[Finding] = []
     warnings: list[str] = []
     saw_nmap = False
     active_script: str | None = None
     script_lines: list[str] = []
     script_location = "unknown"
+    fingerprint_port: int | None = None
+    fingerprint_protocol = "tcp"
+    fingerprint_lines: list[str] = []
+
+    def host_record(address: str) -> HostFingerprint:
+        if address not in hosts:
+            hosts[address] = HostFingerprint(address=address)
+        return hosts[address]
 
     def flush_script() -> None:
+        nonlocal active_script, script_lines
         if active_script is None:
             return
-        output = "\n".join(script_lines).strip()
+        output = "\\n".join(script_lines).strip()
         findings.append(
             Finding(
                 source="nmap_nse",
@@ -48,11 +63,54 @@ def parse_nmap_text(text: str) -> ParseResult:
                 raw={"script_id": active_script},
             )
         )
+        active_script = None
+        script_lines = []
+
+    def flush_fingerprint() -> None:
+        nonlocal fingerprint_port, fingerprint_lines
+        if fingerprint_port is None:
+            return
+        raw_fingerprint = "\\n".join(fingerprint_lines).strip()
+        findings.append(
+            Finding(
+                source="nmap_service_fingerprint",
+                finding_id=f"{fingerprint_protocol}/{fingerprint_port}",
+                title=f"Unrecognized Nmap service fingerprint ({fingerprint_protocol}/{fingerprint_port})",
+                description=raw_fingerprint,
+                host=current_host,
+                port=fingerprint_port,
+                matched_at=f"{current_host}:{fingerprint_port}/{fingerprint_protocol}",
+                raw={
+                    "port": fingerprint_port,
+                    "protocol": fingerprint_protocol,
+                    "fingerprint": raw_fingerprint,
+                },
+            )
+        )
+        fingerprint_port = None
+        fingerprint_lines = []
 
     for raw_line in text.splitlines():
         line = raw_line.strip()
         if not line:
             continue
+
+        fingerprint_match = _FINGERPRINT_HEADER.match(line)
+        if fingerprint_match:
+            flush_script()
+            flush_fingerprint()
+            fingerprint_port = int(fingerprint_match.group("port"))
+            fingerprint_protocol = fingerprint_match.group("protocol").lower()
+            fingerprint_lines = [line]
+            saw_nmap = True
+            continue
+        if fingerprint_port is not None:
+            if line.startswith(("MAC Address:", "Nmap done:", "Service detection performed")):
+                flush_fingerprint()
+            else:
+                fingerprint_lines.append(line)
+                continue
+
         script_match = _SCRIPT_HEADER.match(line)
         if script_match:
             flush_script()
@@ -60,7 +118,7 @@ def parse_nmap_text(text: str) -> ParseResult:
             script_lines = [script_match.group("output")]
             script_location = (
                 f"{services[-1].host}:{services[-1].port}/{services[-1].protocol}"
-                if services
+                if services and services[-1].host == current_host
                 else current_host
             )
             saw_nmap = True
@@ -70,16 +128,51 @@ def parse_nmap_text(text: str) -> ParseResult:
             continue
         if active_script is not None:
             flush_script()
-            active_script = None
-            script_lines = []
 
         if line.startswith("Nmap scan report for "):
             saw_nmap = True
             match = _HOST_LINE.match(line)
             if match:
                 host_value = match.group("host")
-                ip_match = re.search(r"\(([^()]+)\)$", host_value)
+                ip_match = re.search(r"\\(([^()]+)\\)$", host_value)
                 current_host = ip_match.group(1) if ip_match else host_value
+                host = host_record(current_host)
+                if ip_match:
+                    host.hostname = host_value[:ip_match.start()].strip()
+            continue
+
+        host = host_record(current_host)
+        latency_match = _LATENCY.search(line)
+        if latency_match:
+            host.status = "up"
+            host.latency_ms = float(latency_match.group("latency")) * 1000
+            saw_nmap = True
+            continue
+        if line == "Host is up.":
+            host.status = "up"
+            saw_nmap = True
+            continue
+        mac_match = _MAC.match(line)
+        if mac_match:
+            host.mac_address = mac_match.group("mac").upper()
+            host.mac_vendor = mac_match.group("vendor")
+            saw_nmap = True
+            continue
+        if line.startswith(("OS details:", "Running:")):
+            host.os_matches.append(line.split(":", 1)[1].strip())
+            saw_nmap = True
+            continue
+        if line.startswith("Uptime:"):
+            host.uptime = line.split(":", 1)[1].strip()
+            saw_nmap = True
+            continue
+        if line.startswith("Network Distance:"):
+            host.network_distance = line.split(":", 1)[1].strip()
+            saw_nmap = True
+            continue
+        if line.startswith("Service Info:"):
+            host.service_info = line.split(":", 1)[1].strip()
+            saw_nmap = True
             continue
         if line.startswith(("PORT ", "SERVICE ", "VERSION ")):
             saw_nmap = True
@@ -87,7 +180,7 @@ def parse_nmap_text(text: str) -> ParseResult:
 
         match = _PORT_LINE.match(line)
         if not match:
-            if line.startswith(("Nmap done:", "Starting Nmap")):
+            if line.startswith(("Nmap done:", "Starting Nmap", "Service detection performed")):
                 saw_nmap = True
             continue
 
@@ -108,6 +201,7 @@ def parse_nmap_text(text: str) -> ParseResult:
                 host=current_host,
                 port=int(match.group("port")),
                 protocol=match.group("proto").lower(),
+                state=match.group("state").lower(),
                 service=match.group("service"),
                 product=product,
                 version=version,
@@ -117,15 +211,17 @@ def parse_nmap_text(text: str) -> ParseResult:
         )
 
     flush_script()
+    flush_fingerprint()
     if not saw_nmap:
         warnings.append("Input did not contain recognizable Nmap output.")
     if saw_nmap and not services and not findings:
         warnings.append(
-            "Nmap output was recognized, but no open services or NSE findings were parsed."
+            "Nmap output was recognized, but no services or NSE/fingerprint evidence were parsed."
         )
     return ParseResult(
         parser="nmap_text",
         services=services,
+        hosts=list(hosts.values()),
         findings=findings,
         warnings=warnings,
     )
