@@ -3,13 +3,19 @@
 from fastapi import FastAPI, HTTPException
 
 from vre import __version__
-from vre.api.schemas import AnalyzeRequest, AnalyzeResponse
+from vre.api.schemas import AnalyzeRequest, AnalyzeResponse, RecommendationStatusUpdate
 from vre.comparison import compare_reports
 from vre.core.exceptions import ScanParseError
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
-from vre.storage import get_report, list_reports, save_report
+from vre.storage import (
+    get_recommendation_statuses,
+    get_report,
+    list_reports,
+    save_report,
+    update_recommendation_status,
+)
 
 app = FastAPI(
     title="Vulnerability Research Engine",
@@ -38,6 +44,14 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
     cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
     vulnerabilities, research_warnings, cve_sources = research_cves(cve_ids)
     service_results, service_warnings, service_sources = research_services(parsed.services)
+    recommendations = generate_follow_up_recommendations(parsed.services, parsed.hosts)
+    saved_statuses = get_recommendation_statuses(
+        [item.recommendation_id for item in recommendations]
+    )
+    for recommendation in recommendations:
+        if recommendation.recommendation_id in saved_statuses:
+            recommendation.status = saved_statuses[recommendation.recommendation_id]
+
     report = AnalyzeResponse(
         parser=parsed.parser,
         services=service_results,
@@ -46,7 +60,7 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         vulnerabilities=vulnerabilities,
         warnings=[*parsed.warnings, *research_warnings, *service_warnings],
         sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
-        recommendations=generate_follow_up_recommendations(parsed.services, parsed.hosts),
+        recommendations=recommendations,
     )
     save_report(report)
     return report
@@ -75,3 +89,19 @@ def report_endpoint(report_id: int) -> AnalyzeResponse:
     if report is None:
         raise HTTPException(status_code=404, detail="Report not found")
     return AnalyzeResponse.model_validate(report.model_dump())
+
+
+
+@app.put("/v1/recommendations/{recommendation_id}/status")
+def recommendation_status_endpoint(
+    recommendation_id: str,
+    request: RecommendationStatusUpdate,
+) -> dict[str, str]:
+    """Persist an analyst-selected lifecycle status for a recommendation."""
+    if not recommendation_id or len(recommendation_id) > 64:
+        raise HTTPException(status_code=422, detail="Invalid recommendation ID")
+    update_recommendation_status(recommendation_id, request.status)
+    return {
+        "recommendation_id": recommendation_id,
+        "status": request.status,
+    }
