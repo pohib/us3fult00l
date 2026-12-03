@@ -11,11 +11,13 @@ def test_parse_masscan_json_and_auto_detect() -> None:
 
 
 def test_parse_whatweb_json_and_auto_detect() -> None:
-    raw = '[{"target":"https://example.test","plugins":{"HTTPServer":{"string":"nginx"}}}]'
+    raw = '[{"target":"https://example.test","plugins":{"HTTPServer":{"string":"nginx","version":["1.25.3"]}}}]'
     result = parse_scan(ScanInput(raw_text=raw))
     assert result.parser == "whatweb_json"
     assert result.findings[0].source == "whatweb"
-    assert result.findings[0].host == "https://example.test"
+    assert result.findings[0].host == "example.test"
+    assert result.services[0].product == "HTTPServer"
+    assert result.services[0].version == "1.25.3"
 
 
 def test_parse_sqlmap_console_output() -> None:
