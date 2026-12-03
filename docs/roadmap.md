@@ -2,6 +2,17 @@
 
 VRE is developed first as a self-contained vulnerability research application. CLI, local storage, reports, and source research must remain useful without an LLM. HTTP/OpenAPI is an optional integration surface.
 
+## Cross-cutting assessment model
+VRE is intended for authorized black-box, gray-box, and white-box security assessments. These are engagement profiles over one shared evidence and asset model, not separate products or separate analysis engines.
+
+- **Black-box:** analyze externally observable attack surface and evidence supplied by network, web, API, DNS, TLS, and other external assessment tools. Do not assume internal host, package, source-code, or identity visibility.
+- **Gray-box:** correlate external observations with explicitly supplied credentials, limited authenticated results, partial inventories, architecture notes, and scoped internal access.
+- **White-box:** additionally consume source code findings, dependency and SBOM data, endpoint inventories, configuration audits, cloud/container configuration, identity-system exports, and other internal artifacts.
+- A single engagement may combine profiles by target or asset. The selected profile controls expected evidence, coverage gaps, and recommendation eligibility; it must never be used to infer that inaccessible evidence is absent.
+- All recommendations must be tied to an explicitly authorized engagement scope, a concrete asset/evidence gap, a tool capability, expected output, and a risk category. VRE proposes commands and workflows; it does not silently execute scanners, exploit code, or model-generated commands.
+- Tool support has two distinct dimensions: importing and normalizing tool output, and planning a useful next assessment step with that tool. An import adapter does not imply a follow-up planner exists, and a planner must verify tool availability/version/options before presenting a command.
+- Evidence provenance, timestamps, coverage limitations, authentication context, and collection method must survive normalization and report comparison. Missing evidence is not a negative finding.
+
 ## Implementation order
 1. Complete Milestone 7 (Guided follow-up reconnaissance) in VRE Core.
 2. Revisit and complete every remaining unchecked item in Milestones 0–6 in dependency order.
@@ -19,7 +30,7 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [x] CLI history list/show commands
 - [x] HTTP report history endpoints
 - [ ] Report export to HTML/Markdown
-- [ ] Target/project grouping and tags
+- [ ] Target/project/engagement grouping, assessment profiles (black-box / gray-box / white-box), scope boundaries, and tags
 - [ ] Configuration wizard and first-run diagnostics
 
 ## Milestone 1 — Reliable intelligence collection
@@ -57,7 +68,9 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Never execute downloaded PoCs or exploit code
 
 ## Milestone 4 — Research workspace
-- [ ] Projects, targets, assets, and engagements
+- [ ] Projects, targets, assets, and engagements with per-target assessment profile and explicit authorized scope
+- [ ] Shared asset/evidence model for external observations, authenticated observations, internal inventories, source-code findings, and configuration evidence
+- [ ] Track assessment coverage by domain, access level, collection method, and evidence freshness
 - [ ] Timeline of scans, findings, and analyst decisions
 - [ ] Semantic duplicate-check prevention
 - [ ] Finding lifecycle: new / confirmed / false positive / accepted / fixed
@@ -75,10 +88,20 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Dependency-Check and additional SCA formats
 - [ ] Windows/Linux endpoint inventory and assessment exports
 - [ ] Active Directory assessment imports
-- [ ] Wireless, mobile, cloud, container, and IoT assessment imports
+- [ ] Wireless assessment imports (survey, configuration audit, and authorized assessment exports)
+- [ ] Mobile assessment imports (Android/iOS static and dynamic analysis reports)
+- [ ] Cloud assessment imports (AWS/Azure/GCP posture, IAM, network, and storage findings)
+- [ ] Container and Kubernetes assessment imports (image, runtime, orchestration, and configuration findings)
+- [ ] IoT/embedded/firmware assessment imports
+- [ ] Database security assessment imports
+- [ ] Network-device and firewall configuration/audit imports
+- [ ] Source-code and secret-scanning imports (SAST, SCA, secrets, IaC, and code-quality security findings)
+- [ ] Normalize findings from manual testing and consultant-provided evidence without requiring a scanner-specific format
 
 ## Milestone 6 — Usability and integrations
 - [ ] Rich terminal output, filtering, and severity summaries
+- [ ] Engagement setup wizard for black-box / gray-box / white-box profiles, authorized scope, exclusions, credentials context, and permitted test categories
+- [ ] Coverage matrix showing tested / partially tested / not tested / not applicable, without treating missing evidence as proof of safety
 - [ ] HTML/Markdown/PDF report generation
 - [ ] Local web UI for projects, findings, and history
 - [ ] Stable, versioned OpenAPI contract
@@ -89,9 +112,15 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 ## Milestone 7 — Guided follow-up reconnaissance (VRE Core; no LLM dependency)
 - [x] Model initial evidence gaps for open services with missing product/version data, hosts with no parsed services, and filtered/closed-only port results
 - [ ] Expand evidence-gap modeling to incomplete banners, ambiguous protocols, service-specific missing metadata, and routing/firewall hypotheses
+- [ ] Make evidence-gap analysis independent of Nmap and reusable across network, web, API, identity, endpoint, wireless, mobile, cloud, container, database, source-code, and dependency domains
+- [ ] Make the planner assessment-profile-aware: recommend only evidence collection compatible with the target's black-box / gray-box / white-box access level and engagement scope
 - [x] Add the core recommendation data model and deterministic initial planner for missing product/version data on open services and missing TCP coverage on hosts with no parsed services
 - [x] Generate structured follow-up recommendations with reason, target, missing data, objective, tool, command, expected evidence, priority, status, and next action for the initial supported cases
 - [ ] Expand evidence-gap rules across protocols and service families; validate command options against supported tool versions
+- [ ] Add a tool capability registry describing supported input/output formats, domains, authentication needs, safe/intrusive categories, version constraints, and evidence produced
+- [ ] Add a multi-tool recommendation planner; Nmap must be one provider among network, web, API, AD, endpoint, wireless, mobile, cloud, container, database, and code-analysis tools
+- [ ] Add domain-specific follow-up workflows for web/API, AD/identity, Linux/Windows, Wi-Fi, mobile, cloud, containers/Kubernetes, databases, IoT, and source-code/dependency analysis
+- [ ] Support manual analyst tasks and evidence requests when no reliable automated tool or adapter is available
 - [x] Add initial service-specific Nmap NSE templates for HTTP(S)/TLS, SSH, SMB, RDP, and LDAP
 - [x] Extend initial service-specific templates to DNS, SNMP, MySQL, Microsoft SQL Server, MongoDB, Oracle TNS, and Memcached
 - [ ] Validate all Nmap NSE script names/options against the supported Nmap versions and add version-aware fallbacks
@@ -100,11 +129,14 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Expand the no-open-ports decision tree with host-discovery, routing, firewall, privileges, and scan-method hypotheses
 - [x] Add an initial no-CVE workflow that requests Linux distribution/package revision and backport evidence when a successful NVD keyword lookup returns no candidates
 - [ ] Extend the no-CVE workflow to Windows builds, vendor advisories, explicit CPE collection, and PoC-source coverage gaps
+- [ ] Generalize no-match workflows beyond CVEs: missing web/API coverage, identity evidence, endpoint configuration, cloud posture, dependency provenance, and source-code context
+- [ ] Distinguish tool unavailable, unsupported version, insufficient privileges, out-of-scope, not attempted, inconclusive, and completed states
 - [x] Persist recommendation lifecycle status (suggested / executed / inconclusive / completed) across reports and expose analyst updates through the API
 - [ ] Add cross-report semantic duplicate suppression and CLI status-management commands
 - [x] Expose initial core recommendations through CLI text/JSON reports and the analysis API so any client can consume them
 - [x] Add regression tests for version-unknown services, no-open-port scans, recommendation status persistence, and initial Linux no-CVE package evidence
 - [ ] Add recorded scanner fixtures for ambiguous banners and broader no-CVE/no-PoC source scenarios
+- [ ] Add cross-domain fixtures for black-box, gray-box, and white-box engagements, including mixed-access engagements and missing-evidence cases
 - [ ] Keep recommendations evidence-driven; distinguish safe fingerprinting from intrusive validation and never claim a suggested command was executed
 
 ## Milestone 8 — Local LLM integration and assisted research workflow (optional client layer)
