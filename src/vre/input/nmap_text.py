@@ -263,6 +263,32 @@ def parse_nmap_text(text: str) -> ParseResult:
 
     flush_script()
     flush_fingerprint()
+
+    for finding in findings:
+        if finding.port is None:
+            continue
+        service = next(
+            (
+                item for item in services
+                if item.host == finding.host and item.port == finding.port
+            ),
+            None,
+        )
+        if service is None:
+            continue
+        hints: list[str] = []
+        certificate = finding.raw.get("certificate")
+        if isinstance(certificate, dict):
+            subject = certificate.get("subject")
+            if isinstance(subject, str) and not service.product:
+                common_name = re.search(r"commonName=([^/]+)", subject, re.IGNORECASE)
+                if common_name:
+                    hints.append(common_name.group(1).strip())
+        evidence = (finding.description or "").lower()
+        if "ollama is running" in evidence:
+            hints.append("Ollama")
+        service.identity_hints = list(dict.fromkeys([*service.identity_hints, *hints]))
+
     if not saw_nmap:
         warnings.append("Input did not contain recognizable Nmap output.")
     if saw_nmap and not services and not findings:
