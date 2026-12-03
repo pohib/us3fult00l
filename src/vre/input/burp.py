@@ -7,8 +7,8 @@ from defusedxml import ElementTree
 from vre.core.exceptions import ScanParseError
 from vre.core.models import Finding, ParseResult
 
-_CVE = re.compile(r"\\bCVE-\\d{4}-\\d{4,}\\b", re.IGNORECASE)
-_CWE = re.compile(r"\\bCWE-\\d+\\b", re.IGNORECASE)
+_CVE = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
+_CWE = re.compile(r"\bCWE-\d+\b", re.IGNORECASE)
 
 
 def _text(node, name: str) -> str:
@@ -46,8 +46,12 @@ def parse_burp_xml(text: str) -> ParseResult:
                 host=host or None,
                 matched_at=host + path if host else path or None,
                 references=list(dict.fromkeys(references)),
-                cve_ids=list(dict.fromkeys(item.upper() for item in _CVE.findall(name + " " + description))),
-                cwe_ids=list(dict.fromkeys(item.upper() for item in _CWE.findall(name + " " + description))),
+                cve_ids=list(
+                    dict.fromkeys(item.upper() for item in _CVE.findall(name + " " + description))
+                ),
+                cwe_ids=list(
+                    dict.fromkeys(item.upper() for item in _CWE.findall(name + " " + description))
+                ),
                 tags=[_text(issue, "confidence")] if _text(issue, "confidence") else [],
                 raw={
                     "serial_number": _text(issue, "serialNumber"),
