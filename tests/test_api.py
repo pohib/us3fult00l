@@ -86,3 +86,27 @@ def test_analysis_report_is_available_in_local_history(tmp_path, monkeypatch) ->
 def test_api_report_history_returns_404_for_missing_report() -> None:
     response = client.get("/v1/reports/987654321")
     assert response.status_code == 404
+
+
+
+def test_api_can_compare_two_saved_reports(tmp_path, monkeypatch) -> None:
+    from vre.config import settings
+    from vre.core.models import ServiceFingerprint, ServiceResearch
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'compare.db'}")
+    monkeypatch.setattr(
+        "vre.api.app.research_services",
+        lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
+    )
+    raw_v1 = "Nmap scan report for 192.0.2.10\\nPORT   STATE SERVICE VERSION\\n22/tcp open ssh OpenSSH 9.3p1"
+    raw_v2 = "Nmap scan report for 192.0.2.10\\nPORT   STATE SERVICE VERSION\\n22/tcp open ssh OpenSSH 9.9p1"
+    first = client.post("/v1/analyze", json={"raw_text": raw_v1, "format": "nmap"})
+    second = client.post("/v1/analyze", json={"raw_text": raw_v2, "format": "nmap"})
+    assert first.status_code == second.status_code == 200
+
+    history = client.get("/v1/reports").json()["reports"]
+    old_id, new_id = [item["id"] for item in history[:2]][::-1]
+    diff = client.get(f"/v1/reports/{old_id}/compare/{new_id}")
+
+    assert diff.status_code == 200
+    assert len(diff.json()["services"]["changed"]) == 1
