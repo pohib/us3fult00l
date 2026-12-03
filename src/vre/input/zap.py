@@ -43,6 +43,13 @@ def parse_zap_xml(text: str) -> ParseResult:
             references.extend(_URL.findall(description or ""))
             risk_code = _value(alert, "riskcode") or "0"
             plugin_id = _value(alert, "pluginid")
+            cve_ids = list(
+                dict.fromkeys(item.upper() for item in _CVE.findall(cve_id + " " + reference_text))
+            )
+            cwe_text = cwe_id + " " + description_text(alert)
+            if cwe_id.isdigit():
+                cwe_text += " CWE-" + cwe_id
+            cwe_ids = list(dict.fromkeys(item.upper() for item in _CWE.findall(cwe_text)))
             findings.append(
                 Finding(
                     source="owasp_zap",
@@ -53,8 +60,8 @@ def parse_zap_xml(text: str) -> ParseResult:
                     host=host,
                     matched_at=uri or host,
                     references=list(dict.fromkeys(references)),
-                    cve_ids=list(dict.fromkeys(item.upper() for item in _CVE.findall(cve_id + " " + reference_text))),
-                    cwe_ids=list(dict.fromkeys(item.upper() for item in _CWE.findall(cwe_id + " " + description_text(alert)))),
+                    cve_ids=cve_ids,
+                    cwe_ids=cwe_ids,
                     raw={
                         "plugin_id": plugin_id or "",
                         "alert_ref": _value(alert, "alertRef") or "",
