@@ -34,7 +34,10 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     analyze.add_argument(
         "--format",
-        choices=("auto", "nmap", "nmap_xml", "nmap_grepable", "nuclei_jsonl", "nuclei_json", "nuclei_text", "json"),
+        choices=(
+            "auto", "nmap", "nmap_xml", "nmap_grepable",
+            "nuclei_jsonl", "nuclei_json", "nuclei_text", "json",
+        ),
         default="auto",
         help="Input format (default: auto-detect).",
     )
@@ -58,7 +61,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _render_text(report: ResearchReport) -> str:
     lines = [
-        f"VRE report | parser: {report.parser} | services: {len(report.services)} | findings: {len(report.findings)}",
+        f"VRE report | parser: {report.parser} | services: {len(report.services)} "
+        f"| findings: {len(report.findings)}",
         "",
     ]
     for item in report.services:
@@ -77,13 +81,17 @@ def _render_text(report: ResearchReport) -> str:
         severity = (finding.severity or "unknown").upper()
         lines.append(f"[!] [{severity}] {finding.title} — {location}")
         if finding.cve_ids:
-            lines.append(f"    CVE: {", ".join(finding.cve_ids)}")
+            joined_cves = ", ".join(finding.cve_ids)
+            lines.append(f"    CVE: {joined_cves}")
         if finding.template_id:
             lines.append(f"    Template: {finding.template_id}")
     if report.warnings:
         lines.extend(("", "Warnings:"))
         lines.extend(f"  - {warning}" for warning in report.warnings)
-    lines.extend(("", "Note: scanner findings are normalized; CVE enrichment/correlation is not enabled yet."))
+    lines.extend((
+        "",
+        "Note: scanner findings are normalized; CVE enrichment/correlation is not enabled yet.",
+    ))
     return "\n".join(lines)
 
 
@@ -104,6 +112,7 @@ def _analyze(input_name: str, input_format: str, output: str | None, as_json: bo
             {"fingerprint": service, "candidates": [], "notes": []}
             for service in parsed.services
         ],
+        findings=parsed.findings,
         warnings=parsed.warnings,
         sources_queried=[],
     )
