@@ -43,7 +43,7 @@ See [docs/input-modes.md](docs/input-modes.md) for file, stdin, paste and API in
 
 ## Local report history
 
-Every CLI/API analysis is saved to a local SQLite database by default (`./data/vre.db`). Use `vre history list` to browse reports and `vre history show <ID>` to reopen one. Use `vre analyze --no-store` to skip persistence for a one-off run. Change the database location with `VRE_DATABASE_URL`, for example `sqlite:///D:/VRE/data/vre.db` on Windows. NVD responses are cached for 6 hours and the CISA KEV catalog for 24 hours by default; configure `VRE_NVD_CACHE_TTL_SECONDS` and `VRE_KEV_CACHE_TTL_SECONDS` to change these periods. Transient NVD/KEV failures are retried up to `VRE_SOURCE_RETRY_ATTEMPTS` times with exponential backoff (`VRE_SOURCE_RETRY_BACKOFF_SECONDS`).
+Every CLI/API analysis is saved to a local SQLite database by default (`./data/vre.db`). Use `vre history list` to browse reports and `vre history show <ID>` to reopen one. Use `vre analyze --no-store` to skip persistence for a one-off run. Change the database location with `VRE_DATABASE_URL`, for example `sqlite:///D:/VRE/data/vre.db` on Windows. NVD responses are cached for 6 hours and the CISA KEV catalog for 24 hours by default; configure `VRE_NVD_CACHE_TTL_SECONDS` and `VRE_KEV_CACHE_TTL_SECONDS` to change these periods. Transient NVD/KEV failures are retried up to `VRE_SOURCE_RETRY_ATTEMPTS` times with exponential backoff (`VRE_SOURCE_RETRY_BACKOFF_SECONDS`). NVD pacing defaults to one request every 6 seconds without an API key and every 0.6 seconds with one; adjust with `VRE_NVD_MIN_INTERVAL_SECONDS` and `VRE_NVD_API_KEY_MIN_INTERVAL_SECONDS`.
 
 ## Design principles
 
