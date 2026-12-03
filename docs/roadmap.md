@@ -11,7 +11,24 @@ VRE is intended for authorized black-box, gray-box, and white-box security asses
 - A single engagement may combine profiles by target or asset. The selected profile controls expected evidence, coverage gaps, and recommendation eligibility; it must never be used to infer that inaccessible evidence is absent.
 - All recommendations must be tied to an explicitly authorized engagement scope, a concrete asset/evidence gap, a tool capability, expected output, and a risk category. VRE proposes commands and workflows; it does not silently execute scanners, exploit code, or model-generated commands.
 - Tool support has two distinct dimensions: importing and normalizing tool output, and planning a useful next assessment step with that tool. An import adapter does not imply a follow-up planner exists, and a planner must verify tool availability/version/options before presenting a command.
-- Evidence provenance, timestamps, coverage limitations, authentication context, and collection method must survive normalization and report comparison. Missing evidence is not a negative finding.
+- Evidence provenance, timestamps, coverage limitations, authentication context, and collection method must survive normalization and report comparison.
+
+## Tool ecosystem map (planned coverage; not a claim of current implementation)
+The following are candidate tool families to guide adapter and planner development. A tool is not considered supported merely because it is named here: support requires a documented adapter or validated recommendation template, fixtures, version/option checks, and clear safety/scope metadata.
+
+- **External attack-surface discovery (black-box):** Amass, Subfinder, Assetfinder, dnsx, httpx, Naabu, Nmap, Masscan; DNS and certificate-transparency evidence.
+- **Web and API assessment (black-box / gray-box / white-box):** Burp Suite, OWASP ZAP, Nuclei, Nikto, WhatWeb, ffuf, feroxbuster, testssl.sh; API schema and traffic imports for REST, GraphQL, and SOAP.
+- **Network protocols and infrastructure (black-box / gray-box):** Nmap/NSE, Netcat, testssl.sh, enum4linux-ng, SNMP and DNS assessment utilities; network-device and firewall configuration evidence for white-box work.
+- **Active Directory and identity (gray-box / white-box):** BloodHound/SharpHound, NetExec, Impacket, LDAP enumeration and directory-policy exports. Recommendations must distinguish unauthenticated observations from authenticated collection and privileged actions.
+- **Linux and Windows endpoints (gray-box / white-box):** Lynis, OpenSCAP, osquery, Windows security-policy and system inventory exports, plus package-manager inventories and configuration-audit results.
+- **Wireless (black-box / gray-box):** Kismet and Aircrack-ng ecosystem results, wireless survey exports, access-point configuration and authorized client-side assessment evidence.
+- **Mobile (gray-box / white-box):** MobSF, JADX, apktool, Frida and platform-native diagnostic/security reports; distinguish static artifacts from runtime observations.
+- **Cloud and infrastructure-as-code (gray-box / white-box):** Prowler, ScoutSuite, cloud-provider security posture exports, Terraform/IaC scanners and IAM/configuration evidence.
+- **Containers and Kubernetes (gray-box / white-box):** Trivy, Grype, kube-bench, kube-hunter and Kubernetes configuration/RBAC exports; distinguish image findings from live-cluster findings.
+- **Source code, secrets and dependencies (white-box):** Semgrep, Bandit, Gitleaks, OSV-Scanner, Dependency-Check, SBOM formats and repository-native security findings.
+- **Databases, IoT and firmware (all profiles as applicable):** database-native audit exports, protocol-specific assessment tools, firmware/static-analysis reports and device inventory evidence.
+
+The planner must not assume every candidate tool is installed, licensed, reachable, or suitable for every engagement. It should expose prerequisites and offer a manual evidence request when no validated automated workflow exists. Missing evidence is not a negative finding.
 
 ## Implementation order
 1. Complete Milestone 7 (Guided follow-up reconnaissance) in VRE Core.
