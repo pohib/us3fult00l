@@ -4,7 +4,7 @@ import json
 import re
 
 from vre.core.exceptions import ScanParseError
-from vre.core.models import ParseResult, ScanInput, ServiceFingerprint
+from vre.core.models import Finding, HostFingerprint, ParseResult, ScanInput, ServiceFingerprint
 from vre.input.burp import parse_burp_xml
 from vre.input.grype import parse_grype_json
 from vre.input.masscan import parse_masscan_json
@@ -124,9 +124,32 @@ def parse_scan(scan: ScanInput) -> ParseResult:
     if input_format == "json":
         try:
             payload = json.loads(raw)
-            rows = payload if isinstance(payload, list) else payload.get("services", [])
+            if isinstance(payload, list):
+                rows = payload
+                host_rows: list[dict[str, object]] = []
+                finding_rows: list[dict[str, object]] = []
+            elif isinstance(payload, dict):
+                rows = payload.get("services", [])
+                host_rows = payload.get("hosts", [])
+                finding_rows = payload.get("findings", [])
+            else:
+                raise TypeError("JSON root must be an object or array")
+
+            if rows and isinstance(rows[0], dict) and "fingerprint" in rows[0]:
+                rows = [item["fingerprint"] for item in rows]
             services = [ServiceFingerprint.model_validate(row) for row in rows]
-            return ParseResult(parser="json", services=services)
+            hosts = [HostFingerprint.model_validate(row) for row in host_rows]
+            findings = [Finding.model_validate(row) for row in finding_rows]
+            warnings = []
+            if not services and not findings:
+                warnings.append("JSON was valid, but no services or findings were recognized.")
+            return ParseResult(
+                parser="json",
+                services=services,
+                hosts=hosts,
+                findings=findings,
+                warnings=warnings,
+            )
         except (ValueError, TypeError, AttributeError) as exc:
             raise ScanParseError(f"Invalid VRE JSON input: {exc}") from exc
     raise ScanParseError(f"Unsupported input format: {input_format}")
