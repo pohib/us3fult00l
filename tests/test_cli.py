@@ -93,3 +93,28 @@ def test_cli_history_compare_renders_summary(tmp_path, monkeypatch, capsys) -> N
 
     output = capsys.readouterr().out
     assert "Services: +0 -0 ~1 =0" in output
+
+
+
+def test_cli_interactive_paste_reads_until_end_marker(
+    tmp_path: Path, capsys, monkeypatch
+) -> None:
+    import io
+    import sys
+
+    _disable_external_research(monkeypatch, tmp_path)
+    pasted = (
+        "Starting Nmap 7.99\\n"
+        "Nmap scan report for 192.0.2.77\\n"
+        "PORT STATE SERVICE VERSION\\n"
+        "22/tcp open ssh OpenSSH 9.9p1\\n"
+        ".end\\n"
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(pasted))
+
+    exit_code = _analyze("-", "auto", None, False, paste=True)
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert "192.0.2.77:22/tcp" in output
+    assert "OpenSSH 9.9p1" in output
