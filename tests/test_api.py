@@ -11,7 +11,13 @@ def test_health() -> None:
     assert response.json()["status"] == "ok"
 
 
-def test_parse_endpoint_accepts_pasted_nmap_output() -> None:
+def test_parse_endpoint_accepts_pasted_nmap_output(monkeypatch) -> None:
+    from vre.core.models import ServiceResearch
+
+    monkeypatch.setattr(
+        "vre.api.app.research_services",
+        lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
+    )
     response = client.post(
         "/v1/parse",
         json={
