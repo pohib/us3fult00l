@@ -60,6 +60,15 @@ class SourceEvidence(BaseModel):
     note: str | None = None
 
 
+class PoCReference(BaseModel):
+    source: str
+    url: str
+    title: str
+    description: str | None = None
+    confidence: Literal["high", "medium", "low", "unverified"] = "unverified"
+    validated: bool = False
+
+
 class VulnerabilityCandidate(BaseModel):
     cve_id: str
     description: str = ""
@@ -71,6 +80,7 @@ class VulnerabilityCandidate(BaseModel):
     kev: bool = False
     public_poc: bool = False
     poc_validated: bool = False
+    poc_references: list[PoCReference] = Field(default_factory=list)
     exploitation_status: Literal["known_exploited", "not_listed", "unknown"] = "unknown"
     confidence: Literal["high", "medium", "low", "unverified"] = "unverified"
     evidence: list[SourceEvidence] = Field(default_factory=list)
