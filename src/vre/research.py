@@ -118,14 +118,24 @@ def research_cves(
     except SourceUnavailableError as exc:
         warnings.append(str(exc))
 
+    found_ids = {item.cve_id for item in nvd_candidates}
+    for cve_id in identifiers:
+        if cve_id not in found_ids:
+            nvd_candidates.append(
+                VulnerabilityCandidate(
+                    cve_id=cve_id,
+                    affected="unknown",
+                    confidence="unverified",
+                )
+            )
     enriched, extra_warnings, extra_sources = _enrich_candidates(nvd_candidates)
     warnings.extend(extra_warnings)
     sources.extend(extra_sources)
     returned = {item.cve_id for item in enriched}
     for cve_id in identifiers:
-        if cve_id not in returned:
+        if cve_id not in found_ids:
             warnings.append(
-                f"{cve_id} was present in scanner output but no NVD record was returned."
+                f"{cve_id} was not found in NVD; scanner-reported ID remains unverified."
             )
     return enriched, warnings, sources
 
