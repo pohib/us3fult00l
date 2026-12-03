@@ -215,7 +215,10 @@ def generate_follow_up_recommendations(
             and not research_result.candidates
             and service.product
             and service.version
-            and "NVD keyword search" in service_research_sources
+            and any(
+                source in service_research_sources
+                for source in ("NVD keyword search", "NVD CPE")
+            )
             and not service_research_warnings
             and "linux" in os_description
         ):
@@ -238,7 +241,7 @@ def generate_follow_up_recommendations(
                     FollowUpRecommendation(
                         recommendation_id=package_id,
                         reason=(
-                            f"NVD keyword research returned no candidates for "
+                            f"NVD research returned no candidates for "
                             f"{service.product} {service.version}. Network banners do not "
                             "reliably expose distribution package revisions or backported "
                             "security fixes; collect the host package inventory before "
