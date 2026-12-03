@@ -180,6 +180,11 @@ def research_services(
     service_notes: dict[int, list[str]] = {}
 
     for index, service in enumerate(services):
+        if service.state != "open":
+            service_notes.setdefault(index, []).append(
+                f"Skipped vulnerability lookup because Nmap state is '{service.state}', not confirmed open."
+            )
+            continue
         for raw_cpe in service.cpe:
             normalized = to_cpe23(raw_cpe)
             if normalized is None:
