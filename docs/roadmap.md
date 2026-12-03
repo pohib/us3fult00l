@@ -19,7 +19,7 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [x] CISA KEV enrichment
 - [x] GitHub repository metadata search for public PoC references
 - [x] Exploit-DB metadata index lookup
-- [ ] Persistent source-response cache with TTL
+- [x] Persistent source-response cache with TTL for NVD and CISA KEV
 - [ ] Retry/backoff and per-source rate limiting
 - [ ] Deterministic recorded fixtures for all source clients
 - [ ] OSV API and GitHub Security Advisories enrichment
@@ -50,7 +50,8 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [x] Compare saved reports and detect service/finding/CVE changes
 
 ## Milestone 5 — Scanner and asset coverage
-- [x] Nmap normal/XML/grepable\n- [x] Nmap normal host metadata, service states, NSE and unknown-service fingerprints
+- [x] Nmap normal/XML/grepable
+- [x] Nmap normal host metadata, service states, NSE and unknown-service fingerprints
 - [x] Nuclei JSON/JSONL/text
 - [x] SARIF, Trivy, Nessus, ZAP, SQLmap, WhatWeb, Masscan
 - [x] Nikto, Burp Suite XML, Greenbone/OpenVAS XML
