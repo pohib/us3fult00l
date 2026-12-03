@@ -40,6 +40,7 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
     report = AnalyzeResponse(
         parser=parsed.parser,
         services=service_results,
+        hosts=parsed.hosts,
         findings=parsed.findings,
         vulnerabilities=vulnerabilities,
         warnings=[*parsed.warnings, *research_warnings, *service_warnings],
