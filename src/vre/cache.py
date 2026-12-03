@@ -44,7 +44,7 @@ def get_cached_payload(key: str, *, now: float | None = None) -> Any | None:
                 connection.execute("DELETE FROM source_cache WHERE cache_key = ?", (key,))
                 return None
             return json.loads(row[1])
-    except (OSError, sqlite3.Error, ValueError, json.JSONDecodeError):
+    except (OSError, sqlite3.Error, ValueError):
         return None
 
 
