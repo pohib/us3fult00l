@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     kev_cache_ttl_seconds: int = 86400
     source_retry_attempts: int = 3
     source_retry_backoff_seconds: float = 1.0
+    nvd_min_interval_seconds: float = 6.0
+    nvd_api_key_min_interval_seconds: float = 0.6
 
 
 settings = Settings()
