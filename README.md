@@ -1,4 +1,4 @@
-# Vulnerability Research Engine (VRE)
+# us3fult00l - Vulnerability Research Engine (VRE)
 
 VRE is a standalone, evidence-driven vulnerability research tool. It can be used directly from a terminal or exposed as an HTTP API for Open WebUI and other LLM clients. **No LLM is required to run VRE.**
 
