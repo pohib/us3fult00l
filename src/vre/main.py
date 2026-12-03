@@ -36,7 +36,7 @@ def _build_parser() -> argparse.ArgumentParser:
     analyze.add_argument(
         "--format",
         choices=(
-            "auto", "nmap", "nmap_xml", "nmap_grepable",
+            "auto", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml", "zap_xml",
             "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif", "json",
         ),
         default="auto",
