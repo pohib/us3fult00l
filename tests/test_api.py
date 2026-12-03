@@ -120,3 +120,37 @@ def test_api_can_compare_two_saved_reports(tmp_path, monkeypatch) -> None:
 
     assert diff.status_code == 200
     assert len(diff.json()["services"]["changed"]) == 1
+
+
+
+def test_analyze_endpoint_includes_core_follow_up_recommendations(monkeypatch) -> None:
+    from vre.core.models import ServiceResearch
+
+    monkeypatch.setattr(
+        "vre.api.app.research_cves", lambda identifiers: ([], [], [])
+    )
+    monkeypatch.setattr(
+        "vre.api.app.research_services",
+        lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
+    )
+    response = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": (
+                "Nmap scan report for 192.0.2.88\n"
+                "Host is up.\n"
+                "PORT   STATE SERVICE\n"
+                "8443/tcp open https"
+            ),
+            "format": "nmap",
+        },
+    )
+
+    assert response.status_code == 200
+    recommendations = response.json()["recommendations"]
+    assert recommendations
+    assert recommendations[0]["tool"] == "nmap"
+    assert recommendations[0]["command"] == (
+        "nmap -sV --version-light -p 8443/tcp 192.0.2.88"
+    )
+    assert recommendations[0]["status"] == "suggested"
