@@ -26,9 +26,8 @@ def _detect_format(raw: str) -> str:
         return "nessus_xml"
     if "<issues" in raw and "<issue>" in raw:
         return "burp_xml"
-    if "<NessusClientData_v2" in stripped:
-        return "nessus_xml"
-    if "<report" in raw.lower() and ("<results>" in raw.lower() or "<result " in raw.lower()):
+    lowered_xml = raw.lower()
+    if "<report" in lowered_xml and ("<results>" in lowered_xml or "<result " in lowered_xml):
         return "openvas_xml"
     if "<OWASPZAPReport" in raw:
         return "zap_xml"
@@ -55,17 +54,26 @@ def _detect_format(raw: str) -> str:
             return "sarif"
         if isinstance(first_item, dict) and isinstance(first_item.get("Results"), list):
             return "trivy_json"
-        if isinstance(first_item, dict) and ("template-id" in first_item or "templateID" in first_item):
+        if isinstance(first_item, dict) and (
+            "template-id" in first_item or "templateID" in first_item
+        ):
             return "nuclei_jsonl" if "\n" in raw and not stripped.startswith("[") else "nuclei_json"
         if isinstance(first_item, dict) and ("ip" in first_item and "ports" in first_item):
             return "masscan_json"
-        if isinstance(first_item, dict) and ("plugins" in first_item or "http_status" in first_item):
+        if isinstance(first_item, dict) and (
+            "plugins" in first_item or "http_status" in first_item
+        ):
             return "whatweb_json"
         return "json"
     lowered = raw.lower()
-    if "sqlmap" in lowered and any(marker in lowered for marker in ("parameter:", "back-end dbms:", "sql injection")):
+    if "sqlmap" in lowered and any(
+        marker in lowered for marker in ("parameter:", "back-end dbms:", "sql injection")
+    ):
         return "sqlmap_text"
-    if "nikto" in lowered and ("target ip:" in lowered or any(line.lstrip().startswith("+") for line in raw.splitlines())):
+    if "nikto" in lowered and (
+        "target ip:" in lowered
+        or any(line.lstrip().startswith("+") for line in raw.splitlines())
+    ):
         return "nikto_text"
     if "Nmap scan report for" in raw or "Starting Nmap" in raw:
         return "nmap"
