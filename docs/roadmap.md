@@ -2,6 +2,13 @@
 
 VRE is developed first as a self-contained vulnerability research application. CLI, local storage, reports, and source research must remain useful without an LLM. HTTP/OpenAPI is an optional integration surface.
 
+## Implementation order
+1. Complete Milestone 7 (Guided follow-up reconnaissance) in VRE Core.
+2. Revisit and complete every remaining unchecked item in Milestones 0–6 in dependency order.
+3. Complete Milestone 8 (local LLM integration) only after the standalone application, its workflows, reports, and tests are stable and polished.
+
+Milestone 8 must not become a prerequisite for any core VRE capability.
+
 ## Milestone 0 — Standalone foundation
 - [x] Python package and installable CLI
 - [x] Input auto-detection and scanner adapters
