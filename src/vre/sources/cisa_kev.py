@@ -46,7 +46,9 @@ class CISAKEVClient:
             response.raise_for_status()
             payload = response.json()
             if isinstance(payload, dict):
-                set_cached_payload(\n                    "cisa:kev:catalog", payload, settings.kev_cache_ttl_seconds\n                )
+                set_cached_payload(
+                    "cisa:kev:catalog", payload, settings.kev_cache_ttl_seconds
+                )
         except (httpx.HTTPError, ValueError) as exc:
             raise SourceUnavailableError(f"CISA KEV request failed: {exc}") from exc
         vulnerabilities = payload.get("vulnerabilities", [])
