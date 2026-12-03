@@ -13,6 +13,7 @@ from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport
 from vre.input.parser import parse_scan
+from vre.research import research_cves
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -45,6 +46,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--output",
         "-o",
         help="Write the JSON report to this path instead of stdout.",
+    )
+    analyze.add_argument(
+        "--no-enrich",
+        action="store_true",
+        help="Skip online CVE enrichment (NVD and CISA KEV).",
     )
     analyze.add_argument(
         "--json",
@@ -85,6 +91,14 @@ def _render_text(report: ResearchReport) -> str:
             lines.append(f"    CVE: {joined_cves}")
         if finding.template_id:
             lines.append(f"    Template: {finding.template_id}")
+    for candidate in report.vulnerabilities:
+        score = " CVSS " + str(candidate.cvss_score) if candidate.cvss_score is not None else ""
+        kev_label = " [CISA KEV]" if candidate.kev else ""
+        lines.append("[CVE] " + candidate.cve_id + score + kev_label)
+        lines.append(
+            "      Applicability: " + candidate.affected
+            + "; confidence: " + candidate.confidence
+        )
     if report.warnings:
         lines.extend(("", "Warnings:"))
         lines.extend(f"  - {warning}" for warning in report.warnings)
@@ -95,7 +109,13 @@ def _render_text(report: ResearchReport) -> str:
     return "\n".join(lines)
 
 
-def _analyze(input_name: str, input_format: str, output: str | None, as_json: bool) -> int:
+def _analyze(
+    input_name: str,
+    input_format: str,
+    output: str | None,
+    as_json: bool,
+    enrich: bool = True,
+) -> int:
     try:
         if input_name == "-":
             raw = sys.stdin.read()
@@ -106,6 +126,11 @@ def _analyze(input_name: str, input_format: str, output: str | None, as_json: bo
         print(f"vre: {exc}", file=sys.stderr)
         return 2
 
+    cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
+    if enrich:
+        vulnerabilities, research_warnings, sources_queried = research_cves(cve_ids)
+    else:
+        vulnerabilities, research_warnings, sources_queried = [], [], []
     report = ResearchReport(
         parser=parsed.parser,
         services=[
@@ -113,8 +138,9 @@ def _analyze(input_name: str, input_format: str, output: str | None, as_json: bo
             for service in parsed.services
         ],
         findings=parsed.findings,
-        warnings=parsed.warnings,
-        sources_queried=[],
+        vulnerabilities=vulnerabilities,
+        warnings=[*parsed.warnings, *research_warnings],
+        sources_queried=sources_queried,
     )
     if output:
         Path(output).write_text(
@@ -132,7 +158,9 @@ def _analyze(input_name: str, input_format: str, output: str | None, as_json: bo
 def run(argv: Sequence[str] | None = None) -> None:
     args = _build_parser().parse_args(argv)
     if args.command == "analyze":
-        raise SystemExit(_analyze(args.input, args.format, args.output, args.json))
+        raise SystemExit(
+            _analyze(args.input, args.format, args.output, args.json, not args.no_enrich)
+        )
     if args.command == "serve":
         uvicorn.run(
             "vre.api.app:app",
