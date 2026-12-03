@@ -69,11 +69,19 @@ def test_cli_history_compare_renders_summary(tmp_path, monkeypatch, capsys) -> N
     monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'compare.db'}")
     first = ResearchReport(
         parser="nmap",
-        services=[ServiceResearch(fingerprint=ServiceFingerprint(host="192.0.2.10", port=22, version="9.3"))],
+        services=[
+            ServiceResearch(
+                fingerprint=ServiceFingerprint(host="192.0.2.10", port=22, version="9.3")
+            )
+        ],
     )
     second = ResearchReport(
         parser="nmap",
-        services=[ServiceResearch(fingerprint=ServiceFingerprint(host="192.0.2.10", port=22, version="9.9"))],
+        services=[
+            ServiceResearch(
+                fingerprint=ServiceFingerprint(host="192.0.2.10", port=22, version="9.9")
+            )
+        ],
     )
     first_id = save_report(first)
     second_id = save_report(second)
