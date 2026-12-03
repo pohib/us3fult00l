@@ -5,6 +5,8 @@
 - [x] FastAPI health endpoint
 - [x] Nmap normal, XML, and grepable parsers
 - [x] Nuclei JSON, JSONL, and text parsers
+- [x] SARIF 2.1.0 ingestion for Semgrep/CodeQL/Trivy-compatible reports
+- [x] Extract CVE/CWE identifiers and references from scanner findings
 - [x] Shared normalized scanner finding model
 - [x] Normalized service fingerprint model
 - [x] Initial parser/API tests and CI workflow
