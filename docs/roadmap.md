@@ -1,23 +1,84 @@
-# Roadmap
+# Automated Penetration Testing Toolkit (APTT) — Product Definition
 
-VRE is developed first as a self-contained vulnerability research application. CLI, local storage, reports, and source research must remain useful without an LLM. HTTP/OpenAPI is an optional integration surface.
+APTT is planned as a standalone, integrated platform for authorized penetration testing and security assessment. It is not limited to vulnerability lookup: it coordinates the assessment lifecycle from engagement setup and reconnaissance through vulnerability research, PoC engineering, initial access, internal assessment, privilege-escalation research, persistence assessment, post-exploitation research, lateral-movement research, cleanup, and reporting.
+
+The product consists of a shared deterministic Core, a graphical application (APTT GUI), a command-line application (APTT CLI), a local API, persistent project/engagement storage, background task processing, terminal/session management, and a pluggable tool-integration layer. GUI and CLI are first-class clients of the same Core and data model; neither may implement a separate analysis pipeline.
+
+### Product identity and operating principles
+- Product name: **Automated Penetration Testing Toolkit**; short name: **APTT**.
+- Canonical CLI executable: `aptt`; Python distribution: `automated-penetration-testing-toolkit`; Python import package: `aptt`.
+- Use APTT consistently in application metadata, package metadata, CLI help/errors, API metadata, environment variables, default database names, documentation, tests, CI, and user-facing messages. Any temporary compatibility alias must be explicitly documented and must not remain the canonical interface.
+- APTT is an orchestration and research platform. Specialized external tools perform domain-specific collection and testing; APTT manages scope, assets, evidence, analysis, workflow state, follow-up planning, and reporting.
+- The standalone Core must remain fully useful without an LLM, Open WebUI, remote agent, or permanent network listener. LLM integration is an optional client layer and is implemented last.
+- Separate recommendation, queued task, attempted action, observed result, diagnostic confirmation, actual access, and confirmed impact. Never promote an unverified hypothesis into a fact.
+- Preserve provenance and traceability from engagement scope and source artifact through normalized evidence, finding, PoC revision, task, validation result, and report.
+
+### Unified Core, GUI, CLI, and persistent workspace
+- **APTT Core:** owns domain models, engagement/scope validation, evidence ingestion and normalization, asset inventory, correlation, vulnerability research, PoC lifecycle state, attack-path graph, deterministic research planning, task orchestration contracts, and report generation.
+- **APTT GUI:** provides an integrated workspace for engagement setup, target/scope management, asset and network views, scan/import history, findings and CVEs, PoC references and revisions, validation evidence, task queue, managed terminals, access contexts, internal research, attack paths, cleanup tracking, and report generation. Long-running work must show persisted progress and survive UI reconnects.
+- **APTT CLI:** provides equivalent core workflows for automation and power users: create/list/open engagements, configure scope and profiles, import scanner/evidence files, run analysis, inspect assets/findings/PoCs, request follow-up plans, manage task/recommendation states, inspect history, export reports, and invoke supported tool adapters. CLI and GUI must share the same Core services and persistent data.
+- **Local API:** exposes versioned operations for GUI/CLI clients, integrations, and the optional LLM layer. API availability must not be required for direct Core/CLI operation.
+- **Shared storage:** persist projects, engagements, scope and exclusions, assets, services, identities, raw artifacts, normalized evidence, findings, CVE research, PoC metadata/artifacts/revisions, access contexts, tasks, terminal/session metadata, attack-path edges, cleanup records, and reports. Use migrations and preserve existing user data when schemas evolve.
+- **Background workers and terminal management:** long-running supported tasks run outside interactive request handling; terminal output, exit state, artifacts, and task links are retained. Local tool terminals, remote authenticated sessions, and access contexts are distinct entities.
+- **Functional parity:** every core workflow exposed in GUI must have a documented CLI/API equivalent where practical; client-specific presentation must not change analysis results or finding state.
+
+### Full assessment lifecycle
+1. Engagement Setup — objectives, authorized targets, scope, exclusions, time window, credentials context, permitted action categories, profile selection, and engagement metadata.
+2. External Reconnaissance — asset discovery, DNS, network, TLS, web/API, exposed services, and external attack-surface mapping.
+3. Vulnerability Research — normalize evidence, identify products/versions, correlate CVEs and advisories, assess applicability, confidence, and coverage gaps.
+4. PoC Engineering — discover and review existing PoCs; generate diagnostic PoCs; where technically feasible generate full exploit PoCs; document, validate, diagnose failures, revise, and retest.
+5. Initial Access — distinguish candidate vulnerabilities, diagnostic confirmation, exploit attempts, and actually established access contexts.
+6. Internal Reconnaissance — collect and normalize scoped host, endpoint, identity, network, service, package, configuration, and trust evidence from confirmed access contexts or supplied artifacts.
+7. Privilege Escalation Research — analyze local privilege boundaries, permissions, services, packages, kernel/build evidence, identities, and applicable vulnerabilities; track hypotheses and confirmed transitions separately.
+8. Persistence Research — assess persistence exposure and defensive visibility using authorized benign/reversible validation; track test artifacts and cleanup state.
+9. Post-Exploitation Research — assess scoped capabilities, exposed resources, security controls, identity and network relationships; distinguish accessible, inspected, and actually collected/transferred data.
+10. Lateral Movement & Pivot Research — model evidence-backed potential paths and confirmed access transitions across in-scope assets.
+11. Cleanup & Recovery — inventory assessment-created changes/artifacts, record cleanup attempts and verified restoration, and report residual items separately from remediation.
+12. Reporting — produce evidence-linked technical findings, coverage limitations, timelines, PoC and validation states, access transitions, attack paths, cleanup status, and executive/technical exports.
+
+### PoC Engineering: generation, debugging, and repair
+- Search configured public/vendor/research sources for existing PoCs; retain source provenance, revision/hash where available, stated prerequisites, affected versions/platforms, license/source trust notes, and validation status. A link or repository label is not a validated PoC.
+- Evaluate a candidate against target evidence, product/version/build, architecture, configuration, dependencies, authentication context, and intended outcome. Record compatibility as confirmed, likely, incompatible, or unknown with rationale.
+- Generate a **diagnostic PoC** when needed to test a specific vulnerability condition with minimal impact. A diagnostic result confirms only the tested condition and does not imply full exploitation or access.
+- Offer **full Exploit PoC generation** when technically feasible and supported by sufficient evidence. For confirmed findings, present the provisional CVSS assessment and offer generation to the analyst; do not silently equate diagnostic success with permission to execute a full exploit. Display the agreed exploit-risk warning with generated full PoCs.
+- Generate a complete usage guide with purpose/mechanism, prerequisites, environment, dependencies and installation, parameters, execution sequence, expected output, interpretation, troubleshooting, limitations, and cleanup/recovery notes.
+- Distinguish static review, syntax/dependency checks, controlled runtime validation, diagnostic confirmation, successful exploitation, and impact confirmation. Never label an unexecuted or unvalidated artifact as working.
+- **PoC failure diagnosis:** accept the exact PoC revision, invocation parameters, environment/platform details, stdout/stderr, exit code, stack trace, target response, and relevant evidence. Classify likely failure causes such as wrong assumptions, version mismatch, missing dependency, invalid parameters, protocol/configuration mismatch, permissions, network conditions, or environmental constraints.
+- **Evidence-driven repair:** identify missing facts first; when required, create a concrete evidence request or narrowly scoped follow-up task. Produce a new versioned PoC revision with a change summary and rationale; preserve the original artifact and all prior results.
+- **Retest lifecycle:** track generated → statically reviewed → ready for analyst validation → attempted → validated / failed / inconclusive / incompatible / blocked by missing evidence. A repaired PoC must be retested; a code change alone is not proof of repair.
+- Prevent blind infinite rewrite loops. Bound retries by distinct evidence or meaningful hypotheses, detect repeated failures, and return a clear blocker/alternative research path when progress is not evidence-supported.
+- Apply the same PoC lifecycle to initial-access and privilege-escalation research while explicitly identifying the intended transition and required privilege context.
+
+### Product-level acceptance criteria
+- A clean installation exposes the APTT CLI and GUI entry points with consistent product/version metadata and one shared persistent workspace.
+- A user can complete supported workflows from CLI without launching GUI, and the GUI can reopen and inspect the same engagement, tasks, artifacts, and reports.
+- Importing evidence from multiple tools updates one normalized asset/evidence model and preserves raw source artifacts and provenance.
+- Manual, Assisted, and Automated modes are selectable by engagement/workflow; unsupported integrations degrade to explicit manual evidence requests.
+- Background tasks, terminals, task history, and reports remain recoverable after application or UI restart.
+- PoC references, generated artifacts, revisions, failure diagnoses, repair rationale, and retest evidence are linked and auditable.
+- End-to-end tests cover GUI/API/CLI service parity at the Core boundary, lifecycle state transitions, data migrations, and recovery after interrupted tasks.
+- Packaging, CI, docs, examples, environment templates, and tests use APTT naming; any intentional legacy compatibility is explicit and tested.
+
+## Implementation roadmap
+
+APTT is developed first as a self-contained vulnerability research application. CLI, local storage, reports, and source research must remain useful without an LLM. HTTP/OpenAPI is an optional integration surface.
 
 ## Cross-cutting assessment model
-VRE is intended for authorized black-box, gray-box, and white-box security assessments. These are engagement profiles over one shared evidence and asset model, not separate products or separate analysis engines.
+APTT is intended for authorized black-box, gray-box, and white-box security assessments. These are engagement profiles over one shared evidence and asset model, not separate products or separate analysis engines.
 
 - **Black-box:** analyze externally observable attack surface and evidence supplied by network, web, API, DNS, TLS, and other external assessment tools. Do not assume internal host, package, source-code, or identity visibility.
 - **Gray-box:** correlate external observations with explicitly supplied credentials, limited authenticated results, partial inventories, architecture notes, and scoped internal access.
 - **White-box:** additionally consume source code findings, dependency and SBOM data, endpoint inventories, configuration audits, cloud/container configuration, identity-system exports, and other internal artifacts.
 - A single engagement may combine profiles by target or asset. The selected profile controls expected evidence, coverage gaps, and recommendation eligibility; it must never be used to infer that inaccessible evidence is absent.
-- All recommendations must be tied to an explicitly authorized engagement scope, a concrete asset/evidence gap, a tool capability, expected output, and a risk category. VRE proposes commands and workflows; it does not silently execute scanners, exploit code, or model-generated commands.
+- All recommendations must be tied to an explicitly authorized engagement scope, a concrete asset/evidence gap, a tool capability, expected output, and a risk category. APTT proposes commands and workflows; it does not silently execute scanners, exploit code, or model-generated commands.
 - Tool support has two distinct dimensions: importing and normalizing tool output, and planning a useful next assessment step with that tool. An import adapter does not imply a follow-up planner exists, and a planner must verify tool availability/version/options before presenting a command.
 - Evidence provenance, timestamps, coverage limitations, authentication context, and collection method must survive normalization and report comparison.
 
 ## End-to-end assessment lifecycle and attack-path research
 
-VRE is intended to coordinate an iterative, evidence-driven assessment from initial scope definition through external discovery, vulnerability research, initial access, internal reconnaissance, privilege analysis, persistence assessment, post-exploitation research, lateral-movement research, cleanup, and reporting. These are connected research stages over one engagement and shared asset/evidence model, not isolated tools or an assumption that every stage is applicable to every target.
+APTT is intended to coordinate an iterative, evidence-driven assessment from initial scope definition through external discovery, vulnerability research, initial access, internal reconnaissance, privilege analysis, persistence assessment, post-exploitation research, lateral-movement research, cleanup, and reporting. These are connected research stages over one engagement and shared asset/evidence model, not isolated tools or an assumption that every stage is applicable to every target.
 
-- **Initial access and privilege escalation are distinct access transitions.** A vulnerable service, a successful diagnostic check, an exploit attempt, and an actually obtained interactive/non-interactive access context are separate facts. VRE must never infer that an account was created, a session exists, or elevated privileges were obtained unless evidence confirms it.
+- **Initial access and privilege escalation are distinct access transitions.** A vulnerable service, a successful diagnostic check, an exploit attempt, and an actually obtained interactive/non-interactive access context are separate facts. APTT must never infer that an account was created, a session exists, or elevated privileges were obtained unless evidence confirms it.
 - **Access Context:** record the affected asset, principal/account, access mechanism, authentication context, observed privilege level, confirmed capabilities, collection time, provenance, and unknowns. Support multiple simultaneous contexts per asset and engagement, and preserve their history as access changes.
 - **Persistence Research:** assess whether persistence mechanisms or weaknesses are present and whether authorized, benign, reversible validation can demonstrate detection and response. Track observed mechanism, required privilege, evidence, telemetry/detection outcome, test artifact, cleanup status, and residual uncertainty. Do not equate a persistence hypothesis with established persistence.
 - **Post-Exploitation Research:** organize scoped, evidence-based assessment of the capabilities and exposure available from a confirmed access context: host configuration, identity and privilege boundaries, services, applications, permitted data exposure, network relationships, and security-control visibility. Record what was inspected and its coverage; do not infer that accessible data was collected or transferred.
@@ -25,7 +86,7 @@ VRE is intended to coordinate an iterative, evidence-driven assessment from init
 - **Cleanup and recovery:** maintain an inventory of assessment-created artifacts and changes, record cleanup attempts and outcomes, and identify residual artifacts requiring analyst attention. Preserve evidence and audit history while distinguishing cleanup from remediation.
 - The planner must treat persistence, post-exploitation, lateral movement, and cleanup as profile- and scope-aware domains. It should provide manual evidence requests when a reliable adapter or validated workflow is unavailable.
 - The PoC model must be context-aware: initial-access and privilege-escalation findings use the same discovery, applicability, provenance, validation, diagnostic-PoC, and exploit-PoC lifecycle, while clearly identifying the intended outcome and required preconditions. A privilege-escalation candidate must not be presented as a successful elevation until confirmed.
-- VRE remains useful without remote agents or a permanent listener. Evidence can arrive through tool adapters, explicit imports, manual analyst input, or optional authenticated collection integrations. Any execution/collection integration is separate from deterministic analysis and must respect engagement scope and action permissions.
+- APTT remains useful without remote agents or a permanent listener. Evidence can arrive through tool adapters, explicit imports, manual analyst input, or optional authenticated collection integrations. Any execution/collection integration is separate from deterministic analysis and must respect engagement scope and action permissions.
 
 ## Tool ecosystem map (planned coverage; not a claim of current implementation)
 The following are candidate tool families to guide adapter and planner development. A tool is not considered supported merely because it is named here: support requires a documented adapter or validated recommendation template, fixtures, version/option checks, and clear safety/scope metadata.
@@ -44,23 +105,23 @@ The following are candidate tool families to guide adapter and planner developme
 
 The planner must not assume every candidate tool is installed, licensed, reachable, or suitable for every engagement. It should expose prerequisites and offer a manual evidence request when no validated automated workflow exists. Missing evidence is not a negative finding.
 
-## VRE operating model and orchestration architecture
+## APTT operating model and orchestration architecture
 
-VRE is the central workspace and coordinator for an authorized assessment. External tools remain specialized executors and evidence sources; VRE owns project state, evidence normalization, correlation, task orchestration, follow-up planning, and reporting. Core analysis and planning must work without an LLM.
+APTT is the central workspace and coordinator for an authorized assessment. External tools remain specialized executors and evidence sources; APTT owns project state, evidence normalization, correlation, task orchestration, follow-up planning, and reporting. Core analysis and planning must work without an LLM.
 
 ### Operating modes
-- **Manual mode:** the analyst runs tools independently and imports files, pastes output, or submits evidence through the CLI/API/UI. VRE parses, correlates, tracks coverage, and recommends next steps.
-- **Assisted mode:** VRE checks tool availability and version, prepares narrowly scoped commands/tasks, and presents them for analyst execution either in a VRE-managed terminal or an external terminal. Results are returned to the originating task and engagement.
-- **Automated mode:** VRE can schedule and run supported tool integrations and collection workflows, collect outputs, normalize evidence, and enqueue subsequent eligible research tasks within the engagement's configured scope and permitted action categories.
+- **Manual mode:** the analyst runs tools independently and imports files, pastes output, or submits evidence through the CLI/API/UI. APTT parses, correlates, tracks coverage, and recommends next steps.
+- **Assisted mode:** APTT checks tool availability and version, prepares narrowly scoped commands/tasks, and presents them for analyst execution either in a APTT-managed terminal or an external terminal. Results are returned to the originating task and engagement.
+- **Automated mode:** APTT can schedule and run supported tool integrations and collection workflows, collect outputs, normalize evidence, and enqueue subsequent eligible research tasks within the engagement's configured scope and permitted action categories.
 - Modes may be selected per engagement or workflow and mixed within one engagement. Unsupported tools/workflows fall back to manual evidence requests rather than blocking the assessment.
 
 ### Tool integration and evidence flow
 - **Tool Integration Layer:** provide a common adapter contract for tool discovery, availability/version/capability checks, input preparation, invocation where supported, output collection, exit status, errors, and raw artifact retention. Keep import/normalization support distinct from execution support and follow-up planning support.
 - **Evidence Ingestion & Normalization:** accept structured reports, JSON/XML/text, stdin/API submissions, manual observations, and supported live tool output. Normalize into shared assets, services, identities, findings, observations, and evidence while retaining original artifacts, source tool/version, invocation parameters, timestamps, collection method, authentication context, and coverage limitations.
-- **Nmap workflow:** support XML as the preferred structured interchange format, alongside normal and grepable output. Support manual import, watched-directory ingestion, and launching an installed Nmap from VRE where supported. On new results, update assets/services, compare with prior observations, run correlation, and enqueue relevant follow-up analysis.
+- **Nmap workflow:** support XML as the preferred structured interchange format, alongside normal and grepable output. Support manual import, watched-directory ingestion, and launching an installed Nmap from APTT where supported. On new results, update assets/services, compare with prior observations, run correlation, and enqueue relevant follow-up analysis.
 - **Watched directories and event-driven ingestion:** optionally monitor configured result directories and import new/changed supported artifacts with duplicate detection and clear import status. This is a convenience path, not a required dependency.
 - **Tool capability registry:** describe each supported tool's domains, supported versions/options, input/output formats, authentication requirements, prerequisites, evidence produced, execution/import/planning capabilities, and action category. Never infer support from a tool's name alone.
-- **Remote collection:** support optional authenticated outbound collection integrations and optional remote result-submission/collector adapters where appropriate. VRE must not require a permanent network listener, reverse connection, or resident agent for ordinary operation; manual import and local tool execution remain valid paths.
+- **Remote collection:** support optional authenticated outbound collection integrations and optional remote result-submission/collector adapters where appropriate. APTT must not require a permanent network listener, reverse connection, or resident agent for ordinary operation; manual import and local tool execution remain valid paths.
 
 ### Runtime orchestration
 - **Task Manager / scheduler:** persist tasks, dependencies, priority, queue state, start/end times, execution status, exit information, produced artifacts, retryability, and links to the engagement, asset, evidence gap, and originating recommendation.
@@ -76,11 +137,11 @@ VRE is the central workspace and coordinator for an authorized assessment. Exter
 - **Resilience:** tool absence, process failure, malformed output, worker restart, API/UI disconnection, and partial imports must not destroy existing evidence or project state. Report partial completion and preserve diagnostic details.
 
 ## Implementation order
-1. Complete Milestone 7 (Guided follow-up reconnaissance) in VRE Core.
+1. Complete Milestone 7 (Guided follow-up reconnaissance) in APTT Core.
 2. Revisit and complete every remaining unchecked item in Milestones 0–6 in dependency order.
 3. Complete Milestone 8 (local LLM integration) only after the standalone application, its workflows, reports, and tests are stable and polished.
 
-Milestone 8 must not become a prerequisite for any core VRE capability.
+Milestone 8 must not become a prerequisite for any core APTT capability.
 
 ## Milestone 0 — Standalone foundation
 - [x] Python package and installable CLI
@@ -195,7 +256,7 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Prepare stable API and machine-readable response contracts for later LLM integrations
 - [ ] Windows installer, upgrade path, logs, and backup/restore
 
-## Milestone 7 — Guided follow-up reconnaissance (VRE Core; no LLM dependency)
+## Milestone 7 — Guided follow-up reconnaissance (APTT Core; no LLM dependency)
 - [x] Model initial evidence gaps for open services with missing product/version data, hosts with no parsed services, and filtered/closed-only port results
 - [ ] Expand evidence-gap modeling to incomplete banners, ambiguous protocols, service-specific missing metadata, and routing/firewall hypotheses
 - [ ] Make evidence-gap analysis independent of Nmap and reusable across network, web, API, identity, endpoint, wireless, mobile, cloud, container, database, source-code, dependency, persistence, post-exploitation, and cleanup domains
@@ -206,7 +267,7 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Add a tool capability registry describing supported input/output formats, domains, authentication needs, action categories, version/option constraints, prerequisites, evidence produced, and separate import/execution/planning capabilities
 - [ ] Implement a common Tool Integration Layer contract while keeping each adapter independently testable
 - [ ] Implement event-driven task orchestration so new evidence can update the engagement and enqueue deduplicated follow-up tasks
-- [ ] Add Nmap orchestration paths for XML-preferred structured import, normal/grepable import, watched-directory ingestion, and optional direct launch from VRE
+- [ ] Add Nmap orchestration paths for XML-preferred structured import, normal/grepable import, watched-directory ingestion, and optional direct launch from APTT
 - [ ] Add manual, assisted, and automated workflow policies that can be mixed per engagement and fall back to manual evidence requests when integrations are unavailable
 - [ ] Add a multi-tool recommendation planner; Nmap must be one provider among network, web, API, AD, endpoint, wireless, mobile, cloud, container, database, code-analysis, persistence-assessment, and post-exploitation evidence tools
 - [ ] Connect planner recommendations to Task Manager so analyst-approved or policy-eligible tasks can be queued, tracked, resumed, and linked to resulting evidence
@@ -259,16 +320,16 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Integrate with Open WebUI using documented API/tool-calling workflows; keep Open WebUI optional
 - [ ] Build compact, evidence-linked context packages for LLM prompts instead of sending unbounded raw scan output
 - [ ] Return structured results to the chat: affected assets, services, CVEs, applicability state, confidence, evidence, CVSS assessment, PoC references/artifacts and validation states, warnings, and next-step recommendations
-- [ ] Let the LLM explain and discuss recommendations already generated by VRE; it must not select evidence gaps or generate authoritative commands in place of the core planner
-- [ ] Feed command output back into VRE and re-run deterministic parsing, correlation, and research before the LLM responds again
+- [ ] Let the LLM explain and discuss recommendations already generated by APTT; it must not select evidence gaps or generate authoritative commands in place of the core planner
+- [ ] Feed command output back into APTT and re-run deterministic parsing, correlation, and research before the LLM responds again
 - [ ] Add an interactive investigation state so chat sessions can reference the same project, target, reports, and recommendation statuses
-- [ ] Add LLM-assisted exploit research: compare PoC prerequisites and platform/version claims with VRE evidence, identify missing validation, and distinguish references from reviewed or validated PoCs
-- [ ] Let the LLM explain VRE-generated provisional CVSS scores and vectors without independently changing the score or evidence state
-- [ ] Let the LLM help the analyst request Exploit PoC generation and explain the generated artifact and usage guide; PoC generation remains a VRE capability and must work without an LLM
+- [ ] Add LLM-assisted exploit research: compare PoC prerequisites and platform/version claims with APTT evidence, identify missing validation, and distinguish references from reviewed or validated PoCs
+- [ ] Let the LLM explain APTT-generated provisional CVSS scores and vectors without independently changing the score or evidence state
+- [ ] Let the LLM help the analyst request Exploit PoC generation and explain the generated artifact and usage guide; PoC generation remains a APTT capability and must work without an LLM
 - [ ] Allow exploitation planning and validation assistance only for explicitly authorized targets and scoped engagements; require user approval before any intrusive action
-- [ ] Keep command execution outside the LLM provider: VRE may propose commands, but must not silently execute model-generated commands or downloaded PoCs
+- [ ] Keep command execution outside the LLM provider: APTT may propose commands, but must not silently execute model-generated commands or downloaded PoCs
 - [ ] Enforce target scope, action categories, approval records, timeouts, and audit logging at any future execution boundary
-- [ ] Ensure model output cannot change VRE applicability, confidence, or validation states without deterministic evidence and explicit analyst decisions
+- [ ] Ensure model output cannot change APTT applicability, confidence, or validation states without deterministic evidence and explicit analyst decisions
 - [ ] Provide a fully functional no-LLM mode; provider outages or malformed model output must not affect core research
 - [ ] Add mocked-provider tests for tool calling, malformed responses, timeouts, provider outages, context limits, and multi-turn feedback loops
 - [ ] Document local deployment examples for Ollama, LM Studio, and Open WebUI without requiring cloud services
@@ -277,7 +338,7 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - Every parser/source adapter has fixture-based tests.
 - Network source failures must not destroy parsed scan data.
 - Applicability is never inferred from a banner alone.
-- Follow-up commands must be generated by deterministic VRE Core logic, tied to a specific evidence gap and discovered target; no generic command dumps and no LLM dependency.
+- Follow-up commands must be generated by deterministic APTT Core logic, tied to a specific evidence gap and discovered target; no generic command dumps and no LLM dependency.
 - An empty or no-open-ports scan must produce explicit coverage limitations and prioritized next-step guidance.
 - Public PoC metadata is not described as a validated exploit.
 - Diagnostic PoC success is recorded as evidence for the tested condition, not as proof of every exploit precondition or impact.
@@ -291,5 +352,5 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - Cleanup records distinguish assessment-created artifacts, attempted cleanup, verified cleanup, residual artifacts, and remediation.
 - PoC generation does not silently execute generated or downloaded code.
 - Reports remain readable and exportable without an LLM.
-- LLM output is advisory; only VRE evidence and explicit analyst decisions can change technical finding states.
+- LLM output is advisory; only APTT evidence and explicit analyst decisions can change technical finding states.
 - No model-generated command or downloaded PoC is executed without explicit user approval and scope validation.
