@@ -39,6 +39,15 @@ def _connect() -> Iterator[sqlite3.Connection]:
             connection.execute("PRAGMA journal_mode=WAL")
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS recommendation_statuses (
+                recommendation_id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS reports (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 created_at TEXT NOT NULL,
@@ -108,3 +117,41 @@ def get_report(report_id: int) -> ResearchReport | None:
     if row is None:
         return None
     return ResearchReport.model_validate(json.loads(row["report_json"]))
+
+
+
+def get_recommendation_statuses(
+    recommendation_ids: list[str],
+) -> dict[str, str]:
+    """Return persisted analyst statuses for the supplied stable recommendation IDs."""
+    if not recommendation_ids:
+        return {}
+    placeholders = ",".join("?" for _ in recommendation_ids)
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT recommendation_id, status FROM recommendation_statuses "
+            f"WHERE recommendation_id IN ({placeholders})",
+            recommendation_ids,
+        ).fetchall()
+    return {row["recommendation_id"]: row["status"] for row in rows}
+
+
+def update_recommendation_status(recommendation_id: str, status: str) -> None:
+    """Persist an analyst-updated status for a stable recommendation ID."""
+    from datetime import UTC, datetime
+
+    allowed = {"suggested", "executed", "inconclusive", "completed"}
+    if status not in allowed:
+        raise ValueError(f"Unsupported recommendation status: {status}")
+    with _connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO recommendation_statuses (
+                recommendation_id, status, updated_at
+            ) VALUES (?, ?, ?)
+            ON CONFLICT(recommendation_id) DO UPDATE SET
+                status = excluded.status,
+                updated_at = excluded.updated_at
+            """,
+            (recommendation_id, status, datetime.now(UTC).isoformat()),
+        )
