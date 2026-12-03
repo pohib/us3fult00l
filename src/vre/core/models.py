@@ -16,6 +16,7 @@ class ServiceFingerprint(BaseModel):
     version: str | None = None
     extra_info: str | None = None
     cpe: list[str] = Field(default_factory=list)
+    identity_hints: list[str] = Field(default_factory=list)
     source: str = "unknown"
 
 
