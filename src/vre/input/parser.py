@@ -1,6 +1,7 @@
 """Input format detection and parser dispatch."""
 
 import json
+import re
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ParseResult, ScanInput, ServiceFingerprint
@@ -72,7 +73,7 @@ def _detect_format(raw: str) -> str:
             return "whatweb_json"
         return "json"
     lowered = raw.lower()
-    if "sqlmap" in lowered and any(
+    if ("sqlmap" in lowered or "back-end dbms:" in lowered) and any(
         marker in lowered for marker in ("parameter:", "back-end dbms:", "sql injection")
     ):
         return "sqlmap_text"
@@ -83,7 +84,9 @@ def _detect_format(raw: str) -> str:
         return "nikto_text"
     if "Nmap scan report for" in raw or "Starting Nmap" in raw:
         return "nmap"
-    return "nmap"
+    if any(re.match(r"^\\d+/(tcp|udp)\\s+open\\b", line.strip()) for line in raw.splitlines()):
+        return "nmap"
+    return "unknown"
 
 
 def parse_scan(scan: ScanInput) -> ParseResult:
