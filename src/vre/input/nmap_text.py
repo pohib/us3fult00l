@@ -13,13 +13,12 @@ _PORT_LINE = re.compile(
 )
 _HOST_LINE = re.compile(r"^Nmap scan report for\s+(?P<host>.+)$", re.IGNORECASE)
 _PRODUCT_VERSION = re.compile(
-    r"^(?P<product>.+?)\s+(?P<version>\d[\w.+:~\-]*)"
-    r"(?:\s+\((?P<extra>.*)\))?$"
+    r"^(?P<product>.+?)\s+(?P<version>\d[\w.+:~\-]*)(?:\s+(?P<extra>.*))?$"
 )
 
 
 def parse_nmap_text(text: str) -> ParseResult:
-    """Parse common Nmap -oN output; unknown lines are ignored with warnings."""
+    """Parse common Nmap -oN output and preserve vendor/package suffixes."""
     current_host = "unknown"
     services: list[ServiceFingerprint] = []
     warnings: list[str] = []
@@ -34,16 +33,16 @@ def parse_nmap_text(text: str) -> ParseResult:
             match = _HOST_LINE.match(line)
             if match:
                 host_value = match.group("host")
-                # Nmap may render: hostname (192.0.2.10)
                 ip_match = re.search(r"\(([^()]+)\)$", host_value)
                 current_host = ip_match.group(1) if ip_match else host_value
             continue
-        if line.startswith("PORT ") or line.startswith("SERVICE ") or line.startswith("VERSION "):
+        if line.startswith(("PORT ", "SERVICE ", "VERSION ")):
             saw_nmap = True
             continue
+
         match = _PORT_LINE.match(line)
         if not match:
-            if line.startswith("Nmap done:") or line.startswith("Starting Nmap"):
+            if line.startswith(("Nmap done:", "Starting Nmap")):
                 saw_nmap = True
             continue
 
