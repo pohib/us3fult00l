@@ -283,7 +283,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                 print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
             else:
                 print(f"Comparing report #{args.before_id} → #{args.after_id}")
-                for section in ("services", "findings", "vulnerabilities"):
+                for section in ("hosts", "services", "findings", "vulnerabilities"):
                     item = result[section]
                     print(
                         f"{section.title()}: +{len(item['added'])} "
