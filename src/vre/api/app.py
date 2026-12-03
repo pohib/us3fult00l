@@ -19,7 +19,7 @@ from vre.storage import (
 )
 
 app = FastAPI(
-    title="Vulnerability Research Engine",
+    title="Automated Penetration Testing Toolkit",
     description=(
         "Parse scanner output and correlate discovered services with vulnerability "
         "intelligence. This service does not execute scans or exploits."
