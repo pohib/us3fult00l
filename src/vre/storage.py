@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -27,27 +29,35 @@ def _database_path() -> str:
     return str(target)
 
 
-def _connect() -> sqlite3.Connection:
+@contextmanager
+def _connect() -> Iterator[sqlite3.Connection]:
     database_path = _database_path()
     connection = sqlite3.connect(database_path, timeout=10)
     connection.row_factory = sqlite3.Row
-    if database_path != ":memory:":
-        connection.execute("PRAGMA journal_mode=WAL")
-    connection.execute(
-        """
-        CREATE TABLE IF NOT EXISTS reports (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            created_at TEXT NOT NULL,
-            parser TEXT NOT NULL,
-            service_count INTEGER NOT NULL,
-            finding_count INTEGER NOT NULL,
-            vulnerability_count INTEGER NOT NULL,
-            report_json TEXT NOT NULL
+    try:
+        if database_path != ":memory:":
+            connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                parser TEXT NOT NULL,
+                service_count INTEGER NOT NULL,
+                finding_count INTEGER NOT NULL,
+                vulnerability_count INTEGER NOT NULL,
+                report_json TEXT NOT NULL
+            )
+            """
         )
-        """
-    )
-    connection.commit()
-    return connection
+        connection.commit()
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def save_report(report: ResearchReport) -> int:
