@@ -23,7 +23,7 @@ class ScanInput(BaseModel):
     format: Literal[
         "auto", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml", "zap_xml",
         "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif", "trivy_json",
-        "sqlmap_text", "whatweb_json", "masscan_json", "openvas_xml", "json",
+        "sqlmap_text", "whatweb_json", "masscan_json", "openvas_xml", "nikto_text", "json",
     ] = "auto"
     source_name: str | None = None
 
