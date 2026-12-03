@@ -91,7 +91,7 @@ def test_api_report_history_returns_404_for_missing_report() -> None:
 
 def test_api_can_compare_two_saved_reports(tmp_path, monkeypatch) -> None:
     from vre.config import settings
-    from vre.core.models import ServiceFingerprint, ServiceResearch
+    from vre.core.models import ServiceResearch
 
     monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'compare.db'}")
     monkeypatch.setattr(
