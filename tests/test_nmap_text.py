@@ -76,6 +76,7 @@ Nmap done: 1 IP address (1 host up) scanned
     assert len(result.services) == 4
     assert result.services[0].state == "open"
     assert result.services[0].version == "1.10"
+    assert len(result.hosts) == 1
     assert result.hosts[0].status == "up"
     assert result.hosts[0].latency_ms == 0.37
     assert result.hosts[0].mac_address == "B4:2E:99:DA:4C:B8"
