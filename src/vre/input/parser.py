@@ -8,6 +8,7 @@ from vre.input.nmap_grepable import parse_nmap_grepable
 from vre.input.nmap_text import parse_nmap_text
 from vre.input.nmap_xml import parse_nmap_xml
 from vre.input.nuclei import parse_nuclei_json, parse_nuclei_text
+from vre.input.sarif import parse_sarif
 
 
 def _detect_format(raw: str) -> str:
@@ -30,6 +31,8 @@ def _detect_format(raw: str) -> str:
             except json.JSONDecodeError:
                 payload = None
         first_item = payload[0] if isinstance(payload, list) and payload else payload
+        if isinstance(first_item, dict) and isinstance(first_item.get("runs"), list):
+            return "sarif"
         if isinstance(first_item, dict) and (
             "template-id" in first_item or "templateID" in first_item
         ):
@@ -51,6 +54,8 @@ def parse_scan(scan: ScanInput) -> ParseResult:
     if input_format == "auto":
         input_format = _detect_format(raw)
 
+    if input_format == "sarif":
+        return parse_sarif(raw)
     if input_format == "nmap_xml":
         return parse_nmap_xml(raw)
     if input_format == "nmap_grepable":
