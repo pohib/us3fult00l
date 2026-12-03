@@ -21,9 +21,6 @@ nmap -sV -oN - 192.0.2.10 | vre analyze --json
 # Paste multiline scanner output manually, then enter .end on a separate line
 vre analyze --paste
 
-# Paste multiline scanner output manually, then enter .end on a separate line
-vre analyze --paste
-
 # Start the local HTTP API
 vre serve
 ```
