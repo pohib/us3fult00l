@@ -3,6 +3,7 @@
 from fastapi import FastAPI, HTTPException
 
 from vre import __version__
+from vre.comparison import compare_reports
 from vre.api.schemas import AnalyzeRequest, AnalyzeResponse
 from vre.core.exceptions import ScanParseError
 from vre.input.parser import parse_scan
@@ -52,6 +53,16 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
 def reports_endpoint(limit: int = 20) -> dict[str, object]:
     """List recent locally stored research reports."""
     return {"reports": list_reports(limit)}
+
+
+@app.get("/v1/reports/{before_id}/compare/{after_id}")
+def compare_reports_endpoint(before_id: int, after_id: int) -> dict[str, object]:
+    """Compare two saved reports and return added, removed, and changed records."""
+    before = get_report(before_id)
+    after = get_report(after_id)
+    if before is None or after is None:
+        raise HTTPException(status_code=404, detail="One or both reports were not found")
+    return compare_reports(before, after)
 
 
 @app.get("/v1/reports/{report_id}", response_model=AnalyzeResponse)
