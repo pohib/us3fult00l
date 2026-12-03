@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
 
 _CPE_PARTS = 11
 _NUMERIC_VERSION = re.compile(r"^[0-9]+(?:\.[0-9]+)*$")
