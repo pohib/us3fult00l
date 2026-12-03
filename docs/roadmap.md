@@ -90,10 +90,13 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [ ] Generate narrowly scoped commands using the actual discovered hosts and ports; avoid generic command dumps
 - [x] Add initial no-open-ports branches for hosts without parsed services, filtered TCP/UDP ports, and closed-only port results
 - [ ] Expand the no-open-ports decision tree with host-discovery, routing, firewall, privileges, and scan-method hypotheses
-- [ ] Add a "no CVE/PoC found" workflow that requests missing vendor, exact version, build, package revision, CPE, and platform evidence before broadening research
-- [ ] Track recommendation status (suggested / executed / inconclusive / completed) and suppress semantically duplicate follow-ups
+- [x] Add an initial no-CVE workflow that requests Linux distribution/package revision and backport evidence when a successful NVD keyword lookup returns no candidates
+- [ ] Extend the no-CVE workflow to Windows builds, vendor advisories, explicit CPE collection, and PoC-source coverage gaps
+- [x] Persist recommendation lifecycle status (suggested / executed / inconclusive / completed) across reports and expose analyst updates through the API
+- [ ] Add cross-report semantic duplicate suppression and CLI status-management commands
 - [x] Expose initial core recommendations through CLI text/JSON reports and the analysis API so any client can consume them
-- [ ] Add regression fixtures for version-unknown services, ambiguous banners, no-open-port scans, and services with no CVE matches
+- [x] Add regression tests for version-unknown services, no-open-port scans, recommendation status persistence, and initial Linux no-CVE package evidence
+- [ ] Add recorded scanner fixtures for ambiguous banners and broader no-CVE/no-PoC source scenarios
 - [ ] Keep recommendations evidence-driven; distinguish safe fingerprinting from intrusive validation and never claim a suggested command was executed
 
 ## Milestone 8 — Local LLM integration and assisted research workflow (optional client layer)
