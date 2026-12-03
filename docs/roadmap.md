@@ -21,7 +21,8 @@
 - [ ] Deterministic tests with recorded fixtures
 
 ## Milestone 2 — Correlation
-- [ ] CPE parsing and matching
+- [x] Basic CPE 2.2 to 2.3 normalization and NVD CPE lookup
+- [ ] Full CPE configuration and version-range evaluation
 - [ ] Version range evaluation
 - [ ] Vendor and Linux distribution backport handling
 - [ ] Explicit confidence rationale; no banner-only vulnerability claims
@@ -39,8 +40,10 @@
 - [ ] JSON report examples
 
 ## Milestone 5 — Scanner expansion
-- [ ] Burp Suite and OWASP ZAP importers
-- [ ] Nessus and OpenVAS importers
+- [ ] Burp Suite importer
+- [x] OWASP ZAP XML importer
+- [x] Nessus XML importer
+- [ ] OpenVAS/GVM XML importer
 - [ ] Nikto, SQLmap, WhatWeb and Masscan importers
 - [ ] Generic SARIF and CycloneDX ingestion
 - [ ] OS/package inventory inputs
