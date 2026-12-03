@@ -33,3 +33,22 @@ def test_auto_detects_generic_json_service_export() -> None:
     assert result.parser == "json"
     assert result.services[0].product == "nginx"
     assert result.services[0].version == "1.26.0"
+
+
+
+def test_auto_detects_and_reimports_vre_json_report() -> None:
+    result = parse_scan(
+        ScanInput(
+            raw_text=(
+                '{"parser":"nmap_text","hosts":[{"address":"192.0.2.10","status":"up"}],'
+                '"services":[{"fingerprint":{"host":"192.0.2.10","port":443,'
+                '"product":"nginx","version":"1.26.0"}}],'
+                '"findings":[{"source":"nmap_nse","title":"TLS evidence",'
+                '"description":"certificate expired"}]}'
+            )
+        )
+    )
+
+    assert result.hosts[0].status == "up"
+    assert result.services[0].product == "nginx"
+    assert result.findings[0].description == "certificate expired"
