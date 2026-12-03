@@ -9,8 +9,8 @@ from vre.input.burp import parse_burp_xml
 from vre.input.grype import parse_grype_json
 from vre.input.masscan import parse_masscan_json
 from vre.input.nessus import parse_nessus_xml
-from vre.input.nmap_grepable import parse_nmap_grepable
 from vre.input.nikto import parse_nikto_text
+from vre.input.nmap_grepable import parse_nmap_grepable
 from vre.input.nmap_text import parse_nmap_text
 from vre.input.nmap_xml import parse_nmap_xml
 from vre.input.nuclei import parse_nuclei_json, parse_nuclei_text
