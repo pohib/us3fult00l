@@ -71,7 +71,8 @@ class NVDClient:
         score = None
         severity = None
         metrics = cve.get("metrics", {})
-        for metric_name in ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
+        metric_names = ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2")
+        for metric_name in metric_names:
             metric_rows = metrics.get(metric_name, [])
             if not metric_rows:
                 continue
