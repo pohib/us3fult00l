@@ -7,7 +7,12 @@ import ipaddress
 import re
 from collections.abc import Sequence
 
-from vre.core.models import FollowUpRecommendation, HostFingerprint, ServiceFingerprint
+from vre.core.models import (
+    FollowUpRecommendation,
+    HostFingerprint,
+    ServiceFingerprint,
+    ServiceResearch,
+)
 
 _HOSTNAME_RE = re.compile(
     r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)"
@@ -34,6 +39,9 @@ def _recommendation_id(host: str, port: int | None, protocol: str, objective: st
 def generate_follow_up_recommendations(
     services: Sequence[ServiceFingerprint],
     hosts: Sequence[HostFingerprint] = (),
+    service_research: Sequence[ServiceResearch] = (),
+    service_research_warnings: Sequence[str] = (),
+    service_research_sources: Sequence[str] = (),
 ) -> list[FollowUpRecommendation]:
     """Build deterministic, narrowly scoped commands from observed evidence gaps.
 
@@ -42,6 +50,11 @@ def generate_follow_up_recommendations(
     """
     recommendations: list[FollowUpRecommendation] = []
     seen: set[str] = set()
+    research_by_endpoint = {
+        (item.fingerprint.host, item.fingerprint.port, item.fingerprint.protocol): item
+        for item in service_research
+    }
+    host_by_address = {item.address: item for item in hosts}
 
     for service in services:
         if service.state.casefold() != "open":
@@ -144,6 +157,71 @@ def generate_follow_up_recommendations(
                 "RootDSE naming contexts and supported LDAP capabilities.",
             )
 
+        research_result = research_by_endpoint.get(
+            (service.host, service.port, service.protocol)
+        )
+        host_fingerprint = host_by_address.get(service.host)
+        os_description = (
+            " ".join(host_fingerprint.os_matches).casefold()
+            if host_fingerprint else ""
+        )
+        if (
+            research_result is not None
+            and not research_result.candidates
+            and service.product
+            and service.version
+            and "NVD keyword search" in service_research_sources
+            and not service_research_warnings
+            and "linux" in os_description
+        ):
+            package_command = (
+                "cat /etc/os-release && "
+                "(command -v dpkg-query >/dev/null 2>&1 && "
+                "dpkg-query -W -f='${binary:Package}\\t${Version}\\n' || "
+                "command -v rpm >/dev/null 2>&1 && "
+                "rpm -qa --qf '%{NAME}\\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\\n')"
+            )
+            package_objective = (
+                "Collect Linux distribution package revisions after no CVE candidates"
+            )
+            package_id = _recommendation_id(
+                target, service.port, protocol, package_objective
+            )
+            if package_id not in seen:
+                seen.add(package_id)
+                recommendations.append(
+                    FollowUpRecommendation(
+                        recommendation_id=package_id,
+                        reason=(
+                            f"NVD keyword research returned no candidates for "
+                            f"{service.product} {service.version}. Network banners do not "
+                            "reliably expose distribution package revisions or backported "
+                            "security fixes; collect the host package inventory before "
+                            "concluding that no relevant CVE exists."
+                        ),
+                        target=target,
+                        missing_data=[
+                            "distribution and release",
+                            "installed package name",
+                            "full package revision",
+                            "backport/security patch status",
+                            "vendor advisory references",
+                        ],
+                        objective=package_objective,
+                        tool="host-shell",
+                        command=package_command,
+                        expected_evidence=(
+                            "Linux distribution release and installed package versions "
+                            "including Debian revisions or RPM release fields."
+                        ),
+                        priority="high",
+                        status="suggested",
+                        next_action=(
+                            "Run on the authorized Linux host, import the output into VRE, "
+                            "and repeat package-aware vulnerability correlation."
+                        ),
+                    )
+                )
         if script_group is not None and protocol == "tcp":
             scripts, script_objective, expected = script_group
             script_id = _recommendation_id(
