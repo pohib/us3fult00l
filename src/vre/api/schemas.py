@@ -16,6 +16,6 @@ class AnalyzeResponse(ResearchReport):
 
 
 class RecommendationStatusUpdate(BaseModel):
-    """Analyst-selected lifecycle status for a VRE recommendation."""
+    """Analyst-selected lifecycle status for a APTT recommendation."""
 
     status: Literal["suggested", "executed", "inconclusive", "completed"]
