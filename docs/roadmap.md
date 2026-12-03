@@ -74,7 +74,7 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [ ] Local web UI for projects, findings, and history
 - [ ] Stable, versioned OpenAPI contract
 - [ ] API authentication and request limits before LAN exposure
-- [ ] Optional LLM integrations (Open WebUI and generic OpenAI-compatible clients)
+- [ ] Prepare stable API and machine-readable response contracts for later LLM integrations
 - [ ] Windows installer, upgrade path, logs, and backup/restore
 
 ## Milestone 7 — Guided follow-up reconnaissance
@@ -89,6 +89,27 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [ ] Add regression fixtures for version-unknown services, ambiguous banners, no-open-port scans, and services with no CVE matches
 - [ ] Keep recommendations evidence-driven; distinguish safe fingerprinting from intrusive validation and never claim a suggested command was executed
 
+## Milestone 8 — Local LLM integration and assisted research workflow
+- [ ] Add a provider abstraction so the core application does not depend on one model runtime or vendor
+- [ ] Support local Ollama models through their native API
+- [ ] Support LM Studio and other local runtimes exposing an OpenAI-compatible API
+- [ ] Define connection settings, model selection, timeouts, health checks, and clear provider-unavailable behavior
+- [ ] Publish a stable, versioned tool/API contract for submitting scan output, retrieving reports, researching CVEs, and requesting follow-up recommendations
+- [ ] Integrate with Open WebUI using documented API/tool-calling workflows; keep Open WebUI optional
+- [ ] Build compact, evidence-linked context packages for LLM prompts instead of sending unbounded raw scan output
+- [ ] Return structured results to the chat: affected assets, services, CVEs, applicability state, confidence, evidence, PoC references, warnings, and next-step recommendations
+- [ ] Let the LLM explain VRE findings and propose follow-up reconnaissance commands tied to explicit evidence gaps
+- [ ] Feed command output back into VRE and re-run deterministic parsing, correlation, and research before the LLM responds again
+- [ ] Add an interactive investigation state so chat sessions can reference the same project, target, reports, and recommendation statuses
+- [ ] Add LLM-assisted exploit research: compare PoC prerequisites and platform/version claims with VRE evidence, identify missing validation, and distinguish references from reviewed or validated PoCs
+- [ ] Allow exploitation planning and validation assistance only for explicitly authorized targets and scoped engagements; require user approval before any intrusive action
+- [ ] Keep command execution outside the LLM provider: VRE may propose commands, but must not silently execute model-generated commands or downloaded PoCs
+- [ ] Enforce target scope, action categories, approval records, timeouts, and audit logging at any future execution boundary
+- [ ] Ensure model output cannot change VRE applicability, confidence, or validation states without deterministic evidence and explicit analyst decisions
+- [ ] Provide a fully functional no-LLM mode; provider outages or malformed model output must not affect core research
+- [ ] Add mocked-provider tests for tool calling, malformed responses, timeouts, provider outages, context limits, and multi-turn feedback loops
+- [ ] Document local deployment examples for Ollama, LM Studio, and Open WebUI without requiring cloud services
+
 ## Quality gates
 - Every parser/source adapter has fixture-based tests.
 - Network source failures must not destroy parsed scan data.
@@ -96,4 +117,4 @@ VRE is developed first as a self-contained vulnerability research application. C
 - Follow-up commands must be tied to a specific evidence gap and discovered target; no generic command dumps.
 - An empty or no-open-ports scan must produce explicit coverage limitations and prioritized next-step guidance.
 - Public PoC metadata is not described as a validated exploit.
-- Reports remain readable and exportable without an LLM.
+- Reports remain readable and exportable without an LLM.\n- LLM output is advisory; only VRE evidence and explicit analyst decisions can change technical finding states.\n- No model-generated command or downloaded PoC is executed without explicit user approval and scope validation.
