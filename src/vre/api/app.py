@@ -6,6 +6,7 @@ from vre import __version__
 from vre.api.schemas import AnalyzeRequest, AnalyzeResponse
 from vre.core.exceptions import ScanParseError
 from vre.input.parser import parse_scan
+from vre.research import research_cves
 
 app = FastAPI(
     title="Vulnerability Research Engine",
@@ -31,6 +32,8 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
     except ScanParseError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
+    vulnerabilities, research_warnings, sources_queried = research_cves(cve_ids)
     return AnalyzeResponse(
         parser=parsed.parser,
         services=[
@@ -38,6 +41,7 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
             for service in parsed.services
         ],
         findings=parsed.findings,
-        warnings=parsed.warnings,
-        sources_queried=[],
+        vulnerabilities=vulnerabilities,
+        warnings=[*parsed.warnings, *research_warnings],
+        sources_queried=sources_queried,
     )
