@@ -64,6 +64,10 @@ def parse_nessus_xml(text: str) -> ParseResult:
             except ValueError:
                 cvss_score = None
             location = f"{host_ip}:{port}/{protocol}" if port and port != "0" else host_ip
+            try:
+                port_number = int(port) if port and port != "0" else None
+            except ValueError:
+                port_number = None
             findings.append(
                 Finding(
                     source="nessus",
@@ -73,6 +77,7 @@ def parse_nessus_xml(text: str) -> ParseResult:
                     severity=_SEVERITY.get(item.attrib.get("severity", ""), "unknown"),
                     cvss_score=cvss_score,
                     host=host_ip,
+                    port=port_number,
                     matched_at=location,
                     tags=(
                         [item.attrib.get("pluginFamily", "")]
