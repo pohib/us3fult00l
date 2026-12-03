@@ -25,6 +25,11 @@ _LATENCY = re.compile(r"Host is up \((?P<latency>[0-9.]+)s latency\)")
 _MAC = re.compile(r"^MAC Address:\s*(?P<mac>[0-9A-F:]{17})(?:\s*\((?P<vendor>.*)\))?$", re.IGNORECASE)
 
 
+def _port_from_location(location: str) -> int | None:
+    match = re.search(r":(\\d+)/(?:tcp|udp)$", location)
+    return int(match.group(1)) if match else None
+
+
 def parse_nmap_text(text: str) -> ParseResult:
     """Parse Nmap normal output (-oN) and retain host, port and probe evidence."""
     current_host = "unknown"
@@ -58,9 +63,10 @@ def parse_nmap_text(text: str) -> ParseResult:
                 description=output or None,
                 host=current_host,
                 matched_at=script_location,
+                port=_port_from_location(script_location),
                 cve_ids=list(dict.fromkeys(item.upper() for item in _CVE.findall(output))),
                 cwe_ids=list(dict.fromkeys(item.upper() for item in _CWE.findall(output))),
-                raw={"script_id": active_script},
+                raw={"script_id": active_script, "output": output},
             )
         )
         active_script = None
