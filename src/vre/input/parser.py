@@ -14,25 +14,28 @@ def _detect_format(raw: str) -> str:
     stripped = raw.lstrip()
     if stripped.startswith("<?xml") or stripped.startswith("<nmaprun"):
         return "nmap_xml"
-    if stripped.startswith("Host:") and "Ports:" in stripped:
+    if any(line.startswith("Host:") and "Ports:" in line for line in raw.splitlines()):
         return "nmap_grepable"
     first_line = next((line.strip() for line in raw.splitlines() if line.strip()), "")
     if first_line.startswith("[") and "] [" in first_line and "http" in first_line.lower():
         return "nuclei_text"
     if stripped.startswith(("{", "[")):
         try:
-            first_payload = json.loads(stripped.splitlines()[0])
+            payload = json.loads(raw)
         except json.JSONDecodeError:
-            first_payload = None
-        if isinstance(first_payload, dict) and (
-            "template-id" in first_payload or "templateID" in first_payload
+            try:
+                payload = json.loads(first_line)
+            except json.JSONDecodeError:
+                payload = None
+        first_item = payload[0] if isinstance(payload, list) and payload else payload
+        if isinstance(first_item, dict) and (
+            "template-id" in first_item or "templateID" in first_item
         ):
-            return "nuclei_jsonl"
+            return "nuclei_jsonl" if "\n" in raw and not raw.lstrip().startswith("[") else "nuclei_json"
         return "json"
     if "Nmap scan report for" in raw or "Starting Nmap" in raw:
         return "nmap"
     return "nmap"
-
 
 def parse_scan(scan: ScanInput) -> ParseResult:
     raw = scan.raw_text or ""
