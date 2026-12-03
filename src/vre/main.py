@@ -123,6 +123,11 @@ def _render_text(report: ResearchReport) -> str:
             lines.append(f"    Extra: {fingerprint.extra_info}")
         if fingerprint.cpe:
             lines.append(f"    CPE: {', '.join(fingerprint.cpe)}")
+        if fingerprint.identity_hints:
+            lines.append(
+                "    Identity hints (low confidence): "
+                + ", ".join(fingerprint.identity_hints)
+            )
     for service_result in report.services:
         for candidate in service_result.candidates:
             score = (
