@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     http_user_agent: str = "VulnerabilityResearchEngine/0.1"
     nvd_cache_ttl_seconds: int = 21600
     kev_cache_ttl_seconds: int = 86400
+    source_retry_attempts: int = 3
+    source_retry_backoff_seconds: float = 1.0
 
 
 settings = Settings()
