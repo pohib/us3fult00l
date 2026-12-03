@@ -44,3 +44,55 @@ def test_research_services_queries_cpe_and_keeps_applicability_unknown(monkeypat
     assert services[0].candidates[0].affected == "unknown"
     assert warnings == []
     assert sources == ["NVD CPE"]
+
+def test_scanner_cve_is_still_checked_when_nvd_has_no_record(monkeypatch) -> None:
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_ids(self, identifiers):
+            return []
+
+    class FakeKEVClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def get_catalog(self):
+            return {"CVE-2024-33333": {"notes": "Listed"}}
+
+    class FakeGitHubClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def find_references(self, cve_id):
+            return []
+
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr("vre.research.CISAKEVClient", FakeKEVClient)
+    monkeypatch.setattr("vre.research.GitHubPoCClient", FakeGitHubClient)
+    from vre.research import research_cves
+
+    candidates, warnings, sources = research_cves(["CVE-2024-33333"])
+    assert candidates[0].kev is True
+    assert candidates[0].exploitation_status == "known_exploited"
+    assert candidates[0].affected == "unknown"
+    assert any("not found in NVD" in warning for warning in warnings)
+    assert "GitHub repository search" in sources
