@@ -120,7 +120,9 @@ def parse_nmap_text(text: str) -> ParseResult:
     if not saw_nmap:
         warnings.append("Input did not contain recognizable Nmap output.")
     if saw_nmap and not services and not findings:
-        warnings.append("Nmap output was recognized, but no open services or NSE findings were parsed.")
+        warnings.append(
+            "Nmap output was recognized, but no open services or NSE findings were parsed."
+        )
     return ParseResult(
         parser="nmap_text",
         services=services,
