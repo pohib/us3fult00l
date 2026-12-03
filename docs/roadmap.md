@@ -14,9 +14,10 @@
 - [x] Run CI and fix lint/test failures
 
 ## Milestone 1 — CVE intelligence
-- [ ] NVD API 2.0 client with pagination, retries, and rate-limit handling
-- [ ] CISA KEV catalog client and cache
-- [ ] CVE/CVSS/evidence models
+- [x] NVD API 2.0 exact-CVE lookup client
+- [x] CISA KEV catalog client
+- [x] CVE/CVSS/evidence models
+- [ ] Add persistent cache, retries, and rate-limit backoff
 - [ ] Deterministic tests with recorded fixtures
 
 ## Milestone 2 — Correlation
