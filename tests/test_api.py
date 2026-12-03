@@ -98,8 +98,16 @@ def test_api_can_compare_two_saved_reports(tmp_path, monkeypatch) -> None:
         "vre.api.app.research_services",
         lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
     )
-    raw_v1 = "Nmap scan report for 192.0.2.10\nPORT   STATE SERVICE VERSION\n22/tcp open ssh OpenSSH 9.3p1"
-    raw_v2 = "Nmap scan report for 192.0.2.10\nPORT   STATE SERVICE VERSION\n22/tcp open ssh OpenSSH 9.9p1"
+    raw_v1 = (
+        "Nmap scan report for 192.0.2.10\n"
+        "PORT   STATE SERVICE VERSION\n"
+        "22/tcp open ssh OpenSSH 9.3p1"
+    )
+    raw_v2 = (
+        "Nmap scan report for 192.0.2.10\n"
+        "PORT   STATE SERVICE VERSION\n"
+        "22/tcp open ssh OpenSSH 9.9p1"
+    )
     first = client.post("/v1/analyze", json={"raw_text": raw_v1, "format": "nmap"})
     second = client.post("/v1/analyze", json={"raw_text": raw_v2, "format": "nmap"})
     assert first.status_code == second.status_code == 200
