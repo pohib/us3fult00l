@@ -158,7 +158,7 @@ def parse_nmap_text(text: str) -> ParseResult:
         script_match = _SCRIPT_HEADER.match(line)
         if script_match:
             flush_script()
-            active_script = script_match.group("script")
+            active_script = script_match.group("script") or script_match.group("final_script")
             script_lines = [script_match.group("output")]
             script_location = (
                 f"{services[-1].host}:{services[-1].port}/{services[-1].protocol}"
