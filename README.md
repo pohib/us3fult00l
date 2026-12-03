@@ -1,20 +1,48 @@
 # Vulnerability Research Engine (VRE)
 
-VRE is a modular, source-driven vulnerability research service designed to connect security-focused LLMs in Open WebUI (and other clients) to reproducible vulnerability intelligence.
+VRE is a standalone, evidence-driven vulnerability research tool. It can be used directly from a terminal or exposed as an HTTP API for Open WebUI and other LLM clients. **No LLM is required to run VRE.**
 
-**Core workflow:** paste raw Nmap output (or submit Nmap XML/JSON) to the VRE tool. The engine parses and normalizes the scan, identifies service fingerprints, queries vulnerability sources, correlates affected-version data, checks exploitation catalogs, and returns a structured report for the LLM to explain.
+## Two ways to use VRE
 
-The LLM is the user interface and reasoning layer; VRE is the evidence-gathering and correlation layer. VRE does not require a second language model.
+### 1. Standalone terminal (CLI)
+
+Pass raw Nmap output as a file or through stdin. VRE parses it itself; you do not need to convert terminal output into JSON.
+
+```powershell
+# Read a saved Nmap text output and print a readable summary
+vre analyze .\scan.txt
+
+# Read Nmap XML explicitly and save a machine-readable report
+vre analyze .\scan.xml --format nmap_xml --output .\report.json
+
+# Pipe terminal output into VRE and print JSON
+nmap -sV -oN - 192.0.2.10 | vre analyze --json
+
+# Start the local HTTP API
+vre serve
+```
+
+Running `vre` without a subcommand also starts the API for backward compatibility. Use `vre --help` and `vre analyze --help` for CLI options.
+
+### 2. LLM integration (HTTP API)
+
+A user pastes raw scanner output into Open WebUI. The model calls VRE with the original text, receives structured evidence, and explains the report. The API and CLI share the same parsers and report models.
+
+- Health: `GET http://127.0.0.1:8765/health`
+- Analysis: `POST http://127.0.0.1:8765/v1/analyze`
+- OpenAPI: `http://127.0.0.1:8765/openapi.json`
+- Interactive docs: `http://127.0.0.1:8765/docs`
+
+See [docs/open-webui.md](docs/open-webui.md) for setup.
 
 ## Design principles
 
-- Accept raw scan text: do not require the LLM to convert terminal output into a custom schema first.
+- Accept original scan text; do not require the LLM to normalize it first.
 - Keep parsing, source lookups, version matching, and confidence decisions in deterministic code.
-- Preserve provenance: every finding should include source URLs, retrieval time, and the evidence used.
+- Preserve provenance: every finding should include source URLs, retrieval time, and evidence.
 - Distinguish a CVE record, a public PoC, a validated PoC, and confirmed exploitation in the wild.
-- Never infer that a service is vulnerable from a banner/version string alone.
+- Never infer vulnerability from a banner/version string alone.
 - Never automatically execute PoCs or exploit code.
-- Support multiple LLM clients through a documented HTTP API and OpenAPI schema.
 - Keep source connectors replaceable; no paid intelligence provider is required for the initial version.
 
 ## Planned data sources
@@ -27,13 +55,9 @@ The LLM is the user interface and reasoning layer; VRE is the evidence-gathering
 
 Availability, rate limits, and coverage vary by source. An API key may improve NVD rate limits but is not mandatory for basic use.
 
-## Planned integration
+## Current status
 
-Open WebUI will expose VRE as an OpenAPI tool. A user can paste Nmap output into the chat; the LLM calls VRE with the original text, receives JSON evidence, and then explains the findings and proposes safe, authorized next checks.
-
-## Status
-
-Early development. The first milestone is a reliable Nmap text/XML parser, normalized service model, API endpoint, and deterministic tests. CVE source integrations and correlation follow in separate milestones.
+Early development. The current foundation parses Nmap text/XML and returns normalized service fingerprints through both CLI and API. CVE enrichment, affected-version correlation, KEV checks, and PoC research are the next implementation milestones. The tool does not scan targets or execute exploits.
 
 ## Development
 
@@ -41,4 +65,4 @@ Python 3.12 is the initial target. See `pyproject.toml` for dependencies and com
 
 ## Responsible use
 
-Use VRE only to assess systems you own or are explicitly authorized to test. VRE performs information retrieval and correlation; it does not scan targets or execute exploits.
+Use VRE only to assess systems you own or are explicitly authorized to test. VRE performs parsing, information retrieval, and correlation; it does not scan targets or execute exploits.
