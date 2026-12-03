@@ -21,11 +21,34 @@ _SCRIPT_HEADER = re.compile(r"^\|_?\s*(?P<script>[A-Za-z0-9_.-]+):\s*(?P<output>
 _FINGERPRINT_HEADER = re.compile(r"^SF-Port(?P<port>\d+)-(?P<protocol>TCP|UDP):", re.IGNORECASE)
 _CVE = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
 _CWE = re.compile(r"\bCWE-\d+\b", re.IGNORECASE)
+_URL = re.compile(r"https?://\S+", re.IGNORECASE)
 _LATENCY = re.compile(r"Host is up \((?P<latency>[0-9.]+)s latency\)")
 _MAC = re.compile(
     r"^MAC Address:\s*(?P<mac>[0-9A-F:]{17})(?:\s*\((?P<vendor>.*)\))?$",
     re.IGNORECASE,
 )
+
+
+def _parse_tls_certificate_output(output: str) -> dict[str, str]:
+    fields = {
+        "subject",
+        "issuer",
+        "not valid before",
+        "not valid after",
+        "public key type",
+        "public key bits",
+        "signature algorithm",
+        "md5",
+        "sha-1",
+        "sha-256",
+    }
+    certificate: dict[str, str] = {}
+    for line in output.splitlines():
+        key, separator, value = line.partition(":")
+        normalized_key = key.strip().lower()
+        if separator and normalized_key in fields:
+            certificate[normalized_key.replace(" ", "_").replace("-", "_")] = value.strip()
+    return certificate
 
 
 def _port_from_location(location: str) -> int | None:
@@ -69,7 +92,16 @@ def parse_nmap_text(text: str) -> ParseResult:
                 port=_port_from_location(script_location),
                 cve_ids=list(dict.fromkeys(item.upper() for item in _CVE.findall(output))),
                 cwe_ids=list(dict.fromkeys(item.upper() for item in _CWE.findall(output))),
-                raw={"script_id": active_script, "output": output},
+                references=list(dict.fromkeys(_URL.findall(output))),
+                raw={
+                    "script_id": active_script,
+                    "output": output,
+                    **(
+                        {"certificate": _parse_tls_certificate_output(output)}
+                        if active_script == "ssl-cert"
+                        else {}
+                    ),
+                },
             )
         )
         active_script = None
