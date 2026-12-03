@@ -7,12 +7,18 @@ from vre.core.models import ParseResult, ScanInput, ServiceFingerprint
 from vre.input.nmap_grepable import parse_nmap_grepable
 from vre.input.nmap_text import parse_nmap_text
 from vre.input.nmap_xml import parse_nmap_xml
+from vre.input.nessus import parse_nessus_xml
+from vre.input.zap import parse_zap_xml
 from vre.input.nuclei import parse_nuclei_json, parse_nuclei_text
 from vre.input.sarif import parse_sarif
 
 
 def _detect_format(raw: str) -> str:
     stripped = raw.lstrip()
+    if "<NessusClientData_v2" in stripped:
+        return "nessus_xml"
+    if "<OWASPZAPReport" in stripped:
+        return "zap_xml"
     if stripped.startswith("<?xml") or stripped.startswith("<nmaprun"):
         return "nmap_xml"
     if any(
@@ -56,6 +62,10 @@ def parse_scan(scan: ScanInput) -> ParseResult:
 
     if input_format == "sarif":
         return parse_sarif(raw)
+    if input_format == "nessus_xml":
+        return parse_nessus_xml(raw)
+    if input_format == "zap_xml":
+        return parse_zap_xml(raw)
     if input_format == "nmap_xml":
         return parse_nmap_xml(raw)
     if input_format == "nmap_grepable":
