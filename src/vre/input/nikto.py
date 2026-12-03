@@ -20,7 +20,7 @@ def parse_nikto_text(text: str) -> ParseResult:
         if not match:
             continue
         detail = match.group(1).strip()
-        if not detail or detail.lower().startswith(("target ip:", "target hostname:", "target port:")):
+        if not detail or detail.lower().startswith(("target ip:", "target hostname:", "target port:", "server:", "start time:")):
             continue
         cves = [item.upper() for item in _CVE.findall(detail)]
         findings.append(
