@@ -285,3 +285,40 @@ def test_research_deduplicates_curated_product_aliases(monkeypatch) -> None:
     assert calls == ["OpenSSH 9.3"]
     assert all(item.candidates[0].cve_id == "CVE-2024-77777" for item in services)
     assert warnings == []
+
+
+
+def test_research_reports_conflicting_scanner_and_cpe_identities(monkeypatch) -> None:
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_cpe(self, cpe_name):
+            return []
+
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    services, warnings, _ = research_services(
+        [
+            ServiceFingerprint(
+                host="192.0.2.55",
+                port=443,
+                product="OpenSSH",
+                version="9.3",
+                cpe=["cpe:2.3:a:nginx:nginx:1.24.0:*:*:*:*:*:*:*"],
+            )
+        ]
+    )
+
+    assert any("Product identity conflict" in note for note in services[0].notes)
+    assert any("OpenSSH" in note and "nginx" in note for note in services[0].notes)
+    assert warnings == []
