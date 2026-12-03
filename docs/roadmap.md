@@ -31,7 +31,8 @@ VRE is developed first as a self-contained vulnerability research application. C
 ## Milestone 2 — Evidence-based correlation
 - [x] Basic CPE 2.2 to 2.3 normalization
 - [x] Parse individual NVD CPE match criteria and evaluate supported dotted-numeric version bounds
-- [ ] Evaluate complete NVD configuration trees (AND/OR/negation) before assigning host applicability
+- [x] Evaluate complete NVD configuration trees (AND/OR/negation) with tri-state logic; preserve unknown for incomplete CPE inventories
+- [ ] Feed complete host-level CPE inventories into configuration evaluation before assigning host applicability
 - [ ] Product identity normalization and alias mapping
 - [ ] Linux distribution package revision/backport awareness
 - [ ] Explainable confidence score and evidence trail
