@@ -33,6 +33,7 @@ def test_parse_full_user_supplied_nmap_scan() -> None:
     assert {"ssl-cert", "ssl-date", "fingerprint-strings", "http-title"} <= script_ids
     assert "GetRequest" not in script_ids
     assert "Keep-Alive" not in script_ids
+    assert "Content-Length" not in script_ids
     fingerprints = [
         finding for finding in result.findings
         if finding.source == "nmap_service_fingerprint"
