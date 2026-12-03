@@ -3,9 +3,9 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "vulnerability-research-engine"
+name = "automated-penetration-testing-toolkit"
 version = "0.1.0"
-description = "Evidence-driven vulnerability research and correlation API for LLM tools"
+description = "Automated penetration testing toolkit with a shared research and orchestration core"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Proprietary - see repository owner for terms" }
@@ -27,10 +27,10 @@ dev = [
 ]
 
 [project.scripts]
-vre = "vre.main:run"
+aptt = "aptt.main:run"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/vre"]
+packages = ["src/aptt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
