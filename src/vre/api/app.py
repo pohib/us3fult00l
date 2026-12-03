@@ -8,6 +8,7 @@ from vre.comparison import compare_reports
 from vre.core.exceptions import ScanParseError
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
+from vre.follow_up import generate_follow_up_recommendations
 from vre.storage import get_report, list_reports, save_report
 
 app = FastAPI(
@@ -45,6 +46,7 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         vulnerabilities=vulnerabilities,
         warnings=[*parsed.warnings, *research_warnings, *service_warnings],
         sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
+        recommendations=generate_follow_up_recommendations(parsed.services, parsed.hosts),
     )
     save_report(report)
     return report
