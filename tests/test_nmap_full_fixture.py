@@ -17,6 +17,8 @@ def test_parse_full_user_supplied_nmap_scan() -> None:
     assert by_port[9012].version == "0.8.1"
     assert by_port[9013].version == "0.8.1"
     assert by_port[11434].product == "Golang net/http server"
+    assert "AnyDesk Client" in by_port[7070].identity_hints
+    assert "Ollama" in by_port[11434].identity_hints
     assert len(result.hosts) == 1
     assert result.hosts[0].address == "192.168.1.103"
     assert result.hosts[0].latency_ms == 0.37
