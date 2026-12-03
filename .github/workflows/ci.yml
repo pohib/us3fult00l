@@ -22,4 +22,4 @@ jobs:
       - name: Ruff
         run: ruff check .
       - name: Tests
-        run: pytest --cov=vre --cov-report=term-missing
+        run: pytest --cov=aptt --cov=vre --cov-report=term-missing
