@@ -259,7 +259,7 @@ def _analyze(
     recommendations = generate_follow_up_recommendations(
         parsed.services,
         parsed.hosts,
-        service_results,
+        service_results if enrich else [],
         service_warnings,
         service_sources,
     )
