@@ -61,7 +61,7 @@ class ServiceResearch(BaseModel):
 
 class ResearchReport(BaseModel):
     schema_version: str = "1.0"
-    generated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     parser: str
     services: list[ServiceResearch]
     warnings: list[str] = Field(default_factory=list)
