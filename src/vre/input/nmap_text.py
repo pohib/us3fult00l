@@ -7,22 +7,22 @@ import re
 from vre.core.models import Finding, HostFingerprint, ParseResult, ServiceFingerprint
 
 _PORT_LINE = re.compile(
-    r"^(?P<port>\\d{1,5})/(?P<proto>tcp|udp)\\s+"
-    r"(?P<state>[\\w|]+)\\s+"
-    r"(?P<service>\\S+)"
-    r"(?:\\s+(?P<details>.*))?$",
+    r"^(?P<port>\d{1,5})/(?P<proto>tcp|udp)\s+"
+    r"(?P<state>[\w|]+)\s+"
+    r"(?P<service>\S+)"
+    r"(?:\s+(?P<details>.*))?$",
     re.IGNORECASE,
 )
-_HOST_LINE = re.compile(r"^Nmap scan report for\\s+(?P<host>.+)$", re.IGNORECASE)
+_HOST_LINE = re.compile(r"^Nmap scan report for\s+(?P<host>.+)$", re.IGNORECASE)
 _PRODUCT_VERSION = re.compile(
-    r"^(?P<product>.+?)\\s+(?P<version>\\d[\\w.+:~\\-]*)(?:\\s+(?P<extra>.*))?$"
+    r"^(?P<product>.+?)\s+(?P<version>\d[\w.+:~\-]*)(?:\s+(?P<extra>.*))?$"
 )
-_SCRIPT_HEADER = re.compile(r"^\\|_?\\s*(?P<script>[A-Za-z0-9_.-]+):\\s*(?P<output>.*)$")
-_FINGERPRINT_HEADER = re.compile(r"^SF-Port(?P<port>\\d+)-(?P<protocol>TCP|UDP):", re.IGNORECASE)
-_CVE = re.compile(r"\\bCVE-\\d{4}-\\d{4,}\\b", re.IGNORECASE)
-_CWE = re.compile(r"\\bCWE-\\d+\\b", re.IGNORECASE)
-_LATENCY = re.compile(r"Host is up \\((?P<latency>[0-9.]+)s latency\\)")
-_MAC = re.compile(r"^MAC Address:\\s*(?P<mac>[0-9A-F:]{17})(?:\\s*\\((?P<vendor>.*)\\))?$", re.IGNORECASE)
+_SCRIPT_HEADER = re.compile(r"^\|_?\s*(?P<script>[A-Za-z0-9_.-]+):\s*(?P<output>.*)$")
+_FINGERPRINT_HEADER = re.compile(r"^SF-Port(?P<port>\d+)-(?P<protocol>TCP|UDP):", re.IGNORECASE)
+_CVE = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
+_CWE = re.compile(r"\bCWE-\d+\b", re.IGNORECASE)
+_LATENCY = re.compile(r"Host is up \((?P<latency>[0-9.]+)s latency\)")
+_MAC = re.compile(r"^MAC Address:\s*(?P<mac>[0-9A-F:]{17})(?:\s*\((?P<vendor>.*)\))?$", re.IGNORECASE)
 
 
 def parse_nmap_text(text: str) -> ParseResult:
@@ -49,7 +49,7 @@ def parse_nmap_text(text: str) -> ParseResult:
         nonlocal active_script, script_lines
         if active_script is None:
             return
-        output = "\\n".join(script_lines).strip()
+        output = "\n".join(script_lines).strip()
         findings.append(
             Finding(
                 source="nmap_nse",
@@ -70,7 +70,7 @@ def parse_nmap_text(text: str) -> ParseResult:
         nonlocal fingerprint_port, fingerprint_lines
         if fingerprint_port is None:
             return
-        raw_fingerprint = "\\n".join(fingerprint_lines).strip()
+        raw_fingerprint = "\n".join(fingerprint_lines).strip()
         findings.append(
             Finding(
                 source="nmap_service_fingerprint",
@@ -134,7 +134,7 @@ def parse_nmap_text(text: str) -> ParseResult:
             match = _HOST_LINE.match(line)
             if match:
                 host_value = match.group("host")
-                ip_match = re.search(r"\\(([^()]+)\\)$", host_value)
+                ip_match = re.search(r"\(([^()]+)\)$", host_value)
                 current_host = ip_match.group(1) if ip_match else host_value
                 host = host_record(current_host)
                 if ip_match:
