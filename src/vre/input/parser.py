@@ -4,6 +4,7 @@ import json
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ParseResult, ScanInput, ServiceFingerprint
+from vre.input.burp import parse_burp_xml
 from vre.input.masscan import parse_masscan_json
 from vre.input.nessus import parse_nessus_xml
 from vre.input.nmap_grepable import parse_nmap_grepable
@@ -21,6 +22,10 @@ from vre.input.zap import parse_zap_xml
 
 def _detect_format(raw: str) -> str:
     stripped = raw.lstrip()
+    if "<NessusClientData_v2" in raw:
+        return "nessus_xml"
+    if "<issues" in raw and "<issue>" in raw:
+        return "burp_xml"
     if "<NessusClientData_v2" in stripped:
         return "nessus_xml"
     if "<report" in raw.lower() and ("<results>" in raw.lower() or "<result " in raw.lower()):
@@ -60,7 +65,7 @@ def _detect_format(raw: str) -> str:
     lowered = raw.lower()
     if "sqlmap" in lowered and any(marker in lowered for marker in ("parameter:", "back-end dbms:", "sql injection")):
         return "sqlmap_text"
-    if "nikto" in lowered and "server:" in lowered:
+    if "nikto" in lowered and ("target ip:" in lowered or any(line.lstrip().startswith("+") for line in raw.splitlines())):
         return "nikto_text"
     if "Nmap scan report for" in raw or "Starting Nmap" in raw:
         return "nmap"
@@ -92,6 +97,7 @@ def parse_scan(scan: ScanInput) -> ParseResult:
         "masscan_json": parse_masscan_json,
         "openvas_xml": parse_openvas_xml,
         "nikto_text": parse_nikto_text,
+        "burp_xml": parse_burp_xml,
     }
     parser = dispatch.get(input_format)
     if parser is not None:
