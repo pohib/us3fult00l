@@ -22,7 +22,8 @@ class ScanInput(BaseModel):
     raw_text: str | None = Field(default=None, max_length=2_000_000)
     format: Literal[
         "auto", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml", "zap_xml",
-        "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif", "trivy_json", "json",
+        "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif", "trivy_json",
+        "sqlmap_text", "whatweb_json", "masscan_json", "openvas_xml", "json",
     ] = "auto"
     source_name: str | None = None
 
@@ -37,6 +38,7 @@ class Finding(BaseModel):
     severity: str | None = None
     cvss_score: float | None = None
     host: str | None = None
+    port: int | None = Field(default=None, ge=1, le=65535)
     matched_at: str | None = None
     template_id: str | None = None
     matcher_name: str | None = None
