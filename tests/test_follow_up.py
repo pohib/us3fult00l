@@ -15,8 +15,11 @@ def test_generates_narrow_version_detection_command_for_open_service() -> None:
         ]
     )
 
-    assert len(recommendations) == 1
-    item = recommendations[0]
+    assert len(recommendations) == 2
+    item = next(
+        item for item in recommendations
+        if item.objective == "Identify the service product and exact version"
+    )
     assert item.tool == "nmap"
     assert item.command == "nmap -sV --version-light -p T:443 192.0.2.10"
     assert item.missing_data == ["product identity", "exact service version"]
@@ -67,7 +70,7 @@ def test_does_not_generate_command_for_untrusted_target_text() -> None:
 
 def test_deduplicates_same_endpoint_and_objective() -> None:
     service = ServiceFingerprint(
-        host="192.0.2.20", port=22, state="open", service="ssh"
+        host="192.0.2.20", port=23, state="open", service="telnet"
     )
 
     recommendations = generate_follow_up_recommendations([service, service])
