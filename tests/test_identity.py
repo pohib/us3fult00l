@@ -1,6 +1,6 @@
 import pytest
 
-from vre.correlation.identity import normalize_product_identity
+from vre.correlation.identity import normalize_cpe_identity, normalize_product_identity
 
 
 def test_normalize_curated_openssh_aliases() -> None:
@@ -69,4 +69,59 @@ def test_unknown_product_is_preserved_without_alias_guessing() -> None:
 
     assert identity is not None
     assert identity.product == "VendorX Product-Z 4"
+    assert identity.alias_matched is False
+
+
+
+@pytest.mark.parametrize(
+    ("cpe", "canonical_product", "canonical_vendor"),
+    [
+        (
+            "cpe:2.3:a:openbsd:openssh:9.3:*:*:*:*:*:*:*",
+            "OpenSSH",
+            "OpenBSD",
+        ),
+        (
+            "cpe:2.3:a:apache:http_server:2.4.58:*:*:*:*:*:*:*",
+            "Apache HTTP Server",
+            "Apache",
+        ),
+        (
+            "cpe:2.3:a:nginx:nginx:1.24.0:*:*:*:*:*:*:*",
+            "nginx",
+            "nginx",
+        ),
+        (
+            "cpe:2.3:a:oracle:mysql:8.0.36:*:*:*:*:*:*:*",
+            "MySQL",
+            "Oracle",
+        ),
+    ],
+)
+def test_normalize_curated_cpe_product_identity(
+    cpe: str,
+    canonical_product: str,
+    canonical_vendor: str,
+) -> None:
+    identity = normalize_cpe_identity(cpe)
+
+    assert identity is not None
+    assert identity.product == canonical_product
+    assert identity.vendor == canonical_vendor
+    assert identity.alias_matched is True
+
+
+def test_normalize_cpe_identity_rejects_invalid_or_wildcard_product() -> None:
+    assert normalize_cpe_identity("not-a-cpe") is None
+    assert normalize_cpe_identity("cpe:2.3:a:vendor:*:*:*:*:*:*:*:*:*") is None
+
+
+def test_normalize_unknown_cpe_identity_without_guessing() -> None:
+    identity = normalize_cpe_identity(
+        "cpe:2.3:a:vendor_x:product_y:1.2:*:*:*:*:*:*:*"
+    )
+
+    assert identity is not None
+    assert identity.product == "product y"
+    assert identity.vendor == "vendor x"
     assert identity.alias_matched is False
