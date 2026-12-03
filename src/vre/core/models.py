@@ -115,18 +115,6 @@ class ServiceResearch(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
-class ResearchReport(BaseModel):
-    schema_version: str = "1.0"
-    generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    parser: str
-    services: list[ServiceResearch]
-    hosts: list[HostFingerprint] = Field(default_factory=list)
-    findings: list[Finding] = Field(default_factory=list)
-    vulnerabilities: list[VulnerabilityCandidate] = Field(default_factory=list)
-    warnings: list[str] = Field(default_factory=list)
-    sources_queried: list[str] = Field(default_factory=list)
-    recommendations: list[FollowUpRecommendation] = Field(default_factory=list)
-
 
 class FollowUpRecommendation(BaseModel):
     """Deterministic next-step recommendation derived from an evidence gap."""
@@ -142,3 +130,17 @@ class FollowUpRecommendation(BaseModel):
     priority: Literal["critical", "high", "medium", "low"] = "medium"
     status: Literal["suggested", "executed", "inconclusive", "completed"] = "suggested"
     next_action: str
+
+
+class ResearchReport(BaseModel):
+    schema_version: str = "1.0"
+    generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    parser: str
+    services: list[ServiceResearch]
+    hosts: list[HostFingerprint] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list)
+    vulnerabilities: list[VulnerabilityCandidate] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    sources_queried: list[str] = Field(default_factory=list)
+    recommendations: list[FollowUpRecommendation] = Field(default_factory=list)
+
