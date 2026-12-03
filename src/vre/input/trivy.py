@@ -6,7 +6,7 @@ from typing import Any
 from vre.core.exceptions import ScanParseError
 from vre.core.models import Finding, ParseResult
 
-_CVE_PREFIXES = ("CVE-", "GHSA-")
+_CVE_PREFIXES = ("CVE-",)
 
 
 def _strings(value: Any) -> list[str]:
