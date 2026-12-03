@@ -72,3 +72,23 @@ def test_nvd_empty_ids_do_not_make_request() -> None:
 
     with NVDClient(transport=httpx.MockTransport(handler)) as client:
         assert client.fetch_by_ids([]) == []
+
+def test_nvd_fetch_by_cpe_queries_applicability() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["cpeName"] == "cpe:2.3:a:openbsd:openssh:9.3p1:*:*:*:*:*:*:*"
+        assert request.url.params["isVulnerable"] == "true"
+        return httpx.Response(
+            200,
+            json={
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-11111", "descriptions": []}}
+                ]
+            },
+        )
+
+    with NVDClient(transport=httpx.MockTransport(handler)) as client:
+        results = client.fetch_by_cpe(
+            "cpe:2.3:a:openbsd:openssh:9.3p1:*:*:*:*:*:*:*"
+        )
+    assert [item.cve_id for item in results] == ["CVE-2024-11111"]
+    assert results[0].affected == "unknown"
