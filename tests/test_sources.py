@@ -74,8 +74,9 @@ def test_nvd_empty_ids_do_not_make_request() -> None:
         assert client.fetch_by_ids([]) == []
 
 def test_nvd_fetch_by_cpe_queries_applicability() -> None:
+    target_cpe = "cpe:2.3:a:vretest:criterion-fixture:1.5:*:*:*:*:*:*:*"
+
     def handler(request: httpx.Request) -> httpx.Response:
-        target_cpe = "cpe:2.3:a:vretest:criterion-fixture:1.5:*:*:*:*:*:*:*"
         assert request.url.params["cpeName"] == target_cpe
         assert request.url.params["isVulnerable"] == "true"
         return httpx.Response(
@@ -94,9 +95,9 @@ def test_nvd_fetch_by_cpe_queries_applicability() -> None:
                                             "cpeMatch": [
                                                 {
                                                     "criteria": (
-                                                    "cpe:2.3:a:vretest:criterion-fixture:"
-                                                    "*:*:*:*:*:*:*:*"
-                                                ),
+                                                        "cpe:2.3:a:vretest:criterion-fixture:"
+                                                        "*:*:*:*:*:*:*:*"
+                                                    ),
                                                     "versionStartIncluding": "1.0",
                                                     "versionEndExcluding": "2.0",
                                                     "vulnerable": True,
@@ -113,15 +114,11 @@ def test_nvd_fetch_by_cpe_queries_applicability() -> None:
         )
 
     with NVDClient(transport=httpx.MockTransport(handler)) as client:
-        results = client.fetch_by_cpe(
-            target_cpe
-        )
+        results = client.fetch_by_cpe(target_cpe)
+
     assert [item.cve_id for item in results] == ["CVE-2024-11111"]
     assert results[0].affected == "unknown"
-    assert any(
-        item.source == "NVD CPE match criteria"
-        for item in results[0].evidence
-    )
+    assert any(item.source == "NVD CPE match criteria" for item in results[0].evidence)
 
 
 def test_nvd_keyword_search_returns_research_candidates() -> None:
