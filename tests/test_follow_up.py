@@ -93,3 +93,52 @@ def test_udp_recommendation_uses_udp_scan_and_port_selector() -> None:
     assert recommendations[0].command == (
         "nmap -sU -sV --version-light -p U:53 192.0.2.53"
     )
+
+
+def test_generates_protocol_specific_nmap_templates() -> None:
+    cases = [
+        ("https", 443, "ssl-cert"),
+        ("ssh", 22, "ssh2-enum-algos,ssh-hostkey"),
+        ("microsoft-ds", 445, "smb-protocols,smb-security-mode,smb2-security-mode"),
+        ("ms-wbt-server", 3389, "rdp-enum-encryption"),
+        ("ldap", 389, "ldap-rootdse"),
+    ]
+
+    for service_name, port, scripts in cases:
+        recommendations = generate_follow_up_recommendations(
+            [
+                ServiceFingerprint(
+                    host="192.0.2.30",
+                    port=port,
+                    state="open",
+                    service=service_name,
+                    product="Known Product",
+                    version="1.0",
+                )
+            ]
+        )
+        matching = [
+            item for item in recommendations
+            if item.objective != "Identify the service product and exact version"
+        ]
+        assert len(matching) == 1
+        assert f"--script {scripts}" in matching[0].command
+        assert f"-p T:{port}" in matching[0].command
+
+
+def test_protocol_templates_are_not_emitted_for_udp_services() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="192.0.2.53",
+                port=53,
+                protocol="udp",
+                state="open",
+                service="domain",
+                product="DNS",
+                version="1.0",
+            )
+        ]
+    )
+
+    assert recommendations == []
