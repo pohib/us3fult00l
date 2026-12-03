@@ -28,6 +28,7 @@ class NVDClient:
         headers = {"User-Agent": user_agent}
         if api_key:
             headers["apiKey"] = api_key
+        self._minimum_interval = 0.6 if api_key else 6.0
         self._client = httpx.Client(
             headers=headers,
             timeout=timeout,
@@ -39,7 +40,11 @@ class NVDClient:
         if isinstance(cached, dict):
             return cached
         payload = request_json(
-            self._client, NVD_API_URL, params=params, source="NVD"
+            self._client,
+            NVD_API_URL,
+            params=params,
+            source="NVD",
+            min_interval_seconds=self._minimum_interval,
         )
         if isinstance(payload, dict):
             set_cached_payload(cache_key, payload, ttl)
