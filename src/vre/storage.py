@@ -23,7 +23,7 @@ def _database_path() -> str:
         )
     path = url[len(prefix):]
     if path == ":memory:":
-        return path
+        raise ValueError("VRE report history requires a persistent SQLite file path.")
     target = Path(path).expanduser()
     target.parent.mkdir(parents=True, exist_ok=True)
     return str(target)
