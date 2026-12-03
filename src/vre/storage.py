@@ -155,3 +155,19 @@ def update_recommendation_status(recommendation_id: str, status: str) -> None:
             """,
             (recommendation_id, status, datetime.now(UTC).isoformat()),
         )
+
+
+def recommendation_exists(recommendation_id: str) -> bool:
+    """Check whether a stable recommendation ID appears in a saved report."""
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT report_json FROM reports ORDER BY id DESC"
+        ).fetchall()
+    for row in rows:
+        payload = json.loads(row["report_json"])
+        if any(
+            item.get("recommendation_id") == recommendation_id
+            for item in payload.get("recommendations", [])
+        ):
+            return True
+    return False
