@@ -154,3 +154,53 @@ def test_analyze_endpoint_includes_core_follow_up_recommendations(monkeypatch) -
         "nmap -sV --version-light -p T:8443 192.0.2.88"
     )
     assert recommendations[0]["status"] == "suggested"
+
+
+def test_recommendation_status_endpoint_persists_status(tmp_path, monkeypatch) -> None:
+    from vre.config import settings
+    from vre.core.models import ServiceResearch
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'status.db'}")
+    monkeypatch.setattr(
+        "vre.api.app.research_services",
+        lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
+    )
+    response = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": (
+                "Nmap scan report for 192.0.2.90\n"
+                "PORT   STATE SERVICE\n"
+                "22/tcp open ssh"
+            ),
+            "format": "nmap",
+        },
+    )
+    assert response.status_code == 200
+    recommendation = response.json()["recommendations"][0]
+    recommendation_id = recommendation["recommendation_id"]
+
+    updated = client.put(
+        f"/v1/recommendations/{recommendation_id}/status",
+        json={"status": "executed"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "executed"
+
+    repeated = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": (
+                "Nmap scan report for 192.0.2.90\n"
+                "PORT   STATE SERVICE\n"
+                "22/tcp open ssh"
+            ),
+            "format": "nmap",
+        },
+    )
+    assert repeated.status_code == 200
+    assert any(
+        item["recommendation_id"] == recommendation_id
+        and item["status"] == "executed"
+        for item in repeated.json()["recommendations"]
+    )
