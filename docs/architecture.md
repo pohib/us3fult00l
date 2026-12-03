@@ -20,7 +20,7 @@
 
 ## Planned components
 
-- Input adapters: Nmap normal/XML/grepable, Nuclei JSON/JSONL/text; planned Burp Suite XML, additional package inventory formats, and cloud/endpoint scanner exports.
+- Implemented adapters: Nmap normal/XML/grepable, Nuclei JSON/JSONL/text, SARIF, Trivy, Nessus, ZAP, SQLmap, WhatWeb, Masscan, Nikto, Burp Suite, OpenVAS, Grype, and OSV-Scanner.\n- Planned adapters: additional package inventory formats and cloud/endpoint scanner exports.
 - Sources: NVD, CISA KEV, OSV, GitHub Advisories, vendor advisories, public PoC indexes.
 - Correlation: CPE matching, semantic version ranges, distro package revisions, confidence and evidence.
 - API: stable OpenAPI contract suitable for Open WebUI tool integration.
