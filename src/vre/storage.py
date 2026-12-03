@@ -1,4 +1,4 @@
-"""SQLite-backed report history for standalone VRE use."""
+"""SQLite-backed report history for standalone APTT use."""
 
 from __future__ import annotations
 
@@ -18,12 +18,12 @@ def _database_path() -> str:
     prefix = "sqlite:///"
     if not url.startswith(prefix):
         raise ValueError(
-            "VRE currently supports SQLite database URLs only; "
-            "set VRE_DATABASE_URL=sqlite:///./data/vre.db"
+            "APTT currently supports SQLite database URLs only; "
+            "set APTT_DATABASE_URL=sqlite:///./data/aptt.db"
         )
     path = url[len(prefix):]
     if path == ":memory:":
-        raise ValueError("VRE report history requires a persistent SQLite file path.")
+        raise ValueError("APTT report history requires a persistent SQLite file path.")
     target = Path(path).expanduser()
     target.parent.mkdir(parents=True, exist_ok=True)
     return str(target)
