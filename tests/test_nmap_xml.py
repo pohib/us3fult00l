@@ -33,7 +33,7 @@ def test_parse_nmap_xml_nse_script_finding() -> None:
       <port protocol="tcp" portid="443">
         <state state="open"/>
         <service name="https" product="nginx" version="1.18.0"/>
-        <script id="vulners" output="CVE-2021-23017 7.5 https://nvd.nist.gov/vuln/detail/CVE-2021-23017"/>
+        <script id="vulners"\n          output="CVE-2021-23017 7.5 https://nvd.nist.gov/vuln/detail/CVE-2021-23017"/>
       </port>
     </ports>
   </host>
