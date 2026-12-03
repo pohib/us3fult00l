@@ -1,9 +1,9 @@
 import json
 
+from vre.core.models import ScanInput
 from vre.input.nmap_grepable import parse_nmap_grepable
 from vre.input.nuclei import parse_nuclei_json, parse_nuclei_text
 from vre.input.parser import parse_scan
-from vre.core.models import ScanInput
 
 
 def test_parse_nmap_grepable_output() -> None:
