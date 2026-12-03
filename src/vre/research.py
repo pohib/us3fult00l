@@ -1,46 +1,35 @@
-"""Deterministic CVE enrichment for identifiers extracted from scanner findings."""
+"""Deterministic vulnerability enrichment and scanner correlation."""
 
 from collections.abc import Sequence
+from typing import Any
 
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
-from vre.core.models import PoCReference, SourceEvidence, VulnerabilityCandidate
+from vre.core.models import (
+    PoCReference,
+    ServiceFingerprint,
+    ServiceResearch,
+    SourceEvidence,
+    VulnerabilityCandidate,
+)
+from vre.correlation.cpe import to_cpe23
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.github_poc import GitHubPoCClient
 from vre.sources.nvd import NVDClient
 
 
-def research_cves(
-    cve_ids: Sequence[str],
+def _enrich_candidates(
+    candidates: list[VulnerabilityCandidate],
 ) -> tuple[list[VulnerabilityCandidate], list[str], list[str]]:
-    """Enrich scanner-reported CVE IDs using NVD and CISA KEV.
-
-    A scanner-reported identifier is not treated as proof that the target is affected.
-    """
-    identifiers = list(dict.fromkeys(item.upper() for item in cve_ids))
-    if not identifiers:
+    if not candidates:
         return [], [], []
-
+    identifiers = list(dict.fromkeys(item.cve_id for item in candidates))
     warnings: list[str] = []
-    sources_queried: list[str] = []
-    nvd_candidates: dict[str, VulnerabilityCandidate] = {}
-    kev_entries: dict[str, dict[str, object]] = {}
+    sources: list[str] = []
+    kev_entries: dict[str, dict[str, Any]] = {}
     poc_references: dict[str, list[PoCReference]] = {}
 
-    sources_queried.append("NVD")
-    try:
-        with NVDClient(
-            api_key=settings.nvd_api_key,
-            timeout=settings.http_timeout_seconds,
-            user_agent=settings.http_user_agent,
-        ) as client:
-            nvd_candidates = {
-                item.cve_id: item for item in client.fetch_by_ids(identifiers)
-            }
-    except SourceUnavailableError as exc:
-        warnings.append(str(exc))
-
-    sources_queried.append("CISA KEV")
+    sources.append("CISA KEV")
     try:
         with CISAKEVClient(
             timeout=settings.http_timeout_seconds,
@@ -55,7 +44,7 @@ def research_cves(
     except SourceUnavailableError as exc:
         warnings.append(str(exc))
 
-    sources_queried.append("GitHub repository search")
+    sources.append("GitHub repository search")
     try:
         with GitHubPoCClient(
             token=settings.github_token,
@@ -71,25 +60,12 @@ def research_cves(
     except SourceUnavailableError as exc:
         warnings.append(str(exc))
 
-    candidates: list[VulnerabilityCandidate] = []
-    for cve_id in identifiers:
-        candidate = nvd_candidates.get(cve_id)
-        kev_entry = kev_entries.get(cve_id)
-        if candidate is None and kev_entry is None:
-            warnings.append(
-                f"{cve_id} was present in scanner output but no record was returned by NVD."
-            )
-            continue
-        if candidate is None:
-            candidate = VulnerabilityCandidate(
-                cve_id=cve_id,
-                description=str(kev_entry.get("notes") or ""),
-                affected="unknown",
-                confidence="unverified",
-            )
-        references = poc_references.get(cve_id, [])
+    enriched: list[VulnerabilityCandidate] = []
+    for candidate in candidates:
+        updated = candidate
+        references = poc_references.get(candidate.cve_id, [])
         if references:
-            candidate = candidate.model_copy(
+            updated = updated.model_copy(
                 update={
                     "public_poc": any(
                         item.confidence in {"high", "medium"} for item in references
@@ -98,13 +74,14 @@ def research_cves(
                     "poc_references": references,
                 }
             )
+        kev_entry = kev_entries.get(candidate.cve_id)
         if kev_entry is not None:
-            candidate = candidate.model_copy(
+            updated = updated.model_copy(
                 update={
                     "kev": True,
                     "exploitation_status": "known_exploited",
                     "evidence": [
-                        *candidate.evidence,
+                        *updated.evidence,
                         SourceEvidence(
                             source="CISA KEV",
                             url=CISA_KEV_URL,
@@ -116,5 +93,114 @@ def research_cves(
                     ],
                 }
             )
-        candidates.append(candidate)
-    return candidates, warnings, sources_queried
+        enriched.append(updated)
+    return enriched, warnings, sources
+
+
+def research_cves(
+    cve_ids: Sequence[str],
+) -> tuple[list[VulnerabilityCandidate], list[str], list[str]]:
+    """Enrich scanner-reported CVE IDs; a scanner match is not proof of applicability."""
+    identifiers = list(dict.fromkeys(item.upper() for item in cve_ids))
+    if not identifiers:
+        return [], [], []
+
+    warnings: list[str] = []
+    sources = ["NVD"]
+    nvd_candidates: list[VulnerabilityCandidate] = []
+    try:
+        with NVDClient(
+            api_key=settings.nvd_api_key,
+            timeout=settings.http_timeout_seconds,
+            user_agent=settings.http_user_agent,
+        ) as client:
+            nvd_candidates = client.fetch_by_ids(identifiers)
+    except SourceUnavailableError as exc:
+        warnings.append(str(exc))
+
+    enriched, extra_warnings, extra_sources = _enrich_candidates(nvd_candidates)
+    warnings.extend(extra_warnings)
+    sources.extend(extra_sources)
+    returned = {item.cve_id for item in enriched}
+    for cve_id in identifiers:
+        if cve_id not in returned:
+            warnings.append(
+                f"{cve_id} was present in scanner output but no NVD record was returned."
+            )
+    return enriched, warnings, sources
+
+
+def research_services(
+    services: Sequence[ServiceFingerprint],
+) -> tuple[list[ServiceResearch], list[str], list[str]]:
+    """Look up CVEs for scanner-provided CPEs without guessing missing CPE components."""
+    results: list[ServiceResearch] = []
+    pending: list[tuple[int, VulnerabilityCandidate]] = []
+    warnings: list[str] = []
+    sources: list[str] = []
+    lookups: list[tuple[int, str]] = []
+    service_notes: dict[int, list[str]] = {}
+
+    for index, service in enumerate(services):
+        for raw_cpe in service.cpe:
+            normalized = to_cpe23(raw_cpe)
+            if normalized is None:
+                service_notes.setdefault(index, []).append(
+                    f"Skipped unsupported or ambiguous CPE value: {raw_cpe}"
+                )
+                continue
+            lookups.append((index, normalized))
+
+    if lookups:
+        sources.append("NVD CPE")
+        try:
+            with NVDClient(
+                api_key=settings.nvd_api_key,
+                timeout=settings.http_timeout_seconds,
+                user_agent=settings.http_user_agent,
+            ) as client:
+                for index, cpe_name in lookups[:10]:
+                    try:
+                        candidates = client.fetch_by_cpe(cpe_name)
+                    except SourceUnavailableError as exc:
+                        warnings.append(str(exc))
+                        break
+                    for candidate in candidates:
+                        pending.append((index, candidate.model_copy(
+                            update={
+                                "evidence": [
+                                    SourceEvidence(
+                                        source="NVD CPE applicability",
+                                        url=f"https://nvd.nist.gov/vuln/detail/{candidate.cve_id}",
+                                        note=(
+                                            "Returned by NVD for the supplied CPE. "
+                                            "Distribution backports and target applicability "
+                                            "still require verification."
+                                        ),
+                                    )
+                                ]
+                            }
+                        )))
+            if len(lookups) > 10:
+                warnings.append("NVD CPE lookup was limited to the first 10 CPE values.")
+        except SourceUnavailableError as exc:
+            warnings.append(str(exc))
+
+    all_candidates = [candidate for _, candidate in pending]
+    enriched, extra_warnings, extra_sources = _enrich_candidates(all_candidates)
+    warnings.extend(extra_warnings)
+    sources.extend(extra_sources)
+
+    enriched_by_service: dict[int, dict[str, VulnerabilityCandidate]] = {}
+    for (index, _), candidate in zip(pending, enriched, strict=False):
+        enriched_by_service.setdefault(index, {})[candidate.cve_id] = candidate
+
+    for index, service in enumerate(services):
+        results.append(
+            ServiceResearch(
+                fingerprint=service,
+                candidates=list(enriched_by_service.get(index, {}).values()),
+                notes=service_notes.get(index, []),
+            )
+        )
+    return results, warnings, list(dict.fromkeys(sources))
