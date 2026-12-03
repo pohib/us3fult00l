@@ -31,6 +31,7 @@ def test_parse_endpoint_accepts_pasted_nmap_output(monkeypatch) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["services"][0]["fingerprint"]["product"] == "OpenSSH"
+    assert body["hosts"][0]["latency_ms"] == 0.37
 
 
 def test_analyze_endpoint_returns_nuclei_findings() -> None:
