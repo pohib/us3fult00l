@@ -1,7 +1,13 @@
 from datetime import UTC, datetime
 
 from vre.comparison import compare_reports
-from vre.core.models import Finding, ResearchReport, ServiceFingerprint, ServiceResearch, VulnerabilityCandidate
+from vre.core.models import (
+    Finding,
+    ResearchReport,
+    ServiceFingerprint,
+    ServiceResearch,
+    VulnerabilityCandidate,
+)
 
 
 def _report(*, version: str, findings: list[Finding], cves: list[str]) -> ResearchReport:
