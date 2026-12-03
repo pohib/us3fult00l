@@ -84,7 +84,11 @@ def _render_text(report: ResearchReport) -> str:
             lines.append(f"    CPE: {', '.join(fingerprint.cpe)}")
     for service_result in report.services:
         for candidate in service_result.candidates:
-            score = " CVSS " + str(candidate.cvss_score) if candidate.cvss_score is not None else ""
+            score = (
+            " CVSS " + str(candidate.cvss_score)
+            if candidate.cvss_score is not None
+            else ""
+        )
             kev_label = " [CISA KEV]" if candidate.kev else ""
             lines.append("[CVE] " + candidate.cve_id + score + kev_label)
             lines.append(
@@ -116,7 +120,7 @@ def _render_text(report: ResearchReport) -> str:
         lines.extend(f"  - {warning}" for warning in report.warnings)
     lines.extend((
         "",
-        "Note: scanner findings are normalized; CVE enrichment/correlation is not enabled yet.",
+        "Note: candidates are research leads; verify host applicability and backports before conclusions.",
     ))
     return "\n".join(lines)
 
