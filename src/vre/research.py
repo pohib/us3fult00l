@@ -131,7 +131,6 @@ def research_cves(
     enriched, extra_warnings, extra_sources = _enrich_candidates(nvd_candidates)
     warnings.extend(extra_warnings)
     sources.extend(extra_sources)
-    returned = {item.cve_id for item in enriched}
     for cve_id in identifiers:
         if cve_id not in found_ids:
             warnings.append(
