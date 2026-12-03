@@ -51,7 +51,7 @@ def _build_parser() -> argparse.ArgumentParser:
     analyze.add_argument(
         "--no-enrich",
         action="store_true",
-        help="Skip online CVE enrichment (NVD and CISA KEV).",
+        help="Skip all online CVE and PoC enrichment.",
     )
     analyze.add_argument(
         "--json",
