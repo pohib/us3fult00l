@@ -60,4 +60,4 @@ def report_endpoint(report_id: int) -> AnalyzeResponse:
     report = get_report(report_id)
     if report is None:
         raise HTTPException(status_code=404, detail="Report not found")
-    return AnalyzeResponse.model_validate(report)
+    return AnalyzeResponse.model_validate(report.model_dump())
