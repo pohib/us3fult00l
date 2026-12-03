@@ -33,7 +33,7 @@ A user pastes raw scanner output into Open WebUI. The model calls VRE with the o
 - OpenAPI: `http://127.0.0.1:8765/openapi.json`
 - Interactive docs: `http://127.0.0.1:8765/docs`
 
-See [docs/open-webui.md](docs/open-webui.md) for setup.
+See [docs/open-webui.md](docs/open-webui.md) for API setup and [docs/open-webui-skills.md](docs/open-webui-skills.md) for importing and binding the included Pentest skills.
 
 ## Design principles
 
