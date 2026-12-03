@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
-from vre.core.models import SourceEvidence, VulnerabilityCandidate
+from vre.core.models import PoCReference, SourceEvidence, VulnerabilityCandidate
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.github_poc import GitHubPoCClient
 from vre.sources.nvd import NVDClient
@@ -25,7 +25,7 @@ def research_cves(
     sources_queried: list[str] = []
     nvd_candidates: dict[str, VulnerabilityCandidate] = {}
     kev_entries: dict[str, dict[str, object]] = {}
-    poc_references: dict[str, list] = {}
+    poc_references: dict[str, list[PoCReference]] = {}
 
     sources_queried.append("NVD")
     try:
@@ -65,7 +65,9 @@ def research_cves(
             for cve_id in identifiers[:5]:
                 poc_references[cve_id] = client.find_references(cve_id)
         if len(identifiers) > 5:
-            warnings.append("GitHub PoC search was limited to the first 5 CVE identifiers.")
+            warnings.append(
+                "GitHub PoC search was limited to the first 5 CVE identifiers."
+            )
     except SourceUnavailableError as exc:
         warnings.append(str(exc))
 
@@ -89,7 +91,9 @@ def research_cves(
         if references:
             candidate = candidate.model_copy(
                 update={
-                    "public_poc": any(item.confidence in {"high", "medium"} for item in references),
+                    "public_poc": any(
+                        item.confidence in {"high", "medium"} for item in references
+                    ),
                     "poc_validated": False,
                     "poc_references": references,
                 }
