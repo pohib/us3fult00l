@@ -1,0 +1,76 @@
+from vre.core.models import HostFingerprint, ServiceFingerprint
+from vre.follow_up import generate_follow_up_recommendations
+
+
+def test_generates_narrow_version_detection_command_for_open_service() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="192.0.2.10",
+                port=443,
+                protocol="tcp",
+                state="open",
+                service="https",
+            )
+        ]
+    )
+
+    assert len(recommendations) == 1
+    item = recommendations[0]
+    assert item.tool == "nmap"
+    assert item.command == "nmap -sV --version-light -p 443/tcp 192.0.2.10"
+    assert item.missing_data == ["product identity", "exact service version"]
+    assert item.status == "suggested"
+    assert item.priority == "high"
+
+
+def test_does_not_recommend_active_probe_for_closed_or_filtered_ports() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="192.0.2.10", port=22, state="closed"
+            ),
+            ServiceFingerprint(
+                host="192.0.2.10", port=80, state="filtered"
+            ),
+        ]
+    )
+
+    assert recommendations == []
+
+
+def test_generates_coverage_recommendation_for_host_without_services() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [],
+        [HostFingerprint(address="192.0.2.15", status="up")],
+    )
+
+    assert len(recommendations) == 1
+    item = recommendations[0]
+    assert item.command == "nmap -sT --top-ports 1000 192.0.2.15"
+    assert "not proof that no ports are open" in item.reason
+
+
+def test_does_not_generate_command_for_untrusted_target_text() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="192.0.2.10; rm -rf /",
+                port=22,
+                state="open",
+            )
+        ]
+    )
+
+    assert recommendations == []
+
+
+def test_deduplicates_same_endpoint_and_objective() -> None:
+    service = ServiceFingerprint(
+        host="192.0.2.20", port=22, state="open", service="ssh"
+    )
+
+    recommendations = generate_follow_up_recommendations([service, service])
+
+    assert len(recommendations) == 1
+    assert recommendations[0].recommendation_id
