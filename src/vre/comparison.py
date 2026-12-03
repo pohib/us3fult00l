@@ -2,9 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
-from vre.core.models import Finding, ResearchReport, ServiceFingerprint, VulnerabilityCandidate
+from vre.core.models import (
+    Finding,
+    ResearchReport,
+    ServiceFingerprint,
+    VulnerabilityCandidate,
+)
+
+
+@dataclass(frozen=True)
+class _CandidateRecord:
+    asset: str | None
+    candidate: VulnerabilityCandidate
 
 
 def _service_key(item: ServiceFingerprint) -> str:
@@ -17,15 +30,24 @@ def _finding_key(item: Finding) -> str:
     return "|".join((item.source.lower(), stable_id or item.title.lower(), location))
 
 
-def _candidate_key(item: VulnerabilityCandidate) -> str:
-    return item.cve_id.upper()
+def _candidate_key(item: _CandidateRecord) -> str:
+    return f"{item.asset or 'report'}|{item.candidate.cve_id.upper()}"
 
 
 def _dump(item: Any) -> dict[str, Any]:
+    if isinstance(item, _CandidateRecord):
+        return {
+            "asset": item.asset,
+            **item.candidate.model_dump(mode="json"),
+        }
     return item.model_dump(mode="json")
 
 
-def _compare_collection(before: list[Any], after: list[Any], key_fn: Any) -> dict[str, list[dict[str, Any]]]:
+def _compare_collection(
+    before: list[Any],
+    after: list[Any],
+    key_fn: Callable[[Any], str],
+) -> dict[str, Any]:
     old = {key_fn(item): item for item in before}
     new = {key_fn(item): item for item in after}
     added = [_dump(new[key]) for key in sorted(new.keys() - old.keys())]
@@ -44,22 +66,37 @@ def _compare_collection(before: list[Any], after: list[Any], key_fn: Any) -> dic
     }
 
 
+def _candidate_records(report: ResearchReport) -> list[_CandidateRecord]:
+    records = [
+        _CandidateRecord(
+            asset=(
+                f"{service.fingerprint.host}:{service.fingerprint.port}/"
+                f"{service.fingerprint.protocol.lower()}"
+            ),
+            candidate=candidate,
+        )
+        for service in report.services
+        for candidate in service.candidates
+    ]
+    records.extend(
+        _CandidateRecord(asset=None, candidate=candidate)
+        for candidate in report.vulnerabilities
+    )
+    return records
+
+
 def compare_reports(before: ResearchReport, after: ResearchReport) -> dict[str, Any]:
     """Compare normalized assets, scanner findings, and CVE candidates."""
     old_services = [item.fingerprint for item in before.services]
     new_services = [item.fingerprint for item in after.services]
-    old_candidates = [
-        candidate for service in before.services for candidate in service.candidates
-    ] + before.vulnerabilities
-    new_candidates = [
-        candidate for service in after.services for candidate in service.candidates
-    ] + after.vulnerabilities
     return {
         "before": {"generated_at": before.generated_at, "parser": before.parser},
         "after": {"generated_at": after.generated_at, "parser": after.parser},
         "services": _compare_collection(old_services, new_services, _service_key),
         "findings": _compare_collection(before.findings, after.findings, _finding_key),
         "vulnerabilities": _compare_collection(
-            old_candidates, new_candidates, _candidate_key
+            _candidate_records(before),
+            _candidate_records(after),
+            _candidate_key,
         ),
     }
