@@ -16,7 +16,12 @@ from vre.core.models import ResearchReport
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
-from vre.storage import get_report, list_reports, save_report
+from vre.storage import (
+    get_recommendation_statuses,
+    get_report,
+    list_reports,
+    save_report,
+)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -251,6 +256,14 @@ def _analyze(
             for service in parsed.services
         ]
         service_warnings, service_sources = [], []
+    recommendations = generate_follow_up_recommendations(parsed.services, parsed.hosts)
+    saved_statuses = get_recommendation_statuses(
+        [item.recommendation_id for item in recommendations]
+    )
+    for recommendation in recommendations:
+        if recommendation.recommendation_id in saved_statuses:
+            recommendation.status = saved_statuses[recommendation.recommendation_id]
+
     report = ResearchReport(
         parser=parsed.parser,
         services=service_results,
@@ -259,7 +272,7 @@ def _analyze(
         vulnerabilities=vulnerabilities,
         warnings=[*parsed.warnings, *research_warnings, *service_warnings],
         sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
-        recommendations=generate_follow_up_recommendations(parsed.services, parsed.hosts),
+        recommendations=recommendations,
     )
     report_id = save_report(report) if store else None
     if output:
