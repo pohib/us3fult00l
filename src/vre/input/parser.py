@@ -91,6 +91,8 @@ def _detect_format(raw: str) -> str:
 
 def parse_scan(scan: ScanInput) -> ParseResult:
     raw = scan.raw_text or ""
+    raw = raw.lstrip("\\ufeff")
+    raw = re.sub(r"\\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\\x07]*(?:\\x07|\\x1b\\\\))", "", raw)
     if not raw.strip():
         raise ScanParseError("raw_text must not be empty")
 
@@ -135,6 +137,10 @@ def parse_scan(scan: ScanInput) -> ParseResult:
             else:
                 raise TypeError("JSON root must be an object or array")
 
+            if not isinstance(rows, list):
+                raise TypeError("JSON services must be an array")
+            if not isinstance(host_rows, list) or not isinstance(finding_rows, list):
+                raise TypeError("JSON hosts and findings must be arrays")
             if rows and isinstance(rows[0], dict) and "fingerprint" in rows[0]:
                 rows = [item["fingerprint"] for item in rows]
             services = [ServiceFingerprint.model_validate(row) for row in rows]
