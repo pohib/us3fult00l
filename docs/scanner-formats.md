@@ -1,6 +1,6 @@
 # Scanner format compatibility
 
-VRE accepts the original scanner output. The CLI and HTTP API use the same format detector and parser adapters.
+APTT accepts the original scanner output. The CLI and HTTP API use the same format detector and parser adapters.
 
 ## Supported inputs
 
@@ -37,22 +37,22 @@ Prefer structured exports over terminal display output whenever available:
 
 \`\`\`bash
 # Auto-detect the input format
-vre analyze scan-output.txt
+aptt analyze scan-output.txt
 
 # Explicit format when auto-detection is ambiguous
-vre analyze report.json --format grype_json
+aptt analyze report.json --format grype_json
 
 # Read a piped scanner output
-cat nuclei.jsonl | vre analyze --format nuclei_jsonl --json
+cat nuclei.jsonl | aptt analyze --format nuclei_jsonl --json
 
 # Disable online CVE and PoC lookups
-vre analyze scan-output.txt --no-enrich
+aptt analyze scan-output.txt --no-enrich
 \`\`\`
 
 ## Detection and limitations
 
 format=auto uses format signatures and the first JSON/XML records to choose an adapter. If the format is ambiguous, pass --format in the CLI or set the format field in the API request.
 
-There is no single output schema shared by every scanner, and a parser cannot reliably support every version, plugin, custom output mode, or third-party fork. VRE intentionally reports unsupported or unrecognized input instead of silently parsing arbitrary text as Nmap. Add a dedicated adapter and fixture test for each new format.
+There is no single output schema shared by every scanner, and a parser cannot reliably support every version, plugin, custom output mode, or third-party fork. APTT intentionally reports unsupported or unrecognized input instead of silently parsing arbitrary text as Nmap. Add a dedicated adapter and fixture test for each new format.
 
 Parsers preserve original evidence where practical. They do not execute scans, exploit code, or PoCs. A scanner finding is evidence to investigate, not automatic proof that a host is exploitable.
