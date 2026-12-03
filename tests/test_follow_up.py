@@ -186,3 +186,61 @@ def test_udp_filtered_ports_use_udp_recheck() -> None:
     assert recommendations[0].command == (
         "nmap -sU -Pn --reason -p U:53 192.0.2.53"
     )
+
+
+def test_no_cve_result_requests_linux_package_revision_evidence() -> None:
+    from vre.core.models import ServiceResearch
+
+    fingerprint = ServiceFingerprint(
+        host="192.0.2.60",
+        port=443,
+        state="open",
+        service="https",
+        product="nginx",
+        version="1.24.0",
+    )
+    recommendations = generate_follow_up_recommendations(
+        [fingerprint],
+        [
+            HostFingerprint(
+                address="192.0.2.60",
+                status="up",
+                os_matches=["Linux 6.x"],
+            )
+        ],
+        [ServiceResearch(fingerprint=fingerprint, candidates=[])],
+        [],
+        ["NVD keyword search"],
+    )
+
+    package_recommendations = [
+        item for item in recommendations if item.tool == "host-shell"
+    ]
+    assert len(package_recommendations) == 1
+    item = package_recommendations[0]
+    assert "dpkg-query" in item.command
+    assert "rpm -qa" in item.command
+    assert "backport/security patch status" in item.missing_data
+    assert item.priority == "high"
+
+
+def test_no_cve_package_workflow_is_not_triggered_when_research_failed() -> None:
+    from vre.core.models import ServiceResearch
+
+    fingerprint = ServiceFingerprint(
+        host="192.0.2.61",
+        port=443,
+        state="open",
+        service="https",
+        product="nginx",
+        version="1.24.0",
+    )
+    recommendations = generate_follow_up_recommendations(
+        [fingerprint],
+        [HostFingerprint(address="192.0.2.61", status="up", os_matches=["Linux"])],
+        [ServiceResearch(fingerprint=fingerprint, candidates=[])],
+        ["NVD request failed"],
+        ["NVD keyword search"],
+    )
+
+    assert not any(item.tool == "host-shell" for item in recommendations)
