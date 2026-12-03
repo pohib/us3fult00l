@@ -123,3 +123,113 @@ def test_collect_nvd_criterion_results_without_claiming_full_configuration() -> 
             True,
         )
     ]
+
+
+
+def test_nvd_configuration_and_requires_all_components() -> None:
+    from vre.correlation.cpe import evaluate_nvd_configurations
+
+    configurations = [{
+        "nodes": [{
+            "operator": "AND",
+            "cpeMatch": [
+                {
+                    "criteria": "cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*",
+                    "vulnerable": True,
+                },
+                {
+                    "criteria": "cpe:2.3:o:vendor:os:*:*:*:*:*:*:*:*",
+                    "vulnerable": False,
+                },
+            ],
+        }]
+    }]
+    app = "cpe:2.3:a:vendor:product:1.5:*:*:*:*:*:*:*"
+    os_cpe = "cpe:2.3:o:vendor:os:10:*:*:*:*:*:*:*"
+
+    assert evaluate_nvd_configurations(
+        configurations, [app, os_cpe], inventory_complete=True
+    ) is True
+    assert evaluate_nvd_configurations(
+        configurations, [app], inventory_complete=False
+    ) is None
+    assert evaluate_nvd_configurations(
+        configurations, [app], inventory_complete=True
+    ) is False
+
+
+def test_nvd_configuration_or_accepts_one_matching_alternative() -> None:
+    from vre.correlation.cpe import evaluate_nvd_configurations
+
+    configurations = [{
+        "nodes": [{
+            "operator": "OR",
+            "cpeMatch": [
+                {
+                    "criteria": "cpe:2.3:a:vendor:product_a:*:*:*:*:*:*:*:*",
+                    "vulnerable": True,
+                },
+                {
+                    "criteria": "cpe:2.3:a:vendor:product_b:*:*:*:*:*:*:*:*",
+                    "vulnerable": True,
+                },
+            ],
+        }]
+    }]
+    target = "cpe:2.3:a:vendor:product_a:1.0:*:*:*:*:*:*:*"
+    assert evaluate_nvd_configurations(
+        configurations, [target], inventory_complete=True
+    ) is True
+
+
+def test_nvd_configuration_negation_uses_three_valued_logic() -> None:
+    from vre.correlation.cpe import evaluate_nvd_configurations
+
+    configurations = [{
+        "nodes": [{
+            "operator": "OR",
+            "negate": True,
+            "cpeMatch": [{
+                "criteria": "cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*",
+                "vulnerable": True,
+            }],
+        }]
+    }]
+    target = "cpe:2.3:a:vendor:other:1.0:*:*:*:*:*:*:*"
+    assert evaluate_nvd_configurations(
+        configurations, [target], inventory_complete=True
+    ) is True
+    assert evaluate_nvd_configurations(
+        configurations, [target], inventory_complete=False
+    ) is None
+
+
+def test_nested_nvd_configuration_nodes() -> None:
+    from vre.correlation.cpe import evaluate_nvd_configurations
+
+    configurations = [{
+        "nodes": [{
+            "operator": "AND",
+            "cpeMatch": [{
+                "criteria": "cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*",
+                "vulnerable": True,
+            }],
+            "children": [{
+                "operator": "OR",
+                "cpeMatch": [{
+                    "criteria": "cpe:2.3:o:vendor:os_a:*:*:*:*:*:*:*:*",
+                    "vulnerable": False,
+                }, {
+                    "criteria": "cpe:2.3:o:vendor:os_b:*:*:*:*:*:*:*:*",
+                    "vulnerable": False,
+                }],
+            }],
+        }]
+    }]
+    target = [
+        "cpe:2.3:a:vendor:product:1.0:*:*:*:*:*:*:*",
+        "cpe:2.3:o:vendor:os_b:10:*:*:*:*:*:*:*",
+    ]
+    assert evaluate_nvd_configurations(
+        configurations, target, inventory_complete=True
+    ) is True
