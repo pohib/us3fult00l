@@ -84,7 +84,7 @@ def _detect_format(raw: str) -> str:
         return "nikto_text"
     if "Nmap scan report for" in raw or "Starting Nmap" in raw:
         return "nmap"
-    if any(re.match(r"^\\d+/(tcp|udp)\\s+open\\b", line.strip()) for line in raw.splitlines()):
+    if any(re.match(r"^\d+/(tcp|udp)\s+open\b", line.strip()) for line in raw.splitlines()):
         return "nmap"
     return "unknown"
 
