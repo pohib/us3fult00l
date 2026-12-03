@@ -91,8 +91,8 @@ def _detect_format(raw: str) -> str:
 
 def parse_scan(scan: ScanInput) -> ParseResult:
     raw = scan.raw_text or ""
-    raw = raw.lstrip("\\ufeff")
-    raw = re.sub(r"\\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\\x07]*(?:\\x07|\\x1b\\\\))", "", raw)
+    raw = raw.lstrip("\ufeff")
+    raw = re.sub(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))", "", raw)
     if not raw.strip():
         raise ScanParseError("raw_text must not be empty")
 
