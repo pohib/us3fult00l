@@ -1,4 +1,4 @@
-"""VRE command-line interface and API server launcher."""
+"""APTT command-line interface and API server launcher."""
 
 import argparse
 import json
@@ -26,8 +26,8 @@ from vre.storage import (
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="vre",
-        description="Vulnerability Research Engine — standalone CLI and local API.",
+        prog="aptt",
+        description="Automated Penetration Testing Toolkit — standalone CLI and local API.",
     )
     subparsers = parser.add_subparsers(dest="command")
 
@@ -98,7 +98,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _render_text(report: ResearchReport) -> str:
     lines = [
-        f"VRE report | parser: {report.parser} | services: {len(report.services)} "
+        f"APTT report | parser: {report.parser} | services: {len(report.services)} "
         f"| findings: {len(report.findings)}",
         "",
     ]
@@ -242,7 +242,7 @@ def _analyze(
             raw = Path(input_name).read_text(encoding="utf-8")
         parsed = parse_scan(AnalyzeRequest(raw_text=raw, format=input_format))
     except (OSError, UnicodeError, ScanParseError, ValueError) as exc:
-        print(f"vre: {exc}", file=sys.stderr)
+        print(f"aptt: {exc}", file=sys.stderr)
         return 2
 
     cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
@@ -288,13 +288,13 @@ def _analyze(
         )
         print(f"Report written to {output}")
         if report_id is not None:
-            print(f"Saved to VRE history as report #{report_id}")
+            print(f"Saved to APTT history as report #{report_id}")
     elif as_json:
         print(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2))
     else:
         print(_render_text(report))
         if report_id is not None:
-            print(f"Saved to VRE history as report #{report_id}")
+            print(f"Saved to APTT history as report #{report_id}")
     return 0
 
 
@@ -312,7 +312,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             before = get_report(args.before_id)
             after = get_report(args.after_id)
             if before is None or after is None:
-                print("vre: one or both report IDs were not found", file=sys.stderr)
+                print("aptt: one or both report IDs were not found", file=sys.stderr)
                 raise SystemExit(2)
             result = compare_reports(before, after)
             if args.json:
@@ -329,7 +329,7 @@ def run(argv: Sequence[str] | None = None) -> None:
         elif args.history_action == "show":
             report = get_report(args.report_id)
             if report is None:
-                print(f"vre: report #{args.report_id} not found", file=sys.stderr)
+                print(f"aptt: report #{args.report_id} not found", file=sys.stderr)
                 raise SystemExit(2)
             if args.json:
                 print(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2))
@@ -338,7 +338,7 @@ def run(argv: Sequence[str] | None = None) -> None:
         else:
             reports = list_reports()
             if not reports:
-                print("No saved reports yet. Run `vre analyze <file>` first.")
+                print("No saved reports yet. Run `aptt analyze <file>` first.")
             else:
                 print("ID  CREATED AT                 PARSER          SERVICES  FINDINGS  CVEs")
                 for item in reports:
@@ -356,7 +356,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             log_level=args.log_level.lower(),
         )
         return
-    # Backward-compatible default: running 'vre' without a subcommand starts the API.
+    # Backward-compatible default: running 'aptt' without a subcommand starts the API.
     uvicorn.run(
         "vre.api.app:app",
         host=settings.host,
