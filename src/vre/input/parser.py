@@ -33,11 +33,14 @@ def _detect_format(raw: str) -> str:
         if isinstance(first_item, dict) and (
             "template-id" in first_item or "templateID" in first_item
         ):
-            return "nuclei_jsonl" if "\n" in raw and not raw.lstrip().startswith("[") else "nuclei_json"
+            if "\n" in raw and not raw.lstrip().startswith("["):
+                return "nuclei_jsonl"
+            return "nuclei_json"
         return "json"
     if "Nmap scan report for" in raw or "Starting Nmap" in raw:
         return "nmap"
     return "nmap"
+
 
 def parse_scan(scan: ScanInput) -> ParseResult:
     raw = scan.raw_text or ""
