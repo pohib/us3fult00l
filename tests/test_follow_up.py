@@ -97,7 +97,7 @@ def test_udp_recommendation_uses_udp_scan_and_port_selector() -> None:
 
 def test_generates_protocol_specific_nmap_templates() -> None:
     cases = [
-        ("https", 443, "ssl-cert"),
+        ("https", 443, "http-title,http-headers,ssl-cert"),
         ("ssh", 22, "ssh2-enum-algos,ssh-hostkey"),
         ("microsoft-ds", 445, "smb-protocols,smb-security-mode,smb2-security-mode"),
         ("ms-wbt-server", 3389, "rdp-enum-encryption"),
