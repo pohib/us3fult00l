@@ -184,6 +184,16 @@ def _render_text(report: ResearchReport) -> str:
             "      Applicability: " + candidate.affected
             + "; confidence: " + candidate.confidence
         )
+    if report.recommendations:
+        lines.extend(("", "Recommended next steps (not executed):"))
+        for recommendation in report.recommendations:
+            lines.append(
+                f"  [{recommendation.priority.upper()}] "
+                f"{recommendation.target} — {recommendation.objective}"
+            )
+            lines.append(f"      Command: {recommendation.command}")
+            lines.append(f"      Missing: {', '.join(recommendation.missing_data)}")
+            lines.append(f"      Expected: {recommendation.expected_evidence}")
     if report.warnings:
         lines.extend(("", "Warnings:"))
         lines.extend(f"  - {warning}" for warning in report.warnings)
