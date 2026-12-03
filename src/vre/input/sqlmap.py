@@ -28,6 +28,7 @@ def parse_sqlmap_text(text: str) -> ParseResult:
             "is vulnerable",
             "sql injection",
             "injection point(s) found",
+            "identified the following injection point(s)",
             "parameter appears to be",
         )
     )
