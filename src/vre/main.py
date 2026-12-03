@@ -85,10 +85,10 @@ def _render_text(report: ResearchReport) -> str:
     for service_result in report.services:
         for candidate in service_result.candidates:
             score = (
-            " CVSS " + str(candidate.cvss_score)
-            if candidate.cvss_score is not None
-            else ""
-        )
+                " CVSS " + str(candidate.cvss_score)
+                if candidate.cvss_score is not None
+                else ""
+            )
             kev_label = " [CISA KEV]" if candidate.kev else ""
             lines.append("[CVE] " + candidate.cve_id + score + kev_label)
             lines.append(
@@ -108,7 +108,11 @@ def _render_text(report: ResearchReport) -> str:
         if finding.template_id:
             lines.append(f"    Template: {finding.template_id}")
     for candidate in report.vulnerabilities:
-        score = " CVSS " + str(candidate.cvss_score) if candidate.cvss_score is not None else ""
+        score = (
+            " CVSS " + str(candidate.cvss_score)
+            if candidate.cvss_score is not None
+            else ""
+        )
         kev_label = " [CISA KEV]" if candidate.kev else ""
         lines.append("[CVE] " + candidate.cve_id + score + kev_label)
         lines.append(
