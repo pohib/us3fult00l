@@ -5,6 +5,7 @@ VRE is developed first as a self-contained vulnerability research application. C
 ## Milestone 0 — Standalone foundation
 - [x] Python package and installable CLI
 - [x] Input auto-detection and scanner adapters
+- [x] File, stdin, API-paste and interactive multiline CLI input
 - [x] Human-readable and JSON reports
 - [x] FastAPI health and analysis endpoints
 - [x] SQLite report history
