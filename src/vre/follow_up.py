@@ -1,0 +1,144 @@
+"""Deterministic, evidence-gap-driven follow-up reconnaissance planning."""
+
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import re
+import shlex
+from collections.abc import Sequence
+from typing import Literal
+
+from vre.core.models import FollowUpRecommendation, HostFingerprint, ServiceFingerprint
+
+_HOSTNAME_RE = re.compile(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*\.?$")
+
+
+def _safe_host(value: str) -> str | None:
+    """Accept IP addresses and DNS names only; never interpolate arbitrary scan text."""
+    candidate = value.strip()
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        if _HOSTNAME_RE.fullmatch(candidate):
+            return candidate.rstrip(".")
+    return None
+
+
+def _recommendation_id(host: str, port: int | None, protocol: str, objective: str) -> str:
+    material = f"{host}|{port or 0}|{protocol.lower()}|{objective}"
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:16]
+
+
+def generate_follow_up_recommendations(
+    services: Sequence[ServiceFingerprint],
+    hosts: Sequence[HostFingerprint] = (),
+) -> list[FollowUpRecommendation]:
+    """Build deterministic, narrowly scoped commands from observed evidence gaps.
+
+    This function never executes commands. Recommendations are emitted only for
+    confirmed-open services and valid IP/DNS targets.
+    """
+    recommendations: list[FollowUpRecommendation] = []
+    seen: set[str] = set()
+
+    for service in services:
+        if service.state.casefold() != "open":
+            continue
+        target = _safe_host(service.host)
+        if target is None:
+            continue
+
+        missing: list[str] = []
+        if not service.product:
+            missing.append("product identity")
+        if not service.version:
+            missing.append("exact service version")
+
+        if not missing:
+            continue
+
+        protocol = service.protocol.casefold()
+        objective = "Identify the service product and exact version"
+        recommendation_id = _recommendation_id(
+            target, service.port, protocol, objective
+        )
+        if recommendation_id in seen:
+            continue
+        seen.add(recommendation_id)
+
+        port_spec = f"{service.port}/{protocol}"
+        command = (
+            "nmap -sV --version-light -p "
+            + shlex.quote(port_spec)
+            + " "
+            + shlex.quote(target)
+        )
+        recommendations.append(
+            FollowUpRecommendation(
+                recommendation_id=recommendation_id,
+                reason=(
+                    "The port is confirmed open, but the fingerprint does not contain "
+                    + " and ".join(missing)
+                    + "."
+                ),
+                target=f"{target}:{service.port}/{protocol}",
+                missing_data=missing,
+                objective=objective,
+                tool="nmap",
+                command=command,
+                expected_evidence=(
+                    "Service probe response, product name, version string, and any "
+                    "additional service fingerprint reported by Nmap."
+                ),
+                priority="high" if not service.product else "medium",
+                status="suggested",
+                next_action=(
+                    "Submit the command output to VRE; it will update the fingerprint "
+                    "and repeat vulnerability correlation."
+                ),
+            )
+        )
+
+    # A host with no parsed services may indicate missing port-scan coverage.
+    # Do not silently assume that no services are exposed: recommend a bounded
+    # top-1000 TCP coverage check only when the host is explicitly reported up.
+    services_by_host = {item.host for item in services}
+    for host in hosts:
+        if host.status.casefold() not in {"up", "alive"} or host.address in services_by_host:
+            continue
+        target = _safe_host(host.address)
+        if target is None:
+            continue
+        objective = "Establish common TCP service coverage"
+        recommendation_id = _recommendation_id(target, None, "tcp", objective)
+        if recommendation_id in seen:
+            continue
+        seen.add(recommendation_id)
+        recommendations.append(
+            FollowUpRecommendation(
+                recommendation_id=recommendation_id,
+                reason=(
+                    "The host is reported up, but the imported scan contains no service "
+                    "fingerprints for it. This is a coverage gap, not proof that no ports "
+                    "are open."
+                ),
+                target=target,
+                missing_data=["TCP port coverage", "open service fingerprints"],
+                objective=objective,
+                tool="nmap",
+                command="nmap -sT --top-ports 1000 " + shlex.quote(target),
+                expected_evidence=(
+                    "TCP port states for the 1,000 most common ports and service "
+                    "fingerprints for ports reported open."
+                ),
+                priority="medium",
+                status="suggested",
+                next_action=(
+                    "Import the scan output into VRE. If all ports are filtered or closed, "
+                    "review scan scope, routing, and firewall behavior before concluding."
+                ),
+            )
+        )
+
+    return recommendations
