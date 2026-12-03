@@ -37,7 +37,7 @@ class GitHubPoCClient:
             response = self._client.get(
                 GITHUB_REPOSITORY_SEARCH,
                 params={
-                    "q": f"{cve_id} in:readme",
+                    "q": f"{cve_id} archived:false",
                     "sort": "updated",
                     "order": "desc",
                     "per_page": min(max(limit, 1), 10),
@@ -57,7 +57,8 @@ class GitHubPoCClient:
             if not isinstance(url, str) or not isinstance(name, str):
                 continue
             description = item.get("description")
-            searchable = f"{name} {description or ''}".lower()
+            topics = item.get("topics", [])
+            searchable = f"{name} {description or ''} {' '.join(topics)}".lower()
             looks_like_poc = any(
                 term in searchable for term in ("poc", "proof-of-concept", "exploit")
             )
