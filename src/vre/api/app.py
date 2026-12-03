@@ -6,9 +6,9 @@ from vre import __version__
 from vre.api.schemas import AnalyzeRequest, AnalyzeResponse
 from vre.comparison import compare_reports
 from vre.core.exceptions import ScanParseError
+from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
-from vre.follow_up import generate_follow_up_recommendations
 from vre.storage import get_report, list_reports, save_report
 
 app = FastAPI(
