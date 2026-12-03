@@ -35,6 +35,7 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [ ] Feed complete host-level CPE inventories into configuration evaluation before assigning host applicability
 - [ ] Product identity normalization and alias mapping across scanner, CPE, and vendor naming schemes
 - [x] Add conservative curated aliases for common service products and deduplicate equivalent keyword lookups
+- [x] Add an explicit CPE vendor/product crosswalk for curated products while preserving unknown identities without guessing
 - [ ] Linux distribution package revision/backport awareness
 - [ ] Explainable confidence score and evidence trail
 - [ ] Deduplicate CVEs across scanner findings and service fingerprints
