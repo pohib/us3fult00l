@@ -1,0 +1,108 @@
+"""NVD CVE API 2.0 client."""
+
+from collections.abc import Sequence
+from typing import Any
+
+import httpx
+
+from vre.core.exceptions import SourceUnavailableError
+from vre.core.models import SourceEvidence, VulnerabilityCandidate
+
+NVD_API_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+NVD_WEB_URL = "https://nvd.nist.gov/vuln/detail"
+
+
+class NVDClient:
+    """Fetch CVE records by explicit identifiers; never treats keyword matches as proof."""
+
+    def __init__(
+        self,
+        api_key: str = "",
+        timeout: float = 20.0,
+        user_agent: str = "VulnerabilityResearchEngine/0.1",
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        headers = {"User-Agent": user_agent}
+        if api_key:
+            headers["apiKey"] = api_key
+        self._client = httpx.Client(
+            headers=headers,
+            timeout=timeout,
+            transport=transport,
+        )
+
+    def fetch_by_ids(self, cve_ids: Sequence[str]) -> list[VulnerabilityCandidate]:
+        identifiers = list(dict.fromkeys(item.upper() for item in cve_ids))
+        if not identifiers:
+            return []
+        candidates: list[VulnerabilityCandidate] = []
+        for offset in range(0, len(identifiers), 100):
+            batch = identifiers[offset : offset + 100]
+            try:
+                response = self._client.get(
+                    NVD_API_URL,
+                    params={"cveIds": ",".join(batch)},
+                )
+                response.raise_for_status()
+                payload = response.json()
+            except (httpx.HTTPError, ValueError) as exc:
+                raise SourceUnavailableError(f"NVD request failed: {exc}") from exc
+            for item in payload.get("vulnerabilities", []):
+                cve = item.get("cve", {})
+                candidate = self._to_candidate(cve)
+                if candidate is not None:
+                    candidates.append(candidate)
+        return candidates
+
+    @staticmethod
+    def _to_candidate(cve: dict[str, Any]) -> VulnerabilityCandidate | None:
+        cve_id = cve.get("id")
+        if not isinstance(cve_id, str):
+            return None
+        descriptions = cve.get("descriptions", [])
+        description = next(
+            (
+                item.get("value", "")
+                for item in descriptions
+                if item.get("lang") == "en"
+            ),
+            "",
+        )
+        score = None
+        severity = None
+        metrics = cve.get("metrics", {})
+        for metric_name in ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
+            metric_rows = metrics.get(metric_name, [])
+            if not metric_rows:
+                continue
+            cvss = metric_rows[0].get("cvssData", {})
+            score = cvss.get("baseScore")
+            severity = cvss.get("baseSeverity") or metric_rows[0].get("baseSeverity")
+            break
+        page_url = f"{NVD_WEB_URL}/{cve_id}"
+        return VulnerabilityCandidate(
+            cve_id=cve_id,
+            description=description,
+            published=cve.get("published"),
+            last_modified=cve.get("lastModified"),
+            cvss_score=score,
+            severity=str(severity).lower() if severity else None,
+            affected="unknown",
+            confidence="unverified",
+            evidence=[
+                SourceEvidence(
+                    source="NVD",
+                    url=page_url,
+                    note="CVE record retrieved by exact CVE identifier; host applicability is not established.",
+                )
+            ],
+        )
+
+    def close(self) -> None:
+        self._client.close()
+
+    def __enter__(self) -> "NVDClient":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
