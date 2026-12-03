@@ -1,8 +1,9 @@
-"""Conservative CPE 2.3 parsing and match-criterion evaluation."""
+"""Conservative CPE 2.3 parsing and NVD configuration evaluation."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 _CPE_PARTS = 11
 _NUMERIC_VERSION = re.compile(r"^[0-9]+(?:\.[0-9]+)*$")
@@ -125,7 +126,7 @@ def cpe_match_result(
     version_end_including: str | None = None,
     version_end_excluding: str | None = None,
 ) -> bool | None:
-    """Evaluate one NVD CPE match criterion against a target CPE.
+    """Evaluate one NVD CPE match criterion against one target CPE.
 
     True means the target satisfies this individual criterion, False means it
     does not, and None means the available CPE/version syntax is ambiguous.
@@ -136,7 +137,9 @@ def cpe_match_result(
     if criterion_parts is None or target_parts is None:
         return None
 
-    for index, (criterion, actual) in enumerate(zip(criterion_parts, target_parts, strict=True)):
+    for index, (criterion, actual) in enumerate(
+        zip(criterion_parts, target_parts, strict=True)
+    ):
         if index == 3:
             continue
         matched = _component_matches(criterion, actual)
@@ -186,10 +189,7 @@ def cpe_match_result(
     return _component_matches(criterion_version, target_version)
 
 
-def evaluate_cpe_match(
-    match: dict[str, object],
-    target_cpe: str,
-) -> bool | None:
+def evaluate_cpe_match(match: dict[str, object], target_cpe: str) -> bool | None:
     """Evaluate the supported fields of one NVD cpeMatch object."""
     criteria = match.get("criteria")
     if not isinstance(criteria, str):
@@ -208,17 +208,144 @@ def evaluate_cpe_match(
     )
 
 
+def _tri_and(values: Sequence[bool | None]) -> bool | None:
+    if not values:
+        return None
+    if any(value is False for value in values):
+        return False
+    if all(value is True for value in values):
+        return True
+    return None
+
+
+def _tri_or(values: Sequence[bool | None]) -> bool | None:
+    if not values:
+        return None
+    if any(value is True for value in values):
+        return True
+    if all(value is False for value in values):
+        return False
+    return None
+
+
+def _tri_not(value: bool | None) -> bool | None:
+    if value is None:
+        return None
+    return not value
+
+
+def _evaluate_match_for_inventory(
+    match: dict[str, object],
+    target_cpes: Sequence[str],
+    *,
+    inventory_complete: bool,
+) -> bool | None:
+    results = [evaluate_cpe_match(match, cpe) for cpe in target_cpes]
+    if any(result is True for result in results):
+        return True
+    if any(result is None for result in results):
+        return None
+    if inventory_complete and results:
+        return False
+    # A missing CPE may simply mean that the host inventory is incomplete.
+    return None
+
+
+def _evaluate_node(
+    node: object,
+    target_cpes: Sequence[str],
+    *,
+    inventory_complete: bool,
+) -> bool | None:
+    if not isinstance(node, dict):
+        return None
+
+    operator = node.get("operator")
+    if operator not in {"AND", "OR"}:
+        return None
+
+    terms: list[bool | None] = []
+    matches = node.get("cpeMatch", [])
+    if isinstance(matches, list):
+        for match in matches:
+            if isinstance(match, dict):
+                terms.append(
+                    _evaluate_match_for_inventory(
+                        match,
+                        target_cpes,
+                        inventory_complete=inventory_complete,
+                    )
+                )
+
+    children = node.get("children", [])
+    if isinstance(children, list):
+        terms.extend(
+            _evaluate_node(
+                child,
+                target_cpes,
+                inventory_complete=inventory_complete,
+            )
+            for child in children
+        )
+
+    result = _tri_and(terms) if operator == "AND" else _tri_or(terms)
+    if node.get("negate") is True:
+        return _tri_not(result)
+    return result
+
+
+def evaluate_nvd_configurations(
+    configurations: object,
+    target_cpes: Sequence[str],
+    *,
+    inventory_complete: bool = False,
+) -> bool | None:
+    """Evaluate NVD configuration trees against a CPE inventory.
+
+    Returns True when at least one complete configuration is satisfied,
+    False only when a complete inventory proves every configuration false,
+    and None when the available evidence is insufficient or ambiguous.
+    """
+    if not isinstance(configurations, list) or not configurations:
+        return None
+
+    configuration_results: list[bool | None] = []
+    for configuration in configurations:
+        if not isinstance(configuration, dict):
+            configuration_results.append(None)
+            continue
+        nodes = configuration.get("nodes", [])
+        if not isinstance(nodes, list) or not nodes:
+            configuration_results.append(None)
+            continue
+
+        node_results = [
+            _evaluate_node(
+                node,
+                target_cpes,
+                inventory_complete=inventory_complete,
+            )
+            for node in nodes
+        ]
+        operator = configuration.get("operator", "OR")
+        if operator == "AND":
+            result = _tri_and(node_results)
+        elif operator == "OR":
+            result = _tri_or(node_results)
+        else:
+            result = None
+        if configuration.get("negate") is True:
+            result = _tri_not(result)
+        configuration_results.append(result)
+
+    return _tri_or(configuration_results)
+
 
 def collect_cpe_match_results(
     configurations: object,
     target_cpe: str,
 ) -> list[tuple[str, bool, bool | None]]:
-    """Collect target-specific NVD cpeMatch evaluations without flattening logic.
-
-    The returned tuples contain (criteria, vulnerable, match_result). This is
-    criterion-level evidence only; callers must not treat it as proof that a
-    complete AND/OR configuration is satisfied.
-    """
+    """Collect criterion-level evidence without flattening configuration logic."""
     results: list[tuple[str, bool, bool | None]] = []
 
     def visit_node(node: object) -> None:
