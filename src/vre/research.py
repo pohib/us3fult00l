@@ -170,14 +170,10 @@ def research_cves(
 def research_services(
     services: Sequence[ServiceFingerprint],
 ) -> tuple[list[ServiceResearch], list[str], list[str]]:
-    """Look up CVEs for scanner-provided CPEs without guessing missing CPE components."""
-    results: list[ServiceResearch] = []
-    pending: list[tuple[int, VulnerabilityCandidate]] = []
-    warnings: list[str] = []
-    sources: list[str] = []
-    lookups: list[tuple[int, str]] = []
-    keyword_lookups: list[tuple[int, str]] = []
+    """Research unique service fingerprints and fan results out to duplicate endpoints."""
     service_notes: dict[int, list[str]] = {}
+    cpe_groups: dict[str, list[int]] = {}
+    keyword_groups: dict[str, list[int]] = {}
 
     for index, service in enumerate(services):
         if service.state != "open":
@@ -185,97 +181,106 @@ def research_services(
                 f"Skipped vulnerability lookup because Nmap state is '{service.state}', not confirmed open."
             )
             continue
-        for raw_cpe in service.cpe:
-            normalized = to_cpe23(raw_cpe)
-            if normalized is None:
-                service_notes.setdefault(index, []).append(
-                    f"Skipped unsupported or ambiguous CPE value: {raw_cpe}"
-                )
-                continue
-            lookups.append((index, normalized))
-        if not service.cpe and service.product and service.version:
-            keyword_lookups.append((index, f"{service.product} {service.version}"))
+        if service.cpe:
+            for raw_cpe in service.cpe:
+                normalized = to_cpe23(raw_cpe)
+                if normalized is None:
+                    service_notes.setdefault(index, []).append(
+                        f"Skipped unsupported or ambiguous CPE value: {raw_cpe}"
+                    )
+                    continue
+                cpe_groups.setdefault(normalized, []).append(index)
+        elif service.product and service.version:
+            keyword = f"{service.product} {service.version}"
+            keyword_groups.setdefault(keyword, []).append(index)
 
-    if lookups or keyword_lookups:
-        if lookups:
-            sources.append("NVD CPE")
-        if keyword_lookups:
-            sources.append("NVD keyword search")
+    warnings: list[str] = []
+    sources: list[str] = []
+    candidates_by_service: dict[int, dict[str, VulnerabilityCandidate]] = {}
+    unique_candidates: dict[str, VulnerabilityCandidate] = {}
+
+    query_groups = [
+        ("cpe", key, indexes) for key, indexes in cpe_groups.items()
+    ] + [
+        ("keyword", key, indexes) for key, indexes in keyword_groups.items()
+    ]
+    query_limit = 50 if settings.nvd_api_key else 5
+    selected_queries = query_groups[:query_limit]
+    if len(query_groups) > query_limit:
+        warnings.append(
+            f"NVD lookup budget reached ({query_limit} unique queries); "
+            f"{len(query_groups) - query_limit} unique service fingerprints were deferred."
+        )
+
+    if selected_queries:
+        sources.append("NVD CPE and keyword search")
         try:
             with NVDClient(
                 api_key=settings.nvd_api_key,
                 timeout=settings.http_timeout_seconds,
                 user_agent=settings.http_user_agent,
             ) as client:
-                for index, cpe_name in lookups[:3]:
+                for query_type, query, indexes in selected_queries:
                     try:
-                        candidates = client.fetch_by_cpe(cpe_name)
+                        if query_type == "cpe":
+                            matches = client.fetch_by_cpe(query)
+                            source_name = "NVD CPE applicability"
+                            note = (
+                                "Returned by NVD for the supplied CPE. Distribution backports "
+                                "and target applicability still require verification."
+                            )
+                        else:
+                            matches = client.fetch_by_keyword(query, limit=20)
+                            source_name = "NVD keyword search"
+                            note = (
+                                f"Description keyword candidate for '{query}'. "
+                                "This is not a product/version applicability match."
+                            )
                     except SourceUnavailableError as exc:
                         warnings.append(str(exc))
                         break
-                    for candidate in candidates:
-                        pending.append((index, candidate.model_copy(
+
+                    for candidate in matches:
+                        confidence = "low" if query_type == "keyword" else candidate.confidence
+                        enriched_candidate = candidate.model_copy(
                             update={
+                                "confidence": confidence,
                                 "evidence": [
+                                    *candidate.evidence,
                                     SourceEvidence(
-                                        source="NVD CPE applicability",
+                                        source=source_name,
                                         url=f"https://nvd.nist.gov/vuln/detail/{candidate.cve_id}",
-                                        note=(
-                                            "Returned by NVD for the supplied CPE. "
-                                            "Distribution backports and target applicability "
-                                            "still require verification."
-                                        ),
-                                    )
-                                ]
+                                        note=note,
+                                    ),
+                                ],
                             }
-                        )))
-                remaining = max(0, 3 - min(len(lookups), 3))
-                for index, keyword in keyword_lookups[:remaining]:
-                    try:
-                        candidates = client.fetch_by_keyword(keyword, limit=20)
-                    except SourceUnavailableError as exc:
-                        warnings.append(str(exc))
-                        break
-                    for candidate in candidates:
-                        pending.append((index, candidate.model_copy(
-                            update={
-                                "confidence": "low",
-                                "evidence": [
-                                    SourceEvidence(
-                                        source="NVD keyword search",
-                                        url=f"https://nvd.nist.gov/vuln/detail/{candidate.cve_id}",
-                                        note=(
-                                            f"Description keyword candidate for '{keyword}'. "
-                                            "This is not a product/version applicability match."
-                                        ),
-                                    )
-                                ]
-                            }
-                        )))
-            if len(lookups) > 3:
-                warnings.append("NVD CPE lookup was limited to the first 3 CPE values per report.")
-            if len(keyword_lookups) > max(0, 3 - min(len(lookups), 3)):
-                warnings.append(
-                    "NVD keyword search was limited to the remaining 3-query report budget."
-                )
+                        )
+                        unique_candidates.setdefault(
+                            enriched_candidate.cve_id, enriched_candidate
+                        )
+                        for index in indexes:
+                            candidates_by_service.setdefault(index, {}).setdefault(
+                                enriched_candidate.cve_id, enriched_candidate
+                            )
         except SourceUnavailableError as exc:
             warnings.append(str(exc))
 
-    all_candidates = [candidate for _, candidate in pending]
+    all_candidates = list(unique_candidates.values())
     enriched, extra_warnings, extra_sources = _enrich_candidates(all_candidates)
     warnings.extend(extra_warnings)
     sources.extend(extra_sources)
+    enriched_by_id = {candidate.cve_id: candidate for candidate in enriched}
 
-    enriched_by_service: dict[int, dict[str, VulnerabilityCandidate]] = {}
-    for (index, _), candidate in zip(pending, enriched, strict=False):
-        enriched_by_service.setdefault(index, {})[candidate.cve_id] = candidate
-
-    for index, service in enumerate(services):
-        results.append(
-            ServiceResearch(
-                fingerprint=service,
-                candidates=list(enriched_by_service.get(index, {}).values()),
-                notes=service_notes.get(index, []),
-            )
+    results = [
+        ServiceResearch(
+            fingerprint=service,
+            candidates=[
+                enriched_by_id[cve_id]
+                for cve_id in candidates_by_service.get(index, {})
+                if cve_id in enriched_by_id
+            ],
+            notes=service_notes.get(index, []),
         )
+        for index, service in enumerate(services)
+    ]
     return results, warnings, list(dict.fromkeys(sources))
