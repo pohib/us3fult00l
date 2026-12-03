@@ -15,6 +15,7 @@ from vre.core.models import (
 from vre.correlation.cpe import to_cpe23
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.github_poc import GitHubPoCClient
+from vre.sources.exploitdb import ExploitDBClient
 from vre.sources.nvd import NVDClient
 
 
@@ -56,6 +57,23 @@ def _enrich_candidates(
         if len(identifiers) > 5:
             warnings.append(
                 "GitHub PoC search was limited to the first 5 CVE identifiers."
+            )
+    except SourceUnavailableError as exc:
+        warnings.append(str(exc))
+
+    sources.append("Exploit-DB")
+    try:
+        with ExploitDBClient(
+            timeout=max(settings.http_timeout_seconds, 30.0),
+            user_agent=settings.http_user_agent,
+        ) as client:
+            for cve_id in identifiers[:5]:
+                poc_references.setdefault(cve_id, []).extend(
+                    client.find_references(cve_id)
+                )
+        if len(identifiers) > 5:
+            warnings.append(
+                "Exploit-DB search was limited to the first 5 CVE identifiers."
             )
     except SourceUnavailableError as exc:
         warnings.append(str(exc))
