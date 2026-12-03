@@ -206,3 +206,47 @@ def evaluate_cpe_match(
         version_end_including=values["versionEndIncluding"],
         version_end_excluding=values["versionEndExcluding"],
     )
+
+
+
+def collect_cpe_match_results(
+    configurations: object,
+    target_cpe: str,
+) -> list[tuple[str, bool, bool | None]]:
+    """Collect target-specific NVD cpeMatch evaluations without flattening logic.
+
+    The returned tuples contain (criteria, vulnerable, match_result). This is
+    criterion-level evidence only; callers must not treat it as proof that a
+    complete AND/OR configuration is satisfied.
+    """
+    results: list[tuple[str, bool, bool | None]] = []
+
+    def visit_node(node: object) -> None:
+        if not isinstance(node, dict):
+            return
+        matches = node.get("cpeMatch", [])
+        if isinstance(matches, list):
+            for item in matches:
+                if not isinstance(item, dict):
+                    continue
+                criteria = item.get("criteria")
+                if not isinstance(criteria, str):
+                    continue
+                vulnerable = item.get("vulnerable") is True
+                result = evaluate_cpe_match(item, target_cpe)
+                if result is not False:
+                    results.append((criteria, vulnerable, result))
+        children = node.get("children", [])
+        if isinstance(children, list):
+            for child in children:
+                visit_node(child)
+
+    if isinstance(configurations, list):
+        for configuration in configurations:
+            if not isinstance(configuration, dict):
+                continue
+            nodes = configuration.get("nodes", [])
+            if isinstance(nodes, list):
+                for node in nodes:
+                    visit_node(node)
+    return results
