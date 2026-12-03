@@ -96,13 +96,29 @@ def _render_text(report: ResearchReport) -> str:
         f"| findings: {len(report.findings)}",
         "",
     ]
+    for host in report.hosts:
+        identity = host.hostname or host.address
+        lines.append(f"[HOST] {identity} ({host.status})")
+        if host.latency_ms is not None:
+            lines.append(f"    Latency: {host.latency_ms:.3f} ms")
+        if host.mac_address:
+            vendor = f" ({host.mac_vendor})" if host.mac_vendor else ""
+            lines.append(f"    MAC: {host.mac_address}{vendor}")
+        for os_match in host.os_matches:
+            lines.append(f"    OS: {os_match}")
+        if host.uptime:
+            lines.append(f"    Uptime: {host.uptime}")
+        if host.network_distance:
+            lines.append(f"    Network distance: {host.network_distance}")
+        if host.service_info:
+            lines.append(f"    Service info: {host.service_info}")
     for item in report.services:
         fingerprint = item.fingerprint
         endpoint = f"{fingerprint.host}:{fingerprint.port}/{fingerprint.protocol}"
         identity = " ".join(
             part for part in (fingerprint.product, fingerprint.version) if part
         ) or fingerprint.service or "unknown service"
-        lines.append(f"[+] {endpoint} — {identity}")
+        lines.append(f"[+] {endpoint} [{fingerprint.state}] — {identity}")
         if fingerprint.extra_info:
             lines.append(f"    Extra: {fingerprint.extra_info}")
         if fingerprint.cpe:
@@ -134,6 +150,10 @@ def _render_text(report: ResearchReport) -> str:
         location = finding.matched_at or finding.host or "unknown target"
         severity = (finding.severity or "unknown").upper()
         lines.append(f"[!] [{severity}] {finding.title} — {location}")
+        if finding.port:
+            lines.append(f"    Port: {finding.port}")
+        if finding.description:
+            lines.append(f"    Evidence: {finding.description}")
         if finding.cve_ids:
             joined_cves = ", ".join(finding.cve_ids)
             lines.append(f"    CVE: {joined_cves}")
