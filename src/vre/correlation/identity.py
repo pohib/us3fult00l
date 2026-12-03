@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from vre.correlation.cpe import parse_cpe23
+
 _TOKEN_RE = re.compile(r"[^a-z0-9]+")
 
 
@@ -55,6 +57,48 @@ _ALIASES: dict[str, tuple[str, str | None]] = {
     "dropbear ssh server": ("Dropbear SSH", "Dropbear"),
     "dropbear": ("Dropbear SSH", "Dropbear"),
 }
+
+
+_CPE_IDENTITIES: dict[tuple[str, str], tuple[str, str]] = {
+    ("openbsd", "openssh"): ("OpenSSH", "OpenBSD"),
+    ("apache", "http_server"): ("Apache HTTP Server", "Apache"),
+    ("nginx", "nginx"): ("nginx", "nginx"),
+    ("microsoft", "internet_information_services"): (
+        "Internet Information Services",
+        "Microsoft",
+    ),
+    ("postgresql", "postgresql"): ("PostgreSQL", "PostgreSQL"),
+    ("oracle", "mysql"): ("MySQL", "Oracle"),
+    ("mariadb", "mariadb"): ("MariaDB", "MariaDB"),
+    ("redis", "redis"): ("Redis", "Redis"),
+    ("openssl", "openssl"): ("OpenSSL", "OpenSSL"),
+    ("dropbear", "dropbear_ssh"): ("Dropbear SSH", "Dropbear"),
+}
+
+
+def normalize_cpe_identity(cpe: str | None) -> ProductIdentity | None:
+    """Map a CPE vendor/product pair to a curated scanner product identity."""
+    if not isinstance(cpe, str):
+        return None
+    attributes = parse_cpe23(cpe)
+    if attributes is None:
+        return None
+
+    vendor, product = attributes[1], attributes[2]
+    if vendor in {"*", "-"} or product in {"*", "-"}:
+        return None
+
+    vendor_key = _key(vendor.replace("_", " "))
+    product_key = _key(product.replace("_", " "))
+    curated = _CPE_IDENTITIES.get((vendor_key.replace(" ", "_"), product_key.replace(" ", "_")))
+    if curated is not None:
+        canonical_product, canonical_vendor = curated
+        return normalize_product_identity(canonical_product, vendor=canonical_vendor)
+
+    return normalize_product_identity(
+        product.replace("_", " "),
+        vendor=vendor.replace("_", " "),
+    )
 
 
 def normalize_product_identity(
