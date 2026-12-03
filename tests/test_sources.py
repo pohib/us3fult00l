@@ -118,7 +118,7 @@ def test_nvd_fetch_by_cpe_queries_applicability() -> None:
 
     assert [item.cve_id for item in results] == ["CVE-2024-11111"]
     assert results[0].affected == "unknown"
-    assert any(item.source == "NVD CPE match criteria" for item in results[0].evidence)
+    assert any(item.source == "NVD CPE configuration evaluation" for item in results[0].evidence)
 
 
 def test_nvd_keyword_search_returns_research_candidates() -> None:
