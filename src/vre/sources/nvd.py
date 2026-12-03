@@ -5,6 +5,8 @@ from typing import Any
 
 import httpx
 
+from vre.cache import get_cached_payload, set_cached_payload
+from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
 from vre.core.models import PoCReference, SourceEvidence, VulnerabilityCandidate
 
@@ -31,6 +33,21 @@ class NVDClient:
             transport=transport,
         )
 
+    def _get_payload(self, cache_key: str, params: dict[str, str], ttl: int) -> dict[str, Any]:
+        cached = get_cached_payload(cache_key)
+        if isinstance(cached, dict):
+            return cached
+        try:
+            response = self._client.get(NVD_API_URL, params=params)
+            response.raise_for_status()
+            payload = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise SourceUnavailableError(f"NVD request failed: {exc}") from exc
+        if isinstance(payload, dict):
+            set_cached_payload(cache_key, payload, ttl)
+            return payload
+        raise SourceUnavailableError("NVD returned an unexpected JSON response.")
+
     def fetch_by_ids(self, cve_ids: Sequence[str]) -> list[VulnerabilityCandidate]:
         identifiers = list(dict.fromkeys(item.upper() for item in cve_ids))
         if not identifiers:
@@ -38,15 +55,12 @@ class NVDClient:
         candidates: list[VulnerabilityCandidate] = []
         for offset in range(0, len(identifiers), 100):
             batch = identifiers[offset : offset + 100]
-            try:
-                response = self._client.get(
-                    NVD_API_URL,
-                    params={"cveIds": ",".join(batch)},
-                )
-                response.raise_for_status()
-                payload = response.json()
-            except (httpx.HTTPError, ValueError) as exc:
-                raise SourceUnavailableError(f"NVD request failed: {exc}") from exc
+            cache_key = "nvd:ids:" + ",".join(sorted(batch))
+            payload = self._get_payload(
+                cache_key,
+                {"cveIds": ",".join(batch)},
+                settings.nvd_cache_ttl_seconds,
+            )
             for item in payload.get("vulnerabilities", []):
                 cve = item.get("cve", {})
                 candidate = self._to_candidate(cve)
@@ -59,15 +73,11 @@ class NVDClient:
         query = " ".join(keyword.split())[:200]
         if not query:
             return []
-        try:
-            response = self._client.get(
-                NVD_API_URL,
-                params={"keywordSearch": query, "resultsPerPage": min(max(limit, 1), 50)},
-            )
-            response.raise_for_status()
-            payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise SourceUnavailableError(f"NVD keyword search failed: {exc}") from exc
+        payload = self._get_payload(
+            "nvd:keyword:" + query.casefold() + ":" + str(min(max(limit, 1), 50)),
+            {"keywordSearch": query, "resultsPerPage": str(min(max(limit, 1), 50))},
+            settings.nvd_cache_ttl_seconds,
+        )
         candidates = []
         for item in payload.get("vulnerabilities", []):
             candidate = self._to_candidate(item.get("cve", {}))
@@ -77,15 +87,11 @@ class NVDClient:
 
     def fetch_by_cpe(self, cpe_name: str) -> list[VulnerabilityCandidate]:
         """Find CVEs whose NVD applicability criteria match a specific CPE."""
-        try:
-            response = self._client.get(
-                NVD_API_URL,
-                params={"cpeName": cpe_name, "isVulnerable": "true"},
-            )
-            response.raise_for_status()
-            payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise SourceUnavailableError(f"NVD CPE lookup failed: {exc}") from exc
+        payload = self._get_payload(
+            "nvd:cpe:" + cpe_name,
+            {"cpeName": cpe_name, "isVulnerable": "true"},
+            settings.nvd_cache_ttl_seconds,
+        )
         candidates = []
         for item in payload.get("vulnerabilities", []):
             candidate = self._to_candidate(item.get("cve", {}))
