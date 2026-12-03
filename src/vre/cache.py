@@ -14,7 +14,7 @@ from vre.config import settings
 def _cache_database_path() -> str:
     prefix = "sqlite:///"
     if not settings.database_url.startswith(prefix):
-        raise ValueError("VRE source cache requires a SQLite database URL.")
+        raise ValueError("APTT source cache requires a SQLite database URL.")
     path = Path(settings.database_url[len(prefix):]).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
     return str(path)
