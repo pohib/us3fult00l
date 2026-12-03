@@ -198,6 +198,7 @@ def _analyze(
     report = ResearchReport(
         parser=parsed.parser,
         services=service_results,
+        hosts=parsed.hosts,
         findings=parsed.findings,
         vulnerabilities=vulnerabilities,
         warnings=[*parsed.warnings, *research_warnings, *service_warnings],
