@@ -9,6 +9,7 @@ from pathlib import Path
 import uvicorn
 
 from vre.api.schemas import AnalyzeRequest
+from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport
@@ -72,6 +73,10 @@ def _build_parser() -> argparse.ArgumentParser:
     show = history_sub.add_parser("show", help="Show a saved report.")
     show.add_argument("report_id", type=int)
     show.add_argument("--json", action="store_true", help="Print full JSON.")
+    compare = history_sub.add_parser("compare", help="Compare two saved reports.")
+    compare.add_argument("before_id", type=int)
+    compare.add_argument("after_id", type=int)
+    compare.add_argument("--json", action="store_true", help="Print full JSON diff.")
 
     serve = subparsers.add_parser("serve", help="Start the local HTTP API.")
     serve.add_argument("--host", default=settings.host)
@@ -226,7 +231,25 @@ def run(argv: Sequence[str] | None = None) -> None:
             )
         )
     if args.command == "history":
-        if args.history_action == "show":
+        if args.history_action == "compare":
+            before = get_report(args.before_id)
+            after = get_report(args.after_id)
+            if before is None or after is None:
+                print("vre: one or both report IDs were not found", file=sys.stderr)
+                raise SystemExit(2)
+            result = compare_reports(before, after)
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            else:
+                print(f"Comparing report #{args.before_id} → #{args.after_id}")
+                for section in ("services", "findings", "vulnerabilities"):
+                    item = result[section]
+                    print(
+                        f"{section.title()}: +{len(item['added'])} "
+                        f"-{len(item['removed'])} ~{len(item['changed'])} "
+                        f"={item['unchanged']}"
+                    )
+        elif args.history_action == "show":
             report = get_report(args.report_id)
             if report is None:
                 print(f"vre: report #{args.report_id} not found", file=sys.stderr)
