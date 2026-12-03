@@ -22,9 +22,10 @@ def health() -> dict[str, str]:
     return {"status": "ok", "version": __version__}
 
 
-@app.post("/v1/parse", response_model=AnalyzeResponse)
-def parse_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
-    """Parse scan output. CVE enrichment is added in a later milestone."""
+@app.post("/v1/parse", response_model=AnalyzeResponse, include_in_schema=False)
+@app.post("/v1/analyze", response_model=AnalyzeResponse)
+def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
+    """Accept original pasted scanner output and return normalized service fingerprints."""
     try:
         parsed = parse_scan(request)
     except ScanParseError as exc:
@@ -32,8 +33,10 @@ def parse_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
 
     return AnalyzeResponse(
         parser=parsed.parser,
-        services=[{"fingerprint": service, "candidates": [], "notes": []}
-                  for service in parsed.services],
+        services=[
+            {"fingerprint": service, "candidates": [], "notes": []}
+            for service in parsed.services
+        ],
         warnings=parsed.warnings,
         sources_queried=[],
     )
