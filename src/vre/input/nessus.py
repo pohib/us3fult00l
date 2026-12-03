@@ -9,7 +9,13 @@ from vre.core.models import Finding, ParseResult
 
 _CVE = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
 _CWE = re.compile(r"\bCWE-\d+\b", re.IGNORECASE)
-_SEVERITY = {"0": "info", "1": "low", "2": "medium", "3": "high", "4": "critical"}
+_SEVERITY = {
+    "0": "info",
+    "1": "low",
+    "2": "medium",
+    "3": "high",
+    "4": "critical",
+}
 
 
 def _text(node, path: str) -> str | None:
@@ -68,7 +74,11 @@ def parse_nessus_xml(text: str) -> ParseResult:
                     cvss_score=cvss_score,
                     host=host_ip,
                     matched_at=location,
-                    tags=[item.attrib.get("pluginFamily", "")] if item.attrib.get("pluginFamily") else [],
+                    tags=(
+                        [item.attrib.get("pluginFamily", "")]
+                        if item.attrib.get("pluginFamily")
+                        else []
+                    ),
                     references=list(dict.fromkeys(references)),
                     cve_ids=list(dict.fromkeys(cve.upper() for cve in cves)),
                     cwe_ids=list(dict.fromkeys(cwe.upper() for cwe in cwes)),
