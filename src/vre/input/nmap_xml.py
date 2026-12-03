@@ -49,6 +49,7 @@ def parse_nmap_xml(text: str) -> ParseResult:
                     host=host,
                     port=port,
                     protocol=protocol,
+                    state=state_node.attrib.get("state", "unknown"),
                     service=attrs.get("name"),
                     product=attrs.get("product"),
                     version=attrs.get("version"),
