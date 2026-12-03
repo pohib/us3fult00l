@@ -20,6 +20,11 @@ def test_parse_full_user_supplied_nmap_scan() -> None:
     assert result.hosts[0].address == "192.168.1.103"
     assert result.hosts[0].latency_ms == 0.37
     assert result.hosts[0].mac_vendor == "Giga-byte Technology"
+    certificates = [
+        finding for finding in result.findings if finding.finding_id == "ssl-cert"
+    ]
+    assert certificates[0].raw["certificate"]["subject"] == "commonName=AnyDesk Client"
+    assert certificates[0].raw["certificate"]["not_valid_after"] == "2076-02-15T14:38:29"
 
     script_ids = {finding.finding_id for finding in result.findings}
     assert {"ssl-cert", "ssl-date", "fingerprint-strings", "http-title"} <= script_ids
