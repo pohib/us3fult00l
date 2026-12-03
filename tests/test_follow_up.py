@@ -18,7 +18,7 @@ def test_generates_narrow_version_detection_command_for_open_service() -> None:
     assert len(recommendations) == 1
     item = recommendations[0]
     assert item.tool == "nmap"
-    assert item.command == "nmap -sV --version-light -p 443/tcp 192.0.2.10"
+    assert item.command == "nmap -sV --version-light -p T:443 192.0.2.10"
     assert item.missing_data == ["product identity", "exact service version"]
     assert item.status == "suggested"
     assert item.priority == "high"
@@ -74,3 +74,22 @@ def test_deduplicates_same_endpoint_and_objective() -> None:
 
     assert len(recommendations) == 1
     assert recommendations[0].recommendation_id
+
+
+
+def test_udp_recommendation_uses_udp_scan_and_port_selector() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="192.0.2.53",
+                port=53,
+                protocol="udp",
+                state="open",
+                service="domain",
+            )
+        ]
+    )
+
+    assert recommendations[0].command == (
+        "nmap -sU -sV --version-light -p U:53 192.0.2.53"
+    )
