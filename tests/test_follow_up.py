@@ -142,3 +142,44 @@ def test_protocol_templates_are_not_emitted_for_udp_services() -> None:
     )
 
     assert recommendations == []
+
+
+def test_filtered_ports_produce_targeted_no_open_ports_follow_up() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [ServiceFingerprint(host="192.0.2.40", port=22, state="filtered")],
+        [HostFingerprint(address="192.0.2.40", status="up")],
+    )
+
+    assert len(recommendations) == 1
+    item = recommendations[0]
+    assert item.command == "nmap -sT -Pn --reason -p T:22 192.0.2.40"
+    assert item.priority == "high"
+    assert "filtered" in item.reason
+
+
+def test_closed_only_ports_trigger_bounded_coverage_check() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [ServiceFingerprint(host="192.0.2.41", port=22, state="closed")],
+        [HostFingerprint(address="192.0.2.41", status="up")],
+    )
+
+    assert len(recommendations) == 1
+    assert recommendations[0].command == (
+        "nmap -sT -Pn --reason --top-ports 1000 192.0.2.41"
+    )
+
+
+def test_udp_filtered_ports_use_udp_recheck() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="192.0.2.53", port=53, protocol="udp", state="open|filtered"
+            )
+        ],
+        [HostFingerprint(address="192.0.2.53", status="up")],
+    )
+
+    assert len(recommendations) == 1
+    assert recommendations[0].command == (
+        "nmap -sU -Pn --reason -p U:53 192.0.2.53"
+    )
