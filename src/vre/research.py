@@ -168,7 +168,7 @@ def research_services(
                 timeout=settings.http_timeout_seconds,
                 user_agent=settings.http_user_agent,
             ) as client:
-                for index, cpe_name in lookups[:10]:
+                for index, cpe_name in lookups[:3]:
                     try:
                         candidates = client.fetch_by_cpe(cpe_name)
                     except SourceUnavailableError as exc:
@@ -190,8 +190,8 @@ def research_services(
                                 ]
                             }
                         )))
-            if len(lookups) > 10:
-                warnings.append("NVD CPE lookup was limited to the first 10 CPE values.")
+            if len(lookups) > 3:
+                warnings.append("NVD CPE lookup was limited to the first 3 CPE values per report.")
         except SourceUnavailableError as exc:
             warnings.append(str(exc))
 
