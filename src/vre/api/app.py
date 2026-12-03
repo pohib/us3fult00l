@@ -13,6 +13,7 @@ from vre.storage import (
     get_recommendation_statuses,
     get_report,
     list_reports,
+    recommendation_exists,
     save_report,
     update_recommendation_status,
 )
@@ -106,6 +107,8 @@ def recommendation_status_endpoint(
     """Persist an analyst-selected lifecycle status for a recommendation."""
     if not recommendation_id or len(recommendation_id) > 64:
         raise HTTPException(status_code=422, detail="Invalid recommendation ID")
+    if not recommendation_exists(recommendation_id):
+        raise HTTPException(status_code=404, detail="Recommendation not found")
     update_recommendation_status(recommendation_id, request.status)
     return {
         "recommendation_id": recommendation_id,
