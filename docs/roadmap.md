@@ -1,51 +1,78 @@
 # Roadmap
 
-## Milestone 0 — Foundation
-- [x] Repository layout and Python package
-- [x] FastAPI health endpoint
-- [x] Nmap normal, XML, and grepable parsers
-- [x] Nuclei JSON, JSONL, and text parsers
-- [x] SARIF 2.1.0 ingestion for Semgrep/CodeQL/Trivy-compatible reports
-- [x] Extract CVE/CWE identifiers and references from scanner findings
-- [x] Shared normalized scanner finding model
-- [x] Normalized service fingerprint model
-- [x] Initial parser/API tests and CI workflow
-- [x] Add standalone CLI: file/stdin input, human-readable and JSON output
-- [x] Run CI and fix lint/test failures
+VRE is developed first as a self-contained vulnerability research application. CLI, local storage, reports, and source research must remain useful without an LLM. HTTP/OpenAPI is an optional integration surface.
 
-## Milestone 1 — CVE intelligence
-- [x] NVD API 2.0 exact-CVE lookup client
-- [x] CISA KEV catalog client
-- [x] CVE/CVSS/evidence models
-- [ ] Add persistent cache, retries, and rate-limit backoff
-- [ ] Deterministic tests with recorded fixtures
+## Milestone 0 — Standalone foundation
+- [x] Python package and installable CLI
+- [x] Input auto-detection and scanner adapters
+- [x] Human-readable and JSON reports
+- [x] FastAPI health and analysis endpoints
+- [x] SQLite report history
+- [x] CLI history list/show commands
+- [x] HTTP report history endpoints
+- [ ] Report export to HTML/Markdown
+- [ ] Target/project grouping and tags
+- [ ] Configuration wizard and first-run diagnostics
 
-## Milestone 2 — Correlation
-- [x] Basic CPE 2.2 to 2.3 normalization and NVD CPE lookup
-- [ ] Full CPE configuration and version-range evaluation
-- [ ] Version range evaluation
-- [ ] Vendor and Linux distribution backport handling
-- [ ] Explicit confidence rationale; no banner-only vulnerability claims
+## Milestone 1 — Reliable intelligence collection
+- [x] NVD API 2.0 exact-CVE and CPE lookup
+- [x] CISA KEV enrichment
+- [x] GitHub repository metadata search for public PoC references
+- [x] Exploit-DB metadata index lookup
+- [ ] Persistent source-response cache with TTL
+- [ ] Retry/backoff and per-source rate limiting
+- [ ] Deterministic recorded fixtures for all source clients
+- [ ] OSV API and GitHub Security Advisories enrichment
+- [ ] Vendor advisory source adapters
 
-## Milestone 3 — PoC research
-- [x] Public PoC reference discovery via GitHub repository metadata search
-- [ ] Link and repository metadata checks
-- [ ] Separate public PoC / validated PoC / in-the-wild exploitation statuses
-- [ ] No automatic PoC execution
+## Milestone 2 — Evidence-based correlation
+- [x] Basic CPE 2.2 to 2.3 normalization
+- [ ] Full CPE match criteria and version-range evaluation
+- [ ] Product identity normalization and alias mapping
+- [ ] Linux distribution package revision/backport awareness
+- [ ] Explainable confidence score and evidence trail
+- [ ] Deduplicate CVEs across scanner findings and service fingerprints
 
-## Milestone 4 — LLM integration
-- [ ] Stable POST /v1/analyze endpoint
-- [ ] OpenAPI tool definition and Open WebUI setup guide
-- [ ] Raw pasted Nmap output accepted directly
-- [ ] JSON report examples
+## Milestone 3 — PoC and exploit intelligence
+- [x] Public PoC reference discovery
+- [x] NVD Exploit-tagged references
+- [ ] Repository/link metadata inspection and stale-link detection
+- [ ] Relevance ranking by product, version, platform, and CVE
+- [ ] Explicit states: reference found / PoC reviewed / validated / known exploited
+- [ ] Never execute downloaded PoCs or exploit code
 
-## Milestone 5 — Scanner expansion
-- [ ] Burp Suite importer
-- [x] OWASP ZAP XML importer
-- [x] Nessus XML importer
-- [ ] OpenVAS/GVM XML importer
-- [ ] Nikto, SQLmap, WhatWeb and Masscan importers
-- [ ] Generic SARIF and CycloneDX ingestion
-- [ ] OS/package inventory inputs
-- [ ] Web technology fingerprint inputs
-- [ ] Windows, Linux, AD, wireless, mobile and IoT analyzers
+## Milestone 4 — Research workspace
+- [ ] Projects, targets, assets, and engagements
+- [ ] Timeline of scans, findings, and analyst decisions
+- [ ] Semantic duplicate-check prevention
+- [ ] Finding lifecycle: new / confirmed / false positive / accepted / fixed
+- [ ] Notes, evidence attachments, and analyst annotations
+- [ ] Compare reports and detect changes between scans
+
+## Milestone 5 — Scanner and asset coverage
+- [x] Nmap normal/XML/grepable
+- [x] Nuclei JSON/JSONL/text
+- [x] SARIF, Trivy, Nessus, ZAP, SQLmap, WhatWeb, Masscan
+- [x] Nikto, Burp Suite XML, Greenbone/OpenVAS XML
+- [x] Grype and OSV-Scanner JSON
+- [ ] CycloneDX and SPDX SBOM
+- [ ] Dependency-Check and additional SCA formats
+- [ ] Windows/Linux endpoint inventory and assessment exports
+- [ ] Active Directory assessment imports
+- [ ] Wireless, mobile, cloud, container, and IoT assessment imports
+
+## Milestone 6 — Usability and integrations
+- [ ] Rich terminal output, filtering, and severity summaries
+- [ ] HTML/Markdown/PDF report generation
+- [ ] Local web UI for projects, findings, and history
+- [ ] Stable, versioned OpenAPI contract
+- [ ] API authentication and request limits before LAN exposure
+- [ ] Optional LLM integrations (Open WebUI and generic OpenAI-compatible clients)
+- [ ] Windows installer, upgrade path, logs, and backup/restore
+
+## Quality gates
+- Every parser/source adapter has fixture-based tests.
+- Network source failures must not destroy parsed scan data.
+- Applicability is never inferred from a banner alone.
+- Public PoC metadata is not described as a validated exploit.
+- Reports remain readable and exportable without an LLM.
