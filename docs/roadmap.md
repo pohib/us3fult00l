@@ -118,4 +118,6 @@ VRE is developed first as a self-contained vulnerability research application. C
 - Follow-up commands must be tied to a specific evidence gap and discovered target; no generic command dumps.
 - An empty or no-open-ports scan must produce explicit coverage limitations and prioritized next-step guidance.
 - Public PoC metadata is not described as a validated exploit.
-- Reports remain readable and exportable without an LLM.\n- LLM output is advisory; only VRE evidence and explicit analyst decisions can change technical finding states.\n- No model-generated command or downloaded PoC is executed without explicit user approval and scope validation.
+- Reports remain readable and exportable without an LLM.
+- LLM output is advisory; only VRE evidence and explicit analyst decisions can change technical finding states.
+- No model-generated command or downloaded PoC is executed without explicit user approval and scope validation.
