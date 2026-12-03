@@ -70,7 +70,7 @@ def test_scanner_cve_is_still_checked_when_nvd_has_no_record(monkeypatch) -> Non
             return None
 
         def get_catalog(self):
-            return {"CVE-2024-33333": {"notes": "Listed"}}
+            return {"CVE-2024-33333": {"vendorProject": "Example", "product": "Widget", "dateAdded": "2026-01-01", "requiredAction": "Patch"}}
 
     class FakeGitHubClient:
         def __init__(self, **kwargs):
@@ -94,6 +94,8 @@ def test_scanner_cve_is_still_checked_when_nvd_has_no_record(monkeypatch) -> Non
     assert candidates[0].kev is True
     assert candidates[0].exploitation_status == "known_exploited"
     assert candidates[0].affected == "unknown"
+    assert "Example" in candidates[0].evidence[-1].note
+    assert "2026-01-01" in candidates[0].evidence[-1].note
     assert any("not found in NVD" in warning for warning in warnings)
     assert "GitHub repository search" in sources
 
