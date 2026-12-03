@@ -79,10 +79,17 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 ## Milestone 3 — PoC and exploit intelligence
 - [x] Public PoC reference discovery
 - [x] NVD Exploit-tagged references
-- [ ] Repository/link metadata inspection and stale-link detection
-- [ ] Relevance ranking by product, version, platform, and CVE
-- [ ] Explicit states: reference found / PoC reviewed / validated / known exploited
-- [ ] Never execute downloaded PoCs or exploit code
+- [ ] Repository/link metadata inspection, source provenance, and stale-link detection
+- [ ] Relevance ranking by CVE, product, version, platform, architecture, prerequisites, and exploit conditions
+- [ ] Explicit states: reference found / PoC reviewed / technically assessed / lab-validated / known exploited; never conflate a public reference with a working exploit
+- [ ] PoC artifact model covering source, dependencies, setup, parameters, expected behavior, limitations, and validation evidence
+- [ ] Distinguish diagnostic/verification PoCs from full exploit PoCs
+- [ ] Generate diagnostic PoCs when existing verification coverage is missing and sufficient evidence exists
+- [ ] Design an Exploit PoC generation workflow for cases where no suitable public PoC exists; use available vulnerability details, affected product/version/platform, and evidence to determine feasibility
+- [ ] Generated exploit PoCs must be accompanied by a clear risk warning describing potential availability, integrity, confidentiality, and data-impact consequences; do not add mandatory sandboxing or extra generation-confirmation gates beyond the warning
+- [ ] Generate a usage guide for each generated PoC: prerequisites, dependencies, configuration, parameters, invocation, expected output, troubleshooting, limitations, and cleanup/recovery notes
+- [ ] Track generated PoC provenance and validation state; distinguish static/code checks from successful runtime validation
+- [ ] Keep PoC generation separate from PoC execution; never silently execute downloaded or generated code
 
 ## Milestone 4 — Research workspace
 - [ ] Projects, targets, assets, and engagements with per-target assessment profile and explicit authorized scope
@@ -119,7 +126,7 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Rich terminal output, filtering, and severity summaries
 - [ ] Engagement setup wizard for black-box / gray-box / white-box profiles, authorized scope, exclusions, credentials context, and permitted test categories
 - [ ] Coverage matrix showing tested / partially tested / not tested / not applicable, without treating missing evidence as proof of safety
-- [ ] HTML/Markdown/PDF report generation
+- [ ] HTML/Markdown/PDF report generation, including CVSS estimate/vector/rationale, PoC state, and evidence references
 - [ ] Local web UI for projects, findings, and history
 - [ ] Stable, versioned OpenAPI contract
 - [ ] API authentication and request limits before LAN exposure
@@ -146,6 +153,11 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Expand the no-open-ports decision tree with host-discovery, routing, firewall, privileges, and scan-method hypotheses
 - [x] Add an initial no-CVE workflow that requests Linux distribution/package revision and backport evidence when a successful NVD keyword lookup returns no candidates
 - [ ] Extend the no-CVE workflow to Windows builds, vendor advisories, explicit CPE collection, and PoC-source coverage gaps
+- [ ] After a diagnostic PoC confirms a finding, calculate a provisional CVSS assessment from available evidence and show the selected CVSS version, score, severity, vector, parameter-by-parameter rationale, and confidence/unknowns
+- [ ] Keep provisional CVSS clearly distinct from vendor/CNA-assigned scores; do not infer missing metrics or treat diagnostic confirmation alone as sufficient to determine every metric
+- [ ] After successful diagnostic validation and provisional CVSS presentation, offer the analyst the option to generate a full Exploit PoC; do not generate it automatically
+- [ ] If the analyst chooses generation, show the exploit-risk warning and then provide the generated PoC plus its complete usage guide
+- [ ] If exploit PoC generation is infeasible or evidence is insufficient, explain why, identify missing prerequisites, and recommend further evidence collection or an alternative research vector
 - [ ] Generalize no-match workflows beyond CVEs: missing web/API coverage, identity evidence, endpoint configuration, cloud posture, dependency provenance, and source-code context
 - [ ] Distinguish tool unavailable, unsupported version, insufficient privileges, out-of-scope, not attempted, inconclusive, and completed states
 - [x] Persist recommendation lifecycle status (suggested / executed / inconclusive / completed) across reports and expose analyst updates through the API
@@ -155,6 +167,8 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Add recorded scanner fixtures for ambiguous banners and broader no-CVE/no-PoC source scenarios
 - [ ] Add cross-domain fixtures for black-box, gray-box, and white-box engagements, including mixed-access engagements and missing-evidence cases
 - [ ] Keep recommendations evidence-driven; distinguish safe fingerprinting from intrusive validation and never claim a suggested command was executed
+- [ ] A successful diagnostic PoC must trigger a post-validation workflow: update finding evidence/state, calculate a provisional CVSS assessment, and offer (not automatically start) full Exploit PoC generation
+- [ ] PoC-generation recommendations must state whether they produce a diagnostic check or a full exploit, what evidence supports generation, and what remains unverified
 
 ## Milestone 8 — Local LLM integration and assisted research workflow (optional client layer)
 - [ ] Add a provider abstraction so the core application does not depend on one model runtime or vendor
@@ -164,11 +178,13 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Publish a stable, versioned tool/API contract for submitting scan output, retrieving reports, researching CVEs, and requesting follow-up recommendations
 - [ ] Integrate with Open WebUI using documented API/tool-calling workflows; keep Open WebUI optional
 - [ ] Build compact, evidence-linked context packages for LLM prompts instead of sending unbounded raw scan output
-- [ ] Return structured results to the chat: affected assets, services, CVEs, applicability state, confidence, evidence, PoC references, warnings, and next-step recommendations
+- [ ] Return structured results to the chat: affected assets, services, CVEs, applicability state, confidence, evidence, CVSS assessment, PoC references/artifacts and validation states, warnings, and next-step recommendations
 - [ ] Let the LLM explain and discuss recommendations already generated by VRE; it must not select evidence gaps or generate authoritative commands in place of the core planner
 - [ ] Feed command output back into VRE and re-run deterministic parsing, correlation, and research before the LLM responds again
 - [ ] Add an interactive investigation state so chat sessions can reference the same project, target, reports, and recommendation statuses
 - [ ] Add LLM-assisted exploit research: compare PoC prerequisites and platform/version claims with VRE evidence, identify missing validation, and distinguish references from reviewed or validated PoCs
+- [ ] Let the LLM explain VRE-generated provisional CVSS scores and vectors without independently changing the score or evidence state
+- [ ] Let the LLM help the analyst request Exploit PoC generation and explain the generated artifact and usage guide; PoC generation remains a VRE capability and must work without an LLM
 - [ ] Allow exploitation planning and validation assistance only for explicitly authorized targets and scoped engagements; require user approval before any intrusive action
 - [ ] Keep command execution outside the LLM provider: VRE may propose commands, but must not silently execute model-generated commands or downloaded PoCs
 - [ ] Enforce target scope, action categories, approval records, timeouts, and audit logging at any future execution boundary
@@ -184,6 +200,10 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - Follow-up commands must be generated by deterministic VRE Core logic, tied to a specific evidence gap and discovered target; no generic command dumps and no LLM dependency.
 - An empty or no-open-ports scan must produce explicit coverage limitations and prioritized next-step guidance.
 - Public PoC metadata is not described as a validated exploit.
+- Diagnostic PoC success is recorded as evidence for the tested condition, not as proof of every exploit precondition or impact.
+- Provisional CVSS scores include a versioned vector and rationale, disclose unknown metrics, and are not presented as official vendor/CNA scores.
+- Every generated Exploit PoC is accompanied by a risk warning and a usage guide; generation is not represented as runtime validation.
+- PoC generation does not silently execute generated or downloaded code.
 - Reports remain readable and exportable without an LLM.
 - LLM output is advisory; only VRE evidence and explicit analyst decisions can change technical finding states.
 - No model-generated command or downloaded PoC is executed without explicit user approval and scope validation.
