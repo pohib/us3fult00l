@@ -55,6 +55,7 @@ def parse_sqlmap_text(text: str) -> ParseResult:
             )
         )
     warnings = [] if findings else [
-        "No explicit SQL injection result marker was recognized; raw sqlmap output was not treated as a confirmed finding."
+        "No explicit SQL injection result marker was recognized; raw sqlmap output "
+        "was not treated as a confirmed finding."
     ]
     return ParseResult(parser="sqlmap_text", services=[], findings=findings, warnings=warnings)
