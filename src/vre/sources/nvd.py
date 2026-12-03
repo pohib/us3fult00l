@@ -9,7 +9,7 @@ from vre.cache import get_cached_payload, set_cached_payload
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
 from vre.core.models import PoCReference, SourceEvidence, VulnerabilityCandidate
-from vre.correlation.cpe import collect_cpe_match_results
+from vre.correlation.cpe import collect_cpe_match_results, evaluate_nvd_configurations
 from vre.sources.http import request_json
 
 NVD_API_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
@@ -105,33 +105,38 @@ class NVDClient:
             cve = item.get("cve", {})
             candidate = self._to_candidate(cve)
             if candidate is not None:
-                matches = collect_cpe_match_results(
-                    cve.get("configurations", []),
-                    cpe_name,
+                configurations = cve.get("configurations", [])
+                matches = collect_cpe_match_results(configurations, cpe_name)
+                configuration_result = evaluate_nvd_configurations(
+                    configurations,
+                    [cpe_name],
+                    inventory_complete=False,
                 )
-                if matches:
-                    matched = [
-                        f"{criteria} (vulnerable={vulnerable}, result={result})"
-                        for criteria, vulnerable, result in matches
-                    ]
-                    candidate = candidate.model_copy(
-                        update={
-                            "evidence": [
-                                *candidate.evidence,
-                                SourceEvidence(
-                                    source="NVD CPE match criteria",
-                                    url=f"{NVD_WEB_URL}/{candidate.cve_id}",
-                                    note=(
-                                        "Target CPE matched these individual NVD criteria: "
-                                        + "; ".join(matched)
-                                        + ". This is criterion-level evidence only; "
-                                        "complete configuration AND/OR dependencies and "
-                                        "distribution backports are not yet evaluated."
-                                    ),
-                                ),
-                            ]
-                        }
-                    )
+                matched = [
+                    f"{criteria} (vulnerable={vulnerable}, result={result})"
+                    for criteria, vulnerable, result in matches
+                ]
+                evidence_note = (
+                    "NVD configuration-tree evaluation against the supplied CPE "
+                    f"returned {configuration_result!r}. "
+                    "The supplied data is a service-level CPE, not a complete host "
+                    "inventory; unmatched sibling criteria therefore remain unknown. "
+                    "Individual criterion observations: "
+                    + ("; ".join(matched) if matched else "none")
+                    + ". Host applicability is not assigned from this partial inventory."
+                )
+                candidate = candidate.model_copy(
+                    update={
+                        "evidence": [
+                            *candidate.evidence,
+                            SourceEvidence(
+                                source="NVD CPE configuration evaluation",
+                                url=f"{NVD_WEB_URL}/{candidate.cve_id}",
+                                note=evidence_note,
+                            ),
+                        ]
+                    }
+                )
                 candidates.append(candidate)
         return candidates
 
