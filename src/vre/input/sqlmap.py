@@ -1,6 +1,7 @@
 """Conservative parser for sqlmap console/log text."""
 
 import re
+from urllib.parse import urlsplit
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import Finding, ParseResult
@@ -18,10 +19,17 @@ def parse_sqlmap_text(text: str) -> ParseResult:
     parameter = _PARAMETER.search(text)
     technique = _TECHNIQUE.search(text)
     target = _TARGET.search(text)
+    target_url = target.group(1) if target else None
+    parsed_target = urlsplit(target_url) if target_url else None
     lowered = text.lower()
     has_injection_evidence = any(
         marker in lowered
-        for marker in ("is vulnerable", "sql injection", "injection point(s) found", "parameter appears to be")
+        for marker in (
+            "is vulnerable",
+            "sql injection",
+            "injection point(s) found",
+            "parameter appears to be",
+        )
     )
     findings: list[Finding] = []
     if has_injection_evidence:
@@ -29,9 +37,14 @@ def parse_sqlmap_text(text: str) -> ParseResult:
             Finding(
                 source="sqlmap",
                 title="SQL injection candidate reported by sqlmap",
-                description="Extracted from sqlmap output. Review the original run log and reproduce safely within the authorized scope.",
+                description=(
+                    "Extracted from sqlmap output. Review the original run log and "
+                    "reproduce safely within the authorized scope."
+                ),
                 severity="high",
-                matched_at=target.group(1) if target else None,
+                host=parsed_target.hostname if parsed_target else None,
+                port=parsed_target.port if parsed_target and parsed_target.port else None,
+                matched_at=target_url,
                 references=[],
                 tags=["sql-injection"],
                 raw={
