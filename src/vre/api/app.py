@@ -37,6 +37,7 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
             {"fingerprint": service, "candidates": [], "notes": []}
             for service in parsed.services
         ],
+        findings=parsed.findings,
         warnings=parsed.warnings,
         sources_queried=[],
     )
