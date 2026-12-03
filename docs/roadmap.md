@@ -47,7 +47,7 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [ ] Semantic duplicate-check prevention
 - [ ] Finding lifecycle: new / confirmed / false positive / accepted / fixed
 - [ ] Notes, evidence attachments, and analyst annotations
-- [ ] Compare reports and detect changes between scans
+- [x] Compare saved reports and detect service/finding/CVE changes
 
 ## Milestone 5 — Scanner and asset coverage
 - [x] Nmap normal/XML/grepable
