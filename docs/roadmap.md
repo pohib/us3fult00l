@@ -44,6 +44,37 @@ The following are candidate tool families to guide adapter and planner developme
 
 The planner must not assume every candidate tool is installed, licensed, reachable, or suitable for every engagement. It should expose prerequisites and offer a manual evidence request when no validated automated workflow exists. Missing evidence is not a negative finding.
 
+## VRE operating model and orchestration architecture
+
+VRE is the central workspace and coordinator for an authorized assessment. External tools remain specialized executors and evidence sources; VRE owns project state, evidence normalization, correlation, task orchestration, follow-up planning, and reporting. Core analysis and planning must work without an LLM.
+
+### Operating modes
+- **Manual mode:** the analyst runs tools independently and imports files, pastes output, or submits evidence through the CLI/API/UI. VRE parses, correlates, tracks coverage, and recommends next steps.
+- **Assisted mode:** VRE checks tool availability and version, prepares narrowly scoped commands/tasks, and presents them for analyst execution either in a VRE-managed terminal or an external terminal. Results are returned to the originating task and engagement.
+- **Automated mode:** VRE can schedule and run supported tool integrations and collection workflows, collect outputs, normalize evidence, and enqueue subsequent eligible research tasks within the engagement's configured scope and permitted action categories.
+- Modes may be selected per engagement or workflow and mixed within one engagement. Unsupported tools/workflows fall back to manual evidence requests rather than blocking the assessment.
+
+### Tool integration and evidence flow
+- **Tool Integration Layer:** provide a common adapter contract for tool discovery, availability/version/capability checks, input preparation, invocation where supported, output collection, exit status, errors, and raw artifact retention. Keep import/normalization support distinct from execution support and follow-up planning support.
+- **Evidence Ingestion & Normalization:** accept structured reports, JSON/XML/text, stdin/API submissions, manual observations, and supported live tool output. Normalize into shared assets, services, identities, findings, observations, and evidence while retaining original artifacts, source tool/version, invocation parameters, timestamps, collection method, authentication context, and coverage limitations.
+- **Nmap workflow:** support XML as the preferred structured interchange format, alongside normal and grepable output. Support manual import, watched-directory ingestion, and launching an installed Nmap from VRE where supported. On new results, update assets/services, compare with prior observations, run correlation, and enqueue relevant follow-up analysis.
+- **Watched directories and event-driven ingestion:** optionally monitor configured result directories and import new/changed supported artifacts with duplicate detection and clear import status. This is a convenience path, not a required dependency.
+- **Tool capability registry:** describe each supported tool's domains, supported versions/options, input/output formats, authentication requirements, prerequisites, evidence produced, execution/import/planning capabilities, and action category. Never infer support from a tool's name alone.
+- **Remote collection:** support optional authenticated outbound collection integrations and optional remote result-submission/collector adapters where appropriate. VRE must not require a permanent network listener, reverse connection, or resident agent for ordinary operation; manual import and local tool execution remain valid paths.
+
+### Runtime orchestration
+- **Task Manager / scheduler:** persist tasks, dependencies, priority, queue state, start/end times, execution status, exit information, produced artifacts, retryability, and links to the engagement, asset, evidence gap, and originating recommendation.
+- **Background Worker:** execute eligible long-running imports, scans, enrichment, analysis, and report jobs outside the interactive UI request path. Persist task state so the UI/CLI can reconnect and show progress after restart. Worker availability must not be required for manual analysis or basic CLI use.
+- **Terminal Manager:** provide managed local terminal processes for supported tools, capture stdout/stderr/exit status, associate output with the launched task, and expose interactive terminal sessions where technically supported. Keep remote host sessions/connections separate from local tool terminals and from the evidence/access-context model.
+- **Session and connection management:** represent authenticated connections to assessed hosts as explicit, optional integrations. Track target, protocol, principal/context, connection state, and associated evidence without assuming that a local terminal is itself a remote access session.
+- **Event/feedback loop:** every imported or collected result can trigger deterministic parsing, asset/evidence updates, deduplication, coverage recalculation, vulnerability correlation, attack-graph refresh, and planner reevaluation. Tasks must retain causal links to the evidence and recommendation that created them; prevent endless duplicate task generation.
+
+### Analyst workspace
+- **Unified engagement workspace:** provide a coherent view of scope, assets/topology, scans and imported artifacts, findings/CVEs, PoC references and artifacts, tasks/queue, access contexts, persistence and post-exploitation assessments, attack paths, timeline, and reports.
+- **Task and recommendation lifecycle:** show suggested, queued, running, awaiting analyst input, completed, failed, inconclusive, cancelled, and out-of-scope states as applicable. Preserve task history and allow the analyst to inspect why a task was proposed and what evidence resulted.
+- **Cross-tool workflow:** a recommendation may involve one or more tools or a manual analyst task. The planner should select based on the evidence gap, tool capabilities, engagement profile, scope, prerequisites, and expected evidence—not simply invoke every available scanner.
+- **Resilience:** tool absence, process failure, malformed output, worker restart, API/UI disconnection, and partial imports must not destroy existing evidence or project state. Report partial completion and preserve diagnostic details.
+
 ## Implementation order
 1. Complete Milestone 7 (Guided follow-up reconnaissance) in VRE Core.
 2. Revisit and complete every remaining unchecked item in Milestones 0–6 in dependency order.
@@ -63,6 +94,7 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Report export to HTML/Markdown
 - [ ] Target/project/engagement grouping, assessment profiles (black-box / gray-box / white-box), scope boundaries, and tags
 - [ ] Configuration wizard and first-run diagnostics
+- [ ] Unified engagement workspace for scope, assets, scans, findings, PoCs, tasks, access contexts, attack paths, timeline, and reports
 
 ## Milestone 1 — Reliable intelligence collection
 - [x] NVD API 2.0 exact-CVE and CPE lookup
@@ -145,6 +177,15 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 
 ## Milestone 6 — Usability and integrations
 - [ ] Rich terminal output, filtering, and severity summaries
+- [ ] Manual / assisted / automated operating modes, selectable per engagement or workflow
+- [ ] Persistent Task Manager with queues, dependencies, priorities, progress, statuses, retry/error details, and evidence/recommendation links
+- [ ] Background Worker for long-running scans, imports, enrichment, analysis, and reports, with persisted progress across application restarts
+- [ ] Terminal Manager for launching supported local tools, capturing stdout/stderr/exit status, associating output with tasks, and managing interactive local terminals
+- [ ] Separate management of optional authenticated remote-host connections and local tool terminals
+- [ ] Tool Integration Layer with common adapter contracts for discovery, version/capability checks, invocation, output collection, and raw artifact retention
+- [ ] Watched-directory ingestion for new/changed scanner artifacts, with deduplication and import status
+- [ ] Optional remote result-submission/collector adapters; no mandatory permanent listener or resident agent
+- [ ] Event-driven feedback loop from new evidence through normalization, correlation, coverage and attack-graph refresh, and planner reevaluation
 - [ ] Engagement setup wizard for black-box / gray-box / white-box profiles, authorized scope, exclusions, credentials context, and permitted test categories
 - [ ] Coverage matrix showing tested / partially tested / not tested / not applicable, without treating missing evidence as proof of safety
 - [ ] HTML/Markdown/PDF report generation, including CVSS estimate/vector/rationale, PoC state, evidence references, access-context history, privilege transitions, persistence assessment, post-exploitation coverage, lateral-movement paths, and cleanup status
@@ -162,8 +203,13 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [x] Add the core recommendation data model and deterministic initial planner for missing product/version data on open services and missing TCP coverage on hosts with no parsed services
 - [x] Generate structured follow-up recommendations with reason, target, missing data, objective, tool, command, expected evidence, priority, status, and next action for the initial supported cases
 - [ ] Expand evidence-gap rules across protocols and service families; validate command options against supported tool versions
-- [ ] Add a tool capability registry describing supported input/output formats, domains, authentication needs, safe/intrusive categories, version constraints, and evidence produced
+- [ ] Add a tool capability registry describing supported input/output formats, domains, authentication needs, action categories, version/option constraints, prerequisites, evidence produced, and separate import/execution/planning capabilities
+- [ ] Implement a common Tool Integration Layer contract while keeping each adapter independently testable
+- [ ] Implement event-driven task orchestration so new evidence can update the engagement and enqueue deduplicated follow-up tasks
+- [ ] Add Nmap orchestration paths for XML-preferred structured import, normal/grepable import, watched-directory ingestion, and optional direct launch from VRE
+- [ ] Add manual, assisted, and automated workflow policies that can be mixed per engagement and fall back to manual evidence requests when integrations are unavailable
 - [ ] Add a multi-tool recommendation planner; Nmap must be one provider among network, web, API, AD, endpoint, wireless, mobile, cloud, container, database, code-analysis, persistence-assessment, and post-exploitation evidence tools
+- [ ] Connect planner recommendations to Task Manager so analyst-approved or policy-eligible tasks can be queued, tracked, resumed, and linked to resulting evidence
 - [ ] Add domain-specific follow-up workflows for web/API, AD/identity, Linux/Windows, Wi-Fi, mobile, cloud, containers/Kubernetes, databases, IoT, source-code/dependency analysis, persistence assessment, post-exploitation research, lateral-movement research, and cleanup/recovery
 - [ ] Add initial-access and privilege-escalation workflows that consume the current Access Context and distinguish vulnerability confirmation from actual access/elevation
 - [ ] Add Linux and Windows privilege-escalation evidence analysis; correlate local configuration, identity, services, packages, permissions, and applicable vulnerabilities with explicit evidence and confidence
@@ -199,6 +245,8 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Add cross-domain fixtures for black-box, gray-box, and white-box engagements, including mixed-access engagements and missing-evidence cases
 - [ ] Add end-to-end fixtures for external discovery → initial access context → internal evidence → privilege-escalation hypothesis/validation → persistence assessment → post-exploitation observations → lateral-path analysis → cleanup and reporting
 - [ ] Keep recommendations evidence-driven; distinguish safe fingerprinting from intrusive validation and never claim a suggested command was executed
+- [ ] Preserve the full feedback chain from source artifact/tool invocation to normalized evidence, finding, recommendation, task, result, and subsequent planner decision
+- [ ] Background execution, terminal disconnects, and application restarts must not lose task state, raw artifacts, or already-ingested evidence
 - [ ] A successful diagnostic PoC must trigger a post-validation workflow: update finding evidence/state, calculate a provisional CVSS assessment, and offer (not automatically start) full Exploit PoC generation
 - [ ] PoC-generation recommendations must state whether they produce a diagnostic check or a full exploit, what evidence supports generation, and what remains unverified
 
