@@ -134,7 +134,10 @@ def _render_text(report: ResearchReport) -> str:
         lines.extend(f"  - {warning}" for warning in report.warnings)
     lines.extend((
         "",
-        "Note: candidates are research leads; verify host applicability and backports before conclusions.",
+        (
+            "Note: candidates are research leads; verify host applicability "
+            "and backports before conclusions."
+        ),
     ))
     return "\n".join(lines)
 
