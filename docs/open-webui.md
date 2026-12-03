@@ -22,8 +22,28 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
 Copy-Item .env.example .env
-vre
+vre serve
 ```
+
+## Standalone CLI
+
+VRE can also be used without Open WebUI or any LLM:
+
+```powershell
+# Analyze a saved Nmap text output and print a readable summary
+vre analyze .\\scan.txt
+
+# Read pasted output from stdin and print JSON
+Get-Content .\\scan.txt -Raw | vre analyze --json
+
+# Save a machine-readable report
+vre analyze .\\scan.xml --format nmap_xml --output .\\report.json
+
+# Start the local API for LLM integrations
+vre serve
+```
+
+The CLI and HTTP API share the same parsers and report models. In this initial build, analysis extracts service fingerprints; CVE enrichment is being implemented separately.
 
 The service binds to `127.0.0.1:8765` by default.
 
