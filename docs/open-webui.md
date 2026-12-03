@@ -43,9 +43,9 @@ vre analyze .\\scan.xml --format nmap_xml --output .\\report.json
 vre serve
 ```
 
-The CLI and HTTP API share the same parsers and report models. CVE identifiers extracted from scanner findings are enriched through NVD and checked against CISA KEV. Host applicability remains unknown until product/version evidence is correlated; a KEV match is not proof that the scanned host is vulnerable.
+The CLI and HTTP API share the same parsers, research pipeline, report models, and SQLite history. VRE is fully usable without Open WebUI or any LLM. CVE identifiers extracted from scanner findings are enriched through NVD and checked against CISA KEV. Host applicability remains unknown until product/version evidence is correlated; a KEV match is not proof that the scanned host is vulnerable.
 
-The service binds to `127.0.0.1:8765` by default.
+The service binds to `127.0.0.1:8765` by default. Reports are persisted in `./data/vre.db`; configure another SQLite path with `VRE_DATABASE_URL`. The standalone CLI can list and reopen reports with `vre history list` and `vre history show <ID>`.
 
 - Health: `GET http://127.0.0.1:8765/health`
 - Analyze/parse: `POST http://127.0.0.1:8765/v1/analyze`
