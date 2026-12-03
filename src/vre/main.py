@@ -52,6 +52,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Write the JSON report to this path instead of stdout.",
     )
     analyze.add_argument(
+        "--paste",
+        action="store_true",
+        help="Paste multiline scanner output interactively; finish with a line containing .end.",
+    )
+    analyze.add_argument(
         "--no-enrich",
         action="store_true",
         help="Skip all online CVE and PoC enrichment.",
@@ -173,9 +178,24 @@ def _analyze(
     as_json: bool,
     enrich: bool = True,
     store: bool = True,
+    paste: bool = False,
 ) -> int:
     try:
-        if input_name == "-":
+        if paste:
+            print(
+                "Paste scanner output below. Enter .end on a separate line to analyze.",
+                file=sys.stderr,
+            )
+            pasted_lines: list[str] = []
+            while True:
+                line = sys.stdin.readline()
+                if not line:
+                    break
+                if line.strip() == ".end":
+                    break
+                pasted_lines.append(line)
+            raw = "".join(pasted_lines)
+        elif input_name == "-":
             raw = sys.stdin.read()
         else:
             raw = Path(input_name).read_text(encoding="utf-8")
@@ -228,7 +248,7 @@ def run(argv: Sequence[str] | None = None) -> None:
         raise SystemExit(
             _analyze(
                 args.input, args.format, args.output, args.json,
-                not args.no_enrich, not args.no_store,
+                not args.no_enrich, not args.no_store, args.paste,
             )
         )
     if args.command == "history":
