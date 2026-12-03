@@ -6,7 +6,6 @@ import httpx
 
 from vre.cache import get_cached_payload, set_cached_payload
 from vre.config import settings
-from vre.core.exceptions import SourceUnavailableError
 from vre.sources.http import request_json
 
 CISA_KEV_URL = (
