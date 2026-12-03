@@ -31,7 +31,8 @@ A user pastes raw scanner output into Open WebUI. The model calls VRE with the o
 - Health: `GET http://127.0.0.1:8765/health`
 - Analysis: `POST http://127.0.0.1:8765/v1/analyze`
 - Report history: `GET http://127.0.0.1:8765/v1/reports`
-- Saved report: `GET http://127.0.0.1:8765/v1/reports/{id}`\n- Compare reports: `GET http://127.0.0.1:8765/v1/reports/{before_id}/compare/{after_id}`
+- Saved report: `GET http://127.0.0.1:8765/v1/reports/{id}`
+- Compare reports: `GET http://127.0.0.1:8765/v1/reports/{before_id}/compare/{after_id}`
 - OpenAPI: `http://127.0.0.1:8765/openapi.json`
 - Interactive docs: `http://127.0.0.1:8765/docs`
 
