@@ -14,8 +14,8 @@ from vre.core.models import (
 )
 from vre.correlation.cpe import to_cpe23
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
-from vre.sources.github_poc import GitHubPoCClient
 from vre.sources.exploitdb import ExploitDBClient
+from vre.sources.github_poc import GitHubPoCClient
 from vre.sources.nvd import NVDClient
 
 
