@@ -244,3 +244,25 @@ def test_no_cve_package_workflow_is_not_triggered_when_research_failed() -> None
     )
 
     assert not any(item.tool == "host-shell" for item in recommendations)
+
+
+def test_generates_udp_dns_and_snmp_templates_with_udp_scan_flags() -> None:
+    cases = [("domain", 53, "dns-nsid"), ("snmp", 161, "snmp-info")]
+    for service_name, port, script in cases:
+        recommendations = generate_follow_up_recommendations(
+            [
+                ServiceFingerprint(
+                    host="192.0.2.70",
+                    port=port,
+                    protocol="udp",
+                    state="open",
+                    service=service_name,
+                    product="Known Service",
+                    version="1.0",
+                )
+            ]
+        )
+        assert len(recommendations) == 1
+        assert f"nmap -sU -sV --script {script} -p U:{port}" in (
+            recommendations[0].command
+        )
