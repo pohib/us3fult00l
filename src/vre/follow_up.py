@@ -148,7 +148,7 @@ def generate_follow_up_recommendations(
                 "RootDSE naming contexts and supported LDAP capabilities.",
             )
 
-        if script_group is not None:
+        if script_group is not None and protocol == "tcp":
             scripts, script_objective, expected = script_group
             script_id = _recommendation_id(
                 target, service.port, protocol, script_objective
