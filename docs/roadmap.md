@@ -22,7 +22,8 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [x] Exploit-DB metadata index lookup
 - [x] Persistent source-response cache with TTL for NVD and CISA KEV
 - [x] Retry/backoff for transient NVD and CISA KEV failures
-- [ ] Per-source rate limiting and quotas
+- [x] NVD request pacing (5 requests/30s without API key; 50 requests/30s with API key)
+- [ ] Rate limits and quotas for GitHub, Exploit-DB and additional sources
 - [ ] Deterministic recorded fixtures for all source clients
 - [ ] OSV API and GitHub Security Advisories enrichment
 - [ ] Vendor advisory source adapters
