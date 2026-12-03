@@ -13,7 +13,7 @@ from vre.core.models import (
     VulnerabilityCandidate,
 )
 from vre.correlation.cpe import to_cpe23
-from vre.correlation.identity import normalize_product_identity
+from vre.correlation.identity import normalize_cpe_identity, normalize_product_identity
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.exploitdb import ExploitDBClient
 from vre.sources.github_poc import GitHubPoCClient
@@ -184,6 +184,10 @@ def research_services(
             )
             continue
         if service.cpe:
+            scanner_identity = (
+                normalize_product_identity(service.product) if service.product else None
+            )
+            reported_conflicts: set[tuple[str, str]] = set()
             for raw_cpe in service.cpe:
                 normalized = to_cpe23(raw_cpe)
                 if normalized is None:
@@ -191,6 +195,24 @@ def research_services(
                         f"Skipped unsupported or ambiguous CPE value: {raw_cpe}"
                     )
                     continue
+                cpe_identity = normalize_cpe_identity(normalized)
+                if (
+                    scanner_identity is not None
+                    and scanner_identity.alias_matched
+                    and cpe_identity is not None
+                    and cpe_identity.alias_matched
+                    and scanner_identity.key != cpe_identity.key
+                ):
+                    conflict = (scanner_identity.product, cpe_identity.product)
+                    if conflict not in reported_conflicts:
+                        service_notes.setdefault(index, []).append(
+                            "Product identity conflict: scanner fingerprint identifies "
+                            f"{scanner_identity.vendor} {scanner_identity.product}, while "
+                            f"CPE identifies {cpe_identity.vendor} {cpe_identity.product}. "
+                            "The CPE is retained as source evidence; applicability is not "
+                            "inferred from this identity comparison."
+                        )
+                        reported_conflicts.add(conflict)
                 cpe_groups.setdefault(normalized, []).append(index)
         elif service.product and service.version:
             identity = normalize_product_identity(service.product)
