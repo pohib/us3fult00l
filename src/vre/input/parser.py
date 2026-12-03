@@ -11,11 +11,11 @@ from vre.input.masscan import parse_masscan_json
 from vre.input.nessus import parse_nessus_xml
 from vre.input.nmap_grepable import parse_nmap_grepable
 from vre.input.nmap_text import parse_nmap_text
-from vre.input.nmap_xml import parse_nmap_xml
 from vre.input.nikto import parse_nikto_text
+from vre.input.nmap_xml import parse_nmap_xml
 from vre.input.nuclei import parse_nuclei_json, parse_nuclei_text
-from vre.input.osv_scanner import parse_osv_scanner_json
 from vre.input.openvas import parse_openvas_xml
+from vre.input.osv_scanner import parse_osv_scanner_json
 from vre.input.sarif import parse_sarif
 from vre.input.sqlmap import parse_sqlmap_text
 from vre.input.trivy import parse_trivy_json
