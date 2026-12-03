@@ -58,7 +58,7 @@ Availability, rate limits, and coverage vary by source. An API key may improve N
 
 ## Current status
 
-Early development. The parser layer currently supports Nmap normal/XML/grepable output, Nuclei JSON/JSONL/text findings, SARIF 2.1.0, Nessus XML, and OWASP ZAP XML through both CLI and API. Additional scanner adapters and CVE/KEV/PoC correlation are in progress. The tool does not scan targets or execute exploits.
+Early development. The parser layer currently supports Nmap normal/XML/grepable output, Nuclei JSON/JSONL/text findings, SARIF 2.1.0, Nessus XML, OWASP ZAP XML, and Trivy JSON through both CLI and API. NVD CVE/CPE lookups, CISA KEV enrichment, and GitHub public PoC-reference discovery are implemented as research leads; strict affected-version and distro-backport correlation remain in progress. The tool does not scan targets or execute exploits.
 
 ## Development
 
