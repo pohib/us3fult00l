@@ -37,7 +37,7 @@ class GitHubPoCClient:
             response = self._client.get(
                 GITHUB_REPOSITORY_SEARCH,
                 params={
-                    "q": f"{cve_id} archived:false",
+                    "q": f"{cve_id} in:readme archived:false",
                     "sort": "updated",
                     "order": "desc",
                     "per_page": min(max(limit, 1), 10),
