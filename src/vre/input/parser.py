@@ -4,13 +4,17 @@ import json
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ParseResult, ScanInput, ServiceFingerprint
+from vre.input.masscan import parse_masscan_json
 from vre.input.nessus import parse_nessus_xml
 from vre.input.nmap_grepable import parse_nmap_grepable
 from vre.input.nmap_text import parse_nmap_text
 from vre.input.nmap_xml import parse_nmap_xml
 from vre.input.nuclei import parse_nuclei_json, parse_nuclei_text
+from vre.input.openvas import parse_openvas_xml
 from vre.input.sarif import parse_sarif
+from vre.input.sqlmap import parse_sqlmap_text
 from vre.input.trivy import parse_trivy_json
+from vre.input.whatweb import parse_whatweb_json
 from vre.input.zap import parse_zap_xml
 
 
@@ -18,19 +22,17 @@ def _detect_format(raw: str) -> str:
     stripped = raw.lstrip()
     if "<NessusClientData_v2" in stripped:
         return "nessus_xml"
+    if "<report" in stripped.lower() and ("<results>" in stripped.lower() or "<result " in stripped.lower()):
+        return "openvas_xml"
     if "<OWASPZAPReport" in stripped:
         return "zap_xml"
     if stripped.startswith("<?xml") or stripped.startswith("<nmaprun"):
         return "nmap_xml"
-    if any(
-        line.startswith("Host:") and "Ports:" in line for line in raw.splitlines()
-    ):
+    if any(line.startswith("Host:") and "Ports:" in line for line in raw.splitlines()):
         return "nmap_grepable"
     first_line = next((line.strip() for line in raw.splitlines() if line.strip()), "")
     if any(
-        line.strip().startswith("[")
-        and "] [" in line
-        and "http" in line.lower()
+        line.strip().startswith("[") and "] [" in line and "http" in line.lower()
         for line in raw.splitlines()
     ):
         return "nuclei_text"
@@ -47,13 +49,18 @@ def _detect_format(raw: str) -> str:
             return "sarif"
         if isinstance(first_item, dict) and isinstance(first_item.get("Results"), list):
             return "trivy_json"
-        if isinstance(first_item, dict) and (
-            "template-id" in first_item or "templateID" in first_item
-        ):
-            if "\n" in raw and not raw.lstrip().startswith("["):
-                return "nuclei_jsonl"
-            return "nuclei_json"
+        if isinstance(first_item, dict) and ("template-id" in first_item or "templateID" in first_item):
+            return "nuclei_jsonl" if "\n" in raw and not stripped.startswith("[") else "nuclei_json"
+        if isinstance(first_item, dict) and ("ip" in first_item and "ports" in first_item):
+            return "masscan_json"
+        if isinstance(first_item, dict) and ("plugins" in first_item or "http_status" in first_item):
+            return "whatweb_json"
         return "json"
+    lowered = raw.lower()
+    if "sqlmap" in lowered and any(marker in lowered for marker in ("parameter:", "back-end dbms:", "sql injection")):
+        return "sqlmap_text"
+    if "nikto" in lowered and "server:" in lowered:
+        return "nikto_text"
     if "Nmap scan report for" in raw or "Starting Nmap" in raw:
         return "nmap"
     return "nmap"
@@ -68,24 +75,25 @@ def parse_scan(scan: ScanInput) -> ParseResult:
     if input_format == "auto":
         input_format = _detect_format(raw)
 
-    if input_format == "sarif":
-        return parse_sarif(raw)
-    if input_format == "trivy_json":
-        return parse_trivy_json(raw)
-    if input_format == "nessus_xml":
-        return parse_nessus_xml(raw)
-    if input_format == "zap_xml":
-        return parse_zap_xml(raw)
-    if input_format == "nmap_xml":
-        return parse_nmap_xml(raw)
-    if input_format == "nmap_grepable":
-        return parse_nmap_grepable(raw)
-    if input_format == "nmap":
-        return parse_nmap_text(raw)
-    if input_format in {"nuclei_jsonl", "nuclei_json"}:
-        return parse_nuclei_json(raw)
-    if input_format == "nuclei_text":
-        return parse_nuclei_text(raw)
+    dispatch = {
+        "sarif": parse_sarif,
+        "trivy_json": parse_trivy_json,
+        "nessus_xml": parse_nessus_xml,
+        "zap_xml": parse_zap_xml,
+        "nmap_xml": parse_nmap_xml,
+        "nmap_grepable": parse_nmap_grepable,
+        "nmap": parse_nmap_text,
+        "nuclei_jsonl": parse_nuclei_json,
+        "nuclei_json": parse_nuclei_json,
+        "nuclei_text": parse_nuclei_text,
+        "sqlmap_text": parse_sqlmap_text,
+        "whatweb_json": parse_whatweb_json,
+        "masscan_json": parse_masscan_json,
+        "openvas_xml": parse_openvas_xml,
+    }
+    parser = dispatch.get(input_format)
+    if parser is not None:
+        return parser(raw)
     if input_format == "json":
         try:
             payload = json.loads(raw)
