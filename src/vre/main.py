@@ -13,7 +13,7 @@ from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport
 from vre.input.parser import parse_scan
-from vre.research import research_cves
+from vre.research import research_cves, research_services
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -82,6 +82,18 @@ def _render_text(report: ResearchReport) -> str:
             lines.append(f"    Extra: {fingerprint.extra_info}")
         if fingerprint.cpe:
             lines.append(f"    CPE: {', '.join(fingerprint.cpe)}")
+    for service_result in report.services:
+        for candidate in service_result.candidates:
+            score = " CVSS " + str(candidate.cvss_score) if candidate.cvss_score is not None else ""
+            kev_label = " [CISA KEV]" if candidate.kev else ""
+            lines.append("[CVE] " + candidate.cve_id + score + kev_label)
+            lines.append(
+                "      " + service_result.fingerprint.host + ":"
+                + str(service_result.fingerprint.port) + " | applicability: "
+                + candidate.affected + " | confidence: " + candidate.confidence
+            )
+        for note in service_result.notes:
+            lines.append("    Note: " + note)
     for finding in report.findings:
         location = finding.matched_at or finding.host or "unknown target"
         severity = (finding.severity or "unknown").upper()
@@ -128,19 +140,22 @@ def _analyze(
 
     cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
     if enrich:
-        vulnerabilities, research_warnings, sources_queried = research_cves(cve_ids)
+        vulnerabilities, research_warnings, cve_sources = research_cves(cve_ids)
+        service_results, service_warnings, service_sources = research_services(parsed.services)
     else:
-        vulnerabilities, research_warnings, sources_queried = [], [], []
-    report = ResearchReport(
-        parser=parsed.parser,
-        services=[
+        vulnerabilities, research_warnings, cve_sources = [], [], []
+        service_results = [
             {"fingerprint": service, "candidates": [], "notes": []}
             for service in parsed.services
-        ],
+        ]
+        service_warnings, service_sources = [], []
+    report = ResearchReport(
+        parser=parsed.parser,
+        services=service_results,
         findings=parsed.findings,
         vulnerabilities=vulnerabilities,
-        warnings=[*parsed.warnings, *research_warnings],
-        sources_queried=sources_queried,
+        warnings=[*parsed.warnings, *research_warnings, *service_warnings],
+        sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
     )
     if output:
         Path(output).write_text(
