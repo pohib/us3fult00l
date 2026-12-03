@@ -42,3 +42,41 @@ def test_request_json_does_not_retry_permanent_client_errors(monkeypatch) -> Non
             request_json(client, "https://source.example/api", source="Test source")
 
     assert calls == 1
+
+
+
+def test_request_json_applies_per_source_minimum_interval(monkeypatch) -> None:
+    from vre.sources import http as source_http
+
+    clock = 100.0
+    sleeps: list[float] = []
+
+    def monotonic() -> float:
+        return clock
+
+    def sleep(delay: float) -> None:
+        nonlocal clock
+        sleeps.append(delay)
+        clock += delay
+
+    monkeypatch.setattr(source_http.time, "monotonic", monotonic)
+    monkeypatch.setattr(source_http.time, "sleep", sleep)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"ok": True})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        request_json(
+            client,
+            "https://source.example/first",
+            source="rate-limit-test",
+            min_interval_seconds=1.0,
+        )
+        request_json(
+            client,
+            "https://source.example/second",
+            source="rate-limit-test",
+            min_interval_seconds=1.0,
+        )
+
+    assert sleeps == [1.0]
