@@ -51,6 +51,7 @@ Every CLI/API analysis is saved to a local SQLite database by default (`./data/v
 ## Design principles
 
 - Accept original scan text; do not require the LLM to normalize it first.
+- Preserve Nmap host, NSE, TLS certificate, HTTP fingerprint and unknown-service evidence; weak identity hints are searched separately from confirmed product/version fingerprints.
 - Keep parsing, source lookups, version matching, and confidence decisions in deterministic code.
 - Preserve provenance: every finding should include source URLs, retrieval time, and evidence.
 - Distinguish a CVE record, a public PoC, a validated PoC, and confirmed exploitation in the wild.
