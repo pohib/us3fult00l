@@ -3,7 +3,7 @@
 ## Request flow
 
 1. An LLM client submits the original pasted scanner output to the VRE API.
-2. The input layer detects supported scanner formats and dispatches to dedicated adapters (Nmap normal/XML/grepable, Nuclei JSON/JSONL/text, and later scanners).
+2. The input layer detects supported scanner formats and dispatches to dedicated adapters (Nmap normal/XML/grepable, Nuclei JSON/JSONL/text, SARIF, Trivy, Nessus, ZAP, SQLmap, WhatWeb, Masscan, Nikto, OpenVAS, and later scanner adapters).
 3. Parsers produce normalized service fingerprints and scanner findings with source provenance.
 4. Replaceable intelligence-source adapters enrich fingerprints.
 5. Correlation evaluates product identity, CPE, version ranges, and vendor/distribution backports.
@@ -20,7 +20,7 @@
 
 ## Planned components
 
-- Input adapters: Nmap normal/XML/grepable, Nuclei JSON/JSONL/text; planned Burp Suite, OWASP ZAP, Nessus, OpenVAS, Nikto, SQLmap, Masscan, WhatWeb, package inventories and cloud/endpoint scanners.
+- Input adapters: Nmap normal/XML/grepable, Nuclei JSON/JSONL/text; planned Burp Suite XML, additional package inventory formats, and cloud/endpoint scanner exports.
 - Sources: NVD, CISA KEV, OSV, GitHub Advisories, vendor advisories, public PoC indexes.
 - Correlation: CPE matching, semantic version ranges, distro package revisions, confidence and evidence.
 - API: stable OpenAPI contract suitable for Open WebUI tool integration.
