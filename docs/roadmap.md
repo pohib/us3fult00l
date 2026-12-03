@@ -13,6 +13,20 @@ VRE is intended for authorized black-box, gray-box, and white-box security asses
 - Tool support has two distinct dimensions: importing and normalizing tool output, and planning a useful next assessment step with that tool. An import adapter does not imply a follow-up planner exists, and a planner must verify tool availability/version/options before presenting a command.
 - Evidence provenance, timestamps, coverage limitations, authentication context, and collection method must survive normalization and report comparison.
 
+## End-to-end assessment lifecycle and attack-path research
+
+VRE is intended to coordinate an iterative, evidence-driven assessment from initial scope definition through external discovery, vulnerability research, initial access, internal reconnaissance, privilege analysis, persistence assessment, post-exploitation research, lateral-movement research, cleanup, and reporting. These are connected research stages over one engagement and shared asset/evidence model, not isolated tools or an assumption that every stage is applicable to every target.
+
+- **Initial access and privilege escalation are distinct access transitions.** A vulnerable service, a successful diagnostic check, an exploit attempt, and an actually obtained interactive/non-interactive access context are separate facts. VRE must never infer that an account was created, a session exists, or elevated privileges were obtained unless evidence confirms it.
+- **Access Context:** record the affected asset, principal/account, access mechanism, authentication context, observed privilege level, confirmed capabilities, collection time, provenance, and unknowns. Support multiple simultaneous contexts per asset and engagement, and preserve their history as access changes.
+- **Persistence Research:** assess whether persistence mechanisms or weaknesses are present and whether authorized, benign, reversible validation can demonstrate detection and response. Track observed mechanism, required privilege, evidence, telemetry/detection outcome, test artifact, cleanup status, and residual uncertainty. Do not equate a persistence hypothesis with established persistence.
+- **Post-Exploitation Research:** organize scoped, evidence-based assessment of the capabilities and exposure available from a confirmed access context: host configuration, identity and privilege boundaries, services, applications, permitted data exposure, network relationships, and security-control visibility. Record what was inspected and its coverage; do not infer that accessible data was collected or transferred.
+- **Lateral Movement and pivot research:** model relationships and potential paths between assets using evidence about network reachability, trust, identity, and permissions. A possible path is not a confirmed transition; each transition requires its own evidence and access context.
+- **Cleanup and recovery:** maintain an inventory of assessment-created artifacts and changes, record cleanup attempts and outcomes, and identify residual artifacts requiring analyst attention. Preserve evidence and audit history while distinguishing cleanup from remediation.
+- The planner must treat persistence, post-exploitation, lateral movement, and cleanup as profile- and scope-aware domains. It should provide manual evidence requests when a reliable adapter or validated workflow is unavailable.
+- The PoC model must be context-aware: initial-access and privilege-escalation findings use the same discovery, applicability, provenance, validation, diagnostic-PoC, and exploit-PoC lifecycle, while clearly identifying the intended outcome and required preconditions. A privilege-escalation candidate must not be presented as a successful elevation until confirmed.
+- VRE remains useful without remote agents or a permanent listener. Evidence can arrive through tool adapters, explicit imports, manual analyst input, or optional authenticated collection integrations. Any execution/collection integration is separate from deterministic analysis and must respect engagement scope and action permissions.
+
 ## Tool ecosystem map (planned coverage; not a claim of current implementation)
 The following are candidate tool families to guide adapter and planner development. A tool is not considered supported merely because it is named here: support requires a documented adapter or validated recommendation template, fixtures, version/option checks, and clear safety/scope metadata.
 
@@ -93,9 +107,12 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 
 ## Milestone 4 — Research workspace
 - [ ] Projects, targets, assets, and engagements with per-target assessment profile and explicit authorized scope
-- [ ] Shared asset/evidence model for external observations, authenticated observations, internal inventories, source-code findings, and configuration evidence
+- [ ] Shared asset/evidence model for external observations, authenticated observations, internal inventories, source-code findings, configuration evidence, access contexts, persistence assessments, post-exploitation observations, and cleanup records
+- [ ] Access Context Manager: track host/asset, principal, access mechanism, authentication context, privilege level, confirmed capabilities, timestamps, provenance, and unknowns; support multiple contexts and transitions
+- [ ] Represent the assessment lifecycle from external reconnaissance through initial access, internal reconnaissance, privilege escalation, persistence assessment, post-exploitation, lateral-movement research, cleanup, and reporting
+- [ ] Evidence-linked attack graph connecting assets, services, findings, identities, access contexts, privilege boundaries, trust relationships, and candidate/confirmed paths
 - [ ] Track assessment coverage by domain, access level, collection method, and evidence freshness
-- [ ] Timeline of scans, findings, and analyst decisions
+- [ ] Timeline of scans, findings, access transitions, persistence tests, cleanup events, and analyst decisions
 - [ ] Semantic duplicate-check prevention
 - [ ] Finding lifecycle: new / confirmed / false positive / accepted / fixed
 - [ ] Notes, evidence attachments, and analyst annotations
@@ -110,7 +127,11 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [x] Grype and OSV-Scanner JSON
 - [ ] CycloneDX and SPDX SBOM
 - [ ] Dependency-Check and additional SCA formats
-- [ ] Windows/Linux endpoint inventory and assessment exports
+- [ ] Windows/Linux endpoint inventory and assessment exports, including users/groups, privileges, services/processes, packages, scheduled tasks, file permissions, network configuration, and security-control telemetry where available
+- [ ] Linux/Windows internal reconnaissance and privilege-assessment result imports (including structured/manual exports from tools such as LinPEAS, WinPEAS, and osquery); preserve raw source output and collection context
+- [ ] Persistence-assessment evidence imports: authorized configuration audits, endpoint telemetry, and benign validation outcomes
+- [ ] Post-exploitation evidence imports for host, identity, application, permitted data-exposure, and network-relationship observations
+- [ ] Cleanup/recovery records and artifact inventory imports
 - [ ] Active Directory assessment imports
 - [ ] Wireless assessment imports (survey, configuration audit, and authorized assessment exports)
 - [ ] Mobile assessment imports (Android/iOS static and dynamic analysis reports)
@@ -126,7 +147,7 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] Rich terminal output, filtering, and severity summaries
 - [ ] Engagement setup wizard for black-box / gray-box / white-box profiles, authorized scope, exclusions, credentials context, and permitted test categories
 - [ ] Coverage matrix showing tested / partially tested / not tested / not applicable, without treating missing evidence as proof of safety
-- [ ] HTML/Markdown/PDF report generation, including CVSS estimate/vector/rationale, PoC state, and evidence references
+- [ ] HTML/Markdown/PDF report generation, including CVSS estimate/vector/rationale, PoC state, evidence references, access-context history, privilege transitions, persistence assessment, post-exploitation coverage, lateral-movement paths, and cleanup status
 - [ ] Local web UI for projects, findings, and history
 - [ ] Stable, versioned OpenAPI contract
 - [ ] API authentication and request limits before LAN exposure
@@ -136,14 +157,21 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 ## Milestone 7 — Guided follow-up reconnaissance (VRE Core; no LLM dependency)
 - [x] Model initial evidence gaps for open services with missing product/version data, hosts with no parsed services, and filtered/closed-only port results
 - [ ] Expand evidence-gap modeling to incomplete banners, ambiguous protocols, service-specific missing metadata, and routing/firewall hypotheses
-- [ ] Make evidence-gap analysis independent of Nmap and reusable across network, web, API, identity, endpoint, wireless, mobile, cloud, container, database, source-code, and dependency domains
+- [ ] Make evidence-gap analysis independent of Nmap and reusable across network, web, API, identity, endpoint, wireless, mobile, cloud, container, database, source-code, dependency, persistence, post-exploitation, and cleanup domains
 - [ ] Make the planner assessment-profile-aware: recommend only evidence collection compatible with the target's black-box / gray-box / white-box access level and engagement scope
 - [x] Add the core recommendation data model and deterministic initial planner for missing product/version data on open services and missing TCP coverage on hosts with no parsed services
 - [x] Generate structured follow-up recommendations with reason, target, missing data, objective, tool, command, expected evidence, priority, status, and next action for the initial supported cases
 - [ ] Expand evidence-gap rules across protocols and service families; validate command options against supported tool versions
 - [ ] Add a tool capability registry describing supported input/output formats, domains, authentication needs, safe/intrusive categories, version constraints, and evidence produced
-- [ ] Add a multi-tool recommendation planner; Nmap must be one provider among network, web, API, AD, endpoint, wireless, mobile, cloud, container, database, and code-analysis tools
-- [ ] Add domain-specific follow-up workflows for web/API, AD/identity, Linux/Windows, Wi-Fi, mobile, cloud, containers/Kubernetes, databases, IoT, and source-code/dependency analysis
+- [ ] Add a multi-tool recommendation planner; Nmap must be one provider among network, web, API, AD, endpoint, wireless, mobile, cloud, container, database, code-analysis, persistence-assessment, and post-exploitation evidence tools
+- [ ] Add domain-specific follow-up workflows for web/API, AD/identity, Linux/Windows, Wi-Fi, mobile, cloud, containers/Kubernetes, databases, IoT, source-code/dependency analysis, persistence assessment, post-exploitation research, lateral-movement research, and cleanup/recovery
+- [ ] Add initial-access and privilege-escalation workflows that consume the current Access Context and distinguish vulnerability confirmation from actual access/elevation
+- [ ] Add Linux and Windows privilege-escalation evidence analysis; correlate local configuration, identity, services, packages, permissions, and applicable vulnerabilities with explicit evidence and confidence
+- [ ] Extend PoC discovery and generation workflows to privilege-escalation findings, using the same diagnostic-versus-full-exploit lifecycle and usage-guide requirements as initial-access findings
+- [ ] Add Persistence Research workflows to identify relevant persistence exposure, assess required privileges and defensive visibility, and record authorized benign/reversible validation outcomes without treating hypotheses as confirmed persistence
+- [ ] Add Post-Exploitation Research workflows for scoped host, identity, application, permitted data-exposure, network, and security-control observations; record coverage and avoid inferring collection or transfer from mere accessibility
+- [ ] Add evidence-based lateral-movement and pivot-path analysis across assets, identities, trust relationships, reachability, and permissions; do not infer a successful transition without a new confirmed Access Context
+- [ ] Add cleanup/recovery workflow to inventory assessment-created artifacts, record removal/restoration outcomes, and report residual items separately from remediation
 - [ ] Support manual analyst tasks and evidence requests when no reliable automated tool or adapter is available
 - [x] Add initial service-specific Nmap NSE templates for HTTP(S)/TLS, SSH, SMB, RDP, and LDAP
 - [x] Extend initial service-specific templates to DNS, SNMP, MySQL, Microsoft SQL Server, MongoDB, Oracle TNS, and Memcached
@@ -160,12 +188,16 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - [ ] If exploit PoC generation is infeasible or evidence is insufficient, explain why, identify missing prerequisites, and recommend further evidence collection or an alternative research vector
 - [ ] Generalize no-match workflows beyond CVEs: missing web/API coverage, identity evidence, endpoint configuration, cloud posture, dependency provenance, and source-code context
 - [ ] Distinguish tool unavailable, unsupported version, insufficient privileges, out-of-scope, not attempted, inconclusive, and completed states
+- [ ] Use explicit states for access and post-access research: candidate, attempted, confirmed, failed, inconclusive, not applicable, and unknown; never infer a successful account/session/privilege transition from a vulnerability finding alone
+- [ ] Track persistence assessment separately as not assessed / candidate identified / benign validation attempted / detection observed / not detected in tested coverage / inconclusive / cleanup required / cleanup verified
+- [ ] Track post-exploitation and lateral-movement coverage separately from confirmed findings; missing evidence remains unknown, not proof of safety
 - [x] Persist recommendation lifecycle status (suggested / executed / inconclusive / completed) across reports and expose analyst updates through the API
 - [ ] Add cross-report semantic duplicate suppression and CLI status-management commands
 - [x] Expose initial core recommendations through CLI text/JSON reports and the analysis API so any client can consume them
 - [x] Add regression tests for version-unknown services, no-open-port scans, recommendation status persistence, and initial Linux no-CVE package evidence
 - [ ] Add recorded scanner fixtures for ambiguous banners and broader no-CVE/no-PoC source scenarios
 - [ ] Add cross-domain fixtures for black-box, gray-box, and white-box engagements, including mixed-access engagements and missing-evidence cases
+- [ ] Add end-to-end fixtures for external discovery → initial access context → internal evidence → privilege-escalation hypothesis/validation → persistence assessment → post-exploitation observations → lateral-path analysis → cleanup and reporting
 - [ ] Keep recommendations evidence-driven; distinguish safe fingerprinting from intrusive validation and never claim a suggested command was executed
 - [ ] A successful diagnostic PoC must trigger a post-validation workflow: update finding evidence/state, calculate a provisional CVSS assessment, and offer (not automatically start) full Exploit PoC generation
 - [ ] PoC-generation recommendations must state whether they produce a diagnostic check or a full exploit, what evidence supports generation, and what remains unverified
@@ -203,6 +235,12 @@ Milestone 8 must not become a prerequisite for any core VRE capability.
 - Diagnostic PoC success is recorded as evidence for the tested condition, not as proof of every exploit precondition or impact.
 - Provisional CVSS scores include a versioned vector and rationale, disclose unknown metrics, and are not presented as official vendor/CNA scores.
 - Every generated Exploit PoC is accompanied by a risk warning and a usage guide; generation is not represented as runtime validation.
+- Initial access, privilege escalation, persistence assessment, post-exploitation, and lateral movement are separate evidence-backed stages; no stage is inferred from the previous one.
+- Every confirmed access or privilege transition has its own Access Context and supporting evidence; a candidate path is never reported as a completed transition.
+- Persistence assessment records validation coverage, observed detection, test artifacts, and cleanup status; absence of observed detection is not generalized beyond the tested coverage.
+- Post-exploitation reports distinguish accessible resources, inspected evidence, and data actually collected; uninspected or inaccessible areas remain unknown.
+- Lateral-movement paths are evidence-linked and scope-aware; a hypothesized path does not imply a successful pivot.
+- Cleanup records distinguish assessment-created artifacts, attempted cleanup, verified cleanup, residual artifacts, and remediation.
 - PoC generation does not silently execute generated or downloaded code.
 - Reports remain readable and exportable without an LLM.
 - LLM output is advisory; only VRE evidence and explicit analyst decisions can change technical finding states.
