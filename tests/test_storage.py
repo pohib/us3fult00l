@@ -41,3 +41,33 @@ def test_list_reports_clamps_limit(tmp_path, monkeypatch) -> None:
 
     assert len(list_reports(0)) == 1
     assert len(list_reports(500)) == 3
+
+
+def test_recommendation_status_persists_across_connections(tmp_path, monkeypatch) -> None:
+    from vre.storage import (
+        get_recommendation_statuses,
+        update_recommendation_status,
+    )
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'vre.db'}")
+    recommendation_id = "stable-test-id"
+
+    assert get_recommendation_statuses([recommendation_id]) == {}
+    update_recommendation_status(recommendation_id, "executed")
+    assert get_recommendation_statuses([recommendation_id]) == {
+        recommendation_id: "executed"
+    }
+    update_recommendation_status(recommendation_id, "completed")
+    assert get_recommendation_statuses([recommendation_id]) == {
+        recommendation_id: "completed"
+    }
+
+
+def test_recommendation_status_rejects_unknown_values(tmp_path, monkeypatch) -> None:
+    import pytest
+
+    from vre.storage import update_recommendation_status
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'vre.db'}")
+    with pytest.raises(ValueError):
+        update_recommendation_status("stable-test-id", "invalid")
