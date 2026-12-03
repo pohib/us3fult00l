@@ -57,3 +57,31 @@ def test_cli_analyze_reports_invalid_file(capsys) -> None:
     exit_code = _analyze("missing-scan-file.txt", "auto", None, False)
     assert exit_code == 2
     assert "vre:" in capsys.readouterr().err
+
+
+
+def test_cli_history_compare_renders_summary(tmp_path, monkeypatch, capsys) -> None:
+    from vre.config import settings
+    from vre.core.models import ResearchReport, ServiceFingerprint, ServiceResearch
+    from vre.main import run
+    from vre.storage import save_report
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'compare.db'}")
+    first = ResearchReport(
+        parser="nmap",
+        services=[ServiceResearch(fingerprint=ServiceFingerprint(host="192.0.2.10", port=22, version="9.3"))],
+    )
+    second = ResearchReport(
+        parser="nmap",
+        services=[ServiceResearch(fingerprint=ServiceFingerprint(host="192.0.2.10", port=22, version="9.9"))],
+    )
+    first_id = save_report(first)
+    second_id = save_report(second)
+
+    try:
+        run(["history", "compare", str(first_id), str(second_id)])
+    except SystemExit as exc:
+        assert exc.code is None
+
+    output = capsys.readouterr().out
+    assert "Services: +0 -0 ~1 =0" in output
