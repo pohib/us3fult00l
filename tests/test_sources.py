@@ -92,3 +92,37 @@ def test_nvd_fetch_by_cpe_queries_applicability() -> None:
         )
     assert [item.cve_id for item in results] == ["CVE-2024-11111"]
     assert results[0].affected == "unknown"
+
+
+def test_nvd_keyword_search_returns_research_candidates() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["keywordSearch"] == "OpenSSH 9.3p1"
+        return httpx.Response(
+            200,
+            json={
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-12345", "descriptions": []}}
+                ]
+            },
+        )
+
+    with NVDClient(transport=httpx.MockTransport(handler)) as client:
+        results = client.fetch_by_keyword("OpenSSH 9.3p1")
+    assert [item.cve_id for item in results] == ["CVE-2024-12345"]
+    assert results[0].affected == "unknown"
+
+
+def test_nvd_exploit_tag_becomes_unvalidated_poc_reference() -> None:
+    candidate = NVDClient._to_candidate(
+        {
+            "id": "CVE-2024-12345",
+            "descriptions": [],
+            "references": [
+                {"url": "https://example.test/poc", "tags": ["Exploit"]}
+            ],
+        }
+    )
+    assert candidate is not None
+    assert candidate.public_poc is True
+    assert candidate.poc_validated is False
+    assert candidate.poc_references[0].url == "https://example.test/poc"
