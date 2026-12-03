@@ -86,3 +86,40 @@ def test_evaluate_nvd_match_object() -> None:
     }
     target = "cpe:2.3:a:vendor:product:1.5:*:*:*:*:*:*:*"
     assert evaluate_cpe_match(match, target) is True
+
+
+
+def test_collect_nvd_criterion_results_without_claiming_full_configuration() -> None:
+    from vre.correlation.cpe import collect_cpe_match_results
+
+    configurations = [
+        {
+            "nodes": [
+                {
+                    "operator": "AND",
+                    "cpeMatch": [
+                        {
+                            "criteria": "cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*",
+                            "versionStartIncluding": "1.0",
+                            "versionEndExcluding": "2.0",
+                            "vulnerable": True,
+                        },
+                        {
+                            "criteria": "cpe:2.3:o:vendor:os:*:*:*:*:*:*:*:*",
+                            "vulnerable": False,
+                        },
+                    ],
+                }
+            ]
+        }
+    ]
+    target = "cpe:2.3:a:vendor:product:1.5:*:*:*:*:*:*:*"
+    matches = collect_cpe_match_results(configurations, target)
+
+    assert matches == [
+        (
+            "cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*",
+            True,
+            True,
+        )
+    ]
