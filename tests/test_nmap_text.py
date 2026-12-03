@@ -16,8 +16,10 @@ Nmap done: 1 IP address (1 host up) scanned
     assert result.services[0].service == "ssh"
     assert result.services[0].product == "OpenSSH"
     assert result.services[0].version == "8.2p1"
+    assert result.services[0].extra_info == "Ubuntu 4ubuntu0.11"
     assert result.services[1].product == "Apache httpd"
     assert result.services[1].version == "2.4.41"
+    assert result.services[1].extra_info == "((Ubuntu))"
 
 
 def test_parse_nmap_without_version() -> None:
