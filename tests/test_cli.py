@@ -32,7 +32,7 @@ def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys, monkeyp
     assert exit_code == 0
     assert "192.0.2.10:22/tcp" in output
     assert "OpenSSH 9.3p1" in output
-    assert "Saved to VRE history as report #1" in output
+    assert "Saved to APTT history as report #1" in output
 
 
 def test_cli_analyze_writes_json_report(tmp_path: Path, monkeypatch) -> None:
@@ -56,7 +56,7 @@ def test_cli_analyze_writes_json_report(tmp_path: Path, monkeypatch) -> None:
 def test_cli_analyze_reports_invalid_file(capsys) -> None:
     exit_code = _analyze("missing-scan-file.txt", "auto", None, False)
     assert exit_code == 2
-    assert "vre:" in capsys.readouterr().err
+    assert "aptt:" in capsys.readouterr().err
 
 
 
