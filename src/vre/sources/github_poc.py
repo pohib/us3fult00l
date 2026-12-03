@@ -58,7 +58,9 @@ class GitHubPoCClient:
                 continue
             description = item.get("description")
             searchable = f"{name} {description or ''}".lower()
-            looks_like_poc = any(term in searchable for term in ("poc", "proof-of-concept", "exploit"))
+            looks_like_poc = any(
+                term in searchable for term in ("poc", "proof-of-concept", "exploit")
+            )
             references.append(
                 PoCReference(
                     source="GitHub repository search",
