@@ -28,7 +28,11 @@ class NVDClient:
         headers = {"User-Agent": user_agent}
         if api_key:
             headers["apiKey"] = api_key
-        self._minimum_interval = 0.6 if api_key else 6.0
+        self._minimum_interval = (
+            settings.nvd_api_key_min_interval_seconds
+            if api_key
+            else settings.nvd_min_interval_seconds
+        )
         self._client = httpx.Client(
             headers=headers,
             timeout=timeout,
