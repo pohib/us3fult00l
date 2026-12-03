@@ -13,8 +13,8 @@ from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport
-from vre.input.parser import parse_scan
 from vre.follow_up import generate_follow_up_recommendations
+from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
 from vre.storage import get_report, list_reports, save_report
 
