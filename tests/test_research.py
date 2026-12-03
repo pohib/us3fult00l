@@ -209,3 +209,40 @@ def test_research_skips_ports_that_are_not_confirmed_open(monkeypatch) -> None:
     assert "not confirmed open" in services[0].notes[0]
     assert warnings == []
     assert sources == []
+
+
+
+def test_research_uses_low_confidence_identity_hints(monkeypatch) -> None:
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_keyword(self, keyword, limit=20):
+            assert keyword == "AnyDesk Client"
+            return [VulnerabilityCandidate(cve_id="CVE-2024-66666")]
+
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    results, warnings, _ = research_services(
+        [
+            ServiceFingerprint(
+                host="192.0.2.10",
+                port=7070,
+                service="ssl/realserver?",
+                identity_hints=["AnyDesk Client"],
+            )
+        ]
+    )
+
+    assert results[0].candidates[0].cve_id == "CVE-2024-66666"
+    assert results[0].candidates[0].confidence == "low"
+    assert warnings == []
