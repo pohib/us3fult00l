@@ -22,7 +22,7 @@ _FINGERPRINT_HEADER = re.compile(r"^SF-Port(?P<port>\d+)-(?P<protocol>TCP|UDP):"
 _CVE = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
 _CWE = re.compile(r"\bCWE-\d+\b", re.IGNORECASE)
 _LATENCY = re.compile(r"Host is up \((?P<latency>[0-9.]+)s latency\)")
-_MAC = re.compile(r"^MAC Address:\s*(?P<mac>[0-9A-F:]{17})(?:\s*\((?P<vendor>.*)\))?$", re.IGNORECASE)
+_MAC = re.compile(\n    r"^MAC Address:\s*(?P<mac>[0-9A-F:]{17})(?:\s*\((?P<vendor>.*)\))?$",\n    re.IGNORECASE,\n)
 
 
 def _port_from_location(location: str) -> int | None:
@@ -81,7 +81,7 @@ def parse_nmap_text(text: str) -> ParseResult:
             Finding(
                 source="nmap_service_fingerprint",
                 finding_id=f"{fingerprint_protocol}/{fingerprint_port}",
-                title=f"Unrecognized Nmap service fingerprint ({fingerprint_protocol}/{fingerprint_port})",
+                title=(\n                    "Unrecognized Nmap service fingerprint "\n                    f"({fingerprint_protocol}/{fingerprint_port})"\n                ),
                 description=raw_fingerprint,
                 host=current_host,
                 port=fingerprint_port,
