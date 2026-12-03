@@ -6,7 +6,7 @@ The product consists of a shared deterministic Core, a graphical application (AP
 
 ### Product identity and operating principles
 - Product name: **Automated Penetration Testing Toolkit**; short name: **APTT**.
-- Canonical CLI executable: `aptt`; Python distribution: `automated-penetration-testing-toolkit`; Python import package: `aptt`.
+- Canonical CLI executable: `aptt`; Python distribution: `automated-penetration-testing-toolkit`; Python import package: `aptt`. The `aptt` namespace is the public package; a small compatibility bridge temporarily delegates to the existing implementation namespace while internal modules are migrated.
 - Use APTT consistently in application metadata, package metadata, CLI help/errors, API metadata, environment variables, default database names, documentation, tests, CI, and user-facing messages. Any temporary compatibility alias must be explicitly documented and must not remain the canonical interface.
 - APTT is an orchestration and research platform. Specialized external tools perform domain-specific collection and testing; APTT manages scope, assets, evidence, analysis, workflow state, follow-up planning, and reporting.
 - The standalone Core must remain fully useful without an LLM, Open WebUI, remote agent, or permanent network listener. LLM integration is an optional client layer and is implemented last.
