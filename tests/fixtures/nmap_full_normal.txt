@@ -51,18 +51,18 @@ PORT      STATE  SERVICE         VERSION
 2 services unrecognized despite returning data. If you know the service/version, please submit the following fingerprints at https://nmap.org/cgi-bin/submit.cgi?new-service :
 ==============NEXT SERVICE FINGERPRINT (SUBMIT INDIVIDUALLY)==============
 SF-Port9993-TCP:V=7.99%I=7%D=12/4%Time=6B11C3B6%P=x86_64-pc-linux-gnu%r(Ge
-SF:nericLines,4D,"HTTP/1.1\\x20400\\x20Bad\\x20Request\\r\\nContent-Length:\\x2
-SF:00\\r\\nKeep-Alive:\\x20timeout=5,\\x20max=5\\r\\n\\r\\n")%r(GetRequest,70,"HTT
-SF:P/1.1\\x20401\\x20Unauthorized\\r\\nContent-Length:\\x202\\r\\nContent-Type:\\
-SF:application/json\\r\\nKeep-Alive:\\x20timeout=5,\\x20max=5\\r\\n\\r\\n{}")%r
-SF:(HTTPOptions,70,"HTTP/1.1\\x20401\\x20Unauthorized\\r\\nContent-Length:\\x2
-SF:02\\r\\nKeep-Alive:\\x20timeout=5,\\x20max=5\\r\\n\\r\\n{}");
+SF:nericLines,4D,"HTTP/1.1\x20400\x20Bad\x20Request\r\\nContent-Length:\x2
+SF:00\r\\nKeep-Alive:\x20timeout=5,\x20max=5\r\\n\r\\n")%r(GetRequest,70,"HTT
+SF:P/1.1\x20401\x20Unauthorized\r\\nContent-Length:\x202\r\\nContent-Type:\\
+SF:application/json\r\\nKeep-Alive:\x20timeout=5,\x20max=5\r\\n\r\\n{}")%r
+SF:(HTTPOptions,70,"HTTP/1.1\x20401\x20Unauthorized\r\\nContent-Length:\x2
+SF:02\r\\nKeep-Alive:\x20timeout=5,\x20max=5\r\\n\r\\n{}");
 ==============NEXT SERVICE FINGERPRINT (SUBMIT INDIVIDUALLY)==============
 SF-Port11434-TCP:V=7.99%I=7%D=12/4%Time=6B11C3B2%P=x86_64-pc-linux-gnu%r(G
-SF:enericLines,67,"HTTP/1.1\\x20400\\x20Bad\\x20Request\\r\\nContent-Type:\\x20
-SF:text/plain;\\x20charset=utf-8\\r\\nConnection:\\x20close\\r\\n\\r\\n400\\x20Bad
-SF:\\x20Request")%r(GetRequest,86,"HTTP/1.0\\x20200\\x20OK\\r\\nContent-Type:\\x
-SF:20text/plain;\\x20charset=utf-8\\r\\nDate:\\x20Thu,\\x2003\\x20Dec\\x202026\\x
-SF:2019:31:58\\x20GMT\\r\\nContent-Length:\\x2017\\r\\n\\r\\nOllama is running");
+SF:enericLines,67,"HTTP/1.1\x20400\x20Bad\x20Request\r\\nContent-Type:\x20
+SF:text/plain;\x20charset=utf-8\r\\nConnection:\x20close\r\\n\r\\n400\x20Bad
+SF:\x20Request")%r(GetRequest,86,"HTTP/1.0\x20200\x20OK\r\\nContent-Type:\x
+SF:20text/plain;\x20charset=utf-8\r\\nDate:\x20Thu,\x2003\x20Dec\x202026\x
+SF:2019:31:58\x20GMT\r\\nContent-Length:\x2017\r\\n\r\\nOllama is running");
 MAC Address: B4:2E:99:DA:4C:B8 (Giga-byte Technology)
 Nmap done: 1 IP address (1 host up) scanned in 137.66 seconds
