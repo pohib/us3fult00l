@@ -33,7 +33,7 @@ A user pastes raw scanner output into Open WebUI. The model calls VRE with the o
 - OpenAPI: `http://127.0.0.1:8765/openapi.json`
 - Interactive docs: `http://127.0.0.1:8765/docs`
 
-See [docs/open-webui.md](docs/open-webui.md) for chatbot-only API setup. VRE does not ship or manage prompt Skills.
+See [docs/scanner-formats.md](docs/scanner-formats.md) for supported scanner exports and [docs/open-webui.md](docs/open-webui.md) for chatbot-only API setup. VRE does not ship or manage prompt Skills.
 
 ## Design principles
 
