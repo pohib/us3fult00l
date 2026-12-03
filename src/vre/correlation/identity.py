@@ -42,6 +42,7 @@ _ALIASES: dict[str, tuple[str, str | None]] = {
     "postgresql": ("PostgreSQL", "PostgreSQL"),
     "postgres": ("PostgreSQL", "PostgreSQL"),
     "postgresql server": ("PostgreSQL", "PostgreSQL"),
+    "postgres server": ("PostgreSQL", "PostgreSQL"),
     "mysql": ("MySQL", "Oracle"),
     "mysql server": ("MySQL", "Oracle"),
     "mariadb": ("MariaDB", "MariaDB"),
