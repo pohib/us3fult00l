@@ -151,6 +151,6 @@ def test_analyze_endpoint_includes_core_follow_up_recommendations(monkeypatch) -
     assert recommendations
     assert recommendations[0]["tool"] == "nmap"
     assert recommendations[0]["command"] == (
-        "nmap -sV --version-light -p 8443/tcp 192.0.2.88"
+        "nmap -sV --version-light -p T:8443 192.0.2.88"
     )
     assert recommendations[0]["status"] == "suggested"
