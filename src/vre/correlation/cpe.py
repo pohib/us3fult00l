@@ -1,20 +1,83 @@
-"""Conservative CPE normalization helpers."""
+"""Conservative CPE 2.3 parsing and match-criterion evaluation."""
 
 from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+_CPE_PARTS = 11
+_NUMERIC_VERSION = re.compile(r"^[0-9]+(?:\.[0-9]+)*$")
+_RANGE_FIELDS = (
+    "versionStartIncluding",
+    "versionStartExcluding",
+    "versionEndIncluding",
+    "versionEndExcluding",
+)
+
+
+def _split_escaped(value: str, separator: str = ":") -> list[str]:
+    """Split a formatted CPE while preserving escaped separators."""
+    parts: list[str] = []
+    current: list[str] = []
+    escaped = False
+    for char in value:
+        if escaped:
+            current.extend(("\\", char))
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == separator:
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+    if escaped:
+        return []
+    parts.append("".join(current))
+    return parts
+
+
+def _unescape(value: str) -> str:
+    """Remove CPE escaping without interpreting wildcard characters."""
+    result: list[str] = []
+    escaped = False
+    for char in value:
+        if escaped:
+            result.append(char)
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        else:
+            result.append(char)
+    if escaped:
+        return ""
+    return "".join(result)
+
+
+def parse_cpe23(value: str) -> tuple[str, ...] | None:
+    """Parse a well-formed formatted-string CPE 2.3 into its 11 attributes."""
+    parts = _split_escaped(value.strip())
+    if len(parts) != 13 or parts[0] != "cpe" or parts[1] != "2.3":
+        return None
+    attributes = tuple(parts[2:])
+    if len(attributes) != _CPE_PARTS or attributes[0] not in {"a", "o", "h"}:
+        return None
+    if any(not item for item in attributes):
+        return None
+    if any(any(char.isspace() for char in _unescape(item)) for item in attributes):
+        return None
+    return attributes
 
 
 def to_cpe23(value: str) -> str | None:
     """Convert a basic CPE 2.2 URI to CPE 2.3; reject ambiguous values."""
     candidate = value.strip()
     if candidate.startswith("cpe:2.3:"):
-        parts = candidate.split(":")
-        if len(parts) == 13 and parts[2] in {"a", "o", "h"}:
-            return candidate
-        return None
+        return candidate if parse_cpe23(candidate) is not None else None
     if not candidate.startswith("cpe:/"):
         return None
     components = candidate[5:].split(":")
-    if len(components) < 4 or len(components) > 11:
+    if len(components) < 4 or len(components) > _CPE_PARTS:
         return None
     if components[0] not in {"a", "o", "h"}:
         return None
@@ -22,5 +85,125 @@ def to_cpe23(value: str) -> str | None:
         return None
     if components[1] == "*" or components[2] == "*" or components[3] == "*":
         return None
-    components.extend(["*"] * (11 - len(components)))
-    return "cpe:2.3:" + ":".join(components)
+    components.extend(["*"] * (_CPE_PARTS - len(components)))
+    normalized = "cpe:2.3:" + ":".join(components)
+    return normalized if parse_cpe23(normalized) is not None else None
+
+
+def _compare_numeric_versions(left: str, right: str) -> int | None:
+    """Compare dotted numeric versions; return None for vendor-specific syntax."""
+    if not _NUMERIC_VERSION.fullmatch(left) or not _NUMERIC_VERSION.fullmatch(right):
+        return None
+    left_parts = [int(item) for item in left.split(".")]
+    right_parts = [int(item) for item in right.split(".")]
+    width = max(len(left_parts), len(right_parts))
+    left_parts.extend([0] * (width - len(left_parts)))
+    right_parts.extend([0] * (width - len(right_parts)))
+    if left_parts < right_parts:
+        return -1
+    if left_parts > right_parts:
+        return 1
+    return 0
+
+
+def _component_matches(criteria: str, target: str) -> bool | None:
+    """Compare one CPE attribute using conservative ANY/NA/equality semantics."""
+    if criteria == "*":
+        return True
+    if criteria == "-":
+        return target == "-"
+    if "*" in criteria or "*" in target:
+        return None
+    return _unescape(criteria).casefold() == _unescape(target).casefold()
+
+
+def cpe_match_result(
+    criteria: str,
+    target: str,
+    *,
+    version_start_including: str | None = None,
+    version_start_excluding: str | None = None,
+    version_end_including: str | None = None,
+    version_end_excluding: str | None = None,
+) -> bool | None:
+    """Evaluate one NVD CPE match criterion against a target CPE.
+
+    True means the target satisfies this individual criterion, False means it
+    does not, and None means the available CPE/version syntax is ambiguous.
+    This does not evaluate sibling dependencies in a complete NVD configuration.
+    """
+    criterion_parts = parse_cpe23(criteria)
+    target_parts = parse_cpe23(target)
+    if criterion_parts is None or target_parts is None:
+        return None
+
+    for index, (criterion, actual) in enumerate(zip(criterion_parts, target_parts, strict=True)):
+        if index == 3:
+            continue
+        matched = _component_matches(criterion, actual)
+        if matched is not True:
+            return matched
+
+    target_version = _unescape(target_parts[3])
+    criterion_version = _unescape(criterion_parts[3])
+    range_values = (
+        version_start_including,
+        version_start_excluding,
+        version_end_including,
+        version_end_excluding,
+    )
+
+    if any(value is not None for value in range_values):
+        if target_version in {"*", "-"}:
+            return None
+        if criterion_version not in {"*"} and criterion_version != target_version:
+            return False
+        if version_start_including is not None:
+            compared = _compare_numeric_versions(target_version, version_start_including)
+            if compared is None:
+                return None
+            if compared < 0:
+                return False
+        if version_start_excluding is not None:
+            compared = _compare_numeric_versions(target_version, version_start_excluding)
+            if compared is None:
+                return None
+            if compared <= 0:
+                return False
+        if version_end_including is not None:
+            compared = _compare_numeric_versions(target_version, version_end_including)
+            if compared is None:
+                return None
+            if compared > 0:
+                return False
+        if version_end_excluding is not None:
+            compared = _compare_numeric_versions(target_version, version_end_excluding)
+            if compared is None:
+                return None
+            if compared >= 0:
+                return False
+        return True
+
+    return _component_matches(criterion_version, target_version)
+
+
+def evaluate_cpe_match(
+    match: dict[str, object],
+    target_cpe: str,
+) -> bool | None:
+    """Evaluate the supported fields of one NVD cpeMatch object."""
+    criteria = match.get("criteria")
+    if not isinstance(criteria, str):
+        return None
+    values: dict[str, str | None] = {}
+    for field in _RANGE_FIELDS:
+        value = match.get(field)
+        values[field] = value if isinstance(value, str) else None
+    return cpe_match_result(
+        criteria,
+        target_cpe,
+        version_start_including=values["versionStartIncluding"],
+        version_start_excluding=values["versionStartExcluding"],
+        version_end_including=values["versionEndIncluding"],
+        version_end_excluding=values["versionEndExcluding"],
+    )
