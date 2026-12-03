@@ -68,3 +68,12 @@ def test_auto_detects_nuclei_jsonl_and_grepable() -> None:
     assert parse_scan(ScanInput(raw_text=nuclei)).parser == "nuclei_json"
     grepable = "# header\nHost: 192.0.2.1 ()\tPorts: 80/open/tcp//http///\n"
     assert parse_scan(ScanInput(raw_text=grepable)).parser == "nmap_grepable"
+
+def test_auto_detects_nuclei_text_after_banner() -> None:
+    raw = (
+        "Nuclei v3.3.0\n"
+        "[critical] [http] [CVE-2024-12345] https://192.0.2.40/ [template-id]\n"
+    )
+    result = parse_scan(ScanInput(raw_text=raw))
+    assert result.parser == "nuclei_text"
+    assert result.findings[0].cve_ids == ["CVE-2024-12345"]
