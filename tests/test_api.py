@@ -204,3 +204,11 @@ def test_recommendation_status_endpoint_persists_status(tmp_path, monkeypatch) -
         and item["status"] == "executed"
         for item in repeated.json()["recommendations"]
     )
+
+
+def test_recommendation_status_endpoint_rejects_unknown_id() -> None:
+    response = client.put(
+        "/v1/recommendations/not-a-real-id/status",
+        json={"status": "completed"},
+    )
+    assert response.status_code == 404
