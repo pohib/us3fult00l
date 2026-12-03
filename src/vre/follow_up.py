@@ -157,6 +157,51 @@ def generate_follow_up_recommendations(
                 "RootDSE naming contexts and supported LDAP capabilities.",
             )
 
+        elif service_name in {"domain", "dns"} or service.port == 53:
+            if protocol == "udp":
+                script_group = (
+                    "dns-nsid",
+                    "Collect DNS server identity metadata",
+                    "DNS NSID response metadata when the server supports it.",
+                )
+        elif service_name in {"snmp", "snmptrap"} or service.port == 161:
+            if protocol == "udp":
+                script_group = (
+                    "snmp-info",
+                    "Collect SNMP system and interface metadata",
+                    "SNMP system description and exposed management metadata.",
+                )
+        elif service_name in {"mysql", "mysqlx"} or service.port in {3306, 33060}:
+            script_group = (
+                "mysql-info",
+                "Identify MySQL server version and handshake metadata",
+                "MySQL protocol version and server handshake information.",
+            )
+        elif service_name in {"ms-sql-s", "ms-sql"} or service.port == 1433:
+            script_group = (
+                "ms-sql-info",
+                "Identify Microsoft SQL Server instance metadata",
+                "SQL Server product/version and instance discovery metadata.",
+            )
+        elif service_name in {"mongodb"} or service.port in {27017, 27018, 27019}:
+            script_group = (
+                "mongodb-info",
+                "Identify MongoDB server metadata",
+                "MongoDB version and server build information when disclosed.",
+            )
+        elif service_name in {"oracle-tns"} or service.port == 1521:
+            script_group = (
+                "oracle-tns-version",
+                "Identify Oracle TNS listener version metadata",
+                "Oracle TNS listener version response when disclosed.",
+            )
+        elif service_name in {"memcached"} or service.port == 11211:
+            script_group = (
+                "memcached-info",
+                "Collect Memcached server metadata",
+                "Memcached version, uptime, and server settings exposed by the info command.",
+            )
+
         research_result = research_by_endpoint.get(
             (service.host, service.port, service.protocol)
         )
@@ -222,7 +267,7 @@ def generate_follow_up_recommendations(
                         ),
                     )
                 )
-        if script_group is not None and protocol == "tcp":
+        if script_group is not None and (protocol == "tcp" or service.port in {53, 161}):
             scripts, script_objective, expected = script_group
             script_id = _recommendation_id(
                 target, service.port, protocol, script_objective
