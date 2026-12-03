@@ -59,7 +59,7 @@ PORT      STATE  SERVICE         VERSION
 |_http-title: Site doesn't have a title (text/plain; charset=utf-8).
 2 services unrecognized despite returning data.
 ==============NEXT SERVICE FINGERPRINT (SUBMIT INDIVIDUALLY)==============
-SF-Port9993-TCP:V=7.99%I=7%D=12/4%Time=6B11C3B6%P=x86_64-pc-linux-gnu%r(GetRequest,70,"HTTP/1.1 401 Unauthorized")
+SF-Port9993-TCP:V=7.99%I=7%D=12/4%Time=6B11C3B6%P=x86_64-pc-linux-gnu%r(\nGetRequest,70,"HTTP/1.1 401 Unauthorized")
 SF:Content-Length: 2
 SF-Port11434-TCP:V=7.99%I=7%D=12/4%Time=6B11C3B2%r(GetRequest,86,"HTTP/1.0 200 OK")
 MAC Address: B4:2E:99:DA:4C:B8 (Giga-byte Technology)
