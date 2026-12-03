@@ -70,7 +70,14 @@ def test_scanner_cve_is_still_checked_when_nvd_has_no_record(monkeypatch) -> Non
             return None
 
         def get_catalog(self):
-            return {"CVE-2024-33333": {"vendorProject": "Example", "product": "Widget", "dateAdded": "2026-01-01", "requiredAction": "Patch"}}
+            return {
+                "CVE-2024-33333": {
+                    "vendorProject": "Example",
+                    "product": "Widget",
+                    "dateAdded": "2026-01-01",
+                    "requiredAction": "Patch",
+                }
+            }
 
     class FakeGitHubClient:
         def __init__(self, **kwargs):
