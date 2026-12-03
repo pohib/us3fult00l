@@ -50,7 +50,7 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [x] Compare saved reports and detect service/finding/CVE changes
 
 ## Milestone 5 — Scanner and asset coverage
-- [x] Nmap normal/XML/grepable
+- [x] Nmap normal/XML/grepable\n- [x] Nmap normal host metadata, service states, NSE and unknown-service fingerprints
 - [x] Nuclei JSON/JSONL/text
 - [x] SARIF, Trivy, Nessus, ZAP, SQLmap, WhatWeb, Masscan
 - [x] Nikto, Burp Suite XML, Greenbone/OpenVAS XML
