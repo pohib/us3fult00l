@@ -54,6 +54,24 @@ class NVDClient:
                     candidates.append(candidate)
         return candidates
 
+    def fetch_by_cpe(self, cpe_name: str) -> list[VulnerabilityCandidate]:
+        """Find CVEs whose NVD applicability criteria match a specific CPE."""
+        try:
+            response = self._client.get(
+                NVD_API_URL,
+                params={"cpeName": cpe_name, "isVulnerable": "true"},
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise SourceUnavailableError(f"NVD CPE lookup failed: {exc}") from exc
+        candidates = []
+        for item in payload.get("vulnerabilities", []):
+            candidate = self._to_candidate(item.get("cve", {}))
+            if candidate is not None:
+                candidates.append(candidate)
+        return candidates
+
     @staticmethod
     def _to_candidate(cve: dict[str, Any]) -> VulnerabilityCandidate | None:
         cve_id = cve.get("id")
