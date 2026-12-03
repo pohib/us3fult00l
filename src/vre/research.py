@@ -212,8 +212,11 @@ def research_services(
             f"{len(query_groups) - query_limit} unique service fingerprints were deferred."
         )
 
+    if any(item[0] == "cpe" for item in selected_queries):
+        sources.append("NVD CPE")
+    if any(item[0] == "keyword" for item in selected_queries):
+        sources.append("NVD keyword search")
     if selected_queries:
-        sources.append("NVD CPE and keyword search")
         try:
             with NVDClient(
                 api_key=settings.nvd_api_key,
