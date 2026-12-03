@@ -3,7 +3,9 @@
 ## Milestone 0 — Foundation
 - [x] Repository layout and Python package
 - [x] FastAPI health endpoint
-- [x] Nmap text and XML parsers
+- [x] Nmap normal, XML, and grepable parsers
+- [x] Nuclei JSON, JSONL, and text parsers
+- [x] Shared normalized scanner finding model
 - [x] Normalized service fingerprint model
 - [x] Initial parser/API tests and CI workflow
 - [x] Add standalone CLI: file/stdin input, human-readable and JSON output
@@ -33,7 +35,11 @@
 - [ ] Raw pasted Nmap output accepted directly
 - [ ] JSON report examples
 
-## Milestone 5 — Expansion
+## Milestone 5 — Scanner expansion
+- [ ] Burp Suite and OWASP ZAP importers
+- [ ] Nessus and OpenVAS importers
+- [ ] Nikto, SQLmap, WhatWeb and Masscan importers
+- [ ] Generic SARIF and CycloneDX ingestion
 - [ ] OS/package inventory inputs
 - [ ] Web technology fingerprint inputs
 - [ ] Windows, Linux, AD, wireless, mobile and IoT analyzers
