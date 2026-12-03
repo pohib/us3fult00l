@@ -118,3 +118,20 @@ def test_cli_interactive_paste_reads_until_end_marker(
     assert exit_code == 0
     assert "192.0.2.77:22/tcp" in output
     assert "OpenSSH 9.9p1" in output
+
+
+
+def test_cli_analyze_accepts_json_file_with_auto_detection(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _disable_external_research(monkeypatch, tmp_path)
+    scan_file = tmp_path / "scan.json"
+    scan_file.write_text(
+        '{"services":[{"host":"192.0.2.10","port":443,'
+        '"protocol":"tcp","product":"nginx","version":"1.26.0"}]}',
+        encoding="utf-8",
+    )
+
+    exit_code = _analyze(str(scan_file), "auto", None, True)
+
+    assert exit_code == 0
