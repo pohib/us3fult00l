@@ -188,6 +188,10 @@ def parse_nmap_text(text: str) -> ParseResult:
                     host.hostname = host_value[:ip_match.start()].strip()
             continue
 
+        if line.startswith(("Starting Nmap", "Nmap done:", "Service detection performed")):
+            saw_nmap = True
+            continue
+
         host = host_record(current_host)
         latency_match = _LATENCY.search(line)
         if latency_match:
