@@ -1,7 +1,7 @@
 import httpx
 
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
-from vre.sources.nvd import NVD_API_URL, NVDClient
+from vre.sources.nvd import NVDClient
 
 
 def test_nvd_fetch_by_cve_id_parses_cvss_and_description() -> None:
