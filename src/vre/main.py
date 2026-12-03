@@ -96,6 +96,8 @@ def _render_text(report: ResearchReport) -> str:
                     "      PoC candidate: " + reference.title + " — " + reference.url
                     + " (not validated)"
                 )
+            for evidence in candidate.evidence:
+                lines.append(f"      Evidence: [{evidence.source}] {evidence.url}")
             lines.append(
                 "      " + service_result.fingerprint.host + ":"
                 + str(service_result.fingerprint.port) + " | applicability: "
@@ -125,6 +127,8 @@ def _render_text(report: ResearchReport) -> str:
                 "      PoC candidate: " + reference.title + " — " + reference.url
                 + " (not validated)"
             )
+        for evidence in candidate.evidence:
+            lines.append(f"      Evidence: [{evidence.source}] {evidence.url}")
         lines.append(
             "      Applicability: " + candidate.affected
             + "; confidence: " + candidate.confidence
