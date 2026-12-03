@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     database_url: str = "sqlite:///./data/vre.db"
     nvd_api_key: str = ""
+    github_token: str = ""
     http_timeout_seconds: float = 20.0
     http_user_agent: str = "VulnerabilityResearchEngine/0.1"
 
