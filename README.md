@@ -51,6 +51,7 @@ See [docs/open-webui.md](docs/open-webui.md) for API setup and [docs/open-webui-
 - CISA Known Exploited Vulnerabilities (KEV) catalog (implemented)
 - GitHub repository search for public PoC references (implemented, metadata only)
 - NVD reference entries tagged Exploit (implemented, unvalidated references)
+- Exploit-DB CSV index lookup by CVE (implemented, metadata only; no exploit downloads)
 - Bounded NVD keyword search for service product/version fingerprints without CPE (implemented, low-confidence research leads)
 - OSV API for package/ecosystem vulnerabilities (planned)
 - GitHub Security Advisories (public data where available; planned)
@@ -59,7 +60,7 @@ Availability, rate limits, and coverage vary by source. An API key may improve N
 
 ## Current status
 
-Early development. The parser layer currently supports Nmap normal/XML/grepable output, Nuclei JSON/JSONL/text findings, SARIF 2.1.0, Nessus XML, OWASP ZAP XML, and Trivy JSON through both CLI and API. NVD CVE/CPE and bounded product/version keyword lookups, CISA KEV enrichment, GitHub public PoC-reference discovery, and NVD Exploit-tagged reference extraction are implemented. Keyword results and PoC links remain research leads; strict affected-version and distro-backport correlation remain in progress. The tool does not scan targets or execute exploits.
+Early development. The parser layer currently supports Nmap normal/XML/grepable output, Nuclei JSON/JSONL/text findings, SARIF 2.1.0, Nessus XML, OWASP ZAP XML, and Trivy JSON through both CLI and API. NVD CVE/CPE and bounded product/version keyword lookups, CISA KEV enrichment, GitHub repository search, Exploit-DB metadata lookup, and NVD Exploit-tagged reference extraction are implemented. Keyword results and PoC links remain research leads; strict affected-version and distro-backport correlation remain in progress. The tool does not scan targets or execute exploits.
 
 ## Development
 
