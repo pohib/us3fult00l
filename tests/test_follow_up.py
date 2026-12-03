@@ -134,11 +134,11 @@ def test_protocol_templates_are_not_emitted_for_udp_services() -> None:
         [
             ServiceFingerprint(
                 host="192.0.2.53",
-                port=53,
+                port=514,
                 protocol="udp",
                 state="open",
-                service="domain",
-                product="DNS",
+                service="syslog",
+                product="Syslog Service",
                 version="1.0",
             )
         ]
