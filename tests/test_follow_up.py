@@ -105,6 +105,11 @@ def test_generates_protocol_specific_nmap_templates() -> None:
         ("microsoft-ds", 445, "smb-protocols,smb-security-mode,smb2-security-mode"),
         ("ms-wbt-server", 3389, "rdp-enum-encryption"),
         ("ldap", 389, "ldap-rootdse"),
+        ("mysql", 3306, "mysql-info"),
+        ("ms-sql-s", 1433, "ms-sql-info"),
+        ("mongodb", 27017, "mongodb-info"),
+        ("oracle-tns", 1521, "oracle-tns-version"),
+        ("memcached", 11211, "memcached-info"),
     ]
 
     for service_name, port, scripts in cases:
