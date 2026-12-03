@@ -19,7 +19,7 @@ def test_reject_ambiguous_cpe_values() -> None:
 
 
 def test_parse_cpe23_preserves_escaped_colon() -> None:
-    parsed = parse_cpe23(r"cpe:2.3:a:vendor:product:1.0:edition\:blue:*:*:*:*:*")
+    parsed = parse_cpe23(r"cpe:2.3:a:vendor:product:1.0:edition\:blue:*:*:*:*:*:*")
     assert parsed is not None
     assert parsed[4] == r"edition\:blue"
 
