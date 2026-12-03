@@ -52,3 +52,18 @@ def test_auto_detects_and_reimports_vre_json_report() -> None:
     assert result.hosts[0].status == "up"
     assert result.services[0].product == "nginx"
     assert result.findings[0].description == "certificate expired"
+
+
+
+def test_auto_detection_strips_utf8_bom_and_ansi_color_codes() -> None:
+    result = parse_scan(
+        ScanInput(
+            raw_text=(
+                "\\ufeff\\x1b[32mStarting Nmap 7.99\\x1b[0m\\n"
+                "Nmap scan report for 192.0.2.10\\n"
+                "22/tcp open ssh OpenSSH 9.9p1"
+            )
+        )
+    )
+
+    assert result.services[0].product == "OpenSSH"
