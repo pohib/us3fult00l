@@ -6,7 +6,7 @@ VRE is a standalone, evidence-driven vulnerability research tool. It can be used
 
 ### 1. Standalone terminal (CLI)
 
-Pass raw Nmap output as a file or through stdin. VRE parses it itself; you do not need to convert terminal output into JSON.
+Pass raw scanner output as a file or through stdin. VRE identifies supported formats and parses them itself; you do not need to convert terminal output into JSON.
 
 ```powershell
 # Read a saved Nmap text output and print a readable summary
@@ -57,7 +57,7 @@ Availability, rate limits, and coverage vary by source. An API key may improve N
 
 ## Current status
 
-Early development. The current foundation parses Nmap text/XML and returns normalized service fingerprints through both CLI and API. CVE enrichment, affected-version correlation, KEV checks, and PoC research are the next implementation milestones. The tool does not scan targets or execute exploits.
+Early development. The parser layer currently supports Nmap normal/XML/grepable output and Nuclei JSON/JSONL/text findings through both CLI and API. Additional scanner adapters and CVE/KEV/PoC correlation are in progress. The tool does not scan targets or execute exploits.
 
 ## Development
 
