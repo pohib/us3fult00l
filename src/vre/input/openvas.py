@@ -49,7 +49,7 @@ def parse_openvas_xml(text: str) -> ParseResult:
             severity = "low"
         else:
             severity = "info"
-        port_match = re.match(r"(\\d+)", port_text)
+        port_match = re.match(r"(\d+)", port_text)
         port_number = int(port_match.group(1)) if port_match else None
         refs = []
         if nvt is not None:
