@@ -33,6 +33,10 @@ def parse_nmap_xml(text: str) -> ParseResult:
             "unknown",
         )
         hostname_node = host_node.find("./hostnames/hostname")
+        mac_node = next(
+            (node for node in addresses if node.attrib.get("addrtype") == "mac"),
+            None,
+        )
         status_node = host_node.find("status")
         os_matches = [
             node.attrib.get("name", "")
@@ -53,6 +57,14 @@ def parse_nmap_xml(text: str) -> ParseResult:
                     status_node.attrib.get("state", "unknown")
                     if status_node is not None
                     else "unknown"
+                ),
+                mac_address=(
+                    mac_node.attrib.get("addr", "").upper()
+                    if mac_node is not None
+                    else None
+                ),
+                mac_vendor=(
+                    mac_node.attrib.get("vendor") if mac_node is not None else None
                 ),
                 os_matches=os_matches,
                 uptime=(
