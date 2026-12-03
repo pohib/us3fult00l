@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import re
-import shlex
 from collections.abc import Sequence
 from typing import Literal
 
@@ -59,6 +58,8 @@ def generate_follow_up_recommendations(
             continue
 
         protocol = service.protocol.casefold()
+        if protocol not in {"tcp", "udp"}:
+            continue
         objective = "Identify the service product and exact version"
         recommendation_id = _recommendation_id(
             target, service.port, protocol, objective
@@ -67,13 +68,9 @@ def generate_follow_up_recommendations(
             continue
         seen.add(recommendation_id)
 
-        port_spec = f"{service.port}/{protocol}"
-        command = (
-            "nmap -sV --version-light -p "
-            + shlex.quote(port_spec)
-            + " "
-            + shlex.quote(target)
-        )
+        port_prefix = "T" if protocol == "tcp" else "U"
+        scan_flags = "-sV --version-light" if protocol == "tcp" else "-sU -sV --version-light"
+        command = f"nmap {scan_flags} -p {port_prefix}:{service.port} {target}"
         recommendations.append(
             FollowUpRecommendation(
                 recommendation_id=recommendation_id,
@@ -127,7 +124,7 @@ def generate_follow_up_recommendations(
                 missing_data=["TCP port coverage", "open service fingerprints"],
                 objective=objective,
                 tool="nmap",
-                command="nmap -sT --top-ports 1000 " + shlex.quote(target),
+                command="nmap -sT --top-ports 1000 " + target,
                 expected_evidence=(
                     "TCP port states for the 1,000 most common ports and service "
                     "fingerprints for ports reported open."
