@@ -1,6 +1,6 @@
 import httpx
 
-from vre.sources.cisa_kev import CISAKEVClient, CISA_KEV_URL
+from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.nvd import NVDClient
 
 
