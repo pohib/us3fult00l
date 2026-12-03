@@ -1,11 +1,127 @@
-"""CLI entry point."""
+"""VRE command-line interface and API server launcher."""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Sequence
 
 import uvicorn
 
+from vre.api.schemas import AnalyzeRequest
 from vre.config import settings
+from vre.core.exceptions import ScanParseError
+from vre.core.models import ResearchReport
+from vre.input.parser import parse_scan
 
 
-def run() -> None:
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="vre",
+        description="Vulnerability Research Engine — standalone CLI and local API.",
+    )
+    subparsers = parser.add_subparsers(dest="command")
+
+    analyze = subparsers.add_parser(
+        "analyze",
+        help="Parse scan output and produce a structured report.",
+    )
+    analyze.add_argument(
+        "input",
+        nargs="?",
+        default="-",
+        help="Input file path; use '-' or omit it to read from stdin.",
+    )
+    analyze.add_argument(
+        "--format",
+        choices=("auto", "nmap", "nmap_xml", "json"),
+        default="auto",
+        help="Input format (default: auto-detect).",
+    )
+    analyze.add_argument(
+        "--output",
+        "-o",
+        help="Write the JSON report to this path instead of stdout.",
+    )
+    analyze.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the full JSON report to stdout.",
+    )
+
+    serve = subparsers.add_parser("serve", help="Start the local HTTP API.")
+    serve.add_argument("--host", default=settings.host)
+    serve.add_argument("--port", type=int, default=settings.port)
+    serve.add_argument("--log-level", default=settings.log_level)
+    return parser
+
+
+def _render_text(report: ResearchReport) -> str:
+    lines = [
+        f"VRE report | parser: {report.parser} | services: {len(report.services)}",
+        "",
+    ]
+    for item in report.services:
+        fingerprint = item.fingerprint
+        endpoint = f"{fingerprint.host}:{fingerprint.port}/{fingerprint.protocol}"
+        identity = " ".join(
+            part for part in (fingerprint.product, fingerprint.version) if part
+        ) or fingerprint.service or "unknown service"
+        lines.append(f"[+] {endpoint} — {identity}")
+        if fingerprint.extra_info:
+            lines.append(f"    Extra: {fingerprint.extra_info}")
+        if fingerprint.cpe:
+            lines.append(f"    CPE: {', '.join(fingerprint.cpe)}")
+    if report.warnings:
+        lines.extend(("", "Warnings:"))
+        lines.extend(f"  - {warning}" for warning in report.warnings)
+    lines.extend(("", "Note: this build parses fingerprints; CVE enrichment is not enabled yet."))
+    return "\n".join(lines)
+
+
+def _analyze(input_name: str, input_format: str, output: str | None, as_json: bool) -> int:
+    try:
+        raw = sys.stdin.read() if input_name == "-" else Path(input_name).read_text(encoding="utf-8")
+        parsed = parse_scan(AnalyzeRequest(raw_text=raw, format=input_format))
+    except (OSError, UnicodeError, ScanParseError, ValueError) as exc:
+        print(f"vre: {exc}", file=sys.stderr)
+        return 2
+
+    report = ResearchReport(
+        parser=parsed.parser,
+        services=[
+            {"fingerprint": service, "candidates": [], "notes": []}
+            for service in parsed.services
+        ],
+        warnings=parsed.warnings,
+        sources_queried=[],
+    )
+    if output:
+        Path(output).write_text(
+            json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        print(f"Report written to {output}")
+    elif as_json:
+        print(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        print(_render_text(report))
+    return 0
+
+
+def run(argv: Sequence[str] | None = None) -> None:
+    args = _build_parser().parse_args(argv)
+    if args.command == "analyze":
+        raise SystemExit(_analyze(args.input, args.format, args.output, args.json))
+    if args.command == "serve":
+        uvicorn.run(
+            "vre.api.app:app",
+            host=args.host,
+            port=args.port,
+            log_level=args.log_level.lower(),
+        )
+        return
+    # Backward-compatible default: running 'vre' without a subcommand starts the API.
     uvicorn.run(
         "vre.api.app:app",
         host=settings.host,
