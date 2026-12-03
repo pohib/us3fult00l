@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 
 from vre.core.exceptions import SourceUnavailableError
-from vre.core.models import SourceEvidence, VulnerabilityCandidate
+from vre.core.models import PoCReference, SourceEvidence, VulnerabilityCandidate
 
 NVD_API_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 NVD_WEB_URL = "https://nvd.nist.gov/vuln/detail"
@@ -54,6 +54,27 @@ class NVDClient:
                     candidates.append(candidate)
         return candidates
 
+    def fetch_by_keyword(self, keyword: str, limit: int = 20) -> list[VulnerabilityCandidate]:
+        """Search CVE descriptions by product/version; results are research leads only."""
+        query = " ".join(keyword.split())[:200]
+        if not query:
+            return []
+        try:
+            response = self._client.get(
+                NVD_API_URL,
+                params={"keywordSearch": query, "resultsPerPage": min(max(limit, 1), 50)},
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise SourceUnavailableError(f"NVD keyword search failed: {exc}") from exc
+        candidates = []
+        for item in payload.get("vulnerabilities", []):
+            candidate = self._to_candidate(item.get("cve", {}))
+            if candidate is not None:
+                candidates.append(candidate)
+        return candidates
+
     def fetch_by_cpe(self, cpe_name: str) -> list[VulnerabilityCandidate]:
         """Find CVEs whose NVD applicability criteria match a specific CPE."""
         try:
@@ -99,6 +120,22 @@ class NVDClient:
             severity = cvss.get("baseSeverity") or metric_rows[0].get("baseSeverity")
             break
         page_url = f"{NVD_WEB_URL}/{cve_id}"
+        poc_references = []
+        for reference in cve.get("references", []):
+            if not isinstance(reference, dict) or not isinstance(reference.get("url"), str):
+                continue
+            tags = reference.get("tags", [])
+            if "Exploit" not in tags:
+                continue
+            poc_references.append(
+                PoCReference(
+                    source="NVD reference",
+                    url=reference["url"],
+                    title=f"{cve_id} — NVD tagged Exploit",
+                    confidence="medium",
+                    validated=False,
+                )
+            )
         return VulnerabilityCandidate(
             cve_id=cve_id,
             description=description,
@@ -108,6 +145,8 @@ class NVDClient:
             severity=str(severity).lower() if severity else None,
             affected="unknown",
             confidence="unverified",
+            public_poc=bool(poc_references),
+            poc_references=poc_references,
             evidence=[
                 SourceEvidence(
                     source="NVD",
