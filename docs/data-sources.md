@@ -15,4 +15,4 @@ Every source adapter must retain the original record identifier, URL, retrieval 
 
 ## Source boundaries
 
-VRE retrieves vulnerability metadata and public reference links only. It does not clone repositories, download exploit source files, execute PoCs, or validate exploitability. A public exploit reference, even when Exploit-DB marks an entry as verified, is not proof that the code is safe, reliable, or applicable to the observed host.
+APTT retrieves vulnerability metadata and public reference links only. It does not clone repositories, download exploit source files, execute PoCs, or validate exploitability. A public exploit reference, even when Exploit-DB marks an entry as verified, is not proof that the code is safe, reliable, or applicable to the observed host.
