@@ -33,7 +33,7 @@ A user pastes raw scanner output into Open WebUI. The model calls VRE with the o
 - OpenAPI: `http://127.0.0.1:8765/openapi.json`
 - Interactive docs: `http://127.0.0.1:8765/docs`
 
-See [docs/open-webui.md](docs/open-webui.md) for API setup and [docs/open-webui-skills.md](docs/open-webui-skills.md) for chatbot-only Skills configuration.
+See [docs/open-webui.md](docs/open-webui.md) for chatbot-only API setup. VRE does not ship or manage prompt Skills.
 
 ## Design principles
 
@@ -60,7 +60,7 @@ Availability, rate limits, and coverage vary by source. An API key may improve N
 
 ## Current status
 
-Early development. The parser layer currently supports Nmap normal/XML/grepable output, Nuclei JSON/JSONL/text findings, SARIF 2.1.0, Nessus XML, OWASP ZAP XML, and Trivy JSON through both CLI and API. NVD CVE/CPE and bounded product/version keyword lookups, CISA KEV enrichment, GitHub repository search, Exploit-DB metadata lookup, and NVD Exploit-tagged reference extraction are implemented. Keyword results and PoC links remain research leads; strict affected-version and distro-backport correlation remain in progress. The tool does not scan targets or execute exploits.
+Early development. The parser layer currently supports Nmap normal/XML/grepable output, Nuclei JSON/JSONL/text, SARIF 2.1.0, Nessus XML, OWASP ZAP XML, Trivy JSON, SQLmap text, WhatWeb JSON, Masscan JSON, Nikto text, and Greenbone/OpenVAS XML through both CLI and API. Additional scanner formats are added as tested adapters; there is no universal format shared by every scanner. NVD CVE/CPE and bounded product/version keyword lookups, CISA KEV enrichment, GitHub repository search, Exploit-DB metadata lookup, and NVD Exploit-tagged reference extraction are implemented. Keyword results and PoC links remain research leads; strict affected-version and distro-backport correlation remain in progress. The tool does not scan targets or execute exploits.
 
 ## Development
 
