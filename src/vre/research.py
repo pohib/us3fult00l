@@ -194,6 +194,9 @@ def research_services(
         elif service.product and service.version:
             keyword = f"{service.product} {service.version}"
             keyword_groups.setdefault(keyword, []).append(index)
+        elif service.identity_hints:
+            for hint in service.identity_hints:
+                keyword_groups.setdefault(hint, []).append(index)
 
     warnings: list[str] = []
     sources: list[str] = []
