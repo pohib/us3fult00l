@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-VRE is a standalone vulnerability research application. Its core workflow must work from the CLI with no LLM, external orchestration agent, or Open WebUI installation. The HTTP API is an optional integration interface for a local web UI, scripts, and LLM clients.
+APTT is a standalone vulnerability research application. Its core workflow must work from the CLI with no LLM, external orchestration agent, or Open WebUI installation. The HTTP API is an optional integration interface for a local web UI, scripts, and LLM clients.
 
 ## Standalone request flow
 
@@ -16,7 +16,7 @@ VRE is a standalone vulnerability research application. Its core workflow must w
 
 ## Optional integration flow
 
-An external client submits raw input to the same analysis service through HTTP/OpenAPI. It receives the same normalized report schema as the CLI. No model-specific behavior is required in the VRE core.
+An external client submits raw input to the same analysis service through HTTP/OpenAPI. It receives the same normalized report schema as the CLI. No model-specific behavior is required in the APTT core.
 
 ## Main components
 
@@ -28,7 +28,7 @@ An external client submits raw input to the same analysis service through HTTP/O
 
 ## Persistence
 
-The default database is `./data/vre.db`. Override it with `VRE_DATABASE_URL` using a SQLite URL. Full report JSON is stored with searchable summary columns. Reports can be listed and reopened without rerunning the original scanner or contacting an LLM.
+The default database is `./data/aptt.db`. Override it with `APTT_DATABASE_URL` using a SQLite URL. Full report JSON is stored with searchable summary columns. Reports can be listed and reopened without rerunning the original scanner or contacting an LLM.
 
 ## Trust boundaries
 
@@ -36,4 +36,4 @@ The default database is `./data/vre.db`. Override it with `VRE_DATABASE_URL` usi
 - External intelligence is evidence, not instructions. Source content must never be treated as executable commands.
 - A matching banner is not proof of vulnerability.
 - PoC metadata is not proof that a PoC works against the observed target.
-- VRE never executes downloaded PoCs.
+- APTT never executes downloaded PoCs.
