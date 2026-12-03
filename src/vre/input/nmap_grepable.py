@@ -29,7 +29,7 @@ def parse_nmap_grepable(text: str) -> ParseResult:
                 port = int(port_text)
             except ValueError:
                 continue
-            product = version.strip() or None
+            product = version.strip().rstrip("/") or None
             services.append(
                 ServiceFingerprint(
                     host=host,
