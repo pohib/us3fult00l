@@ -104,11 +104,11 @@ def test_cli_interactive_paste_reads_until_end_marker(
 
     _disable_external_research(monkeypatch, tmp_path)
     pasted = (
-        "Starting Nmap 7.99\\n"
-        "Nmap scan report for 192.0.2.77\\n"
-        "PORT STATE SERVICE VERSION\\n"
-        "22/tcp open ssh OpenSSH 9.9p1\\n"
-        ".end\\n"
+        "Starting Nmap 7.99\n"
+        "Nmap scan report for 192.0.2.77\n"
+        "PORT STATE SERVICE VERSION\n"
+        "22/tcp open ssh OpenSSH 9.9p1\n"
+        ".end\n"
     )
     monkeypatch.setattr(sys, "stdin", io.StringIO(pasted))
 
