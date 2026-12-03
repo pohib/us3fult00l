@@ -74,9 +74,23 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [ ] Optional LLM integrations (Open WebUI and generic OpenAI-compatible clients)
 - [ ] Windows installer, upgrade path, logs, and backup/restore
 
+## Milestone 7 — Guided follow-up reconnaissance
+- [ ] Model evidence gaps per host, port, protocol, and service (unknown product/version, incomplete banner, ambiguous protocol, no exposed ports)
+- [ ] Generate structured follow-up recommendations: reason, target, missing data, objective, tool, command, expected evidence, priority, and next action
+- [ ] Add service-specific command templates for Nmap version detection and NSE, HTTP(S)/TLS fingerprinting, SSH, SMB, RDP, LDAP, DNS, databases, and common management services
+- [ ] Generate narrowly scoped commands using the actual discovered hosts and ports; avoid generic command dumps
+- [ ] Add a no-open-ports decision tree covering host discovery, TCP/UDP scope, filtered ports, routing, and firewall hypotheses
+- [ ] Add a "no CVE/PoC found" workflow that requests missing vendor, exact version, build, package revision, CPE, and platform evidence before broadening research
+- [ ] Track recommendation status (suggested / executed / inconclusive / completed) and suppress semantically duplicate follow-ups
+- [ ] Expose recommendations through CLI, JSON report, and API so Open WebUI can explain and continue the investigation
+- [ ] Add regression fixtures for version-unknown services, ambiguous banners, no-open-port scans, and services with no CVE matches
+- [ ] Keep recommendations evidence-driven; distinguish safe fingerprinting from intrusive validation and never claim a suggested command was executed
+
 ## Quality gates
 - Every parser/source adapter has fixture-based tests.
 - Network source failures must not destroy parsed scan data.
 - Applicability is never inferred from a banner alone.
+- Follow-up commands must be tied to a specific evidence gap and discovered target; no generic command dumps.
+- An empty or no-open-ports scan must produce explicit coverage limitations and prioritized next-step guidance.
 - Public PoC metadata is not described as a validated exploit.
 - Reports remain readable and exportable without an LLM.
