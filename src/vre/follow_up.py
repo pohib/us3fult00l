@@ -6,11 +6,13 @@ import hashlib
 import ipaddress
 import re
 from collections.abc import Sequence
-from typing import Literal
 
 from vre.core.models import FollowUpRecommendation, HostFingerprint, ServiceFingerprint
 
-_HOSTNAME_RE = re.compile(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*\.?$")
+_HOSTNAME_RE = re.compile(
+    r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)"
+    r"(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*\.?$"
+)
 
 
 def _safe_host(value: str) -> str | None:
@@ -69,7 +71,11 @@ def generate_follow_up_recommendations(
         seen.add(recommendation_id)
 
         port_prefix = "T" if protocol == "tcp" else "U"
-        scan_flags = "-sV --version-light" if protocol == "tcp" else "-sU -sV --version-light"
+        scan_flags = (
+            "-sV --version-light"
+            if protocol == "tcp"
+            else "-sU -sV --version-light"
+        )
         command = f"nmap {scan_flags} -p {port_prefix}:{service.port} {target}"
         recommendations.append(
             FollowUpRecommendation(
@@ -102,7 +108,10 @@ def generate_follow_up_recommendations(
     # top-1000 TCP coverage check only when the host is explicitly reported up.
     services_by_host = {item.host for item in services}
     for host in hosts:
-        if host.status.casefold() not in {"up", "alive"} or host.address in services_by_host:
+        if (
+            host.status.casefold() not in {"up", "alive"}
+            or host.address in services_by_host
+        ):
             continue
         target = _safe_host(host.address)
         if target is None:
