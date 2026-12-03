@@ -178,7 +178,8 @@ def research_services(
     for index, service in enumerate(services):
         if service.state != "open":
             service_notes.setdefault(index, []).append(
-                f"Skipped vulnerability lookup: Nmap state is '{service.state}', not confirmed open."
+                f"Skipped vulnerability lookup: Nmap state is '{service.state}', "
+                "not confirmed open."
             )
             continue
         if service.cpe:
