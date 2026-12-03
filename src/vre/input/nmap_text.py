@@ -26,7 +26,7 @@ _MAC = re.compile(r"^MAC Address:\s*(?P<mac>[0-9A-F:]{17})(?:\s*\((?P<vendor>.*)
 
 
 def _port_from_location(location: str) -> int | None:
-    match = re.search(r":(\\d+)/(?:tcp|udp)$", location)
+    match = re.search(r":(\d+)/(?:tcp|udp)$", location)
     return int(match.group(1)) if match else None
 
 
