@@ -7,7 +7,7 @@
 - [x] Normalized service fingerprint model
 - [x] Initial parser/API tests and CI workflow
 - [x] Add standalone CLI: file/stdin input, human-readable and JSON output
-- [ ] Run CI and fix any failures
+- [x] Run CI and fix lint/test failures
 
 ## Milestone 1 — CVE intelligence
 - [ ] NVD API 2.0 client with pagination, retries, and rate-limit handling
