@@ -287,7 +287,8 @@ def generate_follow_up_recommendations(
                         objective=script_objective,
                         tool="nmap",
                         command=(
-                            f"nmap {'-sV' if protocol == 'tcp' else '-sU -sV'} --script {scripts} -p "
+                            f"nmap {'-sV' if protocol == 'tcp' else '-sU -sV'} "
+                            f"--script {scripts} -p "
                             f"{'T' if protocol == 'tcp' else 'U'}:{service.port} {target}"
                         ),
                         expected_evidence=expected,
