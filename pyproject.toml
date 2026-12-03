@@ -27,10 +27,10 @@ dev = [
 ]
 
 [project.scripts]
-aptt = "aptt.main:run"
+aptt = "vre.main:run"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/aptt"]
+packages = ["src/vre"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
