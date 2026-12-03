@@ -13,6 +13,7 @@ from vre.core.models import (
     VulnerabilityCandidate,
 )
 from vre.correlation.cpe import to_cpe23
+from vre.correlation.identity import normalize_product_identity
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.exploitdb import ExploitDBClient
 from vre.sources.github_poc import GitHubPoCClient
@@ -192,7 +193,9 @@ def research_services(
                     continue
                 cpe_groups.setdefault(normalized, []).append(index)
         elif service.product and service.version:
-            keyword = f"{service.product} {service.version}"
+            identity = normalize_product_identity(service.product)
+            product_name = identity.product if identity is not None else service.product
+            keyword = f"{product_name} {service.version}"
             keyword_groups.setdefault(keyword, []).append(index)
         elif service.identity_hints:
             for hint in service.identity_hints:
