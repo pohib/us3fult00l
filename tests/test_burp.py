@@ -13,7 +13,7 @@ def test_parse_burp_xml_and_auto_detect() -> None:
     <path>/login</path>
     <severity>Low</severity>
     <confidence>Certain</confidence>
-    <issueBackground>Cookie lacks a security attribute.</issueBackground>
+    <issueBackground>Cookie lacks a security attribute. See CVE-2024-33333.</issueBackground>
     <remediationBackground>Set HttpOnly.</remediationBackground>
     <references><url>https://owasp.org/</url></references>
   </issue>
@@ -23,3 +23,4 @@ def test_parse_burp_xml_and_auto_detect() -> None:
     assert result.findings[0].source == "burp"
     assert result.findings[0].matched_at == "https://example.test/login"
     assert result.findings[0].severity == "low"
+    assert result.findings[0].cve_ids == ["CVE-2024-33333"]
