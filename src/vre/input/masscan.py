@@ -28,6 +28,8 @@ def parse_masscan_json(text: str) -> ParseResult:
                 continue
             protocol = str(port_record.get("proto") or "tcp")
             service = port_record.get("service")
+            if isinstance(service, dict):
+                service = service.get("name")
             services.append(
                 ServiceFingerprint(
                     host=host,
