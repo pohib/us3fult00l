@@ -7,9 +7,9 @@ import httpx
 
 from vre.cache import get_cached_payload, set_cached_payload
 from vre.config import settings
-from vre.correlation.cpe import collect_cpe_match_results
 from vre.core.exceptions import SourceUnavailableError
 from vre.core.models import PoCReference, SourceEvidence, VulnerabilityCandidate
+from vre.correlation.cpe import collect_cpe_match_results
 from vre.sources.http import request_json
 
 NVD_API_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
