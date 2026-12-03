@@ -47,8 +47,13 @@ def test_analyze_endpoint_returns_nuclei_findings() -> None:
 
 def test_analysis_report_is_available_in_local_history(tmp_path, monkeypatch) -> None:
     from vre.config import settings
+    from vre.core.models import ServiceResearch
 
     monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'api.db'}")
+    monkeypatch.setattr(
+        "vre.api.app.research_services",
+        lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
+    )
     response = client.post(
         "/v1/analyze",
         json={
