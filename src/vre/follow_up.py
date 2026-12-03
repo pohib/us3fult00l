@@ -56,52 +56,48 @@ def generate_follow_up_recommendations(
         if not service.version:
             missing.append("exact service version")
 
-        if not missing:
-            continue
-
         protocol = service.protocol.casefold()
         if protocol not in {"tcp", "udp"}:
             continue
         objective = "Identify the service product and exact version"
-        recommendation_id = _recommendation_id(
-            target, service.port, protocol, objective
-        )
-        if recommendation_id in seen:
-            continue
-        seen.add(recommendation_id)
-
-        port_prefix = "T" if protocol == "tcp" else "U"
-        scan_flags = (
-            "-sV --version-light"
-            if protocol == "tcp"
-            else "-sU -sV --version-light"
-        )
-        command = f"nmap {scan_flags} -p {port_prefix}:{service.port} {target}"
-        recommendations.append(
-            FollowUpRecommendation(
-                recommendation_id=recommendation_id,
-                reason=(
-                    "The port is confirmed open, but the fingerprint does not contain "
-                    + " and ".join(missing)
-                    + "."
-                ),
-                target=f"{target}:{service.port}/{protocol}",
-                missing_data=missing,
-                objective=objective,
-                tool="nmap",
-                command=command,
-                expected_evidence=(
-                    "Service probe response, product name, version string, and any "
-                    "additional service fingerprint reported by Nmap."
-                ),
-                priority="high" if not service.product else "medium",
-                status="suggested",
-                next_action=(
-                    "Submit the command output to VRE; it will update the fingerprint "
-                    "and repeat vulnerability correlation."
-                ),
+        if missing:
+            recommendation_id = _recommendation_id(
+                target, service.port, protocol, objective
             )
-        )
+            if recommendation_id not in seen:
+                seen.add(recommendation_id)
+                port_prefix = "T" if protocol == "tcp" else "U"
+                scan_flags = (
+                    "-sV --version-light"
+                    if protocol == "tcp"
+                    else "-sU -sV --version-light"
+                )
+                command = f"nmap {scan_flags} -p {port_prefix}:{service.port} {target}"
+                recommendations.append(
+                    FollowUpRecommendation(
+                        recommendation_id=recommendation_id,
+                        reason=(
+                            "The port is confirmed open, but the fingerprint does not contain "
+                            + " and ".join(missing)
+                            + "."
+                        ),
+                        target=f"{target}:{service.port}/{protocol}",
+                        missing_data=missing,
+                        objective=objective,
+                        tool="nmap",
+                        command=command,
+                        expected_evidence=(
+                            "Service probe response, product name, version string, and any "
+                            "additional service fingerprint reported by Nmap."
+                        ),
+                        priority="high" if not service.product else "medium",
+                        status="suggested",
+                        next_action=(
+                            "Submit the command output to VRE; it will update the fingerprint "
+                            "and repeat vulnerability correlation."
+                        ),
+                    )
+                )
 
         service_name = (service.service or "").casefold()
         script_group: tuple[str, str, str] | None = None
