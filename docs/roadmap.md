@@ -33,7 +33,8 @@ VRE is developed first as a self-contained vulnerability research application. C
 - [x] Parse individual NVD CPE match criteria and evaluate supported dotted-numeric version bounds
 - [x] Evaluate complete NVD configuration trees (AND/OR/negation) with tri-state logic; preserve unknown for incomplete CPE inventories
 - [ ] Feed complete host-level CPE inventories into configuration evaluation before assigning host applicability
-- [ ] Product identity normalization and alias mapping
+- [ ] Product identity normalization and alias mapping across scanner, CPE, and vendor naming schemes
+- [x] Add conservative curated aliases for common service products and deduplicate equivalent keyword lookups
 - [ ] Linux distribution package revision/backport awareness
 - [ ] Explainable confidence score and evidence trail
 - [ ] Deduplicate CVEs across scanner findings and service fingerprints
