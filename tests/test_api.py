@@ -26,6 +26,7 @@ def test_parse_endpoint_accepts_pasted_nmap_output() -> None:
     body = response.json()
     assert body["services"][0]["fingerprint"]["product"] == "OpenSSH"
 
+
 def test_analyze_endpoint_returns_nuclei_findings() -> None:
     response = client.post(
         "/v1/analyze",
@@ -44,7 +45,6 @@ def test_analyze_endpoint_returns_nuclei_findings() -> None:
     assert body["findings"][0]["title"] == "Exposed panel"
 
 
-
 def test_analysis_report_is_available_in_local_history(tmp_path, monkeypatch) -> None:
     from vre.config import settings
 
@@ -53,8 +53,8 @@ def test_analysis_report_is_available_in_local_history(tmp_path, monkeypatch) ->
         "/v1/analyze",
         json={
             "raw_text": (
-                "Nmap scan report for 192.0.2.10\\n"
-                "PORT   STATE SERVICE VERSION\\n"
+                "Nmap scan report for 192.0.2.10\n"
+                "PORT   STATE SERVICE VERSION\n"
                 "22/tcp open ssh OpenSSH 9.3p1"
             ),
             "format": "nmap",
