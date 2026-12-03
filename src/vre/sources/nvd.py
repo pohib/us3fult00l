@@ -8,6 +8,7 @@ import httpx
 from vre.cache import get_cached_payload, set_cached_payload
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
+from vre.sources.http import request_json
 from vre.core.models import PoCReference, SourceEvidence, VulnerabilityCandidate
 
 NVD_API_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
@@ -37,12 +38,9 @@ class NVDClient:
         cached = get_cached_payload(cache_key)
         if isinstance(cached, dict):
             return cached
-        try:
-            response = self._client.get(NVD_API_URL, params=params)
-            response.raise_for_status()
-            payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise SourceUnavailableError(f"NVD request failed: {exc}") from exc
+        payload = request_json(
+            self._client, NVD_API_URL, params=params, source="NVD"
+        )
         if isinstance(payload, dict):
             set_cached_payload(cache_key, payload, ttl)
             return payload
