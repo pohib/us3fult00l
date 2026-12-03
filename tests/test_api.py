@@ -25,3 +25,20 @@ def test_parse_endpoint_accepts_pasted_nmap_output() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["services"][0]["fingerprint"]["product"] == "OpenSSH"
+
+def test_analyze_endpoint_returns_nuclei_findings() -> None:
+    response = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": (
+                '{"template-id":"exposed-panel",'
+                '"info":{"name":"Exposed panel","severity":"medium"},'
+                '"host":"https://192.0.2.44",'
+                '"matched-at":"https://192.0.2.44/admin"}'
+            )
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["parser"] == "nuclei_json"
+    assert body["findings"][0]["title"] == "Exposed panel"
