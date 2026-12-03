@@ -1,34 +1,53 @@
-# Open WebUI Skills
+# Open WebUI Skills for a Chatbot Model
 
-This repository ships reusable, instruction-only skills under `skills/`. They do not execute commands, inspect the host filesystem, or replace executable VRE integrations.
+This repository ships reusable, instruction-only skills under skills/. They are Markdown instructions, not agents, executable tools, or scripts. The Qwen model can remain a normal conversational chatbot.
 
 ## Import
 
-In Open WebUI, open **Workspace → Skills**, choose the import menu, then **Import from URL** and provide:
+Open Workspace → Skills → Import → Import from URL and provide:
 
-`https://github.com/pohib/us3fult00l/tree/main/skills`
+https://github.com/pohib/us3fult00l/tree/main/skills
 
-Review the import preview and select the skills to create. Import-from-URL availability depends on the Open WebUI administrator permissions.
+Review the import preview and select the skills to create. Import-from-URL may require administrator permissions.
 
-## Recommended model binding
+## Recommended chatbot setup
 
-Open **Workspace → Models**, edit the Pentest model, and attach:
+Do not enable Terminal, Code Interpreter, Open Terminal, or autonomous task execution just to use these skills.
 
-- **Kali Terminal Workflow** — default command-generation behavior; prevents unnecessary local-file discovery.
-- **Scanner Output Triage** — raw Nmap, Nuclei, Nessus, ZAP, Trivy and SARIF analysis.
-- **Vulnerability Intelligence** — CVE, CPE, KEV, vendor backport and PoC evidence handling.
-- **Pentest Reporting** — consistent technical findings and executive summaries.
+For a normal chat model, attach only the core skills to the Pentest model:
 
-Keep these available on demand rather than binding them all permanently if context usage is a concern:
+- Kali Terminal Workflow
+- Scanner Output Triage
+- Vulnerability Intelligence
+- Pentest Reporting
 
-- **Web API Assessment**
-- **Network Host Assessment**
+This keeps the everyday assistant consistent without filling its context with every specialist methodology.
 
-## Model capabilities
+Keep specialist skills available in Workspace and invoke them manually in a chat by typing $ and selecting the relevant skill:
 
-For on-demand skill loading, use Native function calling, keep Builtin Tools enabled, and enable the Skills category for the model. The model needs the skill tools (view/read/search skill) to discover and load skills dynamically.
+- Active Directory Assessment
+- Web API Assessment
+- Network Host Assessment
+- Mobile Application Security
+- Wireless Security Assessment
+- Cloud Security Assessment
+- DevSecOps Assessment
+- IoT and Firmware Security
 
-Skills are Markdown instructions, not executable tools. Do not enable Terminal or Code Interpreter merely to use these skills. VRE itself should be connected separately through its HTTP/OpenAPI tool integration; a skill cannot make an HTTP request on its own.
+A manually selected skill injects its instructions into the chat. The model can then explain methodology and generate commands for the user to run. It does not need to browse the filesystem or execute commands.
+
+## Skills and function calling
+
+Skills do not inherently require agent mode or external tool execution. With skill tools disabled, model-attached and manually selected skill content is injected into the system prompt. With built-in skill tools enabled, Open WebUI can list and load skills on demand; this is optional and is only for reading skill instructions.
+
+If you want the strictest chatbot-only setup, leave built-in tools disabled and use model-attached core skills plus manual $ skill mentions. Note that all attached skill text is then included in the prompt for each message, so avoid attaching every specialist skill at once.
+
+## VRE is separate
+
+A skill cannot make HTTP requests. VRE is a separate CLI/API application:
+- CLI works independently of Open WebUI and any LLM.
+- HTTP API accepts raw scanner output and returns normalized services, findings, CVE intelligence, KEV status, and public PoC references.
+- An OpenAPI tool connection is optional. When configured, the chatbot can request a VRE analysis; it still does not receive terminal execution capability.
 
 ## Included skills
 
@@ -38,5 +57,11 @@ Skills are Markdown instructions, not executable tools. Do not enable Terminal o
 | scanner-output-triage | Normalize and interpret scanner output |
 | vulnerability-intelligence | Research CVEs, affected versions, KEV and PoC references |
 | web-api-assessment | OWASP-oriented web/API test planning |
-| network-host-assessment | Network, Linux, Windows, AD and wireless assessment |
+| network-host-assessment | Network and host assessment |
 | pentest-reporting | Technical findings and remediation reports |
+| active-directory-assessment | AD identity, Kerberos, delegation, ACLs and trusts |
+| mobile-application-security | Android/iOS application review |
+| wireless-security-assessment | Wi-Fi configuration and segmentation |
+| cloud-security-assessment | AWS, Azure and GCP posture |
+| devsecops-assessment | CI/CD, containers, dependencies and IaC |
+| iot-firmware-security | IoT devices, firmware and hardware trust boundaries |
