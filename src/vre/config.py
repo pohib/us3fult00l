@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     github_token: str = ""
     http_timeout_seconds: float = 20.0
     http_user_agent: str = "VulnerabilityResearchEngine/0.1"
+    nvd_cache_ttl_seconds: int = 21600
+    kev_cache_ttl_seconds: int = 86400
 
 
 settings = Settings()
