@@ -106,7 +106,7 @@ def generate_follow_up_recommendations(
                         priority="high" if not service.product else "medium",
                         status="suggested",
                         next_action=(
-                            "Submit the command output to VRE; it will update the fingerprint "
+                            "Submit the command output to APTT; it will update the fingerprint "
                             "and repeat vulnerability correlation."
                         ),
                     )
@@ -265,7 +265,7 @@ def generate_follow_up_recommendations(
                         priority="high",
                         status="suggested",
                         next_action=(
-                            "Run on the authorized Linux host, import the output into VRE, "
+                            "Run on the authorized Linux host, import the output into APTT, "
                             "and repeat package-aware vulnerability correlation."
                         ),
                     )
@@ -298,7 +298,7 @@ def generate_follow_up_recommendations(
                         priority="medium",
                         status="suggested",
                         next_action=(
-                            "Review the returned metadata and submit the scan output to VRE "
+                            "Review the returned metadata and submit the scan output to APTT "
                             "for correlation with the existing service evidence."
                         ),
                     )
@@ -341,7 +341,7 @@ def generate_follow_up_recommendations(
                         priority="medium",
                         status="suggested",
                         next_action=(
-                            "Import the scan output into VRE. If all ports are filtered or "
+                            "Import the scan output into APTT. If all ports are filtered or "
                             "closed, review scan scope, routing, and firewall behavior."
                         ),
                     )
@@ -411,7 +411,7 @@ def generate_follow_up_recommendations(
                     priority="high" if filtered_ports else "medium",
                     status="suggested",
                     next_action=(
-                        "Import the output into VRE. Interpret filtered results alongside "
+                        "Import the output into APTT. Interpret filtered results alongside "
                         "routing, firewall policy, scan privileges, and selected scan method."
                     ),
                 )
