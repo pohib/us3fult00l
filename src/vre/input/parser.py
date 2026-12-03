@@ -17,12 +17,18 @@ def _detect_format(raw: str) -> str:
     if stripped.startswith("Host:") and "Ports:" in stripped:
         return "nmap_grepable"
     if stripped.startswith(("{", "[")):
+        try:
+            first_payload = json.loads(stripped.splitlines()[0])
+        except json.JSONDecodeError:
+            first_payload = None
+        if isinstance(first_payload, dict) and (
+            "template-id" in first_payload or "templateID" in first_payload
+        ):
+            return "nuclei_jsonl"
         return "json"
     first_line = next((line.strip() for line in raw.splitlines() if line.strip()), "")
     if first_line.startswith("[") and "] [" in first_line and "http" in first_line.lower():
         return "nuclei_text"
-    if '"template-id"' in raw[:4096] or '"templateID"' in raw[:4096]:
-        return "nuclei_jsonl"
     if "Nmap scan report for" in raw or "Starting Nmap" in raw:
         return "nmap"
     return "nmap"
