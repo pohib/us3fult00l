@@ -75,23 +75,49 @@ def test_nvd_empty_ids_do_not_make_request() -> None:
 
 def test_nvd_fetch_by_cpe_queries_applicability() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.params["cpeName"] == "cpe:2.3:a:openbsd:openssh:9.3p1:*:*:*:*:*:*:*"
+        assert request.url.params["cpeName"] == "cpe:2.3:a:vretest:criterion-fixture:1.5:*:*:*:*:*:*:*"
         assert request.url.params["isVulnerable"] == "true"
         return httpx.Response(
             200,
             json={
                 "vulnerabilities": [
-                    {"cve": {"id": "CVE-2024-11111", "descriptions": []}}
+                    {
+                        "cve": {
+                            "id": "CVE-2024-11111",
+                            "descriptions": [],
+                            "configurations": [
+                                {
+                                    "nodes": [
+                                        {
+                                            "operator": "OR",
+                                            "cpeMatch": [
+                                                {
+                                                    "criteria": "cpe:2.3:a:vretest:criterion-fixture:*:*:*:*:*:*:*:*",
+                                                    "versionStartIncluding": "1.0",
+                                                    "versionEndExcluding": "2.0",
+                                                    "vulnerable": True,
+                                                }
+                                            ],
+                                        }
+                                    ]
+                                }
+                            ],
+                        }
+                    }
                 ]
             },
         )
 
     with NVDClient(transport=httpx.MockTransport(handler)) as client:
         results = client.fetch_by_cpe(
-            "cpe:2.3:a:openbsd:openssh:9.3p1:*:*:*:*:*:*:*"
+            "cpe:2.3:a:vretest:criterion-fixture:1.5:*:*:*:*:*:*:*"
         )
     assert [item.cve_id for item in results] == ["CVE-2024-11111"]
     assert results[0].affected == "unknown"
+    assert any(
+        item.source == "NVD CPE match criteria"
+        for item in results[0].evidence
+    )
 
 
 def test_nvd_keyword_search_returns_research_candidates() -> None:
