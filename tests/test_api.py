@@ -23,6 +23,7 @@ def test_parse_endpoint_accepts_pasted_nmap_output(monkeypatch) -> None:
         json={
             "raw_text": (
                 "Nmap scan report for 192.0.2.10\n"
+                "Host is up (0.00037s latency).\n"
                 "PORT   STATE SERVICE VERSION\n"
                 "22/tcp open ssh OpenSSH 9.3p1"
             )
