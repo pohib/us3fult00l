@@ -1,0 +1,49 @@
+# Input modes
+
+VRE accepts the original scanner output. The caller does not need to convert terminal output into a VRE-specific schema.
+
+## Files
+
+```powershell
+vre analyze .\scan.txt
+vre analyze .\scan.json --json
+vre analyze .\scan.xml --format nmap_xml --output .\report.json
+```
+
+The parser auto-detects supported formats from the content. The extension is not used as the format signal, so a text export can have any filename and JSON exports are parsed by their structure.
+
+## Standard input
+
+```powershell
+nmap -sV -oN - 192.0.2.10 | vre analyze
+Get-Content .\scan.txt -Raw | vre analyze -
+```
+
+## Manual multiline paste
+
+```powershell
+vre analyze --paste
+```
+
+Paste the complete scanner output, then enter `.end` on a separate line. VRE analyzes everything pasted before that marker. Use `--format nmap`, `--format nuclei_jsonl`, or another supported format to override auto-detection.
+
+## API / chatbot
+
+Send the unmodified text to `POST /v1/analyze`:
+
+```json
+{
+  "raw_text": "Starting Nmap 7.99\nNmap scan report for 192.0.2.10\n22/tcp open ssh OpenSSH 9.9p1",
+  "format": "auto"
+}
+```
+
+The response contains normalized hosts, services, findings, evidence and vulnerability candidates. Nmap TLS/HTTP NSE output and unknown-service fingerprints are preserved as findings; certificate subjects and selected fields are extracted separately. Product identity hints derived from certificates or response banners are explicitly low confidence and produce research leads, not confirmed version matches.
+
+## Input behavior
+
+- UTF-8 BOM and common ANSI terminal color sequences are stripped before format detection.
+- Empty input and invalid structured files return a clear parse error.
+- Unknown JSON is not silently treated as a successful empty scan; the report contains a warning if it has no recognized services or findings.
+- Filtered and closed Nmap ports remain visible, but VRE does not query CVEs for ports that are not confirmed open.
+- Parsing and local report storage remain available when external vulnerability sources are offline. Source failures are reported separately.
