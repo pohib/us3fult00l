@@ -2,8 +2,8 @@
 
 from defusedxml import ElementTree
 
-from vre.core.models import ParseResult, ServiceFingerprint
 from vre.core.exceptions import ScanParseError
+from vre.core.models import ParseResult, ServiceFingerprint
 
 
 def parse_nmap_xml(text: str) -> ParseResult:
