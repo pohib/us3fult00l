@@ -7,6 +7,7 @@ import httpx
 from vre.cache import get_cached_payload, set_cached_payload
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
+from vre.sources.http import request_json
 
 CISA_KEV_URL = (
     "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
@@ -41,16 +42,10 @@ class CISAKEVClient:
                 if isinstance(item, dict) and isinstance(item.get("cveID"), str)
             }
             return self._catalog
-        try:
-            response = self._client.get(CISA_KEV_URL)
-            response.raise_for_status()
-            payload = response.json()
-            if isinstance(payload, dict):
-                set_cached_payload(
-                    "cisa:kev:catalog", payload, settings.kev_cache_ttl_seconds
-                )
-        except (httpx.HTTPError, ValueError) as exc:
-            raise SourceUnavailableError(f"CISA KEV request failed: {exc}") from exc
+        payload = request_json(self._client, CISA_KEV_URL, source="CISA KEV")
+        set_cached_payload(
+            "cisa:kev:catalog", payload, settings.kev_cache_ttl_seconds
+        )
         vulnerabilities = payload.get("vulnerabilities", [])
         self._catalog = {
             item["cveID"].upper(): item
