@@ -49,6 +49,8 @@ def parse_openvas_xml(text: str) -> ParseResult:
             severity = "low"
         else:
             severity = "info"
+        port_match = re.match(r"(\\d+)", port_text)
+        port_number = int(port_match.group(1)) if port_match else None
         refs = []
         if nvt is not None:
             for ref in nvt.findall(".//ref"):
@@ -66,6 +68,7 @@ def parse_openvas_xml(text: str) -> ParseResult:
                 severity=severity,
                 cvss_score=score,
                 host=host,
+                port=port_number,
                 matched_at=f"{host}:{port_text}" if host and port_text else host,
                 references=list(dict.fromkeys(refs)),
                 cve_ids=list(dict.fromkeys(item.upper() for item in cves)),
