@@ -85,7 +85,9 @@ def _json_rows(text: str) -> Iterator[dict[str, Any]]:
             if isinstance(row, dict):
                 yield row
             else:
-                raise ScanParseError(f"Nuclei JSONL line {line_number} is not an object")
+                raise ScanParseError(
+                    f"Nuclei JSONL line {line_number} is not an object"
+                ) from None
         return
 
     if isinstance(payload, dict):
