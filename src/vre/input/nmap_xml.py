@@ -5,7 +5,7 @@ import re
 from defusedxml import ElementTree
 
 from vre.core.exceptions import ScanParseError
-from vre.core.models import Finding, ParseResult, ServiceFingerprint
+from vre.core.models import Finding, HostFingerprint, ParseResult, ServiceFingerprint
 
 _CVE = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
 _CWE = re.compile(r"\bCWE-\d+\b", re.IGNORECASE)
@@ -19,6 +19,7 @@ def parse_nmap_xml(text: str) -> ParseResult:
         raise ScanParseError(f"Invalid Nmap XML: {exc}") from exc
 
     services: list[ServiceFingerprint] = []
+    hosts: list[HostFingerprint] = []
     findings: list[Finding] = []
     warnings: list[str] = []
     for host_node in root.findall("host"):
@@ -30,6 +31,41 @@ def parse_nmap_xml(text: str) -> ParseResult:
                 if node.attrib.get("addrtype") in {"ipv4", "ipv6"}
             ),
             "unknown",
+        )
+        hostname_node = host_node.find("./hostnames/hostname")
+        status_node = host_node.find("status")
+        os_matches = [
+            node.attrib.get("name", "")
+            for node in host_node.findall("./os/osmatch")
+            if node.attrib.get("name")
+        ]
+        uptime_node = host_node.find("./uptime")
+        distance_node = host_node.find("./distance")
+        hosts.append(
+            HostFingerprint(
+                address=host,
+                hostname=(
+                    hostname_node.attrib.get("name")
+                    if hostname_node is not None
+                    else None
+                ),
+                status=(
+                    status_node.attrib.get("state", "unknown")
+                    if status_node is not None
+                    else "unknown"
+                ),
+                os_matches=os_matches,
+                uptime=(
+                    uptime_node.attrib.get("seconds")
+                    if uptime_node is not None
+                    else None
+                ),
+                network_distance=(
+                    distance_node.attrib.get("value")
+                    if distance_node is not None
+                    else None
+                ),
+            )
         )
         for port_node in host_node.findall("./ports/port"):
             state_node = port_node.find("state")
@@ -81,6 +117,7 @@ def parse_nmap_xml(text: str) -> ParseResult:
     return ParseResult(
         parser="nmap_xml",
         services=services,
+        hosts=hosts,
         findings=findings,
         warnings=warnings,
     )
