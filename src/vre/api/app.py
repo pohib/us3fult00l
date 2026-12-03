@@ -3,8 +3,8 @@
 from fastapi import FastAPI, HTTPException
 
 from vre import __version__
-from vre.comparison import compare_reports
 from vre.api.schemas import AnalyzeRequest, AnalyzeResponse
+from vre.comparison import compare_reports
 from vre.core.exceptions import ScanParseError
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
