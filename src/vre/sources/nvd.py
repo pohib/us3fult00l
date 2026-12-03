@@ -7,6 +7,7 @@ import httpx
 
 from vre.cache import get_cached_payload, set_cached_payload
 from vre.config import settings
+from vre.correlation.cpe import collect_cpe_match_results
 from vre.core.exceptions import SourceUnavailableError
 from vre.core.models import PoCReference, SourceEvidence, VulnerabilityCandidate
 from vre.sources.http import request_json
@@ -101,8 +102,36 @@ class NVDClient:
         )
         candidates = []
         for item in payload.get("vulnerabilities", []):
-            candidate = self._to_candidate(item.get("cve", {}))
+            cve = item.get("cve", {})
+            candidate = self._to_candidate(cve)
             if candidate is not None:
+                matches = collect_cpe_match_results(
+                    cve.get("configurations", []),
+                    cpe_name,
+                )
+                if matches:
+                    matched = [
+                        f"{criteria} (vulnerable={vulnerable}, result={result})"
+                        for criteria, vulnerable, result in matches
+                    ]
+                    candidate = candidate.model_copy(
+                        update={
+                            "evidence": [
+                                *candidate.evidence,
+                                SourceEvidence(
+                                    source="NVD CPE match criteria",
+                                    url=f"{NVD_WEB_URL}/{candidate.cve_id}",
+                                    note=(
+                                        "Target CPE matched these individual NVD criteria: "
+                                        + "; ".join(matched)
+                                        + ". This is criterion-level evidence only; "
+                                        "complete configuration AND/OR dependencies and "
+                                        "distribution backports are not yet evaluated."
+                                    ),
+                                ),
+                            ]
+                        }
+                    )
                 candidates.append(candidate)
         return candidates
 
