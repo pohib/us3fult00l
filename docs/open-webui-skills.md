@@ -20,6 +20,7 @@ For a normal chat model, attach only the core skills to the Pentest model:
 - Scanner Output Triage
 - Vulnerability Intelligence
 - Pentest Reporting
+- VRE Chatbot Integration
 
 This keeps the everyday assistant consistent without filling its context with every specialist methodology.
 
@@ -65,3 +66,4 @@ A skill cannot make HTTP requests. VRE is a separate CLI/API application:
 | cloud-security-assessment | AWS, Azure and GCP posture |
 | devsecops-assessment | CI/CD, containers, dependencies and IaC |
 | iot-firmware-security | IoT devices, firmware and hardware trust boundaries |
+| vre-chatbot-integration | Use the connected VRE API from chat without terminal execution |
