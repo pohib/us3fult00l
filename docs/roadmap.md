@@ -27,7 +27,7 @@
 - [ ] Explicit confidence rationale; no banner-only vulnerability claims
 
 ## Milestone 3 — PoC research
-- [ ] Public PoC reference discovery
+- [x] Public PoC reference discovery via GitHub repository metadata search
 - [ ] Link and repository metadata checks
 - [ ] Separate public PoC / validated PoC / in-the-wild exploitation statuses
 - [ ] No automatic PoC execution
