@@ -1,0 +1,26 @@
+from vre.input.nmap_text import parse_nmap_text
+
+
+def test_parse_nmap_version_output() -> None:
+    sample = """Starting Nmap 7.95
+Nmap scan report for 192.0.2.10
+PORT   STATE SERVICE VERSION
+22/tcp open  ssh     OpenSSH 8.2p1 Ubuntu 4ubuntu0.11
+80/tcp open  http    Apache httpd 2.4.41 ((Ubuntu))
+Nmap done: 1 IP address (1 host up) scanned
+"""
+    result = parse_nmap_text(sample)
+    assert len(result.services) == 2
+    assert result.services[0].host == "192.0.2.10"
+    assert result.services[0].port == 22
+    assert result.services[0].service == "ssh"
+    assert result.services[0].product == "OpenSSH"
+    assert result.services[0].version == "8.2p1"
+    assert result.services[1].product == "Apache httpd"
+    assert result.services[1].version == "2.4.41"
+
+
+def test_parse_nmap_without_version() -> None:
+    result = parse_nmap_text("Nmap scan report for 192.0.2.5\n22/tcp open ssh")
+    assert len(result.services) == 1
+    assert result.services[0].version is None
