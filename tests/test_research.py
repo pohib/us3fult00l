@@ -151,3 +151,61 @@ def test_research_services_uses_nvd_keyword_when_cpe_missing(monkeypatch) -> Non
     assert candidate.confidence == "low"
     assert "NVD keyword search" in sources
     assert warnings == []
+
+
+
+def test_research_deduplicates_identical_service_queries(monkeypatch) -> None:
+    calls: list[str] = []
+
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_keyword(self, keyword, limit=20):
+            calls.append(keyword)
+            return [VulnerabilityCandidate(cve_id="CVE-2024-55555")]
+
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    services, warnings, _ = research_services(
+        [
+            ServiceFingerprint(
+                host="192.0.2.10", port=9012, product="WebSocket++", version="0.8.1"
+            ),
+            ServiceFingerprint(
+                host="192.0.2.10", port=9013, product="WebSocket++", version="0.8.1"
+            ),
+        ]
+    )
+
+    assert calls == ["WebSocket++ 0.8.1"]
+    assert all(item.candidates[0].cve_id == "CVE-2024-55555" for item in services)
+    assert warnings == []
+
+
+def test_research_skips_ports_that_are_not_confirmed_open(monkeypatch) -> None:
+    def unexpected_client(**kwargs):
+        raise AssertionError("NVD must not be queried for filtered or closed ports")
+
+    monkeypatch.setattr("vre.research.NVDClient", unexpected_client)
+    services, warnings, sources = research_services(
+        [
+            ServiceFingerprint(
+                host="192.0.2.10", port=22, state="filtered", product="OpenSSH", version="9.3"
+            )
+        ]
+    )
+
+    assert services[0].candidates == []
+    assert "not confirmed open" in services[0].notes[0]
+    assert warnings == []
+    assert sources == []
