@@ -96,3 +96,49 @@ def test_scanner_cve_is_still_checked_when_nvd_has_no_record(monkeypatch) -> Non
     assert candidates[0].affected == "unknown"
     assert any("not found in NVD" in warning for warning in warnings)
     assert "GitHub repository search" in sources
+
+
+def test_research_services_uses_nvd_keyword_when_cpe_missing(monkeypatch) -> None:
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_keyword(self, keyword, limit=20):
+            assert keyword == "OpenSSH 9.3p1"
+            return [
+                VulnerabilityCandidate(
+                    cve_id="CVE-2024-44444",
+                    description="Keyword match",
+                    affected="unknown",
+                )
+            ]
+
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    results, warnings, sources = research_services(
+        [
+            ServiceFingerprint(
+                host="192.0.2.90",
+                port=22,
+                service="ssh",
+                product="OpenSSH",
+                version="9.3p1",
+                cpe=[],
+            )
+        ]
+    )
+    candidate = results[0].candidates[0]
+    assert candidate.cve_id == "CVE-2024-44444"
+    assert candidate.affected == "unknown"
+    assert candidate.confidence == "low"
+    assert "NVD keyword search" in sources
+    assert warnings == []
