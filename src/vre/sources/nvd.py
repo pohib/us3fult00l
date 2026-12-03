@@ -94,7 +94,10 @@ class NVDClient:
                 SourceEvidence(
                     source="NVD",
                     url=page_url,
-                    note="CVE record retrieved by exact CVE identifier; host applicability is not established.",
+                    note=(
+                        "CVE record retrieved by exact CVE identifier; "
+                        "host applicability is not established."
+                    ),
                 )
             ],
         )
