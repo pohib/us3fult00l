@@ -5,6 +5,7 @@ import json
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ParseResult, ScanInput, ServiceFingerprint
 from vre.input.burp import parse_burp_xml
+from vre.input.grype import parse_grype_json
 from vre.input.masscan import parse_masscan_json
 from vre.input.nessus import parse_nessus_xml
 from vre.input.nmap_grepable import parse_nmap_grepable
@@ -12,6 +13,7 @@ from vre.input.nmap_text import parse_nmap_text
 from vre.input.nmap_xml import parse_nmap_xml
 from vre.input.nikto import parse_nikto_text
 from vre.input.nuclei import parse_nuclei_json, parse_nuclei_text
+from vre.input.osv_scanner import parse_osv_scanner_json
 from vre.input.openvas import parse_openvas_xml
 from vre.input.sarif import parse_sarif
 from vre.input.sqlmap import parse_sqlmap_text
@@ -50,6 +52,10 @@ def _detect_format(raw: str) -> str:
             except json.JSONDecodeError:
                 payload = None
         first_item = payload[0] if isinstance(payload, list) and payload else payload
+        if isinstance(first_item, dict) and isinstance(first_item.get("matches"), list):
+            return "grype_json"
+        if isinstance(first_item, dict) and isinstance(first_item.get("results"), list):
+            return "osv_scanner_json"
         if isinstance(first_item, dict) and isinstance(first_item.get("runs"), list):
             return "sarif"
         if isinstance(first_item, dict) and isinstance(first_item.get("Results"), list):
@@ -106,6 +112,8 @@ def parse_scan(scan: ScanInput) -> ParseResult:
         "openvas_xml": parse_openvas_xml,
         "nikto_text": parse_nikto_text,
         "burp_xml": parse_burp_xml,
+        "grype_json": parse_grype_json,
+        "osv_scanner_json": parse_osv_scanner_json,
     }
     parser = dispatch.get(input_format)
     if parser is not None:
