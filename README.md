@@ -30,10 +30,16 @@ A user pastes raw scanner output into Open WebUI. The model calls VRE with the o
 
 - Health: `GET http://127.0.0.1:8765/health`
 - Analysis: `POST http://127.0.0.1:8765/v1/analyze`
+- Report history: `GET http://127.0.0.1:8765/v1/reports`
+- Saved report: `GET http://127.0.0.1:8765/v1/reports/{id}`
 - OpenAPI: `http://127.0.0.1:8765/openapi.json`
 - Interactive docs: `http://127.0.0.1:8765/docs`
 
 See [docs/scanner-formats.md](docs/scanner-formats.md) for supported scanner exports and [docs/open-webui.md](docs/open-webui.md) for chatbot-only API setup. VRE does not ship or manage prompt Skills.
+
+## Local report history
+
+Every CLI/API analysis is saved to a local SQLite database by default (`./data/vre.db`). Use `vre history list` to browse reports and `vre history show <ID>` to reopen one. Use `vre analyze --no-store` to skip persistence for a one-off run. Change the database location with `VRE_DATABASE_URL`, for example `sqlite:///D:/VRE/data/vre.db` on Windows.
 
 ## Design principles
 
