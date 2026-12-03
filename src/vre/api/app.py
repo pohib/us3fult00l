@@ -44,7 +44,13 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
     cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
     vulnerabilities, research_warnings, cve_sources = research_cves(cve_ids)
     service_results, service_warnings, service_sources = research_services(parsed.services)
-    recommendations = generate_follow_up_recommendations(parsed.services, parsed.hosts)
+    recommendations = generate_follow_up_recommendations(
+        parsed.services,
+        parsed.hosts,
+        service_results,
+        service_warnings,
+        service_sources,
+    )
     saved_statuses = get_recommendation_statuses(
         [item.recommendation_id for item in recommendations]
     )
