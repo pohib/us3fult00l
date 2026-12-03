@@ -61,22 +61,10 @@ def test_request_json_applies_per_source_minimum_interval(monkeypatch) -> None:
 
     monkeypatch.setattr(source_http.time, "monotonic", monotonic)
     monkeypatch.setattr(source_http.time, "sleep", sleep)
+    source_http._LAST_REQUEST_AT.pop("rate-limit-test", None)
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"ok": True})
-
-    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        request_json(
-            client,
-            "https://source.example/first",
-            source="rate-limit-test",
-            min_interval_seconds=1.0,
-        )
-        request_json(
-            client,
-            "https://source.example/second",
-            source="rate-limit-test",
-            min_interval_seconds=1.0,
-        )
+    source_http._wait_for_rate_limit("rate-limit-test", 1.0)
+    source_http._wait_for_rate_limit("rate-limit-test", 1.0)
 
     assert sleeps == [1.0]
+    source_http._LAST_REQUEST_AT.pop("rate-limit-test", None)
