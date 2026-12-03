@@ -21,7 +21,7 @@ class ServiceFingerprint(BaseModel):
 class ScanInput(BaseModel):
     raw_text: str | None = Field(default=None, max_length=2_000_000)
     format: Literal[
-        "auto", "nmap", "nmap_xml", "nmap_grepable",
+        "auto", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml", "zap_xml",
         "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif", "json",
     ] = "auto"
     source_name: str | None = None
