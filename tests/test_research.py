@@ -246,3 +246,42 @@ def test_research_uses_low_confidence_identity_hints(monkeypatch) -> None:
     assert results[0].candidates[0].cve_id == "CVE-2024-66666"
     assert results[0].candidates[0].confidence == "low"
     assert warnings == []
+
+
+
+def test_research_deduplicates_curated_product_aliases(monkeypatch) -> None:
+    calls: list[str] = []
+
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_keyword(self, keyword, limit=20):
+            calls.append(keyword)
+            return [VulnerabilityCandidate(cve_id="CVE-2024-77777")]
+
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    services, warnings, _ = research_services(
+        [
+            ServiceFingerprint(
+                host="192.0.2.20", port=22, product="OpenSSH", version="9.3"
+            ),
+            ServiceFingerprint(
+                host="192.0.2.21", port=2222, product="Open SSH server", version="9.3"
+            ),
+        ]
+    )
+
+    assert calls == ["OpenSSH 9.3"]
+    assert all(item.candidates[0].cve_id == "CVE-2024-77777" for item in services)
+    assert warnings == []
