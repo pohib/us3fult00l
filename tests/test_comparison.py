@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from vre.comparison import compare_reports
 from vre.core.models import (
     Finding,
+    HostFingerprint,
     ResearchReport,
     ServiceFingerprint,
     ServiceResearch,
@@ -63,3 +64,22 @@ def test_compare_identical_reports_has_no_changes() -> None:
     assert result["findings"]["added"] == []
     assert result["vulnerabilities"]["changed"] == []
     assert result["vulnerabilities"]["unchanged"] == 1
+
+
+
+def test_compare_reports_detects_host_metadata_changes() -> None:
+    old = ResearchReport(
+        parser="nmap",
+        services=[],
+        hosts=[HostFingerprint(address="192.0.2.10", status="up", mac_vendor="Vendor A")],
+    )
+    new = ResearchReport(
+        parser="nmap",
+        services=[],
+        hosts=[HostFingerprint(address="192.0.2.10", status="up", mac_vendor="Vendor B")],
+    )
+
+    result = compare_reports(old, new)
+
+    assert result["hosts"]["changed"][0]["before"]["mac_vendor"] == "Vendor A"
+    assert result["hosts"]["changed"][0]["after"]["mac_vendor"] == "Vendor B"
