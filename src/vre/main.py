@@ -14,6 +14,7 @@ from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
+from vre.storage import get_report, list_reports, save_report
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -59,6 +60,18 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print the full JSON report to stdout.",
     )
+
+    analyze.add_argument(
+        "--no-store", action="store_true",
+        help="Do not save this report in local history.",
+    )
+
+    history = subparsers.add_parser("history", help="Browse locally saved reports.")
+    history_sub = history.add_subparsers(dest="history_action")
+    history_sub.add_parser("list", help="List recent reports (default).")
+    show = history_sub.add_parser("show", help="Show a saved report.")
+    show.add_argument("report_id", type=int)
+    show.add_argument("--json", action="store_true", help="Print full JSON.")
 
     serve = subparsers.add_parser("serve", help="Start the local HTTP API.")
     serve.add_argument("--host", default=settings.host)
@@ -154,6 +167,7 @@ def _analyze(
     output: str | None,
     as_json: bool,
     enrich: bool = True,
+    store: bool = True,
 ) -> int:
     try:
         if input_name == "-":
@@ -184,16 +198,21 @@ def _analyze(
         warnings=[*parsed.warnings, *research_warnings, *service_warnings],
         sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
     )
+    report_id = save_report(report) if store else None
     if output:
         Path(output).write_text(
             json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
         print(f"Report written to {output}")
+        if report_id is not None:
+            print(f"Saved to VRE history as report #{report_id}")
     elif as_json:
         print(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2))
     else:
         print(_render_text(report))
+        if report_id is not None:
+            print(f"Saved to VRE history as report #{report_id}")
     return 0
 
 
@@ -201,8 +220,34 @@ def run(argv: Sequence[str] | None = None) -> None:
     args = _build_parser().parse_args(argv)
     if args.command == "analyze":
         raise SystemExit(
-            _analyze(args.input, args.format, args.output, args.json, not args.no_enrich)
+            _analyze(
+                args.input, args.format, args.output, args.json,
+                not args.no_enrich, not args.no_store,
+            )
         )
+    if args.command == "history":
+        if args.history_action == "show":
+            report = get_report(args.report_id)
+            if report is None:
+                print(f"vre: report #{args.report_id} not found", file=sys.stderr)
+                raise SystemExit(2)
+            if args.json:
+                print(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            else:
+                print(_render_text(report))
+        else:
+            reports = list_reports()
+            if not reports:
+                print("No saved reports yet. Run `vre analyze <file>` first.")
+            else:
+                print("ID  CREATED AT                 PARSER          SERVICES  FINDINGS  CVEs")
+                for item in reports:
+                    print(
+                        f"{item['id']:<3} {item['created_at']:<26} "
+                        f"{item['parser']:<15} {item['service_count']:<9} "
+                        f"{item['finding_count']:<9} {item['vulnerability_count']}"
+                    )
+        return
     if args.command == "serve":
         uvicorn.run(
             "vre.api.app:app",
