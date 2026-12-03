@@ -20,13 +20,33 @@ class ServiceFingerprint(BaseModel):
 
 class ScanInput(BaseModel):
     raw_text: str | None = Field(default=None, max_length=2_000_000)
-    format: Literal["auto", "nmap", "nmap_xml", "json"] = "auto"
+    format: Literal["auto", "nmap", "nmap_xml", "nmap_grepable", "nuclei_jsonl", "nuclei_json", "nuclei_text", "json"] = "auto"
     source_name: str | None = None
+
+
+class Finding(BaseModel):
+    """Normalized scanner finding; preserves its source and original evidence."""
+
+    source: str
+    finding_id: str | None = None
+    title: str
+    description: str | None = None
+    severity: str | None = None
+    host: str | None = None
+    matched_at: str | None = None
+    template_id: str | None = None
+    matcher_name: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    references: list[str] = Field(default_factory=list)
+    cve_ids: list[str] = Field(default_factory=list)
+    cwe_ids: list[str] = Field(default_factory=list)
+    raw: dict[str, object] = Field(default_factory=dict)
 
 
 class ParseResult(BaseModel):
     parser: str
     services: list[ServiceFingerprint]
+    findings: list[Finding] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -64,5 +84,6 @@ class ResearchReport(BaseModel):
     generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     parser: str
     services: list[ServiceResearch]
+    findings: list[Finding] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     sources_queried: list[str] = Field(default_factory=list)
