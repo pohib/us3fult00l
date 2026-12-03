@@ -8,6 +8,7 @@ from typing import Any
 
 from vre.core.models import (
     Finding,
+    HostFingerprint,
     ResearchReport,
     ServiceFingerprint,
     VulnerabilityCandidate,
@@ -22,6 +23,10 @@ class _CandidateRecord:
 
 def _service_key(item: ServiceFingerprint) -> str:
     return f"{item.host}|{item.port}|{item.protocol.lower()}"
+
+
+def _host_key(item: HostFingerprint) -> str:
+    return item.address
 
 
 def _finding_key(item: Finding) -> str:
@@ -92,6 +97,7 @@ def compare_reports(before: ResearchReport, after: ResearchReport) -> dict[str, 
     return {
         "before": {"generated_at": before.generated_at, "parser": before.parser},
         "after": {"generated_at": after.generated_at, "parser": after.parser},
+        "hosts": _compare_collection(before.hosts, after.hosts, _host_key),
         "services": _compare_collection(old_services, new_services, _service_key),
         "findings": _compare_collection(before.findings, after.findings, _finding_key),
         "vulnerabilities": _compare_collection(
