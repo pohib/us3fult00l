@@ -696,6 +696,8 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Normalize findings from manual testing and consultant-provided evidence without requiring a scanner-specific format
 
 ## Milestone 6 — Usability and integrations
+
+> **Implementation note (2026-12-04):** PostgreSQL worker ownership/lease fields, engagement-filtered task claiming, owner-checked heartbeat renewal, stale-lease recovery without automatic replay of uncertain work, and immutable task-artifact persistence with SHA-256 provenance have been added as foundations. These do not complete the Background Worker requirement: there is no long-running worker loop, process supervision, cancellation propagation, Nmap adapter handoff, or automatic artifact capture yet.
 - [ ] Rich terminal output, filtering, and severity summaries
 - [ ] Implement Russian/English CLI localization (--lang, APTT_LANG, system-locale fallback), localized help/errors/recommendations/reports, and locale-independent JSON contracts
 - [ ] Manual / assisted / automated operating modes, selectable per engagement or workflow
