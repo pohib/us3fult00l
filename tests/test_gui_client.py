@@ -640,6 +640,7 @@ def test_gui_task_details_loads_state_events_and_artifacts(monkeypatch) -> None:
     from PySide6.QtWidgets import QTableWidgetItem
 
     table.setItem(0, 4, QTableWidgetItem("task-123"))
+    table.setCurrentCell(0, 4)
     calls = []
 
     def request(method, path, callback, **_kwargs):
@@ -704,6 +705,7 @@ def test_task_details_exposes_only_valid_lifecycle_actions(monkeypatch) -> None:
     table.setColumnCount(5)
     table.setRowCount(1)
     table.setItem(0, 4, QTableWidgetItem("task-approval"))
+    table.setCurrentCell(0, 4)
     calls = []
 
     def request(method, path, callback, **kwargs):
@@ -771,6 +773,7 @@ def test_gui_asset_details_loads_identity_and_observation_history(monkeypatch) -
     table.setColumnCount(6)
     table.setRowCount(1)
     table.setItem(0, 5, QTableWidgetItem("asset-123"))
+    table.setCurrentCell(0, 5)
     calls = []
 
     def request(method, path, callback, **_kwargs):
@@ -846,6 +849,7 @@ def test_gui_finding_details_loads_record_and_analyst_history(monkeypatch) -> No
     table.setColumnCount(6)
     table.setRowCount(1)
     table.setItem(0, 5, QTableWidgetItem("finding-456"))
+    table.setCurrentCell(0, 5)
     calls = []
 
     def request(method, path, callback, **_kwargs):
