@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from pathlib import Path
 from typing import Any
 
@@ -95,10 +97,16 @@ class ApiClient:
             raise ApiClientError(
                 f"APTT API returned {response.status_code}: {detail}"
             )
+        digest = hashlib.sha256(response.content).hexdigest()
+        expected_digest = response.headers.get("X-Content-SHA256")
+        if expected_digest and not hmac.compare_digest(digest, expected_digest):
+            raise ApiClientError(
+                "Downloaded artifact SHA-256 does not match the API response metadata."
+            )
         output = Path(destination)
         written = output.write_bytes(response.content)
         return {
             "path": str(output),
             "size_bytes": written,
-            "sha256": response.headers.get("X-Content-SHA256"),
+            "sha256": digest,
         }
