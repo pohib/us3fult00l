@@ -300,6 +300,7 @@ class TaskWorker:
             )
         return {
             "tool_id": "nmap",
+            "tool_version": result.tool_version,
             "profile": "quick_tcp",
             "exit_code": process.exit_code,
             "duration_seconds": process.duration_seconds,
