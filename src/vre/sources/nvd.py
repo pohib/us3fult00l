@@ -155,15 +155,24 @@ class NVDClient:
             "",
         )
         score = None
+        cvss_version = None
+        cvss_vector = None
         severity = None
         metrics = cve.get("metrics", {})
-        metric_names = ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2")
-        for metric_name in metric_names:
+        metric_versions = {
+            "cvssMetricV40": "4.0",
+            "cvssMetricV31": "3.1",
+            "cvssMetricV30": "3.0",
+            "cvssMetricV2": "2.0",
+        }
+        for metric_name, version in metric_versions.items():
             metric_rows = metrics.get(metric_name, [])
             if not metric_rows:
                 continue
             cvss = metric_rows[0].get("cvssData", {})
             score = cvss.get("baseScore")
+            cvss_version = cvss.get("version") or version
+            cvss_vector = cvss.get("vectorString")
             severity = cvss.get("baseSeverity") or metric_rows[0].get("baseSeverity")
             break
         page_url = f"{NVD_WEB_URL}/{cve_id}"
@@ -189,6 +198,8 @@ class NVDClient:
             published=cve.get("published"),
             last_modified=cve.get("lastModified"),
             cvss_score=score,
+            cvss_version=cvss_version,
+            cvss_vector=cvss_vector,
             severity=str(severity).lower() if severity else None,
             affected="unknown",
             confidence="unverified",
