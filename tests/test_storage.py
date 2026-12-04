@@ -186,7 +186,9 @@ def test_closed_engagements_and_archived_projects_are_read_only() -> None:
 
 def test_scope_policy_versions_and_decisions_persist_immutably() -> None:
     project = create_project("Scope policy persistence")
-    engagement = create_engagement(project.project_id, "Authorized assessment")
+    engagement = create_engagement(
+        project.project_id, "Authorized assessment", execution_impact_profile="active"
+    )
     now = datetime.now(UTC)
     policy = ScopePolicy(
         engagement_id=engagement.engagement_id,
@@ -285,6 +287,7 @@ def test_unscoped_engagement_records_scope_decision_without_policy() -> None:
         project.project_id,
         "Unscoped assessment",
         scope_mode="unscoped",
+        execution_impact_profile="active",
     )
     request = ScopeRequest(
         engagement_id=engagement.engagement_id,
@@ -315,3 +318,41 @@ def test_scoped_engagement_without_policy_fails_closed() -> None:
 
     with pytest.raises(ValueError, match="refusing to fail open"):
         record_scope_decision(request, created_by="operator")
+
+
+
+def test_scope_decision_enforces_execution_impact_profile() -> None:
+    project = create_project("Impact profile enforcement")
+    engagement = create_engagement(project.project_id, "Passive-only assessment")
+    now = datetime.now(UTC)
+    policy = ScopePolicy(
+        engagement_id=engagement.engagement_id,
+        version=1,
+        inclusions=(ScopeRule(kind="cidr", value="192.0.2.0/24"),),
+        permitted_actions=(ScopeAction.ACTIVE_SCANNING,),
+        valid_from=now - timedelta(minutes=5),
+        valid_until=now + timedelta(minutes=30),
+        authorization_reference="ROE-IMPACT-001",
+        authorizing_party="Assessment Owner",
+        responsible_operator="APTT Operator",
+        confirmed_at=now,
+    )
+    save_scope_policy(
+        policy,
+        created_by="operator",
+        change_reason="Test passive impact ceiling",
+    )
+
+    decision = record_scope_decision(
+        ScopeRequest(
+            engagement_id=engagement.engagement_id,
+            target="192.0.2.15",
+            action=ScopeAction.ACTIVE_SCANNING,
+            requested_at=now,
+            third_party=False,
+        ),
+        created_by="operator",
+    )
+
+    assert decision.allowed is False
+    assert "execution-impact profile 'passive'" in decision.reason
