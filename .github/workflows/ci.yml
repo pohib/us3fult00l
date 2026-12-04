@@ -179,7 +179,7 @@ jobs:
   # Temporarily disabled until the GUI implementation and visual design are complete.
   # Re-enable this job together with build-gui-kali and publish-gui-preview.
   build-gui-windows:
-    if: \${{ false }}
+    if: ${{ false }}
     needs: [quality]
     runs-on: windows-latest
     steps:
@@ -216,7 +216,7 @@ jobs:
 
   # Temporarily disabled until the GUI implementation and visual design are complete.
   build-gui-kali:
-    if: \${{ false }}
+    if: ${{ false }}
     needs: [quality]
     runs-on: ubuntu-22.04
     steps:
@@ -252,7 +252,7 @@ jobs:
 
   # Re-enable together with both platform build jobs when GUI releases resume.
   publish-gui-preview:
-    if: \${{ false }}
+    if: ${{ false }}
     needs:
       - quality
       - postgres-schema
