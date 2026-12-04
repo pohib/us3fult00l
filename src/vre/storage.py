@@ -21,7 +21,7 @@ from vre.core.models import (
     ProjectRecord,
     ResearchReport,
 )
-from vre.core.scope import ScopeDecision, ScopePolicy, ScopeRequest
+from vre.core.scope import ScopeDecision, ScopePolicy, ScopeRequest, evaluate_scope
 
 
 @lru_cache(maxsize=4)
