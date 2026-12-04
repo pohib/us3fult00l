@@ -466,7 +466,7 @@ def save_report(report: ResearchReport) -> int:
         )
         if report.engagement_id is not None:
             asset_observations: dict[
-                tuple[AssetType, str], dict[str, object]
+                tuple[AssetType, str], dict[str, Any]
             ] = {}
             for host in report.hosts:
                 asset_type, canonical_value = _host_asset_identity(host.address)
