@@ -36,7 +36,7 @@ class DenyGate:
 class MismatchedGate:
     async def authorize(self, context: ExecutionContext) -> ExecutionPermit:
         return ExecutionPermit(
-            scope_decision_id="different-decision",
+            scope_decision_id=str(uuid4()),
             expires_at=datetime.now(UTC) + timedelta(minutes=1),
         )
 
@@ -50,12 +50,15 @@ def make_context() -> ExecutionContext:
     )
 
 
+def make_command(*, args: tuple[str, ...]) -> ToolCommand:
+    return ToolCommand(executable=sys.executable, args=args, target="127.0.0.1")
+
+
 def test_executor_runs_argv_without_shell_and_captures_output() -> None:
     async def run():
         return await SubprocessExecutor(AllowGate()).execute(
-            ToolCommand(
-                executable=sys.executable,
-                args=("-c", "import sys; print(sys.argv[1])", "value; touch /tmp/not-created"),
+            make_command(
+                args=("-c", "import sys; print(sys.argv[1])", "value; touch /tmp/not-created")
             ),
             context=make_context(),
         )
@@ -70,7 +73,7 @@ def test_executor_runs_argv_without_shell_and_captures_output() -> None:
 def test_executor_refuses_to_start_without_scope_permit() -> None:
     async def run():
         await SubprocessExecutor(DenyGate()).execute(
-            ToolCommand(executable=sys.executable, args=("-c", "raise SystemExit(99)")),
+            make_command(args=("-c", "raise SystemExit(99)")),
             context=make_context(),
         )
 
@@ -81,7 +84,7 @@ def test_executor_refuses_to_start_without_scope_permit() -> None:
 def test_executor_rejects_permit_for_different_scope_decision() -> None:
     async def run():
         await SubprocessExecutor(MismatchedGate()).execute(
-            ToolCommand(executable=sys.executable, args=("-c", "pass")),
+            make_command(args=("-c", "pass")),
             context=make_context(),
         )
 
@@ -95,7 +98,7 @@ def test_executor_enforces_timeout() -> None:
             AllowGate(), ExecutionLimits(timeout_seconds=0.1, terminate_grace_seconds=0.1)
         )
         await executor.execute(
-            ToolCommand(executable=sys.executable, args=("-c", "import time; time.sleep(5)")),
+            make_command(args=("-c", "import time; time.sleep(5)")),
             context=make_context(),
         )
 
@@ -109,10 +112,7 @@ def test_executor_enforces_combined_stdout_stderr_limit() -> None:
             AllowGate(), ExecutionLimits(max_output_bytes=1024, timeout_seconds=5)
         )
         await executor.execute(
-            ToolCommand(
-                executable=sys.executable,
-                args=("-c", "import sys; sys.stdout.write('x' * 2048)"),
-            ),
+            make_command(args=("-c", "import sys; sys.stdout.write('x' * 2048)")),
             context=make_context(),
         )
 
@@ -125,10 +125,7 @@ def test_executor_cleans_up_process_when_caller_cancels() -> None:
         executor = SubprocessExecutor(AllowGate())
         task = asyncio.create_task(
             executor.execute(
-                ToolCommand(
-                    executable=sys.executable,
-                    args=("-c", "import time; time.sleep(5)"),
-                ),
+                make_command(args=("-c", "import time; time.sleep(5)")),
                 context=make_context(),
             )
         )
