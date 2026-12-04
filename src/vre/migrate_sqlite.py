@@ -14,7 +14,6 @@ from sqlalchemy import create_engine, text
 
 from vre.config import settings
 
-
 TABLES = (
     "projects",
     "engagements",
@@ -127,7 +126,9 @@ def _insert_rows(connection: Any, table: str, rows: list[dict[str, Any]]) -> Non
         for key in ("scope_json", "report_json", "recommendation_json"):
             if key in values:
                 encoded = _json_value(values[key])
-                values[key] = json.dumps(encoded, ensure_ascii=False) if encoded is not None else None
+                values[key] = (
+                    json.dumps(encoded, ensure_ascii=False) if encoded is not None else None
+                )
         if table == "reports":
             values.setdefault("engagement_id", None)
         connection.execute(text(statements[table]), values)
