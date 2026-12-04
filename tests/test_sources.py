@@ -179,7 +179,9 @@ def test_nvd_prefers_cvss_4_and_preserves_its_vector() -> None:
                                     {
                                         "cvssData": {
                                             "version": "4.0",
-                                            "vectorString": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H",
+                                            "vectorString": (
+                                                "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H"
+                                            ),
                                             "baseScore": 9.3,
                                             "baseSeverity": "CRITICAL",
                                         }
