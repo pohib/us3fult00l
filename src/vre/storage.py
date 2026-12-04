@@ -1602,7 +1602,6 @@ def _validate_task_idempotency_match(
     tool_id: str,
     input_data: dict[str, object] | None,
     approval_required: bool,
-    max_attempts: int,
     third_party: bool | None,
 ) -> None:
     """Reject reuse of one idempotency key for a different task payload."""
@@ -1613,7 +1612,6 @@ def _validate_task_idempotency_match(
         or existing.tool_id != tool_id
         or existing.input != (input_data or {})
         or existing.approval_required != approval_required
-        or existing.max_attempts != max_attempts
     ):
         raise ValueError(
             "Task idempotency key is already associated with different parameters."
@@ -1643,7 +1641,6 @@ def create_task(
     created_by: str,
     input_data: dict[str, object] | None = None,
     approval_required: bool = False,
-    max_attempts: int = 1,
     third_party: bool | None = None,
 ) -> TaskRecord:
     """Create one idempotent task after a persisted queue-time Scope/impact check."""
@@ -1653,8 +1650,6 @@ def create_task(
         raise ValueError("Task actor must contain 1 to 256 characters.")
     if not key or len(key) > 128:
         raise ValueError("Task idempotency key must contain 1 to 128 characters.")
-    if max_attempts < 1 or max_attempts > 10:
-        raise ValueError("Task max_attempts must be between 1 and 10.")
     if not task_type.strip() or len(task_type) > 64:
         raise ValueError("Task type must contain 1 to 64 characters.")
     if not target.strip() or len(target) > 2048:
@@ -1684,7 +1679,6 @@ def create_task(
             tool_id=tool_id,
             input_data=input_data,
             approval_required=approval_required,
-            max_attempts=max_attempts,
             third_party=third_party,
         )
         return existing_task
@@ -1732,7 +1726,6 @@ def create_task(
         idempotency_key=key,
         input=input_data or {},
         attempt=0,
-        max_attempts=max_attempts,
         approval_required=approval_required,
         created_by=actor,
         created_at=now,
@@ -1745,9 +1738,9 @@ def create_task(
                 task_id, engagement_id, task_type, target, action, tool_id,
                 operating_mode, execution_impact_profile, status, scope_decision_id,
                 idempotency_key, input_json, result_json, error_text, attempt,
-                max_attempts, approval_required, created_by, created_at, updated_at,
+                approval_required, created_by, created_at, updated_at,
                 started_at, finished_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (engagement_id, idempotency_key) DO NOTHING
             RETURNING task_id
             """,
@@ -1767,7 +1760,6 @@ def create_task(
                 None,
                 None,
                 task.attempt,
-                task.max_attempts,
                 task.approval_required,
                 task.created_by,
                 task.created_at.isoformat(),
@@ -1849,7 +1841,6 @@ def get_task(task_id: str) -> TaskRecord | None:
         result=_json_load(row["result_json"]) if row["result_json"] else None,
         error=row["error_text"],
         attempt=row["attempt"],
-        max_attempts=row["max_attempts"],
         approval_required=row["approval_required"],
         created_by=row["created_by"],
         created_at=row["created_at"],
@@ -1955,7 +1946,6 @@ def transition_task_record(
             row["status"],
             action,
             attempt=row["attempt"],
-            max_attempts=row["max_attempts"],
             approval_required=row["approval_required"],
         )
         started_at = row["started_at"]
