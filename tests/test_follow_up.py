@@ -728,3 +728,37 @@ def test_host_service_correlation_normalizes_ipv6_and_dns_names() -> None:
         item.objective == "Identify Active Directory domain-controller indicators"
         for item in dns
     )
+
+
+def test_host_service_correlation_uses_observed_hostname_alias() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="dc01.example.test",
+                port=389,
+                state="open",
+                service="ldap",
+            ),
+            ServiceFingerprint(
+                host="dc01.example.test",
+                port=445,
+                state="open",
+                service="microsoft-ds",
+            ),
+        ],
+        [
+            HostFingerprint(
+                address="192.0.2.90",
+                hostname="DC01.Example.Test.",
+                status="up",
+                os_matches=["Microsoft Windows Server"],
+            )
+        ],
+    )
+
+    ad = next(
+        item for item in recommendations
+        if item.objective == "Identify Active Directory domain-controller indicators"
+    )
+    assert ad.target == "192.0.2.90"
+    assert "-p T:389,445 192.0.2.90" in ad.command

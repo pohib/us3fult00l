@@ -255,8 +255,13 @@ def generate_follow_up_recommendations(
         target = _safe_host(host.address)
         if target is None:
             continue
+        host_aliases = {target}
+        if host.hostname:
+            normalized_hostname = _safe_host(host.hostname)
+            if normalized_hostname is not None:
+                host_aliases.add(normalized_hostname)
         host_services = [
-            item for item in services if _safe_host(item.host) == target
+            item for item in services if _safe_host(item.host) in host_aliases
         ]
 
         # OS identification is a separate evidence gap from port/service discovery.
