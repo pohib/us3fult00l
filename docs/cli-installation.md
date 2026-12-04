@@ -92,8 +92,12 @@ aptt projects list
 aptt engagements list
 ```
 
-Help commands build and run only the CLI container. Normal commands ensure
-PostgreSQL, API, and Worker are running before executing the CLI.
+Help commands run only the CLI container and do not start application services.
+Normal commands quietly ensure PostgreSQL, API, and Worker are running before
+executing the CLI. Compose lifecycle summaries are suppressed so they do not
+interleave with command output. The launcher does not rebuild images or rerun
+the one-shot migration service on every invocation; rerun the installer after
+updating the checkout to rebuild images and apply migrations.
 
 To inspect services and logs:
 
