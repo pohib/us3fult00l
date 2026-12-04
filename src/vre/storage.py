@@ -158,7 +158,7 @@ def save_report(report: ResearchReport) -> int:
                 report.engagement_id,
             ),
         )
-        report_id = int(cursor.scalar_one())
+        report_id = int(cursor.fetchone()["id"])
         report.report_id = report_id
         connection.execute(
             "UPDATE reports SET report_json = ? WHERE id = ?",
