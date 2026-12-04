@@ -60,7 +60,7 @@ def _front_matter(content: str) -> tuple[dict[str, Any], str]:
             item = line[4:].strip()
             if ":" in item:
                 key, value = item.split(":", 1)
-                metadata[current_list][-1][key.strip()] = value.strip().strip("\"'")
+                metadata[current_list].append({key.strip(): value.strip().strip(chr(34)).strip(chr(39))})
             continue
         if line.startswith("    ") and current_list and metadata[current_list]:
             if ":" in line.strip():
