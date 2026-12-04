@@ -3,6 +3,7 @@ from hypothesis import strategies as st
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ScanInput
+from vre.core.tasks import TaskAction, TaskStatus, transition_task
 from vre.correlation.cpe import parse_cpe23
 from vre.input.parser import parse_scan
 
@@ -58,3 +59,35 @@ def test_legacy_cpe_conversion_always_produces_parseable_cpe(
     converted = to_cpe23(f"cpe:/{part}:{vendor}:{product}:{version}")
     if converted is not None:
         assert parse_cpe23(converted) is not None
+
+
+
+@settings(max_examples=200, deadline=200)
+@given(
+    st.sampled_from(list(TaskStatus)),
+    st.sampled_from(list(TaskAction)),
+    st.integers(min_value=0, max_value=5),
+    st.integers(min_value=1, max_value=5),
+    st.booleans(),
+)
+def test_task_state_machine_is_total_for_arbitrary_transition_requests(
+    status: TaskStatus,
+    action: TaskAction,
+    attempt: int,
+    max_attempts: int,
+    approval_required: bool,
+) -> None:
+    try:
+        result = transition_task(
+            status,
+            action,
+            attempt=attempt,
+            max_attempts=max_attempts,
+            approval_required=approval_required,
+        )
+    except ValueError:
+        return
+
+    assert result.previous is status
+    assert isinstance(result.current, TaskStatus)
+    assert result.attempt <= max_attempts
