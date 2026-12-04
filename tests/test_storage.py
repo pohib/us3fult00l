@@ -72,3 +72,29 @@ def test_recommendation_status_rejects_unknown_values(tmp_path, monkeypatch) -> 
     monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'vre.db'}")
     with pytest.raises(ValueError):
         update_recommendation_status("stable-test-id", "invalid")
+
+
+
+def test_get_report_restores_id_for_legacy_report_json(tmp_path, monkeypatch) -> None:
+    import json
+    import sqlite3
+
+    database = tmp_path / "legacy.db"
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{database}")
+    report_id = save_report(ResearchReport(parser="nmap", services=[]))
+
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT report_json FROM reports WHERE id = ?", (report_id,)
+        ).fetchone()
+        payload = json.loads(row[0])
+        payload.pop("report_id", None)
+        connection.execute(
+            "UPDATE reports SET report_json = ? WHERE id = ?",
+            (json.dumps(payload), report_id),
+        )
+
+    restored = get_report(report_id)
+
+    assert restored is not None
+    assert restored.report_id == report_id
