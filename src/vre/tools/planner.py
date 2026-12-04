@@ -62,14 +62,23 @@ def select_tools(
             item.tool_id,
         )
     )
-    if not matches:
+    preferred_matches = (
+        not preferred_tool_id
+        or any(item.tool_id.casefold() == preferred_tool_id.casefold() for item in matches)
+    )
+    if not matches or not preferred_matches:
+        reason = (
+            "The requested preferred tool is not registered for all requested filters."
+            if matches and preferred_tool_id
+            else "No registered tool matches all requested capability filters."
+        )
         return ToolSelection(
             status="no_match",
             domain=domain,
             action=action,
             platform=platform,
             preferred_tool_id=preferred_tool_id,
-            reasons=("No registered tool matches all requested capability filters.",),
+            reasons=(reason,),
             constraints=(
                 "Do not infer that an unlisted tool is unavailable in the environment.",
                 "Do not broaden domain, action, or platform filters automatically.",
