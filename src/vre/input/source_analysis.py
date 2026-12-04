@@ -96,12 +96,22 @@ def _is_request_source(node: ast.AST) -> bool:
 
 
 class _FlowAnalyzer:
-    """Small intraprocedural taint pass; deliberately does not claim full data-flow proof."""
+    """Bounded module-local taint analysis with a conservative function-summary pass."""
 
-    def __init__(self, filename: str) -> None:
+    def __init__(
+        self,
+        filename: str,
+        tainted_parameters: dict[str, set[int]] | None = None,
+        tainted_returns: set[str] | None = None,
+    ) -> None:
         self.filename = filename
         self.findings: list[Finding] = []
         self.tainted: set[str] = set()
+        self.tainted_parameters = tainted_parameters or {}
+        self.tainted_returns = tainted_returns or set()
+        self.tainted_calls: set[tuple[str, int]] = set()
+        self.return_is_tainted: set[str] = set()
+        self.current_function: str | None = None
 
     def add(self, cwe: str, node: ast.AST, detail: str) -> None:
         self.findings.append(_finding(
@@ -118,8 +128,12 @@ class _FlowAnalyzer:
             return False
         if isinstance(node, ast.Call):
             name = _name(node.func)
-            if name in {"int", "float", "bool"} and node.args:
+            if name in {"int", "float", "bool", "str"} and node.args:
                 return self.tainted_expr(node.args[0])
+            if name in self.tainted_returns and any(
+                self.tainted_expr(arg) for arg in node.args
+            ):
+                return True
             return any(self.tainted_expr(arg) for arg in node.args) or any(
                 self.tainted_expr(item.value) for item in node.keywords
             )
@@ -132,9 +146,16 @@ class _FlowAnalyzer:
     def visit_statement(self, node: ast.stmt) -> None:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             previous = self.tainted.copy()
-            self.tainted.clear()
+            previous_function = self.current_function
+            self.tainted = {
+                node.args.args[index].arg
+                for index in self.tainted_parameters.get(node.name, set())
+                if index < len(node.args.args)
+            }
+            self.current_function = node.name
             self.visit_block(node.body)
             self.tainted = previous
+            self.current_function = previous_function
             return
         if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
             value = node.value
@@ -147,6 +168,12 @@ class _FlowAnalyzer:
                     else:
                         self.tainted.discard(target.id)
             self.visit_expr(value)
+            return
+        if isinstance(node, ast.Return):
+            if node.value is not None and self.current_function and self.tainted_expr(node.value):
+                self.return_is_tainted.add(self.current_function)
+            if node.value is not None:
+                self.visit_expr(node.value)
             return
         if isinstance(node, ast.Expr):
             self.visit_expr(node.value)
@@ -169,6 +196,9 @@ class _FlowAnalyzer:
     def visit_expr(self, node: ast.AST) -> None:
         if isinstance(node, ast.Call):
             name = _name(node.func)
+            for index, argument in enumerate(node.args):
+                if self.tainted_expr(argument) and name:
+                    self.tainted_calls.add((name, index))
             first_tainted = bool(node.args) and self.tainted_expr(node.args[0])
             if name in {"eval", "exec"} and first_tainted:
                 self.add("CWE-95", node, f"Untrusted request-derived data reaches {name}().")
@@ -192,8 +222,7 @@ class _FlowAnalyzer:
                         "CWE-89", node,
                         "Request-derived data reaches SQL execution without separate parameters.",
                     )
-            if name in {"redirect", "HttpResponseRedirect", "django.shortcuts.redirect"} \
-                    and first_tainted:
+            if name in {"redirect", "HttpResponseRedirect", "django.shortcuts.redirect"}                     and first_tainted:
                 self.add("CWE-601", node, "Request-derived data reaches a redirect destination.")
             for child in node.args:
                 self.visit_expr(child)
@@ -203,7 +232,6 @@ class _FlowAnalyzer:
             for child in ast.iter_child_nodes(node):
                 if isinstance(child, ast.expr):
                     self.visit_expr(child)
-
 
 def _dedupe(items: list[Finding]) -> list[Finding]:
     unique: dict[str, Finding] = {}
@@ -219,9 +247,36 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
     except (SyntaxError, ValueError) as exc:
         raise ScanParseError(f"Unable to parse Python source {filename}: {exc}") from exc
 
-    flow = _FlowAnalyzer(filename)
+    function_names = {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    tainted_parameters: dict[str, set[int]] = {name: set() for name in function_names}
+    tainted_returns: set[str] = set()
+    findings: list[Finding] = []
+
+    # Iterate bounded summaries until no new parameter/return facts are discovered.
+    # This supports simple same-module helper chains without importing or executing code.
+    for _ in range(max(1, len(function_names) + 1)):
+        flow = _FlowAnalyzer(filename, tainted_parameters, tainted_returns)
+        flow.visit_block(tree.body)
+        findings.extend(flow.findings)
+        changed = False
+        tainted_returns.update(flow.return_is_tainted)
+        for callee, index in flow.tainted_calls:
+            if callee in tainted_parameters and index not in tainted_parameters[callee]:
+                tainted_parameters[callee].add(index)
+                changed = True
+        if flow.return_is_tainted - tainted_returns:
+            changed = True
+        if not changed:
+            break
+
+    # Final pass uses the complete summaries so sink locations are emitted consistently.
+    flow = _FlowAnalyzer(filename, tainted_parameters, tainted_returns)
     flow.visit_block(tree.body)
-    findings = flow.findings
+    findings.extend(flow.findings)
 
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
