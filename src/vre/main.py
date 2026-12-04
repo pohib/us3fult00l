@@ -1,6 +1,7 @@
 """APTT command-line interface and API server launcher."""
 
 import argparse
+import asyncio
 import getpass
 import ipaddress
 import json
@@ -49,6 +50,7 @@ from vre.storage import (
     update_recommendation_status,
 )
 from vre.tools.registry import create_default_tool_registry
+from vre.worker import TaskWorker, WorkerConfig
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -272,6 +274,16 @@ def _build_parser() -> argparse.ArgumentParser:
     scope_decisions.add_argument("--engagement-id", required=True)
     scope_decisions.add_argument("--task-id")
     scope_decisions.add_argument("--limit", type=int, default=100)
+
+    worker = subparsers.add_parser(
+        "worker", help="Run the PostgreSQL-backed background task worker."
+    )
+    worker.add_argument("--worker-id", default=f"{getpass.getuser()}-{__import__('os').getpid()}")
+    worker.add_argument("--poll-interval", type=float, default=1.0)
+    worker.add_argument("--lease-seconds", type=int, default=60)
+    worker.add_argument("--concurrency", type=int, default=1)
+    worker.add_argument("--engagement-id", help="Restrict one-shot execution to an engagement.")
+    worker.add_argument("--once", action="store_true", help="Claim and execute at most one task.")
 
     serve = subparsers.add_parser("serve", help="Start the local HTTP API.")
     serve.add_argument("--host", default=settings.host)
@@ -570,6 +582,44 @@ def run(argv: Sequence[str] | None = None) -> None:
             "non-loopback API binding requires APTT_API_TOKEN and "
             "APTT_ALLOW_NON_LOOPBACK_API=true; use TLS for remote access"
         )
+    if args.command == "worker":
+        async def run_worker() -> None:
+            worker_instance = TaskWorker(
+                WorkerConfig(
+                    worker_id=args.worker_id,
+                    poll_interval_seconds=args.poll_interval,
+                    lease_seconds=args.lease_seconds,
+                    max_concurrency=args.concurrency,
+                )
+            )
+            if args.once:
+                claimed = await worker_instance.run_once(
+                    engagement_id=args.engagement_id
+                )
+                print("Task processed." if claimed else "No eligible task.")
+                return
+            stop_event = asyncio.Event()
+            loop = asyncio.get_running_loop()
+            try:
+                import signal
+
+                for signal_name in ("SIGINT", "SIGTERM"):
+                    signal_value = getattr(signal, signal_name, None)
+                    if signal_value is not None:
+                        try:
+                            loop.add_signal_handler(signal_value, stop_event.set)
+                        except (NotImplementedError, RuntimeError):
+                            pass
+                await worker_instance.run_forever(stop_event)
+            finally:
+                print("APTT Worker stopped.")
+
+        try:
+            asyncio.run(run_worker())
+        except (ValueError, RuntimeError) as exc:
+            print(f"aptt worker: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        return
     if args.command == "analyze":
         raise SystemExit(
             _analyze(
