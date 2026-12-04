@@ -18,16 +18,16 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
-from vre.core.findings import (
-    EngagementFindingRecord,
-    FindingStatus,
-    stable_finding_id,
-)
 from vre.core.assets import (
     AssetObservationRecord,
     AssetRecord,
     AssetType,
     normalize_asset_value,
+)
+from vre.core.findings import (
+    EngagementFindingRecord,
+    FindingStatus,
+    stable_finding_id,
 )
 from vre.core.models import (
     EngagementRecommendationRecord,
