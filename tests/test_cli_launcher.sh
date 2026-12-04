@@ -23,6 +23,7 @@ if [[ "${1:-}" == "info" ]]; then
 fi
 if [[ "${1:-}" == "compose" && "$*" == *" up -d --no-deps postgres api worker"* ]]; then
   printf 'COMPOSE_CONTAINER_SUMMARY\n'
+  printf 'COMPOSE_CONTAINER_SUMMARY_STDERR\n' >&2
 elif [[ "${1:-}" == "compose" && "$*" == *" run --no-deps --rm cli"* ]]; then
   if [[ "$*" != *"--progress quiet"* ]]; then
     printf 'COMPOSE_CONTAINER_SUMMARY\n'
@@ -52,9 +53,10 @@ grep -q -- '--progress quiet' "$APTT_TEST_DOCKER_LOG"
 # Routine commands start already-built services quietly, skip migrations,
 # then return the CLI's stdout unchanged.
 : > "$APTT_TEST_DOCKER_LOG"
-NORMAL_OUTPUT="$("$TMP/aptt" tools list)"
+NORMAL_OUTPUT="$("$TMP/aptt" tools list 2>&1)"
 grep -q '^CLI_OUTPUT$' <<< "$NORMAL_OUTPUT"
 ! grep -q 'COMPOSE_CONTAINER_SUMMARY' <<< "$NORMAL_OUTPUT"
+! grep -q 'COMPOSE_CONTAINER_SUMMARY_STDERR' <<< "$NORMAL_OUTPUT"
 grep -q 'compose .* up -d --no-deps postgres api worker' "$APTT_TEST_DOCKER_LOG"
 grep -q 'compose --progress quiet .* run --no-deps --rm cli tools list' "$APTT_TEST_DOCKER_LOG"
 ! grep -q -- '--build' "$APTT_TEST_DOCKER_LOG"
