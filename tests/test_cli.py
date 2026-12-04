@@ -681,8 +681,8 @@ def test_cli_marks_service_detection_profile_as_executable(tmp_path, capsys, mon
     _disable_external_research(monkeypatch, tmp_path)
     scan_file = tmp_path / "scan-with-unidentified-service.txt"
     scan_file.write_text(
-        "Nmap scan report for 192.0.2.11\\n"
-        "PORT   STATE SERVICE\\n"
+        "Nmap scan report for 192.0.2.11\n"
+        "PORT   STATE SERVICE\n"
         "443/tcp open https",
         encoding="utf-8",
     )
