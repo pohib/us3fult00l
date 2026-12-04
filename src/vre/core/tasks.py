@@ -66,6 +66,8 @@ def transition_task(
         next_status = TaskStatus.QUEUED
         reason = "Required operator approval was recorded."
     elif requested is TaskAction.DISPATCH and current is TaskStatus.QUEUED:
+        if attempt >= max_attempts:
+            raise ValueError("Task retry limit has been reached.")
         next_status = TaskStatus.RUNNING
         reason = "Worker claimed the queued task."
     elif requested is TaskAction.COMPLETE and current in {
@@ -107,7 +109,7 @@ def transition_task(
             f"Task action '{requested.value}' is invalid from status '{current.value}'."
         )
 
-    next_attempt = attempt + 1 if requested is TaskAction.RETRY else attempt
+    next_attempt = attempt + 1 if requested is TaskAction.DISPATCH else attempt
     return TaskTransition(
         previous=current,
         current=next_status,
