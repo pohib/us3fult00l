@@ -10,9 +10,9 @@ updated: 2026-12-04
 reviewed: 2026-12-04
 review_interval_days: 180
 sources:
-  - title: Django REST framework Authentication
-    publisher: Encode
-    url: https://www.django-rest-framework.org/api-guide/authentication/
+  - title: FastAPI Security
+    publisher: FastAPI
+    url: https://fastapi.tiangolo.com/tutorial/security/
     source_type: primary
     accessed: 2026-12-04
     reliability: high
