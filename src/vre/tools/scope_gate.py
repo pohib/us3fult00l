@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from typing import Any
-
 from vre.core.scope import ScopeAction, ScopeDecision, ScopeRequest
 from vre.tools.adapter import (
     ExecutionContext,
