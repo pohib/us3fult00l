@@ -45,9 +45,7 @@ def upgrade() -> None:
             ["engagement_id"], ["engagements.engagement_id"], ondelete="RESTRICT"
         ),
         sa.ForeignKeyConstraint(
-            ["engagement_id", "scope_decision_id"],
-            ["scope_decisions.engagement_id", "scope_decisions.decision_id"],
-            ondelete="RESTRICT",
+            ["scope_decision_id"], ["scope_decisions.decision_id"], ondelete="RESTRICT"
         ),
         sa.UniqueConstraint(
             "engagement_id", "idempotency_key", name="uq_tasks_engagement_idempotency"
