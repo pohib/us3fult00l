@@ -25,6 +25,7 @@ from vre.storage import (
     get_engagement,
     get_engagement_findings,
     get_engagement_recommendations,
+    get_engagement_timeline,
     get_project,
     get_recommendation_statuses,
     get_report,
@@ -428,6 +429,10 @@ def test_saved_reports_populate_engagement_asset_inventory() -> None:
         f"report:{second_report_id}",
     }
     assert observations[0].details["services"][0]["port"] == 443
+    timeline = get_engagement_timeline(engagement.engagement_id)
+    event_types = [item.event_type for item in timeline]
+    assert event_types.count("report_saved") == 2
+    assert event_types.count("asset_observed") == 2
 
 
 def test_asset_observations_reject_closed_engagements() -> None:
