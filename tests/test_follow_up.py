@@ -1457,3 +1457,48 @@ def test_generic_authorization_wording_does_not_force_specific_cwe_mapping() -> 
     )
 
     assert infer_cwe_hypotheses([finding]) == []
+
+
+def test_explicit_authorization_cwe_ids_reach_planner_guidance_and_kb() -> None:
+    from vre.core.models import Finding
+    from vre.knowledge_base import KnowledgeBase
+
+    host = HostFingerprint(
+        address="192.0.2.132", status="up", os_matches=["Linux"]
+    )
+    findings = [
+        Finding(
+            source="zap", finding_id="missing-auth",
+            title="Authorization check missing on export",
+            host="192.0.2.132", cwe_ids=["CWE-862"],
+        ),
+        Finding(
+            source="burp", finding_id="incorrect-auth",
+            title="Tenant authorization policy mismatch",
+            host="192.0.2.132", cwe_ids=["CWE-863"],
+        ),
+        Finding(
+            source="nuclei", finding_id="idor",
+            title="Object-level authorization bypass",
+            host="192.0.2.132", cwe_ids=["CWE-639"],
+        ),
+    ]
+
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], findings
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CWE-639, CWE-862, CWE-863" in package.reason
+    assert "Deterministic wording-based CWE" not in package.reason
+    assert "A CWE classification does not establish" in package.reason
+    assert "Compare the same protected operation" in package.next_action
+    assert "Build a principal/action/resource matrix" in package.next_action
+    assert "Compare access to a synthetic object" in package.next_action
+    assert "aptt.vuln.authorization" in package.knowledge_base_refs
+    assert "aptt.vuln.idor-bola" in package.knowledge_base_refs
+    assert package.status == "suggested"
+
+    kb = KnowledgeBase()
+    assert kb.show("aptt.vuln.authorization").kb_id == "aptt.vuln.authorization"
+    assert kb.show("aptt.vuln.idor-bola").kb_id == "aptt.vuln.idor-bola"

@@ -84,7 +84,8 @@ _RULES = (
             "the operation and resource that should require an authorization decision",
             "the expected policy for the requesting principal and the observed "
             "enforcement path",
-            "a controlled request showing the operation succeeds without the required authorization check",
+            "a controlled request showing the operation succeeds without the "
+            "required authorization check",
         ),
         "Compare the same protected operation using an authorized principal and a "
         "principal that should be denied; verify the server-side enforcement path and "
