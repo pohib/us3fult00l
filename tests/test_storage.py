@@ -116,6 +116,7 @@ def test_projects_and_engagements_persist_with_isolated_recommendation_states(
         get_engagement_recommendations,
         get_recommendation_statuses,
         list_engagements,
+        list_reports,
         recommendation_exists,
         update_recommendation_status,
     )
@@ -164,7 +165,7 @@ def test_projects_and_engagements_persist_with_isolated_recommendation_states(
             parser="nmap",
             engagement_id=first.engagement_id,
             services=[],
-            recommendations=[recommendation],
+            recommendations=[recommendation, recommendation],
         )
     )
     first_records = get_engagement_recommendations(first.engagement_id)
@@ -173,6 +174,7 @@ def test_projects_and_engagements_persist_with_isolated_recommendation_states(
     assert len(first_records) == 1
     assert first_records[0].recommendation_id == recommendation_id
     assert first_records[0].occurrence_count == 2
+    assert len(list_reports(engagement_id=first.engagement_id)) == 2
     assert first_records[0].last_report_id == third_report_id
     assert first_records[0].recommendation.status == "executed"
     assert len(second_records) == 1
