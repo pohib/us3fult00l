@@ -379,10 +379,23 @@ def test_engagement_findings_api_lists_and_updates_lifecycle() -> None:
     updated = client.put(
         f"/v1/engagements/{engagement.engagement_id}/findings/"
         f"{record['finding_id']}/status",
-        json={"status": "accepted"},
+        json={
+            "status": "accepted",
+            "actor": "api-analyst",
+            "note": "Accepted after review",
+        },
     )
     assert updated.status_code == 200
     assert updated.json()["status"] == "accepted"
+
+    events = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/findings/"
+        f"{record['finding_id']}/events"
+    )
+    assert events.status_code == 200
+    assert len(events.json()["events"]) == 2
+    assert events.json()["events"][1]["actor"] == "api-analyst"
+    assert events.json()["events"][1]["note"] == "Accepted after review"
 
     refreshed = client.get(
         f"/v1/engagements/{engagement.engagement_id}/findings"
