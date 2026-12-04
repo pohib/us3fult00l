@@ -64,9 +64,14 @@ if not exist "%APPT_ROOT%\compose.yaml" (
   echo APTT installation is missing. Run the installer again. 1>&2
   exit /b 1
 )
-docker compose -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" up -d postgres api worker
+if "%~1"=="-h" goto show_help
+if "%~1"=="--help" goto show_help
+docker compose -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" up --build -d postgres api worker
 if errorlevel 1 exit /b %errorlevel%
 docker compose -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" run --rm cli %*
+exit /b %errorlevel%
+:show_help
+docker compose -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" run --build --no-deps --rm cli %*
 exit /b %errorlevel%
 '@
 Set-Content -Path (Join-Path $Bin "aptt.cmd") -Value $Launcher -Encoding ascii
