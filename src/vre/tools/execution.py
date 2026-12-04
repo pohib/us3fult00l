@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -69,6 +70,14 @@ class NmapExecutionService:
         if not 1 <= attempt <= 10:
             raise ValueError("Nmap task attempt must be between 1 and 10.")
         normalized_target = self._adapter.normalize_target(target)
+        try:
+            ipaddress.ip_address(normalized_target)
+        except ValueError as exc:
+            raise ExecutionDenied(
+                "Nmap quick_tcp currently requires a literal IP address. "
+                "DNS resolution is not yet bound to Scope decisions, so hostnames "
+                "and CIDR ranges are not executed."
+            ) from exc
         availability = await self._adapter.detect()
         if not availability.available or availability.executable_path is None:
             raise ToolUnavailable(availability.reason)
