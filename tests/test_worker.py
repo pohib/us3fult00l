@@ -85,7 +85,8 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
         f"nmap-{task.task_id}.xml",
         f"nmap-{task.task_id}.normalized.json",
     }
-    assert next(item for item in artifacts if item["name"].endswith(".xml"))["size_bytes"] == len(raw_xml)
+    raw_artifact = next(item for item in artifacts if item["name"].endswith(".xml"))
+    assert raw_artifact["size_bytes"] == len(raw_xml)
 
 
 def test_worker_fails_unsupported_tool_without_claiming_success() -> None:
