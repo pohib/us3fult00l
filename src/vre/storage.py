@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import re
 from collections.abc import Iterator, Sequence
@@ -408,7 +409,8 @@ def save_report(report: ResearchReport) -> int:
         if report.engagement_id is not None:
             engagement = connection.execute(
                 """
-                SELECT e.status AS engagement_status, p.status AS project_status
+                SELECT e.status AS engagement_status, p.status AS project_status,
+                       e.project_id
                 FROM engagements AS e
                 JOIN projects AS p ON p.project_id = e.project_id
                 WHERE e.engagement_id = ?
@@ -446,6 +448,43 @@ def save_report(report: ResearchReport) -> int:
             (json.dumps(report.model_dump(mode="json"), ensure_ascii=False), report_id),
         )
         if report.engagement_id is not None:
+            asset_observations: dict[str, dict[str, object]] = {}
+            for host in report.hosts:
+                asset_observations.setdefault(
+                    host.address, {"host": None, "services": []}
+                )["host"] = host.model_dump(mode="json")
+            for service in report.services:
+                fingerprint = service.fingerprint
+                asset_observations.setdefault(
+                    fingerprint.host, {"host": None, "services": []}
+                )["services"].append(fingerprint.model_dump(mode="json"))
+            for host_value, details in asset_observations.items():
+                try:
+                    ipaddress.ip_address(host_value)
+                    asset_type: AssetType = "ip_address"
+                except ValueError:
+                    asset_type = "hostname"
+                host_metadata = details["host"]
+                display_name = (
+                    host_metadata.get("hostname")
+                    if isinstance(host_metadata, dict) else None
+                )
+                canonical_value = normalize_asset_value(asset_type, host_value)
+                _persist_asset_observation(
+                    connection,
+                    engagement_id=report.engagement_id,
+                    project_id=engagement["project_id"],
+                    asset_type=asset_type,
+                    canonical_value=canonical_value,
+                    display_name=display_name,
+                    source=report.parser,
+                    source_ref=f"report:{report_id}",
+                    confidence="medium",
+                    details=details,
+                    observed_at=report.generated_at,
+                    created_by="aptt",
+                    created_at=datetime.now(UTC),
+                )
             unique_recommendations = {
                 item.recommendation_id: item for item in report.recommendations
             }
@@ -667,6 +706,109 @@ def recommendation_exists(
     return False
 
 
+def _persist_asset_observation(
+    connection: _ConnectionAdapter,
+    *,
+    engagement_id: str,
+    project_id: str,
+    asset_type: AssetType,
+    canonical_value: str,
+    display_name: str | None,
+    source: str,
+    source_ref: str | None,
+    confidence: str,
+    details: dict[str, object],
+    observed_at: datetime,
+    created_by: str,
+    created_at: datetime,
+) -> tuple[AssetRecord, AssetObservationRecord]:
+    """Persist one asset link and provenance row inside the caller's transaction."""
+    asset_row = connection.execute(
+        """
+        INSERT INTO assets (
+            asset_id, project_id, asset_type, canonical_value, display_name,
+            created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (project_id, asset_type, canonical_value)
+        DO UPDATE SET
+            display_name = COALESCE(assets.display_name, EXCLUDED.display_name),
+            updated_at = EXCLUDED.updated_at
+        RETURNING *
+        """,
+        (
+            str(uuid4()),
+            project_id,
+            asset_type,
+            canonical_value,
+            display_name,
+            created_at,
+            created_at,
+        ),
+    ).fetchone()
+    if asset_row is None:
+        raise RuntimeError("Asset upsert did not return a record.")
+    asset = AssetRecord(
+        asset_id=asset_row["asset_id"],
+        project_id=asset_row["project_id"],
+        asset_type=asset_row["asset_type"],
+        canonical_value=asset_row["canonical_value"],
+        display_name=asset_row["display_name"],
+        created_at=asset_row["created_at"],
+        updated_at=asset_row["updated_at"],
+    )
+    connection.execute(
+        """
+        INSERT INTO engagement_assets (
+            engagement_id, asset_id, project_id, first_seen, last_seen, linked_by
+        ) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (engagement_id, asset_id)
+        DO UPDATE SET
+            first_seen = LEAST(engagement_assets.first_seen, EXCLUDED.first_seen),
+            last_seen = GREATEST(engagement_assets.last_seen, EXCLUDED.last_seen)
+        """,
+        (
+            engagement_id,
+            asset.asset_id,
+            project_id,
+            observed_at,
+            observed_at,
+            created_by,
+        ),
+    )
+    observation = AssetObservationRecord(
+        engagement_id=engagement_id,
+        asset_id=asset.asset_id,
+        source=source,
+        source_ref=source_ref,
+        confidence=confidence,
+        details=details,
+        observed_at=observed_at,
+        created_at=created_at,
+        created_by=created_by,
+    )
+    connection.execute(
+        """
+        INSERT INTO asset_observations (
+            observation_id, engagement_id, asset_id, source, source_ref,
+            confidence, details_json, observed_at, created_at, created_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            observation.observation_id,
+            observation.engagement_id,
+            observation.asset_id,
+            observation.source,
+            observation.source_ref,
+            observation.confidence,
+            json.dumps(observation.details, ensure_ascii=False),
+            observation.observed_at,
+            observation.created_at,
+            observation.created_by,
+        ),
+    )
+    return asset, observation
+
+
 def add_asset_observation(
     engagement_id: str,
     asset_type: AssetType,
@@ -708,85 +850,21 @@ def add_asset_observation(
             raise ValueError(f"Unknown engagement: {engagement_id}")
         if engagement["status"] != "active":
             raise ValueError("Cannot add an asset to a non-active engagement.")
-        project_id = engagement["project_id"]
-        asset_id = str(uuid4())
-        asset_row = connection.execute(
-            """
-            INSERT INTO assets (
-                asset_id, project_id, asset_type, canonical_value, display_name,
-                created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (project_id, asset_type, canonical_value)
-            DO UPDATE SET
-                display_name = COALESCE(assets.display_name, EXCLUDED.display_name),
-                updated_at = EXCLUDED.updated_at
-            RETURNING *
-            """,
-            (
-                asset_id,
-                project_id,
-                asset_type,
-                canonical_value,
-                normalized_display_name,
-                now,
-                now,
-            ),
-        ).fetchone()
-        if asset_row is None:
-            raise RuntimeError("Asset upsert did not return a record.")
-        asset = AssetRecord(
-            asset_id=asset_row["asset_id"],
-            project_id=asset_row["project_id"],
-            asset_type=asset_row["asset_type"],
-            canonical_value=asset_row["canonical_value"],
-            display_name=asset_row["display_name"],
-            created_at=asset_row["created_at"],
-            updated_at=asset_row["updated_at"],
-        )
-        connection.execute(
-            """
-            INSERT INTO engagement_assets (
-                engagement_id, asset_id, project_id, first_seen, last_seen, linked_by
-            ) VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT (engagement_id, asset_id)
-            DO UPDATE SET
-                first_seen = LEAST(engagement_assets.first_seen, EXCLUDED.first_seen),
-                last_seen = GREATEST(engagement_assets.last_seen, EXCLUDED.last_seen)
-            """,
-            (engagement_id, asset.asset_id, project_id, timestamp, timestamp, normalized_actor),
-        )
-        observation = AssetObservationRecord(
+        return _persist_asset_observation(
+            connection,
             engagement_id=engagement_id,
-            asset_id=asset.asset_id,
+            project_id=engagement["project_id"],
+            asset_type=asset_type,
+            canonical_value=canonical_value,
+            display_name=normalized_display_name,
             source=normalized_source,
             source_ref=source_ref,
             confidence=confidence,
             details=details or {},
             observed_at=timestamp,
-            created_at=now,
             created_by=normalized_actor,
+            created_at=now,
         )
-        connection.execute(
-            """
-            INSERT INTO asset_observations (
-                observation_id, engagement_id, asset_id, source, source_ref,
-                confidence, details_json, observed_at, created_at, created_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                observation.observation_id,
-                observation.engagement_id,
-                observation.asset_id,
-                observation.source,
-                observation.source_ref,
-                observation.confidence,
-                json.dumps(observation.details, ensure_ascii=False),
-                observation.observed_at,
-                observation.created_at,
-                observation.created_by,
-            ),
-        )
-    return asset, observation
 
 
 def list_assets(engagement_id: str) -> list[dict[str, Any]]:
