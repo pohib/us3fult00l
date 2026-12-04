@@ -218,6 +218,23 @@ The GUI is a first-class desktop application, not an administrative dashboard or
 11. Cleanup & Recovery — inventory assessment-created changes/artifacts, record cleanup attempts and verified restoration, and report residual items separately from remediation.
 12. Reporting — produce evidence-linked technical findings, coverage limitations, timelines, PoC and validation states, access transitions, attack paths, cleanup status, and executive/technical exports.
 
+12. Reporting — produce evidence-linked technical findings, coverage limitations, timelines, PoC and validation states, access transitions, attack paths, cleanup status, and executive/technical exports.
+
+### Arbitrary lifecycle entry and partial assessment support
+
+APTT must allow an operator to begin work at **any lifecycle phase or an individual workflow step**, rather than requiring the assessment to proceed chronologically from Engagement Setup or External Reconnaissance. The twelve phases describe connected capabilities and reporting structure; they are not a mandatory linear wizard or a prerequisite chain.
+
+- Provide an explicit entry action for every lifecycle workspace and supported workflow step. Examples include starting directly with Vulnerability Research, PoC Engineering, Internal Reconnaissance, Privilege Escalation Research, Post-Exploitation Research, Cleanup & Recovery, or Reporting.
+- Permit work to begin from a newly created or existing Engagement, an existing asset/finding/access context, or imported evidence such as scanner reports, inventories, logs, source-code results, configuration exports, screenshots, and manually supplied observations.
+- Do not require earlier lifecycle phases to be marked complete, and do not automatically execute preceding phases merely because they appear earlier in the lifecycle.
+- The selected entry point is explicit and persisted with the task/workflow context. Starting at a phase must not imply that earlier phases were completed, tested, or not applicable.
+- The deterministic Core evaluates the actual prerequisites of the selected operation. If required information is missing, it identifies the exact missing inputs, asks the operator for them, or proposes focused evidence-collection tasks. It must not impose unrelated phase-completion requirements.
+- The Planner may recommend work in earlier or later phases, or branch into parallel domain workflows, whenever new evidence creates a relevant gap. The lifecycle is iterative and evidence-driven, not a one-way state machine.
+- Support resuming any phase, workflow step, task, and imported investigation context after application restart. Preserve task dependencies, evidence provenance, asset/Engagement association, progress, and prior results.
+- Reporting is available at any time using the evidence currently available. Reports must clearly distinguish assessed coverage, unassessed areas, missing evidence, unsupported workflows, and inconclusive results; report generation must not wait for lifecycle completion.
+- GUI and CLI expose equivalent entry-point selection, evidence import, prerequisite inspection, resume, and reporting semantics through the shared Core.
+- Arbitrary entry does not bypass technical controls. Configured Scope, action/impact policy, approval rules, execution limits, and adapter capabilities continue to apply to each applicable operation. This is not a legal authorization gate and must not introduce one.
+
 ### PoC Engineering: generation, debugging, and repair
 - Search configured public/vendor/research sources for existing PoCs; retain source provenance, revision/hash where available, stated prerequisites, affected versions/platforms, license/source trust notes, and validation status. A link or repository label is not a validated PoC.
 - Evaluate a candidate against target evidence, product/version/build, architecture, configuration, dependencies, authentication context, and intended outcome. Record compatibility as confirmed, likely, incompatible, or unknown with rationale.
@@ -638,6 +655,9 @@ below remain the source of truth for individual acceptance items.
 - [ ] Shared asset/evidence model for external observations, authenticated observations, internal inventories, source-code findings, configuration evidence, access contexts, persistence assessments, post-exploitation observations, and cleanup records
 - [ ] Access Context Manager: track host/asset, principal, access mechanism, authentication context, privilege level, confirmed capabilities, timestamps, provenance, and unknowns; support multiple contexts and transitions
 - [ ] Represent the assessment lifecycle from external reconnaissance through initial access, internal reconnaissance, privilege escalation, persistence assessment, post-exploitation, lateral-movement research, cleanup, and reporting
+- [ ] Support arbitrary lifecycle entry: start any phase or individual workflow step without completing preceding phases; ingest existing evidence and resume work in-place
+- [ ] Persist selected entry point, phase/step progress, task dependencies, imported context, and evidence lineage so any workflow can resume after restart
+- [ ] Allow evidence-based reporting at any point, with explicit coverage gaps and incomplete/unassessed stages
 - [ ] Evidence-linked attack graph connecting assets, services, findings, identities, access contexts, privilege boundaries, trust relationships, and candidate/confirmed paths
 - [ ] Track assessment coverage by domain, access level, collection method, and evidence freshness
 - [ ] Timeline of scans, findings, access transitions, persistence tests, cleanup events, and analyst decisions
@@ -753,6 +773,10 @@ below remain the source of truth for individual acceptance items.
 - [ ] If a CWE hypothesis or PoC cannot be validated, explain the missing prerequisites/evidence and create focused follow-up requests rather than marking the weakness confirmed or silently retrying intrusive actions.
 - [ ] Add CWE taxonomy/version provenance and mapping tests; retain stable CWE identifiers in storage, API, CLI JSON, reports, and cross-language interfaces.
 - [ ] Add Assessment Discovery Engine and initial-entry-point handling for network, web/API, mobile, Wi-Fi, Bluetooth, endpoint, cloud, container/Kubernetes, source-code/SBOM, IoT/firmware, network appliances, databases, and manual/unknown evidence
+- [ ] Implement arbitrary-entry workflow planning in Core: accept a selected lifecycle phase or individual step as the starting point; do not require or auto-run preceding phases
+- [ ] Evaluate only the selected operation's real prerequisites; identify exact missing inputs and request them or generate focused evidence-collection tasks
+- [ ] Support evidence-driven backward, forward, and parallel workflow branching across domains while preserving Engagement, asset, task, and evidence lineage
+- [ ] Make entry-point selection, prerequisite inspection, continuation/resume, and partial reporting equivalent across GUI and CLI; report coverage gaps without requiring lifecycle completion
 - [ ] Add Asset Classification Engine with confidence, provenance, timestamps, contradictory evidence, and explicit unknown/not-observed/not-tested/not-applicable/unsupported/out-of-scope states
 - [ ] Preserve project and engagement context throughout discovery; correlate newly discovered internal assets into the current engagement only after scope evaluation
 - [ ] Add Attack Surface Mapper and Domain Workflow Registry; support multiple workflows per asset and correlate multiple entry points into one engagement graph

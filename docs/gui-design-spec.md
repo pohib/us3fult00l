@@ -78,6 +78,16 @@ Engagement creation without Scope is supported. Scoped Assessment and Unscoped A
 
 ## 6. Pentest lifecycle workspaces
 
+Every lifecycle workspace is an independent valid entry point into an Engagement. The operator can open any phase or supported workflow step directly, including when earlier phases have not been performed. The lifecycle ordering below communicates relationships and navigation, not a mandatory execution sequence.
+
+- Provide a clear **Start here** / **Open workflow** action in each workspace and allow direct navigation from assets, findings, evidence, imported reports, and Access Contexts into the relevant workflow.
+- On entry, show the selected Engagement and object context, available evidence, actual prerequisites, missing inputs, and relevant technical policy state. Do not display unrelated earlier phases as blockers.
+- Offer focused collection tasks or request the exact missing information when a selected operation has unmet prerequisites. Do not silently run earlier phases.
+- Preserve progress and context when switching workspaces or restarting the application. The operator can resume any phase or task.
+- Keep lifecycle navigation, task execution state, and assessment coverage separate. An unfinished earlier phase does not imply a later workflow is unavailable.
+- Allow report generation at any point and visibly label incomplete coverage, unknowns, and unassessed areas.
+- GUI and CLI must use the same Core entry-point and prerequisite semantics.
+
 ### Reconnaissance
 Provide Domain, DNS, Subdomain, Network, Port, Service, TLS, Web, API, Fingerprinting, and External Exposure workspaces. The central table shows assets, addresses, ports, services, versions, source, and confidence. Additional views include asset maps, discovery charts, and raw/normalized results.
 
