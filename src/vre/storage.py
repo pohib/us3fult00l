@@ -1350,7 +1350,7 @@ def get_engagement_timeline(
                 entity_id=row["task_id"],
                 actor=row["actor"],
                 summary=(
-                    f"{row['task_type']} on {row['target']}: "
+                    f"{row['task_type']} on {row['target'][:256]}: "
                     f"{row['from_status'] or 'created'} → {row['to_status']}"
                 ),
                 details={
