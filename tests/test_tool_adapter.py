@@ -40,7 +40,7 @@ class MismatchedGate:
         )
 
 
-def context() -> ExecutionContext:
+def make_context() -> ExecutionContext:
     return ExecutionContext(
         engagement_id=str(uuid4()),
         target="127.0.0.1",
@@ -49,83 +49,94 @@ def context() -> ExecutionContext:
     )
 
 
-@pytest.mark.asyncio
-async def test_executor_runs_argv_without_shell_and_captures_output() -> None:
-    result = await SubprocessExecutor(AllowGate()).execute(
-        ToolCommand(
-            executable=sys.executable,
-            args=("-c", "import sys; print(sys.argv[1])", "value; touch /tmp/not-created"),
-        ),
-        context=context(),
-    )
+def test_executor_runs_argv_without_shell_and_captures_output() -> None:
+    async def run():
+        return await SubprocessExecutor(AllowGate()).execute(
+            ToolCommand(
+                executable=sys.executable,
+                args=("-c", "import sys; print(sys.argv[1])", "value; touch /tmp/not-created"),
+            ),
+            context=make_context(),
+        )
 
+    result = asyncio.run(run())
     assert result.exit_code == 0
     assert result.stdout.decode().strip() == "value; touch /tmp/not-created"
     assert result.stderr == b""
     assert result.finished_at >= result.started_at
 
 
-@pytest.mark.asyncio
-async def test_executor_refuses_to_start_without_scope_permit() -> None:
-    executor = SubprocessExecutor(DenyGate())
-    with pytest.raises(ExecutionDenied):
-        await executor.execute(
+def test_executor_refuses_to_start_without_scope_permit() -> None:
+    async def run():
+        await SubprocessExecutor(DenyGate()).execute(
             ToolCommand(executable=sys.executable, args=("-c", "raise SystemExit(99)")),
-            context=context(),
+            context=make_context(),
         )
 
+    with pytest.raises(ExecutionDenied):
+        asyncio.run(run())
 
-@pytest.mark.asyncio
-async def test_executor_rejects_permit_for_different_scope_decision() -> None:
-    executor = SubprocessExecutor(MismatchedGate())
-    with pytest.raises(ExecutionDenied, match="different decision"):
-        await executor.execute(
+
+def test_executor_rejects_permit_for_different_scope_decision() -> None:
+    async def run():
+        await SubprocessExecutor(MismatchedGate()).execute(
             ToolCommand(executable=sys.executable, args=("-c", "pass")),
-            context=context(),
+            context=make_context(),
         )
 
+    with pytest.raises(ExecutionDenied, match="different decision"):
+        asyncio.run(run())
 
-@pytest.mark.asyncio
-async def test_executor_enforces_timeout() -> None:
-    executor = SubprocessExecutor(
-        AllowGate(), ExecutionLimits(timeout_seconds=0.1, terminate_grace_seconds=0.1)
-    )
-    with pytest.raises(ExecutionTimedOut):
+
+def test_executor_enforces_timeout() -> None:
+    async def run():
+        executor = SubprocessExecutor(
+            AllowGate(), ExecutionLimits(timeout_seconds=0.1, terminate_grace_seconds=0.1)
+        )
         await executor.execute(
             ToolCommand(executable=sys.executable, args=("-c", "import time; time.sleep(5)")),
-            context=context(),
+            context=make_context(),
         )
 
+    with pytest.raises(ExecutionTimedOut):
+        asyncio.run(run())
 
-@pytest.mark.asyncio
-async def test_executor_enforces_combined_stdout_stderr_limit() -> None:
-    executor = SubprocessExecutor(
-        AllowGate(),
-        ExecutionLimits(max_output_bytes=1024, timeout_seconds=5),
-    )
-    with pytest.raises(OutputLimitExceeded):
+
+def test_executor_enforces_combined_stdout_stderr_limit() -> None:
+    async def run():
+        executor = SubprocessExecutor(
+            AllowGate(), ExecutionLimits(max_output_bytes=1024, timeout_seconds=5)
+        )
         await executor.execute(
             ToolCommand(
                 executable=sys.executable,
                 args=("-c", "import sys; sys.stdout.write('x' * 2048)"),
             ),
-            context=context(),
+            context=make_context(),
         )
 
+    with pytest.raises(OutputLimitExceeded):
+        asyncio.run(run())
 
-@pytest.mark.asyncio
-async def test_executor_cleans_up_process_when_caller_cancels() -> None:
-    executor = SubprocessExecutor(AllowGate())
-    task = asyncio.create_task(
-        executor.execute(
-            ToolCommand(executable=sys.executable, args=("-c", "import time; time.sleep(5)")),
-            context=context(),
+
+def test_executor_cleans_up_process_when_caller_cancels() -> None:
+    async def run():
+        executor = SubprocessExecutor(AllowGate())
+        task = asyncio.create_task(
+            executor.execute(
+                ToolCommand(
+                    executable=sys.executable,
+                    args=("-c", "import time; time.sleep(5)"),
+                ),
+                context=make_context(),
+            )
         )
-    )
-    await asyncio.sleep(0.1)
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
+        await asyncio.sleep(0.1)
+        task.cancel()
         await task
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(run())
 
 
 def test_locate_executable_reports_missing_binary_without_guessing() -> None:
@@ -139,13 +150,13 @@ def test_locate_executable_reports_missing_binary_without_guessing() -> None:
 
 
 def test_parse_version_compares_numeric_components() -> None:
-    assert parse_version("Nmap version 7.96", pattern=r"version\\s+([0-9.]+)") == (
+    pattern = r"version\s+([0-9.]+)"
+    assert parse_version("Nmap version 7.96", pattern=pattern) == ("7.96", None)
+    assert parse_version("Nmap version 7.96", pattern=pattern, minimum=(7, 95)) == (
         "7.96",
-        None,
+        True,
     )
-    assert parse_version(
-        "Nmap version 7.96", pattern=r"version\\s+([0-9.]+)", minimum=(7, 95)
-    ) == ("7.96", True)
-    assert parse_version(
-        "Nmap version 7.9", pattern=r"version\\s+([0-9.]+)", minimum=(7, 10)
-    ) == ("7.9", False)
+    assert parse_version("Nmap version 7.9", pattern=pattern, minimum=(7, 10)) == (
+        "7.9",
+        False,
+    )
