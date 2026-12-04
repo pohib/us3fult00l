@@ -213,7 +213,13 @@ def test_no_cve_result_requests_linux_package_revision_evidence() -> None:
                 os_matches=["Linux 6.x"],
             )
         ],
-        [ServiceResearch(fingerprint=fingerprint, candidates=[])],
+        [
+            ServiceResearch(
+                fingerprint=fingerprint,
+                candidates=[],
+                lookup_status="completed",
+            )
+        ],
         [],
         ["NVD keyword search"],
     )
@@ -243,7 +249,13 @@ def test_no_cve_package_workflow_is_not_triggered_when_research_failed() -> None
     recommendations = generate_follow_up_recommendations(
         [fingerprint],
         [HostFingerprint(address="192.0.2.61", status="up", os_matches=["Linux"])],
-        [ServiceResearch(fingerprint=fingerprint, candidates=[])],
+        [
+            ServiceResearch(
+                fingerprint=fingerprint,
+                candidates=[],
+                lookup_status="failed",
+            )
+        ],
         ["NVD request failed"],
         ["NVD keyword search"],
     )
