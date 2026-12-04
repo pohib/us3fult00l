@@ -934,14 +934,18 @@ def _validate_task_idempotency_match(
         raise ValueError(
             "Task idempotency key is already associated with different parameters."
         )
-    if existing.scope_decision_id is not None:
-        previous_decision = get_scope_decision(
-            existing.engagement_id, existing.scope_decision_id
+    if existing.scope_decision_id is None:
+        raise ValueError("Existing task has no Scope decision for idempotency comparison.")
+    previous_decision = get_scope_decision(
+        existing.engagement_id, existing.scope_decision_id
+    )
+    if (
+        previous_decision is None
+        or previous_decision["request"].third_party != third_party
+    ):
+        raise ValueError(
+            "Task idempotency key is already associated with different parameters."
         )
-        if previous_decision is not None and previous_decision["request"].third_party != third_party:
-            raise ValueError(
-                "Task idempotency key is already associated with different parameters."
-            )
 
 
 def create_task(
