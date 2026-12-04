@@ -63,6 +63,19 @@ class PersistentScopeExecutionGate:
             prior_decision: ScopeDecision = prior["decision"]
             if not prior_decision.allowed:
                 raise ExecutionDenied("The preflight scope decision was denied.")
+            if (
+                prior_decision.decision_id != context.scope_decision_id
+                or prior_decision.engagement_id != context.engagement_id
+                or prior_decision.action != prior_request.action
+                or prior_decision.policy_version != prior.get("policy_version")
+            ):
+                raise ExecutionDenied(
+                    "Persisted preflight decision metadata is inconsistent."
+                )
+            if prior.get("task_id") is not None and prior["task_id"] != context.task_id:
+                raise ExecutionDenied(
+                    "Execution task does not match the preflight decision task."
+                )
 
             expected = (
                 context.engagement_id,
