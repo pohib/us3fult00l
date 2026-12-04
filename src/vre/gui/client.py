@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -75,3 +76,29 @@ class ApiClient:
 
     def put(self, path: str, payload: dict[str, object]) -> Any:
         return self.request("PUT", path, json=payload)
+
+    def download_to_file(self, path: str, destination: str) -> dict[str, object]:
+        """Download an immutable API artifact directly to the chosen local path."""
+        try:
+            response = self._client.get(path)
+        except httpx.HTTPError as exc:
+            raise ApiClientError(f"Cannot download from APTT API: {exc}") from exc
+        if response.is_error:
+            try:
+                payload = response.json()
+                detail = (
+                    payload.get("detail", payload)
+                    if isinstance(payload, dict) else payload
+                )
+            except ValueError:
+                detail = response.text[:1000]
+            raise ApiClientError(
+                f"APTT API returned {response.status_code}: {detail}"
+            )
+        output = Path(destination)
+        written = output.write_bytes(response.content)
+        return {
+            "path": str(output),
+            "size_bytes": written,
+            "sha256": response.headers.get("X-Content-SHA256"),
+        }
