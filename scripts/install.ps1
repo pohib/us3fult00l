@@ -98,14 +98,16 @@ if not exist "%APPT_ROOT%\compose.yaml" (
   echo APTT installation is missing. Run the installer again. 1>&2
   exit /b 1
 )
-if "%~1"=="-h" goto show_help
-if "%~1"=="--help" goto show_help
-docker compose --env-file "%APPT_ROOT%\.env" -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" up --build -d postgres api worker
+set "APPT_COMPOSE=docker compose --progress quiet --env-file \"%APPT_ROOT%\.env\" -f \"%APPT_ROOT%\compose.yaml\" --project-directory \"%APPT_ROOT%\""
+if "%~1"=="" goto show_help
+for %%A in (%*) do if /I "%%~A"=="--help" goto show_help
+for %%A in (%*) do if /I "%%~A"=="-h" goto show_help
+%APPT_COMPOSE% up -d --no-deps postgres api worker >nul 2>&1
 if errorlevel 1 exit /b %errorlevel%
-docker compose --env-file "%APPT_ROOT%\.env" -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" run --rm --no-deps cli %*
+%APPT_COMPOSE% run --no-deps --rm cli %*
 exit /b %errorlevel%
 :show_help
-docker compose --env-file "%APPT_ROOT%\.env" -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" run --build --no-deps --rm cli %*
+%APPT_COMPOSE% run --no-deps --rm cli %*
 exit /b %errorlevel%
 '@
 Set-Content -Path $LauncherPath -Value $Launcher -Encoding ascii
@@ -125,8 +127,9 @@ Write-Host "[APTT] Waiting for API health check..."
 $healthy = $false
 for ($attempt = 0; $attempt -lt 90; $attempt++) {
     try {
-        $response = Invoke-WebRequest -Uri "http://127.0.0.1:8765/health" -UseBasicParsing -TimeoutSec 3
-        if ($response.StatusCode -eq 200) { $healthy = $true; break }
+        $healthCode = 'import os, urllib.request; request = urllib.request.Request("http://127.0.0.1:8765/health", headers={"Authorization": "Bearer " + os.environ["APTT_API_TOKEN"]}); urllib.request.urlopen(request, timeout=3)'
+        docker compose --progress quiet --env-file $EnvFile -f (Join-Path $App "compose.yaml") --project-directory $App exec -T api python -c $healthCode *> $null
+        if ($LASTEXITCODE -eq 0) { $healthy = $true; break }
     } catch { }
     Start-Sleep -Seconds 2
 }
@@ -136,7 +139,7 @@ if (-not $healthy) {
 }
 
 Write-Host "[APTT] Checking CLI..."
-docker compose --env-file $EnvFile -f (Join-Path $App "compose.yaml") --project-directory $App run --build --no-deps --rm cli --help *> $null
+docker compose --progress quiet --env-file $EnvFile -f (Join-Path $App "compose.yaml") --project-directory $App run --no-deps --rm cli --help *> $null
 if ($LASTEXITCODE -ne 0) { throw "APTT CLI smoke test failed." }
 
 Write-Host "[APTT] Installation completed. Open a new terminal or run: aptt --help" -ForegroundColor Green
