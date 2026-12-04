@@ -371,7 +371,10 @@ ADDITIONAL_CATALOG_CAPABILITIES = (
         domains=("identity", "windows", "network"),
         supported_platforms=("kali", "linux", "windows"),
         actions=("low_impact_discovery", "authenticated_check"),
-        notes="Planned protocol and identity assessment adapters; individual modules require separate capability definitions.",
+        notes=(
+            "Planned protocol and identity assessment adapters; individual modules "
+            "require separate capability definitions."
+        ),
     ),
     ToolCapability(
         tool_id="ldapsearch",
@@ -423,7 +426,10 @@ ADDITIONAL_CATALOG_CAPABILITIES = (
         domains=("wifi",),
         supported_platforms=("kali", "linux", "macos"),
         actions=("passive_collection", "active_scan", "diagnostic_validation"),
-        notes="Planned wireless assessment integration; monitor-mode and injection capabilities require explicit hardware and authorization checks.",
+        notes=(
+            "Planned wireless assessment integration; monitor-mode and injection "
+            "capabilities require explicit hardware and authorization checks."
+        ),
     ),
     ToolCapability(
         tool_id="bettercap",
@@ -431,7 +437,10 @@ ADDITIONAL_CATALOG_CAPABILITIES = (
         domains=("network", "wifi", "bluetooth"),
         supported_platforms=("kali", "linux", "macos"),
         actions=("passive_collection", "active_scan", "diagnostic_validation"),
-        notes="Planned network and wireless assessment integration; active interception requires explicit authorization.",
+        notes=(
+            "Planned network and wireless assessment integration; active interception "
+            "requires explicit authorization."
+        ),
     ),
     ToolCapability(
         tool_id="mobsf",
@@ -464,7 +473,10 @@ ADDITIONAL_CATALOG_CAPABILITIES = (
         domains=("mobile", "linux", "windows", "macos"),
         supported_platforms=("kali", "linux", "windows", "macos"),
         actions=("diagnostic_validation", "authenticated_check"),
-        notes="Planned runtime instrumentation integration; target and device authorization are mandatory.",
+        notes=(
+            "Planned runtime instrumentation integration; target and device "
+            "authorization are mandatory."
+        ),
     ),
     ToolCapability(
         tool_id="prowler",
@@ -606,7 +618,10 @@ ADDITIONAL_CATALOG_CAPABILITIES = (
         domains=("identity", "linux", "windows"),
         supported_platforms=("kali", "linux", "windows"),
         actions=("diagnostic_validation",),
-        notes="Planned offline password-audit integration; input handling and authorization boundaries required.",
+        notes=(
+            "Planned offline password-audit integration; input handling and "
+            "authorization boundaries required."
+        ),
     ),
     ToolCapability(
         tool_id="john-the-ripper",
@@ -622,7 +637,10 @@ ADDITIONAL_CATALOG_CAPABILITIES = (
         domains=("identity", "network", "web"),
         supported_platforms=("kali", "linux", "macos"),
         actions=("active_scan", "authenticated_check"),
-        notes="Planned online authentication audit integration with strict rate and lockout controls.",
+        notes=(
+            "Planned online authentication audit integration with strict rate and "
+            "lockout controls."
+        ),
     ),
     ToolCapability(
         tool_id="metasploit-framework",
@@ -630,7 +648,10 @@ ADDITIONAL_CATALOG_CAPABILITIES = (
         domains=("network", "web", "linux", "windows"),
         supported_platforms=("kali", "linux", "windows", "macos"),
         actions=("diagnostic_validation", "exploit_execution", "post_access"),
-        notes="Planned exploit research and authorized validation integration; no execution adapter is currently available.",
+        notes=(
+            "Planned exploit research and authorized validation integration; no "
+            "execution adapter is currently available."
+        ),
     ),
     ToolCapability(
         tool_id="searchsploit",
