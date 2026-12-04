@@ -2477,7 +2477,10 @@ def create_cwe_hypothesis(
                 cwe_list_version, mapping_source, rationale, confidence, status,
                 evidence_refs_json, missing_evidence_json, validation_guidance_json,
                 component_context_json, created_by, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSONB), ?, ?, ?)
+            ) VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                CAST(? AS JSONB), CAST(? AS JSONB), ?, ?, ?
+            )
             """,
             (
                 record.hypothesis_id, record.engagement_id, record.finding_id,
