@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -28,11 +29,14 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSplitter,
     QSizePolicy,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -77,6 +81,7 @@ class MainWindow(QMainWindow):
         ("Reports", "reports"),
         ("Timeline", "timeline"),
         ("Tools", "tools"),
+        ("Knowledge Base", "knowledge_base"),
     )
 
     def __init__(self, *, base_url: str, token: str) -> None:
@@ -128,6 +133,13 @@ class MainWindow(QMainWindow):
         navigation_layout.setContentsMargins(0, 0, 0, 0)
         navigation_layout.setSpacing(3)
         for label, page_id in self._NAVIGATION:
+            if page_id == "knowledge_base":
+                separator = QFrame()
+                separator.setFrameShape(QFrame.Shape.HLine)
+                separator.setObjectName("navigationSeparator")
+                navigation_layout.addSpacing(10)
+                navigation_layout.addWidget(separator)
+                navigation_layout.addSpacing(6)
             button = QPushButton(label)
             button.setObjectName("navButton")
             button.setCheckable(True)
@@ -229,6 +241,8 @@ class MainWindow(QMainWindow):
                 dashboard.setObjectName("dashboardIntro")
                 page_layout.addWidget(dashboard)
                 page_layout.addStretch(1)
+            elif page_id == "knowledge_base":
+                self._build_knowledge_base_page(page_layout)
             else:
                 table = QTableWidget()
                 table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -438,11 +452,162 @@ class MainWindow(QMainWindow):
         )
         self.load_current_page()
 
+    def _build_knowledge_base_page(self, page_layout: QVBoxLayout) -> None:
+        """Create a local/offline KB browser independent of project and API state."""
+        from PySide6.QtWidgets import QLineEdit
+
+        toolbar = QHBoxLayout()
+        self.kb_search_input = QLineEdit()
+        self.kb_search_input.setObjectName("knowledgeBaseSearch")
+        self.kb_search_input.setPlaceholderText("Search articles, CVE/CWE IDs, tools, topics…")
+        self.kb_search_input.returnPressed.connect(self._search_knowledge_base)
+        search_button = QPushButton("Search")
+        search_button.clicked.connect(self._search_knowledge_base)
+        reset_button = QPushButton("Categories")
+        reset_button.clicked.connect(self._load_knowledge_base)
+        toolbar.addWidget(self.kb_search_input, 1)
+        toolbar.addWidget(search_button)
+        toolbar.addWidget(reset_button)
+        page_layout.addLayout(toolbar)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.kb_tree = QTreeWidget()
+        self.kb_tree.setObjectName("knowledgeBaseTree")
+        self.kb_tree.setHeaderHidden(True)
+        self.kb_tree.setMinimumWidth(220)
+        self.kb_tree.itemClicked.connect(self._knowledge_base_item_selected)
+        self.kb_reader = QPlainTextEdit()
+        self.kb_reader.setObjectName("knowledgeBaseReader")
+        self.kb_reader.setReadOnly(True)
+        self.kb_reader.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        splitter.addWidget(self.kb_tree)
+        splitter.addWidget(self.kb_reader)
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 3)
+        page_layout.addWidget(splitter, 1)
+        self.kb_status = QLabel("Knowledge Base is loaded locally.")
+        self.kb_status.setObjectName("knowledgeBaseStatus")
+        self.kb_status.setWordWrap(True)
+        page_layout.addWidget(self.kb_status)
+        self._knowledge_base = None
+
+    def _load_knowledge_base(self) -> None:
+        from vre.knowledge_base import KnowledgeBase, KnowledgeBaseError
+
+        try:
+            self._knowledge_base = KnowledgeBase()
+            self.kb_tree.clear()
+            category_items: dict[str, QTreeWidgetItem] = {}
+            for category in self._knowledge_base.categories():
+                item = QTreeWidgetItem([category["name"]])
+                item.setData(0, Qt.ItemDataRole.UserRole, category["path"] + "/README.md")
+                self.kb_tree.addTopLevelItem(item)
+                category_items[category["name"]] = item
+
+            for article in self._knowledge_base.articles():
+                parts = article.path.split("/")
+                if len(parts) < 2 or parts[-1] in {"README.md", "KB-INDEX.md"}:
+                    continue
+                parent = category_items.get(parts[0])
+                if parent is None:
+                    continue
+                for part in parts[1:-1]:
+                    child = next(
+                        (
+                            parent.child(index)
+                            for index in range(parent.childCount())
+                            if parent.child(index).text(0) == part
+                            and parent.child(index).data(0, Qt.ItemDataRole.UserRole) is None
+                        ),
+                        None,
+                    )
+                    if child is None:
+                        child = QTreeWidgetItem([part])
+                        parent.addChild(child)
+                    parent = child
+                article_item = QTreeWidgetItem([article.title])
+                article_item.setData(0, Qt.ItemDataRole.UserRole, article.path)
+                parent.addChild(article_item)
+            self.kb_tree.expandToDepth(0)
+            self.kb_status.setText(
+                f"{len(self._knowledge_base.articles())} Markdown documents · offline"
+            )
+        except KnowledgeBaseError as exc:
+            self._knowledge_base = None
+            self.kb_tree.clear()
+            self.kb_status.setText(str(exc))
+            self.kb_reader.setPlainText(str(exc))
+
+    def _search_knowledge_base(self) -> None:
+        from vre.knowledge_base import KnowledgeBaseError
+
+        if self._knowledge_base is None:
+            self._load_knowledge_base()
+        if self._knowledge_base is None:
+            return
+        query = self.kb_search_input.text().strip()
+        if not query:
+            self._load_knowledge_base()
+            return
+        try:
+            results = self._knowledge_base.search(query, limit=100)
+        except KnowledgeBaseError as exc:
+            self.kb_status.setText(str(exc))
+            return
+        self.kb_tree.clear()
+        for result in results:
+            item = QTreeWidgetItem([
+                f"{result['title']}  [{result['status']}]"
+            ])
+            item.setData(0, Qt.ItemDataRole.UserRole, result["path"])
+            item.setToolTip(0, result["snippet"])
+            self.kb_tree.addTopLevelItem(item)
+        self.kb_status.setText(f"{len(results)} matching articles")
+        if not results:
+            self.kb_reader.setPlainText("No matching knowledge-base articles.")
+
+    def _knowledge_base_item_selected(
+        self, item: QTreeWidgetItem, _column: int
+    ) -> None:
+        from vre.knowledge_base import KnowledgeBaseError
+
+        if self._knowledge_base is None:
+            return
+        identifier = item.data(0, Qt.ItemDataRole.UserRole)
+        if not identifier:
+            return
+        try:
+            article = self._knowledge_base.show(str(identifier))
+        except KnowledgeBaseError as exc:
+            self.kb_status.setText(str(exc))
+            return
+        sources = self._knowledge_base.sources(str(identifier))
+        source_lines = [
+            f"- {source.get('title', 'Untitled')} — {source.get('publisher', 'Unknown publisher')} — {source.get('url', '')}"
+            for source in sources
+        ]
+        header = (
+            f"{article.title}\n"
+            f"KB ID: {article.kb_id or 'index'}\n"
+            f"Category: {article.category}\n"
+            f"Status: {article.status}\n"
+            f"Tags: {', '.join(article.tags)}\n"
+            f"Path: {article.path}\n"
+        )
+        self.kb_reader.setPlainText(
+            header + "\n" + article.content
+            + ("\n\nSOURCES\n" + "\n".join(source_lines) if source_lines else "")
+        )
+        self.kb_status.setText(f"Opened {article.path}")
+
     def refresh(self) -> None:
         self.load_projects()
 
     def load_current_page(self) -> None:
         if self.current_page == "dashboard":
+            return
+        if self.current_page == "knowledge_base":
+            self._load_knowledge_base()
             return
         if self.current_page == "projects":
             self._request(
