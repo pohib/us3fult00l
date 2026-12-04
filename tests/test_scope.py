@@ -80,7 +80,12 @@ def test_scope_domain_rule_matches_subdomains_but_not_lookalikes() -> None:
 def test_scope_supports_idn_and_url_port_constraints() -> None:
     policy = make_policy(
         inclusions=(
-            ScopeRule(kind="domain", value="пример.рф", ports=(443,), protocols=("https",)),
+            ScopeRule(
+            kind="domain",
+            value="пример.рф",
+            ports=(443,),
+            protocols=("https",),
+        ),
         )
     )
 
@@ -107,7 +112,9 @@ def test_scope_supports_idn_and_url_port_constraints() -> None:
         ({"target": "-sV"}, "Invalid target"),
     ],
 )
-def test_scope_denies_policy_mismatches(overrides: dict[str, object], reason: str) -> None:
+def test_scope_denies_policy_mismatches(
+    overrides: dict[str, object], reason: str
+) -> None:
     result = evaluate_scope(make_policy(), make_request(**overrides))
 
     assert result.allowed is False
@@ -155,3 +162,54 @@ def test_scope_rule_rejects_invalid_ports_and_networks() -> None:
         ScopeRule(kind="cidr", value="192.0.2.1/99")
     with pytest.raises(ValidationError):
         ScopeRule(kind="hostname", value="example.org", ports=(70000,))
+
+
+
+def test_scope_infers_protocol_from_absolute_url() -> None:
+    policy = make_policy(
+        inclusions=(
+            ScopeRule(kind="domain", value="example.org", protocols=("https",)),
+        )
+    )
+
+    result = evaluate_scope(
+        policy,
+        make_request(target="https://example.org/assessment"),
+    )
+
+    assert result.allowed is True
+
+
+@pytest.mark.parametrize(
+    ("overrides", "reason"),
+    [
+        (
+            {"target": "https://example.org:443/", "port": 8443},
+            "conflicts with the URL authority",
+        ),
+        (
+            {"target": "https://example.org/", "protocol": "http"},
+            "conflicts with the URL scheme",
+        ),
+        (
+            {"target": "https://user:secret@example.org/"},
+            "Invalid target",
+        ),
+    ],
+)
+def test_scope_rejects_conflicting_or_credentialed_url_authority(
+    overrides: dict[str, object], reason: str
+) -> None:
+    policy = make_policy(
+        inclusions=(ScopeRule(kind="domain", value="example.org"),)
+    )
+
+    result = evaluate_scope(policy, make_request(**overrides))
+
+    assert result.allowed is False
+    assert reason in result.reason
+
+
+def test_scope_rejects_unsupported_protocol_values() -> None:
+    with pytest.raises(ValidationError, match="Unsupported scope protocol"):
+        make_request(protocol="ssh")
