@@ -100,7 +100,7 @@ class ScopeRule(BaseModel):
 
 
 class ScopePolicy(BaseModel):
-    """Versioned policy snapshot; authorization is an operator attestation."""
+    """Versioned technical target/action/time policy snapshot."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -112,16 +112,11 @@ class ScopePolicy(BaseModel):
     permitted_actions: tuple[ScopeAction, ...] = ()
     valid_from: datetime
     valid_until: datetime
-    authorization_reference: str = Field(min_length=1, max_length=2048)
-    authorizing_party: str = Field(min_length=1, max_length=256)
-    responsible_operator: str = Field(min_length=1, max_length=256)
-    confirmed_at: datetime
     unrestricted_reason: str | None = Field(default=None, max_length=2000)
-    unrestricted_confirmed_at: datetime | None = None
 
     @model_validator(mode="after")
     def validate_policy(self) -> ScopePolicy:
-        for value in (self.valid_from, self.valid_until, self.confirmed_at):
+        for value in (self.valid_from, self.valid_until):
             if value.tzinfo is None or value.utcoffset() is None:
                 raise ValueError("Scope policy timestamps must be timezone-aware.")
         if self.valid_until <= self.valid_from:
@@ -133,13 +128,6 @@ class ScopePolicy(BaseModel):
         if self.mode == ScopeMode.UNRESTRICTED_TARGETS:
             if not self.unrestricted_reason or not self.unrestricted_reason.strip():
                 raise ValueError("Unrestricted target scope requires a recorded reason.")
-            if self.unrestricted_confirmed_at is None:
-                raise ValueError("Unrestricted target scope requires separate confirmation.")
-            if (
-                self.unrestricted_confirmed_at.tzinfo is None
-                or self.unrestricted_confirmed_at.utcoffset() is None
-            ):
-                raise ValueError("Unrestricted scope confirmation must be timezone-aware.")
         return self
 
 
@@ -280,7 +268,7 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
     if at.tzinfo is None or at.utcoffset() is None:
         return decision(False, "Request timestamp must be timezone-aware.")
     if not policy.valid_from <= at <= policy.valid_until:
-        return decision(False, "Request is outside the authorization time window.")
+        return decision(False, "Request is outside the configured Scope time window.")
     if request.action not in policy.permitted_actions:
         return decision(False, "Action category is not permitted by this engagement.")
     if request.port is not None and url_port is not None and request.port != url_port:
@@ -309,18 +297,6 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
             False,
             "Target matches an explicit exclusion.",
             f"{matching_exclusion.kind}:{matching_exclusion.value}",
-        )
-
-    if request.third_party is True:
-        return decision(
-            False,
-            "Third-party infrastructure requires separate authorization evidence.",
-        )
-    if request.third_party is None:
-        return decision(
-            False,
-            "Third-party/shared-infrastructure status is unknown; "
-            "authorization review is required.",
         )
 
     if policy.mode == ScopeMode.UNRESTRICTED_TARGETS:
