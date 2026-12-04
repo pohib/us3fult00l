@@ -89,6 +89,8 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
     report = get_report(report_id)
     assert report is not None
     assert report.engagement_id == engagement.engagement_id
+    assert report.origin_task_id == task.task_id
+    assert report.origin_task_attempt == 1
     artifacts = list_task_artifacts(task.task_id)
     assert {item["name"] for item in artifacts} == {
         f"nmap-{task.task_id}-attempt-1.xml",
