@@ -13,7 +13,7 @@ from vre.api.schemas import AnalyzeRequest
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
-from vre.core.models import ResearchReport
+from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
@@ -244,6 +244,15 @@ def _render_text(report: ResearchReport) -> str:
     return "\n".join(lines)
 
 
+def _read_bounded_input(stream) -> str:
+    raw = stream.read(MAX_SCAN_INPUT_CHARS + 1)
+    if len(raw) > MAX_SCAN_INPUT_CHARS:
+        raise ValueError(
+            f"input exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit"
+        )
+    return raw
+
+
 def _analyze(
     input_name: str,
     input_format: str,
@@ -260,18 +269,25 @@ def _analyze(
                 file=sys.stderr,
             )
             pasted_lines: list[str] = []
+            total_chars = 0
             while True:
                 line = sys.stdin.readline()
                 if not line:
                     break
                 if line.strip() == ".end":
                     break
+                total_chars += len(line)
+                if total_chars > MAX_SCAN_INPUT_CHARS:
+                    raise ValueError(
+                        f"input exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit"
+                    )
                 pasted_lines.append(line)
             raw = "".join(pasted_lines)
         elif input_name == "-":
-            raw = sys.stdin.read()
+            raw = _read_bounded_input(sys.stdin)
         else:
-            raw = Path(input_name).read_text(encoding="utf-8")
+            with Path(input_name).open("r", encoding="utf-8") as input_stream:
+                raw = _read_bounded_input(input_stream)
         source_name = (
             "interactive paste" if paste
             else "stdin" if input_name == "-"
