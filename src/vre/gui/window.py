@@ -567,7 +567,7 @@ class MainWindow(QMainWindow):
         layout.addRow("Project name", name)
         layout.addRow("Description", description)
         buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Create
+            QDialogButtonBox.StandardButton.Save
             | QDialogButtonBox.StandardButton.Cancel
         )
         buttons.accepted.connect(dialog.accept)
@@ -646,7 +646,7 @@ class MainWindow(QMainWindow):
         layout.addRow(hint)
 
         buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Create
+            QDialogButtonBox.StandardButton.Save
             | QDialogButtonBox.StandardButton.Cancel
         )
         buttons.accepted.connect(dialog.accept)
