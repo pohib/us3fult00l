@@ -113,6 +113,9 @@ class ServiceResearch(BaseModel):
     fingerprint: ServiceFingerprint
     candidates: list[VulnerabilityCandidate] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    lookup_status: Literal[
+        "not_attempted", "completed", "partial", "failed", "deferred"
+    ] = "not_attempted"
 
 
 
