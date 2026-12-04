@@ -36,6 +36,10 @@ compose() {
 }
 
 # Help is local CLI functionality and must never start application services.
+if (($# == 0)); then
+  compose run --no-deps --rm cli
+  exit $?
+fi
 for arg in "$@"; do
   if [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
     compose run --no-deps --rm cli "$@"
