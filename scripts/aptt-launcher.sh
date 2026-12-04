@@ -40,6 +40,17 @@ if (($# == 0)); then
   compose run --no-deps --rm cli
   exit $?
 fi
+
+# KB commands use the host's Python standard library and local Markdown corpus.
+# They do not start Docker, PostgreSQL, the API, or the Worker.
+if [[ "${1:-}" == "kb" ]]; then
+  if command -v python3 >/dev/null 2>&1; then
+    exec python3 "$APP/scripts/aptt-kb.py" "$@"
+  fi
+  # Container fallback remains one-shot and does not start application services.
+  compose run --no-deps --rm cli "$@"
+  exit $?
+fi
 for arg in "$@"; do
   if [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
     compose run --no-deps --rm cli "$@"
