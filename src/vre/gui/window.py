@@ -61,6 +61,7 @@ class MainWindow(QMainWindow):
         ("Projects", "projects"),
         ("Engagements", "engagements"),
         ("Scope", "scope"),
+        ("Scope decisions", "scope_decisions"),
         ("Assets", "assets"),
         ("Findings", "findings"),
         ("Recommendations", "recommendations"),
@@ -389,6 +390,7 @@ class MainWindow(QMainWindow):
             return
         paths = {
             "scope": f"/v1/engagements/{self.engagement_id}/scope/history",
+            "scope_decisions": f"/v1/engagements/{self.engagement_id}/scope/decisions",
             "assets": f"/v1/engagements/{self.engagement_id}/assets",
             "findings": f"/v1/engagements/{self.engagement_id}/findings",
             "recommendations": (
@@ -421,6 +423,7 @@ class MainWindow(QMainWindow):
     def _extract_rows(page_id: str, result: dict[str, Any]) -> list[dict[str, Any]]:
         keys = {
             "scope": "history",
+            "scope_decisions": "decisions",
             "assets": "assets",
             "findings": "findings",
             "recommendations": "recommendations",
@@ -430,6 +433,18 @@ class MainWindow(QMainWindow):
             "tools": "tools",
         }
         rows = result.get(keys[page_id], [])
+        if page_id == "scope_decisions":
+            return [
+                {
+                    **item.get("decision", {}),
+                    "created_at": item.get("created_at"),
+                    "created_by": item.get("created_by"),
+                    "task_id": item.get("task_id"),
+                    "target": item.get("request", {}).get("target"),
+                    "requested_action": item.get("request", {}).get("action"),
+                }
+                for item in rows
+            ]
         if page_id == "scope":
             return [
                 {
@@ -512,6 +527,13 @@ class MainWindow(QMainWindow):
             "engagements": [
                 ("Name", "name"), ("Status", "status"), ("Mode", "operating_mode"),
                 ("Scope", "scope_mode"), ("Engagement ID", "engagement_id")
+            ],
+            "scope_decisions": [
+                ("Allowed", "allowed"), ("Target", "target"),
+                ("Action", "action"), ("Reason", "reason"),
+                ("Policy version", "policy_version"), ("Scope mode", "scope_mode"),
+                ("Created at", "created_at"), ("Actor", "created_by"),
+                ("Task ID", "task_id"), ("Decision ID", "decision_id"),
             ],
             "scope": [
                 ("Version", "version"), ("Policy mode", "mode"),
