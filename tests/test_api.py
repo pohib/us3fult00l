@@ -392,7 +392,11 @@ def test_scope_policy_api_persists_versions_and_decisions() -> None:
     from vre.storage import create_engagement, create_project
 
     project = create_project("Scope API workspace")
-    engagement = create_engagement(project.project_id, "Scope API campaign")
+    engagement = create_engagement(
+        project.project_id,
+        "Scope API campaign",
+        execution_impact_profile="active",
+    )
     now = datetime.now(UTC)
     policy_payload = {
         "inclusions": [{"kind": "cidr", "value": "192.0.2.0/24"}],
