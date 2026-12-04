@@ -32,7 +32,7 @@ docker_cli() {
 }
 
 compose() {
-  docker_cli compose --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" "$@"
+  docker_cli compose --progress quiet --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" "$@"
 }
 
 # Help is local CLI functionality and must never start application services.
