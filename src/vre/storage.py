@@ -1396,7 +1396,18 @@ def claim_next_task(
         # Another worker may win between the candidate lookup and row lock.
         if "Only queued tasks" in str(exc) or "already leased" in str(exc):
             return None
-        raise
+        # A stale engagement profile or newly denied Scope policy must not
+        # leave the same task queued for an endless retry loop.
+        try:
+            transition_task_record(
+                row["task_id"],
+                TaskAction.BLOCK,
+                actor=actor,
+                error=f"Dispatch revalidation failed: {exc}"[:4000],
+            )
+        except ValueError:
+            pass
+        return None
 
 
 def heartbeat_task_lease(
