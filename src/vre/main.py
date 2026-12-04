@@ -22,6 +22,7 @@ from vre.storage import (
     create_engagement,
     create_project,
     get_engagement,
+    get_project,
     get_recommendation_statuses,
     get_report,
     list_engagements,
