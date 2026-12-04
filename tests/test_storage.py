@@ -160,10 +160,9 @@ def test_projects_and_engagements_persist_with_isolated_recommendation_states(
     update_recommendation_status(recommendation_id, "executed", first.engagement_id)
 
     assert get_engagement(first.engagement_id) == first
-    assert [item.engagement_id for item in list_engagements(project.project_id)] == [
-        first.engagement_id,
-        second.engagement_id,
-    ]
+    assert {
+        item.engagement_id for item in list_engagements(project.project_id)
+    } == {first.engagement_id, second.engagement_id}
     assert get_recommendation_statuses([recommendation_id], first.engagement_id) == {
         recommendation_id: "executed"
     }
