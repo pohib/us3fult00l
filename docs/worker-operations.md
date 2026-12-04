@@ -44,7 +44,7 @@ The Worker only claims `tool_id=nmap` tasks. Other queued tasks remain untouched
 - `input.profile=quick_tcp` (or omitted, which defaults to `quick_tcp`)
 - `target` must be one literal IPv4 or IPv6 address. Hostnames and CIDR ranges are blocked for this adapter until DNS resolution and network-range matching are bound to persisted Scope decisions.
 
-The adapter performs a bounded TCP connect scan of the Nmap fast-port set. It does not use raw SYN packets or execute NSE scripts.
+The first adapter pass performs a bounded TCP connect scan of the Nmap fast-port set. For discovered open TCP ports, a second pass runs `-sV --version-light` only against ports with individual allowed Scope decisions; the execution-time gate revalidates every included port immediately before process creation. Ports denied by Scope are omitted and recorded as report warnings. Neither pass uses raw SYN packets or NSE scripts. Service detection is capped at 100 distinct ports per task.
 
 ## Scope and execution boundary
 
@@ -70,7 +70,7 @@ aptt tasks transition <TASK_ID> --action cancel --actor operator
 
 The Worker polls cancellation state, cancels the execution coroutine, and relies on the subprocess executor to terminate the process group (SIGTERM followed by bounded SIGKILL escalation where supported). It then acknowledges cancellation in the task state machine.
 
-Artifact metadata is available from `GET /v1/tasks/{task_id}/artifacts`; download raw bytes from `GET /v1/tasks/{task_id}/artifacts/{artifact_id}`. The response includes the SHA-256 digest in `X-Content-SHA256`. Normalized output is passed through the existing deterministic CVE/service research and follow-up planner; the resulting report is saved to the Engagement's report history and recommendations registry, with its originating task ID and attempt recorded in the report. Raw XML, stderr (when present), normalized JSON, and report JSON are stored as immutable task artifacts. Artifact names include the task attempt number, so a manual retry preserves the prior attempt's output rather than replacing it.
+Artifact metadata is available from `GET /v1/tasks/{task_id}/artifacts`; download raw bytes from `GET /v1/tasks/{task_id}/artifacts/{artifact_id}`. The response includes the SHA-256 digest in `X-Content-SHA256`. Normalized output is passed through the existing deterministic CVE/service research and follow-up planner; the resulting report is saved to the Engagement's report history and recommendations registry, with its originating task ID and attempt recorded in the report. Raw discovery and service-detection XML, stderr (when present), normalized JSON for each pass, and report JSON are stored as immutable task artifacts. Artifact names include the task attempt number, so a manual retry preserves the prior attempt's output rather than replacing it.
 
 ## Failure and recovery semantics
 
