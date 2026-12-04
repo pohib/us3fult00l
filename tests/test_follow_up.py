@@ -1168,6 +1168,7 @@ def test_burp_xml_import_flows_into_host_finding_planner_context() -> None:
     assert "CWE-639" in package.reason
     assert "Scanner source(s): burp" in package.reason
     assert "10410" in package.reason
+    assert "https://app.example.test/admin" in package.reason
     assert "request/response evidence" in " ".join(package.missing_data)
 
 

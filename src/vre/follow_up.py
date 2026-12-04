@@ -219,11 +219,25 @@ def _host_finding_context(
         f" Source record ID(s): {', '.join(finding_ids[:5])}."
         if finding_ids else ""
     )
+    finding_locations = sorted({
+        finding.matched_at for finding in host_findings if finding.matched_at
+    })
+    location_context = (
+        f" Affected location(s): {', '.join(finding_locations[:3])}."
+        if finding_locations else ""
+    )
+    finding_ports = sorted({
+        finding.port for finding in host_findings if finding.port is not None
+    })
+    port_context = (
+        f" Affected port(s): {', '.join(str(port) for port in finding_ports)}."
+        if finding_ports else ""
+    )
     if not cve_ids:
         title_context = (
             f" Scanner finding title(s): {', '.join(descriptions[:3])}."
             if descriptions else ""
-        ) + source_context + record_context
+        ) + source_context + record_context + location_context + port_context
         if cwe_ids:
             identifiers = ", ".join(cwe_ids)
             context = (
@@ -278,6 +292,8 @@ def _host_finding_context(
         + (f" in finding(s): {', '.join(descriptions[:3])}." if descriptions else ".")
         + source_context
         + record_context
+        + location_context
+        + port_context
         + " Scanner detections and CVE identifiers are leads, not proof of host-level "
         "exploitability; verify the exact installed product/package build and vendor "
         "advisory before confirming applicability."
