@@ -682,3 +682,35 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
     assert completed.status.value == "succeeded"
     assert completed.worker_id is None
     assert completed.lease_expires_at is None
+
+    second = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json={
+            "task_type": "network_discovery",
+            "target": "198.51.100.78",
+            "action": "active_scanning",
+            "tool_id": "nmap",
+            "idempotency_key": "worker-lease-test-002",
+            "created_by": "api-test-operator",
+            "input_data": {"profile": "quick_tcp"},
+        },
+    ).json()
+    stale = claim_next_task(
+        worker_id="worker-test-2",
+        actor="worker-test-2",
+        engagement_id=engagement["engagement_id"],
+    )
+    assert stale is not None and stale.task_id == second["task_id"]
+    from vre.storage import _connect, recover_expired_task_leases
+
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at = ? WHERE task_id = ?",
+            ("2000-01-01T00:00:00+00:00", stale.task_id),
+        )
+    recovered = recover_expired_task_leases(actor="worker-recovery")
+    assert stale.task_id in recovered
+    recovered_task = client.get(f"/v1/tasks/{stale.task_id}").json()
+    assert recovered_task["status"] == "failed"
+    assert recovered_task["worker_id"] is None
+    assert "outcome is uncertain" in recovered_task["error"]
