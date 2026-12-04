@@ -185,6 +185,17 @@ aptt assets observations <ASSET_ID> --engagement-id <ENGAGEMENT_ID>
 
 Supported asset types: `ip_address`, `hostname`, `domain`, `network`, `url`, `application`, `cloud_resource`, and `device`. IP addresses, networks, hostnames, domains, and URLs are normalized before identity matching. Asset observations cannot be added to closed or archived engagements.
 
+### Engagement finding lifecycle
+
+When a report is saved to an Engagement, APTT also aggregates its findings into an engagement-level registry. The original report remains an immutable snapshot; the registry tracks stable finding identity, first/last seen, occurrence count, latest report, and analyst-selected status. Deduplication is conservative and source-aware; APTT does not fuzzy-merge findings from different scanners.
+
+```bash
+aptt findings list --engagement-id <ENGAGEMENT_ID>
+aptt findings set-status <FINDING_ID> confirmed --engagement-id <ENGAGEMENT_ID>
+```
+
+Finding states: new, confirmed, false_positive, accepted, and fixed. Status is isolated by Engagement and is preserved when the same finding appears in later reports.
+
 ### Versioned scope policy foundation
 
 A separate scope policy can be attached to an active engagement. Provide a JSON file containing the policy fields below (timestamps must include a timezone):
@@ -221,6 +232,8 @@ A user pastes raw scanner output into Open WebUI. The model calls APTT with the 
 - Create an engagement: `POST http://127.0.0.1:8765/v1/projects/{project_id}/engagements`
 - List a project's engagements: `GET http://127.0.0.1:8765/v1/projects/{project_id}/engagements`
 - Read an engagement: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}`
+- Engagement findings: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/findings`
+- Update finding status: `PUT http://127.0.0.1:8765/v1/engagements/{engagement_id}/findings/{finding_id}/status`
 - Aggregated recommendation history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/recommendations`
 - Add/list engagement assets: `POST/GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/assets`
 - Read an engagement-linked asset: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/assets/{asset_id}`
