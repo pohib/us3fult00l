@@ -448,28 +448,36 @@ def save_report(report: ResearchReport) -> int:
             (json.dumps(report.model_dump(mode="json"), ensure_ascii=False), report_id),
         )
         if report.engagement_id is not None:
-            asset_observations: dict[str, dict[str, object]] = {}
+            asset_observations: dict[
+                tuple[AssetType, str], dict[str, object]
+            ] = {}
             for host in report.hosts:
-                asset_observations.setdefault(
-                    host.address, {"host": None, "services": []}
-                )["host"] = host.model_dump(mode="json")
-            for service in report.services:
-                fingerprint = service.fingerprint
-                asset_observations.setdefault(
-                    fingerprint.host, {"host": None, "services": []}
-                )["services"].append(fingerprint.model_dump(mode="json"))
-            for host_value, details in asset_observations.items():
                 try:
-                    ipaddress.ip_address(host_value)
+                    ipaddress.ip_address(host.address)
                     asset_type: AssetType = "ip_address"
                 except ValueError:
                     asset_type = "hostname"
+                canonical_value = normalize_asset_value(asset_type, host.address)
+                asset_observations.setdefault(
+                    (asset_type, canonical_value), {"host": None, "services": []}
+                )["host"] = host.model_dump(mode="json")
+            for service in report.services:
+                fingerprint = service.fingerprint
+                try:
+                    ipaddress.ip_address(fingerprint.host)
+                    asset_type = "ip_address"
+                except ValueError:
+                    asset_type = "hostname"
+                canonical_value = normalize_asset_value(asset_type, fingerprint.host)
+                asset_observations.setdefault(
+                    (asset_type, canonical_value), {"host": None, "services": []}
+                )["services"].append(fingerprint.model_dump(mode="json"))
+            for (asset_type, canonical_value), details in asset_observations.items():
                 host_metadata = details["host"]
                 display_name = (
                     host_metadata.get("hostname")
                     if isinstance(host_metadata, dict) else None
                 )
-                canonical_value = normalize_asset_value(asset_type, host_value)
                 _persist_asset_observation(
                     connection,
                     engagement_id=report.engagement_id,
