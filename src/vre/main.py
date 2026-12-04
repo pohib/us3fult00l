@@ -18,7 +18,6 @@ import uvicorn
 from vre.api.schemas import AnalyzeRequest
 from vre.comparison import compare_reports
 from vre.config import settings
-from vre.core.assets import AssetType
 from vre.core.exceptions import ScanParseError
 from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
