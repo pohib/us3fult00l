@@ -195,11 +195,13 @@ def test_filtered_ports_produce_targeted_no_open_ports_follow_up() -> None:
         [HostFingerprint(address="192.0.2.40", status="up")],
     )
 
-    assert len(recommendations) == 1
-    item = recommendations[0]
+    item = next(item for item in recommendations if "filtered" in item.reason)
     assert item.command == "nmap -sT -Pn --reason -p T:22 192.0.2.40"
     assert item.priority == "high"
-    assert "filtered" in item.reason
+    assert any(
+        item.objective == "Identify the operating system and platform family"
+        for item in recommendations
+    )
 
 
 def test_closed_only_ports_trigger_bounded_coverage_check() -> None:
@@ -208,8 +210,11 @@ def test_closed_only_ports_trigger_bounded_coverage_check() -> None:
         [HostFingerprint(address="192.0.2.41", status="up")],
     )
 
-    assert len(recommendations) == 1
-    assert recommendations[0].command == (
+    coverage = next(
+        item for item in recommendations
+        if item.objective == "Investigate no-open-ports result (TCP)"
+    )
+    assert coverage.command == (
         "nmap -sT -Pn --reason --top-ports 1000 192.0.2.41"
     )
 
@@ -224,8 +229,11 @@ def test_udp_filtered_ports_use_udp_recheck() -> None:
         [HostFingerprint(address="192.0.2.53", status="up")],
     )
 
-    assert len(recommendations) == 1
-    assert recommendations[0].command == (
+    udp_recheck = next(
+        item for item in recommendations
+        if item.objective == "Investigate no-open-ports result (UDP)"
+    )
+    assert udp_recheck.command == (
         "nmap -sU -Pn --reason -p U:53 192.0.2.53"
     )
 
