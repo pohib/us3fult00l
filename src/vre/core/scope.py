@@ -226,7 +226,7 @@ def _normalize_target(target: str) -> tuple[str, int | None, str | None]:
                 for label in labels
             )
         ):
-            raise ValueError("Scope target is not a valid single hostname or IP address.")
+            raise ValueError("Scope target is not a valid single hostname or IP address.") from None
         return domain, port, scheme
 
 
