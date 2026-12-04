@@ -253,3 +253,69 @@ def test_gui_workspace_constructs_all_initial_navigation_pages(monkeypatch) -> N
     assert window.current_page == "scope_decisions"
     window.close()
     assert application is not None
+
+
+def test_gui_evidence_rows_expose_download_provenance_fields() -> None:
+    pytest.importorskip("PySide6")
+    from vre.gui.window import MainWindow
+
+    rows = MainWindow._extract_rows(
+        "evidence",
+        {
+            "artifacts": [
+                {
+                    "task_id": "task-1",
+                    "artifact_id": "artifact-1",
+                    "name": "nmap-output.xml",
+                    "media_type": "application/xml",
+                    "size_bytes": 128,
+                    "sha256": "a" * 64,
+                    "created_at": "2026-12-04T10:00:00Z",
+                    "created_by": "worker-1",
+                }
+            ]
+        },
+    )
+
+    assert rows[0]["artifact_id"] == "artifact-1"
+    assert rows[0]["sha256"] == "a" * 64
+    assert ("Task ID", "task_id") in MainWindow._columns("evidence", rows)
+    assert ("SHA-256", "sha256") in MainWindow._columns("evidence", rows)
+
+
+def test_gui_api_client_downloads_artifact_bytes_and_hash(tmp_path) -> None:
+    import hashlib
+
+    content = b'{"evidence": true}'
+    digest = hashlib.sha256(content).hexdigest()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/tasks/task-1/artifacts/artifact-1"
+        return httpx.Response(
+            200,
+            content=content,
+            headers={
+                "Content-Type": "application/json",
+                "X-Content-SHA256": digest,
+            },
+        )
+
+    client = ApiClient(
+        "http://aptt.test",
+        "gui-token",
+        transport=httpx.MockTransport(handler),
+    )
+    destination = tmp_path / "evidence.json"
+    try:
+        result = client.download_to_file(
+            "/v1/tasks/task-1/artifacts/artifact-1", str(destination)
+        )
+    finally:
+        client.close()
+
+    assert destination.read_bytes() == content
+    assert result == {
+        "path": str(destination),
+        "size_bytes": len(content),
+        "sha256": digest,
+    }
