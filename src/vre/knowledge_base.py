@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass
@@ -175,7 +176,8 @@ class KnowledgeBase:
                 continue
             haystack = " ".join(
                 [article.kb_id or "", article.title, article.category,
-                 " ".join(article.tags), article.content]
+                 " ".join(article.tags), json.dumps(article.metadata, ensure_ascii=False),
+                 article.content]
             ).casefold()
             if not all(term in haystack for term in terms):
                 continue
@@ -232,18 +234,58 @@ class KnowledgeBase:
                 continue
             is_index = path.name in {"README.md", "KB-INDEX.md"}
             if not is_index:
-                for required in ("kb_id", "title", "category", "status", "version", "sources"):
+                required_fields = (
+                    "kb_id", "title", "category", "tags", "status", "version",
+                    "created", "updated", "reviewed", "review_interval_days", "sources",
+                )
+                for required in required_fields:
                     if required not in article.metadata:
-                        errors.append({"path": relative, "error": f"missing metadata: {required}"})
+                        errors.append({
+                            "path": relative,
+                            "error": f"missing metadata: {required}",
+                        })
                 if article.kb_id:
+                    if not re.fullmatch(r"aptt\\.[a-z0-9]+(?:[.-][a-z0-9]+)*", article.kb_id):
+                        errors.append({"path": relative, "error": "invalid stable kb_id format"})
                     if article.kb_id in seen:
                         errors.append({
                             "path": relative,
                             "error": f"duplicate kb_id {article.kb_id} also in {seen[article.kb_id]}",
                         })
                     seen[article.kb_id] = relative
-                if not article.metadata.get("sources"):
+                if article.status not in {"draft", "reviewed", "deprecated", "historical"}:
+                    errors.append({"path": relative, "error": f"invalid article status: {article.status}"})
+                if not isinstance(article.metadata.get("tags"), list):
+                    errors.append({"path": relative, "error": "tags must be a YAML list"})
+                sources = article.metadata.get("sources")
+                if not isinstance(sources, list) or not sources:
                     errors.append({"path": relative, "error": "article has no source records"})
+                else:
+                    for index, source in enumerate(sources):
+                        if not isinstance(source, dict):
+                            errors.append({
+                                "path": relative,
+                                "error": f"source record {index} must be a mapping",
+                            })
+                            continue
+                        for field in ("title", "publisher", "url", "source_type", "accessed", "reliability"):
+                            if not source.get(field):
+                                errors.append({
+                                    "path": relative,
+                                    "error": f"source record {index} missing {field}",
+                                })
+                        if source.get("url") and not str(source["url"]).startswith(
+                            ("https://", "http://")
+                        ):
+                            errors.append({
+                                "path": relative,
+                                "error": f"source record {index} has an invalid URL",
+                            })
+                        if source.get("reliability") not in {"high", "medium", "low"}:
+                            errors.append({
+                                "path": relative,
+                                "error": f"source record {index} has invalid reliability",
+                            })
             for target in re.findall(r"\[[^]]+\]\(([^)]+)\)", raw):
                 if target.startswith(("http://", "https://", "mailto:", "#")):
                     continue
