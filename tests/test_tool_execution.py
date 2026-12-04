@@ -15,6 +15,7 @@ from vre.tools.adapter import (
     ToolUnavailable,
 )
 from vre.tools.execution import NmapExecutionService
+from vre.tools.nmap import NmapAdapter
 
 
 def _available_nmap() -> ToolAvailability:
@@ -228,3 +229,13 @@ def test_nmap_execution_service_rejects_hostname_until_dns_is_scope_bound(monkey
             )
         )
     assert called is False
+
+
+
+def test_nmap_adapter_rejects_hostname_even_when_called_without_execution_service() -> None:
+    with pytest.raises(ValueError, match="literal IP address"):
+        NmapAdapter().build_command(
+            target="scan.example.test",
+            options={"profile": "quick_tcp"},
+            executable_path="/usr/bin/nmap",
+        )
