@@ -2,7 +2,8 @@
 
 Audit date: 2026-12-04  
 Audited branch: `main`  
-Baseline implementation commit: `56f653cb5f44f542cc4e9c985c067c712a97bd3a`
+Baseline implementation commit: `56f653cb5f44f542cc4e9c985c067c712a97bd3a`  
+Last fully green implementation CI: `26bb7e4ef4e3e4cf42a30e4c9b31780de8785008` — Ruff passed, 154 tests passed, 86% total coverage. The project/engagement detail commands were added after that green run; their follow-up CI is still pending.
 
 ## Scope and interpretation
 
