@@ -5,9 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from vre.core.scope import ScopeAction, ScopeMode, ScopeRule
-
 from vre.core.models import ResearchReport, ScanInput
+from vre.core.scope import ScopeAction, ScopeMode, ScopeRule
 
 
 class AnalyzeRequest(ScanInput):
