@@ -1,0 +1,572 @@
+"""APTT workspace window backed exclusively by the HTTP API."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from typing import Any
+
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from vre.gui.client import ApiClient, ApiClientError
+
+
+class _WorkerSignals(QObject):
+    finished = Signal(object)
+    failed = Signal(str)
+
+
+class _ApiWorker(QRunnable):
+    def __init__(self, operation: Callable[[], Any]) -> None:
+        super().__init__()
+        self.operation = operation
+        self.signals = _WorkerSignals()
+
+    def run(self) -> None:
+        try:
+            self.signals.finished.emit(self.operation())
+        except Exception as exc:
+            self.signals.failed.emit(str(exc))
+
+
+class MainWindow(QMainWindow):
+    """Desktop workspace for projects, engagements, findings, and evidence."""
+
+    _NAVIGATION = (
+        ("Dashboard", "dashboard"),
+        ("Projects", "projects"),
+        ("Engagements", "engagements"),
+        ("Assets", "assets"),
+        ("Findings", "findings"),
+        ("Tasks", "tasks"),
+        ("Reports", "reports"),
+        ("Timeline", "timeline"),
+        ("Tools", "tools"),
+    )
+
+    def __init__(self, *, base_url: str, token: str) -> None:
+        super().__init__()
+        self.setWindowTitle("APTT — Automated Penetration Testing Toolkit")
+        self.resize(1440, 900)
+        self.api = ApiClient(base_url, token)
+        self.pool = QThreadPool.globalInstance()
+        self.current_page = "dashboard"
+        self.project_id: str | None = None
+        self.engagement_id: str | None = None
+        self._workers: set[_ApiWorker] = set()
+        self._tables: dict[str, QTableWidget] = {}
+        self._pages: dict[str, QWidget] = {}
+
+        root = QWidget()
+        root_layout = QHBoxLayout(root)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
+
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(220)
+        sidebar_layout = QVBoxLayout(sidebar)
+        sidebar_layout.setContentsMargins(16, 22, 16, 18)
+        brand = QLabel("APTT")
+        brand.setObjectName("brand")
+        sidebar_layout.addWidget(brand)
+        subtitle = QLabel("ASSESSMENT WORKSPACE")
+        subtitle.setObjectName("sidebarSubtitle")
+        sidebar_layout.addWidget(subtitle)
+        sidebar_layout.addSpacing(20)
+        for label, page_id in self._NAVIGATION:
+            button = QPushButton(label)
+            button.setObjectName("navButton")
+            button.setCheckable(True)
+            button.clicked.connect(
+                lambda _checked=False, selected=page_id: self.navigate(selected)
+            )
+            sidebar_layout.addWidget(button)
+            setattr(self, f"_nav_{page_id}", button)
+        sidebar_layout.addStretch(1)
+        sidebar_layout.addWidget(QLabel("Core + API · PostgreSQL"))
+        root_layout.addWidget(sidebar)
+
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(26, 22, 26, 24)
+        content_layout.setSpacing(16)
+
+        header = QHBoxLayout()
+        title_box = QVBoxLayout()
+        self.page_title = QLabel("Dashboard")
+        self.page_title.setObjectName("pageTitle")
+        self.page_subtitle = QLabel("Projects, engagements and assessment evidence")
+        self.page_subtitle.setObjectName("pageSubtitle")
+        title_box.addWidget(self.page_title)
+        title_box.addWidget(self.page_subtitle)
+        header.addLayout(title_box)
+        header.addStretch(1)
+
+        self.project_combo = QComboBox()
+        self.project_combo.setMinimumWidth(210)
+        self.project_combo.setPlaceholderText("Select project")
+        self.project_combo.currentIndexChanged.connect(self._project_changed)
+        self.engagement_combo = QComboBox()
+        self.engagement_combo.setMinimumWidth(240)
+        self.engagement_combo.setPlaceholderText("Select engagement")
+        self.engagement_combo.currentIndexChanged.connect(self._engagement_changed)
+        self.connection_label = QLabel("Connecting…")
+        self.connection_label.setObjectName("connectionStatus")
+        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.clicked.connect(self.refresh)
+        header.addWidget(self.project_combo)
+        header.addWidget(self.engagement_combo)
+        header.addWidget(self.connection_label)
+        header.addWidget(self.refresh_button)
+        content_layout.addLayout(header)
+
+        self.action_bar = QHBoxLayout()
+        self.action_label = QLabel("Workspace")
+        self.action_label.setObjectName("sectionTitle")
+        self.action_bar.addWidget(self.action_label)
+        self.action_bar.addStretch(1)
+        self.create_button = QPushButton("New…")
+        self.create_button.clicked.connect(self.create_current_item)
+        self.status_button = QPushButton("Update status")
+        self.status_button.clicked.connect(self.update_selected_finding)
+        self.action_bar.addWidget(self.status_button)
+        self.action_bar.addWidget(self.create_button)
+        content_layout.addLayout(self.action_bar)
+
+        self.stack = QStackedWidget()
+        for _label, page_id in self._NAVIGATION:
+            page = QWidget()
+            page_layout = QVBoxLayout(page)
+            page_layout.setContentsMargins(0, 0, 0, 0)
+            if page_id == "dashboard":
+                dashboard = QLabel(
+                    "Select a project and engagement to review assets, findings, "
+                    "tasks, reports and the assessment timeline."
+                )
+                dashboard.setWordWrap(True)
+                dashboard.setObjectName("dashboardIntro")
+                page_layout.addWidget(dashboard)
+                page_layout.addStretch(1)
+            else:
+                table = QTableWidget()
+                table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+                table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+                table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+                table.setAlternatingRowColors(True)
+                table.horizontalHeader().setStretchLastSection(True)
+                table.verticalHeader().setVisible(False)
+                page_layout.addWidget(table)
+                self._tables[page_id] = table
+            self._pages[page_id] = page
+            self.stack.addWidget(page)
+        content_layout.addWidget(self.stack, 1)
+        root_layout.addWidget(content, 1)
+        self.setCentralWidget(root)
+        self.setStyleSheet(self._stylesheet())
+
+        self.navigate("dashboard")
+        self._request("GET", "/health", self._health_loaded)
+        self.load_projects()
+
+    @staticmethod
+    def _stylesheet() -> str:
+        return """
+        QMainWindow, QWidget { background: #101722; color: #e8edf5; font-size: 13px; }
+        #sidebar { background: #0b111a; border-right: 1px solid #253246; }
+        #brand { color: #f5f8ff; font-size: 27px; font-weight: 800; letter-spacing: 2px; }
+        #sidebarSubtitle { color: #8293aa; font-size: 9px; letter-spacing: 1px; }
+        #navButton { text-align: left; padding: 10px 12px; border: 0; border-radius: 7px; color: #aab8ca; }
+        #navButton:hover { background: #1b293b; color: #ffffff; }
+        #navButton:checked { background: #203d60; color: #ffffff; font-weight: 600; }
+        #pageTitle { font-size: 24px; font-weight: 700; color: #f6f8fc; }
+        #pageSubtitle { color: #8293aa; }
+        #sectionTitle { color: #cbd6e5; font-size: 15px; font-weight: 600; }
+        #connectionStatus { color: #8bd3a7; padding: 0 8px; }
+        #dashboardIntro { color: #aab8ca; font-size: 16px; padding: 32px; }
+        QPushButton { background: #203d60; color: #f5f8ff; border: 1px solid #31577f; border-radius: 6px; padding: 8px 13px; }
+        QPushButton:hover { background: #2a527d; }
+        QPushButton:disabled { color: #718096; background: #1a2533; border-color: #29374a; }
+        QComboBox { background: #172333; border: 1px solid #31445c; border-radius: 6px; padding: 7px 9px; }
+        QTableWidget { background: #141e2b; alternate-background-color: #182536; gridline-color: #29384b; border: 1px solid #29384b; border-radius: 8px; }
+        QHeaderView::section { background: #1d2b3d; color: #b8c6d8; padding: 9px; border: 0; font-weight: 600; }
+        QTableWidget::item { padding: 7px; }
+        QTableWidget::item:selected { background: #284c73; }
+        QLineEdit, QInputDialog, QTextEdit { background: #172333; color: #e8edf5; }
+        QMessageBox { background: #101722; }
+        """
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        callback: Callable[[Any], None],
+        *,
+        payload: dict[str, object] | None = None,
+        params: dict[str, object] | None = None,
+    ) -> None:
+        if method == "GET":
+            operation = lambda: self.api.get(path, params=params)
+        elif method == "POST":
+            operation = lambda: self.api.post(path, payload or {})
+        else:
+            operation = lambda: self.api.put(path, payload or {})
+        worker = _ApiWorker(operation)
+        self._workers.add(worker)
+
+        def completed(result: Any) -> None:
+            self._workers.discard(worker)
+            callback(result)
+
+        def failed(message: str) -> None:
+            self._workers.discard(worker)
+            self.connection_label.setText("API error")
+            QMessageBox.warning(self, "APTT API", message)
+
+        worker.signals.finished.connect(completed)
+        worker.signals.failed.connect(failed)
+        self.pool.start(worker)
+
+    def _health_loaded(self, result: Any) -> None:
+        self.connection_label.setText(
+            "API connected" if isinstance(result, dict) else "API response received"
+        )
+
+    def load_projects(self) -> None:
+        self._request("GET", "/v1/projects", self._projects_loaded)
+
+    def _projects_loaded(self, result: dict[str, Any]) -> None:
+        projects = result.get("projects", [])
+        selected = self.project_id
+        self.project_combo.blockSignals(True)
+        self.project_combo.clear()
+        for project in projects:
+            self.project_combo.addItem(
+                f"{project.get('name', 'Project')} · {project.get('status', '')}",
+                project.get("project_id"),
+            )
+        index = self.project_combo.findData(selected) if selected else -1
+        self.project_combo.setCurrentIndex(index if index >= 0 else (0 if projects else -1))
+        self.project_combo.blockSignals(False)
+        self.project_id = self.project_combo.currentData()
+        self.load_engagements()
+
+    def load_engagements(self) -> None:
+        if not self.project_id:
+            self.engagement_combo.clear()
+            self.engagement_id = None
+            self.load_current_page()
+            return
+        path = f"/v1/projects/{self.project_id}/engagements"
+        self._request("GET", path, self._engagements_loaded)
+
+    def _engagements_loaded(self, result: dict[str, Any]) -> None:
+        engagements = result.get("engagements", [])
+        selected = self.engagement_id
+        self.engagement_combo.blockSignals(True)
+        self.engagement_combo.clear()
+        for engagement in engagements:
+            self.engagement_combo.addItem(
+                f"{engagement.get('name', 'Engagement')} · {engagement.get('status', '')}",
+                engagement.get("engagement_id"),
+            )
+        index = self.engagement_combo.findData(selected) if selected else -1
+        self.engagement_combo.setCurrentIndex(
+            index if index >= 0 else (0 if engagements else -1)
+        )
+        self.engagement_combo.blockSignals(False)
+        self.engagement_id = self.engagement_combo.currentData()
+        self.load_current_page()
+
+    def _project_changed(self, _index: int) -> None:
+        self.project_id = self.project_combo.currentData()
+        self.engagement_id = None
+        self.load_engagements()
+
+    def _engagement_changed(self, _index: int) -> None:
+        self.engagement_id = self.engagement_combo.currentData()
+        self.load_current_page()
+
+    def navigate(self, page_id: str) -> None:
+        self.current_page = page_id
+        self.page_title.setText(dict((page, label) for label, page in self._NAVIGATION)[page_id])
+        self.stack.setCurrentWidget(self._pages[page_id])
+        for _label, nav_id in self._NAVIGATION:
+            button = getattr(self, f"_nav_{nav_id}")
+            button.setChecked(nav_id == page_id)
+        self.create_button.setVisible(page_id in {"projects", "engagements", "assets"})
+        self.status_button.setVisible(page_id == "findings")
+        self.action_label.setText(
+            "Assessment overview" if page_id == "dashboard" else self.page_title.text()
+        )
+        self.load_current_page()
+
+    def refresh(self) -> None:
+        self.load_projects()
+
+    def load_current_page(self) -> None:
+        if self.current_page == "dashboard":
+            return
+        if self.current_page == "projects":
+            self._request("GET", "/v1/projects", lambda result: self._render("projects", result.get("projects", [])))
+            return
+        if self.current_page == "engagements":
+            if self.project_id:
+                self._request(
+                    "GET",
+                    f"/v1/projects/{self.project_id}/engagements",
+                    lambda result: self._render("engagements", result.get("engagements", [])),
+                )
+            return
+        if not self.engagement_id and self.current_page not in {"tools"}:
+            self._render(self.current_page, [])
+            return
+        paths = {
+            "assets": f"/v1/engagements/{self.engagement_id}/assets",
+            "findings": f"/v1/engagements/{self.engagement_id}/findings",
+            "tasks": f"/v1/engagements/{self.engagement_id}/tasks",
+            "reports": "/v1/reports",
+            "timeline": f"/v1/engagements/{self.engagement_id}/timeline",
+            "tools": "/v1/tools/capabilities",
+        }
+        path = paths.get(self.current_page)
+        if path is None:
+            return
+        params = (
+            {"engagement_id": self.engagement_id}
+            if self.current_page == "reports" and self.engagement_id
+            else None
+        )
+        self._request(
+            "GET",
+            path,
+            lambda result: self._render(self.current_page, self._extract_rows(self.current_page, result)),
+            params=params,
+        )
+
+    @staticmethod
+    def _extract_rows(page_id: str, result: dict[str, Any]) -> list[dict[str, Any]]:
+        keys = {
+            "assets": "assets",
+            "findings": "findings",
+            "tasks": "tasks",
+            "reports": "reports",
+            "timeline": "events",
+            "tools": "tools",
+        }
+        rows = result.get(keys[page_id], [])
+        if page_id == "assets":
+            return [
+                {
+                    **item.get("asset", {}),
+                    "first_seen": item.get("first_seen"),
+                    "last_seen": item.get("last_seen"),
+                    "observation_count": item.get("observation_count"),
+                }
+                for item in rows
+            ]
+        if page_id == "findings":
+            return [
+                {
+                    **item.get("finding", {}),
+                    "finding_id": item.get("finding_id"),
+                    "status": item.get("status"),
+                    "occurrence_count": item.get("occurrence_count"),
+                    "last_seen": item.get("last_seen"),
+                }
+                for item in rows
+            ]
+        return rows
+
+    def _render(self, page_id: str, rows: list[dict[str, Any]]) -> None:
+        table = self._tables.get(page_id)
+        if table is None:
+            return
+        if not rows:
+            table.clear()
+            table.setRowCount(0)
+            table.setColumnCount(0)
+            return
+        columns = self._columns(page_id, rows)
+        table.clear()
+        table.setColumnCount(len(columns))
+        table.setHorizontalHeaderLabels([label for label, _key in columns])
+        table.setRowCount(len(rows))
+        for row_index, row in enumerate(rows):
+            for column_index, (_label, key) in enumerate(columns):
+                value: Any = row
+                for part in key.split("."):
+                    value = value.get(part) if isinstance(value, dict) else None
+                if isinstance(value, (dict, list)):
+                    text = json.dumps(value, ensure_ascii=False)
+                else:
+                    text = "" if value is None else str(value)
+                table.setItem(row_index, column_index, QTableWidgetItem(text))
+        table.resizeColumnsToContents()
+        table.horizontalHeader().setStretchLastSection(True)
+
+    @staticmethod
+    def _columns(
+        page_id: str, rows: list[dict[str, Any]]
+    ) -> list[tuple[str, str]]:
+        definitions = {
+            "projects": [
+                ("Name", "name"), ("Status", "status"), ("Project ID", "project_id")
+            ],
+            "engagements": [
+                ("Name", "name"), ("Status", "status"), ("Mode", "operating_mode"),
+                ("Scope", "scope_mode"), ("Engagement ID", "engagement_id")
+            ],
+            "assets": [
+                ("Type", "asset_type"), ("Asset", "canonical_value"),
+                ("Display name", "display_name"), ("Observations", "observation_count"),
+                ("Last seen", "last_seen")
+            ],
+            "findings": [
+                ("Status", "status"), ("Severity", "severity"), ("Title", "title"),
+                ("Host", "host"), ("Port", "port"), ("Finding ID", "finding_id"),
+                ("Occurrences", "occurrence_count")
+            ],
+            "tasks": [
+                ("Type", "task_type"), ("Target", "target"), ("Tool", "tool_id"),
+                ("Status", "status"), ("Task ID", "task_id")
+            ],
+            "reports": [
+                ("Created", "created_at"), ("Parser", "parser"),
+                ("Services", "service_count"), ("Findings", "finding_count"),
+                ("CVEs", "vulnerability_count"), ("Report ID", "id")
+            ],
+            "timeline": [
+                ("When", "occurred_at"), ("Event", "event_type"),
+                ("Summary", "summary"), ("Actor", "actor"),
+                ("Entity", "entity_id")
+            ],
+            "tools": [
+                ("Tool", "display_name"), ("ID", "tool_id"),
+                ("Maturity", "integration_level"), ("Domains", "domains"),
+                ("Adapter", "execution_adapter")
+            ],
+        }
+        configured = definitions.get(page_id, [])
+        if configured and any(
+            key.split(".")[0] in row for _label, key in configured for row in rows
+        ):
+            return configured
+        return [(key.replace("_", " ").title(), key) for key in rows[0]]
+
+    def create_current_item(self) -> None:
+        if self.current_page == "projects":
+            name, accepted = QInputDialog.getText(self, "New project", "Project name:")
+            if accepted and name.strip():
+                self._request(
+                    "POST",
+                    "/v1/projects",
+                    lambda _result: self.load_projects(),
+                    payload={"name": name.strip()},
+                )
+        elif self.current_page == "engagements" and self.project_id:
+            name, accepted = QInputDialog.getText(
+                self, "New engagement", "Engagement name:"
+            )
+            if not accepted or not name.strip():
+                return
+            mode, mode_accepted = QInputDialog.getItem(
+                self,
+                "Scope mode",
+                "Technical target boundary:",
+                ["scoped", "unscoped"],
+                0,
+                False,
+            )
+            if not mode_accepted:
+                return
+            self._request(
+                "POST",
+                f"/v1/projects/{self.project_id}/engagements",
+                lambda _result: self.load_engagements(),
+                payload={"name": name.strip(), "scope_mode": mode},
+            )
+        elif self.current_page == "assets" and self.engagement_id:
+            asset_type, accepted = QInputDialog.getItem(
+                self,
+                "Add asset",
+                "Asset type:",
+                [
+                    "ip_address", "hostname", "domain", "network",
+                    "url", "application", "cloud_resource", "device",
+                ],
+                0,
+                False,
+            )
+            if not accepted:
+                return
+            value, value_accepted = QInputDialog.getText(
+                self, "Add asset", "Asset value:"
+            )
+            if not value_accepted or not value.strip():
+                return
+            self._request(
+                "POST",
+                f"/v1/engagements/{self.engagement_id}/assets",
+                lambda _result: self.load_current_page(),
+                payload={
+                    "asset_type": asset_type,
+                    "value": value.strip(),
+                    "source": "gui_manual",
+                    "created_by": "desktop-user",
+                },
+            )
+
+    def update_selected_finding(self) -> None:
+        if not self.engagement_id:
+            return
+        table = self._tables["findings"]
+        row = table.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Findings", "Select a finding first.")
+            return
+        finding_column = next(
+            (
+                index for index, item in enumerate(self._columns("findings", [{}]))
+                if item[1] == "finding_id"
+            ),
+            5,
+        )
+        finding_id = table.item(row, finding_column)
+        if finding_id is None:
+            return
+        status, accepted = QInputDialog.getItem(
+            self,
+            "Finding status",
+            "New lifecycle state:",
+            ["new", "confirmed", "false_positive", "accepted", "fixed"],
+            1,
+            False,
+        )
+        if not accepted:
+            return
+        note, _ = QInputDialog.getText(self, "Finding note", "Reason / note:")
+        self._request(
+            "PUT",
+            f"/v1/engagements/{self.engagement_id}/findings/{finding_id.text()}/status",
+            lambda _result: self.load_current_page(),
+            payload={"status": status, "actor": "desktop-user", "note": note},
+        )
+
+    def closeEvent(self, event: Any) -> None:
+        self.api.close()
+        super().closeEvent(event)
