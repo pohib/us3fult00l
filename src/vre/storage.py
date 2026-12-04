@@ -168,7 +168,7 @@ def save_scope_policy(
     now = datetime.now(UTC)
     with _connect() as connection:
         engagement = connection.execute(
-            "SELECT status, scope_mode FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
             (policy.engagement_id,),
         ).fetchone()
         if engagement is None or engagement["status"] != "active":
@@ -249,7 +249,7 @@ def record_scope_decision(
         raise ValueError("Scope decision task ID cannot exceed 36 characters.")
     with _connect() as connection:
         engagement = connection.execute(
-            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            "SELECT status, scope_mode FROM engagements WHERE engagement_id = ? FOR UPDATE",
             (request.engagement_id,),
         ).fetchone()
         if engagement is None or engagement["status"] != "active":
@@ -273,9 +273,9 @@ def record_scope_decision(
         connection.execute(
             """
             INSERT INTO scope_decisions (
-                decision_id, engagement_id, policy_version, scope_request_json,
+                decision_id, engagement_id, policy_version, scope_mode, scope_request_json,
                 scope_decision_json, task_id, created_at, created_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 decision.decision_id,
@@ -299,7 +299,7 @@ def get_scope_decision(
     with _connect() as connection:
         row = connection.execute(
             """
-            SELECT decision_id, policy_version, scope_request_json,
+            SELECT decision_id, policy_version, scope_mode, scope_request_json,
                    scope_decision_json, task_id, created_at, created_by
             FROM scope_decisions
             WHERE engagement_id = ? AND decision_id = ?
