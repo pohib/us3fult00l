@@ -54,9 +54,58 @@ def upgrade() -> None:
         "engagement_findings",
         ["engagement_id", "status", "last_seen"],
     )
+    op.create_table(
+        "finding_events",
+        sa.Column("event_id", sa.BigInteger(), sa.Identity(), primary_key=True),
+        sa.Column("engagement_id", sa.String(36), nullable=False),
+        sa.Column("finding_id", sa.String(24), nullable=False),
+        sa.Column("from_status", sa.String(24), nullable=True),
+        sa.Column("to_status", sa.String(24), nullable=False),
+        sa.Column("actor", sa.String(256), nullable=False),
+        sa.Column("note", sa.Text(), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["engagement_id", "finding_id"],
+            ["engagement_findings.engagement_id", "engagement_findings.finding_id"],
+            ondelete="RESTRICT",
+        ),
+        sa.CheckConstraint(
+            "to_status IN ('new', 'confirmed', 'false_positive', 'accepted', 'fixed')",
+            name="ck_finding_events_to_status",
+        ),
+        sa.CheckConstraint(
+            "from_status IS NULL OR from_status IN "
+            "('new', 'confirmed', 'false_positive', 'accepted', 'fixed')",
+            name="ck_finding_events_from_status",
+        ),
+    )
+    op.create_index(
+        "idx_finding_events_engagement_created",
+        "finding_events",
+        ["engagement_id", "created_at"],
+    )
+    op.execute(
+        """
+        CREATE FUNCTION prevent_finding_event_mutation() RETURNS trigger
+        LANGUAGE plpgsql AS $
+        BEGIN
+            RAISE EXCEPTION 'Finding events are append-only';
+        END;
+        $;
+        """
+    )
+    op.execute(
+        "CREATE TRIGGER finding_events_append_only "
+        "BEFORE UPDATE OR DELETE ON finding_events "
+        "FOR EACH ROW EXECUTE FUNCTION prevent_finding_event_mutation()"
+    )
 
 
 def downgrade() -> None:
+    op.execute("DROP TRIGGER IF EXISTS finding_events_append_only ON finding_events")
+    op.execute("DROP FUNCTION IF EXISTS prevent_finding_event_mutation()")
+    op.drop_index("idx_finding_events_engagement_created", table_name="finding_events")
+    op.drop_table("finding_events")
     op.drop_index(
         "idx_engagement_findings_status_seen", table_name="engagement_findings"
     )
