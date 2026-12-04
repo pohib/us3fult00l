@@ -7,6 +7,7 @@ import ipaddress
 import re
 from collections.abc import Sequence
 
+from vre.tools.planner import select_tools
 from vre.core.models import (
     FollowUpRecommendation,
     HostFingerprint,
@@ -417,4 +418,21 @@ def generate_follow_up_recommendations(
                 )
             )
 
+    # Attach explainable capability metadata to each recommendation. This is
+    # advisory only: it neither checks local installation nor authorizes scope.
+    for recommendation in recommendations:
+        selection = select_tools(
+            domain="network",
+            action="active_scan",
+            preferred_tool_id=recommendation.tool,
+        )
+        recommendation.tool_integration_level = selection.integration_level
+        recommendation.tool_executable = selection.executable
+        recommendation.tool_selection_reason = " ".join(selection.reasons)
+        recommendation.tool_constraints = list(selection.constraints)
+        if selection.selected_tool_id is None:
+            recommendation.tool_selection_reason = (
+                f"No registered capability matches tool {recommendation.tool!r} "
+                "for network active_scan."
+            )
     return recommendations
