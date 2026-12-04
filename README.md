@@ -46,7 +46,10 @@ not modify or disable unrelated APT repositories. If a required package is
 actually missing, repair or temporarily disable the failing third-party APT
 source (such as an unavailable ZeroTier source), then rerun the installer.
 The update rebuilds images and applies migrations once; subsequent `aptt`
-commands do not rebuild or rerun migrations.
+commands do not rebuild or rerun migrations. For a retained database volume
+whose role password no longer matches `.env`, use the safe recovery steps in
+[PostgreSQL operations](docs/postgresql-operations.md); never delete the volume
+to work around an authentication error.
 
 ## Current interfaces
 
