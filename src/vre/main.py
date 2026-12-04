@@ -17,6 +17,7 @@ from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
+from vre.core.tasks import TaskAction, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
@@ -41,6 +42,11 @@ from vre.storage import (
     set_engagement_status,
     set_project_status,
     update_recommendation_status,
+    create_task,
+    get_task,
+    list_tasks,
+    list_task_events,
+    transition_task_record,
 )
 from vre.tools.registry import create_default_tool_registry
 
@@ -197,6 +203,34 @@ def _build_parser() -> argparse.ArgumentParser:
     engagement_status.add_argument(
         "status", choices=("active", "closed", "archived")
     )
+
+    tasks = subparsers.add_parser("tasks", help="Create and manage persistent assessment tasks.")
+    task_sub = tasks.add_subparsers(dest="task_action")
+    task_create = task_sub.add_parser("create", help="Create an idempotent task.")
+    task_create.add_argument("--engagement-id", required=True)
+    task_create.add_argument("--type", dest="task_type", required=True)
+    task_create.add_argument("--target", required=True)
+    task_create.add_argument("--action", choices=[item.value for item in ScopeAction], required=True)
+    task_create.add_argument("--tool-id", required=True)
+    task_create.add_argument("--idempotency-key", required=True)
+    task_create.add_argument("--created-by", default=getpass.getuser())
+    task_create.add_argument("--input-json", default="{}", help="Task input object as JSON.")
+    task_create.add_argument("--approval-required", action="store_true")
+    task_create.add_argument("--max-attempts", type=int, default=1)
+    task_create.add_argument("--third-party", choices=("yes", "no", "unknown"), default="unknown")
+    task_list = task_sub.add_parser("list", help="List tasks for an engagement.")
+    task_list.add_argument("--engagement-id", required=True)
+    task_list.add_argument("--status", choices=[item.value for item in TaskStatus])
+    task_show = task_sub.add_parser("show", help="Show one task.")
+    task_show.add_argument("task_id")
+    task_transition = task_sub.add_parser("transition", help="Apply a task lifecycle action.")
+    task_transition.add_argument("task_id")
+    task_transition.add_argument("--action", choices=[item.value for item in TaskAction], required=True)
+    task_transition.add_argument("--actor", default=getpass.getuser())
+    task_transition.add_argument("--result-json")
+    task_transition.add_argument("--error")
+    task_events = task_sub.add_parser("events", help="Show immutable task event history.")
+    task_events.add_argument("task_id")
 
     scope = subparsers.add_parser(
         "scope", help="Manage persisted engagement scope policies and decisions."
@@ -730,6 +764,72 @@ def run(argv: Sequence[str] | None = None) -> None:
             print(f"Engagement {args.engagement_id} status set to {args.status}.")
         else:
             parser.parse_args(["engagements", "--help"])
+        return
+    if args.command == "tasks":
+        try:
+            if args.task_action == "create":
+                input_data = json.loads(args.input_json)
+                if not isinstance(input_data, dict):
+                    raise ValueError("--input-json must contain a JSON object.")
+                task = create_task(
+                    engagement_id=args.engagement_id,
+                    task_type=args.task_type,
+                    target=args.target,
+                    action=ScopeAction(args.action),
+                    tool_id=args.tool_id,
+                    idempotency_key=args.idempotency_key,
+                    created_by=args.created_by,
+                    input_data=input_data,
+                    approval_required=args.approval_required,
+                    max_attempts=args.max_attempts,
+                    third_party=(
+                        True if args.third_party == "yes"
+                        else False if args.third_party == "no"
+                        else None
+                    ),
+                )
+                print(json.dumps(task.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.task_action == "list":
+                tasks_found = list_tasks(
+                    args.engagement_id,
+                    status=TaskStatus(args.status) if args.status else None,
+                )
+                print(json.dumps(
+                    [item.model_dump(mode="json") for item in tasks_found],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif args.task_action == "show":
+                task = get_task(args.task_id)
+                if task is None:
+                    raise ValueError(f"Unknown task: {args.task_id}")
+                print(json.dumps(task.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.task_action == "transition":
+                result = json.loads(args.result_json) if args.result_json else None
+                if result is not None and not isinstance(result, dict):
+                    raise ValueError("--result-json must contain a JSON object.")
+                task = transition_task_record(
+                    args.task_id,
+                    TaskAction(args.action),
+                    actor=args.actor,
+                    result=result,
+                    error=args.error,
+                )
+                print(json.dumps(task.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.task_action == "events":
+                if get_task(args.task_id) is None:
+                    raise ValueError(f"Unknown task: {args.task_id}")
+                events = list_task_events(args.task_id)
+                print(json.dumps(
+                    [item.model_dump(mode="json") for item in events],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            else:
+                parser.parse_args(["tasks", "--help"])
+        except (ValueError, json.JSONDecodeError) as exc:
+            print(f"aptt: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
         return
     if args.command == "scope":
         try:
