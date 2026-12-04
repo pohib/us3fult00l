@@ -729,33 +729,49 @@ class MainWindow(QMainWindow):
             return
         dialog = QDialog(self)
         dialog.setWindowTitle("New assessment engagement")
-        dialog.setMinimumWidth(520)
-        layout = QFormLayout(dialog)
+        self._fit_dialog_to_screen(
+            dialog, preferred_width=680, preferred_height=700
+        )
+        dialog_layout = QVBoxLayout(dialog)
+        scroll = QScrollArea(dialog)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        form_content = QWidget()
+        layout = QFormLayout(form_content)
+        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+        scroll.setWidget(form_content)
+        dialog_layout.addWidget(scroll, 1)
 
         name = QLineEdit()
+        name.setObjectName("engagementName")
         name.setPlaceholderText("e.g. External perimeter assessment")
         objective = QTextEdit()
+        objective.setObjectName("engagementObjective")
         objective.setPlaceholderText(
             "What should be assessed and what outcomes are expected?"
         )
         objective.setFixedHeight(90)
 
         profile = QComboBox()
+        profile.setObjectName("engagementProfile")
         profile.addItem("Black box — no internal knowledge", "black_box")
         profile.addItem("Gray box — limited internal knowledge", "gray_box")
         profile.addItem("White box — full internal knowledge", "white_box")
         profile.addItem("Mixed — different knowledge levels", "mixed")
 
         mode = QComboBox()
+        mode.setObjectName("engagementOperatingMode")
         mode.addItem("Manual — operator starts each task", "manual")
         mode.addItem("Assisted — tasks require approval", "assisted")
         mode.addItem("Automated — policy-controlled dispatch", "automated")
 
         scope_mode = QComboBox()
+        scope_mode.setObjectName("engagementScopeMode")
         scope_mode.addItem("Scoped — enforce configured target boundaries", "scoped")
         scope_mode.addItem("Unscoped — no Scope allowlist boundary", "unscoped")
 
         impact = QComboBox()
+        impact.setObjectName("engagementImpactProfile")
         impact.addItem("Passive", "passive")
         impact.addItem("Low impact", "low_impact")
         impact.addItem("Active", "active")
@@ -784,7 +800,7 @@ class MainWindow(QMainWindow):
         )
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
-        layout.addRow(buttons)
+        dialog_layout.addWidget(buttons)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         if not name.text().strip():
