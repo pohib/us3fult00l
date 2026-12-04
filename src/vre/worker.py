@@ -63,6 +63,7 @@ class TaskWorker:
             worker_id=self.config.worker_id,
             actor=self.config.worker_id,
             engagement_id=engagement_id,
+            tool_id="nmap",
             lease_seconds=self.config.lease_seconds,
         )
         if task is None:
@@ -83,6 +84,7 @@ class TaskWorker:
                         claim_next_task,
                         worker_id=self.config.worker_id,
                         actor=self.config.worker_id,
+                        tool_id="nmap",
                         lease_seconds=self.config.lease_seconds,
                     )
                 except ValueError:
