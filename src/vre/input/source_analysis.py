@@ -256,7 +256,7 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
                         and isinstance(value, ast.Constant) and isinstance(value.value, str) \
                         and value.value.strip():
                     findings.append(_finding("CWE-798", filename, node.lineno, node.col_offset,
-                                             f"{target.id} is assigned a string literal (redacted).",
+                                             f"{target.id} is assigned a literal (redacted).",
                     ))
                 if key == "DEBUG" and isinstance(value, ast.Constant) and value.value is True:
                     findings.append(_finding("CWE-16", filename, node.lineno, node.col_offset,
