@@ -518,10 +518,10 @@ def test_gui_task_details_loads_state_events_and_artifacts(monkeypatch) -> None:
     calls[0][2]({"task_id": "task-123", "status": "succeeded"})
     calls[1][2]({
         "events": [{
-            "occurred_at": "2026-12-04T10:00:00Z",
+            "created_at": "2026-12-04T10:00:00Z",
             "event_type": "completed",
             "actor": "worker",
-            "summary": "Task completed",
+            "payload": {"summary": "Task completed"},
         }]
     })
     calls[2][2]({
