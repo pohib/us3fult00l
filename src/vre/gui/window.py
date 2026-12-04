@@ -423,7 +423,7 @@ class MainWindow(QMainWindow):
             in {"projects", "engagements", "findings", "recommendations", "tasks"}
         )
         self.download_button.setVisible(page_id == "evidence")
-        self.details_button.setVisible(page_id in {"tasks", "assets"})
+        self.details_button.setVisible(page_id in {"tasks", "assets", "findings"})
         action_labels = {
             "projects": "Archive project",
             "engagements": "Update lifecycle",
@@ -1122,7 +1122,106 @@ class MainWindow(QMainWindow):
             self.show_selected_task_details()
         elif self.current_page == "assets":
             self.show_selected_asset_details()
+        elif self.current_page == "findings":
+            self.show_selected_finding_details()
 
+
+
+    def show_selected_finding_details(self) -> None:
+        """Show one engagement finding and its append-only analyst event history."""
+        if self.current_page != "findings" or not self.engagement_id:
+            return
+        table = self._tables["findings"]
+        row = table.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Finding details", "Select a finding first.")
+            return
+        finding_item = table.item(row, 5)
+        if finding_item is None or not finding_item.text():
+            return
+        finding_id = finding_item.text()
+        active_dialog = getattr(self, "_active_finding_dialog", None)
+        if active_dialog is not None:
+            active_dialog.close()
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Finding details")
+        self._fit_dialog_to_screen(dialog, preferred_width=960, preferred_height=700)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("Finding " + finding_id)
+        heading.setWordWrap(True)
+        heading.setObjectName("pageSubtitle")
+        layout.addWidget(heading)
+
+        tabs = QTabWidget()
+        finding_view = QPlainTextEdit()
+        finding_view.setObjectName("findingRecordView")
+        finding_view.setReadOnly(True)
+        events_table = QTableWidget()
+        events_table.setObjectName("findingEventsTable")
+        events_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        events_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        events_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        tabs.addTab(finding_view, "Finding record")
+        tabs.addTab(events_table, "Analyst history")
+        layout.addWidget(tabs, 1)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        self._active_finding_dialog = dialog
+        dialog.finished.connect(
+            lambda _result: setattr(self, "_active_finding_dialog", None)
+        )
+        dialog.show()
+
+        def show_findings(result: dict[str, Any]) -> None:
+            finding = next(
+                (
+                    item for item in result.get("findings", [])
+                    if item.get("finding_id") == finding_id
+                ),
+                None,
+            )
+            finding_view.setPlainText(
+                json.dumps(finding, ensure_ascii=False, indent=2)
+                if finding is not None else "Finding is no longer present in this engagement."
+            )
+
+        def show_events(result: dict[str, Any]) -> None:
+            events = result.get("events", [])
+            columns = (
+                ("When", "created_at"),
+                ("Status", "status"),
+                ("Actor", "actor"),
+                ("Note", "note"),
+            )
+            events_table.setColumnCount(len(columns))
+            events_table.setHorizontalHeaderLabels(
+                [label for label, _key in columns]
+            )
+            events_table.setRowCount(len(events))
+            for event_row, event in enumerate(events):
+                for column, (_label, key) in enumerate(columns):
+                    value = event.get(key)
+                    events_table.setItem(
+                        event_row,
+                        column,
+                        QTableWidgetItem("" if value is None else str(value)),
+                    )
+            events_table.resizeColumnsToContents()
+            events_table.horizontalHeader().setStretchLastSection(True)
+
+        self._request(
+            "GET",
+            f"/v1/engagements/{self.engagement_id}/findings",
+            show_findings,
+        )
+        self._request(
+            "GET",
+            f"/v1/engagements/{self.engagement_id}/findings/{finding_id}/events",
+            show_events,
+        )
 
     def show_selected_asset_details(self) -> None:
         """Show one engagement-linked asset and its append-only observation history."""
