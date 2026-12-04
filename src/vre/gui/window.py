@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QFileDialog,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -62,6 +63,7 @@ class MainWindow(QMainWindow):
         ("Engagements", "engagements"),
         ("Scope", "scope"),
         ("Scope decisions", "scope_decisions"),
+        ("Evidence", "evidence"),
         ("Assets", "assets"),
         ("Findings", "findings"),
         ("Recommendations", "recommendations"),
@@ -158,6 +160,9 @@ class MainWindow(QMainWindow):
         self.create_button.clicked.connect(self.create_current_item)
         self.status_button = QPushButton("Update status")
         self.status_button.clicked.connect(self.update_selected_item)
+        self.download_button = QPushButton("Download selected")
+        self.download_button.clicked.connect(self.download_selected_evidence)
+        self.action_bar.addWidget(self.download_button)
         self.action_bar.addWidget(self.status_button)
         self.action_bar.addWidget(self.create_button)
         content_layout.addLayout(self.action_bar)
@@ -351,6 +356,7 @@ class MainWindow(QMainWindow):
             page_id
             in {"projects", "engagements", "findings", "recommendations", "tasks"}
         )
+        self.download_button.setVisible(page_id == "evidence")
         action_labels = {
             "projects": "Archive project",
             "engagements": "Update lifecycle",
@@ -391,6 +397,7 @@ class MainWindow(QMainWindow):
         paths = {
             "scope": f"/v1/engagements/{self.engagement_id}/scope/history",
             "scope_decisions": f"/v1/engagements/{self.engagement_id}/scope/decisions",
+            "evidence": f"/v1/engagements/{self.engagement_id}/artifacts",
             "assets": f"/v1/engagements/{self.engagement_id}/assets",
             "findings": f"/v1/engagements/{self.engagement_id}/findings",
             "recommendations": (
@@ -424,6 +431,7 @@ class MainWindow(QMainWindow):
         keys = {
             "scope": "history",
             "scope_decisions": "decisions",
+            "evidence": "artifacts",
             "assets": "assets",
             "findings": "findings",
             "recommendations": "recommendations",
@@ -527,6 +535,12 @@ class MainWindow(QMainWindow):
             "engagements": [
                 ("Name", "name"), ("Status", "status"), ("Mode", "operating_mode"),
                 ("Scope", "scope_mode"), ("Engagement ID", "engagement_id")
+            ],
+            "evidence": [
+                ("Task ID", "task_id"), ("Artifact ID", "artifact_id"),
+                ("Name", "name"), ("Type", "media_type"),
+                ("Size (bytes)", "size_bytes"), ("SHA-256", "sha256"),
+                ("Created at", "created_at"), ("Created by", "created_by"),
             ],
             "scope_decisions": [
                 ("Allowed", "allowed"), ("Target", "target"),
@@ -1000,6 +1014,70 @@ class MainWindow(QMainWindow):
                     "input_data": {"profile": "quick_tcp", "enrich": True},
                 },
             )
+
+    def _download_request(
+        self, path: str, destination: str, callback: Callable[[Any], None]
+    ) -> None:
+        worker = _ApiWorker(
+            partial(self.api.download_to_file, path, destination)
+        )
+        self._workers.add(worker)
+
+        def completed(result: Any) -> None:
+            self._workers.discard(worker)
+            callback(result)
+
+        def failed(message: str) -> None:
+            self._workers.discard(worker)
+            self.connection_label.setText("API error")
+            QMessageBox.warning(self, "Evidence download", message)
+
+        worker.signals.finished.connect(completed)
+        worker.signals.failed.connect(failed)
+        self.pool.start(worker)
+
+    def download_selected_evidence(self) -> None:
+        if self.current_page != "evidence" or not self.engagement_id:
+            return
+        table = self._tables["evidence"]
+        row = table.currentRow()
+        if row < 0:
+            QMessageBox.information(
+                self, "Evidence", "Select an artifact to download first."
+            )
+            return
+        task_item = table.item(row, 0)
+        artifact_item = table.item(row, 1)
+        name_item = table.item(row, 2)
+        if (
+            task_item is None
+            or artifact_item is None
+            or name_item is None
+            or not task_item.text()
+            or not artifact_item.text()
+        ):
+            return
+        destination, _selected_filter = QFileDialog.getSaveFileName(
+            self, "Save evidence artifact", name_item.text()
+        )
+        if not destination:
+            return
+        path = (
+            f"/v1/tasks/{task_item.text()}/artifacts/{artifact_item.text()}"
+        )
+        self._download_request(
+            path,
+            destination,
+            lambda result: QMessageBox.information(
+                self,
+                "Evidence downloaded",
+                (
+                    f"Saved: {result['path']}\n"
+                    f"Size: {result['size_bytes']} bytes\n"
+                    f"SHA-256: {result.get('sha256') or 'not supplied'}"
+                ),
+            ),
+        )
 
     def update_selected_item(self) -> None:
         if self.current_page == "projects":
