@@ -620,7 +620,12 @@ def run(argv: Sequence[str] | None = None) -> None:
                         try:
                             loop.add_signal_handler(signal_value, stop_event.set)
                         except (NotImplementedError, RuntimeError):
-                            pass
+                            signal.signal(
+                                signal_value,
+                                lambda _signum, _frame: loop.call_soon_threadsafe(
+                                    stop_event.set
+                                ),
+                            )
                 await worker_instance.run_forever(stop_event)
             finally:
                 print("APTT Worker stopped.")
