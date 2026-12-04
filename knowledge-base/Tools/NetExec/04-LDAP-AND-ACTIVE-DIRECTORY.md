@@ -7,6 +7,8 @@ status: draft
 version: 1
 created: 2026-12-04
 updated: 2026-12-04
+reviewed: null
+review_interval_days: 180
 sources:
   - title: Enumerate domain users
     publisher: NetExec project
