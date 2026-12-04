@@ -131,6 +131,15 @@ preserves the existing `.env` and PostgreSQL volume. It performs a
 fast-forward-only Git update; local changes or divergent history stop the
 process rather than being overwritten.
 
+For Windows, rerun the same PowerShell installer command to update an
+existing installation. It performs a fast-forward-only Git update, refreshes
+the launcher, rebuilds the Compose image, applies migrations, and preserves
+the existing .env file and PostgreSQL volume. Do not remove the APTT directory
+or Docker volume as part of an update.
+
+For macOS, rerun bash scripts/install.sh from the installed checkout. The
+installer updates the checkout and applies the same image/migration workflow.
+
 The Linux installer checks installed Debian packages through `dpkg-query`.
 When all dependencies are already present, it skips `apt-get update`
 entirely, so an unrelated broken third-party source (for example a ZeroTier
