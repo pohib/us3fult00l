@@ -462,6 +462,9 @@ def test_worker_runs_per_port_service_detection_and_merges_fingerprints(monkeypa
         self, *, engagement_id, target, ports, third_party, task_id, attempt=1
     ):
         assert ports == (443,)
+        persisted_names = {item["name"] for item in list_task_artifacts(task.task_id)}
+        assert f"nmap-{task.task_id}-attempt-1.xml" in persisted_names
+        assert f"nmap-{task.task_id}-attempt-1.normalized.json" in persisted_names
         now = datetime.now(UTC)
         return SimpleNamespace(
             process=ProcessResult(
@@ -519,3 +522,73 @@ def test_worker_runs_per_port_service_detection_and_merges_fingerprints(monkeypa
         f"nmap-service-detection-{task.task_id}-attempt-1.normalized.json"
         in artifact_names
     )
+
+
+
+def test_worker_keeps_discovery_report_when_service_detection_is_denied(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+    discovered = ServiceFingerprint(
+        host=task.target,
+        port=8443,
+        protocol="tcp",
+        service="https",
+        source="nmap_xml",
+    )
+
+    async def fake_quick_scan(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun />",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml",
+                source_name="initial-discovery.xml",
+                services=[discovered],
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    async def denied_service_detection(self, **kwargs):
+        raise ExecutionDenied("port authorization changed before service detection")
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_quick_scan)
+    monkeypatch.setattr(
+        NmapExecutionService, "run_service_detection", denied_service_detection
+    )
+    monkeypatch.setattr(
+        "vre.worker.research_services",
+        lambda services: (
+            [
+                {"fingerprint": item, "candidates": [], "notes": []}
+                for item in services
+            ],
+            [],
+            [],
+        ),
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-service-detection-denied"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    report = get_report(completed.result["report_id"])
+    assert report is not None
+    assert report.services[0].fingerprint.port == 8443
+    assert any(
+        "service version detection failed" in warning.lower()
+        for warning in report.warnings
+    )
+    artifact_names = {item["name"] for item in list_task_artifacts(task.task_id)}
+    assert f"nmap-{task.task_id}-attempt-1.xml" in artifact_names
+    assert f"aptt-report-{task.task_id}-attempt-1.json" in artifact_names
