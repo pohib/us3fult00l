@@ -1001,3 +1001,75 @@ def test_task_api_allows_retries_beyond_previous_attempt_limit() -> None:
             assert retried.json()["status"] == "queued"
 
     assert "max_attempts" not in failed.json()
+
+
+
+def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> None:
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import create_engagement, create_project, get_engagement_findings, save_report
+
+    project = create_project("CWE hypothesis API")
+    engagement = create_engagement(project.project_id, "CWE API assessment")
+    save_report(
+        ResearchReport(
+            parser="burp_xml", engagement_id=engagement.engagement_id,
+            services=[], findings=[Finding(source="burp", title="Authorization behavior")],
+        )
+    )
+    finding = get_engagement_findings(engagement.engagement_id)[0]
+    created = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/findings/"
+        f"{finding.finding_id}/cwe-hypotheses",
+        json={
+            "cwe_id": "CWE-863",
+            "cwe_name": "Incorrect Authorization",
+            "mapping_source": "manual",
+            "rationale": "Observed policy mismatch requires controlled validation.",
+            "confidence": "low",
+            "missing_evidence": ["Expected role policy", "Observed decision"],
+        },
+    )
+    assert created.status_code == 200
+    hypothesis = created.json()
+    assert hypothesis["status"] == "proposed"
+
+    rejected_validation = client.put(
+        f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses/"
+        f"{hypothesis['hypothesis_id']}",
+        json={
+            "status": "validated",
+            "confidence": "low",
+            "rationale": "Still only a candidate mapping without proof.",
+            "evidence_refs": [],
+        },
+    )
+    assert rejected_validation.status_code == 409
+
+    updated = client.put(
+        f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses/"
+        f"{hypothesis['hypothesis_id']}",
+        json={
+            "status": "validated",
+            "confidence": "high",
+            "rationale": "Controlled principal/action matrix confirms policy mismatch.",
+            "evidence_refs": ["task-artifact:authorization-matrix"],
+            "actor": "api-analyst",
+        },
+    )
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "validated"
+
+    listing = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses"
+    )
+    assert listing.status_code == 200
+    assert listing.json()["hypotheses"][0]["cwe_id"] == "CWE-863"
+    events = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses/"
+        f"{hypothesis['hypothesis_id']}/events"
+    )
+    assert events.status_code == 200
+    assert [event["to_status"] for event in events.json()["events"]] == [
+        "proposed", "validated"
+    ]
+    assert get_engagement_findings(engagement.engagement_id)[0].status == "new"

@@ -24,7 +24,7 @@ from vre.core.assets import (
     AssetType,
     normalize_asset_value,
 )
-from vre.core.findings import (
+from vre.core.cwe_records import (\n    CweHypothesisEventRecord,\n    CweHypothesisRecord,\n    CweHypothesisStatus,\n)\nfrom vre.core.findings import (
     EngagementFindingRecord,
     FindingEventRecord,
     FindingStatus,
@@ -2269,3 +2269,207 @@ def list_task_events(task_id: str, *, limit: int = 200) -> list[TaskEventRecord]
         )
         for row in rows
     ]
+
+
+def create_cwe_hypothesis(
+    hypothesis: CweHypothesisRecord,
+) -> CweHypothesisRecord:
+    """Create one engagement-scoped CWE hypothesis linked to a canonical finding."""
+    from vre.cwe_intelligence import normalize_cwe_id
+
+    normalized_id = normalize_cwe_id(hypothesis.cwe_id)
+    if normalized_id is None:
+        raise ValueError("A valid CWE identifier is required.")
+    if normalized_id != hypothesis.cwe_id:
+        hypothesis = hypothesis.model_copy(update={"cwe_id": normalized_id})
+    if not hypothesis.rationale.strip():
+        raise ValueError("CWE mapping rationale is required.")
+    if hypothesis.status == "validated" and (
+        hypothesis.confidence != "high" or not hypothesis.evidence_refs
+    ):
+        raise ValueError(
+            "A validated CWE hypothesis requires high confidence and at least one evidence reference."
+        )
+    now = datetime.now(UTC)
+    record = hypothesis.model_copy(update={"created_at": now, "updated_at": now})
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ?",
+            (record.engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError(f"Unknown engagement: {record.engagement_id}")
+        if engagement["status"] != "active":
+            raise ValueError("Cannot add CWE hypotheses to a non-active engagement.")
+        finding = connection.execute(
+            """
+            SELECT 1 FROM engagement_findings
+            WHERE engagement_id = ? AND finding_id = ?
+            """,
+            (record.engagement_id, record.finding_id),
+        ).fetchone()
+        if finding is None:
+            raise ValueError("Finding not found in the selected engagement.")
+        connection.execute(
+            """
+            INSERT INTO cwe_hypotheses (
+                hypothesis_id, engagement_id, finding_id, cwe_id, cwe_name,
+                cwe_list_version, mapping_source, rationale, confidence, status,
+                evidence_refs_json, missing_evidence_json, validation_guidance_json,
+                created_by, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                record.hypothesis_id, record.engagement_id, record.finding_id,
+                record.cwe_id, record.cwe_name, record.cwe_list_version,
+                record.mapping_source, record.rationale, record.confidence,
+                record.status, json.dumps(record.evidence_refs),
+                json.dumps(record.missing_evidence), json.dumps(record.validation_guidance),
+                record.created_by, now, now,
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO cwe_hypothesis_events (
+                hypothesis_id, from_status, to_status, actor, note, created_at
+            ) VALUES (?, NULL, ?, ?, ?, ?)
+            """,
+            (record.hypothesis_id, record.status, record.created_by,
+             "CWE hypothesis created", now),
+        )
+    return record
+
+
+def get_engagement_cwe_hypotheses(
+    engagement_id: str, finding_id: str | None = None
+) -> list[CweHypothesisRecord]:
+    """List persistent CWE hypotheses, optionally narrowed to one finding."""
+    with _connect() as connection:
+        if finding_id is None:
+            rows = connection.execute(
+                """
+                SELECT * FROM cwe_hypotheses
+                WHERE engagement_id = ?
+                ORDER BY updated_at DESC, cwe_id
+                """,
+                (engagement_id,),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT * FROM cwe_hypotheses
+                WHERE engagement_id = ? AND finding_id = ?
+                ORDER BY cwe_id
+                """,
+                (engagement_id, finding_id),
+            ).fetchall()
+    return [
+        CweHypothesisRecord(
+            hypothesis_id=row["hypothesis_id"], engagement_id=row["engagement_id"],
+            finding_id=row["finding_id"], cwe_id=row["cwe_id"], cwe_name=row["cwe_name"],
+            cwe_list_version=row["cwe_list_version"], mapping_source=row["mapping_source"],
+            rationale=row["rationale"], confidence=row["confidence"], status=row["status"],
+            evidence_refs=_json_load(row["evidence_refs_json"]),
+            missing_evidence=_json_load(row["missing_evidence_json"]),
+            validation_guidance=_json_load(row["validation_guidance_json"]),
+            created_by=row["created_by"], created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+        for row in rows
+    ]
+
+
+def update_cwe_hypothesis(
+    engagement_id: str,
+    hypothesis_id: str,
+    *,
+    status: CweHypothesisStatus,
+    confidence: Literal["low", "medium", "high"],
+    rationale: str,
+    evidence_refs: list[str],
+    missing_evidence: list[str],
+    validation_guidance: list[str],
+    actor: str = "operator",
+    note: str | None = None,
+) -> CweHypothesisRecord:
+    """Update a CWE hypothesis and append its immutable lifecycle event."""
+    normalized_actor = actor.strip()
+    normalized_note = note.strip() if note is not None else None
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("CWE hypothesis actor must contain 1 to 256 characters.")
+    if not rationale.strip() or len(rationale) > 4000:
+        raise ValueError("CWE mapping rationale must contain 1 to 4000 characters.")
+    if len(evidence_refs) > 100 or len(missing_evidence) > 100 or len(validation_guidance) > 100:
+        raise ValueError("CWE hypothesis lists cannot contain more than 100 entries.")
+    if status == "validated" and (confidence != "high" or not evidence_refs):
+        raise ValueError(
+            "A validated CWE hypothesis requires high confidence and at least one evidence reference."
+        )
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError(f"Unknown engagement: {engagement_id}")
+        if engagement["status"] != "active":
+            raise ValueError("Cannot update CWE hypotheses in a non-active engagement.")
+        current = connection.execute(
+            """
+            SELECT * FROM cwe_hypotheses
+            WHERE engagement_id = ? AND hypothesis_id = ?
+            FOR UPDATE
+            """,
+            (engagement_id, hypothesis_id),
+        ).fetchone()
+        if current is None:
+            raise ValueError("CWE hypothesis not found in the selected engagement.")
+        previous = current["status"]
+        connection.execute(
+            """
+            UPDATE cwe_hypotheses SET status = ?, confidence = ?, rationale = ?,
+                evidence_refs_json = ?, missing_evidence_json = ?,
+                validation_guidance_json = ?, updated_at = ?
+            WHERE engagement_id = ? AND hypothesis_id = ?
+            """,
+            (
+                status, confidence, rationale, json.dumps(evidence_refs),
+                json.dumps(missing_evidence), json.dumps(validation_guidance),
+                now, engagement_id, hypothesis_id,
+            ),
+        )
+        if previous != status:
+            connection.execute(
+                """
+                INSERT INTO cwe_hypothesis_events (
+                    hypothesis_id, from_status, to_status, actor, note, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (hypothesis_id, previous, status, normalized_actor, normalized_note, now),
+            )
+    return next(
+        item for item in get_engagement_cwe_hypotheses(engagement_id)
+        if item.hypothesis_id == hypothesis_id
+    )
+
+
+def list_cwe_hypothesis_events(
+    engagement_id: str, hypothesis_id: str
+) -> list[CweHypothesisEventRecord]:
+    """Return append-only status history for one CWE hypothesis."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT event_id, hypothesis_id, from_status, to_status, actor, note, created_at
+            FROM cwe_hypothesis_events
+            WHERE hypothesis_id = ? AND EXISTS (
+                SELECT 1 FROM cwe_hypotheses
+                WHERE hypothesis_id = ? AND engagement_id = ?
+            )
+            ORDER BY event_id
+            """,
+            (hypothesis_id, hypothesis_id, engagement_id),
+        ).fetchall()
+    return [CweHypothesisEventRecord(**dict(row)) for row in rows]
+

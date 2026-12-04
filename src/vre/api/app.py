@@ -15,7 +15,7 @@ from vre import __version__
 from vre.api.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
-    AssetCreateRequest,
+    AssetCreateRequest,\n    CweHypothesisCreateRequest,\n    CweHypothesisUpdateRequest,
     EngagementCreateRequest,
     EngagementStatusUpdate,
     FindingStatusUpdate,
@@ -38,12 +38,12 @@ from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
 from vre.storage import (
     add_asset_observation,
-    create_engagement,
+    create_engagement,\n    create_cwe_hypothesis,
     create_project,
     create_task,
     get_asset,
     get_engagement,
-    get_engagement_findings,
+    get_engagement_findings,\n    get_engagement_cwe_hypotheses,
     get_engagement_recommendations,
     get_engagement_timeline,
     get_project,
@@ -55,7 +55,7 @@ from vre.storage import (
     list_asset_observations,
     list_assets,
     list_engagements,
-    list_finding_events,
+    list_finding_events,\n    list_cwe_hypothesis_events,
     list_projects,
     list_reports,
     list_scope_decisions,
@@ -70,7 +70,7 @@ from vre.storage import (
     set_engagement_status,
     set_project_status,
     transition_task_record,
-    update_finding_status,
+    update_finding_status,\n    update_cwe_hypothesis,
     update_recommendation_status,
     verify_database_connection,
 )
@@ -785,3 +785,75 @@ def tool_capabilities_endpoint(
     return {
         "tools": [item.model_dump(mode="json") for item in capabilities]
     }
+
+
+@app.get("/v1/engagements/{engagement_id}/cwe-hypotheses")
+def engagement_cwe_hypotheses_endpoint(
+    engagement_id: str, finding_id: str | None = None
+) -> dict[str, object]:
+    """List persistent CWE hypotheses independently from finding status."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return {
+        "hypotheses": [
+            item.model_dump(mode="json")
+            for item in get_engagement_cwe_hypotheses(engagement_id, finding_id)
+        ]
+    }
+
+
+@app.post("/v1/engagements/{engagement_id}/findings/{finding_id}/cwe-hypotheses")
+def create_engagement_cwe_hypothesis_endpoint(
+    engagement_id: str, finding_id: str, request: CweHypothesisCreateRequest
+) -> dict[str, object]:
+    """Create one CWE hypothesis attached to a canonical engagement finding."""
+    from vre.core.cwe_records import CweHypothesisRecord
+
+    try:
+        record = create_cwe_hypothesis(
+            CweHypothesisRecord(
+                engagement_id=engagement_id,
+                finding_id=finding_id,
+                **request.model_dump(),
+            )
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return record.model_dump(mode="json")
+
+
+@app.put("/v1/engagements/{engagement_id}/cwe-hypotheses/{hypothesis_id}")
+def update_engagement_cwe_hypothesis_endpoint(
+    engagement_id: str, hypothesis_id: str, request: CweHypothesisUpdateRequest
+) -> dict[str, object]:
+    """Update mapping confidence/evidence and append status history."""
+    try:
+        record = update_cwe_hypothesis(
+            engagement_id,
+            hypothesis_id,
+            status=request.status,
+            confidence=request.confidence,
+            rationale=request.rationale,
+            evidence_refs=request.evidence_refs,
+            missing_evidence=request.missing_evidence,
+            validation_guidance=request.validation_guidance,
+            actor=request.actor,
+            note=request.note,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return record.model_dump(mode="json")
+
+
+@app.get("/v1/engagements/{engagement_id}/cwe-hypotheses/{hypothesis_id}/events")
+def engagement_cwe_hypothesis_events_endpoint(
+    engagement_id: str, hypothesis_id: str
+) -> dict[str, object]:
+    """Return immutable history for one CWE hypothesis."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    events = list_cwe_hypothesis_events(engagement_id, hypothesis_id)
+    if not events:
+        raise HTTPException(status_code=404, detail="CWE hypothesis not found")
+    return {"events": [item.model_dump(mode="json") for item in events]}
+

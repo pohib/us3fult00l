@@ -132,3 +132,36 @@ class TaskTransitionRequest(BaseModel):
     actor: str = Field(min_length=1, max_length=256)
     result: dict[str, object] | None = None
     error: str | None = Field(default=None, max_length=8000)
+
+
+class CweHypothesisCreateRequest(BaseModel):
+    """Create a CWE mapping hypothesis for an engagement finding."""
+
+    cwe_id: str = Field(pattern=r"^CWE-[0-9]+$")
+    cwe_name: str = Field(min_length=1, max_length=256)
+    cwe_list_version: str | None = Field(default=None, max_length=32)
+    mapping_source: Literal["scanner", "deterministic", "manual"] = "manual"
+    rationale: str = Field(min_length=1, max_length=4000)
+    confidence: Literal["low", "medium", "high"] = "low"
+    status: Literal[
+        "proposed", "needs_evidence", "validated", "rejected", "superseded"
+    ] = "proposed"
+    evidence_refs: list[str] = Field(default_factory=list, max_length=100)
+    missing_evidence: list[str] = Field(default_factory=list, max_length=100)
+    validation_guidance: list[str] = Field(default_factory=list, max_length=100)
+    created_by: str = Field(default="operator", min_length=1, max_length=256)
+
+
+class CweHypothesisUpdateRequest(BaseModel):
+    """Update a CWE hypothesis classification and its evidence links."""
+
+    status: Literal[
+        "proposed", "needs_evidence", "validated", "rejected", "superseded"
+    ]
+    confidence: Literal["low", "medium", "high"]
+    rationale: str = Field(min_length=1, max_length=4000)
+    evidence_refs: list[str] = Field(default_factory=list, max_length=100)
+    missing_evidence: list[str] = Field(default_factory=list, max_length=100)
+    validation_guidance: list[str] = Field(default_factory=list, max_length=100)
+    actor: str = Field(default="operator", min_length=1, max_length=256)
+    note: str | None = Field(default=None, max_length=2000)

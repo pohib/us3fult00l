@@ -642,3 +642,66 @@ def test_scope_decision_enforces_execution_impact_profile() -> None:
 
     assert decision.allowed is False
     assert "does not permit action" in decision.reason
+
+
+
+def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
+    from vre.core.cwe_records import CweHypothesisRecord
+    from vre.storage import (
+        create_cwe_hypothesis,
+        get_engagement_cwe_hypotheses,
+        list_cwe_hypothesis_events,
+        update_cwe_hypothesis,
+    )
+
+    project = create_project("CWE hypothesis workspace")
+    engagement = create_engagement(project.project_id, "CWE mapping assessment")
+    finding = Finding(source="burp", title="Potential authorization weakness")
+    save_report(
+        ResearchReport(
+            parser="burp_xml", engagement_id=engagement.engagement_id,
+            services=[], findings=[finding],
+        )
+    )
+    finding_record = get_engagement_findings(engagement.engagement_id)[0]
+    hypothesis = create_cwe_hypothesis(
+        CweHypothesisRecord(
+            engagement_id=engagement.engagement_id,
+            finding_id=finding_record.finding_id,
+            cwe_id="CWE-862",
+            cwe_name="Missing Authorization",
+            mapping_source="manual",
+            rationale="The scanner suggests a missing authorization check.",
+            confidence="low",
+            missing_evidence=["Expected principal policy", "Observed server-side decision"],
+            validation_guidance=["Compare authorized and denied principals"],
+            created_by="test-analyst",
+        )
+    )
+
+    assert hypothesis.status == "proposed"
+    assert hypothesis.confidence == "low"
+    assert get_engagement_cwe_hypotheses(engagement.engagement_id)[0].cwe_id == "CWE-862"
+
+    with pytest.raises(ValueError, match="high confidence"):
+        update_cwe_hypothesis(
+            engagement.engagement_id, hypothesis.hypothesis_id,
+            status="validated", confidence="medium",
+            rationale="Not enough evidence to validate this weakness.",
+            evidence_refs=["finding:" + finding_record.finding_id],
+            missing_evidence=[], validation_guidance=[],
+        )
+
+    validated = update_cwe_hypothesis(
+        engagement.engagement_id, hypothesis.hypothesis_id,
+        status="validated", confidence="high",
+        rationale="Controlled principal comparison confirms the missing authorization check.",
+        evidence_refs=["task-artifact:controlled-auth-comparison"],
+        missing_evidence=[], validation_guidance=[],
+        actor="test-analyst", note="Validated using controlled principals",
+    )
+    assert validated.status == "validated"
+    assert validated.evidence_refs == ["task-artifact:controlled-auth-comparison"]
+    assert get_engagement_findings(engagement.engagement_id)[0].status == "new"
+    events = list_cwe_hypothesis_events(engagement.engagement_id, hypothesis.hypothesis_id)
+    assert [event.to_status for event in events] == ["proposed", "validated"]

@@ -26,7 +26,8 @@ def isolate_postgresql_database(request):
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE TABLE engagement_recommendations, "
+                "TRUNCATE TABLE cwe_hypothesis_events, cwe_hypotheses, "
+                "engagement_recommendations, "
                 "engagement_recommendation_statuses, recommendation_statuses, "
                 "reports, engagements, projects RESTART IDENTITY CASCADE"
             )
