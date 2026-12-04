@@ -22,6 +22,7 @@ from vre.storage import (
     create_engagement,
     create_project,
     get_engagement,
+    get_engagement_recommendations,
     get_project,
     get_recommendation_statuses,
     get_report,
@@ -115,6 +116,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "set-status",
         help="Update the status of a recommendation saved in report history.",
     )
+    recommendation_list = recommendation_sub.add_parser(
+        "list", help="List deduplicated recommendations in one engagement."
+    )
+    recommendation_list.add_argument("--engagement-id", required=True)
     set_status.add_argument("recommendation_id")
     set_status.add_argument(
         "status",
@@ -503,7 +508,18 @@ def run(argv: Sequence[str] | None = None) -> None:
                     )
         return
     if args.command == "recommendations":
-        if args.recommendation_action == "set-status":
+        if args.recommendation_action == "list":
+            engagement = get_engagement(args.engagement_id)
+            if engagement is None:
+                print("aptt: engagement was not found", file=sys.stderr)
+                raise SystemExit(2)
+            records = get_engagement_recommendations(args.engagement_id)
+            print(json.dumps(
+                [item.model_dump(mode="json") for item in records],
+                ensure_ascii=False,
+                indent=2,
+            ))
+        elif args.recommendation_action == "set-status":
             if not recommendation_exists(args.recommendation_id, args.engagement_id):
                 print(
                     f"aptt: recommendation {args.recommendation_id!r} was not found "
