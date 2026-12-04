@@ -149,13 +149,19 @@ compose() {
   docker_cli compose --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" "$@"
 }
 
-if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  compose run --build --no-deps --rm cli "$@"
-  exit $?
-fi
+# Help is local CLI functionality and must never start application services.
+for arg in "$@"; do
+  if [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
+    compose run --no-deps --rm cli "$@"
+    exit $?
+  fi
+done
 
-compose up --build -d postgres api worker
-compose run --rm --no-deps cli "$@"
+# Images and schema are provisioned by the installer/update process. Do not
+# rebuild or rerun the one-shot migration container for every CLI invocation.
+# Keep Compose's lifecycle summary out of normal CLI output, but preserve stderr.
+compose up -d --no-deps postgres api worker >/dev/null
+compose run --no-deps --rm cli "$@"
 LAUNCHER_EOF
 chmod 755 "$LAUNCHER"
 
@@ -169,9 +175,13 @@ run_privileged ln -sfn "$LAUNCHER" "$GLOBAL_BIN"
 say "Building images, applying PostgreSQL migrations, and starting APTT services."
 compose up --build -d postgres api worker
 
-say "Waiting for the API health check."
+APTT_PORT="$(sed -n 's/^APTT_PORT=//p' "$ENV_FILE" | tail -n 1)"
+APTT_PORT="${APTT_PORT:-8765}"
+[[ "$APTT_PORT" =~ ^[0-9]+$ ]] && [ "$APTT_PORT" -ge 1 ] && [ "$APTT_PORT" -le 65535 ] || die "APTT_PORT in $ENV_FILE must be a valid TCP port."
+
+say "Waiting for the API health check on port $APTT_PORT."
 for attempt in $(seq 1 90); do
-  if curl --silent --show-error --fail http://127.0.0.1:8765/health >/dev/null 2>&1; then
+  if curl --silent --show-error --fail "http://127.0.0.1:$APTT_PORT/health" >/dev/null 2>&1; then
     break
   fi
   if [ "$attempt" -eq 90 ]; then
