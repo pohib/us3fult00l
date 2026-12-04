@@ -106,6 +106,7 @@ def test_worker_fails_unsupported_tool_without_claiming_success() -> None:
         tool_id="nuclei",
         idempotency_key="worker-unsupported-001",
         created_by="worker-test",
+        third_party=False,
     )
     worker = TaskWorker(WorkerConfig(worker_id="worker-unsupported-test"))
 
