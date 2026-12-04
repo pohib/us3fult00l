@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import getpass
 import ipaddress
+import os
 import json
 import sys
 from collections.abc import Sequence
@@ -278,7 +279,7 @@ def _build_parser() -> argparse.ArgumentParser:
     worker = subparsers.add_parser(
         "worker", help="Run the PostgreSQL-backed background task worker."
     )
-    worker.add_argument("--worker-id", default=f"{getpass.getuser()}-{__import__('os').getpid()}")
+    worker.add_argument("--worker-id", default=f"{getpass.getuser()}-{os.getpid()}")
     worker.add_argument("--poll-interval", type=float, default=1.0)
     worker.add_argument("--lease-seconds", type=int, default=60)
     worker.add_argument("--concurrency", type=int, default=1)
