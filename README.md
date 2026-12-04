@@ -25,7 +25,11 @@ Debian/Ubuntu and macOS (with Homebrew) are also supported by
 for dependency handling, platform notes, troubleshooting, and update behavior.
 
 Docker remains the local runtime for PostgreSQL and the Worker, but routine
-CLI usage is simply `aptt <command>`.
+CLI usage is simply `aptt <command>`. The launcher quietly checks that the
+runtime services are running; it does not print Compose container summaries,
+rebuild images, or rerun migrations on every command. Help flags (including
+subcommand help) run without starting the application services. Rerun the
+installer after pulling updates to rebuild images and apply database migrations.
 
 ## Current interfaces
 
@@ -87,7 +91,7 @@ aptt projects set-status <PROJECT_ID> archived
 
 Project and engagement IDs are stable UUIDs. Reports retain their engagement link, and recommendation status is stored separately per engagement. Closing an engagement prevents new reports from being attached while preserving its history. A project can be archived only after its active engagements have been closed or archived.
 
-The `--scope-json` value is descriptive engagement metadata, not the runtime policy. Each Engagement independently stores an operating mode (`manual`, `assisted`, `automated`), a Scope mode (`scoped`, `unscoped`), and an execution-impact profile (`passive`, `low_impact`, `active`, `intrusive`). The default Scope mode is `scoped`; explicitly choose `--scope-mode unscoped` to disable Scope target allowlist matching for that Engagement. Unscoped does not establish legal authorization or disable independent action/impact controls. A versioned Scope Policy workflow records target/action/time rules and immutable decisions. Task creation performs queue-time Scope and impact checks; worker dispatch revalidates the Engagement mode/profile snapshot and current policy. The background Worker now claims eligible tasks from PostgreSQL, revalidates Scope/impact at dispatch and immediately before Nmap process creation, executes the bounded Nmap `quick_tcp` profile for literal IPv4/IPv6 targets only, renews leases, observes cancellation requests, enriches normalized results, saves an Engagement-linked report and follow-up recommendations, and persists attempt-versioned discovery and service-detection XML/stderr, normalized JSON, and report JSON as immutable SHA-256 artifacts. Hostnames and CIDR ranges are blocked until DNS/network-range matching is bound to Scope decisions. It currently executes Nmap only; other catalog tools remain non-executable. DNS/redirect revalidation, authenticated identities, full independent approval workflow, and recovery-time OS process supervision remain incomplete.
+The `--scope-json` value is descriptive engagement metadata, not the runtime policy. Each Engagement independently stores an operating mode (`manual`, `assisted`, `automated`), a Scope mode (`scoped`, `unscoped`), and an execution-impact profile (`passive`, `low_impact`, `active`, `intrusive`). The default Scope mode is `scoped`; explicitly choose `--scope-mode unscoped` to disable Scope target allowlist matching for that Engagement. Unscoped means Scope does not impose a target allowlist; it does not establish legal authorization or disable independent action/impact controls. A versioned Scope Policy workflow records target/action/time rules and immutable decisions. Task creation and the Nmap execution path perform technical Scope/impact checks; the Worker revalidates the current policy at dispatch and immediately before process creation. The background Worker claims eligible tasks from PostgreSQL, executes the bounded Nmap `quick_tcp` profile for literal IPv4/IPv6 targets only, renews leases, observes cancellation requests, enriches normalized results, saves an Engagement-linked report and follow-up recommendations, and persists attempt-versioned discovery and service-detection XML/stderr, normalized JSON, and report JSON as immutable SHA-256 artifacts. Hostnames and CIDR ranges are not yet supported by the Nmap execution adapter. It currently executes Nmap only; other catalog tools remain non-executable. DNS/redirect revalidation, authenticated identities, and recovery-time OS process supervision remain incomplete.
 
 Inspect the current tool capability catalog without launching any external program:
 
@@ -120,7 +124,7 @@ aptt tasks artifacts <TASK_ID>
 aptt tasks artifacts <TASK_ID> --download <ARTIFACT_ID> --output ./artifact.xml
 ```
 
-Manual tasks wait for an explicit operator start. Assisted tasks wait for approval. Automated tasks enter the queue only when the independent policy checks pass and no separate approval is required. Worker execution revalidates current Scope/impact policy at dispatch and immediately before process launch. Start a native worker with `aptt worker`; use `--once` to process at most one queued task. The worker currently supports only Nmap `quick_tcp` tasks. Manual and Assisted tasks still require explicit operator start/approval before entering the queue.
+Operating modes control how tasks are scheduled and dispatched; they are not a legal authorization confirmation. Worker execution revalidates the current technical Scope/impact policy at dispatch and immediately before process launch. Start a native worker with `aptt worker`; use `--once` to process at most one eligible task. The worker currently supports only Nmap `quick_tcp` tasks.
 
 Update a saved recommendation state directly from the terminal:
 
@@ -157,7 +161,7 @@ aptt scope history --engagement-id <ENGAGEMENT_ID>
 aptt scope decisions --engagement-id <ENGAGEMENT_ID>
 ```
 
-`--third-party` must be explicitly set to `no` for a decision to be allowed; `yes` and `unknown` are denied pending separate authorization review. Policy versions and decision records are append-only in PostgreSQL. The `--created-by` value is currently an operator-supplied audit label, not a verified user identity. Manual scope evaluation does not authorize or launch scans; a mandatory Core Scope Gate at task-queue and execution boundaries remains unimplemented.
+`--third-party` must be explicitly set to `no` for a decision to be allowed; `yes` and `unknown` are denied by this technical policy. This is a target-policy decision, not a legal authorization check. Policy versions and decision records are append-only in PostgreSQL. The `--created-by` value is currently an operator-supplied audit label, not a verified user identity. Manual scope evaluation records a decision but does not enqueue or launch a scan; task creation and the currently supported Nmap execution path enforce their own technical checks.
 
 ### 2. Local HTTP API (currently available; optional LLM client)
 
@@ -279,7 +283,7 @@ Availability, rate limits, and coverage vary by source. An API key may improve N
 
 ## Current status
 
-Early development. The parser layer currently supports Nmap normal/XML/grepable output, Nuclei JSON/JSONL/text, SARIF 2.1.0, Nessus XML, OWASP ZAP XML, Trivy JSON, SQLmap text, WhatWeb JSON, Masscan JSON, Nikto text, Burp Suite XML, Greenbone/OpenVAS XML, Grype JSON, and OSV-Scanner JSON through both CLI and API. Additional scanner formats are added as tested adapters; there is no universal format shared by every scanner. NVD CVE/CPE and bounded product/version keyword lookups, CISA KEV enrichment, GitHub repository search, Exploit-DB metadata lookup, and NVD Exploit-tagged reference extraction are implemented. Keyword results and PoC links remain research leads; strict affected-version and distro-backport correlation remain in progress. The initial guided follow-up planner also proposes Nmap version-detection and protocol-metadata checks for supported open services, plus bounded TCP coverage checks for hosts reported up without parsed services. Recommendations are generated by APTT Core and exposed in CLI/API reports; they are not executed. The tool does not scan targets or execute exploits.
+Early development. The parser layer currently supports Nmap normal/XML/grepable output, Nuclei JSON/JSONL/text, SARIF 2.1.0, Nessus XML, OWASP ZAP XML, Trivy JSON, SQLmap text, WhatWeb JSON, Masscan JSON, Nikto text, Burp Suite XML, Greenbone/OpenVAS XML, Grype JSON, and OSV-Scanner JSON through both CLI and API. Additional scanner formats are added as tested adapters; there is no universal format shared by every scanner. NVD CVE/CPE and bounded product/version keyword lookups, CISA KEV enrichment, GitHub repository search, Exploit-DB metadata lookup, and NVD Exploit-tagged reference extraction are implemented. Keyword results and PoC links remain research leads; strict affected-version and distro-backport correlation remain in progress. The initial guided follow-up planner also proposes Nmap version-detection and protocol-metadata checks for supported open services, plus bounded TCP coverage checks for hosts reported up without parsed services. Recommendations are generated by APTT Core and exposed in CLI/API reports; they are not executed. The Worker can execute its currently supported, bounded Nmap `quick_tcp` task path when the task and current technical policies permit it. Other catalog entries are not executable integrations yet. APTT does not automatically execute PoCs or exploit code.
 
 ## Development
 
@@ -287,4 +291,4 @@ Python 3.12 is the minimum supported runtime; the Docker image uses Python 3.15.
 
 ## Responsible use
 
-Use APTT only to assess systems you own or are explicitly authorized to test. APTT performs parsing, information retrieval, and correlation; it does not scan targets or execute exploits.
+You are responsible for independently ensuring that you have the legal right and permission to assess every system you select. This is a legal responsibility notice, not an in-application authorization confirmation: APTT does not ask users to attest to authorization or require a separate authorization approval step. Scope, operating mode, and impact policies are technical controls and do not establish legal permission.
