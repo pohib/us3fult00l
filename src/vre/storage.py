@@ -59,7 +59,14 @@ class _ConnectionAdapter:
             columns = [item.strip() for item in insert_match.group(1).split(",")]
             values = [item.strip() for item in insert_match.group(2).split(",")]
             for index, column in enumerate(columns):
-                if column in {"report_json", "recommendation_json", "scope_json", "scope_policy_json", "scope_request_json", "scope_decision_json"}:
+                if column in {
+                    "report_json",
+                    "recommendation_json",
+                    "scope_json",
+                    "scope_policy_json",
+                    "scope_request_json",
+                    "scope_decision_json",
+                }:
                     values[index] = f"CAST({values[index]} AS JSONB)"
             statement = (
                 statement[: insert_match.start(2)]
