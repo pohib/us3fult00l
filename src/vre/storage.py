@@ -9,7 +9,7 @@ from uuid import uuid4
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from vre.config import settings
 from vre.core.models import EngagementRecord, ProjectRecord, ResearchReport
@@ -379,8 +379,8 @@ def create_engagement(
     project_id: str,
     name: str,
     objective: str = "",
-    assessment_profile: str = "black_box",
-    operating_mode: str = "manual",
+    assessment_profile: Literal["black_box", "gray_box", "white_box", "mixed"] = "black_box",
+    operating_mode: Literal["manual", "assisted", "automated"] = "manual",
     scope: dict[str, list[str]] | None = None,
 ) -> EngagementRecord:
     """Create an engagement under an existing, active project."""
@@ -471,7 +471,9 @@ def list_engagements(project_id: str | None = None) -> list[EngagementRecord]:
     ]
 
 
-def set_engagement_status(engagement_id: str, status: str) -> None:
+def set_engagement_status(
+    engagement_id: str, status: Literal["active", "closed", "archived"]
+) -> None:
     """Close or archive an engagement without deleting its records."""
     if status not in {"active", "closed", "archived"}:
         raise ValueError(f"Unsupported engagement status: {status}")
@@ -490,7 +492,7 @@ def set_engagement_status(engagement_id: str, status: str) -> None:
         )
 
 
-def set_project_status(project_id: str, status: str) -> None:
+def set_project_status(project_id: str, status: Literal["active", "archived"]) -> None:
     """Archive a project only after all of its engagements are closed."""
     if status not in {"active", "archived"}:
         raise ValueError(f"Unsupported project status: {status}")
