@@ -531,6 +531,18 @@ def test_follow_up_recommendations_reference_existing_knowledge_articles() -> No
         "Identify the operating system and platform family"
     ].knowledge_base_refs
 
+    http_recommendation = by_objective[
+        "Collect HTTP response metadata and TLS certificate details"
+    ]
+    assert (
+        "aptt.owasp.wstg.assessment-workflow"
+        in http_recommendation.knowledge_base_refs
+    )
+    assert (
+        "aptt.network.tls.configuration-assessment"
+        in http_recommendation.knowledge_base_refs
+    )
+
     knowledge_base = KnowledgeBase()
     for recommendation in recommendations:
         for kb_id in recommendation.knowledge_base_refs:
