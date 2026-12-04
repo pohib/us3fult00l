@@ -224,6 +224,28 @@ def test_asset_identity_is_project_shared_but_observations_are_engagement_scoped
     assert get_asset(asset.asset_id, first.engagement_id) is not None
     assert get_asset(asset.asset_id, other_engagement.engagement_id) is None
 
+    from sqlalchemy.exc import IntegrityError
+
+    from vre.storage import _connect
+
+    with pytest.raises(IntegrityError):
+        with _connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO engagement_assets (
+                    engagement_id, asset_id, project_id, first_seen, last_seen, linked_by
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    other_engagement.engagement_id,
+                    asset.asset_id,
+                    other_project.project_id,
+                    datetime.now(UTC),
+                    datetime.now(UTC),
+                    "test",
+                ),
+            )
+
 
 def test_asset_observation_rows_are_append_only() -> None:
     from sqlalchemy.exc import DBAPIError
