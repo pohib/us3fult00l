@@ -1,9 +1,11 @@
 """FastAPI application."""
 
 import ipaddress
+from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.responses import Response
 
 from vre import __version__
 from vre.api.schemas import AnalyzeRequest, AnalyzeResponse, RecommendationStatusUpdate
@@ -33,7 +35,10 @@ app = FastAPI(
 
 
 @app.middleware("http")
-async def enforce_loopback_clients(request: Request, call_next):
+async def enforce_loopback_clients(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
     """Reject remote clients even if the ASGI server was bound to a public interface."""
     client = request.client
     try:
