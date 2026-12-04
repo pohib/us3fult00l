@@ -712,8 +712,8 @@ def add_asset_observation(
             """
             INSERT INTO assets (
                 asset_id, project_id, asset_type, canonical_value, display_name,
-                attributes_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (project_id, asset_type, canonical_value)
             DO UPDATE SET
                 display_name = COALESCE(assets.display_name, EXCLUDED.display_name),
@@ -726,7 +726,6 @@ def add_asset_observation(
                 asset_type,
                 canonical_value,
                 display_name.strip() if display_name else None,
-                json.dumps({}, ensure_ascii=False),
                 now,
                 now,
             ),
@@ -739,7 +738,6 @@ def add_asset_observation(
             asset_type=asset_row["asset_type"],
             canonical_value=asset_row["canonical_value"],
             display_name=asset_row["display_name"],
-            attributes=_json_load(asset_row["attributes_json"]),
             created_at=asset_row["created_at"],
             updated_at=asset_row["updated_at"],
         )
@@ -813,7 +811,6 @@ def list_assets(engagement_id: str) -> list[dict[str, Any]]:
                 asset_type=row["asset_type"],
                 canonical_value=row["canonical_value"],
                 display_name=row["display_name"],
-                attributes=_json_load(row["attributes_json"]),
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
             ),
@@ -852,7 +849,6 @@ def get_asset(asset_id: str, engagement_id: str) -> dict[str, Any] | None:
             asset_type=row["asset_type"],
             canonical_value=row["canonical_value"],
             display_name=row["display_name"],
-            attributes=_json_load(row["attributes_json"]),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         ),
