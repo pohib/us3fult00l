@@ -278,7 +278,9 @@ def record_scope_decision(
             policy = ScopePolicy.model_validate(_json_load(policy_row["scope_policy_json"]))
             decision = evaluate_scope(policy, request)
         impact_profile = engagement["execution_impact_profile"]
-        if decision.allowed and not impact_profile_allows_action(impact_profile, request.action):
+        if decision.allowed and not impact_profile_allows_action(
+            impact_profile, request.action
+        ):
             decision = decision.model_copy(
                 update={
                     "allowed": False,
