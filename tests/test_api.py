@@ -54,7 +54,7 @@ def test_analyze_endpoint_returns_nuclei_findings() -> None:
 
 
 def test_analysis_report_is_available_in_local_history(tmp_path, monkeypatch) -> None:
-        from vre.core.models import ServiceResearch
+    from vre.core.models import ServiceResearch
 
     monkeypatch.setattr(
         "vre.api.app.research_services",
