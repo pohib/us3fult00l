@@ -7,7 +7,7 @@ import sys
 
 def run() -> None:
     try:
-        from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
+        from PySide6.QtWidgets import QApplication, QInputDialog, QLineEdit
     except ImportError as exc:
         raise SystemExit(
             "APTT GUI requires PySide6. Install it with: pip install "
@@ -27,12 +27,13 @@ def run() -> None:
             None,
             "APTT API connection",
             "Bearer API token:",
-            QInputDialog.EchoMode.Password,
+            QLineEdit.EchoMode.Password,
         )
         if not accepted:
             return
 
-    base_url = f"http://{settings.host}:{settings.port}"
+    api_host = "127.0.0.1" if settings.host in {"0.0.0.0", "::"} else settings.host
+    base_url = f"http://{api_host}:{settings.port}"
     window = MainWindow(base_url=base_url, token=token)
     window.show()
     sys.exit(application.exec())
