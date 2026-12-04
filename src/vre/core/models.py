@@ -100,6 +100,8 @@ class VulnerabilityCandidate(BaseModel):
     published: str | None = None
     last_modified: str | None = None
     cvss_score: float | None = None
+    cvss_version: str | None = None
+    cvss_vector: str | None = None
     severity: str | None = None
     affected: Literal["affected", "not_affected", "unknown"] = "unknown"
     kev: bool = False
