@@ -35,6 +35,7 @@ from vre.storage import (
     get_report,
     get_scope_policy,
     get_task,
+    get_task_artifact,
     list_engagements,
     list_projects,
     list_reports,
@@ -244,6 +245,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "artifacts", help="List immutable artifacts produced by a task."
     )
     task_artifacts.add_argument("task_id")
+    task_artifacts.add_argument(
+        "--download", dest="artifact_id", help="Download one artifact by ID."
+    )
+    task_artifacts.add_argument("--output", help="Destination path for --download.")
+    task_artifacts.add_argument(
+        "--overwrite", action="store_true", help="Allow replacing an existing output file."
+    )
 
     scope = subparsers.add_parser(
         "scope", help="Manage persisted engagement scope policies and decisions."
@@ -898,12 +906,38 @@ def run(argv: Sequence[str] | None = None) -> None:
             elif args.task_action == "artifacts":
                 if get_task(args.task_id) is None:
                     raise ValueError(f"Unknown task: {args.task_id}")
-                print(json.dumps(
-                    list_task_artifacts(args.task_id),
-                    ensure_ascii=False,
-                    indent=2,
-                    default=str,
-                ))
+                if args.artifact_id:
+                    if not args.output:
+                        raise ValueError("--output is required with --download.")
+                    artifact = get_task_artifact(args.task_id, args.artifact_id)
+                    if artifact is None:
+                        raise ValueError(f"Unknown task artifact: {args.artifact_id}")
+                    output_path = Path(args.output).expanduser()
+                    if output_path.exists() and not args.overwrite:
+                        raise ValueError(
+                            f"Output file already exists: {output_path}; use --overwrite."
+                        )
+                    output_path.parent.mkdir(parents=True, exist_ok=True)
+                    output_path.write_bytes(artifact["content"])
+                    print(json.dumps(
+                        {
+                            "path": str(output_path),
+                            "artifact_id": artifact["artifact_id"],
+                            "sha256": artifact["sha256"],
+                            "size_bytes": artifact["size_bytes"],
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    ))
+                else:
+                    if args.output or args.overwrite:
+                        raise ValueError("--output and --overwrite require --download.")
+                    print(json.dumps(
+                        list_task_artifacts(args.task_id),
+                        ensure_ascii=False,
+                        indent=2,
+                        default=str,
+                    ))
             else:
                 parser.parse_args(["tasks", "--help"])
         except (ValueError, json.JSONDecodeError) as exc:
