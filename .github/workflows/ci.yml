@@ -34,8 +34,11 @@ jobs:
           bash -n scripts/install.sh
           bash -n scripts/aptt-launcher.sh
           bash -n tests/test_cli_launcher.sh
+          bash -n tests/test_installer_contract.sh
       - name: Test CLI launcher behavior
         run: bash tests/test_cli_launcher.sh
+      - name: Test installer contracts
+        run: bash tests/test_installer_contract.sh
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
