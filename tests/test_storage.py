@@ -229,3 +229,30 @@ def test_workspace_schema_migrates_existing_report_table(tmp_path, monkeypatch) 
     with sqlite3.connect(database) as connection:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(reports)")}
     assert "engagement_id" in columns
+
+
+
+def test_project_archival_requires_closed_engagements_and_is_terminal(
+    tmp_path, monkeypatch
+) -> None:
+    import pytest
+
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        set_engagement_status,
+        set_project_status,
+    )
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'archive.db'}")
+    project = create_project("Archive lifecycle")
+    engagement = create_engagement(project.project_id, "Active campaign")
+
+    with pytest.raises(ValueError, match="Close or archive"):
+        set_project_status(project.project_id, "archived")
+
+    set_engagement_status(engagement.engagement_id, "closed")
+    set_project_status(project.project_id, "archived")
+
+    with pytest.raises(ValueError, match="cannot be reopened"):
+        set_project_status(project.project_id, "active")
