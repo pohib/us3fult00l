@@ -220,7 +220,7 @@ def test_no_cve_result_requests_linux_package_revision_evidence() -> None:
                 lookup_status="completed",
             )
         ],
-        [],
+        ["An unrelated service query failed"],
         ["NVD keyword search"],
     )
 
@@ -283,3 +283,32 @@ def test_generates_udp_dns_and_snmp_templates_with_udp_scan_flags() -> None:
         assert f"nmap -sU -sV --script {script} -p U:{port}" in (
             recommendations[0].command
         )
+
+
+
+def test_no_cve_follow_up_is_not_generated_for_deferred_or_partial_lookup() -> None:
+    from vre.core.models import ServiceResearch
+
+    fingerprint = ServiceFingerprint(
+        host="192.0.2.62",
+        port=443,
+        state="open",
+        service="https",
+        product="nginx",
+        version="1.24.0",
+    )
+    for lookup_status in ("not_attempted", "deferred", "partial", "failed"):
+        recommendations = generate_follow_up_recommendations(
+            [fingerprint],
+            [HostFingerprint(address="192.0.2.62", status="up", os_matches=["Linux"])],
+            [
+                ServiceResearch(
+                    fingerprint=fingerprint,
+                    candidates=[],
+                    lookup_status=lookup_status,
+                )
+            ],
+            [],
+            ["NVD keyword search"],
+        )
+        assert not any(item.tool == "host-shell" for item in recommendations)
