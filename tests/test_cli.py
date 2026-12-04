@@ -367,6 +367,12 @@ def test_cli_finding_lifecycle_list_and_update(capsys) -> None:
     refreshed = json.loads(capsys.readouterr().out)
     assert refreshed[0]["status"] == "false_positive"
 
+    run(["timeline", "--engagement-id", engagement.engagement_id])
+    timeline = json.loads(capsys.readouterr().out)
+    event_types = [item["event_type"] for item in timeline]
+    assert "report_saved" in event_types
+    assert "finding_lifecycle" in event_types
+
 
 def test_cli_asset_inventory_add_list_and_show(capsys) -> None:
     from vre.main import run
