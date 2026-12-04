@@ -92,6 +92,7 @@ aptt tasks show <TASK_ID>
 aptt tasks transition <TASK_ID> --action operator_start --actor operator
 aptt tasks events <TASK_ID>
 aptt tasks artifacts <TASK_ID>
+aptt tasks artifacts <TASK_ID> --download <ARTIFACT_ID> --output ./artifact.xml
 ```
 
 Manual tasks wait for an explicit operator start. Assisted tasks wait for approval. Automated tasks enter the queue only when the independent policy checks pass and no separate approval is required. Worker execution revalidates current Scope/impact policy at dispatch and immediately before process launch. Start a native worker with `aptt worker`; use `--once` to process at most one queued task. The worker currently supports only Nmap `quick_tcp` tasks. Manual and Assisted tasks still require explicit operator start/approval before entering the queue.
