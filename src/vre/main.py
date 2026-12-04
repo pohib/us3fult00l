@@ -810,7 +810,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                 )
                 asset, observation = add_asset_observation(
                     args.engagement_id,
-                    AssetType(args.asset_type),
+                    args.asset_type,
                     args.value,
                     display_name=args.display_name,
                     attributes=attributes,
