@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+MAX_SCAN_INPUT_CHARS = 2_000_000
+
 
 class ServiceFingerprint(BaseModel):
     host: str
@@ -37,7 +39,7 @@ class HostFingerprint(BaseModel):
 
 
 class ScanInput(BaseModel):
-    raw_text: str | None = Field(default=None, max_length=2_000_000)
+    raw_text: str | None = Field(default=None, max_length=MAX_SCAN_INPUT_CHARS)
     format: Literal[
         "auto", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml", "zap_xml",
         "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif", "trivy_json",
