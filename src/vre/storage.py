@@ -672,7 +672,6 @@ def add_asset_observation(
     value: str,
     *,
     display_name: str | None = None,
-    attributes: dict[str, object] | None = None,
     source: str = "manual",
     source_ref: str | None = None,
     confidence: str = "medium",
@@ -715,8 +714,7 @@ def add_asset_observation(
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (project_id, asset_type, canonical_value)
             DO UPDATE SET
-                display_name = COALESCE(EXCLUDED.display_name, assets.display_name),
-                attributes_json = assets.attributes_json || EXCLUDED.attributes_json,
+                display_name = COALESCE(assets.display_name, EXCLUDED.display_name),
                 updated_at = EXCLUDED.updated_at
             RETURNING *
             """,
@@ -726,7 +724,7 @@ def add_asset_observation(
                 asset_type,
                 canonical_value,
                 display_name.strip() if display_name else None,
-                json.dumps(attributes or {}, ensure_ascii=False),
+                json.dumps({}, ensure_ascii=False),
                 now,
                 now,
             ),
