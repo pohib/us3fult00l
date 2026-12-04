@@ -1,4 +1,5 @@
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from vre.correlation.cpe import parse_cpe23
 from vre.core.exceptions import ScanParseError
