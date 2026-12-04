@@ -385,6 +385,55 @@ def generate_follow_up_recommendations(
                     )
                 )
 
+        open_tcp_ports = sorted(
+            {
+                item.port
+                for item in host_services
+                if item.protocol.casefold() == "tcp"
+                and item.state.casefold() == "open"
+            }
+        )
+        if 445 in open_tcp_ports and 389 in open_tcp_ports:
+            ad_objective = "Identify Active Directory domain-controller indicators"
+            ad_id = _recommendation_id(target, None, "host", ad_objective)
+            if ad_id not in seen:
+                seen.add(ad_id)
+                recommendations.append(
+                    FollowUpRecommendation(
+                        recommendation_id=ad_id,
+                        reason=(
+                            "Both SMB and LDAP are confirmed open on the same host. "
+                            "This combination can indicate an Active Directory domain "
+                            "controller, but the current evidence does not establish "
+                            "the domain name, naming contexts, or server role."
+                        ),
+                        target=target,
+                        missing_data=[
+                            "LDAP naming contexts",
+                            "DNS/NetBIOS domain name",
+                            "SMB-reported domain and computer role",
+                            "domain-controller indicators",
+                        ],
+                        objective=ad_objective,
+                        tool="nmap",
+                        command=(
+                            "nmap -sV -Pn --script smb-os-discovery,ldap-rootdse "
+                            "-p T:389,445 " + target
+                        ),
+                        expected_evidence=(
+                            "SMB workgroup/domain and computer-role metadata plus "
+                            "LDAP RootDSE naming contexts and supported capabilities."
+                        ),
+                        priority="high",
+                        status="suggested",
+                        next_action=(
+                            "Review the metadata as an AD hypothesis, import the scan "
+                            "output, and plan domain-specific checks only after the "
+                            "domain and reachable services are established."
+                        ),
+                    )
+                )
+
         if any(item.state.casefold() == "open" for item in host_services):
             continue
 
