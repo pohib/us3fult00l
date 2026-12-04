@@ -223,7 +223,11 @@ def _render_text(report: ResearchReport) -> str:
             + "; confidence: " + candidate.confidence
         )
     if report.recommendations:
-        lines.extend(("", "Recommended next steps (not executed):"))
+        lines.extend((
+            "",
+            "Recommended next steps (proposals only; not executed):",
+            "Verify authorization and scope before manually running any command.",
+        ))
         for recommendation in report.recommendations:
             lines.append(
                 f"  [{recommendation.priority.upper()}] "
