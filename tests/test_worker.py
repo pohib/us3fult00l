@@ -341,6 +341,7 @@ def test_worker_retry_preserves_artifacts_from_each_attempt(monkeypatch) -> None
             ),
             parse_error="Nmap exited with status 1" if failed else None,
             preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
         )
 
     monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
