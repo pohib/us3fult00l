@@ -183,3 +183,40 @@ def test_gui_scope_rule_parser_requires_explicit_supported_rule_kind() -> None:
     ]
     with pytest.raises(ValueError, match="kind:value"):
         MainWindow._parse_scope_rules("192.168.1.10")
+
+
+def test_gui_scope_decision_rows_expose_execution_boundary_evidence() -> None:
+    pytest.importorskip("PySide6")
+    from vre.gui.window import MainWindow
+
+    rows = MainWindow._extract_rows(
+        "scope_decisions",
+        {
+            "decisions": [
+                {
+                    "created_at": "2026-12-04T10:00:00Z",
+                    "created_by": "operator",
+                    "task_id": "task-1",
+                    "request": {
+                        "target": "192.168.1.10",
+                        "action": "active_scanning",
+                    },
+                    "decision": {
+                        "decision_id": "decision-1",
+                        "allowed": False,
+                        "policy_version": 2,
+                        "scope_mode": "scoped",
+                        "reason": "Target excluded by policy",
+                        "action": "active_scanning",
+                    },
+                }
+            ]
+        },
+    )
+
+    assert rows[0]["target"] == "192.168.1.10"
+    assert rows[0]["allowed"] is False
+    assert rows[0]["reason"] == "Target excluded by policy"
+    assert ("Decision ID", "decision_id") in MainWindow._columns(
+        "scope_decisions", rows
+    )
