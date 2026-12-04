@@ -512,6 +512,7 @@ def test_cli_lists_task_artifacts(capsys) -> None:
         tool_id="nmap",
         idempotency_key="cli-artifact-task-001",
         created_by="cli-test",
+        third_party=False,
     )
     artifact = save_task_artifact(
         task.task_id,
