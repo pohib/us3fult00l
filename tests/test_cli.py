@@ -487,7 +487,7 @@ def test_cli_creates_and_transitions_persistent_tasks(capsys) -> None:
 
 
 
-def test_cli_lists_task_artifacts(capsys) -> None:
+def test_cli_lists_and_downloads_task_artifacts(capsys, tmp_path) -> None:
     from vre.main import run
     from vre.storage import (
         create_engagement,
@@ -527,3 +527,17 @@ def test_cli_lists_task_artifacts(capsys) -> None:
     items = json.loads(capsys.readouterr().out)
     assert items[0]["artifact_id"] == artifact["artifact_id"]
     assert items[0]["sha256"] == artifact["sha256"]
+
+    output_path = tmp_path / "downloaded-nmap.xml"
+    run([
+        "tasks",
+        "artifacts",
+        task.task_id,
+        "--download",
+        artifact["artifact_id"],
+        "--output",
+        str(output_path),
+    ])
+    download_result = json.loads(capsys.readouterr().out)
+    assert output_path.read_bytes() == b"<nmaprun />"
+    assert download_result["sha256"] == artifact["sha256"]
