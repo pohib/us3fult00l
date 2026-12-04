@@ -180,6 +180,7 @@ aptt assets add --engagement-id <ENGAGEMENT_ID> \
 # List and inspect assets only in that engagement
 aptt assets list --engagement-id <ENGAGEMENT_ID>
 aptt assets show <ASSET_ID> --engagement-id <ENGAGEMENT_ID>
+aptt assets observations <ASSET_ID> --engagement-id <ENGAGEMENT_ID>
 ```
 
 Supported asset types: `ip_address`, `hostname`, `domain`, `network`, `url`, `application`, `cloud_resource`, and `device`. IP addresses, networks, hostnames, domains, and URLs are normalized before identity matching. Asset observations cannot be added to closed or archived engagements.
@@ -223,6 +224,7 @@ A user pastes raw scanner output into Open WebUI. The model calls APTT with the 
 - Aggregated recommendation history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/recommendations`
 - Add/list engagement assets: `POST/GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/assets`
 - Read an engagement-linked asset: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/assets/{asset_id}`
+- Read append-only asset observations: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/assets/{asset_id}/observations`
 - Current scope policy: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope`
 - Append a scope policy version: `POST http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope`
 - Scope policy history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope/history`
