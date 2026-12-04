@@ -2,8 +2,8 @@
 
 Audit date: 2026-12-04  
 Audited branch: `main`  
-Baseline implementation commit: `56f653cb5f44f542cc4e9c985c067c712a97bd3a`  
-Last fully green implementation CI: `56f653cb5f44f542cc4e9c985c067c712a97bd3a` — Ruff passed, 154 tests passed, 87% total coverage.
+Baseline implementation commit: `979c09b77b369c6129533c0c89443c5be5ae1668`  
+Last fully green implementation CI: `979c09b77b369c6129533c0c89443c5be5ae1668` — Ruff passed, 154 tests passed, 87% total coverage.
 
 ## Scope and interpretation
 
@@ -19,6 +19,7 @@ This audit checks the code that exists today against the product architecture an
 - SQLite report history, persisted recommendation states, CLI text/JSON reports, and local FastAPI endpoints.
 - Initial persistent Project and Engagement records with stable UUIDs, status, objective, assessment profile, operating mode, and declared scope metadata; CLI and local API can create/list/retrieve workspaces and update project/engagement lifecycle state.
 - Engagement-linked reports, engagement-filtered report history, and recommendation status persistence isolated by engagement; legacy unassigned reports and their global recommendation status behavior remain available.
+- Engagement-level recommendation registry deduplicates stable recommendation IDs across report snapshots, preserving first/last seen, occurrence count, latest report, and current status while keeping original per-report snapshots intact.
 - Additive SQLite migration for the new report engagement link; this is not yet a general versioned migration framework.
 - Initial deterministic Nmap follow-up recommendations. They are proposals only; the current product does not launch scanners or execute PoCs.
 
