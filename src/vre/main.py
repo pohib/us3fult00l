@@ -1,6 +1,7 @@
 """APTT command-line interface and API server launcher."""
 
 import argparse
+import ipaddress
 import json
 import sys
 from collections.abc import Sequence
@@ -298,8 +299,26 @@ def _analyze(
     return 0
 
 
+def _is_loopback_host(host: str) -> bool:
+    """Return whether an API bind address is explicitly loopback-only."""
+    normalized = host.strip().strip("[]").casefold()
+    if normalized == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
 def run(argv: Sequence[str] | None = None) -> None:
-    args = _build_parser().parse_args(argv)
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    bind_host = args.host if args.command == "serve" else settings.host
+    if args.command in {"serve", None} and not _is_loopback_host(bind_host):
+        parser.error(
+            "remote API binding is disabled: APTT has no API authentication yet; "
+            "use 127.0.0.1, ::1, or localhost"
+        )
     if args.command == "analyze":
         raise SystemExit(
             _analyze(
