@@ -12,6 +12,10 @@ run_privileged() {
   sudo "$@"
 }
 
+package_installed() {
+  dpkg-query -W -f=''${Status}'' "$1" 2>/dev/null | grep -q '^install ok installed$'
+}
+
 TARGET_USER="${SUDO_USER:-$(id -un)}"
 getent passwd "$TARGET_USER" >/dev/null 2>&1 || die "Cannot resolve installation account: $TARGET_USER"
 TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
@@ -28,9 +32,9 @@ install_linux_dependencies() {
   command -v apt-get >/dev/null 2>&1 || die "Automatic installation currently supports APT-based distributions."
 
   local packages=()
-  command -v ca-certificates >/dev/null 2>&1 || packages+=(ca-certificates)
-  command -v curl >/dev/null 2>&1 || packages+=(curl)
-  command -v git >/dev/null 2>&1 || packages+=(git)
+  package_installed ca-certificates || packages+=(ca-certificates)
+  package_installed curl || packages+=(curl)
+  package_installed git || packages+=(git)
   command -v docker >/dev/null 2>&1 || packages+=(docker.io)
 
   if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
@@ -43,8 +47,11 @@ install_linux_dependencies() {
 
   if (("${#packages[@]}")); then
     say "Installing missing packages: ${packages[*]}"
+    say "Refreshing APT package indexes."
     run_privileged apt-get update
     run_privileged apt-get install -y --no-install-recommends "${packages[@]}"
+  else
+    say "System dependencies are already installed; skipping apt-get update."
   fi
 
   command -v git >/dev/null 2>&1 || die "Git installation failed."
