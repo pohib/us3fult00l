@@ -603,6 +603,11 @@ below remain the source of truth for individual acceptance items.
   lifecycle, Scope policy versions/decisions, and Nmap task artifacts are
   implemented through PostgreSQL and exposed through the available CLI/API
   surfaces.
+- An initial project asset registry is now available: canonical identities are
+  reused within a Project, while explicit Engagement links and append-only
+  observation provenance remain isolated per campaign. CLI/API add, list, and
+  show operations are implemented; full target/asset graph correlation remains
+  incomplete.
 - The Worker currently executes only the bounded Nmap quick_tcp path and
   authorized per-port service detection. The wider tool registry is a
   capability catalog, not a set of runnable adapters.
@@ -680,6 +685,8 @@ below remain the source of truth for individual acceptance items.
 - [ ] Keep PoC generation separate from PoC execution; never silently execute downloaded or generated code
 
 ## Milestone 4 — Research workspace
+
+> **Implementation note (2026-12-04):** The first asset-inventory foundation is in place: project-level canonical asset identity, explicit engagement links, immutable engagement-scoped observations, and initial CLI/API operations. The milestone remains incomplete: target/asset graph, scanner-driven discovery, reviewed cross-engagement correlation, evidence attachments, lifecycle coverage, and the persistent GUI workspace are still open.
 - [ ] Projects, targets, assets, and engagements with per-target assessment profile and optional technical Scope
 - [ ] Implement project/engagement ownership and data-isolation rules; support multiple engagements per project without inheriting scope, credentials, approvals, or task policy
 - [ ] Link targets/assets and evidence across engagements through reviewed correlation while preserving engagement-specific provenance, authorization, and validation state
