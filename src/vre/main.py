@@ -258,7 +258,18 @@ def _analyze(
             raw = sys.stdin.read()
         else:
             raw = Path(input_name).read_text(encoding="utf-8")
-        parsed = parse_scan(AnalyzeRequest(raw_text=raw, format=input_format))
+        source_name = (
+            "interactive paste" if paste
+            else "stdin" if input_name == "-"
+            else input_name
+        )
+        parsed = parse_scan(
+            AnalyzeRequest(
+                raw_text=raw,
+                format=input_format,
+                source_name=source_name,
+            )
+        )
     except (OSError, UnicodeError, ScanParseError, ValueError) as exc:
         print(f"aptt: {exc}", file=sys.stderr)
         return 2
@@ -290,6 +301,8 @@ def _analyze(
 
     report = ResearchReport(
         parser=parsed.parser,
+        source_name=parsed.source_name,
+        source_sha256=parsed.source_sha256,
         services=service_results,
         hosts=parsed.hosts,
         findings=parsed.findings,
