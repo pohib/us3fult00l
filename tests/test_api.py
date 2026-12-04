@@ -392,6 +392,12 @@ def test_engagement_asset_api_preserves_engagement_isolation() -> None:
     )
     assert visible.status_code == 200
     assert visible.json()["observation_count"] == 1
+    observations = client.get(
+        f"/v1/engagements/{second['engagement_id']}/assets/{asset_id}/observations"
+    )
+    assert observations.status_code == 200
+    assert len(observations.json()["observations"]) == 1
+    assert observations.json()["observations"][0]["source"] == "manual"
 
 
 def test_analyze_api_rejects_missing_or_closed_engagement(tmp_path, monkeypatch) -> None:
