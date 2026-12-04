@@ -29,7 +29,7 @@ def make_policy(**overrides: object) -> ScopePolicy:
         "authorization_reference": "ROE-2026-001",
         "authorizing_party": "Example Security Owner",
         "responsible_operator": "APTT Operator",
-        "confirmed_at": now,
+        "confirmed_at": NOW,
     }
     values.update(overrides)
     return ScopePolicy.model_validate(values)
