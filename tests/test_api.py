@@ -293,11 +293,15 @@ def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> N
             "objective": "External surface review",
             "assessment_profile": "black_box",
             "operating_mode": "assisted",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "low_impact",
             "scope": {"include": ["192.0.2.10"], "exclude": ["192.0.2.11"]},
         },
     )
     assert engagement_response.status_code == 200
     engagement = engagement_response.json()
+    assert engagement["scope_mode"] == "unscoped"
+    assert engagement["execution_impact_profile"] == "low_impact"
     engagement_detail = client.get(
         f"/v1/engagements/{engagement['engagement_id']}"
     )
