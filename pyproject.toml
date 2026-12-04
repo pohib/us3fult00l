@@ -36,6 +36,7 @@ fuzz = [
 
 [project.scripts]
 aptt = "aptt.main:run"
+aptt-import-sqlite = "vre.migrate_sqlite:run"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/vre", "src/aptt"]
