@@ -13,6 +13,8 @@ from vre.storage import (
     get_task,
     list_task_artifacts,
     transition_task_record,
+    set_engagement_status,
+    claim_next_task,
 )
 from vre.tools.adapter import ProcessResult
 from vre.tools.execution import NmapExecutionService
@@ -136,3 +138,21 @@ def test_worker_owned_task_cannot_be_completed_by_another_worker() -> None:
     assert still_running is not None
     assert still_running.status is TaskStatus.RUNNING
     assert still_running.worker_id == "lease-owner"
+
+
+
+def test_worker_blocks_queued_task_when_engagement_closes_before_dispatch() -> None:
+    engagement, task = _queued_nmap_task()
+    set_engagement_status(engagement.engagement_id, "closed")
+
+    claimed = claim_next_task(
+        worker_id="worker-closed-engagement",
+        actor="worker-closed-engagement",
+        engagement_id=engagement.engagement_id,
+    )
+
+    assert claimed is None
+    blocked = get_task(task.task_id)
+    assert blocked is not None
+    assert blocked.status is TaskStatus.BLOCKED
+    assert "active engagement" in (blocked.error or "")
