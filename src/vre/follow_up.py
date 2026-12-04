@@ -421,11 +421,18 @@ def generate_follow_up_recommendations(
     # Attach explainable capability metadata to each recommendation. This is
     # advisory only: it neither checks local installation nor authorizes scope.
     for recommendation in recommendations:
-        selection = select_tools(
-            domain="network",
-            action="active_scan",
-            preferred_tool_id=recommendation.tool,
-        )
+        if recommendation.tool == "host-shell":
+            selection = select_tools(
+                domain="linux",
+                action="authenticated_check",
+                preferred_tool_id="host-shell",
+            )
+        else:
+            selection = select_tools(
+                domain="network",
+                action="active_scan",
+                preferred_tool_id=recommendation.tool,
+            )
         recommendation.tool_integration_level = selection.integration_level
         recommendation.tool_executable = selection.executable
         recommendation.tool_selection_reason = " ".join(selection.reasons)
