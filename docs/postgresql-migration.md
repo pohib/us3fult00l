@@ -9,7 +9,7 @@ updates. The Compose deployment uses PostgreSQL 19.0. SQLite is rejected at runt
 The current baseline uses these stable releases, verified against the upstream
 release pages on 2026-12-04:
 
-- Python runtime image: 3.14
+- Python runtime image: 3.15
 - PostgreSQL server: 19.0
 - SQLAlchemy: 2.1.9
 - Alembic: 1.20.1
