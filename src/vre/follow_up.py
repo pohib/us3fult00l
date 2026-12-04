@@ -296,7 +296,7 @@ def generate_follow_up_recommendations(
                 package_command = (
                     "cat /etc/os-release && "
                     "(command -v dpkg-query >/dev/null 2>&1 && "
-                    "dpkg-query -W -f='\${binary:Package}\\t\${Version}\\n' || "
+                    "dpkg-query -W -f='${binary:Package}\\t${Version}\\n' || "
                     "command -v rpm >/dev/null 2>&1 && "
                     "rpm -qa --qf '%{NAME}\\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\\n')"
                 )
