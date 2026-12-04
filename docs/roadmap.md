@@ -751,7 +751,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Generate narrowly scoped commands using the actual discovered hosts and ports; avoid generic command dumps
 - [x] Add initial no-open-ports branches for hosts without parsed services, filtered TCP/UDP ports, and closed-only port results
 - [ ] Expand the no-open-ports decision tree with host-discovery, routing, firewall, privileges, and scan-method hypotheses
-- [x] Add an initial no-CVE workflow that requests Linux distribution/package revision and backport evidence when a successful NVD keyword lookup returns no candidates
+- [x] Add an initial no-CVE workflow that requests Linux distribution/package revision and backport evidence when a completed NVD service lookup (CPE or keyword) returns no candidates
 - [ ] Extend the no-CVE workflow to Windows builds, vendor advisories, explicit CPE collection, and PoC-source coverage gaps
 - [ ] After a diagnostic PoC confirms a finding, calculate a provisional CVSS assessment from available evidence and show the selected CVSS version, score, severity, vector, parameter-by-parameter rationale, and confidence/unknowns
 - [ ] Keep provisional CVSS clearly distinct from vendor/CNA-assigned scores; do not infer missing metrics or treat diagnostic confirmation alone as sufficient to determine every metric
@@ -764,7 +764,8 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Track persistence assessment separately as not assessed / candidate identified / benign validation attempted / detection observed / not detected in tested coverage / inconclusive / cleanup required / cleanup verified
 - [ ] Track post-exploitation and lateral-movement coverage separately from confirmed findings; missing evidence remains unknown, not proof of safety
 - [x] Persist recommendation lifecycle status (suggested / executed / inconclusive / completed) across reports and expose analyst updates through the API
-- [ ] Add cross-report semantic duplicate suppression and CLI status-management commands
+- [ ] Add cross-report semantic duplicate suppression
+- [x] Add CLI recommendation status-update command (`aptt recommendations set-status`)
 - [x] Expose initial core recommendations through CLI text/JSON reports and the analysis API so any client can consume them
 - [x] Add regression tests for version-unknown services, no-open-port scans, recommendation status persistence, and initial Linux no-CVE package evidence
 - [ ] Add recorded scanner fixtures for ambiguous banners and broader no-CVE/no-PoC source scenarios
