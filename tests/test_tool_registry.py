@@ -53,5 +53,6 @@ def test_registry_rejects_duplicate_ids_and_supports_explicit_replacement() -> N
     )
     registry.register(replacement, replace=True)
 
-    assert registry.get("custom-tool") is not None
-    assert registry.get("custom-tool").display_name == "Updated Tool"
+    updated_tool = registry.get("custom-tool")
+    assert updated_tool is not None
+    assert updated_tool.display_name == "Updated Tool"
