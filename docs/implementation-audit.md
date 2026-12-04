@@ -2,8 +2,8 @@
 
 Audit date: 2026-12-04  
 Audited branch: `main`  
-Baseline implementation commit: `5dfae76857c94d62c6cbeae42a290c149231ff04`  
-Last fully green implementation CI: `5dfae76857c94d62c6cbeae42a290c149231ff04` — quality, PostgreSQL migrations, fuzz-smoke, and Python 3.15 container build passed.
+Baseline implementation commit: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb`  
+Last fully green implementation CI: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb` — quality, PostgreSQL migrations, fuzz-smoke, and Python 3.15 container build passed.
 
 ## Scope and interpretation
 
