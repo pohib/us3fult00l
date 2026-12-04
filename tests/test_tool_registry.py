@@ -18,6 +18,7 @@ def test_builtin_registry_describes_imports_without_claiming_execution() -> None
     assert nmap.integration_level == "command_guidance"
     assert nmap.execution_adapter is False
     assert registry.supports("nmap", "low_impact_discovery")
+    assert not registry.can_execute("nmap", "active_scan")
     assert not registry.supports("nmap", "persistence")
 
 
