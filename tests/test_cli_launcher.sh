@@ -63,7 +63,11 @@ grep -q -- '--progress quiet' "$APTT_TEST_DOCKER_LOG"
 : > "$APTT_TEST_DOCKER_LOG"
 : > "$APTT_TEST_PYTHON_LOG"
 KB_OUTPUT=$("$TMP/aptt" kb search nmap)
-grep -q '^KB_NATIVE_OUTPUT
+grep -q "^KB_NATIVE_OUTPUT$" <<< "$KB_OUTPUT"
+grep -q "aptt-kb.py kb search nmap" "$APTT_TEST_PYTHON_LOG"
+! grep -q "compose" "$APTT_TEST_DOCKER_LOG"
+
+# Routine commands start already-built services quietly, skip migrations,
 # then return the CLI's stdout unchanged.
 : > "$APTT_TEST_DOCKER_LOG"
 NORMAL_OUTPUT="$("$TMP/aptt" tools list 2>&1)"
