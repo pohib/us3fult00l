@@ -214,7 +214,10 @@ def _host_finding_context(
         ["exact installed product/package name and version",
          "vendor advisory and patch/backport applicability for: " + ", ".join(unresolved)]
         if unresolved else
-        ["installed product/package build and evidence supporting the enriched applicability result"]
+        [
+            "installed product/package build and evidence supporting the enriched "
+            "applicability result"
+        ]
     )
     next_action = (
         "Correlate the scanner finding with authenticated package/software inventory and "
