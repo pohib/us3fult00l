@@ -87,11 +87,9 @@ def upgrade() -> None:
     op.execute(
         """
         CREATE FUNCTION prevent_finding_event_mutation() RETURNS trigger
-        LANGUAGE plpgsql AS $
-        BEGIN
-            RAISE EXCEPTION 'Finding events are append-only';
-        END;
-        $;
+        LANGUAGE plpgsql AS 'BEGIN
+            RAISE EXCEPTION ''Finding events are append-only'';
+        END;';
         """
     )
     op.execute(
