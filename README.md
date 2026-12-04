@@ -380,27 +380,27 @@ Early development. The parser layer currently supports Nmap normal/XML/grepable 
 
 ## Source and configuration analysis
 
-APTT can inspect supplied source/configuration text without importing or executing the assessed application. Use the explicit \`source_code\` format to send Python source or supported line-oriented configuration through the same parser and normalized Finding model used by scanner imports.
+APTT can inspect supplied source/configuration text without importing or executing the assessed application. Use the explicit `source_code` format to send Python source or supported line-oriented configuration through the same parser and normalized Finding model used by scanner imports.
 
 Python example:
 
-\`\`\`bash
+```bash
 aptt analyze /input/views.py --format source_code --json
-\`\`\`
+```
 
 Configuration example:
 
-\`\`\`bash
+```bash
 aptt analyze /input/.env --format source_code --json
-\`\`\`
+```
 
 The current deterministic rules include:
 - Intraprocedural request-input tracing into selected shell execution, dynamic evaluation, SQL execution, and redirect sinks.
-- Django-oriented review indicators for \`csrf_exempt\`, \`DEBUG\`, \`ALLOWED_HOSTS\`, and cookie Secure settings.
+- Django-oriented review indicators for `csrf_exempt`, `DEBUG`, `ALLOWED_HOSTS`, and cookie Secure settings.
 - Candidate detection for unsafe pickle/YAML deserialization and XML parser usage that requires entity-resolution review.
 - Literal credential-like assignments, with secret values redacted from generated finding text.
 
-This is an early static-analysis layer, not a complete SAST engine. Its data-flow analysis is intraprocedural and conservative; it does not perform interprocedural analysis, full taint tracking, symbolic execution, or framework-wide authorization analysis. Candidate findings remain low-confidence and proposed until validated with independent evidence. A lack of matches does not establish that the source is secure. Third-party SARIF/SAST imports remain supported separately.
+This is an early static-analysis layer, not a complete SAST engine. Its data-flow analysis is intraprocedural and conservative; it does not perform interprocedural or whole-program taint analysis, symbolic execution, or framework-wide authorization analysis. Candidate findings remain low-confidence and proposed until validated with independent evidence. A lack of matches does not establish that the source is secure. Third-party SARIF/SAST imports remain supported separately.
 
 ## Development
 

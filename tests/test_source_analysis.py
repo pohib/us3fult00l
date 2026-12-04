@@ -97,3 +97,8 @@ def test_source_code_format_uses_standard_scan_import_path() -> None:
 def test_invalid_python_source_is_rejected() -> None:
     with pytest.raises(ScanParseError):
         analyze_python_source("def broken(:\n", "broken.py")
+
+
+def test_configuration_placeholders_are_not_reported_as_hard_coded_secrets() -> None:
+    config = "SECRET_KEY=" + "$" + "{secret}\nAPI_KEY=" + "$" + "{vault}\nPASSWORD=replace_me\n"
+    assert analyze_configuration(config, ".env") == []
