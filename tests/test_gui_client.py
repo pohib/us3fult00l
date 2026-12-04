@@ -89,3 +89,28 @@ def test_gui_recommendation_rows_expose_engagement_lifecycle_fields() -> None:
     assert ("Recommendation ID", "recommendation_id") in MainWindow._columns(
         "recommendations", rows
     )
+
+
+
+def test_gui_project_and_engagement_tables_expose_lifecycle_identifiers() -> None:
+    pytest.importorskip("PySide6")
+    from vre.gui.window import MainWindow
+
+    project_columns = MainWindow._columns(
+        "projects", [{"name": "Demo", "status": "active", "project_id": "project-1"}]
+    )
+    engagement_columns = MainWindow._columns(
+        "engagements",
+        [
+            {
+                "name": "Assessment",
+                "status": "active",
+                "operating_mode": "manual",
+                "scope_mode": "scoped",
+                "engagement_id": "engagement-1",
+            }
+        ],
+    )
+
+    assert ("Project ID", "project_id") in project_columns
+    assert ("Engagement ID", "engagement_id") in engagement_columns
