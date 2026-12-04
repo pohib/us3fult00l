@@ -245,7 +245,7 @@ class KnowledgeBase:
                             "error": f"missing metadata: {required}",
                         })
                 if article.kb_id:
-                    if not re.fullmatch(r"aptt\\.[a-z0-9]+(?:[.-][a-z0-9]+)*", article.kb_id):
+                    if not re.fullmatch(r"aptt\.[a-z0-9]+(?:[.-][a-z0-9]+)*", article.kb_id):
                         errors.append({"path": relative, "error": "invalid stable kb_id format"})
                     if article.kb_id in seen:
                         errors.append({
