@@ -135,3 +135,46 @@ def test_cli_analyze_accepts_json_file_with_auto_detection(
     exit_code = _analyze(str(scan_file), "auto", None, True)
 
     assert exit_code == 0
+
+
+
+def test_cli_serve_rejects_non_loopback_bind_before_starting_server(monkeypatch) -> None:
+    import pytest
+
+    from vre.main import run
+
+    def unexpected_server_start(*args, **kwargs):
+        raise AssertionError("uvicorn must not start on a non-loopback interface")
+
+    monkeypatch.setattr("vre.main.uvicorn.run", unexpected_server_start)
+    with pytest.raises(SystemExit) as exc_info:
+        run(["serve", "--host", "0.0.0.0"])
+    assert exc_info.value.code == 2
+
+
+def test_default_api_start_rejects_non_loopback_settings(monkeypatch) -> None:
+    import pytest
+
+    from vre.config import settings
+    from vre.main import run
+
+    monkeypatch.setattr(settings, "host", "192.0.2.10")
+
+    def unexpected_server_start(*args, **kwargs):
+        raise AssertionError("uvicorn must not start on a non-loopback interface")
+
+    monkeypatch.setattr("vre.main.uvicorn.run", unexpected_server_start)
+    with pytest.raises(SystemExit) as exc_info:
+        run([])
+    assert exc_info.value.code == 2
+
+
+def test_loopback_host_validation_accepts_ipv4_ipv6_and_localhost() -> None:
+    from vre.main import _is_loopback_host
+
+    assert _is_loopback_host("127.0.0.1")
+    assert _is_loopback_host("::1")
+    assert _is_loopback_host("[::1]")
+    assert _is_loopback_host("localhost")
+    assert not _is_loopback_host("0.0.0.0")
+    assert not _is_loopback_host("192.0.2.10")
