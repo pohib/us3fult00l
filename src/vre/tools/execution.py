@@ -63,8 +63,11 @@ class NmapExecutionService:
         target: str,
         third_party: bool | None,
         task_id: str | None = None,
+        attempt: int = 1,
     ) -> NmapExecutionResult:
         """Run one validated quick TCP scan under the engagement's current policy."""
+        if not 1 <= attempt <= 10:
+            raise ValueError("Nmap task attempt must be between 1 and 10.")
         normalized_target = self._adapter.normalize_target(target)
         availability = await self._adapter.detect()
         if not availability.available or availability.executable_path is None:
@@ -112,7 +115,7 @@ class NmapExecutionService:
         parse_error: str | None = None
         try:
             parsed = self._adapter.parse_output(
-                process, source_name=f"nmap-{effective_task_id}.xml"
+                process, source_name=f"nmap-{effective_task_id}-attempt-{attempt}.xml"
             )
         except ScanParseError as exc:
             # Return the process output so the Worker can retain raw evidence
