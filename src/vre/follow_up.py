@@ -195,7 +195,7 @@ def _host_finding_context(
     vulnerabilities: Sequence[VulnerabilityCandidate],
     host_aliases: set[str],
 ) -> tuple[str, list[str], str]:
-    """Correlate scanner CVE leads to an explicitly identified host only."""
+    """Correlate scanner findings to an explicitly identified host only."""
     host_findings = [
         finding
         for finding in findings
@@ -223,7 +223,8 @@ def _host_finding_context(
             )
             missing = [
                 "the exact affected component, version, and configuration",
-                "the affected endpoint or code path and its security-relevant request/response evidence",
+                "the affected endpoint or code path and its security-relevant "
+                "request/response evidence",
                 "reproduction preconditions and a focused validation result",
             ]
             next_action = (
