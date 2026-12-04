@@ -255,8 +255,12 @@ def test_api_requires_bearer_token_for_non_loopback_clients(monkeypatch) -> None
 
     monkeypatch.setattr(settings, "api_token", "unit-test-token")
     remote_client = TestClient(app, client=("192.0.2.55", 50000))
-    response = remote_client.get("/health")
+    disabled = remote_client.get("/health")
+    assert disabled.status_code == 403
+    assert "disabled by configuration" in disabled.json()["detail"]
 
+    monkeypatch.setattr(settings, "allow_non_loopback_api", True)
+    response = remote_client.get("/health")
     assert response.status_code == 403
     assert "bearer token" in response.json()["detail"]
 
@@ -264,8 +268,6 @@ def test_api_requires_bearer_token_for_non_loopback_clients(monkeypatch) -> None
         "/health", headers={"Authorization": "Bearer unit-test-token"}
     )
     assert authorized.status_code == 200
-
-
 
 def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> None:
     from vre.core.models import ServiceResearch
