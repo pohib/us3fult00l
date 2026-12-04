@@ -389,6 +389,16 @@ def test_tool_capability_api_filters_declared_catalog() -> None:
 
 
 
+def test_scope_policy_api_does_not_require_legal_authorization_attestation() -> None:
+    from vre.api.schemas import ScopePolicyCreateRequest
+
+    required = ScopePolicyCreateRequest.model_json_schema()["required"]
+    assert "authorization_reference" not in required
+    assert "authorizing_party" not in required
+    assert "responsible_operator" not in required
+    assert "confirmed_at" not in required
+
+
 def test_scope_policy_api_persists_versions_and_decisions() -> None:
     from datetime import UTC, datetime, timedelta
 
@@ -406,10 +416,6 @@ def test_scope_policy_api_persists_versions_and_decisions() -> None:
         "permitted_actions": ["active_scanning"],
         "valid_from": (now - timedelta(minutes=5)).isoformat(),
         "valid_until": (now + timedelta(minutes=30)).isoformat(),
-        "authorization_reference": "ROE-API-001",
-        "authorizing_party": "Assessment Owner",
-        "responsible_operator": "API Operator",
-        "confirmed_at": now.isoformat(),
         "created_by": "api-test-operator",
         "change_reason": "Initial authorized scope",
     }
