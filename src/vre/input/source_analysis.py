@@ -147,10 +147,13 @@ class _FlowAnalyzer:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             previous = self.tainted.copy()
             previous_function = self.current_function
+            parameters = (
+                node.args.posonlyargs + node.args.args + node.args.kwonlyargs
+            )
             self.tainted = {
-                node.args.args[index].arg
+                parameters[index].arg
                 for index in self.tainted_parameters.get(node.name, set())
-                if index < len(node.args.args)
+                if index < len(parameters)
             }
             self.current_function = node.name
             self.visit_block(node.body)
@@ -199,6 +202,11 @@ class _FlowAnalyzer:
             for index, argument in enumerate(node.args):
                 if self.tainted_expr(argument) and name:
                     self.tainted_calls.add((name, index))
+            if name:
+                for keyword in node.keywords:
+                    if keyword.arg is None or not self.tainted_expr(keyword.value):
+                        continue
+                    self.tainted_calls.add((f"{name}::{keyword.arg}", 0))
             first_tainted = bool(node.args) and self.tainted_expr(node.args[0])
             if name in {"eval", "exec"} and first_tainted:
                 self.add("CWE-95", node, f"Untrusted request-derived data reaches {name}().")
@@ -252,10 +260,20 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
     except (SyntaxError, ValueError) as exc:
         raise ScanParseError(f"Unable to parse Python source {filename}: {exc}") from exc
 
-    function_names = {
-        node.name
+    function_nodes = {
+        node.name: node
         for node in ast.walk(tree)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    function_names = set(function_nodes)
+    parameter_indexes = {
+        name: {
+            parameter.arg: index
+            for index, parameter in enumerate(
+                node.args.posonlyargs + node.args.args + node.args.kwonlyargs
+            )
+        }
+        for name, node in function_nodes.items()
     }
     tainted_parameters: dict[str, set[int]] = {name: set() for name in function_names}
     tainted_returns: set[str] = set()
@@ -273,7 +291,15 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
             tainted_returns.update(new_returns)
             changed = True
         for callee, index in flow.tainted_calls:
-            if callee in tainted_parameters and index not in tainted_parameters[callee]:
+            function_name, separator, keyword_name = callee.partition("::")
+            if separator:
+                index = parameter_indexes.get(function_name, {}).get(keyword_name, -1)
+                callee = function_name
+            if (
+                callee in tainted_parameters
+                and index >= 0
+                and index not in tainted_parameters[callee]
+            ):
                 tainted_parameters[callee].add(index)
                 changed = True
         if not changed:
