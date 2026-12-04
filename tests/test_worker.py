@@ -16,7 +16,7 @@ from vre.storage import (
     set_engagement_status,
     transition_task_record,
 )
-from vre.tools.adapter import ProcessResult
+from vre.tools.adapter import ExecutionDenied, ProcessResult
 from vre.tools.execution import NmapExecutionService
 from vre.worker import TaskWorker, WorkerConfig
 
@@ -201,3 +201,22 @@ def test_worker_propagates_persisted_cancellation_to_execution(monkeypatch) -> N
     assert cancelled_task is not None
     assert cancelled_task.status is TaskStatus.CANCELLED
     assert cancelled_task.worker_id is None
+
+
+
+def test_worker_marks_execution_time_scope_denial_as_blocked(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+
+    async def denied_run(self, **kwargs):
+        raise ExecutionDenied("policy changed before process launch")
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", denied_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-policy-denial"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    blocked = get_task(task.task_id)
+    assert blocked is not None
+    assert blocked.status is TaskStatus.BLOCKED
+    assert blocked.worker_id is None
+    assert "policy changed" in (blocked.error or "")
