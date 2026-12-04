@@ -451,6 +451,7 @@ def test_scope_policy_api_does_not_require_legal_authorization_attestation() -> 
     assert "authorizing_party" not in required
     assert "responsible_operator" not in required
     assert "confirmed_at" not in required
+    assert "unrestricted_confirmed_at" not in ScopePolicyCreateRequest.model_fields
 
 
 def test_scope_policy_api_persists_versions_and_decisions() -> None:
