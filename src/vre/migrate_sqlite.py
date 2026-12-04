@@ -139,12 +139,12 @@ def import_sqlite_database(
     dry_run: bool = False,
 ) -> dict[str, int]:
     """Import all known legacy records in one transaction into an empty PostgreSQL DB."""
-    if not settings.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
-        raise ValueError("APTT_DATABASE_URL must point to PostgreSQL")
     rows = _read_sqlite(source)
     counts = {table: len(rows[table]) for table in TABLES}
     if dry_run:
         return counts
+    if not settings.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+        raise ValueError("APTT_DATABASE_URL must point to PostgreSQL")
 
     engine = create_engine(settings.database_url, pool_pre_ping=True)
     try:
