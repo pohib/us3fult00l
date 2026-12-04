@@ -6,7 +6,7 @@ client = TestClient(app, client=("127.0.0.1", 50000))
 
 
 def test_api_startup_validates_postgresql_schema() -> None:
-    with TestClient(app) as startup_client:
+    with TestClient(app, client=("127.0.0.1", 50001)) as startup_client:
         response = startup_client.get("/health")
     assert response.status_code == 200
 
