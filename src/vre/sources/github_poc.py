@@ -16,7 +16,7 @@ class GitHubPoCClient:
         self,
         token: str = "",
         timeout: float = 20.0,
-        user_agent: str = "VulnerabilityResearchEngine/0.1",
+        user_agent: str = "AutomatedPenetrationTestingToolkit/0.1",
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         headers = {
