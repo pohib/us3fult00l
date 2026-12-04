@@ -233,7 +233,9 @@ def test_worker_poll_loop_drains_active_task_after_stop_signal(monkeypatch) -> N
     raw_xml = b"<nmaprun />"
     stop_event = asyncio.Event()
 
-    async def fake_run(self, *, engagement_id, target, third_party, task_id=None):
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
         stop_event.set()
         return SimpleNamespace(
             process=ProcessResult(
