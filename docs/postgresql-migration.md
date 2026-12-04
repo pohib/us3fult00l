@@ -4,6 +4,21 @@ APTT now uses PostgreSQL as its only supported runtime database. The application
 storage layer uses SQLAlchemy 2.1 and Psycopg 3; Alembic owns schema creation and
 updates. The Compose deployment uses PostgreSQL 19.0. SQLite is rejected at runtime.
 
+## Current database stack
+
+The current baseline uses these stable releases, verified against the upstream
+release pages on 2026-12-04:
+
+- Python runtime image: 3.14
+- PostgreSQL server: 19.0
+- SQLAlchemy: 2.1.9
+- Alembic: 1.20.1
+- Psycopg: 3.3.9
+
+The main application and development dependencies in `pyproject.toml` were also
+raised to current stable release lines. Compatible upper bounds prevent an
+unreviewed major/minor API jump; CI is the gate for subsequent dependency updates.
+
 ## Run the schema migration
 
 Set a PostgreSQL connection URL and apply the migration:
