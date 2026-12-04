@@ -152,21 +152,21 @@ def test_cli_serve_rejects_non_loopback_bind_before_starting_server(monkeypatch)
     assert exc_info.value.code == 2
 
 
-def test_default_api_start_rejects_non_loopback_settings(monkeypatch) -> None:
-    import pytest
-
-    from vre.config import settings
+def test_cli_without_subcommand_displays_help_instead_of_starting_api(
+    monkeypatch, capsys
+) -> None:
     from vre.main import run
 
-    monkeypatch.setattr(settings, "host", "192.0.2.10")
-
     def unexpected_server_start(*args, **kwargs):
-        raise AssertionError("uvicorn must not start on a non-loopback interface")
+        raise AssertionError("running the CLI without a command must not start the API")
 
     monkeypatch.setattr("vre.main.uvicorn.run", unexpected_server_start)
-    with pytest.raises(SystemExit) as exc_info:
-        run([])
-    assert exc_info.value.code == 2
+    run([])
+
+    output = capsys.readouterr().out
+    assert "usage: aptt" in output
+    assert "analyze" in output
+    assert "serve" in output
 
 
 def test_loopback_host_validation_accepts_ipv4_ipv6_and_localhost() -> None:
