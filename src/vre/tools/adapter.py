@@ -36,6 +36,7 @@ class ToolCommand(BaseModel):
 
     executable: str = Field(min_length=1, max_length=4096)
     args: tuple[str, ...] = ()
+    target: str | None = None
     cwd: str | None = None
     environment: dict[str, str] = Field(default_factory=dict)
 
@@ -57,6 +58,9 @@ class ExecutionContext(BaseModel):
     target: str = Field(min_length=1, max_length=2048)
     action: str = Field(min_length=1, max_length=64)
     scope_decision_id: str = Field(min_length=1, max_length=128)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    protocol: str | None = None
+    third_party: bool | None = None
 
 
 class ExecutionPermit(BaseModel):
@@ -238,6 +242,10 @@ class SubprocessExecutor:
     async def execute(
         self, command: ToolCommand, *, context: ExecutionContext
     ) -> ProcessResult:
+        if command.target is None or command.target != context.target:
+            raise ExecutionDenied(
+                "Command target must exactly match the scope-authorized target."
+            )
         permit = await self._gate.authorize(context)
         now = datetime.now(UTC)
         if permit.scope_decision_id != context.scope_decision_id:
