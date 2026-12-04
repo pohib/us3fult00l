@@ -1499,8 +1499,12 @@ def save_task_artifact(
     normalized_name = name.strip()
     normalized_type = media_type.strip().lower()
     normalized_actor = actor.strip()
-    if not normalized_name or len(normalized_name) > 255:
-        raise ValueError("Artifact name must contain 1 to 255 characters.")
+    if (
+        not normalized_name
+        or len(normalized_name) > 255
+        or any(char in normalized_name for char in "/\\\\\r\n\x00")
+    ):
+        raise ValueError("Artifact name must be a safe filename of 1 to 255 characters.")
     if not normalized_type or len(normalized_type) > 128:
         raise ValueError("Artifact media type must contain 1 to 128 characters.")
     if not normalized_actor or len(normalized_actor) > 256:
@@ -1531,6 +1535,18 @@ def save_task_artifact(
         "media_type": normalized_type, "sha256": digest,
         "size_bytes": len(content), "created_at": now, "created_by": normalized_actor,
     }
+
+
+def get_task_artifact(task_id: str, artifact_id: str) -> dict[str, object] | None:
+    """Load one immutable artifact, including its raw bytes, for authorized retrieval."""
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT artifact_id, task_id, engagement_id, name, media_type, content, "
+            "sha256, size_bytes, created_at, created_by FROM task_artifacts "
+            "WHERE task_id = ? AND artifact_id = ?",
+            (task_id, artifact_id),
+        ).fetchone()
+    return dict(row) if row is not None else None
 
 
 def list_task_artifacts(task_id: str) -> list[dict[str, object]]:
