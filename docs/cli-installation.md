@@ -92,6 +92,9 @@ aptt projects list
 aptt engagements list
 ```
 
+For the complete Kali verification sequence, including parser, API, persistence,
+Scope, recommendation, and Worker checks, see [testing-kali.md](testing-kali.md).
+
 Help commands run only the CLI container and do not start application services.
 Normal commands quietly ensure PostgreSQL, API, and Worker are running before
 executing the CLI. Compose lifecycle summaries are suppressed so they do not
