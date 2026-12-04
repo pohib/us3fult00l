@@ -23,3 +23,20 @@ jobs:
         run: ruff check .
       - name: Tests
         run: pytest --cov=aptt --cov=vre --cov-report=term-missing
+
+  fuzz-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install fuzz dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,fuzz]"
+      - name: Run property-based tests
+        run: pytest tests/test_fuzz_properties.py
+      - name: Run bounded coverage-guided fuzzing
+        run: python fuzz/fuzz_scan_input.py fuzz/corpus/scan -runs=1000 -max_len=65536
