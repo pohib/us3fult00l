@@ -37,8 +37,8 @@ chmod +x "$APP/fake-bin/docker"
 cat > "$APP/fake-bin/python3" <<'PYTHON'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-printf '%s\\n' "$*" >> "$APTT_TEST_PYTHON_LOG"
-printf 'KB_NATIVE_OUTPUT\\n'
+printf '%s\n' "$*" >> "$APTT_TEST_PYTHON_LOG"
+printf 'KB_NATIVE_OUTPUT\n'
 PYTHON
 chmod +x "$APP/fake-bin/python3"
 export PATH="$APP/fake-bin:$PATH"
