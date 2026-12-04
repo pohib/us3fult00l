@@ -58,6 +58,9 @@ class TaskWorker:
 
     async def run_once(self, *, engagement_id: str | None = None) -> bool:
         """Claim and execute at most one eligible task."""
+        await asyncio.to_thread(
+            recover_expired_task_leases, actor=self.config.worker_id
+        )
         task = await asyncio.to_thread(
             claim_next_task,
             worker_id=self.config.worker_id,
