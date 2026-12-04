@@ -29,7 +29,6 @@ from vre.api.schemas import (
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
-from vre.core.assets import AssetRecord, AssetObservationRecord
 from vre.core.models import ServiceResearch
 from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskStatus
