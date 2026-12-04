@@ -287,7 +287,7 @@ def update_recommendation_status(
 def recommendation_exists(
     recommendation_id: str, engagement_id: str | None = None
 ) -> bool:
-    """Check whether a recommendation exists globally or in one engagement."""
+    """Check the legacy unassigned namespace or one explicit engagement."""
     with _connect() as connection:
         if engagement_id is None:
             rows = connection.execute(
