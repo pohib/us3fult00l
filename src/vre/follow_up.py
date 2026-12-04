@@ -207,11 +207,23 @@ def _host_finding_context(
     cve_ids = sorted({cve for finding in host_findings for cve in finding.cve_ids})
     cwe_ids = sorted({cwe for finding in host_findings for cwe in finding.cwe_ids})
     descriptions = sorted({finding.title for finding in host_findings if finding.title})
+    finding_sources = sorted({finding.source for finding in host_findings if finding.source})
+    finding_ids = sorted({
+        finding.finding_id for finding in host_findings if finding.finding_id
+    })
+    source_context = (
+        f" Scanner source(s): {', '.join(finding_sources)}."
+        if finding_sources else ""
+    )
+    record_context = (
+        f" Source record ID(s): {', '.join(finding_ids[:5])}."
+        if finding_ids else ""
+    )
     if not cve_ids:
         title_context = (
             f" Scanner finding title(s): {', '.join(descriptions[:3])}."
             if descriptions else ""
-        )
+        ) + source_context + record_context
         if cwe_ids:
             identifiers = ", ".join(cwe_ids)
             context = (
@@ -264,6 +276,8 @@ def _host_finding_context(
         "Imported scanner evidence reports CVE candidate(s) "
         + ", ".join(cve_ids)
         + (f" in finding(s): {', '.join(descriptions[:3])}." if descriptions else ".")
+        + source_context
+        + record_context
         + " Scanner detections and CVE identifiers are leads, not proof of host-level "
         "exploitability; verify the exact installed product/package build and vendor "
         "advisory before confirming applicability."

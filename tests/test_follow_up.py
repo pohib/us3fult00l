@@ -1067,6 +1067,7 @@ def test_scanner_cwe_finding_creates_component_and_validation_gaps() -> None:
     package = next(item for item in recommendations if item.tool == "host-shell")
 
     assert "CWE-352" in package.reason
+    assert "Scanner source(s): owasp_zap" in package.reason
     assert "does not establish" in package.reason
     assert any(
         item.endswith("exact affected component, version, and configuration")
