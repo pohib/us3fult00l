@@ -919,6 +919,7 @@ def _validate_task_idempotency_match(
     input_data: dict[str, object] | None,
     approval_required: bool,
     max_attempts: int,
+    third_party: bool | None,
 ) -> None:
     """Reject reuse of one idempotency key for a different task payload."""
     if (
@@ -933,6 +934,14 @@ def _validate_task_idempotency_match(
         raise ValueError(
             "Task idempotency key is already associated with different parameters."
         )
+    if existing.scope_decision_id is not None:
+        previous_decision = get_scope_decision(
+            existing.engagement_id, existing.scope_decision_id
+        )
+        if previous_decision is not None and previous_decision["request"].third_party != third_party:
+            raise ValueError(
+                "Task idempotency key is already associated with different parameters."
+            )
 
 
 def create_task(
@@ -988,6 +997,7 @@ def create_task(
             input_data=input_data,
             approval_required=approval_required,
             max_attempts=max_attempts,
+            third_party=third_party,
         )
         return existing_task
 
@@ -1122,6 +1132,7 @@ def create_task(
         input_data=input_data,
         approval_required=approval_required,
         max_attempts=max_attempts,
+        third_party=third_party,
     )
     return created
 
