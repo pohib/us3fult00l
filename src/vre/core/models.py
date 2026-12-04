@@ -142,6 +142,18 @@ class FollowUpRecommendation(BaseModel):
     next_action: str
 
 
+class EngagementRecommendationRecord(BaseModel):
+    """One canonical recommendation observed across reports in an engagement."""
+
+    engagement_id: str
+    recommendation_id: str
+    recommendation: FollowUpRecommendation
+    first_seen: datetime
+    last_seen: datetime
+    occurrence_count: int = Field(ge=1)
+    last_report_id: int = Field(ge=1)
+
+
 class ProjectRecord(BaseModel):
     """Persistent container for one assessed product, organization, or environment."""
 
