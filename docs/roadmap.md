@@ -609,6 +609,10 @@ below remain the source of truth for individual acceptance items.
   and observation-history operations are implemented; saved reports automatically
   synchronize parsed hosts/services into the selected Engagement's inventory.
   Full target/asset graph correlation remains incomplete.
+- A first engagement finding registry is implemented alongside immutable report
+  snapshots: stable source-aware IDs, repeated-report aggregation, isolated
+  lifecycle states, and CLI/API list/update operations. Cross-source semantic
+  duplicate review, analyst notes, and evidence attachment workflows remain open.
 - The Worker currently executes only the bounded Nmap quick_tcp path and
   authorized per-port service detection. The wider tool registry is a
   capability catalog, not a set of runnable adapters.
@@ -687,7 +691,7 @@ below remain the source of truth for individual acceptance items.
 
 ## Milestone 4 — Research workspace
 
-> **Implementation note (2026-12-04):** The first asset-inventory foundation is in place: project-level canonical asset identity, explicit engagement links, immutable engagement-scoped observations, and initial CLI/API operations. The milestone remains incomplete: target/asset graph, scanner-driven discovery, reviewed cross-engagement correlation, evidence attachments, lifecycle coverage, and the persistent GUI workspace are still open.
+> **Implementation note (2026-12-04):** The first asset-inventory foundation and engagement finding registry are in place: project-level canonical asset identity, explicit engagement links, immutable engagement-scoped observations, report-driven host inventory synchronization, stable finding IDs, repeated-report aggregation, and initial CLI/API lifecycle operations. The milestone remains incomplete: full target/asset graph, reviewed cross-engagement correlation, finding notes/evidence attachments, access contexts, lifecycle coverage, and the persistent GUI workspace are still open.
 - [ ] Projects, targets, assets, and engagements with per-target assessment profile and optional technical Scope
 - [ ] Implement project/engagement ownership and data-isolation rules; support multiple engagements per project without inheriting scope, credentials, approvals, or task policy
 - [ ] Link targets/assets and evidence across engagements through reviewed correlation while preserving engagement-specific provenance, authorization, and validation state
