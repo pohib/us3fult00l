@@ -641,7 +641,11 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
     assert response.status_code == 200
     task_id = response.json()["task_id"]
 
-    claimed = claim_next_task(worker_id="worker-test-1", actor="worker-test-1")
+    claimed = claim_next_task(
+        worker_id="worker-test-1",
+        actor="worker-test-1",
+        engagement_id=engagement["engagement_id"],
+    )
     assert claimed is not None
     assert claimed.task_id == task_id
     assert claimed.status.value == "running"
