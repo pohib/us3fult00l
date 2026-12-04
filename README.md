@@ -190,7 +190,7 @@ Early development. The parser layer currently supports Nmap normal/XML/grepable 
 
 ## Development
 
-Python 3.12 is the initial target. See `pyproject.toml` for dependencies and commands.
+Python 3.12 is the minimum supported runtime; the Docker image uses Python 3.14. See `pyproject.toml` for dependencies and commands.
 
 ## Responsible use
 
