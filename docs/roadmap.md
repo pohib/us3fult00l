@@ -201,9 +201,9 @@ The following sections form the planned application navigation. They are grouped
    - Dashboard widgets can be rearranged or hidden; summaries link to the underlying records and never replace evidence.
 
 2. **Projects & Engagements**
-   - Project list, recent engagements, create/open/archive workflows, engagement overview, objectives, assessment profile, authorization metadata, and activity timeline.
-   - Engagement workspace tabs: Overview, Scope & Authorization, Targets & Assets, Discovery, Coverage, Activity, and Reports.
-   - Scope editor must make inclusions, exclusions, permitted action categories, time limits, unrestricted-target-scope state, approvals, and policy decisions understandable before work is queued.
+   - Project list, recent engagements, create/open/archive workflows, engagement overview, objectives, assessment profile, and activity timeline.
+   - Engagement workspace tabs: Overview, Scope, Targets & Assets, Discovery, Coverage, Activity, and Reports.
+   - Scope editor must make technical inclusions, exclusions, permitted action categories, time limits, unrestricted-target-scope state, and policy decisions understandable before work is queued. It must not request legal authorization attestations.
 
 3. **Attack Surface / Reconnaissance**
    - Unified asset inventory and topology with filters for entry point, asset type, domain workflow, platform, confidence, scope state, evidence freshness, and discovery status.
@@ -403,7 +403,7 @@ Scope is a first-class Core security boundary configured during Engagement Setup
 - Preserve APTT's own tamper-evident audit trail outside the assessed host and record the approved technique, command or procedure, operator, target, time, result, and known limitations. The operator must be able to stop execution; APTT must not claim that traces are fully erased or that activity is undetectable.
 - Do not provide workflows for unauthorized access, destructive wiping, credential theft, or impersonating unrelated users/infrastructure. Visibility settings never override scope, action permissions, safety limits, approvals, or emergency stop.
 - Preserve complete tamper-evident operator audit records regardless of visibility profile. Low-observability to the target environment must never mean hidden from the operator's audit trail.
-- Visibility settings never override scope, action permissions, approval gates, safety limits, or emergency stop. Intrusive/exploitative or post-access actions require their own explicit authorization and approval.
+- Visibility settings never override scope, action permissions, approval gates, safety limits, or emergency stop. Intrusive/exploitative or post-access actions remain subject to configured technical action/impact policies and execution limits. Legal permission remains the operator's responsibility; APTT does not collect a legal authorization attestation.
 
 ## End-to-end assessment lifecycle and attack-path research
 
@@ -511,7 +511,7 @@ The agreed strategic order remains **Milestone 7 → remaining Milestones 0–6 
 Use this dependency order when decomposing milestones into issues and pull requests:
 
 1. **Domain contracts and identity:** stable IDs, project/engagement ownership, target/asset identity, explicit entry-point/profile/workflow distinctions, schema versioning.
-2. **Policy boundary:** authorization basis, scope inclusions/exclusions, action permissions, approval records, policy versioning, deterministic policy decisions, execution-time revalidation and emergency stop.
+2. **Policy boundary:** technical Scope inclusions/exclusions, action/impact permissions, operational task-state transitions, policy versioning, deterministic policy decisions, execution-time revalidation and emergency stop. Legal authorization is not an in-app policy or attestation.
 3. **Evidence foundation:** raw artifact storage, normalized evidence schema, provenance, timestamps, collection/authentication context, confidence, coverage and unknown-state semantics.
 4. **Tool capability and adapter contracts:** capability manifests, version/prerequisite checks, import vs analysis vs planning vs execution vs session capability separation, bounded invocation and failure isolation.
 5. **Research/correlation services:** product identity, applicability, finding lifecycle, deduplication, attack-surface and attack-path graph.
@@ -802,7 +802,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Add a Network Interception & MITM Assessment workflow covering applicability research and authorized validation for ARP spoofing/poisoning, IPv6 NDP spoofing, DNS spoofing, DHCP spoofing, LLMNR/NBT-NS poisoning, rogue access points/Evil Twin, HTTP(S) proxy interception, TLS trust/configuration weaknesses, and relevant routing/protocol interception scenarios.
 - [ ] For each MITM technique, model network prerequisites, topology and trust assumptions, affected segment/assets, required privileges, expected observable evidence, tool capabilities, operational risks, detection opportunities, and safe alternatives; unsupported or unobserved prerequisites remain unknown rather than assumed.
 - [ ] Integrate MITM workflows with the Wi-Fi, network, DNS, DHCP, IPv4/IPv6, endpoint, and web/API domain registries; avoid treating MITM as a single generic command or assuming every technique is applicable to every network.
-- [ ] Separate passive traffic analysis, simulation/lab validation, controlled active validation, and any traffic interception/modification. Active interception requires explicit authorization for the exact network/segment, action category, time window, and impact, plus audit, stop, and recovery controls.
+- [ ] Separate passive traffic analysis, simulation/lab validation, controlled active validation, and any traffic interception/modification. Active interception remains subject to technical Scope, action-category, time-window, impact, audit, stop, and recovery controls. Legal permission remains the operator's responsibility; APTT does not request an in-app authorization confirmation.
 - [ ] Preserve captured/derived evidence securely with source, timestamps, capture scope, integrity metadata, sensitive-data minimization/redaction, and retention controls; do not collect unrelated third-party traffic.
 - [ ] Add initial-access and privilege-escalation workflows that consume the current Access Context and distinguish vulnerability confirmation from actual access/elevation
 - [ ] Extend follow-up planning to evaluate whether a confirmed access mechanism can provide a command channel or interactive shell; assess reverse/bind connectivity, authenticated channels, agent/C2 options, target egress/reachability, and platform constraints from evidence rather than assumptions
