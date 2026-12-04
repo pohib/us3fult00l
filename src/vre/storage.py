@@ -50,7 +50,7 @@ class _ConnectionAdapter:
     def _prepare(statement: str, parameters: Sequence[Any]) -> tuple[str, dict[str, Any]]:
         # JSONB values are passed as serialized JSON and explicitly cast by PostgreSQL.
         insert_match = re.search(
-            r"INSERT\\s+INTO\\s+\\w+\\s*\\((.*?)\\)\\s*VALUES\\s*\\((.*?)\\)",
+            r"INSERT\s+INTO\s+\w+\s*\((.*?)\)\s*VALUES\s*\((.*?)\)",
             statement,
             flags=re.IGNORECASE | re.DOTALL,
         )
@@ -66,7 +66,7 @@ class _ConnectionAdapter:
                 + statement[insert_match.end(2) :]
             )
         statement = re.sub(
-            r"\\b(report_json|recommendation_json|scope_json)\\s*=\\s*\\?",
+            r"\b(report_json|recommendation_json|scope_json)\s*=\s*\?",
             lambda match: f"{match.group(1)} = CAST(? AS JSONB)",
             statement,
             flags=re.IGNORECASE,
@@ -87,7 +87,7 @@ class _ConnectionAdapter:
             index += 1
             return f":{key}"
 
-        prepared = re.sub(r"\\?", replace_placeholder, statement)
+        prepared = re.sub(r"\?", replace_placeholder, statement)
         if index != len(parameters):
             raise ValueError(
                 f"SQL parameter mismatch: statement expects {index}, got {len(parameters)}"
