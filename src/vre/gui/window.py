@@ -1411,16 +1411,15 @@ class MainWindow(QMainWindow):
         def update_task_actions(task: dict[str, Any]) -> None:
             status = str(task.get("status", "unknown"))
             attempt = int(task.get("attempt", 0))
-            max_attempts = int(task.get("max_attempts", 1))
             task_status.setText(
-                f"Status: {status} · Attempt: {attempt}/{max_attempts}"
+                f"Status: {status} · Attempt: {attempt}"
             )
             allowed_actions = {
                 "awaiting_operator": {"operator_start", "cancel"},
                 "awaiting_approval": {"approve", "cancel"},
                 "queued": {"cancel"},
                 "running": {"cancel"},
-                "failed": {"retry", "cancel"} if attempt < max_attempts else {"cancel"},
+                "failed": {"retry", "cancel"},
             }.get(status, set())
             for action, button in action_buttons.items():
                 button.setVisible(action in allowed_actions)
