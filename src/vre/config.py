@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8765
     log_level: str = "INFO"
-    database_url: str = "sqlite:///./data/aptt.db"
+    database_url: str = ""
     nvd_api_key: str = ""
     github_token: str = ""
     http_timeout_seconds: float = 20.0
