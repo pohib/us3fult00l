@@ -26,6 +26,7 @@ from vre.core.assets import (
 )
 from vre.core.findings import (
     EngagementFindingRecord,
+    FindingEventRecord,
     FindingStatus,
     stable_finding_id,
 )
@@ -184,6 +185,7 @@ def verify_database_connection() -> None:
             "engagement_assets",
             "asset_observations",
             "engagement_findings",
+            "finding_events",
             "alembic_version",
         }
         missing = sorted(table for table in required_tables if not inspector.has_table(table))
@@ -544,6 +546,21 @@ def save_report(report: ResearchReport) -> int:
                         report_id,
                     ),
                 )
+                if existing is None:
+                    connection.execute(
+                        """
+                        INSERT INTO finding_events (
+                            engagement_id, finding_id, from_status, to_status,
+                            actor, note, created_at
+                        ) VALUES (?, ?, NULL, 'new', 'aptt', ?, ?)
+                        """,
+                        (
+                            report.engagement_id,
+                            finding_id,
+                            f"First observed in report #{report_id}",
+                            report.generated_at,
+                        ),
+                    )
             unique_recommendations = {
                 item.recommendation_id: item for item in report.recommendations
             }
@@ -1284,11 +1301,24 @@ def get_engagement_findings(
 
 
 def update_finding_status(
-    engagement_id: str, finding_id: str, status: FindingStatus
+    engagement_id: str,
+    finding_id: str,
+    status: FindingStatus,
+    *,
+    actor: str = "operator",
+    note: str | None = None,
 ) -> None:
-    """Change one finding lifecycle state within its engagement only."""
+    """Change one finding lifecycle state and append an immutable audit event."""
     if status not in {"new", "confirmed", "false_positive", "accepted", "fixed"}:
         raise ValueError(f"Unsupported finding status: {status}")
+    normalized_actor = actor.strip()
+    normalized_note = note.strip() if note is not None else None
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Finding event actor must contain 1 to 256 characters.")
+    if normalized_note == "":
+        normalized_note = None
+    if normalized_note is not None and len(normalized_note) > 2000:
+        raise ValueError("Finding event note cannot exceed 2000 characters.")
     with _connect() as connection:
         engagement = connection.execute(
             "SELECT status FROM engagements WHERE engagement_id = ?",
@@ -1298,16 +1328,76 @@ def update_finding_status(
             raise ValueError(f"Unknown engagement: {engagement_id}")
         if engagement["status"] != "active":
             raise ValueError("Cannot update findings in a non-active engagement.")
-        result = connection.execute(
+        current = connection.execute(
+            """
+            SELECT status FROM engagement_findings
+            WHERE engagement_id = ? AND finding_id = ?
+            FOR UPDATE
+            """,
+            (engagement_id, finding_id),
+        ).fetchone()
+        if current is None:
+            raise ValueError("Finding not found in the selected engagement.")
+        previous_status = current["status"]
+        if previous_status == status:
+            return
+        now = datetime.now(UTC)
+        connection.execute(
             """
             UPDATE engagement_findings SET status = ?
             WHERE engagement_id = ? AND finding_id = ?
-            RETURNING finding_id
             """,
             (status, engagement_id, finding_id),
-        ).fetchone()
-        if result is None:
-            raise ValueError("Finding not found in the selected engagement.")
+        )
+        connection.execute(
+            """
+            INSERT INTO finding_events (
+                engagement_id, finding_id, from_status, to_status,
+                actor, note, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                engagement_id,
+                finding_id,
+                previous_status,
+                status,
+                normalized_actor,
+                normalized_note,
+                now,
+            ),
+        )
+
+
+def list_finding_events(
+    engagement_id: str, finding_id: str
+) -> list[FindingEventRecord]:
+    """Return append-only lifecycle history for one engagement finding."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT event_id, engagement_id, finding_id, from_status, to_status,
+                   actor, note, created_at
+            FROM finding_events
+            WHERE engagement_id = ? AND finding_id = ?
+            ORDER BY event_id
+            """,
+            (engagement_id, finding_id),
+        ).fetchall()
+    return [
+        FindingEventRecord(
+            event_id=row["event_id"],
+            engagement_id=row["engagement_id"],
+            finding_id=row["finding_id"],
+            from_status=row["from_status"],
+            to_status=row["to_status"],
+            actor=row["actor"],
+            note=row["note"],
+            created_at=row["created_at"],
+        )
+        for row in rows
+    ]
+
+
 
 
 def get_engagement_recommendations(
