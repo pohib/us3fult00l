@@ -74,6 +74,55 @@ APTT is intended for authorized black-box, gray-box, and white-box security asse
 - Tool support has two distinct dimensions: importing and normalizing tool output, and planning a useful next assessment step with that tool. An import adapter does not imply a follow-up planner exists, and a planner must verify tool availability/version/options before presenting a command.
 - Evidence provenance, timestamps, coverage limitations, authentication context, and collection method must survive normalization and report comparison.
 
+
+
+## Engagement entry points, discovery, and asset classification
+
+An engagement may start with only an IP address or domain, or with a non-network artifact. APTT must not require advance knowledge of the target OS, technology stack, or pentest domain. Entry-point type, assessment profile (black-box/gray-box/white-box), and domain workflow are separate concepts.
+
+- Supported entry points: IP/CIDR/hostname/domain/URL; web/API URL and OpenAPI/GraphQL schema; Android APK/iOS IPA and package/bundle identifiers; authorized Wi-Fi surveys/captures/interfaces; Bluetooth/BLE device observations and service inventories; Linux/Windows endpoints and authenticated inventory; cloud provider/account/project/subscription/tenant; Docker image/registry/host and Kubernetes cluster/context/manifests; source repository/source archive/SBOM/dependency manifests/SAST-SCA-secrets-IaC output; IoT/firmware image/device evidence; router/switch/firewall/VPN/controller configuration; database endpoint/schema/configuration; and manual documents, screenshots, logs, scan outputs, or unknown/mixed evidence.
+- Multiple entry points may coexist in one engagement and correlate into one asset/evidence/attack-path graph. A single IP/domain does not imply that all other domains exist or are authorized.
+- Add an **Assessment Discovery Engine** to choose discovery based on actual entry-point type, including minimal black-box starts with only an IP or domain. Wireless, Bluetooth, mobile, cloud, source, firmware, and endpoint entry points use their own evidence sources rather than being forced through IP/domain reconnaissance.
+- Add an **Asset Classification Engine** that classifies assets, services, technologies, platform hints, and likely domains with confidence, provenance, source, timestamp, and contradictory evidence.
+- Add an **Attack Surface Mapper** and **Domain Workflow Registry**. One asset may have multiple applicable workflows (for example web + Linux + database + container); workflow selection depends on evidence, scope, prerequisites, and tool capability.
+- Add a **Coverage Manager** and iterative planner loop: collect → normalize → classify → identify gaps → plan → collect → update. Discovery is not a one-time scan.
+- Keep unknown, not observed, not tested, not applicable, unsupported, out of scope, inconclusive, and confirmed as distinct states. Unknown must never be treated as absent or safe.
+- Discovered DNS names, redirects, certificate relationships, hosting relationships, and network paths do not automatically authorize testing newly discovered or third-party assets.
+
+## Scope, authorization, and execution policy
+
+Scope is a first-class Core security boundary configured during Engagement Setup, after initial entry points and before discovery. It is not merely a GUI filter or a note. The same deterministic policy applies to GUI, CLI, API, planner, task queue, adapters, terminal/execution boundary, PoC validation, and future LLM clients.
+
+### Scope configuration
+- Provide a dedicated **Scope & Authorization** wizard step with a readable preflight summary and explicit confirmation before active work.
+- Support inclusions and exclusions for IPv4/IPv6 addresses, CIDR ranges, hostnames, domains/subdomains, URLs/path prefixes, ports/protocols, applications/packages, cloud accounts/projects/subscriptions/tenants, Kubernetes contexts/clusters, wireless networks, Bluetooth devices, endpoints, repositories, firmware artifacts, databases, and network appliances.
+- Configure permitted action categories independently: passive collection, low-impact discovery, active scanning, authenticated checks, diagnostic validation, exploit execution, post-access research, persistence validation, lateral-movement validation, and cleanup. A broad assessment profile or broad target scope must not implicitly permit every action.
+- Support time windows and blackout periods, request/packet budgets where applicable, rate/concurrency limits, permitted source systems, credential-use constraints, emergency stop conditions, and per-target overrides. Overrides may narrow parent policy; they must not silently broaden it.
+- Record authorization reference/notes, authorizing party, responsible operator, validity period, and confirmation timestamp. This is an auditable operator attestation, not an automatic legal determination.
+
+### Scope modes
+- **Explicit scope (default):** only listed in-scope targets and permitted actions may be tested; exclusions always take precedence.
+- **Unrestricted target scope / “Без ограничений по Scope”:** deliberate opt-in mode for engagements whose authorization genuinely covers a broad or dynamically discovered environment and where a finite target allowlist is impractical. It removes only the target allowlist constraint; authorization records, action permissions, exclusions, time/rate limits, audit logging, and per-action approvals remain mandatory.
+- Enabling unrestricted scope requires a separate confirmation, recorded reason and authorization basis, persistent visible status in GUI/CLI, and additional approval before high-impact actions. It is never the default and is never silently inherited by a new engagement.
+- Unrestricted scope does not mean “scan the public Internet” or authorize arbitrary third-party infrastructure. CDN, SaaS, hosting, cloud-provider, shared, customer, partner, and otherwise third-party assets remain blocked or require explicit authorization evidence/analyst approval before active testing. Discovery of a relationship alone never grants authorization.
+- Show the current scope mode and effective policy in every task/command preview. Provide a prominent stop-all-active-tasks control.
+
+### Scope Manager and Enforcement
+- Implement a central **Scope Manager** for policy storage, matching, inheritance, versioning, and change history, plus a mandatory **Scope Enforcement Layer** used when a task is queued and again immediately before execution.
+- Check exact target, resolved address, redirect destination, protocol, port, action category, time window, target-specific restrictions, and policy version. Revalidate DNS changes, redirects, aliases, and target expansion at execution time.
+- Block out-of-scope actions by default. If an asset is ambiguous, shared, third-party, or cannot be confidently matched, pause and create an authorization task rather than guessing.
+- Scope changes create immutable audit events with actor, timestamp, old/new policy, reason, and affected tasks. Pending tasks must be revalidated; invalid tasks are blocked/cancelled under stale permissions. Previously collected evidence remains intact.
+- Policy decisions (allowed/blocked, matched rule, policy version, resolved target, action category, reason) appear in task history and reports. Scope enforcement is Core-owned and cannot be changed by an LLM or generated PoC.
+
+### Authorized low-observability / stealth assessment settings
+- Add a separate **Assessment Visibility** configuration for written rules of engagement requiring low-noise testing or controlled detection validation. It is distinct from Scope and grants no additional target/action permissions.
+- Offer **Standard**, **Low-impact / Low-noise**, and **Controlled detection validation** profiles. Provide bounded controls for request/packet rate, concurrency, scheduling windows, collection depth, retry budgets, and operator-approved pauses. Defaults favor low impact; adapters must disclose whether each setting is enforced, advisory, or unsupported.
+- Record whether defenders/SOC are informed, approved test windows, emergency contacts and stop conditions, permitted source addresses, expected telemetry, detection-validation objectives, and recovery plans.
+- Before controlled detection validation, define the expected event/behavior, approved action, target, time window, telemetry source, success criteria, and cleanup/recovery plan. Distinguish observed, not observed within tested coverage, inconclusive, and unavailable telemetry.
+- Low-noise is a bounded operational-impact profile, not a promise of invisibility. APTT may support safe simulation and authorized validation of defensive visibility, but must not implement anti-forensics, log deletion/tampering, disabling security controls, credential theft, covert persistence, stealthy payload behavior, or techniques intended to evade EDR/AV/monitoring. It must not impersonate unrelated users or infrastructure.
+- Preserve complete tamper-evident operator audit records regardless of visibility profile. Low-observability to the target environment must never mean hidden from the operator's audit trail.
+- Visibility settings never override scope, action permissions, approval gates, safety limits, or emergency stop. Intrusive/exploitative or post-access actions require their own explicit authorization and approval.
+
 ## End-to-end assessment lifecycle and attack-path research
 
 APTT is intended to coordinate an iterative, evidence-driven assessment from initial scope definition through external discovery, vulnerability research, initial access, internal reconnaissance, privilege analysis, persistence assessment, post-exploitation research, lateral-movement research, cleanup, and reporting. These are connected research stages over one engagement and shared asset/evidence model, not isolated tools or an assumption that every stage is applicable to every target.
@@ -248,6 +297,14 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Optional remote result-submission/collector adapters; no mandatory permanent listener or resident agent
 - [ ] Event-driven feedback loop from new evidence through normalization, correlation, coverage and attack-graph refresh, and planner reevaluation
 - [ ] Engagement setup wizard for black-box / gray-box / white-box profiles, authorized scope, exclusions, credentials context, and permitted test categories
+- [ ] Add Scope & Authorization wizard step with target inclusions/exclusions, authorization metadata, time windows, permitted action categories, per-target overrides, and preflight summary
+- [ ] Add explicit-scope (default) and unrestricted-target-scope (“Без ограничений по Scope”) modes with separate authorization confirmation, persistent visibility, exclusions, third-party/shared-infrastructure safeguards, and additional approval for high-impact actions
+- [ ] Add central Scope Manager and mandatory Scope Enforcement checks at queue time and immediately before execution; revalidate DNS, redirects, resolved targets, policy version, action category, and time window
+- [ ] Add scope-policy versioning, immutable change history, policy-decision audit records, stale-task revalidation, and emergency stop for active tasks
+- [ ] Add per-engagement/per-target action permissions and approval gates independent of target-scope breadth
+- [ ] Add Assessment Visibility settings: Standard, Low-impact/Low-noise, and Controlled detection validation; bounded rate/concurrency/scheduling/collection/retry controls and adapter capability disclosure
+- [ ] Add rules-of-engagement fields for SOC notification, test window, emergency contacts, permitted source addresses, expected telemetry, detection-validation objective, and recovery plan
+- [ ] Ensure low-observability settings never bypass scope/approval controls or suppress operator audit records
 - [ ] Coverage matrix showing tested / partially tested / not tested / not applicable, without treating missing evidence as proof of safety
 - [ ] HTML/Markdown/PDF report generation, including CVSS estimate/vector/rationale, PoC state, evidence references, access-context history, privilege transitions, persistence assessment, post-exploitation coverage, lateral-movement paths, and cleanup status
 - [ ] Local web UI for projects, findings, and history
@@ -257,6 +314,12 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Windows installer, upgrade path, logs, and backup/restore
 
 ## Milestone 7 — Guided follow-up reconnaissance (APTT Core; no LLM dependency)
+- [ ] Add Assessment Discovery Engine and initial-entry-point handling for network, web/API, mobile, Wi-Fi, Bluetooth, endpoint, cloud, container/Kubernetes, source-code/SBOM, IoT/firmware, network appliances, databases, and manual/unknown evidence
+- [ ] Add Asset Classification Engine with confidence, provenance, timestamps, contradictory evidence, and explicit unknown/not-observed/not-tested/not-applicable/unsupported/out-of-scope states
+- [ ] Add Attack Surface Mapper and Domain Workflow Registry; support multiple workflows per asset and correlate multiple entry points into one engagement graph
+- [ ] Implement iterative discovery: collect → normalize → classify → identify gaps → plan → collect → update
+- [ ] Enforce scope and visibility policies during discovery and follow-up planning; discovered relationships must not silently expand authorization
+- [ ] Add controlled detection-validation workflows with predefined objectives, expected telemetry, approved action, time window, success criteria, and cleanup/recovery evidence
 - [x] Model initial evidence gaps for open services with missing product/version data, hosts with no parsed services, and filtered/closed-only port results
 - [ ] Expand evidence-gap modeling to incomplete banners, ambiguous protocols, service-specific missing metadata, and routing/firewall hypotheses
 - [ ] Make evidence-gap analysis independent of Nmap and reusable across network, web, API, identity, endpoint, wireless, mobile, cloud, container, database, source-code, dependency, persistence, post-exploitation, and cleanup domains
@@ -335,6 +398,15 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Document local deployment examples for Ollama, LM Studio, and Open WebUI without requiring cloud services
 
 ## Quality gates
+- Every active task is checked against the current scope policy when queued and immediately before execution; stale approvals or DNS/redirect changes cannot bypass enforcement.
+- Unrestricted target scope is explicit and audited; it never automatically authorizes arbitrary public, shared, or third-party infrastructure.
+- Scope changes preserve prior evidence, create immutable history, and force pending tasks to be revalidated.
+- Scope and action permissions are Core-enforced and cannot be broadened by GUI state, CLI flags, API input, generated PoCs, or LLM output.
+- Low-noise settings control bounded operational impact and authorized detection validation only; they do not provide anti-forensics, log tampering, security-control disabling, covert persistence, or monitoring-evasion behavior.
+- Adapters disclose whether low-observability controls are enforced, advisory, or unsupported; APTT never promises invisibility.
+- Detection-validation results distinguish observed, not observed within tested coverage, inconclusive, and unavailable telemetry.
+- Discovery supports multiple entry-point types without advance OS/technology knowledge; unknown is distinct from absent, not tested, and not applicable.
+- Discovered assets carry confidence and provenance; relationships alone never add targets to authorized scope.
 - Every parser/source adapter has fixture-based tests.
 - Network source failures must not destroy parsed scan data.
 - Applicability is never inferred from a banner alone.
