@@ -37,7 +37,7 @@ foreach ($fragment in $required) {
 if ($launcher.Contains("--build") -or $launcher.Contains("migrate")) {
     throw "Daily Windows launcher must not rebuild images or run migrations."
 }
-if (-not $installer.Contains('Authorization: "Bearer " + os.environ["APTT_API_TOKEN"]')) {
+if (-not $installer.Contains('"Authorization": "Bearer " + os.environ["APTT_API_TOKEN"]')) {
     throw "Windows installer health check must authenticate with the configured API token."
 }
 
