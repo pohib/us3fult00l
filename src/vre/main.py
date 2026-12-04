@@ -4,8 +4,8 @@ import argparse
 import asyncio
 import getpass
 import ipaddress
-import os
 import json
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -39,8 +39,8 @@ from vre.storage import (
     list_reports,
     list_scope_decisions,
     list_scope_policy_history,
-    list_task_events,
     list_task_artifacts,
+    list_task_events,
     list_tasks,
     recommendation_exists,
     record_scope_decision,
