@@ -1067,7 +1067,7 @@ def test_scanner_cwe_finding_creates_component_and_validation_gaps() -> None:
     package = next(item for item in recommendations if item.tool == "host-shell")
 
     assert "CWE-352" in package.reason
-    assert "Scanner source(s): owasp_zap" in package.reason
+    assert "Scanner source(s): zap" in package.reason
     assert "does not establish" in package.reason
     assert any(
         item.endswith("exact affected component, version, and configuration")
@@ -1075,6 +1075,62 @@ def test_scanner_cwe_finding_creates_component_and_validation_gaps() -> None:
     )
     assert any("request/response evidence" in item for item in package.missing_data)
     assert "focused non-destructive validation" in package.next_action
+
+
+def test_multiple_scanner_findings_aggregate_provenance_without_cross_host_leakage() -> None:
+    from vre.core.models import Finding
+
+    host = HostFingerprint(
+        address="192.0.2.97",
+        hostname="app.example.test",
+        status="up",
+        os_matches=["Linux"],
+    )
+    findings = [
+        Finding(
+            source="zap",
+            finding_id="zap-352",
+            title="Missing anti-CSRF protection",
+            host="192.0.2.97",
+            cwe_ids=["CWE-352"],
+        ),
+        Finding(
+            source="nuclei",
+            finding_id="nuclei-284",
+            title="Authorization policy weakness",
+            matched_at="https://app.example.test/admin",
+            cwe_ids=["CWE-284"],
+        ),
+        Finding(
+            source="zap",
+            finding_id="zap-352",
+            title="Missing anti-CSRF protection",
+            host="192.0.2.97",
+            cwe_ids=["CWE-352"],
+        ),
+        Finding(
+            source="burp",
+            finding_id="burp-other-host",
+            title="Unrelated host finding",
+            host="other.example.test",
+            cwe_ids=["CWE-639"],
+        ),
+    ]
+
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], findings
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CWE-352" in package.reason
+    assert "CWE-284" in package.reason
+    assert "Scanner source(s): nuclei, zap" in package.reason
+    assert "zap-352" in package.reason
+    assert "nuclei-284" in package.reason
+    assert "Missing anti-CSRF protection" in package.reason
+    assert "Authorization policy weakness" in package.reason
+    assert "Unrelated host finding" not in package.reason
+    assert "burp-other-host" not in package.reason
 
 
 def test_generic_scanner_finding_is_preserved_as_unverified_host_lead() -> None:
