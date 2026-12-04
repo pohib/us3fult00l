@@ -1019,3 +1019,78 @@ Fuzzing is a required quality discipline, not an optional future enhancement and
 6. Continue the remaining M7 and M0–M6 implementation in dependency-aware order.
 7. Native Windows/Kali CLI and GUI packaging plus remote API connection profiles.
 8. Optional local LLM integration only after the standalone platform is complete.
+
+
+## Project Knowledge Base (KB) — GUI, CLI, and deterministic Core integration
+
+APTT must ship with a first-party, offline-readable cybersecurity knowledge base. It uses the supplied knowledge-base/ taxonomy as the canonical structure and is adapted from the local-LLM pentest reference library, but its content, examples, workflows, and cross-links are written for APTT's domain model and operating principles. The KB is a first-class product subsystem, not an LLM prompt bundle and not a replacement for the deterministic Core.
+
+### Product requirements
+
+- [ ] Add a dedicated **Knowledge Base** block to the GUI sidebar, visually separated from engagement workspaces and operational pages. It must remain available regardless of the currently selected Project or Engagement; reading/searching KB material must not mutate assessment state.
+- [ ] Build a Knowledge Base workspace with category tree, article list, full-text search, article reader, breadcrumbs, tags, related articles, source references, version/review metadata, and navigation history. Support keyboard navigation, large documents, empty/error states, and compact-screen scrolling.
+- [ ] Add matching CLI commands backed by the same KB service: aptt kb categories, aptt kb search, aptt kb show, aptt kb sources, aptt kb validate, and aptt kb rebuild-index. Exact syntax may evolve with the CLI command contract, but GUI and CLI must use identical search/index/content logic.
+- [ ] KB browsing and search must work offline and without PostgreSQL, API listener, Docker, external network access, or LLM. The versioned Markdown corpus is the source of truth; derived search indexes are rebuildable caches.
+- [ ] Package the default corpus with native distributions and container images. Resolve paths correctly in source checkout, editable install, wheel, Windows, Kali/Debian/Ubuntu, and macOS. Support an explicitly configured external KB directory without silently overwriting user content.
+- [ ] Keep vendor/project default material, user-authored extensions, and imported third-party packs in separate namespaces. Updates to the shipped corpus must never delete or silently overwrite user-authored files. Define deterministic precedence and conflict reporting.
+- [ ] Use a stable document ID independent of file path; maintain category, title, aliases, tags, domain, tool, platform, privilege/context, prerequisites, risk/impact, evidence expectations, related documents, source references, version applicability, created/updated/reviewed dates, and content status in front matter or a validated metadata sidecar.
+- [ ] Every factual technical article must distinguish verified facts, version-specific behavior, operational recommendations, examples, and unresolved/assumed details. Never invent tool flags, product behavior, CVE applicability, commands, source URLs, or standards requirements.
+- [ ] Each article must include authoritative sources with title, publisher, URL, source type, publication/update date when known, access/review date, and reliability rationale. Prefer primary vendor documentation, standards bodies, official project documentation, and original advisories; secondary research is contextual, not a substitute for primary evidence.
+- [ ] Add source freshness and review policy. Flag stale/version-sensitive articles; never silently present old commands or deprecated behavior as current. Preserve historical notes with explicit version boundaries.
+- [ ] Validate Markdown/front matter, unique IDs, taxonomy paths, links, tags, aliases, required metadata, source URLs, and index coverage in CI. Broken links, duplicate IDs, missing sources, or malformed metadata must fail validation or be reported with an explicit severity.
+- [ ] Provide full-text and metadata search with deterministic ranking, filters by domain/tool/platform/topic, exact identifier lookup (CVE/CWE/CAPEC/ATT&CK), and related-document traversal. Search results must expose matched snippets and article paths/IDs.
+- [ ] Add import/export for Markdown packs with manifest, checksums, version compatibility, and safe path handling. Reject path traversal, symlinks escaping the import root, oversized archives, duplicate IDs, and untrusted executable content.
+- [ ] Add KB coverage dashboard/report: populated articles, planned/missing topics, stale sources, broken references, duplicate/conflicting content, and coverage by taxonomy/domain/tool.
+- [ ] Add tests for source-checkout and installed-resource resolution, offline operation, search determinism, Unicode/Russian text, exact identifiers, metadata filters, malformed front matter, broken links, path traversal, archive limits, update conflicts, and GUI layout/scroll behavior at supported screen sizes.
+
+### Core and assessment-planner integration
+
+- [ ] Extend the deterministic Core to map evidence gaps, assets, technologies, services, findings, CVE/CWE hypotheses, access contexts, and workflow stages to relevant KB documents. Recommendations should include stable KB document IDs and links to the exact guidance used.
+- [ ] Use KB material as structured analyst guidance for the deterministic Follow-up Planner: prerequisites, required evidence, safe/appropriate test profiles, expected outputs, interpretation rules, false-positive conditions, cleanup, and remediation. The planner—not the KB text and not an LLM—selects and constructs the next concrete command/task from current evidence and registered adapter capabilities.
+- [ ] Keep KB guidance and execution policy separate. An article cannot grant Scope permission, authorize an action, bypass impact limits/approvals, mark a finding confirmed, or make a catalog-only tool executable.
+- [ ] Distinguish operator-run command guidance from executable APTT profiles. A KB command example is never treated as an executable adapter merely because it appears in an article. Any generated task must pass normal target binding, Scope/action checks, approvals, audit, and adapter validation.
+- [ ] Link findings and vulnerability research to CVE/CWE/CVSS, CPE/version analysis, CISA KEV, MITRE ATT&CK/CAPEC/D3FEND, OWASP, vendor advisories, and relevant tool/domain articles without conflating taxonomies or treating a reference as proof of exploitability.
+- [ ] Preserve the KB article ID/version/hash used when a recommendation, finding analysis, task preview, or report cites guidance, so later KB updates do not rewrite historical assessment reasoning.
+- [ ] LLM remains an optional later consumer of KB retrieval. No KB search, command generation, evidence interpretation, workflow selection, or CLI/GUI function may depend on an LLM.
+
+### Canonical taxonomy and initial content coverage
+
+The supplied taxonomy is the required top-level taxonomy. Keep its folder names stable unless a versioned migration explicitly changes them:
+
+- 00-KB-Core: command generation, evidence collection, KB index, search protocol, source reliability, tool-output interpretation, troubleshooting.
+- Blue-Team: EDR, incident response, SIEM, Sysmon, Windows Event Logs.
+- Cloud-Security: AWS, Azure, cloud pentesting, GCP, IAM.
+- CVE, CVSS, CWE.
+- DevSecOps: CI/CD, container security, DAST, SAST, SCA, supply-chain security.
+- Endpoint-Security: Active Directory, endpoint hardening, Linux/Windows workstations, local misconfigurations, privilege escalation.
+- Frameworks: ASP.NET, Django (Documentation, REST Framework, Security), Express, FastAPI, Flask, Node.js, Spring.
+- Hardware-IoT-Security: embedded Linux, firmware analysis, hardware testing, IoT, UART/JTAG.
+- Identity-Access-Security: Active Directory, authentication, Kerberos, LDAP, privilege escalation.
+- Infrastructure-Security: Active Directory, Cloud, Docker, Kubernetes, Linux, Windows.
+- Malware-Analysis: C2 frameworks, dynamic/static analysis, PE files, reverse engineering.
+- Methodologies: penetration testing, reporting, secure code review, security auditing, threat modeling.
+- MITRE: ATT&CK, CAPEC, D3FEND.
+- Mobile-Security: Android, APK/IPA analysis, iOS, mobile application testing, OWASP MAS.
+- Network-Pentesting: ARP spoofing, DHCP/DNS attacks, MITM, discovery, segmentation, sniffing, VLAN security.
+- Network-Security: DNS, firewalls, HTTP/HTTPS, TCP/IP, TLS/SSL, VPN.
+- OWASP: API Security, ASVS, Cheat Sheet Series, Mobile Top 10, Testing Guide, Top 10, WSTG.
+- Programming: C, C++, C#, Java, JavaScript, PHP, Python, TypeScript.
+- Security-Operations: detection engineering, EDR, incident response, SIEM, threat hunting.
+- Tools: Aircrack-ng, BloodHound, Burp Suite, crackmapexec, Enum4linux-ng, FFUF, Hashcat, Impacket, LinPEAS, Metasploit, NetExec, Nikto, Nmap, Nuclei, OpenSSL, OWASP ZAP, Responder, Sliver, SQLmap, testssl, WinPEAS, Wireshark. Preserve the supplied multi-file chapter plans for Burp Suite, FFUF, Metasploit, Nikto, Nmap, Nuclei, and SQLmap.
+- Vulnerabilities: authentication, authorization, CSRF, file upload, IDOR/BOLA, path traversal, session management, SQL injection, SSRF, SSTI, XSS, XXE.
+- Vulnerability-Research: CISA KEV, CPE matching, CVE research, exploit research, false positives, PoC validation, version analysis.
+- Wireless-Security: Bluetooth/BLE, NFC/RFID, Wi-Fi (rogue AP, wireless auditing, WPA2/WPA3, WPS), wireless protocols.
+
+The supplied tree is the minimum taxonomy, not a claim that every article already exists. Populate it in reviewable domain/tool batches, with real content and primary sources; do not mark a category complete because an empty directory or placeholder index exists. Every tool chapter must cover installation/configuration, target/input definition, core operation, relevant advanced options, output interpretation, evidence capture, APTT import/adapter status, safe operational constraints, and troubleshooting where applicable.
+
+### Delivery sequence
+
+1. [ ] Create the complete taxonomy and metadata/content conventions; write and validate the seven 00-KB-Core documents first.
+2. [ ] Populate the core pentest lifecycle, evidence, vulnerability research, CVE/CWE/CVSS, source reliability, and APTT-specific integration guidance.
+3. [ ] Complete the explicitly enumerated tool chapter sets (Burp Suite, FFUF, Metasploit, Nikto, Nmap, Nuclei, SQLmap), then remaining tool references.
+4. [ ] Populate the framework, network, endpoint/identity, cloud, mobile, wireless, IoT, DevSecOps, malware, Blue Team/SecOps, OWASP, MITRE, and vulnerability topic families in reviewable batches.
+5. [ ] Implement the shared KB service, deterministic index/search, validation, packaging, and offline behavior.
+6. [ ] Integrate CLI commands and tests; then add the dedicated GUI sidebar block/workspace and responsive GUI tests.
+7. [ ] Connect KB references to Core evidence-gap analysis and follow-up recommendations, preserving article version/hash provenance.
+8. [ ] Add corpus coverage/review reporting, import/export, update safety, and maintenance workflow.
+9. [ ] Only after the standalone KB and APTT platform are complete may optional LLM retrieval integration be considered.
