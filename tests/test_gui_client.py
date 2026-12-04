@@ -880,3 +880,61 @@ def test_gui_finding_details_loads_record_and_analyst_history(monkeypatch) -> No
     dialog.close()
     window.close()
     assert application is not None
+
+
+def test_gui_knowledge_base_is_separate_offline_sidebar_workspace(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QTreeWidgetItem
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.resize(800, 600)
+    window.navigate("knowledge_base")
+    application.processEvents()
+
+    assert window.current_page == "knowledge_base"
+    assert window.page_title.text() == "Knowledge Base"
+    assert not window.create_button.isVisible()
+    assert not window.status_button.isVisible()
+    assert not window.download_button.isVisible()
+    assert window.kb_tree.topLevelItemCount() > 0
+    assert window.kb_tree.findItems(
+        "00-KB-Core", Qt.MatchFlag.MatchExactly
+    )
+
+    core_item = window.kb_tree.findItems(
+        "00-KB-Core", Qt.MatchFlag.MatchExactly
+    )[0]
+    article_item = next(
+        core_item.child(index)
+        for index in range(core_item.childCount())
+        if core_item.child(index).data(0, Qt.ItemDataRole.UserRole)
+        == "00-KB-Core/COMMAND-GENERATION.md"
+    )
+    window._knowledge_base_item_selected(article_item, 0)
+    assert "Deterministic command and follow-up generation" in (
+        window.kb_reader.toPlainText()
+    )
+    assert "NIST SP 800-115" in window.kb_reader.toPlainText()
+
+    window.kb_search_input.setText("CISA KEV")
+    window._search_knowledge_base()
+    application.processEvents()
+    assert window.kb_tree.topLevelItemCount() > 0
+    assert any(
+        "SEARCH-PROTOCOL" in window.kb_tree.topLevelItem(index).data(
+            0, Qt.ItemDataRole.UserRole
+        )
+        for index in range(window.kb_tree.topLevelItemCount())
+    )
+
+    page = window._pages["knowledge_base"]
+    assert window.kb_tree.geometry().width() > 0
+    assert window.kb_reader.geometry().width() > 0
+    assert page.rect().contains(window.kb_tree.geometry())
+    assert page.rect().contains(window.kb_reader.geometry())
+    window.close()
+    application.processEvents()
