@@ -307,6 +307,15 @@ def _render_text(report: ResearchReport) -> str:
                 f"{recommendation.target} — {recommendation.objective}"
             )
             lines.append(f"      Command: {recommendation.command}")
+            integration = recommendation.tool_integration_level or "unregistered"
+            adapter = "available" if recommendation.tool_executable else "not implemented"
+            lines.append(
+                f"      Tool integration: {integration}; APTT adapter: {adapter}"
+            )
+            if recommendation.tool_selection_reason:
+                lines.append(f"      Tool selection: {recommendation.tool_selection_reason}")
+            for constraint in recommendation.tool_constraints:
+                lines.append(f"      Constraint: {constraint}")
             lines.append(f"      Missing: {', '.join(recommendation.missing_data)}")
             lines.append(f"      Expected: {recommendation.expected_evidence}")
     if report.warnings:
