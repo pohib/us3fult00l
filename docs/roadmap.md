@@ -1095,3 +1095,12 @@ The supplied tree is the minimum taxonomy, not a claim that every article alread
 7. [ ] Connect KB references to Core evidence-gap analysis and follow-up recommendations, preserving article version/hash provenance.
 8. [ ] Add corpus coverage/review reporting, import/export, update safety, and maintenance workflow.
 9. [ ] Only after the standalone KB and APTT platform are complete may optional LLM retrieval integration be considered.
+
+
+### Automatic CWE hypothesis materialization
+
+- Engagement-linked scanner report imports now create persistent CWE hypothesis proposals for explicit scanner CWE identifiers and supported deterministic finding-text indicators.
+- Each proposal is linked to its canonical engagement finding and carries a source report/finding reference, mapping source, rationale, missing evidence, and focused validation guidance where available.
+- Automatically materialized proposals always start as `low` confidence and `proposed`; they do not change Finding status and are deduplicated across repeated report imports.
+- Explicit scanner CWE classification takes precedence over a duplicate wording-derived mapping for the same finding/CWE pair. Unknown explicit CWE identifiers are retained without inventing an official CWE title.
+- This remains an initial scanner-import bridge, not full CWE Intelligence. Evidence references currently identify the normalized report/finding record and are not yet resolved to immutable raw scanner artifacts or validated task Evidence. Catalog synchronization, component/version-aware discovery, source-code/configuration/protocol analysis, alternative explanations, and broader multi-domain reasoning remain open.

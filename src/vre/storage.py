@@ -18,6 +18,11 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
+from vre.cwe_intelligence import (
+    infer_cwe_hypotheses,
+    normalize_cwe_id,
+    validation_guidance_for_cwe_ids,
+)
 from vre.core.assets import (
     AssetObservationRecord,
     AssetRecord,
@@ -569,6 +574,94 @@ def save_report(report: ResearchReport) -> int:
                             report.generated_at,
                         ),
                     )
+                # Persist scanner classifications and deterministic wording hypotheses
+                # alongside the normalized finding. These remain low-confidence proposals:
+                # scanner labels and text matches are not diagnostic confirmation.
+                inferred = {
+                    item.cwe_id: item
+                    for item in infer_cwe_hypotheses([finding])
+                }
+                explicit_ids = sorted({
+                    normalized
+                    for value in finding.cwe_ids
+                    if (normalized := normalize_cwe_id(value)) is not None
+                })
+                hypothesis_ids = sorted(set(explicit_ids) | set(inferred))
+                for cwe_id in hypothesis_ids:
+                    inferred_item = inferred.get(cwe_id)
+                    is_explicit = cwe_id in explicit_ids
+                    mapping_source = "scanner" if is_explicit else "deterministic"
+                    cwe_name = (
+                        inferred_item.label if inferred_item is not None
+                        else f"{cwe_id} (scanner-reported)"
+                    )
+                    missing_evidence = (
+                        list(inferred_item.missing_evidence)
+                        if inferred_item is not None
+                        else [
+                            "Verify the weakness applies to the affected component and "
+                            "configuration",
+                            "Collect controlled diagnostic evidence before validation",
+                        ]
+                    )
+                    validation_guidance = (
+                        [inferred_item.validation_guidance]
+                        if inferred_item is not None else []
+                    )
+                    provenance = (
+                        list(inferred_item.evidence_provenance)
+                        if inferred_item is not None else []
+                    )
+                    rationale_parts = [
+                        (
+                            "Imported scanner CWE classification; this is a taxonomy "
+                            "mapping, not proof of vulnerability or exploitability."
+                            if is_explicit else
+                            "Deterministic finding-text indicator; this is an unconfirmed "
+                            "CWE hypothesis, not proof of vulnerability or exploitability."
+                        )
+                    ]
+                    rationale_parts.extend(provenance)
+                    rationale = " ".join(rationale_parts)[:4000]
+                    hypothesis_id = str(uuid4())
+                    created_at = report.generated_at
+                    inserted = connection.execute(
+                        """
+                        INSERT INTO cwe_hypotheses (
+                            hypothesis_id, engagement_id, finding_id, cwe_id, cwe_name,
+                            mapping_source, rationale, confidence, status,
+                            evidence_refs_json, missing_evidence_json,
+                            validation_guidance_json, created_by, created_at, updated_at
+                        ) VALUES (
+                            ?, ?, ?, ?, ?, ?, ?, 'low', 'proposed',
+                            CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB),
+                            'aptt', ?, ?
+                        )
+                        ON CONFLICT (engagement_id, finding_id, cwe_id) DO NOTHING
+                        RETURNING hypothesis_id
+                        """,
+                        (
+                            hypothesis_id, report.engagement_id, finding_id, cwe_id,
+                            cwe_name, mapping_source, rationale,
+                            json.dumps([f"report:{report_id}/finding:{finding_id}"]),
+                            json.dumps(missing_evidence),
+                            json.dumps(validation_guidance),
+                            created_at, created_at,
+                        ),
+                    ).fetchone()
+                    if inserted is not None:
+                        connection.execute(
+                            """
+                            INSERT INTO cwe_hypothesis_events (
+                                hypothesis_id, from_status, to_status, actor, note, created_at
+                            ) VALUES (?, NULL, 'proposed', 'aptt', ?, ?)
+                            """,
+                            (
+                                hypothesis_id,
+                                "Automatically proposed from imported scanner finding",
+                                created_at,
+                            ),
+                        )
             unique_recommendations = {
                 item.recommendation_id: item for item in report.recommendations
             }

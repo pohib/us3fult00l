@@ -705,3 +705,70 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
     assert get_engagement_findings(engagement.engagement_id)[0].status == "new"
     events = list_cwe_hypothesis_events(engagement.engagement_id, hypothesis.hypothesis_id)
     assert [event.to_status for event in events] == ["proposed", "validated"]
+
+
+def test_report_import_materializes_deduplicated_cwe_hypotheses() -> None:
+    from vre.storage import get_engagement_cwe_hypotheses
+
+    project = create_project("Automatic CWE materialization")
+    engagement = create_engagement(project.project_id, "Scanner CWE assessment")
+    findings = [
+        Finding(
+            source="nuclei_json",
+            finding_id="xss-template-001",
+            title="Reflected XSS candidate",
+            description="Potential cross-site scripting in the search parameter.",
+            host="192.0.2.81",
+            port=443,
+            matched_at="https://192.0.2.81/search?q=test",
+            cwe_ids=["CWE-79"],
+        ),
+        Finding(
+            source="burp_xml",
+            finding_id="auth-check-001",
+            title="Authorization check is missing",
+            host="192.0.2.82",
+            port=8443,
+            matched_at="https://192.0.2.82/api/private",
+        ),
+    ]
+
+    first_report_id = save_report(
+        ResearchReport(
+            parser="mixed_scanner",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=findings,
+        )
+    )
+    hypotheses = get_engagement_cwe_hypotheses(engagement.engagement_id)
+    assert {(item.cwe_id, item.mapping_source) for item in hypotheses} == {
+        ("CWE-79", "scanner"),
+        ("CWE-862", "deterministic"),
+    }
+    assert all(item.status == "proposed" for item in hypotheses)
+    assert all(item.confidence == "low" for item in hypotheses)
+    assert all(
+        item.evidence_refs == [
+            f"report:{first_report_id}/finding:{item.finding_id}"
+        ]
+        for item in hypotheses
+    )
+    assert all("not proof" in item.rationale for item in hypotheses)
+
+    save_report(
+        ResearchReport(
+            parser="mixed_scanner",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=findings,
+        )
+    )
+    repeated = get_engagement_cwe_hypotheses(engagement.engagement_id)
+    assert len(repeated) == 2
+    assert {item.finding_id for item in repeated} == {
+        item.finding_id for item in hypotheses
+    }
+    assert all(item.status == "new" for item in get_engagement_findings(
+        engagement.engagement_id
+    ))

@@ -162,3 +162,11 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - CWE hypothesis status is independent of Finding status. Validation requires high confidence and at least one evidence reference; the linked Finding is not automatically marked confirmed.
 - This is a persistent manual/API foundation only. Scanner CWE IDs and wording-derived Planner hypotheses are not yet automatically materialized into these records. Evidence references are currently caller-supplied identifiers and are not yet foreign-key validated against task artifacts or other Evidence objects.
 - Remaining work includes automatic hypothesis materialization, evidence-reference resolution, taxonomy version/catalog synchronization, component/technology-aware and multi-domain CWE discovery, alternative-explanation tracking, and stronger validation workflows. Do not mark CWE Intelligence complete.
+
+
+## 2026-12-05 automatic CWE hypothesis materialization
+
+- Engagement-linked report ingestion now materializes persistent CWE proposals from explicit scanner CWE identifiers and the current deterministic finding-text rules.
+- Proposals are linked to canonical engagement findings, include report/finding provenance, and are inserted idempotently across repeated imports. Explicit scanner classification wins over a duplicate inferred mapping.
+- Automatic proposals are always low confidence and proposed; they do not alter Finding lifecycle state. Unknown scanner CWE IDs are retained with a clearly non-canonical placeholder label rather than an invented official name.
+- Validation remains incomplete: report/finding references are provenance pointers, not foreign-key-validated immutable Evidence objects. Full CWE catalog/version intelligence and component-aware/multi-domain discovery remain unimplemented.
