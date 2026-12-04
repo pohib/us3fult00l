@@ -6,6 +6,7 @@ Revises: 0007_engagement_findings
 
 from __future__ import annotations
 
+import sqlalchemy as sa
 from alembic import op
 
 revision = "0008_remove_task_retry_cap"
