@@ -767,7 +767,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Expand evidence-gap rules across protocols and service families; validate command options against supported tool versions
 - [ ] Add a tool capability registry describing supported input/output formats, domains, authentication needs, action categories, version/option constraints, prerequisites, evidence produced, and separate import/execution/planning capabilities
 - [x] Add the initial adapter contract: immutable argv-based command specs, tool availability/version probing, bounded process execution, timeout/cancellation/output limits, and a mandatory injected Scope Gate interface. No concrete Scope Gate or planner/CLI execution wiring exists yet.
-- [x] Add the initial Nmap adapter for local version detection and validated single-target quick TCP command construction; actual Nmap execution remains disabled until Scope Enforcement and an approved execution path exist.
+- [x] Add the initial Nmap adapter for local version detection, validated single-target quick TCP command construction, and XML output normalization with source hashing; actual Nmap execution remains disabled until Scope Enforcement and an approved execution path exist.
 - [ ] Implement a common Tool Integration Layer contract while keeping each adapter independently testable
 - [ ] Implement event-driven task orchestration so new evidence can update the engagement and enqueue deduplicated follow-up tasks
 - [ ] Add Nmap orchestration paths for XML-preferred structured import, normal/grepable import, watched-directory ingestion, and optional direct launch from APTT
