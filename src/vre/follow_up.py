@@ -29,7 +29,7 @@ def _safe_host(value: str) -> str | None:
         return str(ipaddress.ip_address(candidate))
     except ValueError:
         if _HOSTNAME_RE.fullmatch(candidate):
-            return candidate.rstrip(".")
+            return candidate.rstrip(".").lower()
     return None
 
 
@@ -253,7 +253,9 @@ def generate_follow_up_recommendations(
         target = _safe_host(host.address)
         if target is None:
             continue
-        host_services = [item for item in services if item.host == host.address]
+        host_services = [
+            item for item in services if _safe_host(item.host) == target
+        ]
 
         # OS identification is a separate evidence gap from port/service discovery.
         # Keep it as operator guidance until a dedicated bounded profile exists.

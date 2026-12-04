@@ -667,3 +667,57 @@ def test_hostname_service_detection_remains_command_guidance_until_scope_bound()
         "specific command profile" in item
         for item in version_detection.tool_constraints
     )
+
+
+def test_host_service_correlation_normalizes_ipv6_and_dns_names() -> None:
+    ipv6 = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="2001:0db8:0:0:0:0:0:10",
+                port=443,
+                state="open",
+                service="https",
+                product="nginx",
+                version="1.24",
+            )
+        ],
+        [
+            HostFingerprint(
+                address="2001:db8::10",
+                status="up",
+                os_matches=["Linux"],
+            )
+        ],
+    )
+    assert any(
+        item.objective == "Collect Linux distribution and package inventory"
+        for item in ipv6
+    )
+
+    dns = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="APP.Example.Test.",
+                port=445,
+                state="open",
+                service="microsoft-ds",
+            ),
+            ServiceFingerprint(
+                host="app.example.test",
+                port=389,
+                state="open",
+                service="ldap",
+            ),
+        ],
+        [
+            HostFingerprint(
+                address="app.example.test",
+                status="up",
+                os_matches=["Windows Server"],
+            )
+        ],
+    )
+    assert any(
+        item.objective == "Identify Active Directory domain-controller indicators"
+        for item in dns
+    )
