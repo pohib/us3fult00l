@@ -114,3 +114,26 @@ def test_gui_project_and_engagement_tables_expose_lifecycle_identifiers() -> Non
 
     assert ("Project ID", "project_id") in project_columns
     assert ("Engagement ID", "engagement_id") in engagement_columns
+
+
+def test_gui_engagement_setup_payload_preserves_independent_modes() -> None:
+    pytest.importorskip("PySide6")
+    from vre.gui.window import MainWindow
+
+    payload = MainWindow._engagement_payload(
+        name="  Perimeter review  ",
+        objective="  Validate exposed services  ",
+        assessment_profile="gray_box",
+        operating_mode="assisted",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+
+    assert payload == {
+        "name": "Perimeter review",
+        "objective": "Validate exposed services",
+        "assessment_profile": "gray_box",
+        "operating_mode": "assisted",
+        "scope_mode": "unscoped",
+        "execution_impact_profile": "active",
+    }
