@@ -11,7 +11,7 @@ from functools import lru_cache
 from typing import Any, Literal
 from uuid import uuid4
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
@@ -114,6 +114,28 @@ def _connect() -> Iterator[_ConnectionAdapter]:
             transaction.rollback()
             raise
 
+
+def verify_database_connection() -> None:
+    """Fail startup when PostgreSQL is unavailable or the Alembic schema is missing."""
+    engine = _engine_for_url(settings.database_url)
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+        inspector = inspect(connection)
+        required_tables = {
+            "projects",
+            "engagements",
+            "reports",
+            "recommendation_statuses",
+            "engagement_recommendation_statuses",
+            "engagement_recommendations",
+            "alembic_version",
+        }
+        missing = sorted(table for table in required_tables if not inspector.has_table(table))
+        if missing:
+            raise RuntimeError(
+                "APTT PostgreSQL schema is incomplete; run alembic upgrade head. "
+                f"Missing tables: {", ".join(missing)}"
+            )
 
 def _json_load(value: Any) -> Any:
     """Accept JSONB-decoded values and serialized legacy payloads."""
