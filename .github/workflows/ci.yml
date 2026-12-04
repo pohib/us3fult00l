@@ -70,7 +70,8 @@ jobs:
       - name: Ruff
         run: ruff check .
       - name: Tests
-        run: pytest --cov=aptt --cov=vre --cov-report=term-missing
+        timeout-minutes: 10
+        run: pytest -vv -ra -o faulthandler_timeout=90 --cov=aptt --cov=vre --cov-report=term-missing
 
   postgres-schema:
     runs-on: ubuntu-latest
