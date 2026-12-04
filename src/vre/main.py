@@ -229,7 +229,6 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     asset_add.add_argument("--value", required=True)
     asset_add.add_argument("--display-name")
-    asset_add.add_argument("--attributes-json", default="{}")
     asset_add.add_argument("--source", default="manual")
     asset_add.add_argument("--source-ref")
     asset_add.add_argument(
@@ -800,10 +799,9 @@ def run(argv: Sequence[str] | None = None) -> None:
     if args.command == "assets":
         try:
             if args.asset_action == "add":
-                attributes = json.loads(args.attributes_json)
                 details = json.loads(args.details_json)
-                if not isinstance(attributes, dict) or not isinstance(details, dict):
-                    raise ValueError("Asset attributes/details must be JSON objects.")
+                if not isinstance(details, dict):
+                    raise ValueError("Asset details must be a JSON object.")
                 observed_at = (
                     datetime.fromisoformat(args.observed_at.replace("Z", "+00:00"))
                     if args.observed_at else None
@@ -813,7 +811,6 @@ def run(argv: Sequence[str] | None = None) -> None:
                     args.asset_type,
                     args.value,
                     display_name=args.display_name,
-                    attributes=attributes,
                     source=args.source,
                     source_ref=args.source_ref,
                     confidence=args.confidence,
