@@ -21,12 +21,15 @@ from vre.api.schemas import (
     RecommendationStatusUpdate,
     ScopeEvaluationRequest,
     ScopePolicyCreateRequest,
+    TaskCreateRequest,
+    TaskTransitionRequest,
 )
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ServiceResearch
-from vre.core.scope import ScopePolicy, ScopeRequest
+from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
+from vre.core.tasks import TaskAction, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
@@ -51,6 +54,11 @@ from vre.storage import (
     set_engagement_status,
     set_project_status,
     update_recommendation_status,
+    create_task,
+    get_task,
+    list_tasks,
+    list_task_events,
+    transition_task_record,
     verify_database_connection,
 )
 from vre.tools.registry import create_default_tool_registry
@@ -447,6 +455,87 @@ def engagement_recommendations_endpoint(engagement_id: str) -> dict[str, object]
         ]
     }
 
+
+
+@app.post("/v1/engagements/{engagement_id}/tasks")
+def create_task_endpoint(
+    engagement_id: str, request: TaskCreateRequest
+) -> dict[str, object]:
+    """Create an idempotent task after queue-time Scope and impact checks."""
+    try:
+        task = create_task(
+            engagement_id=engagement_id,
+            task_type=request.task_type,
+            target=request.target,
+            action=request.action,
+            tool_id=request.tool_id,
+            idempotency_key=request.idempotency_key,
+            created_by=request.created_by,
+            input_data=request.input_data,
+            approval_required=request.approval_required,
+            max_attempts=request.max_attempts,
+            third_party=request.third_party,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return task.model_dump(mode="json")
+
+
+@app.get("/v1/engagements/{engagement_id}/tasks")
+def list_engagement_tasks_endpoint(
+    engagement_id: str,
+    status: TaskStatus | None = None,
+    limit: int = 100,
+) -> dict[str, object]:
+    """List persistent tasks in one engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return {
+        "tasks": [
+            item.model_dump(mode="json")
+            for item in list_tasks(engagement_id, status=status, limit=limit)
+        ]
+    }
+
+
+@app.get("/v1/tasks/{task_id}")
+def task_endpoint(task_id: str) -> dict[str, object]:
+    """Return one task and its current lifecycle state."""
+    task = get_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task.model_dump(mode="json")
+
+
+@app.post("/v1/tasks/{task_id}/transition")
+def task_transition_endpoint(
+    task_id: str, request: TaskTransitionRequest
+) -> dict[str, object]:
+    """Apply one validated task state transition."""
+    try:
+        task = transition_task_record(
+            task_id,
+            request.action,
+            actor=request.actor,
+            result=request.result,
+            error=request.error,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return task.model_dump(mode="json")
+
+
+@app.get("/v1/tasks/{task_id}/events")
+def task_events_endpoint(task_id: str, limit: int = 200) -> dict[str, object]:
+    """Return append-only task lifecycle history."""
+    if get_task(task_id) is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {
+        "events": [
+            item.model_dump(mode="json")
+            for item in list_task_events(task_id, limit=limit)
+        ]
+    }
 
 
 @app.get("/v1/tools/capabilities")
