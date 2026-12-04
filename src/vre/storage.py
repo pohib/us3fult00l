@@ -291,7 +291,8 @@ def recommendation_exists(
     with _connect() as connection:
         if engagement_id is None:
             rows = connection.execute(
-                "SELECT report_json FROM reports ORDER BY id DESC"
+                "SELECT report_json FROM reports WHERE engagement_id IS NULL "
+                "ORDER BY id DESC"
             ).fetchall()
         else:
             rows = connection.execute(
