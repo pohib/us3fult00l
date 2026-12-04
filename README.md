@@ -136,10 +136,9 @@ Set both `POSTGRES_PASSWORD` and `APTT_API_TOKEN` to unique random values in `.e
 Reports, projects, engagements, recommendation history, and status changes are stored
 in PostgreSQL. Schema changes are managed only through Alembic migrations; the
 application no longer creates or alters tables at runtime. Existing SQLite databases
-are not modified or deleted. A dedicated one-time SQLite-to-PostgreSQL importer is
-still required before existing installations can migrate their historical data;
-do not delete the old database file until that importer is implemented and its
-verification report confirms a complete transfer.
+are not modified or deleted. A dedicated one-time SQLite-to-PostgreSQL importer is available for existing
+installations; do not delete the old database file until the importer has completed
+and its table counts and application-level history have been verified.
 
 The one-time importer is now available as `aptt-import-sqlite`. After applying the
 PostgreSQL migrations, run `aptt-import-sqlite ./data/vre.db --dry-run` to inspect
