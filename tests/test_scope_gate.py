@@ -2,8 +2,9 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-import pytest
 from types import SimpleNamespace
+
+import pytest
 
 from vre.core.scope import ScopeAction, ScopeDecision, ScopeRequest
 from vre.tools.adapter import ExecutionContext, ExecutionDenied
