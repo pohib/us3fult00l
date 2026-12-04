@@ -354,7 +354,11 @@ def test_cli_manages_persisted_scope_policies_and_decisions(
     from vre.storage import create_engagement, create_project
 
     project = create_project("Scope CLI workspace")
-    engagement = create_engagement(project.project_id, "Scope CLI campaign")
+    engagement = create_engagement(
+        project.project_id,
+        "Scope CLI campaign",
+        execution_impact_profile="active",
+    )
     now = datetime.now(UTC)
     policy_file = tmp_path / "scope.json"
     policy_file.write_text(
