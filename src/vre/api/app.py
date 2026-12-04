@@ -2,6 +2,7 @@
 
 import hmac
 import ipaddress
+from urllib.parse import quote
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -44,6 +45,8 @@ from vre.storage import (
     get_report,
     get_scope_policy,
     get_task,
+    get_task_artifact,
+    list_task_artifacts,
     list_engagements,
     list_projects,
     list_reports,
@@ -523,6 +526,32 @@ def task_transition_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return task.model_dump(mode="json")
+
+
+@app.get("/v1/tasks/{task_id}/artifacts")
+def task_artifacts_endpoint(task_id: str) -> dict[str, object]:
+    """List immutable task artifact metadata without returning binary content."""
+    if get_task(task_id) is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"artifacts": list_task_artifacts(task_id)}
+
+
+@app.get("/v1/tasks/{task_id}/artifacts/{artifact_id}")
+def task_artifact_download_endpoint(task_id: str, artifact_id: str) -> Response:
+    """Download the exact immutable artifact bytes stored for a task."""
+    artifact = get_task_artifact(task_id, artifact_id)
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="Task artifact not found")
+    filename = quote(str(artifact["name"]), safe="")
+    return Response(
+        content=artifact["content"],
+        media_type=str(artifact["media_type"]),
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
+            "X-Content-SHA256": str(artifact["sha256"]),
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.get("/v1/tasks/{task_id}/events")
