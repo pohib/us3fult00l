@@ -59,7 +59,7 @@ Every CLI/API analysis is saved to a local SQLite database by default (`./data/a
 
 ## Product direction
 
-The planned product includes a GUI and CLI backed by the same Core and database; engagement and scope management; multi-tool orchestration; external and internal reconnaissance; vulnerability and attack-path research; PoC discovery, generation, debugging and repair; initial access and access-context tracking; privilege-escalation, persistence and post-exploitation research; lateral movement and pivot analysis; cleanup/recovery; and reporting. See [docs/roadmap.md](docs/roadmap.md) for the full lifecycle, architecture, acceptance criteria, and implementation order.
+The planned product includes a GUI and CLI backed by the same Core and database; engagement and scope management; multi-tool orchestration; external and internal reconnaissance; vulnerability and attack-path research; PoC discovery, generation, debugging and repair; initial access and access-context tracking; privilege-escalation, persistence and post-exploitation research; lateral movement and pivot analysis; cleanup/recovery; and reporting. See [docs/roadmap.md](docs/roadmap.md) for the full lifecycle, architecture, acceptance criteria, and implementation order. See [docs/implementation-audit.md](docs/implementation-audit.md) for the current implementation baseline, fixes made during the audit, and confirmed gaps.
 
 ## Design principles
 
