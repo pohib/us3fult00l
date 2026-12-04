@@ -1,8 +1,8 @@
 # PostgreSQL migration foundation
 
-APTT is moving to PostgreSQL as its only supported runtime database. The Alembic
-baseline in this directory is the first implementation step; it does not mean
-that the application storage layer has already been migrated.
+APTT now uses PostgreSQL as its only supported runtime database. The application
+storage layer uses SQLAlchemy 2.1 and Psycopg 3; Alembic owns schema creation and
+updates. The Compose deployment uses PostgreSQL 19.0. SQLite is rejected at runtime.
 
 ## Run the schema migration
 
@@ -32,15 +32,12 @@ migration against PostgreSQL rather than relying on SQLite behavior.
 
 ## Current migration boundary
 
-The existing `vre.storage` implementation is still SQLite-backed at this point.
-Do not treat the new Alembic schema as an active application backend yet. The next
-database work must:
+Current migration follow-up work remains:
 
-1. replace direct `sqlite3` access with the SQLAlchemy 2.x PostgreSQL layer;
-2. make `APTT_DATABASE_URL` mandatory and reject SQLite at application startup;
-3. convert report and recommendation JSON serialization to PostgreSQL JSONB;
-4. migrate storage tests to the PostgreSQL CI service;
-5. add a one-time SQLite-to-PostgreSQL import utility for existing user data;
-6. remove SQLite runtime defaults and SQLite-only migration behavior.
+1. implement and verify a one-time SQLite-to-PostgreSQL import utility for existing user data;
+2. add PostgreSQL concurrency, rollback, migration-interruption, backup, and restore tests;
+3. add a restart-safe worker when Task Manager/orchestration is implemented;
+4. complete secure remote API transport and user/project authorization;
+5. document native PostgreSQL setup and Compose operations in detail.
 
 No existing SQLite data is deleted or modified by these Alembic migrations.
