@@ -18,6 +18,11 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
+from vre.core.findings import (
+    EngagementFindingRecord,
+    FindingStatus,
+    stable_finding_id,
+)
 from vre.core.assets import (
     AssetObservationRecord,
     AssetRecord,
@@ -27,6 +32,7 @@ from vre.core.assets import (
 from vre.core.models import (
     EngagementRecommendationRecord,
     EngagementRecord,
+    Finding,
     ProjectRecord,
     ResearchReport,
 )
@@ -98,6 +104,7 @@ class _ConnectionAdapter:
                     "result_json",
                     "payload_json",
                     "details_json",
+                    "finding_json",
                 }:
                     values[index] = f"CAST({values[index]} AS JSONB)"
             statement = (
@@ -176,6 +183,7 @@ def verify_database_connection() -> None:
             "assets",
             "engagement_assets",
             "asset_observations",
+            "engagement_findings",
             "alembic_version",
         }
         missing = sorted(table for table in required_tables if not inspector.has_table(table))
@@ -499,6 +507,42 @@ def save_report(report: ResearchReport) -> int:
                     observed_at=report.generated_at,
                     created_by="aptt",
                     created_at=datetime.now(UTC),
+                )
+            unique_findings = {
+                stable_finding_id(item): item for item in report.findings
+            }
+            seen_at = report.generated_at.isoformat()
+            for finding_id, finding in unique_findings.items():
+                existing = connection.execute(
+                    """
+                    SELECT status FROM engagement_findings
+                    WHERE engagement_id = ? AND finding_id = ?
+                    """,
+                    (report.engagement_id, finding_id),
+                ).fetchone()
+                status = existing["status"] if existing is not None else "new"
+                connection.execute(
+                    """
+                    INSERT INTO engagement_findings (
+                        engagement_id, finding_id, finding_json, status,
+                        first_seen, last_seen, occurrence_count, last_report_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+                    ON CONFLICT (engagement_id, finding_id) DO UPDATE SET
+                        finding_json = EXCLUDED.finding_json,
+                        status = EXCLUDED.status,
+                        last_seen = EXCLUDED.last_seen,
+                        occurrence_count = engagement_findings.occurrence_count + 1,
+                        last_report_id = EXCLUDED.last_report_id
+                    """,
+                    (
+                        report.engagement_id,
+                        finding_id,
+                        json.dumps(finding.model_dump(mode="json"), ensure_ascii=False),
+                        status,
+                        seen_at,
+                        seen_at,
+                        report_id,
+                    ),
                 )
             unique_recommendations = {
                 item.recommendation_id: item for item in report.recommendations
@@ -1207,6 +1251,63 @@ def set_project_status(project_id: str, status: Literal["active", "archived"]) -
             (status, datetime.now(UTC).isoformat(), project_id),
         )
 
+
+
+def get_engagement_findings(
+    engagement_id: str,
+) -> list[EngagementFindingRecord]:
+    """Return canonical findings and lifecycle state for one engagement."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT engagement_id, finding_id, finding_json, status, first_seen,
+                   last_seen, occurrence_count, last_report_id
+            FROM engagement_findings
+            WHERE engagement_id = ?
+            ORDER BY last_seen DESC, finding_id
+            """,
+            (engagement_id,),
+        ).fetchall()
+    return [
+        EngagementFindingRecord(
+            engagement_id=row["engagement_id"],
+            finding_id=row["finding_id"],
+            finding=Finding.model_validate(_json_load(row["finding_json"])),
+            status=row["status"],
+            first_seen=row["first_seen"],
+            last_seen=row["last_seen"],
+            occurrence_count=row["occurrence_count"],
+            last_report_id=row["last_report_id"],
+        )
+        for row in rows
+    ]
+
+
+def update_finding_status(
+    engagement_id: str, finding_id: str, status: FindingStatus
+) -> None:
+    """Change one finding lifecycle state within its engagement only."""
+    if status not in {"new", "confirmed", "false_positive", "accepted", "fixed"}:
+        raise ValueError(f"Unsupported finding status: {status}")
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError(f"Unknown engagement: {engagement_id}")
+        if engagement["status"] != "active":
+            raise ValueError("Cannot update findings in a non-active engagement.")
+        result = connection.execute(
+            """
+            UPDATE engagement_findings SET status = ?
+            WHERE engagement_id = ? AND finding_id = ?
+            RETURNING finding_id
+            """,
+            (status, engagement_id, finding_id),
+        ).fetchone()
+        if result is None:
+            raise ValueError("Finding not found in the selected engagement.")
 
 
 def get_engagement_recommendations(
