@@ -564,6 +564,8 @@ def engagement_finding_status_endpoint(
     engagement_id: str, finding_id: str, request: FindingStatusUpdate
 ) -> dict[str, str]:
     """Update one finding without affecting other engagements."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
     try:
         update_finding_status(engagement_id, finding_id, request.status)
     except ValueError as exc:
