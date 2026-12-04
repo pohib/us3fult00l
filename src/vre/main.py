@@ -507,7 +507,11 @@ def _render_text(report: ResearchReport) -> str:
             )
             lines.append(f"      Command: {recommendation.command}")
             integration = recommendation.tool_integration_level or "unregistered"
-            adapter = "available" if recommendation.tool_executable else "not implemented"
+            adapter = (
+                f"available ({recommendation.execution_profile})"
+                if recommendation.tool_executable and recommendation.execution_profile
+                else "not implemented for this command profile"
+            )
             lines.append(
                 f"      Tool integration: {integration}; APTT adapter: {adapter}"
             )
