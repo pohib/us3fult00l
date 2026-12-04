@@ -6,7 +6,7 @@ REST, GraphQL, gRPC, WebSocket, and asynchronous API inventories; authentication
 
 ## Articles
 
-- [OWASP API Security Top 10 assessment workflow](API-SECURITY-ASSESSMENT.md)
+- [OWASP API Security Top 10 assessment workflow](../API-SECURITY/API-SECURITY-ASSESSMENT.md)
 
 ## APTT integration
 
