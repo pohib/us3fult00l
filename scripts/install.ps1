@@ -5,30 +5,65 @@ $Root = Join-Path $env:LOCALAPPDATA "APTT"
 $App = Join-Path $Root "app"
 $Bin = Join-Path $Root "bin"
 $EnvFile = Join-Path $App ".env"
+$LauncherPath = Join-Path $Bin "aptt.cmd"
 
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    throw "Git is required. Install Git for Windows and run this installer again."
+function Test-Command([string]$Name) {
+    return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
 }
-if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    throw "Docker Desktop is required for the container-backed APTT launcher. Install Docker Desktop and rerun this installer."
+
+if (-not (Test-Command "winget")) {
+    throw "Windows Package Manager (winget) is required for automatic dependency installation. Update App Installer from Microsoft Store and rerun."
 }
+
+if (-not (Test-Command "git")) {
+    Write-Host "[APTT] Installing Git for Windows..."
+    winget install --id Git.Git --exact --silent --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0) { throw "Git installation failed. Install Git for Windows and rerun." }
+    $env:Path = "$env:ProgramFiles\Git\cmd;$env:Path"
+}
+
+if (-not (Test-Command "docker")) {
+    Write-Host "[APTT] Installing Docker Desktop..."
+    winget install --id Docker.DockerDesktop --exact --silent --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0) { throw "Docker Desktop installation failed. Rerun PowerShell as Administrator if the installer requests elevation." }
+    $dockerCli = Join-Path $env:ProgramFiles "Docker\Docker\resources\bin"
+    if (Test-Path $dockerCli) { $env:Path = "$dockerCli;$env:Path" }
+}
+
+if (-not (Test-Command "docker")) {
+    throw "Docker CLI is still unavailable. Restart PowerShell after Docker Desktop installation, then rerun this installer."
+}
+
 docker compose version *> $null
 if ($LASTEXITCODE -ne 0) {
-    throw "Docker Compose v2 is missing. Update or reinstall Docker Desktop, then verify with: docker compose version"
+    throw "Docker Compose v2 is unavailable. Repair or update Docker Desktop and rerun."
 }
-docker info *> $null
-if ($LASTEXITCODE -ne 0) {
-    throw "Docker Desktop is installed but its engine is not running. Start Docker Desktop and retry."
+
+$dockerDesktop = Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe"
+if (Test-Path $dockerDesktop) {
+    $running = Get-Process "Docker Desktop" -ErrorAction SilentlyContinue
+    if (-not $running) { Start-Process $dockerDesktop }
+}
+
+Write-Host "[APTT] Waiting for Docker Desktop engine..."
+$engineReady = $false
+for ($attempt = 0; $attempt -lt 180; $attempt++) {
+    docker info *> $null
+    if ($LASTEXITCODE -eq 0) { $engineReady = $true; break }
+    Start-Sleep -Seconds 2
+}
+if (-not $engineReady) {
+    throw "Docker Desktop engine did not become ready. Complete Docker Desktop/WSL2 first-run setup or restart Windows, then rerun."
 }
 
 New-Item -ItemType Directory -Force -Path $Root, $Bin | Out-Null
 if (-not (Test-Path (Join-Path $App ".git"))) {
-    if (Test-Path $App) { Remove-Item -Recurse -Force $App }
+    if (Test-Path $App) { throw "The APTT directory exists but is not a Git checkout: $App" }
     git clone $RepoUrl $App
     if ($LASTEXITCODE -ne 0) { throw "Unable to clone APTT repository." }
 } else {
     git -C $App pull --ff-only
-    if ($LASTEXITCODE -ne 0) { throw "Unable to update existing APTT checkout." }
+    if ($LASTEXITCODE -ne 0) { throw "Unable to update existing APTT checkout. Resolve local changes first." }
 }
 
 if (-not (Test-Path $EnvFile)) {
@@ -66,15 +101,15 @@ if not exist "%APPT_ROOT%\compose.yaml" (
 )
 if "%~1"=="-h" goto show_help
 if "%~1"=="--help" goto show_help
-docker compose -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" up --build -d postgres api worker
+docker compose --env-file "%APPT_ROOT%\.env" -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" up --build -d postgres api worker
 if errorlevel 1 exit /b %errorlevel%
-docker compose -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" run --rm cli %*
+docker compose --env-file "%APPT_ROOT%\.env" -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" run --rm --no-deps cli %*
 exit /b %errorlevel%
 :show_help
-docker compose -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" run --build --no-deps --rm cli %*
+docker compose --env-file "%APPT_ROOT%\.env" -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%" run --build --no-deps --rm cli %*
 exit /b %errorlevel%
 '@
-Set-Content -Path (Join-Path $Bin "aptt.cmd") -Value $Launcher -Encoding ascii
+Set-Content -Path $LauncherPath -Value $Launcher -Encoding ascii
 
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $paths = @($userPath -split ";" | Where-Object { $_ })
@@ -83,5 +118,27 @@ if ($paths -notcontains $Bin) {
 }
 $env:Path = "$Bin;$env:Path"
 
-Write-Host "APTT installed. Open a new terminal and run: aptt --help" -ForegroundColor Green
-Write-Host "The first invocation builds the images and starts PostgreSQL, API and Worker."
+Write-Host "[APTT] Building images, applying migrations, and starting services..."
+docker compose --env-file $EnvFile -f (Join-Path $App "compose.yaml") --project-directory $App up --build -d postgres api worker
+if ($LASTEXITCODE -ne 0) { throw "APTT services failed to start. Inspect with docker compose logs." }
+
+Write-Host "[APTT] Waiting for API health check..."
+$healthy = $false
+for ($attempt = 0; $attempt -lt 90; $attempt++) {
+    try {
+        $response = Invoke-WebRequest -Uri "http://127.0.0.1:8765/health" -UseBasicParsing -TimeoutSec 3
+        if ($response.StatusCode -eq 200) { $healthy = $true; break }
+    } catch { }
+    Start-Sleep -Seconds 2
+}
+if (-not $healthy) {
+    docker compose --env-file $EnvFile -f (Join-Path $App "compose.yaml") --project-directory $App logs --tail=100 postgres migrate api worker
+    throw "APTT API did not become healthy. Service logs are shown above."
+}
+
+Write-Host "[APTT] Checking CLI..."
+docker compose --env-file $EnvFile -f (Join-Path $App "compose.yaml") --project-directory $App run --build --no-deps --rm cli --help *> $null
+if ($LASTEXITCODE -ne 0) { throw "APTT CLI smoke test failed." }
+
+Write-Host "[APTT] Installation completed. Open a new terminal or run: aptt --help" -ForegroundColor Green
+Write-Host "[APTT] Try: aptt tools list"
