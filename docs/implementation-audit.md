@@ -209,3 +209,11 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Physical source locations preserve URI, start/end line and column, and bounded source snippets. Related locations and SARIF fingerprints are retained as structured finding provenance with per-list/item bounds.
 - Existing canonical finding fields remain stable: `matched_at` continues to hold the artifact URI, while precise code coordinates are stored in the structured SARIF metadata. This avoids changing finding identity semantics for existing imports.
 - This improves SAST evidence provenance and CWE hypothesis context; it is not source-code semantic analysis and does not independently confirm a weakness. Cross-run fingerprint correlation, source artifact retrieval, code-flow interpretation, and rule-specific CWE reasoning remain open.
+
+
+## 2026-12-05 deterministic source/configuration analysis foundation
+
+- Added non-executing Python AST analysis for shell command execution, dynamic eval/exec, unsafe pickle/YAML deserialization, XML parser usage requiring entity-resolution review, literal credential assignments, Django DEBUG=True, and wildcard ALLOWED_HOSTS.
+- Added a line-oriented dotenv/INI/config analyzer for literal credential-like settings, debug mode, and wildcard allowed-host configuration. Secret values are never copied into Finding descriptions or raw evidence.
+- Findings carry CWE identifiers, file/line/column provenance, low confidence, proposed status, and candidate-specific validation guidance. They enter standard ScanInput/ParseResult ingestion via the explicit source_code format and are eligible for existing report ingestion and CWE hypothesis materialization.
+- This is initial indicator-based triage, not semantic taint analysis, complete Django hardening analysis, or proof of exploitability. Dataflow, interprocedural analysis, framework-specific route/authentication analysis, broader formats, false-positive triage, and source artifact persistence remain open.

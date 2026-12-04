@@ -18,6 +18,7 @@ from vre.input.nuclei import parse_nuclei_json, parse_nuclei_text
 from vre.input.openvas import parse_openvas_xml
 from vre.input.osv_scanner import parse_osv_scanner_json
 from vre.input.sarif import parse_sarif
+from vre.input.source_analysis import parse_source_code
 from vre.input.sqlmap import parse_sqlmap_text
 from vre.input.trivy import parse_trivy_json
 from vre.input.whatweb import parse_whatweb_json
@@ -101,6 +102,12 @@ def parse_scan(scan: ScanInput) -> ParseResult:
     input_format = scan.format
     if input_format == "auto":
         input_format = _detect_format(raw)
+
+    if input_format == "source_code":
+        result = parse_source_code(raw, scan.source_name or "source.py")
+        result.source_name = scan.source_name
+        result.source_sha256 = source_sha256
+        return result
 
     dispatch = {
         "sarif": parse_sarif,
