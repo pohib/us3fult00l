@@ -48,6 +48,19 @@ packages = ["src/vre", "src/aptt"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "assets/icons/app/aptt.svg" = "aptt/assets/icons/aptt.svg"
+"assets/icons/ui/dashboard.svg" = "aptt/assets/icons/ui/dashboard.svg"
+"assets/icons/ui/projects.svg" = "aptt/assets/icons/ui/projects.svg"
+"assets/icons/ui/engagements.svg" = "aptt/assets/icons/ui/engagements.svg"
+"assets/icons/ui/scope.svg" = "aptt/assets/icons/ui/scope.svg"
+"assets/icons/ui/scope_decisions.svg" = "aptt/assets/icons/ui/scope_decisions.svg"
+"assets/icons/ui/evidence.svg" = "aptt/assets/icons/ui/evidence.svg"
+"assets/icons/ui/assets.svg" = "aptt/assets/icons/ui/assets.svg"
+"assets/icons/ui/findings.svg" = "aptt/assets/icons/ui/findings.svg"
+"assets/icons/ui/recommendations.svg" = "aptt/assets/icons/ui/recommendations.svg"
+"assets/icons/ui/tasks.svg" = "aptt/assets/icons/ui/tasks.svg"
+"assets/icons/ui/reports.svg" = "aptt/assets/icons/ui/reports.svg"
+"assets/icons/ui/timeline.svg" = "aptt/assets/icons/ui/timeline.svg"
+"assets/icons/ui/tools.svg" = "aptt/assets/icons/ui/tools.svg"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
