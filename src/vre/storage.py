@@ -253,7 +253,7 @@ def record_scope_decision(
         raise ValueError("Scope decision task ID cannot exceed 36 characters.")
     with _connect() as connection:
         engagement = connection.execute(
-            "SELECT status, scope_mode FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            "SELECT status, scope_mode, execution_impact_profile FROM engagements WHERE engagement_id = ? FOR UPDATE",
             (request.engagement_id,),
         ).fetchone()
         if engagement is None or engagement["status"] != "active":
@@ -267,10 +267,7 @@ def record_scope_decision(
         ).fetchone()
         if engagement["scope_mode"] == "unscoped":
             decision = evaluate_unscoped_scope(request)
-        impact_profile = connection.execute(
-            "SELECT execution_impact_profile FROM engagements WHERE engagement_id = ?",
-            (request.engagement_id,),
-        ).fetchone()["execution_impact_profile"]
+        impact_profile = engagement["execution_impact_profile"]
         allowed_actions = {
             "passive": {ScopeAction.PASSIVE_COLLECTION},
             "low_impact": {
