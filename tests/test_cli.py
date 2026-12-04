@@ -33,6 +33,8 @@ def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys, monkeyp
     assert "OpenSSH 9.3p1" in output
     assert f"Source: {scan_file}" in output
     assert "Input SHA-256:" in output
+    assert "Tool integration: command_guidance; APTT adapter: not implemented" in output
+    assert "no implemented APTT execution adapter" in output
     assert "Saved to APTT history as report #1" in output
 
 
