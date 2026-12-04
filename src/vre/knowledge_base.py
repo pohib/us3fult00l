@@ -122,7 +122,7 @@ class KnowledgeBase:
     def _paths(self) -> list[Path]:
         return sorted(
             path for path in self.root.rglob("*.md")
-            if path.is_file() and not any(
+            if path.is_file() and not path.is_symlink() and not any(
                 part.startswith(".") for part in path.relative_to(self.root).parts
             )
         )
@@ -290,6 +290,8 @@ class KnowledgeBase:
                 if target.startswith(("http://", "https://", "mailto:", "#")):
                     continue
                 target_path = (path.parent / target.split("#", 1)[0]).resolve()
-                if not target_path.exists():
+                if not target_path.is_relative_to(self.root):
+                    errors.append({"path": relative, "error": f"local link escapes KB root: {target}"})
+                elif not target_path.exists():
                     errors.append({"path": relative, "error": f"broken local link: {target}"})
         return errors
