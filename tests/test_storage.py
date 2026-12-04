@@ -355,4 +355,4 @@ def test_scope_decision_enforces_execution_impact_profile() -> None:
     )
 
     assert decision.allowed is False
-    assert "execution-impact profile 'passive'" in decision.reason
+    assert "does not permit action" in decision.reason
