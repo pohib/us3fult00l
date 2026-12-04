@@ -2,22 +2,21 @@
 
 ## Scope
 
-Installation, platforms, command syntax, profiles, outputs, interpretation, APTT maturity, troubleshooting. Examples are not adapters.
+Impacket protocol library and example utilities: architecture, SMB/RPC, LDAP/Kerberos, remote-execution and credential-access risk, evidence, troubleshooting, and APTT integration maturity.
+
+## Chapters
+
+- [00 — Index](00-INDEX.md)
+- [01 — Architecture, installation, and version verification](01-ARCHITECTURE-INSTALLATION-AND-VERSION.md)
+- [02 — SMB and RPC assessment](02-SMB-AND-RPC-ASSESSMENT.md)
+- [03 — LDAP and Kerberos research](03-LDAP-AND-KERBEROS-RESEARCH.md)
+- [04 — Remote execution and credential-access risk](04-REMOTE-EXECUTION-AND-CREDENTIAL-RISK.md)
+- [05 — Evidence, troubleshooting, and APTT integration](05-EVIDENCE-TROUBLESHOOTING-AND-APTT-INTEGRATION.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
+The current capability registry entry is planned/catalogue metadata. There is no confirmed Impacket execution adapter or native result importer. Do not treat the presence of scripts in the external package as APTT execution support.
 
 ## Content status
 
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Initial substantive chapter set added on 2026-12-04 with official Fortra/Core Security sources. Articles remain in `draft` status pending deeper source review and automated corpus validation.
