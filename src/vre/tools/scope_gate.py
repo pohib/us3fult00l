@@ -43,7 +43,7 @@ class PersistentScopeExecutionGate:
 
     def _authorize_sync(self, context: ExecutionContext) -> ExecutionPermit:
         # Import lazily to keep the Core policy module independent of storage.
-        from vre.storage import get_scope_decision, record_scope_decision
+        from vre.storage import get_engagement, get_scope_decision, record_scope_decision
 
         try:
             requested_action = ScopeAction(context.action)
@@ -59,8 +59,17 @@ class PersistentScopeExecutionGate:
             if prior is None:
                 raise ExecutionDenied("No persisted preflight scope decision was found.")
 
+            engagement = get_engagement(context.engagement_id)
+            if engagement is None or engagement.status != "active":
+                raise ExecutionDenied("Execution engagement is missing or inactive.")
             prior_request: ScopeRequest = prior["request"]
             prior_decision: ScopeDecision = prior["decision"]
+            if prior_decision.scope_mode != engagement.scope_mode:
+                raise ExecutionDenied(
+                    "Engagement Scope mode changed after the task preflight decision."
+                )
+            if prior.get("scope_mode") != engagement.scope_mode:
+                raise ExecutionDenied("Persisted Scope decision mode metadata is inconsistent.")
             if not prior_decision.allowed:
                 raise ExecutionDenied("The preflight scope decision was denied.")
             if (
