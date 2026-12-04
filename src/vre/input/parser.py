@@ -157,5 +157,5 @@ def parse_scan(scan: ScanInput) -> ParseResult:
                 warnings=warnings,
             )
         except (ValueError, TypeError, AttributeError) as exc:
-            raise ScanParseError(f"Invalid VRE JSON input: {exc}") from exc
+            raise ScanParseError(f"Invalid APTT JSON input: {exc}") from exc
     raise ScanParseError(f"Unsupported input format: {input_format}")
