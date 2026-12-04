@@ -21,6 +21,7 @@ from vre.core.models import (
     ProjectRecord,
     ResearchReport,
 )
+from vre.core.scope import ScopeDecision, ScopePolicy, ScopeRequest
 
 
 @lru_cache(maxsize=4)
@@ -58,7 +59,7 @@ class _ConnectionAdapter:
             columns = [item.strip() for item in insert_match.group(1).split(",")]
             values = [item.strip() for item in insert_match.group(2).split(",")]
             for index, column in enumerate(columns):
-                if column in {"report_json", "recommendation_json", "scope_json"}:
+                if column in {"report_json", "recommendation_json", "scope_json", "scope_policy_json", "scope_request_json", "scope_decision_json"}:
                     values[index] = f"CAST({values[index]} AS JSONB)"
             statement = (
                 statement[: insert_match.start(2)]
@@ -128,6 +129,8 @@ def verify_database_connection() -> None:
             "recommendation_statuses",
             "engagement_recommendation_statuses",
             "engagement_recommendations",
+            "scope_policies",
+            "scope_decisions",
             "alembic_version",
         }
         missing = sorted(table for table in required_tables if not inspector.has_table(table))
@@ -140,6 +143,165 @@ def verify_database_connection() -> None:
 def _json_load(value: Any) -> Any:
     """Accept JSONB-decoded values and serialized legacy payloads."""
     return json.loads(value) if isinstance(value, (str, bytes, bytearray)) else value
+
+
+def save_scope_policy(
+    policy: ScopePolicy, *, created_by: str, change_reason: str
+) -> ScopePolicy:
+    """Append a new immutable policy version for one active engagement."""
+    actor = created_by.strip()
+    reason = change_reason.strip()
+    if not actor:
+        raise ValueError("Scope policy actor cannot be empty.")
+    if not reason:
+        raise ValueError("Scope policy change reason cannot be empty.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (policy.engagement_id,),
+        ).fetchone()
+        if engagement is None or engagement["status"] != "active":
+            raise ValueError("Scope policy requires an active engagement.")
+        latest = connection.execute(
+            "SELECT MAX(version) AS version FROM scope_policies WHERE engagement_id = ?",
+            (policy.engagement_id,),
+        ).fetchone()
+        expected_version = 1 if latest["version"] is None else int(latest["version"]) + 1
+        if policy.version != expected_version:
+            raise ValueError(
+                f"Scope policy version must be {expected_version}; got {policy.version}."
+            )
+        connection.execute(
+            """
+            INSERT INTO scope_policies (
+                engagement_id, version, scope_policy_json, created_at,
+                created_by, change_reason
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                policy.engagement_id,
+                policy.version,
+                json.dumps(policy.model_dump(mode="json"), ensure_ascii=False),
+                now.isoformat(),
+                actor,
+                reason,
+            ),
+        )
+    return policy
+
+
+def get_scope_policy(engagement_id: str) -> ScopePolicy | None:
+    """Load the newest immutable scope policy snapshot for an engagement."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT scope_policy_json FROM scope_policies
+            WHERE engagement_id = ? ORDER BY version DESC LIMIT 1
+            """,
+            (engagement_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    return ScopePolicy.model_validate(_json_load(row["scope_policy_json"]))
+
+
+def list_scope_policy_history(engagement_id: str) -> list[dict[str, Any]]:
+    """Return policy versions and their actor/reason metadata in append order."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT version, scope_policy_json, created_at, created_by, change_reason
+            FROM scope_policies WHERE engagement_id = ? ORDER BY version
+            """,
+            (engagement_id,),
+        ).fetchall()
+    return [
+        {
+            **dict(row),
+            "policy": ScopePolicy.model_validate(_json_load(row["scope_policy_json"])),
+        }
+        for row in rows
+    ]
+
+
+def record_scope_decision(
+    request: ScopeRequest,
+    decision: ScopeDecision,
+    *,
+    created_by: str,
+    task_id: str | None = None,
+) -> str:
+    """Append a scope decision only if it was evaluated against the current policy."""
+    actor = created_by.strip()
+    if not actor:
+        raise ValueError("Scope decision actor cannot be empty.")
+    if request.engagement_id != decision.engagement_id:
+        raise ValueError("Scope request and decision engagement IDs do not match.")
+    with _connect() as connection:
+        latest = connection.execute(
+            "SELECT MAX(version) AS version FROM scope_policies WHERE engagement_id = ?",
+            (request.engagement_id,),
+        ).fetchone()
+        if latest["version"] is None:
+            raise ValueError("Cannot record a scope decision without a saved policy.")
+        if int(latest["version"]) != decision.policy_version:
+            raise ValueError("Scope decision uses a stale policy version.")
+        connection.execute(
+            """
+            INSERT INTO scope_decisions (
+                decision_id, engagement_id, policy_version, scope_request_json,
+                scope_decision_json, task_id, created_at, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                decision.decision_id,
+                decision.engagement_id,
+                decision.policy_version,
+                json.dumps(request.model_dump(mode="json"), ensure_ascii=False),
+                json.dumps(decision.model_dump(mode="json"), ensure_ascii=False),
+                task_id,
+                decision.decided_at.isoformat(),
+                actor,
+            ),
+        )
+    return decision.decision_id
+
+
+def list_scope_decisions(
+    engagement_id: str, *, task_id: str | None = None, limit: int = 100
+) -> list[dict[str, Any]]:
+    """Read immutable scope decision history for one engagement."""
+    bounded_limit = max(1, min(limit, 500))
+    with _connect() as connection:
+        if task_id is None:
+            rows = connection.execute(
+                """
+                SELECT decision_id, policy_version, scope_request_json,
+                       scope_decision_json, task_id, created_at, created_by
+                FROM scope_decisions WHERE engagement_id = ?
+                ORDER BY created_at DESC LIMIT ?
+                """,
+                (engagement_id, bounded_limit),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT decision_id, policy_version, scope_request_json,
+                       scope_decision_json, task_id, created_at, created_by
+                FROM scope_decisions WHERE engagement_id = ? AND task_id = ?
+                ORDER BY created_at DESC LIMIT ?
+                """,
+                (engagement_id, task_id, bounded_limit),
+            ).fetchall()
+    return [
+        {
+            **dict(row),
+            "request": ScopeRequest.model_validate(_json_load(row["scope_request_json"])),
+            "decision": ScopeDecision.model_validate(_json_load(row["scope_decision_json"])),
+        }
+        for row in rows
+    ]
 
 
 def save_report(report: ResearchReport) -> int:
