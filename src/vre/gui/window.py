@@ -1182,8 +1182,10 @@ class MainWindow(QMainWindow):
             columns = (
                 ("Observed at", "observed_at"),
                 ("Source", "source"),
+                ("Source reference", "source_ref"),
                 ("Confidence", "confidence"),
                 ("Details", "details"),
+                ("Created at", "created_at"),
                 ("Created by", "created_by"),
             )
             observations_table.setColumnCount(len(columns))
