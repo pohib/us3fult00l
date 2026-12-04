@@ -70,4 +70,4 @@ A category README or index is navigation scaffolding, not proof that the topic i
 
 ## Corpus expansion
 
-The taxonomy is populated in batches. The initial core, CVE/CVSS/CWE, vulnerability research, methodology, Nmap, FFUF, and Burp Suite material is present. Remaining framework, cloud, endpoint, identity, mobile, wireless, IoT, DevSecOps, Blue Team/SecOps, malware, and tool chapters are still being authored and reviewed. OWASP ZAP content remains deferred until the APTT platform work is complete, as previously agreed.
+The taxonomy is populated in batches. The initial Core, CVE/CVSS/CWE, vulnerability research, methodology, network discovery, 12 web vulnerability classes, Django/DRF/FastAPI security, and all seven supplied multi-file tool chapter sets (Burp Suite, FFUF, Metasploit, Nikto, Nmap, Nuclei, SQLmap) are present. Remaining framework, cloud, endpoint, identity, mobile, wireless, IoT, DevSecOps, Blue Team/SecOps, malware, and tool chapters are still being authored and reviewed. OWASP ZAP content remains deferred until the APTT platform work is complete, as previously agreed.
