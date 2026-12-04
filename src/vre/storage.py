@@ -1811,7 +1811,6 @@ def create_task(
         tool_id=tool_id,
         input_data=input_data,
         approval_required=approval_required,
-        max_attempts=max_attempts,
         third_party=third_party,
     )
     return created
