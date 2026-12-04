@@ -14,6 +14,7 @@ from vre.api.schemas import (
     EngagementCreateRequest,
     EngagementStatusUpdate,
     ProjectCreateRequest,
+    ProjectStatusUpdate,
     RecommendationStatusUpdate,
 )
 from vre.comparison import compare_reports
@@ -31,6 +32,7 @@ from vre.storage import (
     list_engagements,
     list_projects,
     set_engagement_status,
+    set_project_status,
     get_report,
     list_reports,
     recommendation_exists,
@@ -81,6 +83,13 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
     except ScanParseError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    if request.engagement_id is not None:
+        engagement = get_engagement(request.engagement_id)
+        if engagement is None:
+            raise HTTPException(status_code=404, detail="Engagement not found")
+        if engagement.status != "active":
+            raise HTTPException(status_code=409, detail="Engagement is not active")
+
     if request.enrich:
         cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
         vulnerabilities, research_warnings, cve_sources = research_cves(cve_ids)
@@ -100,13 +109,6 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         service_warnings,
         service_sources,
     )
-    engagement = None
-    if request.engagement_id is not None:
-        engagement = get_engagement(request.engagement_id)
-        if engagement is None:
-            raise HTTPException(status_code=404, detail="Engagement not found")
-        if engagement.status != "active":
-            raise HTTPException(status_code=409, detail="Engagement is not active")
     saved_statuses = get_recommendation_statuses(
         [item.recommendation_id for item in recommendations],
         request.engagement_id,
@@ -257,3 +259,15 @@ def engagement_status_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"engagement_id": engagement_id, "status": request.status}
+
+
+@app.put("/v1/projects/{project_id}/status")
+def project_status_endpoint(
+    project_id: str, request: ProjectStatusUpdate
+) -> dict[str, str]:
+    """Archive a project after its active engagements have been closed."""
+    try:
+        set_project_status(project_id, request.status)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"project_id": project_id, "status": request.status}
