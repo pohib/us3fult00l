@@ -176,7 +176,10 @@ jobs:
         run: ./tests/test_windows_installer.ps1
 
 
+  # Temporarily disabled until the GUI implementation and visual design are complete.
+  # Re-enable this job together with build-gui-kali and publish-gui-preview.
   build-gui-windows:
+    if: \${{ false }}
     needs: [quality]
     runs-on: windows-latest
     steps:
@@ -211,7 +214,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Temporarily disabled until the GUI implementation and visual design are complete.
   build-gui-kali:
+    if: \${{ false }}
     needs: [quality]
     runs-on: ubuntu-22.04
     steps:
@@ -245,7 +250,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Re-enable together with both platform build jobs when GUI releases resume.
   publish-gui-preview:
+    if: \${{ false }}
     needs:
       - quality
       - postgres-schema
