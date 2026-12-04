@@ -86,8 +86,6 @@ def transition_task(
         next_status = TaskStatus.FAILED
         reason = "Worker reported task failure."
     elif requested is TaskAction.RETRY and current is TaskStatus.FAILED:
-        if attempt >= max_attempts:
-            raise ValueError("Task retry limit has been reached.")
         next_status = TaskStatus.QUEUED
         reason = "Task was requeued for an allowed retry."
     elif requested is TaskAction.CANCEL and current in {
