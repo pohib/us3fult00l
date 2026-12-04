@@ -12,11 +12,11 @@ run_privileged() {
   sudo "$@"
 }
 
-TARGET_USER="\${SUDO_USER:-$(id -un)}"
+TARGET_USER="${SUDO_USER:-$(id -un)}"
 getent passwd "$TARGET_USER" >/dev/null 2>&1 || die "Cannot resolve installation account: $TARGET_USER"
 TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
 [ -n "$TARGET_HOME" ] || die "Cannot determine home directory for $TARGET_USER"
-ROOT="\${XDG_DATA_HOME:-$TARGET_HOME/.local/share}/aptt"
+ROOT="${XDG_DATA_HOME:-$TARGET_HOME/.local/share}/aptt"
 APP="$ROOT/app"
 ENV_FILE="$APP/.env"
 LAUNCHER="$APP/bin/aptt"
@@ -34,17 +34,17 @@ install_linux_dependencies() {
   command -v docker >/dev/null 2>&1 || packages+=(docker.io)
 
   if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
-    case "\${ID:-}" in
+    case "${ID:-}" in
       kali|debian) packages+=(docker-compose) ;;
       ubuntu) packages+=(docker-compose-v2) ;;
       *) packages+=(docker-compose) ;;
     esac
   fi
 
-  if (("\${#packages[@]}")); then
-    say "Installing missing packages: \${packages[*]}"
+  if (("${#packages[@]}")); then
+    say "Installing missing packages: ${packages[*]}"
     run_privileged apt-get update
-    run_privileged apt-get install -y --no-install-recommends "\${packages[@]}"
+    run_privileged apt-get install -y --no-install-recommends "${packages[@]}"
   fi
 
   command -v git >/dev/null 2>&1 || die "Git installation failed."
@@ -111,7 +111,7 @@ fi
 cat > "$LAUNCHER" <<'LAUNCHER_EOF'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-SELF="$(readlink -f -- "\${BASH_SOURCE[0]}")"
+SELF="$(readlink -f -- "${BASH_SOURCE[0]}")"
 APP="$(cd -- "$(dirname -- "$SELF")/.." && pwd)"
 ENV_FILE="$APP/.env"
 
@@ -126,12 +126,13 @@ compose() {
   docker_cli compose --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" "$@"
 }
 
-if [[ "\${1:-}" == "-h" || "\${1:-}" == "--help" ]]; then
-  exec sudo docker compose --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" run --build --no-deps --rm cli "$@"
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  compose run --build --no-deps --rm cli "$@"
+  exit $?
 fi
 
 compose up --build -d postgres api worker
-exec compose run --rm --no-deps cli "$@"
+compose run --rm --no-deps cli "$@"
 LAUNCHER_EOF
 chmod 755 "$LAUNCHER"
 
