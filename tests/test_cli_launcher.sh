@@ -10,6 +10,7 @@ mkdir -p "$APP/bin" "$APP/fake-bin"
 : > "$APP/.env"
 : > "$APP/compose.yaml"
 cp "$REPO_ROOT/scripts/aptt-launcher.sh" "$APP/bin/aptt"
+chmod +x "$APP/bin/aptt"
 ln -s "$APP/bin/aptt" "$TMP/aptt"
 
 export APTT_TEST_DOCKER_LOG="$TMP/docker.log"
