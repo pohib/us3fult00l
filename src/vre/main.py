@@ -40,6 +40,7 @@ from vre.storage import (
     list_scope_decisions,
     list_scope_policy_history,
     list_task_events,
+    list_task_artifacts,
     list_tasks,
     recommendation_exists,
     record_scope_decision,
@@ -238,6 +239,10 @@ def _build_parser() -> argparse.ArgumentParser:
     task_transition.add_argument("--error")
     task_events = task_sub.add_parser("events", help="Show immutable task event history.")
     task_events.add_argument("task_id")
+    task_artifacts = task_sub.add_parser(
+        "artifacts", help="List immutable artifacts produced by a task."
+    )
+    task_artifacts.add_argument("task_id")
 
     scope = subparsers.add_parser(
         "scope", help="Manage persisted engagement scope policies and decisions."
@@ -879,6 +884,15 @@ def run(argv: Sequence[str] | None = None) -> None:
                     [item.model_dump(mode="json") for item in events],
                     ensure_ascii=False,
                     indent=2,
+                ))
+            elif args.task_action == "artifacts":
+                if get_task(args.task_id) is None:
+                    raise ValueError(f"Unknown task: {args.task_id}")
+                print(json.dumps(
+                    list_task_artifacts(args.task_id),
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
                 ))
             else:
                 parser.parse_args(["tasks", "--help"])
