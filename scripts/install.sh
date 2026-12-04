@@ -131,39 +131,7 @@ EOF
   chmod 600 "$ENV_FILE"
 fi
 
-cat > "$LAUNCHER" <<'LAUNCHER_EOF'
-#!/usr/bin/env bash
-set -Eeuo pipefail
-SELF="$(readlink -f -- "${BASH_SOURCE[0]}")"
-APP="$(cd -- "$(dirname -- "$SELF")/.." && pwd)"
-ENV_FILE="$APP/.env"
-
-docker_cli() {
-  if docker info >/dev/null 2>&1; then
-    docker "$@"
-  else
-    sudo docker "$@"
-  fi
-}
-compose() {
-  docker_cli compose --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" "$@"
-}
-
-# Help is local CLI functionality and must never start application services.
-for arg in "$@"; do
-  if [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
-    compose run --no-deps --rm cli "$@"
-    exit $?
-  fi
-done
-
-# Images and schema are provisioned by the installer/update process. Do not
-# rebuild or rerun the one-shot migration container for every CLI invocation.
-# Keep Compose's lifecycle summary out of normal CLI output, but preserve stderr.
-compose up -d --no-deps postgres api worker >/dev/null
-compose run --no-deps --rm cli "$@"
-LAUNCHER_EOF
-chmod 755 "$LAUNCHER"
+install -m 755 "$APP/scripts/aptt-launcher.sh" "$LAUNCHER"chmod 755 "$LAUNCHER"
 
 if [ "$TARGET_USER" != "root" ]; then
   run_privileged chown -R "$TARGET_USER":"$(id -gn "$TARGET_USER")" "$ROOT"
