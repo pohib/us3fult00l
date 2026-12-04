@@ -64,7 +64,6 @@ def test_nmap_execution_service_preflights_before_executor(monkeypatch) -> None:
         )
 
     monkeypatch.setattr("vre.tools.nmap.NmapAdapter.detect", lambda self: _available_nmap())
-    monkeypatch.setattr("vre.tools.nmap.NmapAdapter.detect", lambda self: _available_nmap())
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
     monkeypatch.setattr("vre.tools.execution.SubprocessExecutor.execute", execute)
     monkeypatch.setattr(
@@ -112,6 +111,7 @@ def test_nmap_execution_service_does_not_execute_denied_target(monkeypatch) -> N
         executed = True
         raise AssertionError("Denied targets must never reach the executor.")
 
+    monkeypatch.setattr("vre.tools.nmap.NmapAdapter.detect", lambda self: _available_nmap())
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
     monkeypatch.setattr("vre.tools.execution.SubprocessExecutor.execute", execute)
 
@@ -139,7 +139,6 @@ def test_nmap_execution_service_rejects_invalid_target_before_scope_lookup(monke
 
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
 
-    import asyncio
 
     with pytest.raises(ValueError, match="one IP address"):
         asyncio.run(
@@ -170,7 +169,6 @@ def test_nmap_execution_service_requires_detected_binary_before_scope(monkeypatc
     monkeypatch.setattr("vre.tools.nmap.NmapAdapter.detect", missing)
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
 
-    import asyncio
 
     with pytest.raises(ToolUnavailable, match="not installed"):
         asyncio.run(
