@@ -141,8 +141,8 @@ installations; do not delete the old database file until the importer has comple
 and its table counts and application-level history have been verified.
 
 The one-time importer is now available as `aptt-import-sqlite`. After applying the
-PostgreSQL migrations, run `aptt-import-sqlite ./data/vre.db --dry-run` to inspect
-source counts, then run `aptt-import-sqlite ./data/vre.db` to import into an empty
+PostgreSQL migrations, run `aptt-import-sqlite ./data/aptt.db --dry-run` to inspect
+source counts, then run `aptt-import-sqlite ./data/aptt.db` to import into an empty
 PostgreSQL database. The importer opens SQLite read-only, writes in one transaction,
 refuses to merge into non-empty tables, and preserves report IDs. See
 [docs/postgresql-migration.md](docs/postgresql-migration.md) for the full procedure.
