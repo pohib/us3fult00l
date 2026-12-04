@@ -26,7 +26,7 @@ This audit checks the code that exists today against the product architecture an
 
 ## Corrections made during this audit
 
-- Kept native API binding loopback-only by default; non-loopback binds require `APTT_API_TOKEN`, and middleware enforces Bearer authentication for non-loopback clients. Compose publishes the API only on host loopback.
+- Kept native API binding loopback-only by default; non-loopback binds require both `APTT_API_TOKEN` and `APTT_ALLOW_NON_LOOPBACK_API=true`, and middleware enforces Bearer authentication for non-loopback clients. Compose publishes the API only on host loopback.
 - Changed bare `aptt` invocation to display help; API startup is explicit through `aptt serve`.
 - Made terminal recommendation output explicit that commands are proposals only and require manual authorization/scope checks before execution.
 - Added CLI recommendation status updates through `aptt recommendations set-status`.
