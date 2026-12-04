@@ -1135,3 +1135,11 @@ The supplied tree is the minimum taxonomy, not a claim that every article alread
 
 
 > **Implementation progress (2026-12-05, Python import alias resolution):** Source analysis now resolves direct `import ... as ...` and `from ... import ... as ...` aliases to canonical names before evaluating known source/sink rules. This supports common aliases for subprocess, OS command functions, Django redirects, deserialization helpers, and XML/YAML APIs without importing or executing assessed code. Dynamic imports, reassignment-based callable aliases, wildcard import resolution, package re-exports, and cross-module symbol resolution remain unsupported.
+
+
+## 2026-12-05 Python import-alias propagation correction
+
+- Applied the AST-derived direct-import alias map to the expression visitor as well as request-source checks, interprocedural call summaries, and top-level deserialization checks. This closes a propagation gap where aliased callables could be canonicalized in one pass but missed when recording tainted call arguments or recognizing sinks.
+- Added regression coverage for aliased `subprocess.run` flowing through a same-module helper and an aliased Django redirect receiving a locally assigned request-derived destination.
+- Fixed the Ruff E501 violation in the `csrf_exempt` decorator check without changing its candidate semantics.
+- Direct imports only remain supported; reassignment-based aliases, wildcard imports, re-exports, nested-scope identity, and cross-module dataflow remain limitations. Findings remain low-confidence proposals.

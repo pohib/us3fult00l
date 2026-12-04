@@ -220,7 +220,7 @@ class _FlowAnalyzer:
 
     def visit_expr(self, node: ast.AST) -> None:
         if isinstance(node, ast.Call):
-            name = _name(node.func)
+            name = _name(node.func, self.aliases)
             for index, argument in enumerate(node.args):
                 if self.tainted_expr(argument) and name:
                     self.tainted_calls.add((name, index))
@@ -335,7 +335,11 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
 
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if any(_name(decorator, aliases).endswith("csrf_exempt") for decorator in node.decorator_list):
+            has_csrf_exempt = any(
+                _name(decorator, aliases).endswith("csrf_exempt")
+                for decorator in node.decorator_list
+            )
+            if has_csrf_exempt:
                 findings.append(_finding("CWE-352", filename, node.lineno, node.col_offset,
                                          "Django view is decorated with csrf_exempt."))
         if isinstance(node, ast.Call):

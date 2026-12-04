@@ -116,6 +116,30 @@ def test_import_aliases_are_used_by_deserialization_rules() -> None:
     assert [item.cwe_ids[0] for item in findings] == ["CWE-502"]
 
 
+
+def test_import_aliases_are_used_by_dataflow_and_interprocedural_passes() -> None:
+    findings = analyze_python_source(
+        "from subprocess import run as execute\\n"
+        "def launch(command):\\n"
+        "    execute(command, shell=True)\\n"
+        "def view(request):\\n"
+        "    launch(request.GET.get('cmd'))\\n",
+        "views.py",
+    )
+    assert [item.cwe_ids[0] for item in findings] == ["CWE-78"]
+    assert findings[0].raw["location"]["line"] == 3
+
+
+def test_aliased_redirect_sink_is_detected_after_local_assignment() -> None:
+    findings = analyze_python_source(
+        "from django.shortcuts import redirect as go\\n"
+        "def view(request):\\n"
+        "    destination = request.GET.get('next')\\n"
+        "    go(destination)\\n",
+        "views.py",
+    )
+    assert [item.cwe_ids[0] for item in findings] == ["CWE-601"]
+
 def test_tainted_redirect_and_eval_are_reported() -> None:
     findings = analyze_python_source(
         "def view(request):\n"

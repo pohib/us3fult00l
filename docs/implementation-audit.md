@@ -252,3 +252,11 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Added regression coverage for aliased `subprocess` module imports, aliased Django redirect imports, and direct `subprocess.run` function aliases.
 - Remaining: dynamic imports, reassignment-based callable aliases, wildcard imports, package re-exports, cross-module resolution, and nested-scope symbol identity.
 - CI must complete before this refinement is considered validated.
+
+
+## 2026-12-05 Python import-alias propagation correction
+
+- Applied the AST-derived direct-import alias map to the expression visitor as well as request-source checks, interprocedural call summaries, and top-level deserialization checks. This closes a propagation gap where aliased callables could be canonicalized in one pass but missed when recording tainted call arguments or recognizing sinks.
+- Added regression coverage for aliased `subprocess.run` flowing through a same-module helper and an aliased Django redirect receiving a locally assigned request-derived destination.
+- Fixed the Ruff E501 violation in the `csrf_exempt` decorator check without changing its candidate semantics.
+- Direct imports only remain supported; reassignment-based aliases, wildcard imports, re-exports, nested-scope identity, and cross-module dataflow remain limitations. Findings remain low-confidence proposals.
