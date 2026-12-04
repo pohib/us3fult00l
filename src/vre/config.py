@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     port: int = 8765
     log_level: str = "INFO"
     database_url: str = ""
+    api_token: str = ""
     nvd_api_key: str = ""
     github_token: str = ""
     http_timeout_seconds: float = 20.0
