@@ -614,6 +614,9 @@ below remain the source of truth for individual acceptance items.
   lifecycle states, append-only analyst transition events, and CLI/API
   list/update/history operations. Cross-source semantic duplicate review,
   analyst notes, and evidence attachment workflows remain open.
+- The initial unified timeline now combines report, task, Scope decision, asset
+  observation, and finding lifecycle events and is available through CLI/API.
+  Broader event coverage, filtering, search, and GUI timeline views remain open.
 - The Worker currently executes only the bounded Nmap quick_tcp path and
   authorized per-port service detection. The wider tool registry is a
   capability catalog, not a set of runnable adapters.
