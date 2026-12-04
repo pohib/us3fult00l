@@ -243,3 +243,12 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Added regression coverage for keyword-only and positional-only helper sinks.
 - Remaining: `*args`/`**kwargs` expansion, robust symbol identity for nested or shadowed functions, import/alias resolution, cross-module flow, path-sensitive analysis, and context-aware sanitizers.
 - CI for the new commit must complete before this refinement is considered validated.
+
+
+## 2026-12-05 Python import alias resolution
+
+- Added AST-only normalization for direct module imports and from-import aliases; no target module is imported or executed.
+- Canonical names are used by the source/sink checks, including shell execution, redirect, deserialization, YAML, and XML checks.
+- Added regression coverage for aliased `subprocess` module imports, aliased Django redirect imports, and direct `subprocess.run` function aliases.
+- Remaining: dynamic imports, reassignment-based callable aliases, wildcard imports, package re-exports, cross-module resolution, and nested-scope symbol identity.
+- CI must complete before this refinement is considered validated.

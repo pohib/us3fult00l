@@ -1132,3 +1132,6 @@ The supplied tree is the minimum taxonomy, not a claim that every article alread
 
 
 > **Implementation progress (2026-12-05, Python argument binding):** Bounded same-module summaries now map tainted positional, positional-only, regular keyword, and keyword-only arguments to declared function parameters. Regression tests cover keyword-only and positional-only helper sinks. This improves simple local call binding only; `*args`/`**kwargs` expansion, decorators/wrappers, nested-scope identity, import aliases, cross-module resolution, path sensitivity, and sanitizer semantics remain unsupported. The analyzer remains non-executing and findings remain low-confidence proposals.
+
+
+> **Implementation progress (2026-12-05, Python import alias resolution):** Source analysis now resolves direct `import ... as ...` and `from ... import ... as ...` aliases to canonical names before evaluating known source/sink rules. This supports common aliases for subprocess, OS command functions, Django redirects, deserialization helpers, and XML/YAML APIs without importing or executing assessed code. Dynamic imports, reassignment-based callable aliases, wildcard import resolution, package re-exports, and cross-module symbol resolution remain unsupported.

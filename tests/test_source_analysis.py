@@ -84,6 +84,29 @@ def test_parameterized_sql_does_not_create_sql_injection_candidate() -> None:
     assert findings == []
 
 
+def test_import_aliases_resolve_shell_sinks_and_redirects() -> None:
+    findings = analyze_python_source(
+        "import subprocess as sp\n"
+        "from django.shortcuts import redirect as go\n"
+        "def view(request):\n"
+        "    command = request.GET.get('cmd')\n"
+        "    sp.run(command, shell=True)\n"
+        "    go(request.GET.get('next'))\n",
+        "views.py",
+    )
+    assert {item.cwe_ids[0] for item in findings} == {"CWE-78", "CWE-601"}
+
+
+def test_from_import_alias_resolves_direct_shell_function() -> None:
+    findings = analyze_python_source(
+        "from subprocess import run as execute\n"
+        "def view(request):\n"
+        "    execute(request.GET.get('cmd'), shell=True)\n",
+        "views.py",
+    )
+    assert [item.cwe_ids[0] for item in findings] == ["CWE-78"]
+
+
 def test_tainted_redirect_and_eval_are_reported() -> None:
     findings = analyze_python_source(
         "def view(request):\n"

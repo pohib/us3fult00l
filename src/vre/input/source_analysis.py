@@ -73,23 +73,42 @@ def _finding(cwe: str, filename: str, line: int, column: int, detail: str) -> Fi
     )
 
 
-def _name(node: ast.AST) -> str:
+def _name(node: ast.AST, aliases: dict[str, str] | None = None) -> str:
+    aliases = aliases or {}
     if isinstance(node, ast.Name):
-        return node.id
+        return aliases.get(node.id, node.id)
     if isinstance(node, ast.Attribute):
-        prefix = _name(node.value)
+        prefix = _name(node.value, aliases)
         return f"{prefix}.{node.attr}" if prefix else node.attr
     if isinstance(node, ast.Subscript):
-        return _name(node.value)
+        return _name(node.value, aliases)
     return ""
 
 
-def _is_request_source(node: ast.AST) -> bool:
-    name = _name(node)
+def _import_aliases(tree: ast.Module) -> dict[str, str]:
+    """Resolve direct import aliases without importing or executing target code."""
+    aliases: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for item in node.names:
+                local_name = item.asname or item.name.split(".")[0]
+                canonical_name = item.name if item.asname else item.name.split(".")[0]
+                aliases[local_name] = canonical_name
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            for item in node.names:
+                if item.name == "*":
+                    continue
+                local_name = item.asname or item.name
+                aliases[local_name] = f"{node.module}.{item.name}"
+    return aliases
+
+
+def _is_request_source(node: ast.AST, aliases: dict[str, str] | None = None) -> bool:
+    name = _name(node, aliases)
     return any(token in name for token in (
         "request.GET", "request.POST", "request.data", "request.query_params",
         "request.COOKIES", "request.headers", "request.META",
-    )) or (isinstance(node, ast.Call) and _name(node.func).startswith((
+    )) or (isinstance(node, ast.Call) and _name(node.func, aliases).startswith((
         "request.GET.", "request.POST.", "request.data.", "request.query_params.",
         "request.COOKIES.", "request.headers.",
     )))
@@ -103,12 +122,14 @@ class _FlowAnalyzer:
         filename: str,
         tainted_parameters: dict[str, set[int]] | None = None,
         tainted_returns: set[str] | None = None,
+        aliases: dict[str, str] | None = None,
     ) -> None:
         self.filename = filename
         self.findings: list[Finding] = []
         self.tainted: set[str] = set()
         self.tainted_parameters = tainted_parameters or {}
         self.tainted_returns = tainted_returns or set()
+        self.aliases = aliases or {}
         self.tainted_calls: set[tuple[str, int]] = set()
         self.return_is_tainted: set[str] = set()
         self.current_function: str | None = None
@@ -120,14 +141,14 @@ class _FlowAnalyzer:
         ))
 
     def tainted_expr(self, node: ast.AST) -> bool:
-        if _is_request_source(node):
+        if _is_request_source(node, self.aliases):
             return True
         if isinstance(node, ast.Name):
             return node.id in self.tainted
         if isinstance(node, ast.Constant):
             return False
         if isinstance(node, ast.Call):
-            name = _name(node.func)
+            name = _name(node.func, self.aliases)
             if name in {"int", "float", "bool", "str"} and node.args:
                 return self.tainted_expr(node.args[0])
             if name in self.tainted_returns and (
@@ -261,6 +282,7 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
     except (SyntaxError, ValueError) as exc:
         raise ScanParseError(f"Unable to parse Python source {filename}: {exc}") from exc
 
+    aliases = _import_aliases(tree)
     function_nodes = {
         node.name: node
         for node in ast.walk(tree)
@@ -283,7 +305,7 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
     # Iterate bounded summaries until no new parameter/return facts are discovered.
     # This supports simple same-module helper chains without importing or executing code.
     for _ in range(max(1, len(function_names) + 1)):
-        flow = _FlowAnalyzer(filename, tainted_parameters, tainted_returns)
+        flow = _FlowAnalyzer(filename, tainted_parameters, tainted_returns, aliases)
         flow.visit_block(tree.body)
         findings.extend(flow.findings)
         changed = False
@@ -313,7 +335,7 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
 
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if any(_name(decorator).endswith("csrf_exempt") for decorator in node.decorator_list):
+            if any(_name(decorator, aliases).endswith("csrf_exempt") for decorator in node.decorator_list):
                 findings.append(_finding("CWE-352", filename, node.lineno, node.col_offset,
                                          "Django view is decorated with csrf_exempt."))
         if isinstance(node, ast.Call):
@@ -323,7 +345,7 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
                                          f"Object deserialization via {name}() detected."))
             if name == "yaml.load":
                 safe = any(
-                    item.arg == "Loader" and _name(item.value).endswith("SafeLoader")
+                    item.arg == "Loader" and _name(item.value, aliases).endswith("SafeLoader")
                     for item in node.keywords
                 )
                 if not safe:
