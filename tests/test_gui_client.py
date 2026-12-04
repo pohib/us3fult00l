@@ -617,3 +617,53 @@ def test_task_details_exposes_only_valid_lifecycle_actions(monkeypatch) -> None:
     assert cancel.isVisible()
     window.close()
     assert application is not None
+
+
+def test_gui_asset_details_loads_identity_and_observation_history(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTableWidget, QTableWidgetItem
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.engagement_id = "engagement-123"
+    window.navigate("assets")
+    table = window._tables["assets"]
+    table.setColumnCount(6)
+    table.setRowCount(1)
+    table.setItem(0, 5, QTableWidgetItem("asset-123"))
+    calls = []
+
+    def request(method, path, callback, **_kwargs):
+        calls.append((method, path, callback))
+
+    monkeypatch.setattr(window, "_request", request)
+    window.show_selected_details()
+
+    assert [path for _method, path, _callback in calls] == [
+        "/v1/engagements/engagement-123/assets/asset-123",
+        "/v1/engagements/engagement-123/assets/asset-123/observations",
+    ]
+    calls[0][2]({
+        "asset": {"asset_id": "asset-123", "canonical_value": "192.0.2.10"},
+        "observation_count": 1,
+    })
+    calls[1][2]({
+        "observations": [{
+            "observed_at": "2026-12-04T10:00:00Z",
+            "source": "nmap",
+            "confidence": "high",
+            "details": {"port": 443},
+            "created_by": "worker",
+        }]
+    })
+    dialog = window._active_asset_dialog
+    assert dialog is not None
+    identity = dialog.findChild(QPlainTextEdit, "assetIdentityView")
+    observations = dialog.findChild(QTableWidget, "assetObservationsTable")
+    assert identity is not None and "192.0.2.10" in identity.toPlainText()
+    assert observations is not None and observations.rowCount() == 1
+    assert not window.details_button.isHidden()
+    window.close()
+    assert application is not None
