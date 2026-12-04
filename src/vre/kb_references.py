@@ -31,6 +31,7 @@ _OBJECTIVE_ARTICLES: dict[str, tuple[str, ...]] = {
         "aptt.endpoint.active-directory.security-assessment",
         "aptt.identity.ldap.signing-channel-binding",
         "aptt.tools.netexec.ldap-active-directory",
+        "aptt.tools.impacket.ldap-kerberos",
     ),
     "Collect DNS server identity metadata": (
         "aptt.network.dns.security-assessment",
@@ -40,6 +41,8 @@ _OBJECTIVE_ARTICLES: dict[str, tuple[str, ...]] = {
         "aptt.endpoint.active-directory.security-assessment",
         "aptt.identity.ldap.signing-channel-binding",
         "aptt.tools.netexec.ldap-active-directory",
+        "aptt.tools.impacket.ldap-kerberos",
+        "aptt.tools.bloodhound.ad-assessment",
     ),
     "Establish common TCP service coverage": (
         "aptt.network.discovery-coverage",

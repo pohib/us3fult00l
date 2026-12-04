@@ -609,6 +609,14 @@ def test_active_directory_follow_up_links_to_ad_and_ldap_guides() -> None:
         "aptt.tools.netexec.ldap-active-directory"
         in ad_recommendation.knowledge_base_refs
     )
+    assert (
+        "aptt.tools.impacket.ldap-kerberos"
+        in ad_recommendation.knowledge_base_refs
+    )
+    assert (
+        "aptt.tools.bloodhound.ad-assessment"
+        in ad_recommendation.knowledge_base_refs
+    )
     from vre.kb_references import references_for_recommendation
 
     assert (
