@@ -930,16 +930,14 @@ def test_engagement_artifact_inventory_aggregates_task_evidence() -> None:
         f"/v1/engagements/{engagement['engagement_id']}/artifacts"
     )
     assert response.status_code == 200
-    assert response.json()["artifacts"] == [
-        {
-            **response.json()["artifacts"][0],
-            "artifact_id": artifact["artifact_id"],
-            "task_id": task["task_id"],
-            "engagement_id": engagement["engagement_id"],
-            "name": "normalized-result.json",
-            "media_type": "application/json",
-            "sha256": artifact["sha256"],
-            "size_bytes": len(b'{"hosts": []}'),
-            "created_by": "api-test-worker",
-        }
-    ]
+    artifacts = response.json()["artifacts"]
+    assert len(artifacts) == 1
+    item = artifacts[0]
+    assert item["artifact_id"] == artifact["artifact_id"]
+    assert item["task_id"] == task["task_id"]
+    assert item["engagement_id"] == engagement["engagement_id"]
+    assert item["name"] == "normalized-result.json"
+    assert item["media_type"] == "application/json"
+    assert item["sha256"] == artifact["sha256"]
+    assert item["size_bytes"] == len(b'{"hosts": []}')
+    assert item["created_by"] == "api-test-worker"
