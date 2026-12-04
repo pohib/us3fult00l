@@ -30,6 +30,13 @@ def test_builtin_registry_marks_the_implemented_nmap_adapter_as_executable() -> 
     assert registry.supports("host-shell", "authenticated_check")
     assert not registry.can_execute("host-shell", "authenticated_check")
 
+    windows_shell = registry.get("windows-shell")
+    assert windows_shell is not None
+    assert windows_shell.integration_level == "command_guidance"
+    assert windows_shell.execution_adapter is False
+    assert registry.supports("windows-shell", "authenticated_check")
+    assert not registry.can_execute("windows-shell", "authenticated_check")
+
 
 def test_registry_filters_by_domain_and_action() -> None:
     registry = create_default_tool_registry()
@@ -101,7 +108,7 @@ def test_expanded_catalog_covers_major_pentest_domains_without_claiming_adapters
         not item.execution_adapter for item in tools if item.tool_id != "nmap"
     )
     assert all(item.integration_level == "catalog_only" for item in tools if item.tool_id not in {
-        "nmap", "host-shell", "nuclei", "owasp-zap", "nikto", "sqlmap", "whatweb",
+        "nmap", "host-shell", "windows-shell", "nuclei", "owasp-zap", "nikto", "sqlmap", "whatweb",
         "masscan", "trivy", "nessus", "openvas", "burp-suite", "grype",
         "osv-scanner",
     })
