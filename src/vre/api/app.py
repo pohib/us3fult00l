@@ -77,6 +77,11 @@ async def enforce_loopback_clients(
     except ValueError:
         is_loopback = False
     if not is_loopback:
+        if not settings.allow_non_loopback_api:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Non-loopback API access is disabled by configuration."},
+            )
         expected_token = settings.api_token
         supplied_token = request.headers.get("authorization", "")
         valid_token = (
