@@ -7,9 +7,11 @@ APTT is being developed as a standalone platform for authorized penetration test
 Install APTT once, then use `aptt` directly without typing Docker Compose commands:
 
 - **Windows 10/11:** with Git for Windows and Docker Desktop installed and running, execute `scripts\\install.ps1` from PowerShell.
-- **Linux/macOS:** with Git and Docker Compose v2 installed and running, execute `bash scripts/install.sh`.
+- **Kali Linux:** execute `bash scripts/install.sh`; the installer installs missing `git`, `docker.io`, and `docker-compose` packages from Kali APT repositories, then enables/starts Docker when systemd is available.
+- **Other Debian/Ubuntu Linux:** the installer attempts to install missing distribution packages for Docker Engine and Compose v2.
+- **macOS:** install and start Docker Desktop; the installer can install Git through Homebrew if it is missing.
 
-The installer creates a persistent local checkout, generates database/API credentials, installs an `aptt` launcher into the user PATH, and preserves the PostgreSQL data volume across updates. The first `aptt` invocation builds the required images and starts PostgreSQL, API, and Worker in the background. See [CLI installation](docs/cli-installation.md) for details and troubleshooting.
+The installer creates a persistent local checkout, generates database/API credentials, installs an `aptt` launcher into the user PATH, and preserves the PostgreSQL data volume across updates. Help commands build/run only the CLI container; the first normal APTT command builds the required images and starts PostgreSQL, API, and Worker in the background. See [CLI installation](docs/cli-installation.md) for details and troubleshooting.
 
 Docker remains the local runtime dependency for PostgreSQL and the Worker, but normal CLI usage is simply `aptt <command>`.
 
