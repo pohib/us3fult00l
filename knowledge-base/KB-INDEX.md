@@ -40,3 +40,8 @@ Articles may link to assets, evidence, findings, recommendations, tasks, and rep
 - [Burp Suite](Tools/Burp-Suite/00-INDEX.md) — Proxy, HTTP history/Site Map, Scope, Repeater, Intruder, Decoder/Comparer, Sequencer/WebSockets, API/authentication, Scanner, troubleshooting.
 - [FFUF](Tools/FFUF/00-INDEX.md) — installation, wordlists, discovery, matching/filtering, parameter/header/auth fuzzing, vhosts, recursion, output, troubleshooting.
 - [Nmap](Tools/Nmap/00-INDEX.md) — discovery, TCP/UDP scanning, service and OS fingerprinting, NSE, filtering, output, troubleshooting.
+
+- [Metasploit Framework](Tools/Metasploit/00-INDEX.md) — architecture, workspaces, module research, auxiliary/exploit concepts, sessions, Meterpreter, pivoting, troubleshooting.
+- [Nikto](Tools/Nikto/00-INDEX.md) — web server checks, tuning/plugins, authentication, TLS, virtual hosts, output, result triage.
+- [Nuclei](Tools/Nuclei/00-INDEX.md) — templates, target input, filtering, rate limits, workflows, output, troubleshooting.
+- [SQLmap](Tools/SQLmap/00-INDEX.md) — request setup, detection techniques, DBMS fingerprinting, safe evidence, sessions, troubleshooting.
