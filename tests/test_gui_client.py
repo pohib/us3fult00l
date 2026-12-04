@@ -396,8 +396,24 @@ def test_gui_main_window_controls_stay_inside_viewport(
         assert control.geometry().right() <= control.parentWidget().width()
 
     window.navigate("evidence")
+    window._render(
+        "evidence",
+        [
+            {
+                "task_id": "task-" + "1" * 36,
+                "artifact_id": "artifact-" + "2" * 36,
+                "name": "very-long-evidence-filename-" + "x" * 100 + ".json",
+                "media_type": "application/json",
+                "size_bytes": 4096,
+                "sha256": "a" * 64,
+                "created_at": "2026-12-04T10:00:00Z",
+                "created_by": "desktop-layout-regression-test",
+            }
+        ],
+    )
     application.processEvents()
     table = window._tables["evidence"]
+    assert table.horizontalScrollBar().maximum() > 0
     assert table.width() > 0
     assert table.height() > 0
     assert table.geometry().right() <= window._pages["evidence"].width()
