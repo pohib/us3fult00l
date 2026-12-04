@@ -27,7 +27,7 @@ def test_python_ast_detects_django_settings_and_redacts_secret() -> None:
     findings = analyze_python_source(
         'SECRET_KEY = "super-secret-value"\nDEBUG = True\nALLOWED_HOSTS = ["*"]\n', "settings.py"
     )
-    assert {item.cwe_ids[0] for item in findings} == {"CWE-798", "CWE-489", "CWE-942"}
+    assert {item.cwe_ids[0] for item in findings} == {"CWE-798", "CWE-489", "CWE-16"}
     assert all("super-secret-value" not in item.model_dump_json() for item in findings)
 
 

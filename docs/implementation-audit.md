@@ -213,7 +213,7 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 
 ## 2026-12-05 deterministic source/configuration analysis foundation
 
-- Added non-executing Python AST analysis for shell command execution, dynamic eval/exec, unsafe pickle/YAML deserialization, XML parser usage requiring entity-resolution review, literal credential assignments, Django DEBUG=True, and wildcard ALLOWED_HOSTS.
+- Added non-executing Python AST analysis for shell command execution, dynamic eval/exec, unsafe pickle/YAML deserialization, XML parser usage requiring entity-resolution review, literal credential assignments, Django DEBUG=True, and wildcard ALLOWED_HOSTS (CWE-16 configuration misconfiguration).
 - Added a line-oriented dotenv/INI/config analyzer for literal credential-like settings, debug mode, and wildcard allowed-host configuration. Secret values are never copied into Finding descriptions or raw evidence.
 - Findings carry CWE identifiers, file/line/column provenance, low confidence, proposed status, and candidate-specific validation guidance. They enter standard ScanInput/ParseResult ingestion via the explicit source_code format and are eligible for existing report ingestion and CWE hypothesis materialization.
 - This is initial indicator-based triage, not semantic taint analysis, complete Django hardening analysis, or proof of exploitability. Dataflow, interprocedural analysis, framework-specific route/authentication analysis, broader formats, false-positive triage, and source artifact persistence remain open.

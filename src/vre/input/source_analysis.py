@@ -12,7 +12,7 @@ _RULES = {
     "CWE-611": ("Potential unsafe XML parsing", "Check parser hardening and external entity resolution."),
     "CWE-798": ("Hard-coded credential or secret", "Verify whether the literal is live; never disclose its value."),
     "CWE-489": ("Debug code enabled in deployment configuration", "Establish whether the setting is active in deployment."),
-    "CWE-942": ("Wildcard host trust configuration", "Check the effective host/origin trust boundary."),
+    "CWE-16": ("Security misconfiguration", "Review the effective deployment configuration and intended trust boundary."),
 }
 
 
@@ -102,7 +102,7 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
                                               "DEBUG is explicitly enabled."))
                 if key == "ALLOWED_HOSTS" and isinstance(value, (ast.List, ast.Tuple)) \
                         and any(isinstance(x, ast.Constant) and x.value == "*" for x in value.elts):
-                    findings.append(_finding("CWE-942", filename, node.lineno, node.col_offset,
+                    findings.append(_finding("CWE-16", filename, node.lineno, node.col_offset,
                                               "ALLOWED_HOSTS contains a wildcard."))
     return _dedupe(findings)
 
@@ -122,7 +122,7 @@ def analyze_configuration(text: str, filename: str = "config.env") -> list[Findi
         if re.match(r"(?i)^\s*DEBUG\s*[:=]\s*(true|1|yes)\s*(?:#.*)?$", line):
             findings.append(_finding("CWE-489", filename, number, 0, "Debug mode is enabled."))
         if re.match(r"(?i)^\s*ALLOWED_HOSTS\s*[:=].*\*", line):
-            findings.append(_finding("CWE-942", filename, number, 0,
+            findings.append(_finding("CWE-16", filename, number, 0,
                                       "Allowed-host configuration contains a wildcard."))
     return _dedupe(findings)
 
