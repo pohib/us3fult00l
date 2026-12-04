@@ -6,6 +6,7 @@ from vre import __version__
 from vre.api.schemas import AnalyzeRequest, AnalyzeResponse, RecommendationStatusUpdate
 from vre.comparison import compare_reports
 from vre.core.exceptions import ScanParseError
+from vre.core.models import ServiceResearch
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
@@ -42,9 +43,18 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
     except ScanParseError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
-    vulnerabilities, research_warnings, cve_sources = research_cves(cve_ids)
-    service_results, service_warnings, service_sources = research_services(parsed.services)
+    if request.enrich:
+        cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
+        vulnerabilities, research_warnings, cve_sources = research_cves(cve_ids)
+        service_results, service_warnings, service_sources = research_services(
+            parsed.services
+        )
+    else:
+        vulnerabilities, research_warnings, cve_sources = [], [], []
+        service_results = [
+            ServiceResearch(fingerprint=item) for item in parsed.services
+        ]
+        service_warnings, service_sources = [], []
     recommendations = generate_follow_up_recommendations(
         parsed.services,
         parsed.hosts,
@@ -69,7 +79,8 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
         recommendations=recommendations,
     )
-    save_report(report)
+    if request.store:
+        save_report(report)
     return report
 
 
