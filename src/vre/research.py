@@ -1,7 +1,7 @@
 """Deterministic vulnerability enrichment and scanner correlation."""
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Literal
 
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
@@ -241,7 +241,7 @@ def research_services(
     if len(query_groups) > query_limit:
         warnings.append(
             f"NVD lookup budget reached ({query_limit} unique queries); "
-            f"{len(query_groups) - query_limit} unique service fingerprints were deferred."
+            f"{len(query_groups) - query_limit} unique service lookup queries were deferred."
         )
 
     if any(item[0] == "cpe" for item in selected_queries):
@@ -320,13 +320,15 @@ def research_services(
     sources.extend(extra_sources)
     enriched_by_id = {candidate.cve_id: candidate for candidate in enriched}
 
-    results = []
+    results: list[ServiceResearch] = []
     for index, service in enumerate(services):
         completed = index in completed_indexes
         failed = index in failed_indexes
         deferred = index in deferred_indexes
         if failed and (completed or deferred):
-            lookup_status = "partial"
+            lookup_status: Literal[
+            "not_attempted", "completed", "partial", "failed", "deferred"
+        ] = "partial"
         elif failed:
             lookup_status = "failed"
         elif deferred and completed:
