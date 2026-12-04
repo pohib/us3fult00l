@@ -44,7 +44,7 @@ class ScanInput(BaseModel):
         "sqlmap_text", "whatweb_json", "masscan_json", "openvas_xml", "nikto_text",
         "burp_xml", "grype_json", "osv_scanner_json", "json",
     ] = "auto"
-    source_name: str | None = None
+    source_name: str | None = Field(default=None, max_length=256)
 
 
 class Finding(BaseModel):
@@ -70,6 +70,8 @@ class Finding(BaseModel):
 
 class ParseResult(BaseModel):
     parser: str
+    source_name: str | None = None
+    source_sha256: str | None = None
     services: list[ServiceFingerprint]
     hosts: list[HostFingerprint] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
@@ -137,6 +139,8 @@ class FollowUpRecommendation(BaseModel):
 
 class ResearchReport(BaseModel):
     report_id: int | None = Field(default=None, ge=1)
+    source_name: str | None = None
+    source_sha256: str | None = None
     schema_version: str = "1.0"
     generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     parser: str
