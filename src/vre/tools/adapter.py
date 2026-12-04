@@ -146,6 +146,72 @@ def parse_version(
     return version, normalized_actual >= normalized_minimum
 
 
+async def probe_tool_version(
+    binary_name: str,
+    *,
+    tool_id: str,
+    version_args: tuple[str, ...],
+    version_pattern: str,
+    minimum_version: tuple[int, ...] | None = None,
+    timeout_seconds: float = 5,
+    max_output_bytes: int = 65536,
+) -> ToolAvailability:
+    """Resolve a local binary and inspect its version using a bounded argv call."""
+    resolved = locate_executable(binary_name, tool_id=tool_id)
+    if not resolved.available or resolved.executable_path is None:
+        return resolved
+    if not 0 < timeout_seconds <= 30 or not 1024 <= max_output_bytes <= 1_000_000:
+        raise ValueError("Version probe limits are outside the supported range.")
+
+    process = await asyncio.create_subprocess_exec(
+        resolved.executable_path,
+        *version_args,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    try:
+        output, _ = await asyncio.wait_for(process.communicate(), timeout=timeout_seconds)
+    except TimeoutError:
+        process.kill()
+        await process.wait()
+        return resolved.model_copy(
+            update={"reason": "Version probe timed out; compatibility is unknown."}
+        )
+    if len(output) > max_output_bytes:
+        return resolved.model_copy(
+            update={"reason": "Version probe output exceeded its size limit."}
+        )
+    text_output = output.decode("utf-8", errors="replace")
+    version, supported = parse_version(
+        text_output, pattern=version_pattern, minimum=minimum_version
+    )
+    if process.returncode != 0:
+        return resolved.model_copy(
+            update={
+                "version": version,
+                "version_supported": supported,
+                "reason": f"Version probe exited with status {process.returncode}.",
+            }
+        )
+    if version is None:
+        return resolved.model_copy(
+            update={"reason": "Executable found, but its version could not be parsed."}
+        )
+    reason = (
+        "Executable and version detected."
+        if supported is not False
+        else "Detected version is below the configured minimum."
+    )
+    return resolved.model_copy(
+        update={
+            "version": version,
+            "version_supported": supported,
+            "reason": reason,
+        }
+    )
+
+
 class SubprocessExecutor:
     """Run argv-only commands after a fresh external scope authorization."""
 
