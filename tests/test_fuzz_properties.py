@@ -68,14 +68,12 @@ def test_legacy_cpe_conversion_always_produces_parseable_cpe(
     st.sampled_from(list(TaskStatus)),
     st.sampled_from(list(TaskAction)),
     st.integers(min_value=0, max_value=5),
-    st.integers(min_value=1, max_value=5),
     st.booleans(),
 )
 def test_task_state_machine_is_total_for_arbitrary_transition_requests(
     status: TaskStatus,
     action: TaskAction,
     attempt: int,
-    max_attempts: int,
     approval_required: bool,
 ) -> None:
     try:
@@ -83,7 +81,6 @@ def test_task_state_machine_is_total_for_arbitrary_transition_requests(
             status,
             action,
             attempt=attempt,
-            max_attempts=max_attempts,
             approval_required=approval_required,
         )
     except ValueError:
@@ -91,7 +88,10 @@ def test_task_state_machine_is_total_for_arbitrary_transition_requests(
 
     assert result.previous is status
     assert isinstance(result.current, TaskStatus)
-    assert result.attempt <= max_attempts
+    expected_attempt = attempt + int(
+        status is TaskStatus.QUEUED and action is TaskAction.DISPATCH
+    )
+    assert result.attempt == expected_attempt
 
 
 

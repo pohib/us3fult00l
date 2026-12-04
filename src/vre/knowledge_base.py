@@ -61,7 +61,8 @@ def _front_matter(content: str) -> tuple[dict[str, Any], str]:
             item = line[4:].strip()
             if ":" in item:
                 key, value = item.split(":", 1)
-                metadata[current_list].append({key.strip(): value.strip().strip(chr(34)).strip(chr(39))})
+                cleaned_value = value.strip().strip(chr(34)).strip(chr(39))
+                metadata[current_list].append({key.strip(): cleaned_value})
             continue
         if line.startswith("    ") and current_list and metadata[current_list]:
             if ":" in line.strip():
@@ -189,7 +190,11 @@ class KnowledgeBase:
                 for term in terms
             )
             snippet = re.sub(r"\s+", " ", article.content)
-            first = next((snippet.casefold().find(term) for term in terms if term in snippet.casefold()), 0)
+            folded_snippet = snippet.casefold()
+            first = next(
+                (folded_snippet.find(term) for term in terms if term in folded_snippet),
+                0,
+            )
             start = max(0, first - 100)
             matches.append({
                 "kb_id": article.kb_id,
@@ -250,11 +255,17 @@ class KnowledgeBase:
                     if article.kb_id in seen:
                         errors.append({
                             "path": relative,
-                            "error": f"duplicate kb_id {article.kb_id} also in {seen[article.kb_id]}",
+                            "error": (
+                                f"duplicate kb_id {article.kb_id} "
+                                f"also in {seen[article.kb_id]}"
+                            ),
                         })
                     seen[article.kb_id] = relative
                 if article.status not in {"draft", "reviewed", "deprecated", "historical"}:
-                    errors.append({"path": relative, "error": f"invalid article status: {article.status}"})
+                    errors.append({
+                        "path": relative,
+                        "error": f"invalid article status: {article.status}",
+                    })
                 if not isinstance(article.metadata.get("tags"), list):
                     errors.append({"path": relative, "error": "tags must be a YAML list"})
                 sources = article.metadata.get("sources")
@@ -268,7 +279,15 @@ class KnowledgeBase:
                                 "error": f"source record {index} must be a mapping",
                             })
                             continue
-                        for field in ("title", "publisher", "url", "source_type", "accessed", "reliability"):
+                        required_source_fields = (
+                            "title",
+                            "publisher",
+                            "url",
+                            "source_type",
+                            "accessed",
+                            "reliability",
+                        )
+                        for field in required_source_fields:
                             if not source.get(field):
                                 errors.append({
                                     "path": relative,
@@ -291,7 +310,10 @@ class KnowledgeBase:
                     continue
                 target_path = (path.parent / target.split("#", 1)[0]).resolve()
                 if not target_path.is_relative_to(self.root):
-                    errors.append({"path": relative, "error": f"local link escapes KB root: {target}"})
+                    errors.append({
+                        "path": relative,
+                        "error": f"local link escapes KB root: {target}",
+                    })
                 elif not target_path.exists():
                     errors.append({"path": relative, "error": f"broken local link: {target}"})
         return errors

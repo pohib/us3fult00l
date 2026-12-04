@@ -29,15 +29,15 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
-    QSplitter,
     QSizePolicy,
+    QSplitter,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QTextEdit,
     QTreeWidget,
     QTreeWidgetItem,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -583,7 +583,11 @@ class MainWindow(QMainWindow):
             return
         sources = self._knowledge_base.sources(str(identifier))
         source_lines = [
-            f"- {source.get('title', 'Untitled')} — {source.get('publisher', 'Unknown publisher')} — {source.get('url', '')}"
+            (
+                f"- {source.get('title', 'Untitled')} — "
+                f"{source.get('publisher', 'Unknown publisher')} — "
+                f"{source.get('url', '')}"
+            )
             for source in sources
         ]
         header = (
