@@ -98,3 +98,10 @@ Articles may link to assets, evidence, findings, recommendations, tasks, and rep
 - [Incident response evidence workflow](Security-Operations/Incident-Response/INCIDENT-RESPONSE-EVIDENCE-WORKFLOW.md)
 - [Windows endpoint security assessment](Endpoint-Security/Windows-Workstations/WINDOWS-ENDPOINT-SECURITY-ASSESSMENT.md)
 - [DNS infrastructure security assessment](Network-Security/DNS/DNS-SECURITY-ASSESSMENT.md)
+
+
+### Identity, cloud, delivery pipelines, and hunting
+- [Kerberos authentication and delegation assessment](Identity-Access-Security/Kerberos/KERBEROS-SECURITY-ASSESSMENT.md)
+- [Microsoft Entra ID privileged access assessment](Cloud-Security/Azure/ENTRA-ID-PRIVILEGED-ACCESS-ASSESSMENT.md)
+- [CI/CD pipeline security assessment](DevSecOps/CI-CD/CI-CD-PIPELINE-SECURITY-ASSESSMENT.md)
+- [Evidence-driven threat hunting workflow](Security-Operations/Threat-Hunting/THREAT-HUNTING-WORKFLOW.md)

@@ -1,23 +1,13 @@
-# Azure
+# Microsoft Entra ID security
 
 ## Scope
 
-Cloud control planes, IAM, network boundaries, storage, workloads. Keep tenant/account/subscription/project/region explicit.
+Tenant identity control plane, privileged directory roles, Azure RBAC, workload identities, application registrations, consent, Conditional Access, PIM, and governance.
+
+## Articles
+
+- [Microsoft Entra ID privileged access assessment](ENTRA-ID-PRIVILEGED-ACCESS-ASSESSMENT.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
-
-## Content status
-
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Reference/import guidance only; no native Microsoft Graph execution adapter is implied.

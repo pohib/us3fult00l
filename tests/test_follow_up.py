@@ -442,6 +442,11 @@ def test_generates_udp_dns_and_snmp_templates_with_udp_scan_flags() -> None:
         assert f"nmap -sU -sV --script {script} -p U:{port}" in (
             recommendations[0].command
         )
+        if service_name == "domain":
+            assert (
+                "aptt.network.dns.security-assessment"
+                in recommendations[0].knowledge_base_refs
+            )
 
 
 
