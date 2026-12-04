@@ -303,6 +303,9 @@ def research_services(
                             )
         except SourceUnavailableError as exc:
             warnings.append(str(exc))
+            failed_indexes.update(
+                index for _, _, indexes in selected_queries for index in indexes
+            )
 
     selected_indexes = {
         index for _, _, indexes in selected_queries for index in indexes
@@ -314,6 +317,10 @@ def research_services(
         service_notes.setdefault(index, []).append(
             "NVD lookup was deferred by the per-analysis query budget or an earlier "
             "source failure; no-CVE conclusions are not available for this service."
+        )
+    for index in failed_indexes:
+        service_notes.setdefault(index, []).append(
+            "NVD lookup failed for this service; no-CVE conclusions are not available."
         )
 
     all_candidates = list(unique_candidates.values())
