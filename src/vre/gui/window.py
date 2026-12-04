@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from uuid import uuid4
 from typing import Any
+from uuid import uuid4
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 from PySide6.QtWidgets import (
@@ -237,11 +237,14 @@ class MainWindow(QMainWindow):
         params: dict[str, object] | None = None,
     ) -> None:
         if method == "GET":
-            operation = lambda: self.api.get(path, params=params)
+            def operation() -> Any:
+                return self.api.get(path, params=params)
         elif method == "POST":
-            operation = lambda: self.api.post(path, payload or {})
+            def operation() -> Any:
+                return self.api.post(path, payload or {})
         else:
-            operation = lambda: self.api.put(path, payload or {})
+            def operation() -> Any:
+                return self.api.put(path, payload or {})
         worker = _ApiWorker(operation)
         self._workers.add(worker)
 
