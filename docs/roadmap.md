@@ -120,7 +120,7 @@ The local API is a stable, versioned first-class interface to shared Core servic
 - APTT must ship **native, directly executable application artifacts** for both supported desktop platforms. Script launchers are not an acceptable final distribution format.
 - **Windows:** provide a real PE32+ x64 executable (.exe) for the GUI and a real PE32+ x64 executable (.exe) for the CLI (or a single executable with explicit GUI/CLI subcommands if the UX remains clear). The executable must start without a .bat/.cmd wrapper, without requiring the user to install Python, and without invoking python.exe or a source entry-point script at runtime. A signed installer may install these executables and supporting resources.
 - **Kali Linux:** provide native x86-64 ELF executables for the GUI and CLI (or a unified ELF with explicit subcommands). They must run directly from the shell/desktop entry without a .sh wrapper, without requiring the user to install Python, and without invoking a Python interpreter at runtime. A DEB package may install the ELF files, desktop entry, icons, shared resources, and required declared system libraries.
-- Build EXE/ELF artifacts from the shared Python codebase using a maintained compilation/freezing toolchain selected by a documented technical evaluation (for example Nuitka or PyInstaller for Windows and Nuitka or an equivalent ELF-capable build for Linux). Prefer native builds on each target OS; do not treat cross-compilation as supported until verified in CI.
+- Build the user-facing PE32+ EXE and ELF artifacts from the shared Python codebase using a maintained compilation/freezing toolchain selected by a documented technical evaluation (evaluate Nuitka first, with PyInstaller or another freezer as a fallback where its runtime model is acceptable). A PE/ELF file is the native executable artifact; it may contain a bundled Python runtime. The requirement is that users must not install or invoke a system Python interpreter, and must not need script wrappers. Do not describe a frozen executable as fully native machine-code compilation unless the chosen toolchain and build configuration actually provide that property. Prefer native builds on each target OS; do not treat cross-compilation as supported until verified in CI.
 - The GUI and CLI may be separate executables or modes of a unified executable, but both must be native artifacts. The CLI must be independently invocable and usable headlessly; the GUI must launch as a desktop application.
 - Bundle the Python runtime and required application dependencies where licensing and platform compatibility permit. Declare and validate external system libraries and pentest tools separately; do not attempt to bundle Kali's entire tool ecosystem into APTT.
 - Preserve localization catalogs, Qt plugins/platform themes, icons, certificates where appropriate, migration resources, and other runtime data in the packaged layout. Verify that the application locates these resources from its installed location rather than relying on the source tree or current working directory.
@@ -453,6 +453,98 @@ APTT is the central workspace and coordinator for an authorized assessment. Exte
 - **Task and recommendation lifecycle:** show suggested, queued, running, awaiting analyst input, completed, failed, inconclusive, cancelled, and out-of-scope states as applicable. Preserve task history and allow the analyst to inspect why a task was proposed and what evidence resulted.
 - **Cross-tool workflow:** a recommendation may involve one or more tools or a manual analyst task. The planner should select based on the evidence gap, tool capabilities, engagement profile, scope, prerequisites, and expected evidence—not simply invoke every available scanner.
 - **Resilience:** tool absence, process failure, malformed output, worker restart, API/UI disconnection, and partial imports must not destroy existing evidence or project state. Report partial completion and preserve diagnostic details.
+
+## Roadmap audit clarifications and completion governance
+
+This section resolves cross-section ambiguities found during the roadmap audit. It is normative and takes precedence over older shorthand wording elsewhere in this document.
+
+### Dependency-aware implementation order
+
+The agreed strategic order remains **Milestone 7 → remaining Milestones 0–6 → Milestone 8**. This is a delivery priority, not permission to implement Milestone 7 against missing or unsafe foundations.
+
+- Before expanding a Milestone 7 workflow, identify its concrete prerequisites in the dependency register: persistent engagement/target context, evidence and provenance model, deterministic policy decision interface, recommendation/task lifecycle, adapter capability metadata, and test fixtures.
+- If a prerequisite is missing, implement the smallest reusable Core foundation required by the active Milestone 7 slice. Record that work as a prerequisite slice linked to the corresponding unchecked item in its owning milestone; do not build a parallel temporary implementation.
+- Milestone 7 completion is limited to the currently scoped Guided Follow-up Reconnaissance capability and its explicitly listed acceptance criteria. It does not imply that every future domain workflow, GUI page, adapter, session/C2 integration, or lifecycle feature is complete.
+- Do not mark a milestone item complete because an interface, placeholder, schema stub, or untested happy path exists. Completion requires implementation, automated tests, documentation where user-facing, and integration evidence.
+- After Milestone 7, complete remaining Milestones 0–6 in dependency order. A prerequisite discovered during implementation may be pulled forward only to unblock a dependent item; this does not change the strategic order or justify unrelated scope expansion.
+- Milestone 8 remains last and optional. No Core capability may require an LLM.
+
+### Core component dependency register
+
+Use this dependency order when decomposing milestones into issues and pull requests:
+
+1. **Domain contracts and identity:** stable IDs, project/engagement ownership, target/asset identity, explicit entry-point/profile/workflow distinctions, schema versioning.
+2. **Policy boundary:** authorization basis, scope inclusions/exclusions, action permissions, approval records, policy versioning, deterministic policy decisions, execution-time revalidation and emergency stop.
+3. **Evidence foundation:** raw artifact storage, normalized evidence schema, provenance, timestamps, collection/authentication context, confidence, coverage and unknown-state semantics.
+4. **Tool capability and adapter contracts:** capability manifests, version/prerequisite checks, import vs analysis vs planning vs execution vs session capability separation, bounded invocation and failure isolation.
+5. **Research/correlation services:** product identity, applicability, finding lifecycle, deduplication, attack-surface and attack-path graph.
+6. **Planner and task orchestration:** evidence-gap rules, deterministic recommendation generation, deduplication, task dependencies/status, approval handoff, execution results and feedback loop.
+7. **PoC lifecycle:** source review, artifact/revision model, diagnostic/full-exploit distinction, static/runtime validation, failure diagnosis, repair and retest provenance.
+8. **Access and post-access lifecycle:** Access Context, session state, privilege transitions, persistence/post-exploitation/lateral research, cleanup and recovery.
+9. **Client and distribution surfaces:** CLI/API parity, GUI workflows, localization, packaging, backup/restore, release qualification.
+10. **Optional LLM client:** only after the standalone product and deterministic workflows are stable.
+
+These are dependency relationships, not a replacement milestone numbering. Shared contracts must be implemented once in Core and reused by every client and adapter.
+
+### Definition of done for every roadmap item
+
+An item may be checked complete only when all applicable conditions are met:
+
+- The behavior is implemented in the intended layer and uses the shared Core contract; no duplicate client-only business logic.
+- Inputs, outputs, state transitions, error states, permissions, and ownership boundaries are documented or expressed in stable contracts.
+- Positive, negative, boundary, malformed-input, unavailable-dependency, and policy-denied cases have automated tests as applicable.
+- Persistent state survives application/worker restart where the item is stateful; migrations and backward compatibility are tested where schemas change.
+- Evidence provenance, audit linkage, and raw-source preservation are tested where evidence or execution is involved.
+- CLI/API/GUI parity is tested for the capability when those clients expose it.
+- User-facing documentation, help, localization entries, and examples are updated where applicable.
+- The relevant CI checks have completed successfully. A commit existing or a workflow not yet reported is not evidence of passing CI.
+- The implementation has been reviewed against the relevant quality gates and does not leave misleading placeholders.
+
+### Native executable and distribution acceptance matrix
+
+The release artifact requirement means directly executable platform-native file formats, not necessarily that every byte of the Python application is ahead-of-time compiled machine code.
+
+- Windows GUI and CLI deliver PE32+ x64 EXE files. Kali GUI and CLI deliver x86-64 ELF executables. ELF is a file format, not a required .elf filename extension.
+- No user-facing release may require BAT, CMD, or SH launchers, a separately installed Python interpreter, a source checkout, or a manually activated virtual environment to launch the installed application.
+- Bundling an application runtime is allowed and expected where needed. A bundled runtime is distinct from requiring the user to install Python. The selected build system's actual runtime model must be documented accurately.
+- Evaluate at minimum: executable format/architecture, startup time, cold-start and memory use, package size, Qt plugin/resource discovery, native library compatibility, subprocess/terminal behavior, antivirus/SmartScreen implications where relevant, crash diagnostics, reproducibility, signing, update/rollback, and licensing.
+- Prefer Nuitka as the first candidate for evaluation; compare with PyInstaller or other maintained alternatives using a small GUI+CLI proof of concept on each target OS. Select based on measured release criteria, not the assumption that a tool name guarantees native compilation.
+- Build on native Windows and Kali runners/clean build images. Cross-compilation is unsupported until separately demonstrated and tested.
+- Release CI must inspect PE/ELF headers and architecture, launch the packaged CLI in a clean environment without system Python, launch the packaged GUI in a supported desktop environment, verify bundled resources and Qt plugins, and exercise representative Core workflows.
+- Installer/package tests must cover fresh install, upgrade, rollback or documented recovery, uninstall, preservation of user data, permissions, paths containing spaces/non-ASCII characters, and absence of writes into system Python.
+- Kali packaging must declare external shared-library dependencies and remain compatible with the supported Kali rolling images. APTT must not bundle the entire Kali pentest tool ecosystem; tool availability is detected separately.
+- Publish checksums, build provenance, dependency/license inventory, signatures where available, and exact supported OS/build matrix. Missing native artifacts or failed clean-environment launch tests block release.
+
+### Cross-milestone release qualification matrix
+
+A release candidate is not complete based on feature checkboxes alone. Maintain a matrix with platform, architecture, artifact, clean-install result, launch result, GUI/CLI workflow result, localization result, upgrade result, data-preservation result, security checks, and CI run reference.
+
+Minimum release lanes:
+- Windows x64: GUI EXE, CLI EXE, installer, Russian and English.
+- Kali Linux x64: GUI ELF, CLI ELF, DEB package, Russian and English.
+- Source/developer installation: documented separately and never presented as the ordinary end-user release path.
+- Headless CLI lane: CLI works without GUI/display server and without LLM.
+- Offline/degraded lane: core local analysis and existing project access remain usable when optional providers or external intelligence sources are unavailable.
+
+Release gates must include project/engagement isolation, scope enforcement, task recovery, evidence provenance, PoC lifecycle state correctness, session-state correctness, backup/restore, localization completeness, and no-LLM operation.
+
+### APTT identity migration completion criteria
+
+The public identity has already moved to APTT, but the internal src/vre namespace and legacy references may remain during migration. Do not claim the migration is complete until:
+
+- Public imports, package metadata, executable names, environment variables, database defaults, API metadata, logs, reports, documentation, examples, tests, and CI consistently use APTT.
+- Internal modules have been migrated to the canonical aptt namespace, or each remaining legacy module has a documented, time-bounded compatibility reason and a removal condition.
+- Compatibility imports are covered by tests and do not create duplicate state, circular imports, or divergent configuration.
+- User-facing errors and persisted metadata do not unexpectedly expose VRE branding. Existing user data is migrated or read compatibly without loss.
+- The old namespace is removed only after import/API compatibility tests and migration tests pass; repository rename is a separate repository-administration decision and is not implied by package migration.
+
+### Audit and roadmap maintenance
+
+- Keep one canonical checklist item per deliverable. Cross-references may point to that item but must not create duplicate completion states.
+- When a requirement is refined, update the authoritative section and its milestone/quality-gate references in the same change.
+- Mark implemented items complete only from repository evidence (code, tests, docs, CI); roadmap intent and prior conversational agreement are not implementation evidence.
+- Before declaring the roadmap fully approved, run a final consistency pass for duplicate requirements, conflicting state names, milestone ownership, unsupported assumptions, and acceptance criteria with no corresponding implementation task.
+- This audit establishes clarified requirements and governance; it does not assert that planned features have already been implemented.
 
 ## Implementation order
 1. Complete Milestone 7 (Guided follow-up reconnaissance) in APTT Core.
