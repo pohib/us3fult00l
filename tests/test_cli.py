@@ -317,6 +317,32 @@ def test_cli_creates_workspace_and_attaches_reports_to_engagement(
 
 
 
+def test_cli_history_list_formats_database_datetime_values(capsys, monkeypatch) -> None:
+    from datetime import UTC, datetime
+
+    from vre.main import run
+
+    monkeypatch.setattr(
+        "vre.main.list_reports",
+        lambda engagement_id=None: [
+            {
+                "id": 4,
+                "created_at": datetime(2026, 12, 4, 13, 53, 4, tzinfo=UTC),
+                "parser": "nmap_xml",
+                "service_count": 3,
+                "finding_count": 0,
+                "vulnerability_count": 0,
+            }
+        ],
+    )
+
+    run(["history", "list"])
+
+    output = capsys.readouterr().out
+    assert "2026-12-04 13:53:04 UTC" in output
+    assert "<26" not in output
+
+
 def test_cli_bare_history_command_lists_reports(tmp_path, monkeypatch, capsys) -> None:
     from vre.core.models import ResearchReport
     from vre.main import run
