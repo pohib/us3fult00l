@@ -93,6 +93,7 @@ app = FastAPI(
         "not automatically execute PoCs or exploit code."
     ),
     version=__version__,
+    telemetry={"tracing": False, "metrics": False, "logs": False},
 )
 
 
