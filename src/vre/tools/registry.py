@@ -17,6 +17,7 @@ ToolDomain = Literal[
     "identity",
     "iot",
     "linux",
+    "macos",
     "mobile",
     "network",
     "web",
