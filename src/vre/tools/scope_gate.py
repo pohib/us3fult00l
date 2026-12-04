@@ -134,4 +134,6 @@ class PersistentScopeExecutionGate:
             # correlation check; the fresh decision is independently audited.
             scope_decision_id=context.scope_decision_id,
             expires_at=datetime.now(UTC) + self._permit_lifetime,
+            scope_mode=fresh_decision.scope_mode,
+            policy_version=fresh_decision.policy_version,
         )
