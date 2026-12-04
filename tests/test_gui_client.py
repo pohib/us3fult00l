@@ -347,3 +347,99 @@ def test_gui_api_client_rejects_artifact_hash_mismatch(tmp_path) -> None:
         client.close()
 
     assert not destination.exists()
+
+
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [(1440, 900), (1024, 768), (800, 600)],
+)
+def test_gui_main_window_controls_stay_inside_viewport(
+    monkeypatch, width: int, height: int
+) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.show()
+    window.resize(width, height)
+    application.processEvents()
+
+    root = window.centralWidget()
+    assert root is not None
+    root_rect = root.rect()
+    sidebar = root.findChild(QWidget, "sidebar")
+    assert sidebar is not None
+    assert sidebar.geometry().left() >= root_rect.left()
+    assert sidebar.geometry().right() <= root_rect.right()
+    assert sidebar.geometry().bottom() <= root_rect.bottom()
+
+    assert window.navigation_scroll.geometry().right() <= sidebar.width()
+    assert window.navigation_scroll.geometry().bottom() <= sidebar.height()
+    for control in (
+        window.project_combo,
+        window.engagement_combo,
+        window.connection_label,
+        window.refresh_button,
+        window.page_title,
+        window.page_subtitle,
+    ):
+        assert control.geometry().left() >= 0
+        assert control.geometry().right() <= control.parentWidget().width()
+
+    window.navigate("evidence")
+    application.processEvents()
+    table = window._tables["evidence"]
+    assert table.width() > 0
+    assert table.height() > 0
+    assert table.geometry().right() <= window._pages["evidence"].width()
+    assert table.geometry().bottom() <= window._pages["evidence"].height()
+
+    window.close()
+    application.processEvents()
+
+
+def test_gui_scope_policy_dialog_scrolls_instead_of_clipping_fields(
+    monkeypatch,
+) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QScrollArea
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    captured: dict[str, QDialog] = {}
+
+    def reject_and_capture(dialog: QDialog) -> QDialog.DialogCode:
+        captured["dialog"] = dialog
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(QDialog, "exec", reject_and_capture)
+    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.engagement_id = "engagement-layout-test"
+    window._engagement_scope_modes[window.engagement_id] = "scoped"
+    window._create_scope_policy_dialog()
+
+    dialog = captured["dialog"]
+    dialog.resize(560, 440)
+    dialog.show()
+    application.processEvents()
+
+    scroll = dialog.findChild(QScrollArea)
+    buttons = dialog.findChild(QDialogButtonBox)
+    assert scroll is not None
+    assert buttons is not None
+    assert scroll.geometry().top() >= 0
+    assert scroll.geometry().bottom() < buttons.geometry().top()
+    assert buttons.geometry().bottom() <= dialog.height()
+    assert scroll.widget() is not None
+    assert scroll.widget().sizeHint().height() > scroll.viewport().height()
+    assert scroll.verticalScrollBar().maximum() > 0
+
+    dialog.close()
+    window.close()
+    application.processEvents()
