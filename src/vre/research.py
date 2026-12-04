@@ -255,7 +255,7 @@ def research_services(
                 timeout=settings.http_timeout_seconds,
                 user_agent=settings.http_user_agent,
             ) as client:
-                for query_type, query, indexes in selected_queries:
+                for query_position, (query_type, query, indexes) in enumerate(selected_queries):
                     try:
                         if query_type == "cpe":
                             matches = client.fetch_by_cpe(query)
@@ -274,6 +274,8 @@ def research_services(
                     except SourceUnavailableError as exc:
                         warnings.append(str(exc))
                         failed_indexes.update(indexes)
+                        for _, _, remaining_indexes in selected_queries[query_position + 1:]:
+                            deferred_indexes.update(remaining_indexes)
                         break
 
                     completed_indexes.update(indexes)
