@@ -1,44 +1,72 @@
 # Input modes
 
-APTT accepts the original scanner output. The caller does not need to convert terminal output into a APTT-specific schema.
+APTT accepts the original scanner output. The caller does not need to convert terminal output into an APTT-specific schema.
 
 ## Files
 
-```powershell
-aptt analyze .\scan.txt
-aptt analyze .\scan.json --json
-aptt analyze .\scan.xml --format nmap_xml --output .\report.json
-```
+With the Docker Compose installer, the CLI runs inside a container. Copy host
+files into the installation's input directory, then refer to them through the
+mounted /input path. Write generated files under /app/data so they persist on
+the host under the app's data directory.
 
-The parser auto-detects supported formats from the content. The extension is not used as the format signal, so a text export can have any filename and JSON exports are parsed by their structure.
+~~~powershell
+Copy-Item .\scan.txt "$env:LOCALAPPDATA\APTT\app\input\scan.txt"
+aptt analyze /input/scan.txt
+
+Copy-Item .\scan.xml "$env:LOCALAPPDATA\APTT\app\input\scan.xml"
+aptt analyze /input/scan.xml --format nmap_xml --output /app/data/report.json
+~~~
+
+The resulting report file is available on the host at
+%LOCALAPPDATA%\APTT\app\data\report.json. The parser auto-detects supported
+formats from the content. The extension is not used as the format signal, so
+a text export can have any filename and JSON exports are parsed by their
+structure. When running the Python CLI directly outside Compose, ordinary host
+filesystem paths may be used.
 
 ## Standard input
 
-```powershell
+Piping from a host process does not require a mounted input file:
+
+~~~powershell
 nmap -sV -oN - 192.0.2.10 | aptt analyze
 Get-Content .\scan.txt -Raw | aptt analyze -
-```
+~~~
 
 ## Manual multiline paste
 
-```powershell
+~~~powershell
 aptt analyze --paste
-```
+~~~
 
-Paste the complete scanner output, then enter `.end` on a separate line. APTT analyzes everything pasted before that marker. Use `--format nmap`, `--format nuclei_jsonl`, or another supported format to override auto-detection.
+Paste the complete scanner output, then enter .end on a separate line. APTT
+analyzes everything pasted before that marker. Use --format nmap,
+--format nuclei_jsonl, or another supported format to override auto-detection.
 
 ## API / chatbot
 
-Send the unmodified text to `POST /v1/analyze`:
+The Compose API is already started by the installer and is available at
+http://127.0.0.1:8765. Requests through the Docker-published port must include
+the bearer token from the installation's .env file:
 
-```json
-{
-  "raw_text": "Starting Nmap 7.99\nNmap scan report for 192.0.2.10\n22/tcp open ssh OpenSSH 9.9p1",
-  "format": "auto"
-}
-```
+~~~bash
+APTT_API_TOKEN="$(sed -n 's/^APTT_API_TOKEN=//p' "$APP_DIR/.env" | head -n1)"
+curl -fsS -H "Authorization: Bearer $APTT_API_TOKEN" \
+  http://127.0.0.1:8765/v1/analyze \
+  -H "Content-Type: application/json" \
+  -d '{"raw_text":"Starting Nmap 7.99","format":"auto"}'
+~~~
 
-The response contains normalized hosts, services, findings, evidence and vulnerability candidates. Nmap TLS/HTTP NSE output and unknown-service fingerprints are preserved as findings; certificate subjects and selected fields are extracted separately. Reports also carry the optional `source_name` and a `source_sha256` digest of the decoded input before parser normalization. This records provenance metadata; it is not a retained copy of the raw source artifact. The request may set `enrich: false` to skip online CVE/PoC lookups or `store: false` to avoid saving the report; an unstored response has `report_id: null`. Product identity hints derived from certificates or response banners are explicitly low confidence and produce research leads, not confirmed version matches.
+The request body can include raw_text, format, engagement_id, enrich, and
+store. The response contains normalized hosts, services, findings, evidence
+and vulnerability candidates. Nmap TLS/HTTP NSE output and unknown-service
+fingerprints are preserved as findings; certificate subjects and selected
+fields are extracted separately. Reports also carry optional source_name and
+a source_sha256 digest of the decoded input before parser normalization. This
+records provenance metadata; it is not a retained copy of the raw source
+artifact. An unstored response has report_id: null. Product identity hints
+derived from certificates or response banners are explicitly low confidence
+and produce research leads, not confirmed version matches.
 
 ## Input behavior
 
