@@ -30,7 +30,6 @@ from vre.core.findings import (
     FindingStatus,
     stable_finding_id,
 )
-from vre.core.timeline import EngagementTimelineEvent
 from vre.core.models import (
     EngagementRecommendationRecord,
     EngagementRecord,
@@ -58,6 +57,7 @@ from vre.core.tasks import (
     TaskStatus,
     transition_task,
 )
+from vre.core.timeline import EngagementTimelineEvent
 
 
 @lru_cache(maxsize=4)
