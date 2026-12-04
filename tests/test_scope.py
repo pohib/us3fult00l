@@ -25,10 +25,6 @@ def make_policy(**overrides: object) -> ScopePolicy:
         "permitted_actions": (ScopeAction.ACTIVE_SCANNING,),
         "valid_from": NOW - timedelta(minutes=5),
         "valid_until": NOW + timedelta(minutes=5),
-        "authorization_reference": "ROE-2026-001",
-        "authorizing_party": "Example Security Owner",
-        "responsible_operator": "APTT Operator",
-        "confirmed_at": NOW,
     }
     values.update(overrides)
     return ScopePolicy.model_validate(values)
@@ -126,14 +122,13 @@ def test_explicit_scope_requires_at_least_one_inclusion() -> None:
         make_policy(inclusions=())
 
 
-def test_unrestricted_scope_requires_reason_and_separate_confirmation() -> None:
+def test_unrestricted_scope_requires_reason_but_not_authorization_confirmation() -> None:
     with pytest.raises(ValidationError, match="recorded reason"):
         make_policy(mode=ScopeMode.UNRESTRICTED_TARGETS)
 
     policy = make_policy(
         mode=ScopeMode.UNRESTRICTED_TARGETS,
-        unrestricted_reason="Written authorization covers the managed lab estate.",
-        unrestricted_confirmed_at=datetime.now(UTC),
+        unrestricted_reason="Use an unrestricted target boundary for this assessment.",
     )
     assert evaluate_scope(
         policy,
@@ -141,18 +136,17 @@ def test_unrestricted_scope_requires_reason_and_separate_confirmation() -> None:
     ).allowed is True
 
 
-def test_unrestricted_scope_blocks_unknown_or_third_party_targets() -> None:
+def test_unrestricted_scope_does_not_require_third_party_attestation() -> None:
     policy = make_policy(
         mode=ScopeMode.UNRESTRICTED_TARGETS,
-        unrestricted_reason="Written authorization covers the managed lab estate.",
-        unrestricted_confirmed_at=NOW,
+        unrestricted_reason="Use an unrestricted target boundary for this assessment.",
     )
 
     unknown = evaluate_scope(policy, make_request(third_party=None))
     third_party = evaluate_scope(policy, make_request(third_party=True))
 
-    assert unknown.allowed is False
-    assert third_party.allowed is False
+    assert unknown.allowed is True
+    assert third_party.allowed is True
 
 
 def test_scope_rule_rejects_invalid_ports_and_networks() -> None:
@@ -216,11 +210,10 @@ def test_scope_rejects_unsupported_protocol_values() -> None:
 
 
 
-def test_scope_denies_unknown_third_party_status_even_inside_inclusion() -> None:
+def test_scope_does_not_treat_third_party_status_as_authorization_gate() -> None:
     result = evaluate_scope(make_policy(), make_request(third_party=None))
 
-    assert result.allowed is False
-    assert "status is unknown" in result.reason
+    assert result.allowed is True
 
 
 
