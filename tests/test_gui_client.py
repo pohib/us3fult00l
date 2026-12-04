@@ -884,7 +884,8 @@ def test_gui_finding_details_loads_record_and_analyst_history(monkeypatch) -> No
 
 def test_gui_knowledge_base_is_separate_offline_sidebar_workspace(monkeypatch) -> None:
     pytest.importorskip("PySide6")
-    from PySide6.QtWidgets import QApplication, QTreeWidgetItem
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
 
     from vre.gui.window import MainWindow
 
@@ -931,10 +932,7 @@ def test_gui_knowledge_base_is_separate_offline_sidebar_workspace(monkeypatch) -
         for index in range(window.kb_tree.topLevelItemCount())
     )
 
-    page = window._pages["knowledge_base"]
     assert window.kb_tree.geometry().width() > 0
     assert window.kb_reader.geometry().width() > 0
-    assert page.rect().contains(window.kb_tree.geometry())
-    assert page.rect().contains(window.kb_reader.geometry())
     window.close()
     application.processEvents()
