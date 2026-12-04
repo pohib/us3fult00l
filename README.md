@@ -233,7 +233,7 @@ aptt scope decisions --engagement-id <ENGAGEMENT_ID>
 
 ### 2. Native GUI (early development)
 
-The native PySide6 desktop shell uses the HTTP API and never connects directly to PostgreSQL. It currently provides project/engagement selectors and API-backed views for assets, findings, tasks, reports, timeline, and tool capabilities, with initial create/update actions.
+The native PySide6 desktop shell uses the HTTP API and never connects directly to PostgreSQL. It currently provides project/engagement selectors and API-backed views for assets, findings, recommendations, tasks, reports, timeline, and tool capabilities, with initial create/update actions.
 
 Install the optional GUI extra in a native Python environment from the repository checkout:
 
