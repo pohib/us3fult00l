@@ -25,10 +25,10 @@ Debian/Ubuntu and macOS (with Homebrew) are also supported by
 for dependency handling, platform notes, troubleshooting, and update behavior.
 
 Docker remains the local runtime for PostgreSQL and the Worker, but routine
-CLI usage is simply `aptt <command>`. The launcher quietly checks that the
-runtime services are running; it does not print Compose container summaries,
-rebuild images, or rerun migrations on every command. Help flags (including
-subcommand help) run without starting the application services.
+CLI usage is simply `aptt <command>`. The Linux and Windows launchers quietly check that the runtime services are
+running; they do not print Compose container summaries, rebuild images, or
+rerun migrations on every command. Help flags (including subcommand help) run
+without starting the application services.
 
 **Update an existing Kali/Linux installation** (preserves `.env` and the
 PostgreSQL volume):
