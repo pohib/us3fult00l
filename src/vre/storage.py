@@ -156,6 +156,8 @@ def verify_database_connection() -> None:
             "engagement_recommendations",
             "scope_policies",
             "scope_decisions",
+            "tasks",
+            "task_events",
             "alembic_version",
         }
         missing = sorted(table for table in required_tables if not inspector.has_table(table))
