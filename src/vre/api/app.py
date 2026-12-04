@@ -301,10 +301,18 @@ def engagement_recommendations_endpoint(engagement_id: str) -> dict[str, object]
 
 @app.get("/v1/tools/capabilities")
 def tool_capabilities_endpoint(
-    domain: str | None = None, action: str | None = None
+    domain: str | None = None,
+    action: str | None = None,
+    platform: str | None = None,
+    import_format: str | None = None,
 ) -> dict[str, object]:
     """List declared tool capabilities without probing or executing binaries."""
-    capabilities = create_default_tool_registry().list(domain=domain, action=action)
+    capabilities = create_default_tool_registry().list(
+        domain=domain,
+        action=action,
+        platform=platform,
+        import_format=import_format,
+    )
     return {
         "tools": [item.model_dump(mode="json") for item in capabilities]
     }
