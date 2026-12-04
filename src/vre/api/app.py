@@ -46,6 +46,7 @@ from vre.storage import (
 )
 from vre.tools.registry import create_default_tool_registry
 
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Validate the configured PostgreSQL backend before accepting requests."""
