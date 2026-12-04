@@ -77,7 +77,6 @@ def test_nmap_execution_service_preflights_before_executor(monkeypatch) -> None:
         ),
     )
 
-
     result = asyncio.run(
         NmapExecutionService(actor="operator", gate=RecordingGate()).run_quick_tcp(
             engagement_id=engagement_id,
@@ -116,7 +115,6 @@ def test_nmap_execution_service_does_not_execute_denied_target(monkeypatch) -> N
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
     monkeypatch.setattr("vre.tools.execution.SubprocessExecutor.execute", execute)
 
-    import asyncio
 
     with pytest.raises(ExecutionDenied, match="not in scope"):
         asyncio.run(
