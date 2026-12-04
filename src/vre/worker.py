@@ -263,13 +263,14 @@ class TaskWorker:
             target=task.target,
             third_party=third_party,
             task_id=task.task_id,
+            attempt=task.attempt,
         )
 
         process = result.process
         await asyncio.to_thread(
             save_task_artifact,
             task.task_id,
-            name=f"nmap-{task.task_id}.xml",
+            name=f"nmap-{task.task_id}-attempt-{task.attempt}.xml",
             media_type="application/xml",
             content=process.stdout,
             actor=self.config.worker_id,
@@ -278,7 +279,7 @@ class TaskWorker:
             await asyncio.to_thread(
                 save_task_artifact,
                 task.task_id,
-                name=f"nmap-{task.task_id}.stderr.txt",
+                name=f"nmap-{task.task_id}-attempt-{task.attempt}.stderr.txt",
                 media_type="text/plain; charset=utf-8",
                 content=process.stderr,
                 actor=self.config.worker_id,
@@ -288,7 +289,7 @@ class TaskWorker:
             await asyncio.to_thread(
                 save_task_artifact,
                 task.task_id,
-                name=f"nmap-{task.task_id}.normalized.json",
+                name=f"nmap-{task.task_id}-attempt-{task.attempt}.normalized.json",
                 media_type="application/json",
                 content=normalized,
                 actor=self.config.worker_id,
