@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from vre.core.assets import AssetConfidence, AssetType
 from vre.core.models import ResearchReport, ScanInput
 from vre.core.scope import ScopeAction, ScopeMode, ScopeRule
 from vre.core.tasks import TaskAction
@@ -58,6 +59,21 @@ class ProjectStatusUpdate(BaseModel):
 
     status: Literal["active", "archived"]
 
+
+
+class AssetCreateRequest(BaseModel):
+    """Add an asset observation to one engagement."""
+
+    asset_type: AssetType
+    value: str = Field(min_length=1, max_length=2048)
+    display_name: str | None = Field(default=None, max_length=256)
+    attributes: dict[str, object] = Field(default_factory=dict)
+    source: str = Field(default="manual", min_length=1, max_length=128)
+    source_ref: str | None = Field(default=None, max_length=512)
+    confidence: AssetConfidence = "medium"
+    details: dict[str, object] = Field(default_factory=dict)
+    observed_at: datetime | None = None
+    created_by: str = Field(default="operator", min_length=1, max_length=256)
 
 
 class ScopePolicyCreateRequest(BaseModel):
