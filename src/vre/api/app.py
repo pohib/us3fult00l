@@ -1,6 +1,9 @@
 """FastAPI application."""
 
-from fastapi import FastAPI, HTTPException
+import ipaddress
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from vre import __version__
 from vre.api.schemas import AnalyzeRequest, AnalyzeResponse, RecommendationStatusUpdate
@@ -27,6 +30,22 @@ app = FastAPI(
     ),
     version=__version__,
 )
+
+
+@app.middleware("http")
+async def enforce_loopback_clients(request: Request, call_next):
+    """Reject remote clients even if the ASGI server was bound to a public interface."""
+    client = request.client
+    try:
+        is_loopback = client is not None and ipaddress.ip_address(client.host).is_loopback
+    except ValueError:
+        is_loopback = False
+    if not is_loopback:
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "APTT API is loopback-only until authentication is implemented."},
+        )
+    return await call_next(request)
 
 
 @app.get("/health")
