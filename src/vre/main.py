@@ -18,7 +18,6 @@ from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
-from vre.tools.registry import create_default_tool_registry
 from vre.storage import (
     create_engagement,
     create_project,
@@ -36,6 +35,7 @@ from vre.storage import (
     set_project_status,
     update_recommendation_status,
 )
+from vre.tools.registry import create_default_tool_registry
 
 
 def _build_parser() -> argparse.ArgumentParser:
