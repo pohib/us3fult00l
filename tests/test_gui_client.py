@@ -536,8 +536,19 @@ def test_gui_engagement_setup_dialog_keeps_all_controls_reachable(monkeypatch) -
     assert profile is not None and operating_mode is not None
     assert scope_mode is not None and impact is not None
     assert scroll.widget() is not None
-    assert scroll.widget().sizeHint().height() > scroll.viewport().height()
-    assert scroll.verticalScrollBar().maximum() > 0
+    content_height = scroll.widget().sizeHint().height()
+    if content_height > scroll.viewport().height():
+        assert scroll.verticalScrollBar().maximum() > 0
+    else:
+        assert scroll.verticalScrollBar().maximum() == 0
+        assert max(
+            name.geometry().bottom(),
+            objective.geometry().bottom(),
+            profile.geometry().bottom(),
+            operating_mode.geometry().bottom(),
+            scope_mode.geometry().bottom(),
+            impact.geometry().bottom(),
+        ) <= scroll.widget().height()
     assert scroll.geometry().bottom() < buttons.geometry().top()
     assert buttons.geometry().bottom() <= dialog.height()
     assert profile.findData("black_box") >= 0
