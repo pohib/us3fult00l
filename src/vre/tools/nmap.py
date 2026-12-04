@@ -48,12 +48,13 @@ class NmapAdapter:
         try:
             return str(ipaddress.ip_address(value))
         except ValueError:
-            labels = value.rstrip(".").split(".")
+            ascii_value = value.rstrip(".").encode("idna").decode("ascii").lower()
+            labels = ascii_value.split(".")
             if not labels or any(not _HOST_LABEL.fullmatch(label) for label in labels):
                 raise ValueError(
                     "Target must be one IP address, CIDR, or DNS hostname."
                 ) from None
-            return value.rstrip(".").encode("idna").decode("ascii").lower()
+            return ascii_value
 
     def build_command(
         self, *, target: str, options: dict[str, str]
