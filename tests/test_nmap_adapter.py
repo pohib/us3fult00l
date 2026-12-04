@@ -24,20 +24,23 @@ def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
     )
 
 
-def test_nmap_adapter_normalizes_ipv6_and_cidr() -> None:
+def test_nmap_adapter_normalizes_ipv6_and_cidr_but_only_executes_single_ips() -> None:
     adapter = NmapAdapter()
 
     ipv6 = adapter.build_command(target="2001:db8::1", options={})
-    cidr = adapter.build_command(target="192.0.2.0/24", options={})
 
     assert ipv6.args[-1] == "2001:db8::1"
-    assert cidr.args[-1] == "192.0.2.0/24"
+    assert adapter.normalize_target("192.0.2.0/24") == "192.0.2.0/24"
+    with pytest.raises(ValueError, match="literal IP address"):
+        adapter.build_command(target="192.0.2.0/24", options={})
 
 
-def test_nmap_adapter_normalizes_idn_hostname() -> None:
-    command = NmapAdapter().build_command(target="пример.рф", options={})
+def test_nmap_adapter_normalizes_idn_but_does_not_execute_hostnames() -> None:
+    adapter = NmapAdapter()
 
-    assert command.args[-1] == "xn--e1afmkfd.xn--p1ai"
+    assert adapter.normalize_target("пример.рф") == "xn--e1afmkfd.xn--p1ai"
+    with pytest.raises(ValueError, match="literal IP address"):
+        adapter.build_command(target="пример.рф", options={})
 
 
 @pytest.mark.parametrize(
@@ -48,6 +51,8 @@ def test_nmap_adapter_normalizes_idn_hostname() -> None:
         "example.com,other.example",
         "example.com\n--script=default",
         "192.0.2.1/99",
+        "192.0.2.0/24",
+        "example.com",
         "host;touch /tmp/pwned",
     ],
 )
