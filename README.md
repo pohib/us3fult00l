@@ -28,8 +28,25 @@ Docker remains the local runtime for PostgreSQL and the Worker, but routine
 CLI usage is simply `aptt <command>`. The launcher quietly checks that the
 runtime services are running; it does not print Compose container summaries,
 rebuild images, or rerun migrations on every command. Help flags (including
-subcommand help) run without starting the application services. Rerun the
-installer after pulling updates to rebuild images and apply database migrations.
+subcommand help) run without starting the application services.
+
+**Update an existing Kali/Linux installation** (preserves `.env` and the
+PostgreSQL volume):
+
+```bash
+cd ~/.local/share/aptt/app
+git pull --ff-only
+bash scripts/install.sh
+```
+
+If APTT was installed as root, use `/root/.local/share/aptt/app` instead.
+The installer now checks Debian package status with `dpkg-query` and skips
+`apt-get update` when all system dependencies are already present. It will
+not modify or disable unrelated APT repositories. If a required package is
+actually missing, repair or temporarily disable the failing third-party APT
+source (such as an unavailable ZeroTier source), then rerun the installer.
+The update rebuilds images and applies migrations once; subsequent `aptt`
+commands do not rebuild or rerun migrations.
 
 ## Current interfaces
 
