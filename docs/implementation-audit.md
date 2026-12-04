@@ -102,3 +102,5 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - The Engagement setup dialog now uses a screen-fitted scrollable form with Save/Cancel controls outside the scroll viewport. Regression coverage verifies all assessment-profile, operating-mode, Scope-mode, and impact-profile options remain reachable on a compact 560×440 dialog.
 
 - Expanded the deterministic Follow-up Planner with an explicit OS-fingerprint evidence gap for live hosts that have no OS match. It proposes a bounded Nmap OS-detection command, records the missing platform evidence and expected fingerprint output, and remains operator guidance rather than claiming an implemented executable profile. Hosts with existing OS match evidence do not receive the duplicate recommendation.
+
+- Linux package-inventory follow-up is now driven by the host's Linux OS fingerprint rather than by a prior NVD lookup returning zero CVE candidates. The Core therefore requests distro release and package revision evidence even when vulnerability research is deferred, partial, or failed; the command remains read-only operator guidance and is deduplicated per host.
