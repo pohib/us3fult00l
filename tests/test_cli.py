@@ -337,11 +337,12 @@ def test_cli_asset_inventory_add_list_and_show(capsys) -> None:
         "--value", "192.0.2.10",
         "--source", "manual",
         "--confidence", "high",
-        "--attributes-json", '{"platform":"windows"}',
+        "--details-json", '{"platform":"windows"}',
     ])
     added = json.loads(capsys.readouterr().out)
     asset_id = added["asset"]["asset_id"]
     assert added["asset"]["canonical_value"] == "192.0.2.10"
+    assert added["observation"]["details"]["platform"] == "windows"
 
     run(["assets", "list", "--engagement-id", engagement["engagement_id"]])
     listing = json.loads(capsys.readouterr().out)
