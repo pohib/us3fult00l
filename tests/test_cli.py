@@ -331,3 +331,16 @@ def test_cli_bare_history_command_lists_reports(tmp_path, monkeypatch, capsys) -
     run(["history"])
 
     assert "test" in capsys.readouterr().out
+
+
+
+def test_cli_lists_tool_capabilities_as_json(capsys) -> None:
+    from vre.main import run
+
+    run(["tools", "list", "--domain", "web", "--action", "active_scan", "--json"])
+
+    capabilities = json.loads(capsys.readouterr().out)
+    tool_ids = {item["tool_id"] for item in capabilities}
+    assert "nuclei" in tool_ids
+    assert "owasp-zap" in tool_ids
+    assert all(item["execution_adapter"] is False for item in capabilities)
