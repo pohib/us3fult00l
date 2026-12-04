@@ -220,3 +220,36 @@ def test_gui_scope_decision_rows_expose_execution_boundary_evidence() -> None:
     assert ("Decision ID", "decision_id") in MainWindow._columns(
         "scope_decisions", rows
     )
+
+
+def test_gui_workspace_constructs_all_initial_navigation_pages(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+
+    expected_pages = {
+        "dashboard",
+        "projects",
+        "engagements",
+        "scope",
+        "scope_decisions",
+        "assets",
+        "findings",
+        "recommendations",
+        "tasks",
+        "reports",
+        "timeline",
+        "tools",
+    }
+    assert expected_pages.issubset(window._pages)
+    assert expected_pages - {"dashboard"} <= set(window._tables)
+
+    window.navigate("scope_decisions")
+    assert window.current_page == "scope_decisions"
+    window.close()
+    assert application is not None
