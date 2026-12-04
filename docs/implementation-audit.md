@@ -3,7 +3,7 @@
 Audit date: 2026-12-04  
 Audited branch: `main`  
 Baseline implementation commit: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb`  
-Latest verified full green CI at this audit refresh: [run 47338046995](https://github.com/pohib/us3fult00l/actions/runs/47338046995) for commit `01fe567377767f59df22836d097d01799aa7b40a` — Linux quality tests (including launcher and installer contract checks), PostgreSQL schema migration/downgrade/re-upgrade, Hypothesis/Atheris fuzz-smoke, Windows PowerShell installer/launcher validation, and Python 3.15 container builds passed. Later commits in this documentation refresh are documentation-only and have their own CI runs.
+Latest verified full green CI at this audit refresh: [run 47338944654](https://github.com/pohib/us3fult00l/actions/runs/47338944654) for commit `dc1dfdb0f1fead88524bf4fe6877ec22ee6c0ffd` — Linux quality tests (including CLI launcher and installer contract checks), PostgreSQL schema migration/downgrade/re-upgrade, Hypothesis/Atheris fuzz-smoke, Windows PowerShell installer/launcher validation, and Python 3.15 container builds passed. Subsequent commits in this refresh are documentation-only.
 
 ## Scope and interpretation
 
