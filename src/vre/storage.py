@@ -22,7 +22,10 @@ from vre.core.models import (
     ResearchReport,
 )
 from vre.core.scope import (
-    ScopeDecision, ScopePolicy, ScopeRequest, evaluate_scope,
+    ScopeDecision,
+    ScopePolicy,
+    ScopeRequest,
+    evaluate_scope,
     evaluate_unscoped_scope,
 )
 
