@@ -14,6 +14,40 @@ The product consists of a shared deterministic Core, a graphical application (AP
 - Preserve provenance and traceability from engagement scope and source artifact through normalized evidence, finding, PoC revision, task, validation result, and report.
 
 ### Unified Core, GUI, CLI, and persistent workspace
+### Project, engagement, target, and investigation workspace model
+
+APTT uses a **project-first workspace**, not one independent chat per target. The GUI may use familiar chat-style tabs and persistent workspaces, but project and engagement records—not chat transcripts—are the authoritative source of assessment state.
+
+#### Hierarchy and ownership
+- **Workspace / local profile:** the operator's local APTT environment, preferences, connected tool adapters, secure credential references, and access-controlled project catalog. A workspace is not itself a pentest or authorization boundary.
+- **Project:** the durable top-level folder for one assessed organization, product, environment, or coordinated assessment effort. It contains project metadata, notes, reusable non-secret context, linked engagements, shared asset identities, historical reports, and project-level activity. Projects can be archived/exported independently.
+- **Engagement:** one bounded, time-scoped, explicitly authorized assessment campaign within a project. It owns its objectives, authorization basis, assessment profile(s), entry points, exact scope and exclusions, permitted action categories, time windows, approvals, visibility settings, task policies, and engagement-specific evidence/coverage. A normal new pentest creates a new project and its first engagement; a retest or a later campaign against the same environment may create another engagement inside the existing project.
+- **Targets and assets:** targets are operator-supplied starting references and scope objects; discovered assets are normalized entities linked to evidence and one or more engagements. One engagement may contain many targets and assets, and one asset may be referenced by multiple engagements without merging their authorization or evidence state.
+- **Assessment workspaces / contextual tabs:** GUI tabs are views into project, engagement, target/asset, finding, PoC, task, evidence, attack-path, terminal, or session records. Tabs are not independent assessment containers and must not create duplicate scope or divergent state.
+- **Investigation threads / chat sessions:** optional conversational or analyst-notes threads may be attached to a project, engagement, target, finding, task, or PoC. They retain their own messages and context references, but never become the sole storage for commands, evidence, scope, approvals, task results, or technical conclusions. A chat thread cannot broaden scope or authorize an action.
+
+#### Continuity across assessment stages
+- External reconnaissance, vulnerability research, PoC work, initial access, internal reconnaissance, privilege-escalation research, persistence assessment, post-exploitation research, lateral-movement/pivot research, cleanup, and reporting remain linked to the same engagement when they are part of the same authorized campaign.
+- If an initial target leads to a confirmed shell/session on that host, APTT adds an Access Context and new evidence to the existing engagement. Internal hosts, identities, services, and trust relationships discovered from that context are added to the same engagement's asset graph only after scope evaluation; they do not automatically become authorized targets.
+- Horizontal movement to another in-scope asset is represented as a candidate or confirmed transition within the same engagement and attack-path graph. A new target, session, or privilege level does not require a new project or chat. Each new access transition receives its own evidence, task lineage, and Access Context.
+- Create a separate engagement when the authorization, rules of engagement, time window, objectives, or assessment campaign materially differ. Keep it in the same project when it belongs to the same assessed environment; use a separate project for an unrelated customer/product/environment or when isolation is required.
+- Support multiple concurrent engagements in one project, multiple targets per engagement, multiple Access Contexts per asset, and parallel contextual tabs without mixing authorization boundaries.
+
+#### GUI interaction model
+- Provide a project catalog with create/open/archive/duplicate-template/export/import actions and recent projects.
+- Opening a project presents a project overview and an engagement selector. Opening an engagement enters its persistent workspace with tabs such as Overview, Scope, Targets & Assets, Reconnaissance, Findings, PoC Lab, Tasks, Sessions, Attack Paths, Evidence, Activity, and Reports.
+- Allow multiple project/engagement/entity tabs and restore them after restart. Each tab must display its project and engagement context clearly; prevent accidental actions against a different engagement after switching tabs.
+- A target/asset detail view contains related services, evidence, findings, tasks, access contexts, relationships, and activity. It is a contextual view, not a separate project.
+- Provide breadcrumbs and a persistent project/engagement switcher. Global search can navigate across projects only when permitted, while all actions remain bound to an explicitly selected engagement.
+- Chat-like interaction is optional and supplemental. If enabled later, its thread context must be explicitly selected and visible; commands/results are converted into normal APTT task/evidence records rather than remaining only in chat history.
+
+#### Data isolation and lifecycle
+- Enforce project and engagement ownership on every persistent record and API operation. Engagement-specific scope, authorization, credentials context, approvals, and task policies must never be inherited implicitly from another engagement.
+- Shared asset identity/correlation may link records across engagements, but evidence provenance, authorization decisions, finding status, and access transitions remain engagement-scoped unless an explicit reviewed merge operation is provided.
+- Archive/close operations preserve records and audit history. Deletion, when supported, requires explicit confirmation, dependency review, and defined retention behavior.
+- Project and engagement identifiers must be stable, globally unique within the workspace, and included in deep links, exports, task provenance, and audit events.
+- Acceptance tests must prove that a shell on target A, internal discovery, privilege escalation, and a confirmed lateral transition to target B remain visible in one engagement; a second engagement in the same project has independent scope and approvals; and switching projects/tabs cannot leak or mutate another engagement's state.
+
 - **APTT Core:** owns domain models, engagement/scope validation, evidence ingestion and normalization, asset inventory, correlation, vulnerability research, PoC lifecycle state, attack-path graph, deterministic research planning, task orchestration contracts, and report generation.
 - **APTT GUI:** provides an integrated workspace for engagement setup, target/scope management, asset and network views, scan/import history, findings and CVEs, PoC references and revisions, validation evidence, task queue, managed terminals, access contexts, internal research, attack paths, cleanup tracking, and report generation. Long-running work must show persisted progress and survive UI reconnects.
 - **APTT CLI:** provides equivalent core workflows for automation and power users: create/list/open engagements, configure scope and profiles, import scanner/evidence files, run analysis, inspect assets/findings/PoCs, request follow-up plans, manage task/recommendation states, inspect history, export reports, and invoke supported tool adapters. CLI and GUI must share the same Core services and persistent data.
@@ -21,6 +55,65 @@ The product consists of a shared deterministic Core, a graphical application (AP
 - **Shared storage:** persist projects, engagements, scope and exclusions, assets, services, identities, raw artifacts, normalized evidence, findings, CVE research, PoC metadata/artifacts/revisions, access contexts, tasks, terminal/session metadata, attack-path edges, cleanup records, and reports. Use migrations and preserve existing user data when schemas evolve.
 - **Background workers and terminal management:** long-running supported tasks run outside interactive request handling; terminal output, exit state, artifacts, and task links are retained. Local tool terminals, remote authenticated sessions, and access contexts are distinct entities.
 - **Functional parity:** every core workflow exposed in GUI must have a documented CLI/API equivalent where practical; client-specific presentation must not change analysis results or finding state.
+
+## CLI Functional Parity & Automation
+
+The CLI is a complete first-class interface to APTT Core, not a reduced maintenance utility or a subset of GUI features. Functional parity is defined at the Core workflow/capability level; GUI and CLI may differ in presentation and interaction style, but neither may own exclusive business logic.
+
+- Every supported Core operation must be reachable through the CLI, including project and engagement lifecycle, scope/authorization, entry-point intake, discovery, asset inventory, evidence import/inspection, findings/CVE research, PoC discovery/generation/review/validation/repair, task orchestration, terminal/session and Access Context management, attack-path research, cleanup/recovery, and reporting.
+- Provide commands for project and engagement create/list/open/close/archive/export/import; target and asset management; scope review and policy simulation; evidence ingestion; analysis/planning; task approval/queue/status/log/artifact retrieval/cancel/retry; findings and PoC lifecycle; session inspection and explicitly approved session operations; reports; configuration; diagnostics; backup/restore; and adapter management.
+- Support interactive operator workflows and non-interactive scripting/CI workflows. Provide stable machine-readable JSON output (and documented YAML/JSON configuration input where appropriate), deterministic exit codes, quiet/verbose modes, structured errors, pagination, filtering, and output formats suitable for piping.
+- Commands must support selecting an explicit project and engagement or resolving them from a configured working context. Destructive or intrusive operations must display the exact project, engagement, target, action, scope decision, approval state, and impact before confirmation.
+- Expose the same task states, evidence, findings, PoC revisions, session states, coverage, audit records, and reports as the GUI. A change made through CLI must be visible in GUI and vice versa.
+- CLI must support headless operation without launching GUI and without requiring an LLM. Core library/API availability and GUI installation must not be prerequisites for ordinary CLI analysis and supported local workflows.
+- No CLI flag, environment variable, configuration file, or scripting mode may bypass Core scope enforcement, action permissions, approvals, audit, credential protections, or emergency stop.
+- Document command syntax, exit-code contract, JSON schemas, configuration precedence, compatibility policy, examples, and migration behavior. Maintain backward compatibility for documented commands or provide explicit deprecation periods.
+- Acceptance: automated parity tests exercise every supported Core use case through CLI and GUI-facing Core services, compare resulting persistent records/states, and verify policy-denied operations remain denied in non-interactive mode.
+
+## API Functional Parity & Versioning
+
+The local API is a stable, versioned first-class interface to shared Core services, not a separate implementation of assessment logic.
+
+- Publish versioned API contracts for all supported Core operations used by GUI, CLI, integrations, and future optional clients. GUI/CLI may call Core services directly where architecturally appropriate, but behavior and schemas must remain equivalent.
+- Cover project/engagement CRUD and selection, scope/authorization, targets/assets, discovery, evidence, findings, CVE/PoC lifecycle, task orchestration, Access Contexts/sessions, attack paths, cleanup/recovery, reports, audit, configuration, and adapter capability discovery.
+- Define stable request/response schemas, pagination/filtering, idempotency for retryable mutations, structured errors, optimistic concurrency/version checks, and explicit API compatibility/deprecation policy.
+- Long-running operations return durable task identifiers and expose progress, cancellation, logs, artifacts, and final outcomes; API disconnects must not cancel or lose persisted work unless explicitly requested.
+- Authenticate local/API clients, enforce authorization and project/engagement isolation, rate limits, request-size limits, secure transport when exposed beyond loopback, and auditable access. LAN exposure is disabled or restricted by default until configured securely.
+- API input is untrusted. Revalidate exact target, scope, action category, approvals, credentials references, and policy version at the Core execution boundary.
+- Acceptance: contract tests cover every supported operation, schema compatibility, authentication/authorization, cross-project isolation, idempotency, task recovery, and parity of resulting state with CLI/GUI workflows.
+
+## Plugin, Tool Adapter, and Protocol Extensibility
+
+- Define versioned adapter interfaces and capability manifests for scanners, evidence sources, execution tools, protocol/domain workflows, authenticated collection, terminal/session providers, and optional C2 integrations.
+- Distinguish import-only, analysis-only, recommendation/planning, execution-capable, and session-capable adapters. A tool being installed or named in the knowledge base does not imply every capability.
+- Capability manifests declare supported domains/platforms, tool and adapter versions, input/output schemas, prerequisites, authentication needs, action categories, privilege requirements, evidence types, side effects, timeouts, supported options, and known limitations.
+- Keep adapters isolated from Core business logic; use stable contracts, explicit dependency/version checks, bounded execution, structured errors, and raw artifact preservation.
+- Provide an adapter registry, enable/disable/configure/diagnose/update lifecycle, compatibility checks, and clear UI/CLI/API visibility. Support third-party adapters only through explicit installation and trust review.
+- Adapter failures, malformed output, incompatible versions, and missing dependencies must not corrupt project data or bypass scope checks. Adapters cannot grant themselves permissions or change engagement policy.
+- C2/session adapters remain optional and separately permissioned; manual shell/session workflows and non-C2 authenticated connections remain supported.
+- Acceptance: adapter contract tests, compatibility fixtures, sandboxed failure tests, capability declaration validation, and cross-client discovery/management tests.
+
+## Backup, Restore, Recovery, and Data Migration
+
+- Provide consistent project-level and full-workspace backup/restore, with documented inclusion/exclusion of raw artifacts, reports, configuration, adapter metadata, and encrypted secret references. Never silently export plaintext credentials or private keys.
+- Backups must be integrity-checked, versioned, timestamped, and accompanied by a manifest containing schema/app version, project/engagement identifiers, artifact inventory, and checksums.
+- Support restoring into an isolated location or preview mode before replacing active data. Show conflicts, missing adapters, incompatible versions, and secret re-link requirements before committing a restore.
+- Provide database schema migrations with pre-migration backup, transactional/rollback strategy where supported, migration status, and clear recovery guidance. Never discard unknown fields or historical evidence silently.
+- Define crash recovery for interrupted imports, tasks, terminal processes, session metadata, and report generation. Persist enough state to resume safely or mark work interrupted without falsely reporting completion.
+- Define retention, archive, export, and deletion policies for projects and engagements; preserve immutable audit history according to configured retention requirements.
+- Acceptance: round-trip project/workspace backup tests, corruption detection, interrupted restore/migration tests, compatibility tests across supported versions, and proof that scope/evidence/provenance/audit history survives restore.
+
+## Security Architecture and Data Protection
+
+- Define a threat model and trust boundaries for local GUI, CLI, API, Core, workers, adapters, tool subprocesses, terminals, remote sessions, storage, backups, and optional LLM providers.
+- Centralize authorization and policy enforcement in Core. Project membership/access, engagement scope, permitted actions, approvals, and execution-time revalidation must apply identically to GUI, CLI, API, workers, adapters, and generated PoCs.
+- Store credentials, API tokens, SSH keys, session secrets, and provider credentials using OS-backed secure storage where available; otherwise use documented encryption-at-rest and key-management practices. Redact secrets from logs, task output, reports, exceptions, and exports by default.
+- Use least privilege for workers and tool subprocesses, explicit working directories and environment allowlists, bounded resource/time/output limits, and isolation between concurrent tasks where feasible.
+- Treat imported files, scanner output, PoC source, adapter metadata, API payloads, and LLM output as untrusted input. Validate schemas, constrain paths, avoid unsafe deserialization, and never execute imported/generated content implicitly.
+- Protect session and terminal records: distinguish local process handles from remote access, restrict access to sensitive output, redact credentials/tokens, record operator actions, and define secure expiry/closure behavior.
+- Maintain tamper-evident audit records for authentication, project/engagement changes, scope changes, approvals, policy decisions, tool invocations, PoC actions, session operations, exports, backup/restore, and administrative events. Keep critical audit evidence outside the assessed host during engagements.
+- Define secure defaults for filesystem permissions, local API binding, CORS, authentication, dependency updates, signing/release provenance, vulnerability disclosure, and security incident recovery.
+- Acceptance: threat-model review, secrets-redaction tests, project/engagement isolation tests, policy-bypass tests across all clients, subprocess-boundary tests, audit-tamper tests, and secure backup/restore tests.
 
 ### APTT GUI product and visual design specification
 
@@ -162,6 +255,12 @@ The following sections form the planned application navigation. They are grouped
 - Generated PoC artifacts and guides must disclose network side effects, ports/protocols, callback/listener requirements, expected telemetry, cleanup obligations, and recovery steps. No generated PoC may silently launch a listener, establish persistence, or execute follow-on commands.
 
 ### Product-level acceptance criteria
+- The project-first hierarchy is enforced: a project contains one or more engagements; each engagement owns its independent scope, approvals, task policy, and assessment history; targets/assets are linked records, not separate chat-only workspaces.
+- A single engagement supports the complete authorized chain from external discovery through confirmed access, internal reconnaissance, privilege escalation, and horizontal movement, with every transition linked to evidence and Access Contexts.
+- GUI contextual tabs and optional investigation threads are navigational/presentation features; project, engagement, scope, evidence, tasks, PoCs, sessions, and reports remain persistent Core records.
+- CLI and API provide functional parity for every supported Core workflow, including non-interactive automation, structured output, durable tasks, sessions, reporting, and administrative recovery operations.
+- Tool/plugin adapters use versioned contracts and cannot bypass Core authorization, scope enforcement, audit, or task isolation.
+- Backup/restore, schema migration, interrupted-work recovery, secure credential handling, project isolation, and tamper-evident audit are release acceptance requirements.
 - A clean installation exposes the APTT CLI and GUI entry points with consistent product/version metadata and one shared persistent workspace.
 - APTT GUI follows the dark-first visual specification: restrained solid surfaces, no gradients/glass/glow/decorative effects, consistent design tokens, accessible contrast, and a complete dark theme across every screen.
 - The GUI provides the defined navigation/workspaces for dashboard, projects/engagements, reconnaissance domains, findings, PoC engineering, tasks, terminals/sessions, attack paths, evidence/activity, tools, reports, ATT&CK knowledge, and settings; unfinished capabilities are never disguised as functional tabs.
@@ -173,6 +272,9 @@ The following sections form the planned application navigation. They are grouped
 - Background tasks, terminals, task history, and reports remain recoverable after application or UI restart.
 - PoC references, generated artifacts, revisions, failure diagnoses, repair rationale, and retest evidence are linked and auditable.
 - End-to-end tests cover GUI/API/CLI service parity at the Core boundary, lifecycle state transitions, data migrations, and recovery after interrupted tasks.
+- Project/engagement tests prove that horizontal movement and subsequent internal assessment remain in the originating engagement, while a separate engagement has independent scope, credentials context, approvals, and audit history.
+- CLI and API expose every supported Core capability without GUI dependency; contract and parity tests prevent GUI-only workflows or client-specific state divergence.
+- Adapter contracts, project/workspace backup and restore, migration recovery, secrets protection, session security, and tamper-evident audit are covered by automated tests.
 - Packaging, CI, docs, examples, environment templates, and tests use APTT naming; any intentional legacy compatibility is explicit and tested.
 
 ## Implementation roadmap
@@ -327,10 +429,12 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [x] CLI history list/show commands
 - [x] HTTP report history endpoints
 - [ ] Report export to HTML/Markdown
+- [ ] Implement the workspace → project → engagement → target/asset hierarchy, project catalog, persistent working context, and project/engagement isolation
 - [ ] Target/project/engagement grouping, assessment profiles (black-box / gray-box / white-box), scope boundaries, and tags
 - [ ] Configuration wizard and first-run diagnostics
 - [ ] Establish GUI application shell, dark design tokens, sidebar/top-bar/workspace layout, navigation model, global search/command palette, and reusable loading/empty/error states
 - [ ] Unified engagement workspace for scope, assets, scans, findings, PoCs, tasks, access contexts, attack paths, timeline, and reports
+- [ ] Add persistent contextual tabs and deep links for projects, engagements, targets/assets, findings, PoCs, tasks, sessions, evidence, and reports; restore tabs safely after restart
 
 ## Milestone 1 — Reliable intelligence collection
 - [x] NVD API 2.0 exact-CVE and CPE lookup
@@ -378,6 +482,9 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 
 ## Milestone 4 — Research workspace
 - [ ] Projects, targets, assets, and engagements with per-target assessment profile and explicit authorized scope
+- [ ] Implement project/engagement ownership and data-isolation rules; support multiple engagements per project without inheriting scope, credentials, approvals, or task policy
+- [ ] Link targets/assets and evidence across engagements through reviewed correlation while preserving engagement-specific provenance, authorization, and validation state
+- [ ] Keep all lifecycle stages, internal discovery, privilege escalation, and lateral-movement transitions in the same engagement when they belong to the same authorized campaign
 - [ ] Implement persistent GUI workspace foundation: dashboard, project/engagement switcher, engagement overview, contextual tabs, asset/finding/evidence detail layouts, and shared navigation state
 - [ ] Implement GUI views for asset inventory, findings, CVE research, evidence provenance, engagement timeline, and report history using shared Core records
 - [ ] Shared asset/evidence model for external observations, authenticated observations, internal inventories, source-code findings, configuration evidence, access contexts, persistence assessments, post-exploitation observations, and cleanup records
@@ -453,10 +560,16 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] API authentication and request limits before LAN exposure
 - [ ] Prepare stable API and machine-readable response contracts for later LLM integrations
 - [ ] Windows installer, upgrade path, logs, and backup/restore
+- [ ] Implement project/workspace backup, restore preview, integrity manifests, schema migrations, interrupted-task recovery, and retention/archive behavior
+- [ ] Complete threat model, secure credential storage, secrets redaction, worker/tool isolation, secure session storage, and tamper-evident audit controls
+- [ ] Complete CLI functional parity and non-interactive automation contract for every supported Core workflow
+- [ ] Complete API functional parity, versioning, authentication, authorization, idempotency, and contract tests
+- [ ] Complete versioned plugin/adapter contracts, capability manifests, registry, compatibility checks, and failure isolation
 
 ## Milestone 7 — Guided follow-up reconnaissance (APTT Core; no LLM dependency)
 - [ ] Add Assessment Discovery Engine and initial-entry-point handling for network, web/API, mobile, Wi-Fi, Bluetooth, endpoint, cloud, container/Kubernetes, source-code/SBOM, IoT/firmware, network appliances, databases, and manual/unknown evidence
 - [ ] Add Asset Classification Engine with confidence, provenance, timestamps, contradictory evidence, and explicit unknown/not-observed/not-tested/not-applicable/unsupported/out-of-scope states
+- [ ] Preserve project and engagement context throughout discovery; correlate newly discovered internal assets into the current engagement only after scope evaluation
 - [ ] Add Attack Surface Mapper and Domain Workflow Registry; support multiple workflows per asset and correlate multiple entry points into one engagement graph
 - [ ] Implement iterative discovery: collect → normalize → classify → identify gaps → plan → collect → update
 - [ ] Enforce scope and visibility policies during discovery and follow-up planning; discovered relationships must not silently expand authorization
@@ -512,6 +625,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [x] Add regression tests for version-unknown services, no-open-port scans, recommendation status persistence, and initial Linux no-CVE package evidence
 - [ ] Add recorded scanner fixtures for ambiguous banners and broader no-CVE/no-PoC source scenarios
 - [ ] Add cross-domain fixtures for black-box, gray-box, and white-box engagements, including mixed-access engagements and missing-evidence cases
+- [ ] Add end-to-end project/engagement isolation fixtures: multiple engagements in one project must not share scope or approvals; one engagement must preserve the complete external-to-internal-to-lateral workflow
 - [ ] Add end-to-end fixtures for external discovery → initial access context → internal evidence → privilege-escalation hypothesis/validation → persistence assessment → post-exploitation observations → lateral-path analysis → cleanup and reporting
 - [ ] Keep recommendations evidence-driven; distinguish safe fingerprinting from intrusive validation and never claim a suggested command was executed
 - [ ] Preserve the full feedback chain from source artifact/tool invocation to normalized evidence, finding, recommendation, task, result, and subsequent planner decision
@@ -551,6 +665,8 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - Adapters disclose whether low-observability controls are enforced, advisory, or unsupported; APTT never promises invisibility.
 - Detection-validation results distinguish observed, not observed within tested coverage, inconclusive, and unavailable telemetry.
 - Discovery supports multiple entry-point types without advance OS/technology knowledge; unknown is distinct from absent, not tested, and not applicable.
+- Project, engagement, target, asset, and investigation-thread records have explicit ownership and stable identifiers; chat history is never the authoritative evidence/task/scope store.
+- Horizontal movement and privilege transitions remain linked to the same engagement when authorized; a new engagement is created only for a distinct authorization/campaign boundary.
 - Discovered assets carry confidence and provenance; relationships alone never add targets to authorized scope.
 - Every parser/source adapter has fixture-based tests.
 - Network source failures must not destroy parsed scan data.
