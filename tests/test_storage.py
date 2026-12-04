@@ -9,6 +9,8 @@ def test_report_history_round_trip(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'vre.db'}")
     report = ResearchReport(
         parser="nmap",
+        source_name="nmap.xml",
+        source_sha256="a" * 64,
         services=[],
         findings=[],
         vulnerabilities=[],
@@ -21,6 +23,8 @@ def test_report_history_round_trip(tmp_path, monkeypatch) -> None:
     assert restored is not None
     assert restored.parser == "nmap"
     assert restored.report_id == report_id
+    assert restored.source_name == "nmap.xml"
+    assert restored.source_sha256 == "a" * 64
     assert restored.source_sha256 is None
     assert restored.generated_at == report.generated_at
 
