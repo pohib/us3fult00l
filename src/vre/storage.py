@@ -954,6 +954,15 @@ def create_task(
         raise ValueError("Task idempotency key must contain 1 to 128 characters.")
     if max_attempts < 1 or max_attempts > 10:
         raise ValueError("Task max_attempts must be between 1 and 10.")
+    if not task_type.strip() or len(task_type) > 64:
+        raise ValueError("Task type must contain 1 to 64 characters.")
+    if not target.strip() or len(target) > 2048:
+        raise ValueError("Task target must contain 1 to 2048 characters.")
+    if not tool_id.strip() or len(tool_id) > 128:
+        raise ValueError("Task tool ID must contain 1 to 128 characters.")
+    if input_data is not None and not isinstance(input_data, dict):
+        raise ValueError("Task input must be a JSON object.")
+    action = ScopeAction(action)
     existing_id: str | None = None
     with _connect() as connection:
         existing = connection.execute(
