@@ -684,6 +684,9 @@ def add_asset_observation(
     canonical_value = normalize_asset_value(asset_type, value)
     normalized_source = source.strip()
     normalized_actor = created_by.strip()
+    normalized_display_name = display_name.strip() if display_name is not None else None
+    if normalized_display_name == "":
+        raise ValueError("Asset display name cannot be empty.")
     if not normalized_source or len(normalized_source) > 128:
         raise ValueError("Asset source must contain 1 to 128 characters.")
     if not normalized_actor or len(normalized_actor) > 256:
@@ -724,7 +727,7 @@ def add_asset_observation(
                 project_id,
                 asset_type,
                 canonical_value,
-                display_name.strip() if display_name else None,
+                normalized_display_name,
                 now,
                 now,
             ),
