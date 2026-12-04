@@ -109,3 +109,54 @@ def test_nmap_adapter_does_not_accept_nonzero_process_output() -> None:
 
     with pytest.raises(ScanParseError, match="status 1"):
         NmapAdapter.parse_output(result)
+
+
+
+def test_nmap_adapter_builds_service_detection_for_explicit_ports() -> None:
+    command = NmapAdapter().build_service_detection_command(
+        target="192.0.2.10",
+        ports=(443, 22, 8080),
+        executable_path="/usr/bin/nmap",
+    )
+
+    assert command.executable == "/usr/bin/nmap"
+    assert command.target == "192.0.2.10"
+    assert command.args == (
+        "-sT",
+        "-sV",
+        "--version-light",
+        "-T2",
+        "-p",
+        "22,443,8080",
+        "-oX",
+        "-",
+        "--reason",
+        "192.0.2.10",
+    )
+
+
+@pytest.mark.parametrize(
+    "ports",
+    [
+        (),
+        (0,),
+        (65536,),
+        (True,),
+        (22, 22),
+        tuple(range(1, 102)),
+    ],
+)
+def test_nmap_adapter_rejects_invalid_service_detection_ports(ports) -> None:
+    with pytest.raises(ValueError):
+        NmapAdapter().build_service_detection_command(
+            target="192.0.2.10",
+            ports=ports,
+        )
+
+
+def test_nmap_adapter_service_detection_rejects_hostname_target() -> None:
+    with pytest.raises(ValueError, match="literal IP address"):
+        NmapAdapter().build_service_detection_command(
+            target="scanner.example.test",
+            ports=(443,),
+        )
