@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from vre.core.models import ParseResult, ServiceFingerprint
+from vre.core.models import ParseResult, ServiceFingerprint, ServiceResearch
 from vre.core.tasks import TaskAction, TaskStatus
 from vre.storage import (
     claim_next_task,
@@ -492,11 +492,7 @@ def test_worker_runs_per_port_service_detection_and_merges_fingerprints(monkeypa
         "vre.worker.research_services",
         lambda services: (
             [
-                {
-                    "fingerprint": item,
-                    "candidates": [],
-                    "notes": [],
-                }
+                ServiceResearch(fingerprint=item)
                 for item in services
             ],
             [],
@@ -571,7 +567,7 @@ def test_worker_keeps_discovery_report_when_service_detection_is_denied(monkeypa
         "vre.worker.research_services",
         lambda services: (
             [
-                {"fingerprint": item, "candidates": [], "notes": []}
+                ServiceResearch(fingerprint=item)
                 for item in services
             ],
             [],
