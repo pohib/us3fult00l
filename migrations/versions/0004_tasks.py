@@ -17,6 +17,11 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.create_unique_constraint(
+        "uq_scope_decisions_engagement_decision",
+        "scope_decisions",
+        ["engagement_id", "decision_id"],
+    )
     op.create_table(
         "tasks",
         sa.Column("task_id", sa.String(36), primary_key=True),
@@ -45,7 +50,10 @@ def upgrade() -> None:
             ["engagement_id"], ["engagements.engagement_id"], ondelete="RESTRICT"
         ),
         sa.ForeignKeyConstraint(
-            ["scope_decision_id"], ["scope_decisions.decision_id"], ondelete="RESTRICT"
+            ["engagement_id", "scope_decision_id"],
+            ["scope_decisions.engagement_id", "scope_decisions.decision_id"],
+            ondelete="RESTRICT",
+            name="fk_tasks_scope_decision_engagement",
         ),
         sa.UniqueConstraint(
             "engagement_id", "idempotency_key", name="uq_tasks_engagement_idempotency"
@@ -97,3 +105,6 @@ def downgrade() -> None:
     op.drop_index("idx_tasks_scope_decision", table_name="tasks")
     op.drop_index("idx_tasks_engagement_status_created", table_name="tasks")
     op.drop_table("tasks")
+    op.drop_constraint(
+        "uq_scope_decisions_engagement_decision", "scope_decisions", type_="unique"
+    )
