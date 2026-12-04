@@ -714,7 +714,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Complete versioned plugin/adapter contracts, capability manifests, registry, compatibility checks, and failure isolation
 
 ## Milestone 7 — Guided follow-up reconnaissance (APTT Core; no LLM dependency)
-- [ ] Build the declarative Tool Capability Registry for domain/action/platform/input-format coverage; distinguish import-only, command-guidance, and executable adapters, and never imply a binary is installed or executable merely because it is catalogued.
+- [ ] Build the declarative Tool Capability Registry for domain/action/platform/import-format coverage; distinguish import-only, command-guidance, and executable adapters, and never imply a binary is installed or executable merely because it is catalogued.
 - [x] Persist the Project → Engagement workspace foundation with stable identifiers, lifecycle state, assessment profile, operating mode, objective, and a declared scope record; expose create/list/status operations through CLI and local API.
 - [x] Complete and CI-verify direct project and engagement detail/retrieval operations through CLI and local API.
 - [x] Bind reports and recommendation lifecycle state to an explicit engagement; isolate recommendation status by engagement and retain legacy unassigned report history without silently assigning it to a new workspace.
