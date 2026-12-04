@@ -1536,13 +1536,14 @@ def test_extended_cwe_rules_cover_session_and_credential_weaknesses() -> None:
         Finding(source="burp", finding_id="fixation", title="Session fixation after login"),
         Finding(source="zap", finding_id="expiry", title="Expired session remains valid"),
         Finding(source="semgrep", finding_id="hardcoded", title="Hard-coded credentials in source"),
-        Finding(source="scanner", finding_id="plaintext", title="Credentials stored in plaintext"),
+        Finding(source="scanner", finding_id="password-plaintext", title="Password stored in plaintext"),
+        Finding(source="scanner", finding_id="credential-transport", title="Insecure credential transport"),
         Finding(source="scanner", finding_id="missing-auth", title="Missing authentication for critical function"),
     ]
     hypotheses = infer_cwe_hypotheses(findings)
     by_id = {item.cwe_id: item for item in hypotheses}
 
-    assert set(by_id) == {"CWE-306", "CWE-384", "CWE-522", "CWE-613", "CWE-798"}
+    assert set(by_id) == {"CWE-256", "CWE-306", "CWE-384", "CWE-522", "CWE-613", "CWE-798"}
     assert all(item.confidence == "low" for item in hypotheses)
     refs = references_for_hypotheses(hypotheses)
     assert "aptt.vuln.authentication" in refs

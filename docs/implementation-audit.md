@@ -184,3 +184,5 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 
 
 - Mapping review correction: CWE-942 now targets permissive cross-domain security policies that include untrusted domains, consistent with the MITRE definition. Generic permissive CORS wording no longer maps to CWE-942; a regression test protects this distinction. See MITRE's [CWE-942 definition](https://cwe.mitre.org/data/definitions/942.html).
+
+- Credential mapping precision: explicit plaintext-password-storage indicators now map to CWE-256, while CWE-522 is reserved for broader insufficient protection/insecure transport of credentials. This follows the MITRE relationship in which CWE-256 is a more specific child of CWE-522; regression coverage keeps the two cases distinct. [MITRE CWE-256](https://cwe.mitre.org/data/definitions/256.html).

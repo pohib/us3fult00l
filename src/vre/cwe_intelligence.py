@@ -385,14 +385,34 @@ _RULES = (
         "validate status through the approved secret-management process.",
     ),
     _Rule(
+        "CWE-256",
+        "Plaintext storage of a password",
+        "aptt.vuln.authentication",
+        (
+            re.compile(r"\bplaintext password storage\b", re.I),
+            re.compile(r"\bpassword stored in plaintext\b", re.I),
+            re.compile(r"\bcleartext password (?:storage|in configuration)\b", re.I),
+            re.compile(r"\bpasswords? stored in cleartext\b", re.I),
+        ),
+        (
+            "the exact password storage location and affected application component",
+            "whether the stored value is a password rather than another credential type",
+            "code or configuration evidence showing a password is stored reversibly or in plaintext",
+        ),
+        "Inspect password storage code and configuration without copying real values; "
+        "verify whether a one-way password hash is used and whether access to the "
+        "underlying store is appropriately restricted.",
+    ),
+    _Rule(
         "CWE-522",
         "Insufficiently protected credentials",
         "aptt.vuln.authentication",
         (
             re.compile(r"\binsufficiently protected credentials\b", re.I),
-            re.compile(r"\bcredentials stored in plaintext\b", re.I),
-            re.compile(r"\bplaintext password storage\b", re.I),
-            re.compile(r"\bweak password hashing\b", re.I),
+            re.compile(r"\bcredentials stored without encryption\b", re.I),
+            re.compile(r"\bcredentials transmitted without encryption\b", re.I),
+            re.compile(r"\binsecure credential transport\b", re.I),
+            re.compile(r"\bcredentials exposed in transit\b", re.I),
         ),
         (
             "the credential storage or transport mechanism",
@@ -438,6 +458,7 @@ _EXPLICIT_CWE_REFS = {
     "CWE-209": "aptt.cwe.selection-mapping",
     "CWE-306": "aptt.vuln.authentication",
     "CWE-798": "aptt.vuln.authentication",
+    "CWE-256": "aptt.vuln.authentication",
     "CWE-522": "aptt.vuln.authentication",
     "CWE-942": "aptt.cwe.selection-mapping",
     "CWE-79": "aptt.vuln.xss",
