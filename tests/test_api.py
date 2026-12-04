@@ -569,3 +569,36 @@ def test_task_manager_blocks_action_above_impact_profile() -> None:
     task = created.json()
     assert task["status"] == "blocked"
     assert task["scope_decision_id"]
+
+
+
+def test_task_creation_uses_manual_assisted_and_automated_modes() -> None:
+    project = client.post("/v1/projects", json={"name": "Operating modes"}).json()
+    expected = {
+        "manual": "awaiting_operator",
+        "assisted": "awaiting_approval",
+        "automated": "queued",
+    }
+    for mode, expected_status in expected.items():
+        engagement = client.post(
+            f"/v1/projects/{project['project_id']}/engagements",
+            json={
+                "name": f"{mode} engagement",
+                "operating_mode": mode,
+                "scope_mode": "unscoped",
+                "execution_impact_profile": "active",
+            },
+        ).json()
+        response = client.post(
+            f"/v1/engagements/{engagement['engagement_id']}/tasks",
+            json={
+                "task_type": "network_discovery",
+                "target": "198.51.100.43",
+                "action": "active_scanning",
+                "tool_id": "nmap",
+                "idempotency_key": f"mode-{mode}",
+                "created_by": "api-test-operator",
+            },
+        )
+        assert response.status_code == 200
+        assert response.json()["status"] == expected_status
