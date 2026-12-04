@@ -9,11 +9,15 @@ from vre.config import settings
 
 
 @pytest.fixture(autouse=True)
-def isolate_postgresql_database():
-    """Give each test a clean PostgreSQL state after Alembic has applied the schema."""
+def isolate_postgresql_database(request):
+    """Reset PostgreSQL only for tests that exercise persisted application state."""
+    if request.module.__name__ not in {"test_api", "test_cli", "test_storage"}:
+        yield
+        return
+
     database_url = os.environ.get("APTT_DATABASE_URL", settings.database_url)
     if not database_url:
-        pytest.skip("APTT_DATABASE_URL is required for PostgreSQL-backed tests")
+        pytest.fail("APTT_DATABASE_URL is required for PostgreSQL-backed tests")
     if not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
         pytest.fail("Tests require PostgreSQL; SQLite is not a supported runtime backend")
 
