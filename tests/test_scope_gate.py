@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from types import SimpleNamespace
 
 from vre.core.scope import ScopeAction, ScopeDecision, ScopeRequest
 from vre.tools.adapter import ExecutionContext, ExecutionDenied
@@ -59,7 +60,7 @@ def test_persistent_gate_revalidates_and_records_fresh_decision(monkeypatch) -> 
     )
     monkeypatch.setattr(
         "vre.storage.get_engagement",
-        lambda engagement_id: type("Engagement", (), {"status": "active", "scope_mode": "scoped"})(),
+        lambda _: SimpleNamespace(status="active", scope_mode="scoped"),
     )
 
     def record(request, *, created_by, task_id=None):
@@ -105,7 +106,7 @@ def test_persistent_gate_rejects_mismatched_target_before_revalidation(monkeypat
     )
     monkeypatch.setattr(
         "vre.storage.get_engagement",
-        lambda engagement_id: type("Engagement", (), {"status": "active", "scope_mode": "scoped"})(),
+        lambda _: SimpleNamespace(status="active", scope_mode="scoped"),
     )
     recorded = False
 
@@ -131,7 +132,7 @@ def test_persistent_gate_fails_closed_when_current_policy_denies(monkeypatch) ->
     )
     monkeypatch.setattr(
         "vre.storage.get_engagement",
-        lambda engagement_id: type("Engagement", (), {"status": "active", "scope_mode": "scoped"})(),
+        lambda _: SimpleNamespace(status="active", scope_mode="scoped"),
     )
 
     def record(request, *, created_by, task_id=None):
@@ -170,7 +171,7 @@ def test_persistent_gate_rejects_task_lineage_mismatch(monkeypatch) -> None:
     monkeypatch.setattr("vre.storage.get_scope_decision", lambda *_: prior)
     monkeypatch.setattr(
         "vre.storage.get_engagement",
-        lambda engagement_id: type("Engagement", (), {"status": "active", "scope_mode": "scoped"})(),
+        lambda _: SimpleNamespace(status="active", scope_mode="scoped"),
     )
 
     def record(*args, **kwargs):
