@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-04  
 Audited branch: `main`  
-Baseline commit: `7a0ea8ff56e68a15020512bcd1cc2fd19bfcc28c`
+Baseline commit: `6ae9eafbdf5ae59ceb492bdd0e7223eaff78050a`
 
 ## Scope and interpretation
 
@@ -27,6 +27,7 @@ This audit checks the code that exists today against the product architecture an
 - Added persistent report identifiers to saved reports and API responses, including in-memory ID recovery for older report JSON that predates the field.
 - Added scanner input provenance metadata: caller/file source name and SHA-256 of decoded input before parser normalization. This is metadata only; raw scanner files are not yet retained as first-class artifacts.
 - Made service-state handling case-insensitive and improved CLI output-file error handling.
+- Preserved NVD CVSS version and vector alongside the score, and included them in terminal reports.
 - Added explicit per-service vulnerability lookup states (`not_attempted`, `completed`, `partial`, `failed`, `deferred`) so deferred or failed NVD requests cannot be mistaken for successful no-CVE research.
 - Removed remaining user-facing legacy VRE branding from parser errors and default source User-Agent strings.
 
