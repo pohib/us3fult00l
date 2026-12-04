@@ -319,6 +319,16 @@ aptt tasks show "$TASK_ID"
 aptt tasks list --engagement-id "$ENGAGEMENT_ID"
 ```
 
+Check the corresponding API resources against the same PostgreSQL records:
+
+```bash
+curl -fsS "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID" | python -m json.tool
+curl -fsS "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID/recommendations" | python -m json.tool
+curl -fsS "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID/tasks" | python -m json.tool
+curl -fsS "http://127.0.0.1:8765/v1/tasks/$TASK_ID/events" | python -m json.tool
+curl -fsS "http://127.0.0.1:8765/v1/tasks/$TASK_ID/artifacts" | python -m json.tool
+```
+
 The Worker runs asynchronously. Repeat `aptt tasks show "$TASK_ID"` until the task reaches a terminal state (`completed`, `failed`, or `blocked`). A successful run should include an Nmap result and task artifacts.
 
 Inspect lifecycle events and artifacts:
