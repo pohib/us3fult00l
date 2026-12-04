@@ -893,6 +893,7 @@ def test_gui_knowledge_base_is_separate_offline_sidebar_workspace(monkeypatch) -
     monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
     window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
     window.resize(800, 600)
+    window.show()
     window.navigate("knowledge_base")
     application.processEvents()
 
