@@ -313,6 +313,10 @@ def test_cli_creates_workspace_and_attaches_reports_to_engagement(
     assert "nmap" in listing
     assert "1" in listing
 
+    run(["recommendations", "list", "--engagement-id", engagement["engagement_id"]])
+    recommendation_history = json.loads(capsys.readouterr().out)
+    assert isinstance(recommendation_history, list)
+
 
 
 def test_cli_bare_history_command_lists_reports(tmp_path, monkeypatch, capsys) -> None:
