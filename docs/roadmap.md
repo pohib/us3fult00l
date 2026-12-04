@@ -611,8 +611,9 @@ below remain the source of truth for individual acceptance items.
   Full target/asset graph correlation remains incomplete.
 - A first engagement finding registry is implemented alongside immutable report
   snapshots: stable source-aware IDs, repeated-report aggregation, isolated
-  lifecycle states, and CLI/API list/update operations. Cross-source semantic
-  duplicate review, analyst notes, and evidence attachment workflows remain open.
+  lifecycle states, append-only analyst transition events, and CLI/API
+  list/update/history operations. Cross-source semantic duplicate review,
+  analyst notes, and evidence attachment workflows remain open.
 - The Worker currently executes only the bounded Nmap quick_tcp path and
   authorized per-port service detection. The wider tool registry is a
   capability catalog, not a set of runnable adapters.
