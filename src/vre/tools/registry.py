@@ -76,10 +76,16 @@ class ToolCapabilityRegistry:
         return capability.model_copy(deep=True) if capability is not None else None
 
     def list(
-        self, domain: str | None = None, action: str | None = None
+        self,
+        domain: str | None = None,
+        action: str | None = None,
+        platform: str | None = None,
+        import_format: str | None = None,
     ) -> list[ToolCapability]:
         normalized_domain = domain.casefold() if domain else None
         normalized_action = action.casefold() if action else None
+        normalized_platform = platform.casefold() if platform else None
+        normalized_format = import_format.casefold() if import_format else None
         matches = [
             capability
             for capability in self._capabilities.values()
@@ -90,6 +96,14 @@ class ToolCapabilityRegistry:
             and (
                 normalized_action is None
                 or normalized_action in capability.actions
+            )
+            and (
+                normalized_platform is None
+                or normalized_platform in capability.supported_platforms
+            )
+            and (
+                normalized_format is None
+                or normalized_format in capability.import_formats
             )
         ]
         return [
