@@ -158,3 +158,46 @@ def test_worker_blocks_queued_task_when_engagement_closes_before_dispatch() -> N
     assert blocked is not None
     assert blocked.status is TaskStatus.BLOCKED
     assert "active engagement" in (blocked.error or "")
+
+
+
+def test_worker_propagates_persisted_cancellation_to_execution(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def blocked_run(
+        self, *, engagement_id, target, third_party, task_id=None
+    ):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", blocked_run)
+    worker = TaskWorker(
+        WorkerConfig(worker_id="worker-cancellation-test", lease_seconds=12)
+    )
+
+    async def scenario() -> None:
+        running = asyncio.create_task(
+            worker.run_once(engagement_id=engagement.engagement_id)
+        )
+        await asyncio.wait_for(started.wait(), timeout=5)
+        await asyncio.to_thread(
+            transition_task_record,
+            task.task_id,
+            TaskAction.CANCEL,
+            actor="operator-request",
+        )
+        await asyncio.wait_for(running, timeout=5)
+
+    asyncio.run(scenario())
+
+    cancelled_task = get_task(task.task_id)
+    assert cancelled.is_set()
+    assert cancelled_task is not None
+    assert cancelled_task.status is TaskStatus.CANCELLED
+    assert cancelled_task.worker_id is None
