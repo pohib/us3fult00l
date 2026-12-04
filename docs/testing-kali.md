@@ -24,6 +24,7 @@ Find the installed application directory:
 
 ```bash
 APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/aptt/app"
+FIXTURE="/app/tests/fixtures/nmap_full_normal.txt"
 ```
 
 Verify that help does not start application services and that normal commands do not print Compose container summaries:
@@ -94,7 +95,7 @@ Check that results show each capability's integration maturity. Catalog-only and
 The repository includes a sanitized Nmap fixture:
 
 ```bash
-aptt analyze "$APP_DIR/tests/fixtures/nmap_full_normal.txt" --no-enrich --json --no-store
+aptt analyze "$FIXTURE" --no-enrich --json --no-store
 ```
 
 This checks input reading, format detection, Nmap normal-text parsing, normalized JSON output, and the no-store option.
@@ -102,13 +103,13 @@ This checks input reading, format detection, Nmap normal-text parsing, normalize
 Run one optional online-enrichment pass (NVD, CISA KEV, and available PoC metadata sources). It needs outbound internet access and may be slower or return source warnings when a provider is rate-limited:
 
 ```bash
-aptt analyze "$APP_DIR/tests/fixtures/nmap_full_normal.txt" --json --no-store
+aptt analyze "$FIXTURE" --json --no-store
 ```
 
 Run it again without `--no-store` to test PostgreSQL report persistence:
 
 ```bash
-aptt analyze "$APP_DIR/tests/fixtures/nmap_full_normal.txt" --no-enrich
+aptt analyze "$FIXTURE" --no-enrich
 aptt history list
 ```
 
@@ -123,7 +124,7 @@ Create a second saved report from the fixture, copy both IDs from history, and
 test the comparison command:
 
 ```bash
-aptt analyze "$APP_DIR/tests/fixtures/nmap_full_normal.txt" --no-enrich
+aptt analyze "$FIXTURE" --no-enrich
 aptt history compare <BEFORE_REPORT_ID> <AFTER_REPORT_ID> --json
 ```
 
@@ -138,26 +139,26 @@ For paste mode, enter a few lines of sample scanner output and finish with `.end
 
 ### Test other supported scanner formats
 
-Use real exports from the corresponding scanners, or sanitized fixtures. Run each file through the same command shape, substituting the appropriate format:
+Use real exports from the corresponding scanners, or sanitized fixtures. For this Compose installation, copy a host file into the mounted input directory (for example, cp ./scan.xml "$APP_DIR/input/scan.xml") and pass its container path (/input/scan.xml). Run each file through the same command shape, substituting the appropriate format:
 
 ```bash
-aptt analyze <FILE> --format nmap_xml --no-enrich --json --no-store
-aptt analyze <FILE> --format nmap_grepable --no-enrich --json --no-store
-aptt analyze <FILE> --format nuclei_json --no-enrich --json --no-store
-aptt analyze <FILE> --format nuclei_jsonl --no-enrich --json --no-store
-aptt analyze <FILE> --format nuclei_text --no-enrich --json --no-store
-aptt analyze <FILE> --format sarif --no-enrich --json --no-store
-aptt analyze <FILE> --format nessus_xml --no-enrich --json --no-store
-aptt analyze <FILE> --format zap_xml --no-enrich --json --no-store
-aptt analyze <FILE> --format trivy_json --no-enrich --json --no-store
-aptt analyze <FILE> --format sqlmap_text --no-enrich --json --no-store
-aptt analyze <FILE> --format whatweb_json --no-enrich --json --no-store
-aptt analyze <FILE> --format masscan_json --no-enrich --json --no-store
-aptt analyze <FILE> --format openvas_xml --no-enrich --json --no-store
-aptt analyze <FILE> --format nikto_text --no-enrich --json --no-store
-aptt analyze <FILE> --format burp_xml --no-enrich --json --no-store
-aptt analyze <FILE> --format grype_json --no-enrich --json --no-store
-aptt analyze <FILE> --format osv_scanner_json --no-enrich --json --no-store
+aptt analyze /input/FILE --format nmap_xml --no-enrich --json --no-store
+aptt analyze /input/FILE --format nmap_grepable --no-enrich --json --no-store
+aptt analyze /input/FILE --format nuclei_json --no-enrich --json --no-store
+aptt analyze /input/FILE --format nuclei_jsonl --no-enrich --json --no-store
+aptt analyze /input/FILE --format nuclei_text --no-enrich --json --no-store
+aptt analyze /input/FILE --format sarif --no-enrich --json --no-store
+aptt analyze /input/FILE --format nessus_xml --no-enrich --json --no-store
+aptt analyze /input/FILE --format zap_xml --no-enrich --json --no-store
+aptt analyze /input/FILE --format trivy_json --no-enrich --json --no-store
+aptt analyze /input/FILE --format sqlmap_text --no-enrich --json --no-store
+aptt analyze /input/FILE --format whatweb_json --no-enrich --json --no-store
+aptt analyze /input/FILE --format masscan_json --no-enrich --json --no-store
+aptt analyze /input/FILE --format openvas_xml --no-enrich --json --no-store
+aptt analyze /input/FILE --format nikto_text --no-enrich --json --no-store
+aptt analyze /input/FILE --format burp_xml --no-enrich --json --no-store
+aptt analyze /input/FILE --format grype_json --no-enrich --json --no-store
+aptt analyze /input/FILE --format osv_scanner_json --no-enrich --json --no-store
 ```
 
 Supported input types and their expected exports are documented in [scanner-formats.md](scanner-formats.md). A parser should either produce a structured report or a clear unsupported/invalid-input error; it must not silently reinterpret unrelated input as Nmap.
@@ -202,7 +203,7 @@ aptt engagements show "$ENGAGEMENT_ID"
 Attach the Nmap fixture report to this Engagement and inspect the engagement-specific history:
 
 ```bash
-aptt analyze "$APP_DIR/tests/fixtures/nmap_full_normal.txt" \
+aptt analyze "$FIXTURE" \
   --no-enrich --engagement-id "$ENGAGEMENT_ID"
 aptt history list --engagement-id "$ENGAGEMENT_ID"
 aptt recommendations list --engagement-id "$ENGAGEMENT_ID"
@@ -258,7 +259,7 @@ Create a technical target/action/time policy. No legal authorization reference o
 ```bash
 NOW="$(date --iso-8601=seconds)"
 UNTIL="$(date -d '+2 hours' --iso-8601=seconds)"
-cat > "$APP_DIR/scope-policy.json" <<EOF
+cat > "$APP_DIR/input/scope-policy.json" <<EOF
 {
   "inclusions": [{"kind": "ip", "value": "127.0.0.1"}],
   "exclusions": [{"kind": "ip", "value": "127.0.0.2"}],
@@ -270,7 +271,7 @@ EOF
 
 aptt scope set \
   --engagement-id "$SCOPED_ENGAGEMENT_ID" \
-  --policy-json "$APP_DIR/scope-policy.json" \
+  --policy-json /input/scope-policy.json \
   --created-by kali-smoke-test \
   --reason "Test technical target/action/time policy"
 
@@ -345,13 +346,13 @@ If artifact metadata is returned, copy an artifact ID and download it:
 ```bash
 aptt tasks artifacts "$TASK_ID" \
   --download <ARTIFACT_ID> \
-  --output ./aptt-worker-artifact.xml
+  --output /app/data/aptt-worker-artifact.xml
 ```
 
 Verify the downloaded artifact exists and is non-empty:
 
 ```bash
-ls -lh ./aptt-worker-artifact.xml
+ls -lh "$APP_DIR/data/aptt-worker-artifact.xml"
 ```
 
 Inspect Worker logs if the task fails:
