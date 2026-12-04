@@ -46,6 +46,7 @@ def _prior(context: ExecutionContext, *, allowed: bool = True) -> dict[str, obje
         "decision": decision,
         "policy_version": 1,
         "task_id": context.task_id,
+        "scope_mode": "scoped",
     }
 
 
@@ -55,6 +56,10 @@ def test_persistent_gate_revalidates_and_records_fresh_decision(monkeypatch) -> 
     monkeypatch.setattr(
         "vre.storage.get_scope_decision",
         lambda engagement_id, decision_id: _prior(context),
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_engagement",
+        lambda engagement_id: type("Engagement", (), {"status": "active", "scope_mode": "scoped"})(),
     )
 
     def record(request, *, created_by, task_id=None):
@@ -98,6 +103,10 @@ def test_persistent_gate_rejects_mismatched_target_before_revalidation(monkeypat
         "vre.storage.get_scope_decision",
         lambda *_: _prior(context.model_copy(update={"target": "192.0.2.11"})),
     )
+    monkeypatch.setattr(
+        "vre.storage.get_engagement",
+        lambda engagement_id: type("Engagement", (), {"status": "active", "scope_mode": "scoped"})(),
+    )
     recorded = False
 
     def record(*args, **kwargs):
@@ -119,6 +128,10 @@ def test_persistent_gate_fails_closed_when_current_policy_denies(monkeypatch) ->
     monkeypatch.setattr(
         "vre.storage.get_scope_decision",
         lambda *_: _prior(context),
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_engagement",
+        lambda engagement_id: type("Engagement", (), {"status": "active", "scope_mode": "scoped"})(),
     )
 
     def record(request, *, created_by, task_id=None):
@@ -155,6 +168,10 @@ def test_persistent_gate_rejects_task_lineage_mismatch(monkeypatch) -> None:
     prior = _prior(context)
     prior["task_id"] = str(uuid4())
     monkeypatch.setattr("vre.storage.get_scope_decision", lambda *_: prior)
+    monkeypatch.setattr(
+        "vre.storage.get_engagement",
+        lambda engagement_id: type("Engagement", (), {"status": "active", "scope_mode": "scoped"})(),
+    )
 
     def record(*args, **kwargs):
         raise AssertionError("Mismatched task lineage must be rejected before revalidation.")
