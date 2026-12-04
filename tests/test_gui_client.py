@@ -484,3 +484,63 @@ def test_gui_scope_policy_dialog_scrolls_instead_of_clipping_fields(
     dialog.close()
     window.close()
     application.processEvents()
+
+
+def test_gui_task_details_loads_state_events_and_artifacts(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTableWidget
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.navigate("tasks")
+    table = window._tables["tasks"]
+    table.setColumnCount(5)
+    table.setRowCount(1)
+    from PySide6.QtWidgets import QTableWidgetItem
+
+    table.setItem(0, 4, QTableWidgetItem("task-123"))
+    calls = []
+
+    def request(method, path, callback, **_kwargs):
+        calls.append((method, path, callback))
+
+    monkeypatch.setattr(window, "_request", request)
+    window.show_selected_task_details()
+
+    assert [path for _method, path, _callback in calls] == [
+        "/v1/tasks/task-123",
+        "/v1/tasks/task-123/events",
+        "/v1/tasks/task-123/artifacts",
+    ]
+    calls[0][2]({"task_id": "task-123", "status": "succeeded"})
+    calls[1][2]({
+        "events": [{
+            "occurred_at": "2026-12-04T10:00:00Z",
+            "event_type": "completed",
+            "actor": "worker",
+            "summary": "Task completed",
+        }]
+    })
+    calls[2][2]({
+        "artifacts": [{
+            "artifact_id": "artifact-1",
+            "name": "scan.xml",
+            "media_type": "application/xml",
+            "size_bytes": 100,
+            "sha256": "a" * 64,
+            "created_at": "2026-12-04T10:00:00Z",
+        }]
+    })
+    dialog = window._active_task_dialog
+    assert dialog is not None
+    details = dialog.findChild(QPlainTextEdit, "taskDetailsView")
+    events = dialog.findChild(QPlainTextEdit, "taskEventsView")
+    artifacts = dialog.findChild(QTableWidget, "taskArtifactsTable")
+    assert details is not None and '"succeeded"' in details.toPlainText()
+    assert events is not None and "Task completed" in events.toPlainText()
+    assert artifacts is not None and artifacts.rowCount() == 1
+    window.close()
+    assert application is not None
