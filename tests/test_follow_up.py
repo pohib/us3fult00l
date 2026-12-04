@@ -535,3 +535,42 @@ def test_follow_up_recommendations_reference_existing_knowledge_articles() -> No
     for recommendation in recommendations:
         for kb_id in recommendation.knowledge_base_refs:
             assert knowledge_base.show(kb_id).kb_id == kb_id
+
+
+def test_active_directory_follow_up_links_to_ad_and_ldap_guides() -> None:
+    from vre.knowledge_base import KnowledgeBase
+
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="192.0.2.91",
+                port=445,
+                protocol="tcp",
+                state="open",
+                service="microsoft-ds",
+            ),
+            ServiceFingerprint(
+                host="192.0.2.91",
+                port=389,
+                protocol="tcp",
+                state="open",
+                service="ldap",
+            ),
+        ],
+        [HostFingerprint(address="192.0.2.91", status="up", os_matches=["Windows Server"])],
+    )
+    ad_recommendation = next(
+        item for item in recommendations
+        if item.objective == "Identify Active Directory domain-controller indicators"
+    )
+    assert (
+        "aptt.endpoint.active-directory.security-assessment"
+        in ad_recommendation.knowledge_base_refs
+    )
+    assert (
+        "aptt.identity.ldap.signing-channel-binding"
+        in ad_recommendation.knowledge_base_refs
+    )
+    kb = KnowledgeBase()
+    for kb_id in ad_recommendation.knowledge_base_refs:
+        assert kb.show(kb_id).kb_id == kb_id
