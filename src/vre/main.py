@@ -318,7 +318,7 @@ def run(argv: Sequence[str] | None = None) -> None:
     parser = _build_parser()
     args = parser.parse_args(argv)
     bind_host = args.host if args.command == "serve" else settings.host
-    if args.command in {"serve", None} and not _is_loopback_host(bind_host):
+    if args.command == "serve" and not _is_loopback_host(bind_host):
         parser.error(
             "remote API binding is disabled: APTT has no API authentication yet; "
             "use 127.0.0.1, ::1, or localhost"
@@ -379,13 +379,8 @@ def run(argv: Sequence[str] | None = None) -> None:
             log_level=args.log_level.lower(),
         )
         return
-    # Backward-compatible default: running 'aptt' without a subcommand starts the API.
-    uvicorn.run(
-        "vre.api.app:app",
-        host=settings.host,
-        port=settings.port,
-        log_level=settings.log_level.lower(),
-    )
+    parser.print_help()
+    return
 
 
 if __name__ == "__main__":
