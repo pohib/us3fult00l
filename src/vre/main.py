@@ -487,7 +487,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             else:
                 print(_render_text(report))
         else:
-            reports = list_reports(engagement_id=args.engagement_id)
+            reports = list_reports(engagement_id=getattr(args, "engagement_id", None))
             if not reports:
                 print("No saved reports yet. Run `aptt analyze <file>` first.")
             else:
