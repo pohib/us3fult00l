@@ -334,10 +334,11 @@ def research_services(
         completed = index in completed_indexes
         failed = index in failed_indexes
         deferred = index in deferred_indexes
-        if failed and (completed or deferred):
-            lookup_status: Literal[
+        lookup_status: Literal[
             "not_attempted", "completed", "partial", "failed", "deferred"
-        ] = "partial"
+        ]
+        if failed and (completed or deferred):
+            lookup_status = "partial"
         elif failed:
             lookup_status = "failed"
         elif deferred and completed:
