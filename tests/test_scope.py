@@ -29,7 +29,7 @@ def make_policy(**overrides: object) -> ScopePolicy:
         "authorization_reference": "ROE-2026-001",
         "authorizing_party": "Example Security Owner",
         "responsible_operator": "APTT Operator",
-        "confirmed_at": NOW,
+        "confirmed_at": now,
     }
     values.update(overrides)
     return ScopePolicy.model_validate(values)
@@ -126,7 +126,7 @@ def test_unrestricted_scope_requires_reason_and_separate_confirmation() -> None:
     policy = make_policy(
         mode=ScopeMode.UNRESTRICTED_TARGETS,
         unrestricted_reason="Written authorization covers the managed lab estate.",
-        unrestricted_confirmed_at=NOW,
+        unrestricted_confirmed_at=datetime.now(UTC),
     )
     assert evaluate_scope(
         policy,
