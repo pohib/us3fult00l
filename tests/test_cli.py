@@ -308,3 +308,18 @@ def test_cli_creates_workspace_and_attaches_reports_to_engagement(
     listing = capsys.readouterr().out
     assert "nmap" in listing
     assert "1" in listing
+
+
+
+def test_cli_bare_history_command_lists_reports(tmp_path, monkeypatch, capsys) -> None:
+    from vre.config import settings
+    from vre.core.models import ResearchReport
+    from vre.main import run
+    from vre.storage import save_report
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'history-command.db'}")
+    save_report(ResearchReport(parser="test", services=[]))
+
+    run(["history"])
+
+    assert "test" in capsys.readouterr().out
