@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from vre.core.assets import normalize_asset_value
+from vre.core.assets import AssetType, normalize_asset_value
 
 
 @pytest.mark.parametrize(
@@ -17,7 +17,7 @@ from vre.core.assets import normalize_asset_value
          "https://example.test/login"),
     ],
 )
-def test_asset_identity_normalization(asset_type: str, value: str, expected: str) -> None:
+def test_asset_identity_normalization(asset_type: AssetType, value: str, expected: str) -> None:
     assert normalize_asset_value(asset_type, value) == expected
 
 
@@ -31,6 +31,6 @@ def test_asset_identity_normalization(asset_type: str, value: str, expected: str
         ("url", "https://user:password@example.test/"),
     ],
 )
-def test_asset_identity_rejects_invalid_values(asset_type: str, value: str) -> None:
+def test_asset_identity_rejects_invalid_values(asset_type: AssetType, value: str) -> None:
     with pytest.raises(ValueError):
         normalize_asset_value(asset_type, value)
