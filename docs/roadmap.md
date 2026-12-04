@@ -617,6 +617,10 @@ below remain the source of truth for individual acceptance items.
 - The initial unified timeline now combines report, task, Scope decision, asset
   observation, and finding lifecycle events and is available through CLI/API.
   Broader event coverage, filtering, search, and GUI timeline views remain open.
+- A native PySide6 GUI shell now connects through the HTTP API and exposes the
+  first workspace views and basic project/engagement/asset/finding/task actions.
+  Complete GUI workflows, artifacts, connection profiles, and installers remain
+  open.
 - The Worker currently executes only the bounded Nmap quick_tcp path and
   authorized per-port service detection. The wider tool registry is a
   capability catalog, not a set of runnable adapters.
