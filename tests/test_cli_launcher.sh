@@ -30,7 +30,13 @@ DOCKER
 chmod +x "$APP/fake-bin/docker"
 export PATH="$APP/fake-bin:$PATH"
 
-# Help must not start infrastructure and must not trigger a build.
+# Bare help and subcommand help must not start infrastructure or trigger a build.
+: > "$APTT_TEST_DOCKER_LOG"
+HELP_OUTPUT="$("$TMP/aptt")"
+grep -q 'CLI_OUTPUT' <<< "$HELP_OUTPUT"
+! grep -q ' up ' "$APTT_TEST_DOCKER_LOG"
+! grep -q -- '--build' "$APTT_TEST_DOCKER_LOG"
+
 : > "$APTT_TEST_DOCKER_LOG"
 HELP_OUTPUT="$("$TMP/aptt" tools list --help)"
 grep -q 'CLI_OUTPUT' <<< "$HELP_OUTPUT"
