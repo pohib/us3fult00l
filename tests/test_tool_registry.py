@@ -59,3 +59,55 @@ def test_registry_rejects_duplicate_ids_and_supports_explicit_replacement() -> N
     updated_tool = registry.get("custom-tool")
     assert updated_tool is not None
     assert updated_tool.display_name == "Updated Tool"
+
+
+def test_expanded_catalog_covers_major_pentest_domains_without_claiming_adapters() -> None:
+    registry = create_default_tool_registry()
+    tools = registry.list()
+
+    assert len(tools) >= 50
+    assert {
+        "amass",
+        "subfinder",
+        "ffuf",
+        "feroxbuster",
+        "bloodhound",
+        "netexec",
+        "aircrack-ng",
+        "bettercap",
+        "mobsf",
+        "frida",
+        "prowler",
+        "kubescape",
+        "semgrep",
+        "binwalk",
+        "wireshark",
+        "zeek",
+        "hashcat",
+        "hydra",
+        "metasploit-framework",
+        "searchsploit",
+    } <= {item.tool_id for item in tools}
+    assert all(not item.execution_adapter for item in tools)
+    assert all(item.integration_level == "catalog_only" for item in tools if item.tool_id not in {
+        "nmap", "nuclei", "owasp-zap", "nikto", "sqlmap", "whatweb",
+        "masscan", "trivy", "nessus", "openvas", "burp-suite", "grype",
+        "osv-scanner",
+    })
+
+
+def test_catalog_filters_cover_wireless_mobile_cloud_and_packet_capture() -> None:
+    registry = create_default_tool_registry()
+
+    assert {"kismet", "aircrack-ng"} <= {
+        item.tool_id for item in registry.list(domain="wifi")
+    }
+    assert {"mobsf", "jadx", "apktool", "frida"} <= {
+        item.tool_id for item in registry.list(domain="mobile")
+    }
+    assert {"prowler", "scoutsuite"} <= {
+        item.tool_id for item in registry.list(domain="cloud")
+    }
+    assert {"wireshark", "tshark", "tcpdump"} <= {
+        item.tool_id for item in registry.list(import_format="pcap")
+    }
