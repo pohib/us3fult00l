@@ -590,17 +590,44 @@ The public identity has already moved to APTT, but the internal src/vre namespac
 
 Milestone 8 must not become a prerequisite for any core APTT capability.
 
+## Implementation snapshot — 2026-12-04
+
+This section records the current implementation boundary; milestone checkboxes
+below remain the source of truth for individual acceptance items.
+
+- The installable Linux CLI, Compose runtime, PostgreSQL migrations, API, and
+  asynchronous Worker are available. Linux and Windows launchers are being
+  aligned so routine CLI calls do not rebuild images, rerun migrations, or
+  print Compose lifecycle summaries.
+- Persistent Projects, Engagements, reports, recommendation history, task
+  lifecycle, Scope policy versions/decisions, and Nmap task artifacts are
+  implemented through PostgreSQL and exposed through the available CLI/API
+  surfaces.
+- The Worker currently executes only the bounded Nmap quick_tcp path and
+  authorized per-port service detection. The wider tool registry is a
+  capability catalog, not a set of runnable adapters.
+- GUI, complete target/asset graph, full Scope Manager, multi-domain execution,
+  PoC lifecycle/generation, session/C2 management, complete report exports,
+  native platform packages, and optional LLM integration remain roadmap work.
+- Scope remains optional through explicit Scoped and Unscoped Engagement
+  modes. Unscoped bypasses only Scope target allowlist matching. APTT does not
+  ask for or record an in-app legal-authorization attestation; legal
+  responsibility remains with the operator and is documented separately.
+- LLM integration remains the final optional layer and must not become a
+  dependency of Core, CLI, GUI, or deterministic planning.
+
 ## Milestone 0 — Standalone foundation
 - [x] Python package and installable CLI
 - [x] Input auto-detection and scanner adapters
 - [x] File, stdin, API-paste and interactive multiline CLI input
 - [x] Human-readable and JSON reports
 - [x] FastAPI health and analysis endpoints
-- [x] SQLite report history
+- [x] PostgreSQL report history (SQLite retained only as a one-time legacy import source)
 - [x] CLI history list/show commands
 - [x] HTTP report history endpoints
 - [ ] Report export to HTML/Markdown
-- [ ] Implement the workspace → project → engagement → target/asset hierarchy, project catalog, persistent working context, and project/engagement isolation
+- [x] Persist the initial Project → Engagement hierarchy, stable identifiers, lifecycle state, and engagement-linked report/recommendation isolation through PostgreSQL, CLI, and local API
+- [ ] Complete the workspace → project → engagement → target/asset hierarchy, project catalog, persistent working context, and full project/engagement isolation
 - [ ] Target/project/engagement grouping, assessment profiles (black-box / gray-box / white-box), scope boundaries, and tags
 - [ ] Configuration wizard and first-run diagnostics
 - [ ] Establish the cross-platform PySide6/Qt 6 desktop application shell for Windows and Kali Linux, dark design tokens, sidebar/top-bar/workspace layout, navigation model, global search/command palette, and reusable loading/empty/error states
@@ -700,9 +727,11 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 > **Implementation note (2026-12-04):** The first native asynchronous Worker is now implemented for Nmap `quick_tcp` on literal IP targets, followed by TCP `-sV --version-light` detection of discovered open ports with individual preflight and execution-time Scope decisions: PostgreSQL task claiming/leases, heartbeat renewal, bounded concurrency, dispatch-time policy revalidation, cancellation polling with executor process-group termination, stale-lease recovery without automatic replay, detected tool-version recording, and immutable attempt-versioned raw XML/stderr/normalized JSON/report artifacts with SHA-256 provenance. Parsed scans now pass through deterministic CVE/service research and the follow-up planner, and save an Engagement-linked report. Hostnames/CIDRs remain blocked until DNS/range matching is bound to Scope. CLI and Compose launch paths exist. The Worker does not complete this milestone: additional tool adapters, robust OS-process recovery after abrupt native Worker death, task dependencies/priorities/progress, and the broader import/enrichment/report job types remain open. Artifact metadata and raw-byte retrieval are available through CLI/API.
 - [ ] Rich terminal output, filtering, and severity summaries
 - [ ] Implement Russian/English CLI localization (--lang, APTT_LANG, system-locale fallback), localized help/errors/recommendations/reports, and locale-independent JSON contracts
-- [ ] Manual / assisted / automated operating modes, selectable per engagement or workflow
-- [ ] Persistent Task Manager with queues, dependencies, priorities, progress, statuses, retry/error details, and evidence/recommendation links
-- [ ] Background Worker for long-running scans, imports, enrichment, analysis, and reports, with persisted progress across application restarts
+- [x] Implement engagement-level Manual / Assisted / Automated operating modes and initial task-dispatch semantics; per-task overrides and richer workflow policies remain open
+- [x] Implement the initial PostgreSQL Task Manager: idempotent task creation, lifecycle transitions, append-only events, approval/start semantics, bounded retries, cancellation requests, worker leases, and artifact links
+- [ ] Complete Task Manager queues with dependencies, priorities, detailed progress, and richer evidence/recommendation orchestration
+- [x] Implement the asynchronous PostgreSQL Worker for the bounded Nmap quick_tcp path, per-port service detection, lease renewal, cancellation, stale-lease recovery without automatic replay, and immutable task artifacts
+- [ ] Extend Worker execution to imports, enrichment, general analysis/report jobs, and additional validated tool adapters
 - [ ] Terminal Manager for launching supported local tools, capturing stdout/stderr/exit status, associating output with tasks, and managing interactive local terminals
 - [ ] Separate management of optional authenticated remote-host connections and local tool terminals
 - [ ] Add a Session & C2 Integration Manager for authorized reverse/bind shell, authenticated shell, and agent/C2 session workflows; keep listener/controller configuration, session lifecycle, and local terminals as distinct entities
@@ -718,7 +747,8 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Add explicit-scope (default) and unrestricted-target-scope (“Без ограничений по Scope”) modes with persistent visibility, exclusions, and clear action/impact limits. Do not add legal authorization confirmation or consent gates; show the legal-responsibility notice in product documentation only.
 - [ ] Add central Scope Manager and mandatory Scope Enforcement checks at queue time and immediately before execution; revalidate DNS, redirects, resolved targets, policy version, action category, and time window
 - [x] Add the reusable PostgreSQL-backed execution-time Scope Gate foundation: require a persisted allowed preflight decision, verify its engagement/target/action/port/protocol/third-party context, re-evaluate the latest immutable policy immediately before process creation, persist the fresh decision, and fail closed. This primitive is injectable into the subprocess executor; it does not complete universal queue-time enforcement, DNS/redirect resolution, approval workflows, or emergency stop.
-- [ ] Add scope-policy versioning, immutable change history, policy-decision audit records, stale-task revalidation, and emergency stop for active tasks
+- [x] Add PostgreSQL-backed versioned Scope policy snapshots, immutable decision history, and stale-task policy revalidation in the current Nmap Worker path
+- [ ] Add emergency stop for active tasks and universal enforcement across future adapters
 - [ ] Add per-engagement/per-target action permissions and approval gates independent of target-scope breadth
 - [ ] Add Assessment Visibility settings: Standard, Low-impact/Low-noise, and Controlled detection validation; bounded rate/concurrency/scheduling/collection/retry controls and adapter capability disclosure
 - [ ] Add rules-of-engagement fields for SOC notification, test window, emergency contacts, permitted source addresses, expected telemetry, detection-validation objective, and recovery plan
@@ -739,7 +769,8 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Complete Qt/PySide6 and third-party dependency license review and publish dependency/license inventory
 - [ ] Complete Russian and English localization of GUI, CLI, Core messages, and report templates; test translation completeness and stable machine-readable output
 - [ ] Stable, versioned OpenAPI contract
-- [ ] API authentication and request limits before LAN exposure
+- [x] Require a bearer token for the current local API surface
+- [ ] Complete request limits, authenticated user identities/roles, token rotation, TLS, and the remaining security controls before LAN exposure
 - [ ] Prepare stable API and machine-readable response contracts for later LLM integrations
 - [ ] Windows installer, upgrade path, logs, and backup/restore
 - [ ] Implement project/workspace backup, restore preview, integrity manifests, schema migrations, interrupted-task recovery, and retention/archive behavior
@@ -786,8 +817,8 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Add a tool capability registry describing supported input/output formats, domains, authentication needs, action categories, version/option constraints, prerequisites, evidence produced, and separate import/execution/planning capabilities
 - [x] Add the initial adapter contract: immutable argv-based command specs, tool availability/version probing, bounded process execution, timeout/cancellation/output limits, and a mandatory injected Scope Gate interface.
 - [x] Add the initial Nmap adapter for local version detection, validated single-target quick TCP command construction, and XML output normalization with source hashing.
-- [x] Add the PostgreSQL-backed execution-time Scope Gate foundation: verify a persisted allowed preflight decision, match the exact engagement/target/action/port/protocol/third-party context, re-evaluate the latest immutable policy immediately before process creation, persist the fresh decision, and fail closed. Full policy-management workflows, DNS/redirect checks, queue-time enforcement, and emergency stop remain open.
-- [x] Add the initial scope-gated Nmap execution service: persist a preflight decision, refuse denied targets, invoke the bounded executor with the persistent Scope Gate, and normalize successful XML output with task-correlated provenance. This service is not yet exposed through Task Manager, CLI, GUI, or API.
+- [x] Add the PostgreSQL-backed execution-time Scope Gate: verify a persisted allowed preflight decision, match the exact engagement/target/action/port/protocol context, re-evaluate the latest immutable policy immediately before process creation, persist the fresh decision, and fail closed. DNS/redirect binding, universal adapter enforcement, and emergency stop remain open.
+- [x] Connect the scope-gated Nmap execution service to the PostgreSQL Task Manager and asynchronous Worker: persist preflight decisions, refuse denied targets, execute bounded Nmap quick_tcp and per-port-authorized service detection, normalize XML, and retain task-correlated artifacts. Hostnames/CIDRs and other adapters remain unsupported.
 - [ ] Implement a common Tool Integration Layer contract while keeping each adapter independently testable
 - [ ] Implement event-driven task orchestration so new evidence can update the engagement and enqueue deduplicated follow-up tasks
 - [ ] Add Nmap orchestration paths for XML-preferred structured import, normal/grepable import, watched-directory ingestion, and optional direct launch from APTT
