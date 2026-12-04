@@ -210,10 +210,25 @@ def test_scope_rejects_unsupported_protocol_values() -> None:
 
 
 
-def test_scope_does_not_treat_third_party_status_as_authorization_gate() -> None:
-    result = evaluate_scope(make_policy(), make_request(third_party=None))
+@pytest.mark.parametrize("third_party", [None, False, True])
+def test_third_party_status_is_metadata_not_a_scope_or_authorization_gate(
+    third_party: bool | None,
+) -> None:
+    result = evaluate_scope(make_policy(), make_request(third_party=third_party))
 
     assert result.allowed is True
+
+
+def test_legacy_authorization_metadata_is_ignored() -> None:
+    # Existing JSONB policy snapshots may contain these historical fields.
+    policy = make_policy(
+        authorization_reference="legacy-reference",
+        authorizing_party="legacy-party",
+        responsible_operator="legacy-operator",
+        confirmed_at=NOW,
+    )
+
+    assert evaluate_scope(policy, make_request()).allowed is True
 
 
 
