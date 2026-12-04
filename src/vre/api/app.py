@@ -2,6 +2,7 @@
 
 import hmac
 import ipaddress
+from contextlib import asynccontextmanager
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, HTTPException, Request
@@ -41,10 +42,19 @@ from vre.storage import (
     set_engagement_status,
     set_project_status,
     update_recommendation_status,
+    verify_database_connection,
 )
 from vre.tools.registry import create_default_tool_registry
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Validate the configured PostgreSQL backend before accepting requests."""
+    verify_database_connection()
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Automated Penetration Testing Toolkit",
     description=(
         "Parse scanner output and correlate discovered services with vulnerability "
