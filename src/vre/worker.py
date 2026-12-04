@@ -21,6 +21,7 @@ from vre.storage import (
     save_task_artifact,
     transition_task_record,
 )
+from vre.tools.adapter import ExecutionError
 from vre.tools.execution import ExecutionDenied, NmapExecutionService
 from vre.tools.scope_gate import PersistentScopeExecutionGate
 
@@ -322,79 +323,86 @@ class TaskWorker:
             )
         )
         if discovered_tcp_ports:
-            service_detection = await service.run_service_detection(
-                engagement_id=task.engagement_id,
-                target=task.target,
-                ports=discovered_tcp_ports,
-                third_party=third_party,
-                task_id=task.task_id,
-                attempt=task.attempt,
-            )
-            for port, reason in service_detection.denied_ports:
+            service_detection = None
+            try:
+                service_detection = await service.run_service_detection(
+                    engagement_id=task.engagement_id,
+                    target=task.target,
+                    ports=discovered_tcp_ports,
+                    third_party=third_party,
+                    task_id=task.task_id,
+                    attempt=task.attempt,
+                )
+            except ExecutionError as exc:
                 result.parsed.warnings.append(
-                    f"Service version detection skipped for TCP/{port}: {reason}"
+                    f"Nmap service version detection failed: {type(exc).__name__}: {exc}"
                 )
-            if service_detection.process is not None:
-                detection_process = service_detection.process
-                await asyncio.to_thread(
-                    save_task_artifact,
-                    task.task_id,
-                    name=(
-                        f"nmap-service-detection-{task.task_id}-"
-                        f"attempt-{task.attempt}.xml"
-                    ),
-                    media_type="application/xml",
-                    content=detection_process.stdout,
-                    actor=self.config.worker_id,
-                )
-                if detection_process.stderr:
-                    await asyncio.to_thread(
-                        save_task_artifact,
-                        task.task_id,
-                        name=(
-                            f"nmap-service-detection-{task.task_id}-"
-                            f"attempt-{task.attempt}.stderr.txt"
-                        ),
-                        media_type="text/plain; charset=utf-8",
-                        content=detection_process.stderr,
-                        actor=self.config.worker_id,
-                    )
-                if service_detection.parsed is not None:
-                    detection_normalized = (
-                        service_detection.parsed.model_dump_json(indent=2).encode("utf-8")
-                    )
-                    await asyncio.to_thread(
-                        save_task_artifact,
-                        task.task_id,
-                        name=(
-                            f"nmap-service-detection-{task.task_id}-"
-                            f"attempt-{task.attempt}.normalized.json"
-                        ),
-                        media_type="application/json",
-                        content=detection_normalized,
-                        actor=self.config.worker_id,
-                    )
-                    detected_by_key = {
-                        (item.host, item.port, item.protocol): item
-                        for item in service_detection.parsed.services
-                    }
-                    result.parsed.services = [
-                        detected_by_key.get(
-                            (item.host, item.port, item.protocol), item
-                        )
-                        for item in result.parsed.services
-                    ]
-                    result.parsed.findings.extend(service_detection.parsed.findings)
-                    result.parsed.warnings.extend(service_detection.parsed.warnings)
-                if service_detection.parse_error is not None:
+            if service_detection is not None:
+                for port, reason in service_detection.denied_ports:
                     result.parsed.warnings.append(
-                        "Nmap service version detection output was retained but "
-                        f"could not be parsed: {service_detection.parse_error}"
+                        f"Service version detection skipped for TCP/{port}: {reason}"
                     )
-            elif service_detection.denied_ports:
-                result.parsed.warnings.append(
-                    "No discovered TCP ports were eligible for service version detection."
-                )
+                if service_detection.process is not None:
+                    detection_process = service_detection.process
+                    await asyncio.to_thread(
+                        save_task_artifact,
+                        task.task_id,
+                        name=(
+                            f"nmap-service-detection-{task.task_id}-"
+                            f"attempt-{task.attempt}.xml"
+                        ),
+                        media_type="application/xml",
+                        content=detection_process.stdout,
+                        actor=self.config.worker_id,
+                    )
+                    if detection_process.stderr:
+                        await asyncio.to_thread(
+                            save_task_artifact,
+                            task.task_id,
+                            name=(
+                                f"nmap-service-detection-{task.task_id}-"
+                                f"attempt-{task.attempt}.stderr.txt"
+                            ),
+                            media_type="text/plain; charset=utf-8",
+                            content=detection_process.stderr,
+                            actor=self.config.worker_id,
+                        )
+                    if service_detection.parsed is not None:
+                        detection_normalized = (
+                            service_detection.parsed.model_dump_json(indent=2).encode("utf-8")
+                        )
+                        await asyncio.to_thread(
+                            save_task_artifact,
+                            task.task_id,
+                            name=(
+                                f"nmap-service-detection-{task.task_id}-"
+                                f"attempt-{task.attempt}.normalized.json"
+                            ),
+                            media_type="application/json",
+                            content=detection_normalized,
+                            actor=self.config.worker_id,
+                        )
+                        detected_by_key = {
+                            (item.host, item.port, item.protocol): item
+                            for item in service_detection.parsed.services
+                        }
+                        result.parsed.services = [
+                            detected_by_key.get(
+                                (item.host, item.port, item.protocol), item
+                            )
+                            for item in result.parsed.services
+                        ]
+                        result.parsed.findings.extend(service_detection.parsed.findings)
+                        result.parsed.warnings.extend(service_detection.parsed.warnings)
+                    if service_detection.parse_error is not None:
+                        result.parsed.warnings.append(
+                            "Nmap service version detection output was retained but "
+                            f"could not be parsed: {service_detection.parse_error}"
+                        )
+                elif service_detection.denied_ports:
+                    result.parsed.warnings.append(
+                        "No discovered TCP ports were eligible for service version detection."
+                    )
 
 
         cve_ids = list(
