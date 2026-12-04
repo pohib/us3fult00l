@@ -25,6 +25,7 @@ from vre.core.scope import (
     ScopeDecision,
     ScopePolicy,
     ScopeRequest,
+    ScopeAction,
     evaluate_scope,
     evaluate_unscoped_scope,
 )
@@ -266,6 +267,35 @@ def record_scope_decision(
         ).fetchone()
         if engagement["scope_mode"] == "unscoped":
             decision = evaluate_unscoped_scope(request)
+        impact_profile = connection.execute(
+            "SELECT execution_impact_profile FROM engagements WHERE engagement_id = ?",
+            (request.engagement_id,),
+        ).fetchone()["execution_impact_profile"]
+        allowed_actions = {
+            "passive": {ScopeAction.PASSIVE_COLLECTION},
+            "low_impact": {
+                ScopeAction.PASSIVE_COLLECTION,
+                ScopeAction.LOW_IMPACT_DISCOVERY,
+            },
+            "active": {
+                ScopeAction.PASSIVE_COLLECTION,
+                ScopeAction.LOW_IMPACT_DISCOVERY,
+                ScopeAction.ACTIVE_SCANNING,
+                ScopeAction.AUTHENTICATED_CHECKS,
+                ScopeAction.DIAGNOSTIC_VALIDATION,
+            },
+            "intrusive": set(ScopeAction),
+        }
+        if request.action not in allowed_actions[impact_profile]:
+            decision = decision.model_copy(
+                update={
+                    "allowed": False,
+                    "reason": (
+                        f"Execution-impact profile '{impact_profile}' does not permit "
+                        f"action '{request.action.value}'."
+                    ),
+                }
+            )
         else:
             if policy_row is None:
                 raise ValueError(
