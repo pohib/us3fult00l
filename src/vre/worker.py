@@ -277,6 +277,41 @@ class TaskWorker:
         if result.parsed is None:
             raise WorkerExecutionError("Initial Nmap discovery returned no parsed data.")
 
+        process = result.process
+        await asyncio.to_thread(
+            save_task_artifact,
+            task.task_id,
+            name=f"nmap-{task.task_id}-attempt-{task.attempt}.xml",
+            media_type="application/xml",
+            content=process.stdout,
+            actor=self.config.worker_id,
+        )
+        if process.stderr:
+            await asyncio.to_thread(
+                save_task_artifact,
+                task.task_id,
+                name=f"nmap-{task.task_id}-attempt-{task.attempt}.stderr.txt",
+                media_type="text/plain; charset=utf-8",
+                content=process.stderr,
+                actor=self.config.worker_id,
+            )
+        if result.parsed is not None:
+            normalized = result.parsed.model_dump_json(indent=2).encode("utf-8")
+            await asyncio.to_thread(
+                save_task_artifact,
+                task.task_id,
+                name=f"nmap-{task.task_id}-attempt-{task.attempt}.normalized.json",
+                media_type="application/json",
+                content=normalized,
+                actor=self.config.worker_id,
+            )
+        if result.parse_error is not None:
+            raise WorkerExecutionError(
+                "Nmap process output was retained, but parsing failed: " + result.parse_error
+            )
+        if result.parsed is None:
+            raise WorkerExecutionError("Nmap completed without normalized scan data.")
+
         discovered_tcp_ports = tuple(
             sorted(
                 {
@@ -361,40 +396,6 @@ class TaskWorker:
                     "No discovered TCP ports were eligible for service version detection."
                 )
 
-        process = result.process
-        await asyncio.to_thread(
-            save_task_artifact,
-            task.task_id,
-            name=f"nmap-{task.task_id}-attempt-{task.attempt}.xml",
-            media_type="application/xml",
-            content=process.stdout,
-            actor=self.config.worker_id,
-        )
-        if process.stderr:
-            await asyncio.to_thread(
-                save_task_artifact,
-                task.task_id,
-                name=f"nmap-{task.task_id}-attempt-{task.attempt}.stderr.txt",
-                media_type="text/plain; charset=utf-8",
-                content=process.stderr,
-                actor=self.config.worker_id,
-            )
-        if result.parsed is not None:
-            normalized = result.parsed.model_dump_json(indent=2).encode("utf-8")
-            await asyncio.to_thread(
-                save_task_artifact,
-                task.task_id,
-                name=f"nmap-{task.task_id}-attempt-{task.attempt}.normalized.json",
-                media_type="application/json",
-                content=normalized,
-                actor=self.config.worker_id,
-            )
-        if result.parse_error is not None:
-            raise WorkerExecutionError(
-                "Nmap process output was retained, but parsing failed: " + result.parse_error
-            )
-        if result.parsed is None:
-            raise WorkerExecutionError("Nmap completed without normalized scan data.")
 
         cve_ids = list(
             dict.fromkeys(
