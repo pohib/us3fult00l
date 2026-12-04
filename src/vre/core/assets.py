@@ -82,7 +82,6 @@ class AssetRecord(BaseModel):
     asset_type: AssetType
     canonical_value: str = Field(min_length=1, max_length=2048)
     display_name: str | None = Field(default=None, max_length=256)
-    attributes: dict[str, object] = Field(default_factory=dict)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
