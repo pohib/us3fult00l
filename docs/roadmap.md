@@ -929,7 +929,7 @@ below remain the source of truth for individual acceptance items.
 
 The complete mandatory target design, screen-by-screen workflow, result presentation, visual system, and acceptance criteria are maintained in [docs/gui-design-spec.md](gui-design-spec.md). Implementations and previews must follow this specification; it describes the target product and must not be presented as already implemented.
 
-The GUI specification uses Open WebUI as the reference for the graphite visual language and Sliver GUI as a secondary reference for operational workspace patterns (dedicated session/interaction views, live status surfaces, contextual panels, terminal workflows, and command-palette navigation). These references guide different aspects of the design; APTT retains its own Qt/PySide6 architecture, information hierarchy, neutral graphite palette, and product-specific workflows. Do not copy Sliver branding, colors, assets, implementation, or interaction constraints.
+The GUI specification uses Open WebUI as the reference for the graphite visual language and [Sliver GUI](https://github.com/sliverarmory/sliver-gui) as a secondary reference for operational workspace patterns (dedicated session/interaction views, live status surfaces, contextual panels, terminal workflows, and command-palette navigation). These references guide different aspects of the design; APTT retains its own Qt/PySide6 architecture, information hierarchy, neutral graphite palette, and product-specific workflows. Do not copy Sliver branding, colors, assets, implementation, or interaction constraints.
 
 ## Autonomous Desktop Deployment (APTT GUI)
 

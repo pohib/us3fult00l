@@ -1366,9 +1366,18 @@ def test_cwe_hypothesis_preserves_each_finding_provenance() -> None:
 
     assert xss.confidence == "low"
     assert len(xss.evidence_provenance) == 2
-    assert any("source=zap" in item and "finding_id=zap-79" in item for item in xss.evidence_provenance)
-    assert any("source=burp" in item and "finding_id=burp-79" in item for item in xss.evidence_provenance)
-    assert any("location=https://app.example.test/search" in item for item in xss.evidence_provenance)
+    assert any(
+        "source=zap" in item and "finding_id=zap-79" in item
+        for item in xss.evidence_provenance
+    )
+    assert any(
+        "source=burp" in item and "finding_id=burp-79" in item
+        for item in xss.evidence_provenance
+    )
+    assert any(
+        "location=https://app.example.test/search" in item
+        for item in xss.evidence_provenance
+    )
     assert all("matched_field=title" in item for item in xss.evidence_provenance)
 
 

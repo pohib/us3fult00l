@@ -17,14 +17,14 @@
 
 ## 1.1 Operational workspace and interaction references
 
-Use Sliver GUI as a secondary reference for the organization of complex operator workflows, not as a visual theme to copy. Translate only the useful interaction patterns into APTT's own information architecture:
+Use [Sliver GUI](https://github.com/sliverarmory/sliver-gui) as a secondary reference for the organization of complex operator workflows and polished desktop interaction patterns, not as a visual theme to copy. Translate only the useful interaction patterns into APTT's own information architecture:
 
 - Dedicated operational workspaces for sessions, assets, processes, files, activity, and other context-specific views instead of forcing every operation into one generic screen.
 - Persistent context around the selected project, engagement, target, asset, finding, task, and access context; show related evidence and history without losing the active workspace.
 - Dense but readable live-status surfaces, sortable/filterable tables, contextual inspectors, and explicit empty/loading/error states.
 - Tabbed terminal and session interaction areas with clear connection state, output history, command/input separation, and per-session context.
 - A command-palette style navigation/action launcher for quickly opening workspaces and locating known targets, assets, sessions, and findings. Actions must remain bound to the selected engagement and existing Core policy.
-- Configurable terminal font, cursor, scrollback, color presentation, and transparency only where supported by the host platform and accessibility settings; terminal appearance must not override APTT's graphite application theme.
+- Configurable terminal font, cursor, scrollback, and color presentation. Inter is a useful sans-serif reference for application text, while Fira Code is a useful monospace reference for commands and terminal output; retain platform fallbacks and verify readability at APTT's target sizes. Terminal appearance must not override APTT's graphite application theme. Do not adopt Sliver's translucent/glass surfaces, blur, or decorative accent gradients because they conflict with APTT's approved opaque graphite visual direction.
 - Separate windows or detachable workspaces may be considered for operationally intensive views, but must preserve shared Core state and visible engagement context.
 
 Open WebUI remains the reference for APTT's graphite/charcoal visual language. Sliver GUI is a reference for operational information architecture and interaction patterns. Do not copy its branding, assets, GPL-licensed source, color choices, Electron/React implementation, or product-specific Sliver command model. APTT remains a PySide6/Qt application with its own Core-driven workflows.
