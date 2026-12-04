@@ -252,3 +252,16 @@ def test_cli_rejects_unknown_recommendation_status_target(tmp_path, monkeypatch,
 
     assert exc_info.value.code == 2
     assert "was not found" in capsys.readouterr().err
+
+
+
+def test_cli_rejects_input_larger_than_supported_limit(tmp_path: Path, capsys) -> None:
+    from vre.core.models import MAX_SCAN_INPUT_CHARS
+
+    scan_file = tmp_path / "oversized.txt"
+    scan_file.write_text("x" * (MAX_SCAN_INPUT_CHARS + 1), encoding="utf-8")
+
+    exit_code = _analyze(str(scan_file), "auto", None, False)
+
+    assert exit_code == 2
+    assert "character limit" in capsys.readouterr().err
