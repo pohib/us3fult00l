@@ -1006,10 +1006,16 @@ def test_task_api_allows_retries_beyond_previous_attempt_limit() -> None:
 
 def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> None:
     from vre.core.models import Finding, ResearchReport
-    from vre.storage import create_engagement, create_project, get_engagement_findings, save_report
+    from vre.core.scope import ScopeAction
+    from vre.storage import (
+        create_engagement, create_project, create_task, get_engagement_findings,
+        save_report, save_task_artifact,
+    )
 
     project = create_project("CWE hypothesis API")
-    engagement = create_engagement(project.project_id, "CWE API assessment")
+    engagement = create_engagement(
+        project.project_id, "CWE API assessment", scope_mode="unscoped"
+    )
     save_report(
         ResearchReport(
             parser="burp_xml", engagement_id=engagement.engagement_id,
@@ -1045,6 +1051,17 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
     )
     assert rejected_validation.status_code == 409
 
+    task = create_task(
+        engagement_id=engagement.engagement_id, task_type="evidence_capture",
+        target="https://example.invalid", action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="test-fixture", idempotency_key="api-cwe-evidence",
+        created_by="api-analyst",
+    )
+    artifact = save_task_artifact(
+        task.task_id, name="authorization-matrix.txt", media_type="text/plain",
+        content=b"role A denied; role B allowed", actor="api-analyst",
+    )
+    evidence_ref = f"task-artifact:{task.task_id}:{artifact['artifact_id']}"
     updated = client.put(
         f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses/"
         f"{hypothesis['hypothesis_id']}",
@@ -1052,7 +1069,7 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
             "status": "validated",
             "confidence": "high",
             "rationale": "Controlled principal/action matrix confirms policy mismatch.",
-            "evidence_refs": ["task-artifact:authorization-matrix"],
+            "evidence_refs": [evidence_ref],
             "actor": "api-analyst",
         },
     )

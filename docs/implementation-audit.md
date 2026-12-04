@@ -170,3 +170,6 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Proposals are linked to canonical engagement findings, include report/finding provenance, and are inserted idempotently across repeated imports. Explicit scanner classification wins over a duplicate inferred mapping.
 - Automatic proposals are always low confidence and proposed; they do not alter Finding lifecycle state. Unknown scanner CWE IDs are retained with a clearly non-canonical placeholder label rather than an invented official name.
 - Validation remains incomplete: report/finding references are provenance pointers, not foreign-key-validated immutable Evidence objects. Full CWE catalog/version intelligence and component-aware/multi-domain discovery remain unimplemented.
+
+
+- CWE hypothesis validation now resolves each supplied evidence reference to a persisted immutable task artifact in the same engagement. The canonical reference format is `task-artifact:<task_id>:<artifact_id>`; storage verifies task/engagement ownership, SHA-256 content integrity, and byte length. Report/finding provenance references cannot be used as validation proof. The API and storage tests now exercise a real artifact-backed validation path and reject cross-engagement evidence. This does not complete the broader Evidence model or CWE Intelligence discovery requirements.

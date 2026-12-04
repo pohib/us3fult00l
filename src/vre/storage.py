@@ -2367,6 +2367,48 @@ def list_task_events(task_id: str, *, limit: int = 200) -> list[TaskEventRecord]
     ]
 
 
+def _validate_cwe_evidence_refs(
+    connection: _ConnectionAdapter,
+    engagement_id: str,
+    evidence_refs: list[str],
+) -> None:
+    """Require validated CWE evidence to resolve to intact artifacts in this engagement."""
+    if not evidence_refs:
+        raise ValueError("A validated CWE hypothesis requires at least one task artifact.")
+    for reference in evidence_refs:
+        parts = reference.split(":")
+        if len(parts) != 3 or parts[0] != "task-artifact" or not all(parts[1:]):
+            raise ValueError(
+                "Validated CWE evidence references must use "
+                "task-artifact:<task_id>:<artifact_id>."
+            )
+        task_id, artifact_id = parts[1:]
+        artifact = connection.execute(
+            """
+            SELECT artifact.task_id, artifact.engagement_id, artifact.content,
+                   artifact.sha256, artifact.size_bytes
+            FROM task_artifacts AS artifact
+            JOIN tasks ON tasks.task_id = artifact.task_id
+                AND tasks.engagement_id = artifact.engagement_id
+            WHERE artifact.task_id = ? AND artifact.artifact_id = ?
+                AND artifact.engagement_id = ? AND tasks.engagement_id = ?
+            """,
+            (task_id, artifact_id, engagement_id, engagement_id),
+        ).fetchone()
+        if artifact is None:
+            raise ValueError(
+                "Validated CWE evidence must resolve to a task artifact in the same engagement."
+            )
+        content = artifact["content"]
+        if (
+            not isinstance(content, (bytes, bytearray, memoryview))
+            or len(artifact["sha256"]) != 64
+            or hashlib.sha256(bytes(content)).hexdigest() != artifact["sha256"]
+            or len(content) != artifact["size_bytes"]
+        ):
+            raise ValueError("CWE evidence artifact failed its SHA-256 integrity check.")
+
+
 def create_cwe_hypothesis(
     hypothesis: CweHypothesisRecord,
 ) -> CweHypothesisRecord:
@@ -2407,6 +2449,10 @@ def create_cwe_hypothesis(
         ).fetchone()
         if finding is None:
             raise ValueError("Finding not found in the selected engagement.")
+        if record.status == "validated":
+            _validate_cwe_evidence_refs(
+                connection, record.engagement_id, record.evidence_refs
+            )
         duplicate = connection.execute(
             """
             SELECT 1 FROM cwe_hypotheses
@@ -2532,6 +2578,8 @@ def update_cwe_hypothesis(
         ).fetchone()
         if current is None:
             raise ValueError("CWE hypothesis not found in the selected engagement.")
+        if status == "validated":
+            _validate_cwe_evidence_refs(connection, engagement_id, evidence_refs)
         previous = current["status"]
         connection.execute(
             """

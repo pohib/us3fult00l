@@ -649,6 +649,7 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
     from vre.core.cwe_records import CweHypothesisRecord
     from vre.storage import (
         create_cwe_hypothesis,
+        create_task,
         get_engagement_cwe_hypotheses,
         list_cwe_hypothesis_events,
         update_cwe_hypothesis,
@@ -692,16 +693,61 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
             missing_evidence=[], validation_guidance=[],
         )
 
+    with pytest.raises(ValueError, match="task-artifact:<task_id>:<artifact_id>"):
+        update_cwe_hypothesis(
+            engagement.engagement_id, hypothesis.hypothesis_id,
+            status="validated", confidence="high",
+            rationale="A report provenance pointer is not validation evidence.",
+            evidence_refs=["report:unverified/finding:unverified"],
+            missing_evidence=[], validation_guidance=[],
+        )
+
+    other_project = create_project("Separate CWE evidence workspace")
+    other_engagement = create_engagement(
+        other_project.project_id, "Separate evidence assessment", scope_mode="unscoped"
+    )
+    other_task = create_task(
+        engagement_id=other_engagement.engagement_id, task_type="evidence_capture",
+        target="https://example.invalid", action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="test-fixture", idempotency_key="foreign-cwe-evidence",
+        created_by="test-analyst",
+    )
+    foreign_artifact = save_task_artifact(
+        other_task.task_id, name="foreign-evidence.txt", media_type="text/plain",
+        content=b"foreign engagement evidence", actor="test-analyst",
+    )
+    with pytest.raises(ValueError, match="same engagement"):
+        update_cwe_hypothesis(
+            engagement.engagement_id, hypothesis.hypothesis_id,
+            status="validated", confidence="high",
+            rationale="Cross-engagement evidence must not validate this hypothesis.",
+            evidence_refs=[
+                f"task-artifact:{other_task.task_id}:{foreign_artifact['artifact_id']}"
+            ],
+            missing_evidence=[], validation_guidance=[],
+        )
+
+    task = create_task(
+        engagement_id=engagement.engagement_id, task_type="evidence_capture",
+        target="https://example.invalid", action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="test-fixture", idempotency_key="local-cwe-evidence",
+        created_by="test-analyst",
+    )
+    artifact = save_task_artifact(
+        task.task_id, name="controlled-auth-comparison.txt", media_type="text/plain",
+        content=b"principal A denied; principal B allowed", actor="test-analyst",
+    )
+    evidence_ref = f"task-artifact:{task.task_id}:{artifact['artifact_id']}"
     validated = update_cwe_hypothesis(
         engagement.engagement_id, hypothesis.hypothesis_id,
         status="validated", confidence="high",
         rationale="Controlled principal comparison confirms the missing authorization check.",
-        evidence_refs=["task-artifact:controlled-auth-comparison"],
+        evidence_refs=[evidence_ref],
         missing_evidence=[], validation_guidance=[],
         actor="test-analyst", note="Validated using controlled principals",
     )
     assert validated.status == "validated"
-    assert validated.evidence_refs == ["task-artifact:controlled-auth-comparison"]
+    assert validated.evidence_refs == [evidence_ref]
     assert get_engagement_findings(engagement.engagement_id)[0].status == "new"
     events = list_cwe_hypothesis_events(engagement.engagement_id, hypothesis.hypothesis_id)
     assert [event.to_status for event in events] == ["proposed", "validated"]
