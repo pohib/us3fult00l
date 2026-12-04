@@ -8,7 +8,14 @@ from fastapi.responses import JSONResponse
 from starlette.responses import Response
 
 from vre import __version__
-from vre.api.schemas import AnalyzeRequest, AnalyzeResponse, RecommendationStatusUpdate
+from vre.api.schemas import (
+    AnalyzeRequest,
+    AnalyzeResponse,
+    EngagementCreateRequest,
+    EngagementStatusUpdate,
+    ProjectCreateRequest,
+    RecommendationStatusUpdate,
+)
 from vre.comparison import compare_reports
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ServiceResearch
@@ -16,7 +23,14 @@ from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
 from vre.storage import (
+    create_engagement,
+    create_project,
+    get_engagement,
     get_recommendation_statuses,
+    get_project,
+    list_engagements,
+    list_projects,
+    set_engagement_status,
     get_report,
     list_reports,
     recommendation_exists,
@@ -86,14 +100,23 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         service_warnings,
         service_sources,
     )
+    engagement = None
+    if request.engagement_id is not None:
+        engagement = get_engagement(request.engagement_id)
+        if engagement is None:
+            raise HTTPException(status_code=404, detail="Engagement not found")
+        if engagement.status != "active":
+            raise HTTPException(status_code=409, detail="Engagement is not active")
     saved_statuses = get_recommendation_statuses(
-        [item.recommendation_id for item in recommendations]
+        [item.recommendation_id for item in recommendations],
+        request.engagement_id,
     )
     for recommendation in recommendations:
         if recommendation.recommendation_id in saved_statuses:
             recommendation.status = saved_statuses[recommendation.recommendation_id]
 
     report = AnalyzeResponse(
+        engagement_id=request.engagement_id,
         parser=parsed.parser,
         source_name=parsed.source_name,
         source_sha256=parsed.source_sha256,
@@ -111,9 +134,15 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
 
 
 @app.get("/v1/reports")
-def reports_endpoint(limit: int = 20) -> dict[str, object]:
-    """List recent locally stored research reports."""
-    return {"reports": list_reports(limit)}
+def reports_endpoint(
+    limit: int = 20, engagement_id: str | None = None
+) -> dict[str, object]:
+    """List recent reports globally or within one engagement."""
+    if engagement_id is not None:
+        engagement = get_engagement(engagement_id)
+        if engagement is None:
+            raise HTTPException(status_code=404, detail="Engagement not found")
+    return {"reports": list_reports(limit, engagement_id)}
 
 
 @app.get("/v1/reports/{before_id}/compare/{after_id}")
@@ -140,14 +169,91 @@ def report_endpoint(report_id: int) -> AnalyzeResponse:
 def recommendation_status_endpoint(
     recommendation_id: str,
     request: RecommendationStatusUpdate,
+    engagement_id: str | None = None,
 ) -> dict[str, str]:
     """Persist an analyst-selected lifecycle status for a recommendation."""
     if not recommendation_id or len(recommendation_id) > 64:
         raise HTTPException(status_code=422, detail="Invalid recommendation ID")
-    if not recommendation_exists(recommendation_id):
+    if engagement_id is not None:
+        engagement = get_engagement(engagement_id)
+        if engagement is None:
+            raise HTTPException(status_code=404, detail="Engagement not found")
+        if engagement.status != "active":
+            raise HTTPException(status_code=409, detail="Engagement is not active")
+    if not recommendation_exists(recommendation_id, engagement_id):
         raise HTTPException(status_code=404, detail="Recommendation not found")
-    update_recommendation_status(recommendation_id, request.status)
+    update_recommendation_status(recommendation_id, request.status, engagement_id)
     return {
         "recommendation_id": recommendation_id,
         "status": request.status,
+        **({"engagement_id": engagement_id} if engagement_id else {}),
     }
+
+
+
+@app.post("/v1/projects")
+def create_project_endpoint(request: ProjectCreateRequest) -> dict[str, object]:
+    """Create a project workspace."""
+    try:
+        project = create_project(request.name, request.description)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return project.model_dump(mode="json")
+
+
+@app.get("/v1/projects")
+def projects_endpoint() -> dict[str, object]:
+    """List project workspaces."""
+    return {"projects": [item.model_dump(mode="json") for item in list_projects()]}
+
+
+@app.post("/v1/projects/{project_id}/engagements")
+def create_engagement_endpoint(
+    project_id: str, request: EngagementCreateRequest
+) -> dict[str, object]:
+    """Create an engagement inside an existing project."""
+    try:
+        engagement = create_engagement(
+            project_id=project_id,
+            name=request.name,
+            objective=request.objective,
+            assessment_profile=request.assessment_profile,
+            operating_mode=request.operating_mode,
+            scope=request.scope,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return engagement.model_dump(mode="json")
+
+
+@app.get("/v1/projects/{project_id}/engagements")
+def project_engagements_endpoint(project_id: str) -> dict[str, object]:
+    """List engagements belonging to one project."""
+    if get_project(project_id) is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return {
+        "engagements": [
+            item.model_dump(mode="json") for item in list_engagements(project_id)
+        ]
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}")
+def engagement_endpoint(engagement_id: str) -> dict[str, object]:
+    """Return one engagement and its declared assessment context."""
+    engagement = get_engagement(engagement_id)
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return engagement.model_dump(mode="json")
+
+
+@app.put("/v1/engagements/{engagement_id}/status")
+def engagement_status_endpoint(
+    engagement_id: str, request: EngagementStatusUpdate
+) -> dict[str, str]:
+    """Close or archive an engagement without deleting its history."""
+    try:
+        set_engagement_status(engagement_id, request.status)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"engagement_id": engagement_id, "status": request.status}
