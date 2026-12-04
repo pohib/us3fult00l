@@ -158,6 +158,30 @@ def test_smb_without_ldap_does_not_assume_active_directory() -> None:
     )
 
 
+
+def test_samba_like_ports_without_windows_evidence_do_not_assume_ad() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="192.0.2.20", port=389, state="open", service="ldap"
+            ),
+            ServiceFingerprint(
+                host="192.0.2.20", port=445, state="open", service="microsoft-ds"
+            ),
+        ],
+        [
+            HostFingerprint(
+                address="192.0.2.20", status="up", os_matches=["Linux"]
+            )
+        ],
+    )
+
+    assert not any(
+        item.objective == "Identify Active Directory domain-controller indicators"
+        for item in recommendations
+    )
+
+
 def test_os_fingerprint_follow_up_is_not_repeated_when_os_evidence_exists() -> None:
     recommendations = generate_follow_up_recommendations(
         [],
