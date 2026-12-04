@@ -44,6 +44,7 @@ The response contains normalized hosts, services, findings, evidence and vulnera
 
 - UTF-8 BOM and common ANSI terminal color sequences are stripped before format detection.
 - Empty input and invalid structured files return a clear parse error.
+- CLI input is read with a 2,000,000-character bound before parsing; the API request model enforces the same raw-text limit.
 - Unknown JSON is not silently treated as a successful empty scan; the report contains a warning if it has no recognized services or findings.
 - Filtered and closed Nmap ports remain visible, but APTT does not query CVEs for ports that are not confirmed open.
 - Parsing and local report storage remain available when external vulnerability sources are offline. Source failures are reported separately.
