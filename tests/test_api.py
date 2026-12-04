@@ -679,6 +679,7 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
 
     completed = transition_task_record(
         task_id, TaskAction.COMPLETE, actor="worker-test-1",
+        worker_id="worker-test-1",
         result={"artifact_id": artifact["artifact_id"]},
     )
     assert completed.status.value == "succeeded"
