@@ -4,8 +4,8 @@ from __future__ import annotations
 import ipaddress
 import re
 
-from vre.tools.adapter import ToolAvailability, ToolCommand, probe_tool_version
-from vre.tools.registry import ToolCapability, create_default_tool_registry
+from vre.tools.adapter import probe_tool_version, ToolAvailability, ToolCommand
+from vre.tools.registry import create_default_tool_registry, ToolCapability
 
 
 _HOST_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
