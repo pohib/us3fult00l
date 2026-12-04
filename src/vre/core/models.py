@@ -179,6 +179,8 @@ class EngagementRecord(BaseModel):
     status: Literal["active", "closed", "archived"] = "active"
     assessment_profile: Literal["black_box", "gray_box", "white_box", "mixed"] = "black_box"
     operating_mode: Literal["manual", "assisted", "automated"] = "manual"
+    scope_mode: Literal["scoped", "unscoped"] = "scoped"
+    execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"] = "passive"
     scope: dict[str, list[str]] | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
