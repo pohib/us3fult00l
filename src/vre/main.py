@@ -9,6 +9,7 @@ import os
 import socket
 import sys
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
@@ -223,7 +224,11 @@ def _build_parser() -> argparse.ArgumentParser:
     task_create.add_argument("--idempotency-key", required=True)
     task_create.add_argument("--created-by", default=getpass.getuser())
     task_create.add_argument("--input-json", default="{}", help="Task input object as JSON.")
-    task_create.add_argument("--approval-required", action="store_true")
+    task_create.add_argument(
+        "--approval-required",
+        action="store_true",
+        help="Require an additional approval beyond the operating-mode workflow.",
+    )
     task_create.add_argument("--max-attempts", type=int, default=1)
     task_create.add_argument("--third-party", choices=("yes", "no", "unknown"), default="unknown")
     task_list = task_sub.add_parser("list", help="List tasks for an engagement.")
@@ -686,8 +691,14 @@ def run(argv: Sequence[str] | None = None) -> None:
             else:
                 print("ID  CREATED AT                 PARSER          SERVICES  FINDINGS  CVEs")
                 for item in reports:
+                    created_at = item["created_at"]
+                    created_at_text = (
+                        created_at.strftime("%Y-%m-%d %H:%M:%S %Z").strip()
+                        if isinstance(created_at, datetime)
+                        else str(created_at).replace("T", " ", 1)[:26]
+                    )
                     print(
-                        f"{item['id']:<3} {item['created_at']:<26} "
+                        f"{item['id']:<3} {created_at_text:<26} "
                         f"{item['parser']:<15} {item['service_count']:<9} "
                         f"{item['finding_count']:<9} {item['vulnerability_count']}"
                     )
