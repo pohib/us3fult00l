@@ -283,10 +283,14 @@ def _analyze(
     )
     report_id = save_report(report) if store else None
     if output:
-        Path(output).write_text(
-            json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+        try:
+            Path(output).write_text(
+                json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            print(f"aptt: could not write report to {output}: {exc}", file=sys.stderr)
+            return 2
         print(f"Report written to {output}")
         if report_id is not None:
             print(f"Saved to APTT history as report #{report_id}")
