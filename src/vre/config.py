@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     database_url: str = ""
     api_token: str = ""
+    allow_non_loopback_api: bool = False
     nvd_api_key: str = ""
     github_token: str = ""
     http_timeout_seconds: float = 20.0
