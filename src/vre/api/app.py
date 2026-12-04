@@ -49,6 +49,7 @@ from vre.storage import (
     get_scope_policy,
     get_task,
     get_task_artifact,
+    list_asset_observations,
     list_assets,
     list_engagements,
     list_projects,
@@ -405,6 +406,25 @@ def engagement_asset_endpoint(
             item["latest_observed_at"].isoformat()
             if item["latest_observed_at"] is not None else None
         ),
+    }
+
+
+@app.get(
+    "/v1/engagements/{engagement_id}/assets/{asset_id}/observations"
+)
+def engagement_asset_observations_endpoint(
+    engagement_id: str, asset_id: str
+) -> dict[str, object]:
+    """List append-only observations for one asset in one engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if get_asset(asset_id, engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Asset not found in engagement")
+    return {
+        "observations": [
+            item.model_dump(mode="json")
+            for item in list_asset_observations(asset_id, engagement_id)
+        ]
     }
 
 
