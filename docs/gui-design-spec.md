@@ -15,6 +15,20 @@
 - Severity and status colors are allowed only as semantic indicators of a specific state. They must not become the product's permanent color theme. Always pair status color with text and/or an icon.
 - Use one consistent, recognizable icon family for navigation, actions, tools, and object types. Do not leave empty square placeholders or use arbitrary symbols.
 
+## 1.1 Operational workspace and interaction references
+
+Use Sliver GUI as a secondary reference for the organization of complex operator workflows, not as a visual theme to copy. Translate only the useful interaction patterns into APTT's own information architecture:
+
+- Dedicated operational workspaces for sessions, assets, processes, files, activity, and other context-specific views instead of forcing every operation into one generic screen.
+- Persistent context around the selected project, engagement, target, asset, finding, task, and access context; show related evidence and history without losing the active workspace.
+- Dense but readable live-status surfaces, sortable/filterable tables, contextual inspectors, and explicit empty/loading/error states.
+- Tabbed terminal and session interaction areas with clear connection state, output history, command/input separation, and per-session context.
+- A command-palette style navigation/action launcher for quickly opening workspaces and locating known targets, assets, sessions, and findings. Actions must remain bound to the selected engagement and existing Core policy.
+- Configurable terminal font, cursor, scrollback, color presentation, and transparency only where supported by the host platform and accessibility settings; terminal appearance must not override APTT's graphite application theme.
+- Separate windows or detachable workspaces may be considered for operationally intensive views, but must preserve shared Core state and visible engagement context.
+
+Open WebUI remains the reference for APTT's graphite/charcoal visual language. Sliver GUI is a reference for operational information architecture and interaction patterns. Do not copy its branding, assets, GPL-licensed source, color choices, Electron/React implementation, or product-specific Sliver command model. APTT remains a PySide6/Qt application with its own Core-driven workflows.
+
 ## 2. Application layout
 
 The application window has three primary work areas:

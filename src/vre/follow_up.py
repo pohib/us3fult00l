@@ -272,10 +272,20 @@ def _host_finding_context(
             if cwe_hypotheses:
                 context += (
                     " Deterministic wording-based CWE hypothesis/hypotheses: "
-                    + "; ".join(f"{item.cwe_id} ({item.label})" for item in cwe_hypotheses)
+                    + "; ".join(
+                        f"{item.cwe_id} ({item.label}, low confidence)"
+                        for item in cwe_hypotheses
+                    )
                     + ". These are candidate mappings inferred from scanner text, "
                     "not explicit scanner classifications or confirmed weaknesses."
                 )
+                provenance = [
+                    f"{item.cwe_id}: {reference}"
+                    for item in cwe_hypotheses
+                    for reference in item.evidence_provenance
+                ]
+                if provenance:
+                    context += " CWE evidence provenance: " + " | ".join(provenance[:12]) + "."
             context += (
                 title_context
                 + " A CWE classification does not establish that the affected "

@@ -773,6 +773,8 @@ below remain the source of truth for individual acceptance items.
 - [ ] If a CWE hypothesis or PoC cannot be validated, explain the missing prerequisites/evidence and create focused follow-up requests rather than marking the weakness confirmed or silently retrying intrusive actions.
 > **Implementation progress (2026-12-05):** The first deterministic CWE triage slice now normalizes explicit CWE identifiers, maps supported identifiers to existing reviewed KB articles, and derives clearly labelled, unconfirmed CWE candidates from a small set of high-specificity scanner-text indicators. Planner context retains the distinction between explicit scanner CWE classifications and inferred candidates, adds focused missing-evidence requests, and links the relevant CWE/methodology articles. This is not completion of CWE Intelligence: no persistent CWE hypothesis record, taxonomy-version provenance, source-code/configuration analysis, broad multi-domain ruleset, alternative-explanation model, or diagnostic-confirmation lifecycle exists yet. The associated roadmap acceptance items remain open.
 
+> **Implementation progress (2026-12-05, provenance refinement):** Wording-derived CWE candidates now retain per-finding provenance in Planner context (scanner source, source record ID when present, affected host, port, matched URL, and the text field that triggered the rule). These candidates carry an explicitly low confidence label and remain unconfirmed. Provenance is limited to imported scanner finding metadata; it is not yet a durable Evidence entity or a complete asset/component attribution model.
+
 - [ ] Add CWE taxonomy/version provenance and mapping tests; retain stable CWE identifiers in storage, API, CLI JSON, reports, and cross-language interfaces.
 - [ ] Add Assessment Discovery Engine and initial-entry-point handling for network, web/API, mobile, Wi-Fi, Bluetooth, endpoint, cloud, container/Kubernetes, source-code/SBOM, IoT/firmware, network appliances, databases, and manual/unknown evidence
 - [ ] Implement arbitrary-entry workflow planning in Core: accept a selected lifecycle phase or individual step as the starting point; do not require or auto-run preceding phases
@@ -926,6 +928,8 @@ below remain the source of truth for individual acceptance items.
 ## GUI Design Specification
 
 The complete mandatory target design, screen-by-screen workflow, result presentation, visual system, and acceptance criteria are maintained in [docs/gui-design-spec.md](gui-design-spec.md). Implementations and previews must follow this specification; it describes the target product and must not be presented as already implemented.
+
+The GUI specification uses Open WebUI as the reference for the graphite visual language and Sliver GUI as a secondary reference for operational workspace patterns (dedicated session/interaction views, live status surfaces, contextual panels, terminal workflows, and command-palette navigation). These references guide different aspects of the design; APTT retains its own Qt/PySide6 architecture, information hierarchy, neutral graphite palette, and product-specific workflows. Do not copy Sliver branding, colors, assets, implementation, or interaction constraints.
 
 ## Autonomous Desktop Deployment (APTT GUI)
 

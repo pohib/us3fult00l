@@ -18,6 +18,8 @@ class CweHypothesis:
     knowledge_base_ref: str
     missing_evidence: tuple[str, ...]
     validation_guidance: str
+    confidence: str = "low"
+    evidence_provenance: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,33 +194,54 @@ def references_for_cwe_ids(values: Sequence[str]) -> list[str]:
 
 
 def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
-    """Infer reviewable CWE candidates from scanner wording, never confirmed facts."""
-    candidates: dict[str, CweHypothesis] = {}
+    """Infer unconfirmed CWE candidates while retaining per-finding provenance."""
+    candidates: dict[str, dict[str, object]] = {}
     for finding in findings:
-        haystack = " ".join(
-            value
-            for value in (
-                finding.title,
-                finding.description or "",
-                finding.template_id or "",
-                finding.matcher_name or "",
-                " ".join(finding.tags),
-            )
-            if value
-        )
+        fields = {
+            "title": finding.title,
+            "description": finding.description or "",
+            "template_id": finding.template_id or "",
+            "matcher_name": finding.matcher_name or "",
+            "tags": " ".join(finding.tags),
+        }
         for rule in _RULES:
-            if (
-                rule.cwe_id not in candidates
-                and any(pattern.search(haystack) for pattern in rule.patterns)
-            ):
-                candidates[rule.cwe_id] = CweHypothesis(
-                    rule.cwe_id,
-                    rule.label,
-                    rule.kb_ref,
-                    rule.missing,
-                    rule.guidance,
-                )
-    return [candidates[key] for key in sorted(candidates)]
+            matched_fields = tuple(
+                name for name, value in fields.items()
+                if value and any(pattern.search(value) for pattern in rule.patterns)
+            )
+            if not matched_fields:
+                continue
+            entry = candidates.setdefault(rule.cwe_id, {"rule": rule, "provenance": []})
+            provenance = entry["provenance"]
+            assert isinstance(provenance, list)
+            details = [f"source={finding.source}"]
+            if finding.finding_id:
+                details.append(f"finding_id={finding.finding_id}")
+            if finding.host:
+                details.append(f"asset={finding.host}")
+            if finding.port is not None:
+                details.append(f"port={finding.port}")
+            if finding.matched_at:
+                details.append(f"location={finding.matched_at}")
+            details.append(f"matched_field={','.join(matched_fields)}")
+            reference = "; ".join(details)
+            if reference not in provenance:
+                provenance.append(reference)
+
+    hypotheses: list[CweHypothesis] = []
+    for cwe_id in sorted(candidates):
+        entry = candidates[cwe_id]
+        rule = entry["rule"]
+        provenance = entry["provenance"]
+        assert isinstance(rule, _Rule)
+        assert isinstance(provenance, list)
+        hypotheses.append(
+            CweHypothesis(
+                rule.cwe_id, rule.label, rule.kb_ref, rule.missing, rule.guidance,
+                confidence="low", evidence_provenance=tuple(provenance),
+            )
+        )
+    return hypotheses
 
 
 def references_for_hypotheses(

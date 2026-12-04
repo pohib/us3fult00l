@@ -1348,3 +1348,47 @@ def test_planner_infers_cwe_candidate_without_promoting_it_to_confirmed() -> Non
     assert "aptt.cwe.selection-mapping" in package.knowledge_base_refs
     assert "aptt.vuln.ssrf" in package.knowledge_base_refs
     assert package.status == "suggested"
+
+
+
+def test_cwe_hypothesis_preserves_each_finding_provenance() -> None:
+    from vre.core.models import Finding
+    from vre.cwe_intelligence import infer_cwe_hypotheses
+
+    findings = [
+        Finding(source="zap", finding_id="zap-79", title="Potential cross-site scripting",
+                host="192.0.2.120", matched_at="https://app.example.test/search"),
+        Finding(source="burp", finding_id="burp-79", title="Reflected XSS candidate",
+                host="192.0.2.120", port=443,
+                matched_at="https://app.example.test/profile"),
+    ]
+    xss = next(item for item in infer_cwe_hypotheses(findings) if item.cwe_id == "CWE-79")
+
+    assert xss.confidence == "low"
+    assert len(xss.evidence_provenance) == 2
+    assert any("source=zap" in item and "finding_id=zap-79" in item for item in xss.evidence_provenance)
+    assert any("source=burp" in item and "finding_id=burp-79" in item for item in xss.evidence_provenance)
+    assert any("location=https://app.example.test/search" in item for item in xss.evidence_provenance)
+    assert all("matched_field=title" in item for item in xss.evidence_provenance)
+
+
+def test_planner_exposes_cwe_specific_provenance_without_cross_host_leakage() -> None:
+    from vre.core.models import Finding
+
+    host = HostFingerprint(address="192.0.2.121", hostname="app.example.test",
+                           status="up", os_matches=["Linux"])
+    findings = [
+        Finding(source="zap", finding_id="zap-ssrf", title="Potential SSRF in URL fetch parameter",
+                host="192.0.2.121", matched_at="https://app.example.test/fetch"),
+        Finding(source="burp", finding_id="burp-xss", title="Potential cross-site scripting",
+                host="192.0.2.121", matched_at="https://app.example.test/search"),
+        Finding(source="nuclei", finding_id="other-host", title="Potential SQL injection",
+                host="other.example.test"),
+    ]
+    recommendations = generate_follow_up_recommendations([], [host], [], [], [], findings)
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CWE-918: source=zap; finding_id=zap-ssrf" in package.reason
+    assert "CWE-79: source=burp; finding_id=burp-xss" in package.reason
+    assert "other-host" not in package.reason
+    assert "low confidence" in package.reason
