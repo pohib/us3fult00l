@@ -136,6 +136,8 @@ def _build_parser() -> argparse.ArgumentParser:
     tool_list = tool_sub.add_parser("list", help="List tools known to APTT Core.")
     tool_list.add_argument("--domain")
     tool_list.add_argument("--action")
+    tool_list.add_argument("--platform")
+    tool_list.add_argument("--import-format")
     tool_list.add_argument("--json", action="store_true", help="Print JSON.")
 
     projects = subparsers.add_parser("projects", help="Manage project workspaces.")
@@ -553,7 +555,10 @@ def run(argv: Sequence[str] | None = None) -> None:
     if args.command == "tools":
         if args.tools_action == "list":
             capabilities = create_default_tool_registry().list(
-                domain=args.domain, action=args.action
+                domain=args.domain,
+                action=args.action,
+                platform=args.platform,
+                import_format=args.import_format,
             )
             if args.json:
                 print(json.dumps(
