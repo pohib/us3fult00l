@@ -90,7 +90,13 @@ def save_report(report: ResearchReport) -> int:
                 json.dumps(payload, ensure_ascii=False),
             ),
         )
-        return int(cursor.lastrowid)
+        report_id = int(cursor.lastrowid)
+        report.report_id = report_id
+        connection.execute(
+            "UPDATE reports SET report_json = ? WHERE id = ?",
+            (json.dumps(report.model_dump(mode="json"), ensure_ascii=False), report_id),
+        )
+        return report_id
 
 
 def list_reports(limit: int = 20) -> list[dict[str, Any]]:
