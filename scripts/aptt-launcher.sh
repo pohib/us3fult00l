@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Resolve the installed launcher symlink without relying on GNU readlink -f
+# (which is not available on the default macOS toolchain).
+SOURCE="${BASH_SOURCE[0]}"
+while [ -h "$SOURCE" ]; do
+  SOURCE_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" >/dev/null 2>&1 && pwd)"
+  LINK_TARGET="$(readlink -- "$SOURCE")"
+  if [[ "$LINK_TARGET" == /* ]]; then
+    SOURCE="$LINK_TARGET"
+  else
+    SOURCE="$SOURCE_DIR/$LINK_TARGET"
+  fi
+done
+APP="$(cd -P -- "$(dirname -- "$SOURCE")/.." >/dev/null 2>&1 && pwd)"
+ENV_FILE="$APP/.env"
+
+die() {
+  printf '[APTT] ERROR: %s\n' "$*" >&2
+  exit 1
+}
+
+docker_cli() {
+  if docker info >/dev/null 2>&1; then
+    docker "$@"
+  elif [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
+    sudo docker "$@"
+  else
+    die "Docker daemon is unavailable. Start Docker and verify that this user can access it."
+  fi
+}
+
+compose() {
+  docker_cli compose --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" "$@"
+}
+
+# Help is local CLI functionality and must never start application services.
+for arg in "$@"; do
+  if [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
+    compose run --no-deps --rm cli "$@"
+    exit $?
+  fi
+done
+
+# Images and schema are provisioned by the installer/update process. Do not
+# rebuild or rerun the one-shot migration container for every CLI invocation.
+# Keep Compose's lifecycle summary out of normal CLI output, but preserve stderr.
+compose up -d --no-deps postgres api worker >/dev/null
+compose run --no-deps --rm cli "$@"
