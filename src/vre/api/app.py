@@ -203,6 +203,15 @@ def create_project_endpoint(request: ProjectCreateRequest) -> dict[str, object]:
     return project.model_dump(mode="json")
 
 
+@app.get("/v1/projects/{project_id}")
+def project_endpoint(project_id: str) -> dict[str, object]:
+    """Return one project workspace."""
+    project = get_project(project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project.model_dump(mode="json")
+
+
 @app.get("/v1/projects")
 def projects_endpoint() -> dict[str, object]:
     """List project workspaces."""
