@@ -27,6 +27,31 @@ def test_tainted_request_value_reaches_dynamic_sql_sink() -> None:
     assert [item.cwe_ids[0] for item in findings] == ["CWE-89"]
 
 
+def test_tainted_request_argument_flows_into_same_module_helper_sink() -> None:
+    findings = analyze_python_source(
+        "def run_command(command):\\n"
+        "    subprocess.run(command, shell=True)\\n"
+        "def view(request):\\n"
+        "    run_command(request.GET.get('cmd'))\\n",
+        "views.py",
+    )
+    assert [item.cwe_ids[0] for item in findings] == ["CWE-78"]
+    assert findings[0].raw["location"]["line"] == 2
+
+
+def test_tainted_helper_return_flows_into_caller_sink() -> None:
+    findings = analyze_python_source(
+        "def extract(value):\\n"
+        "    return value\\n"
+        "def view(request):\\n"
+        "    command = extract(request.GET.get('cmd'))\\n"
+        "    subprocess.run(command, shell=True)\\n",
+        "views.py",
+    )
+    assert [item.cwe_ids[0] for item in findings] == ["CWE-78"]
+    assert findings[0].raw["location"]["line"] == 5
+
+
 def test_parameterized_sql_does_not_create_sql_injection_candidate() -> None:
     findings = analyze_python_source(
         "def view(request):\n"
