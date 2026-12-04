@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -112,3 +115,44 @@ def transition_task(
         attempt=next_attempt,
         reason=reason,
     )
+
+
+
+class TaskRecord(BaseModel):
+    """Persistent task snapshot with immutable task identity and lineage."""
+
+    task_id: str = Field(default_factory=lambda: str(uuid4()), min_length=36, max_length=36)
+    engagement_id: str = Field(min_length=36, max_length=36)
+    task_type: str = Field(min_length=1, max_length=64)
+    target: str = Field(min_length=1, max_length=2048)
+    action: str = Field(min_length=1, max_length=64)
+    tool_id: str = Field(min_length=1, max_length=128)
+    operating_mode: Literal["manual", "assisted", "automated"]
+    execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"]
+    status: TaskStatus
+    scope_decision_id: str | None = Field(default=None, min_length=36, max_length=36)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    input: dict[str, object] = Field(default_factory=dict)
+    result: dict[str, object] | None = None
+    error: str | None = None
+    attempt: int = Field(default=0, ge=0)
+    max_attempts: int = Field(default=1, ge=1)
+    approval_required: bool = False
+    created_by: str = Field(min_length=1, max_length=256)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+class TaskEventRecord(BaseModel):
+    """Append-only event describing one task lifecycle transition."""
+
+    event_id: int = Field(ge=1)
+    task_id: str = Field(min_length=36, max_length=36)
+    event_type: str = Field(min_length=1, max_length=64)
+    from_status: TaskStatus | None = None
+    to_status: TaskStatus
+    actor: str = Field(min_length=1, max_length=256)
+    payload: dict[str, object] = Field(default_factory=dict)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
