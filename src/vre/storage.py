@@ -1198,6 +1198,8 @@ def transition_task_record(
         snapshot = get_task(task_id)
         if snapshot is None:
             raise ValueError(f"Unknown task: {task_id}")
+        if snapshot.status is not TaskStatus.QUEUED:
+            raise ValueError("Only queued tasks can be dispatched.")
         engagement = get_engagement(snapshot.engagement_id)
         if engagement is None or engagement.status != "active":
             raise ValueError("Task dispatch requires an active engagement.")
