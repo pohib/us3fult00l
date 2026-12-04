@@ -133,6 +133,7 @@ class FollowUpRecommendation(BaseModel):
 
 
 class ResearchReport(BaseModel):
+    report_id: int | None = Field(default=None, ge=1)
     schema_version: str = "1.0"
     generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     parser: str
