@@ -6,6 +6,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+ARG APTT_INSTALL_NMAP=0
+RUN if [ "$APTT_INSTALL_NMAP" = "1" ]; then \
+        apt-get update \
+        && apt-get install -y --no-install-recommends nmap ca-certificates \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 RUN groupadd --system aptt && useradd --system --gid aptt --home-dir /app aptt
 
 COPY pyproject.toml README.md ./
