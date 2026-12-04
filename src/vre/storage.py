@@ -16,6 +16,12 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
+from vre.core.assets import (
+    AssetObservationRecord,
+    AssetRecord,
+    AssetType,
+    normalize_asset_value,
+)
 from vre.core.models import (
     EngagementRecommendationRecord,
     EngagementRecord,
@@ -164,6 +170,9 @@ def verify_database_connection() -> None:
             "tasks",
             "task_events",
             "task_artifacts",
+            "assets",
+            "engagement_assets",
+            "asset_observations",
             "alembic_version",
         }
         missing = sorted(table for table in required_tables if not inspector.has_table(table))
@@ -655,6 +664,203 @@ def recommendation_exists(
         ):
             return True
     return False
+
+
+def add_asset_observation(
+    engagement_id: str,
+    asset_type: AssetType,
+    value: str,
+    *,
+    display_name: str | None = None,
+    attributes: dict[str, object] | None = None,
+    source: str = "manual",
+    source_ref: str | None = None,
+    confidence: str = "medium",
+    details: dict[str, object] | None = None,
+    observed_at: datetime | None = None,
+    created_by: str = "operator",
+) -> tuple[AssetRecord, AssetObservationRecord]:
+    """Upsert a project identity, link it to one engagement, and append provenance."""
+    canonical_value = normalize_asset_value(asset_type, value)
+    normalized_source = source.strip()
+    normalized_actor = created_by.strip()
+    if not normalized_source or len(normalized_source) > 128:
+        raise ValueError("Asset source must contain 1 to 128 characters.")
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Asset actor must contain 1 to 256 characters.")
+    if source_ref is not None and len(source_ref) > 512:
+        raise ValueError("Asset source reference cannot exceed 512 characters.")
+    if confidence not in {"high", "medium", "low", "unverified"}:
+        raise ValueError("Unsupported asset confidence.")
+    timestamp = observed_at or datetime.now(UTC)
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise ValueError("Asset observation timestamp must be timezone-aware.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT project_id, status FROM engagements WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError(f"Unknown engagement: {engagement_id}")
+        if engagement["status"] != "active":
+            raise ValueError("Cannot add an asset to a non-active engagement.")
+        project_id = engagement["project_id"]
+        asset_id = str(uuid4())
+        asset_row = connection.execute(
+            """
+            INSERT INTO assets (
+                asset_id, project_id, asset_type, canonical_value, display_name,
+                attributes_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (project_id, asset_type, canonical_value)
+            DO UPDATE SET
+                display_name = COALESCE(EXCLUDED.display_name, assets.display_name),
+                attributes_json = assets.attributes_json || EXCLUDED.attributes_json,
+                updated_at = EXCLUDED.updated_at
+            RETURNING *
+            """,
+            (
+                asset_id,
+                project_id,
+                asset_type,
+                canonical_value,
+                display_name.strip() if display_name else None,
+                json.dumps(attributes or {}, ensure_ascii=False),
+                now,
+                now,
+            ),
+        ).fetchone()
+        if asset_row is None:
+            raise RuntimeError("Asset upsert did not return a record.")
+        asset = AssetRecord(
+            asset_id=asset_row["asset_id"],
+            project_id=asset_row["project_id"],
+            asset_type=asset_row["asset_type"],
+            canonical_value=asset_row["canonical_value"],
+            display_name=asset_row["display_name"],
+            attributes=_json_load(asset_row["attributes_json"]),
+            created_at=asset_row["created_at"],
+            updated_at=asset_row["updated_at"],
+        )
+        connection.execute(
+            """
+            INSERT INTO engagement_assets (
+                engagement_id, asset_id, project_id, first_seen, last_seen, linked_by
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (engagement_id, asset_id)
+            DO UPDATE SET last_seen = EXCLUDED.last_seen
+            """,
+            (engagement_id, asset.asset_id, project_id, timestamp, timestamp, normalized_actor),
+        )
+        observation = AssetObservationRecord(
+            engagement_id=engagement_id,
+            asset_id=asset.asset_id,
+            source=normalized_source,
+            source_ref=source_ref,
+            confidence=confidence,
+            details=details or {},
+            observed_at=timestamp,
+            created_at=now,
+            created_by=normalized_actor,
+        )
+        connection.execute(
+            """
+            INSERT INTO asset_observations (
+                observation_id, engagement_id, asset_id, source, source_ref,
+                confidence, details_json, observed_at, created_at, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                observation.observation_id,
+                observation.engagement_id,
+                observation.asset_id,
+                observation.source,
+                observation.source_ref,
+                observation.confidence,
+                json.dumps(observation.details, ensure_ascii=False),
+                observation.observed_at,
+                observation.created_at,
+                observation.created_by,
+            ),
+        )
+    return asset, observation
+
+
+def list_assets(engagement_id: str) -> list[dict[str, Any]]:
+    """List only assets explicitly linked to the selected engagement."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT a.*, ea.first_seen, ea.last_seen,
+                   COUNT(o.observation_id) AS observation_count,
+                   MAX(o.observed_at) AS latest_observed_at
+            FROM engagement_assets ea
+            JOIN assets a ON a.asset_id = ea.asset_id
+            LEFT JOIN asset_observations o
+              ON o.engagement_id = ea.engagement_id AND o.asset_id = ea.asset_id
+            WHERE ea.engagement_id = ?
+            GROUP BY a.asset_id, ea.first_seen, ea.last_seen
+            ORDER BY ea.last_seen DESC, a.asset_type, a.canonical_value
+            """,
+            (engagement_id,),
+        ).fetchall()
+    return [
+        {
+            "asset": AssetRecord(
+                asset_id=row["asset_id"],
+                project_id=row["project_id"],
+                asset_type=row["asset_type"],
+                canonical_value=row["canonical_value"],
+                display_name=row["display_name"],
+                attributes=_json_load(row["attributes_json"]),
+                created_at=row["created_at"],
+                updated_at=row["updated_at"],
+            ),
+            "first_seen": row["first_seen"],
+            "last_seen": row["last_seen"],
+            "observation_count": row["observation_count"],
+            "latest_observed_at": row["latest_observed_at"],
+        }
+        for row in rows
+    ]
+
+
+def get_asset(asset_id: str, engagement_id: str) -> dict[str, Any] | None:
+    """Load an asset only through an explicit engagement association."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT a.*, ea.first_seen, ea.last_seen,
+                   COUNT(o.observation_id) AS observation_count,
+                   MAX(o.observed_at) AS latest_observed_at
+            FROM engagement_assets ea
+            JOIN assets a ON a.asset_id = ea.asset_id
+            LEFT JOIN asset_observations o
+              ON o.engagement_id = ea.engagement_id AND o.asset_id = ea.asset_id
+            WHERE ea.engagement_id = ? AND ea.asset_id = ?
+            GROUP BY a.asset_id, ea.first_seen, ea.last_seen
+            """,
+            (engagement_id, asset_id),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        "asset": AssetRecord(
+            asset_id=row["asset_id"],
+            project_id=row["project_id"],
+            asset_type=row["asset_type"],
+            canonical_value=row["canonical_value"],
+            display_name=row["display_name"],
+            attributes=_json_load(row["attributes_json"]),
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        ),
+        "first_seen": row["first_seen"],
+        "last_seen": row["last_seen"],
+        "observation_count": row["observation_count"],
+        "latest_observed_at": row["latest_observed_at"],
+    }
 
 
 def create_project(name: str, description: str | None = None) -> ProjectRecord:
