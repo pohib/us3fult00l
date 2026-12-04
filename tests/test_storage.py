@@ -32,6 +32,7 @@ from vre.storage import (
     list_asset_observations,
     list_assets,
     list_engagements,
+    list_finding_events,
     list_reports,
     list_scope_decisions,
     list_scope_policy_history,
@@ -250,6 +251,37 @@ def test_asset_identity_is_project_shared_but_observations_are_engagement_scoped
             )
 
 
+def test_finding_events_are_append_only() -> None:
+    from sqlalchemy.exc import DBAPIError
+
+    from vre.storage import _connect
+
+    project = create_project("Immutable finding events")
+    engagement = create_engagement(project.project_id, "Finding campaign")
+    finding = Finding(
+        source="nuclei_json",
+        title="Test finding",
+        host="192.0.2.88",
+    )
+    save_report(
+        ResearchReport(
+            parser="nuclei_json",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=[finding],
+        )
+    )
+    record = get_engagement_findings(engagement.engagement_id)[0]
+    event = list_finding_events(engagement.engagement_id, record.finding_id)[0]
+
+    with pytest.raises(DBAPIError, match="Finding events are append-only"):
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE finding_events SET note = ? WHERE event_id = ?",
+                ("tampered", event.event_id),
+            )
+
+
 def test_asset_observation_rows_are_append_only() -> None:
     from sqlalchemy.exc import DBAPIError
 
@@ -301,8 +333,18 @@ def test_engagement_finding_registry_deduplicates_and_isolates_lifecycle() -> No
     assert first_records[0].status == "new"
     assert first_records[0].occurrence_count == 1
     assert first_records[0].last_report_id == first_report_id
+    initial_events = list_finding_events(first.engagement_id, finding_id)
+    assert len(initial_events) == 1
+    assert initial_events[0].from_status is None
+    assert initial_events[0].to_status == "new"
 
-    update_finding_status(first.engagement_id, finding_id, "confirmed")
+    update_finding_status(
+        first.engagement_id,
+        finding_id,
+        "confirmed",
+        actor="analyst",
+        note="Verified manually",
+    )
     second_report_id = save_report(
         ResearchReport(
             parser="nuclei_json",
@@ -316,6 +358,12 @@ def test_engagement_finding_registry_deduplicates_and_isolates_lifecycle() -> No
     assert second_records[0].status == "confirmed"
     assert second_records[0].occurrence_count == 2
     assert second_records[0].last_report_id == second_report_id
+    events = list_finding_events(first.engagement_id, finding_id)
+    assert len(events) == 2
+    assert events[1].from_status == "new"
+    assert events[1].to_status == "confirmed"
+    assert events[1].actor == "analyst"
+    assert events[1].note == "Verified manually"
 
     save_report(
         ResearchReport(
