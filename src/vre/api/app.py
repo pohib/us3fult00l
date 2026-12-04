@@ -3,7 +3,7 @@
 import hmac
 import ipaddress
 from contextlib import asynccontextmanager
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -47,7 +47,7 @@ from vre.storage import (
 from vre.tools.registry import create_default_tool_registry
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Validate the configured PostgreSQL backend before accepting requests."""
     verify_database_connection()
     yield
