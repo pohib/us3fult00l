@@ -20,8 +20,8 @@ from vre.core.models import (
     EngagementRecord,
     ProjectRecord,
     ResearchReport,
-    TaskRecord,
     TaskEventRecord,
+    TaskRecord,
 )
 from vre.core.operating import (
     DispatchState,
