@@ -222,8 +222,13 @@ class _FlowAnalyzer:
                         "CWE-89", node,
                         "Request-derived data reaches SQL execution without separate parameters.",
                     )
-            if name in {"redirect", "HttpResponseRedirect", "django.shortcuts.redirect"}                     and first_tainted:
-                self.add("CWE-601", node, "Request-derived data reaches a redirect destination.")
+            if (
+                name in {"redirect", "HttpResponseRedirect", "django.shortcuts.redirect"}
+                and first_tainted
+            ):
+                self.add(
+                    "CWE-601", node, "Request-derived data reaches a redirect destination."
+                )
             for child in node.args:
                 self.visit_expr(child)
             for item in node.keywords:
@@ -241,7 +246,7 @@ def _dedupe(items: list[Finding]) -> list[Finding]:
 
 
 def analyze_python_source(text: str, filename: str = "source.py") -> list[Finding]:
-    """Parse Python AST and perform conservative intraprocedural source-to-sink checks."""
+    """Parse Python AST and perform conservative bounded source-to-sink checks."""
     try:
         tree = ast.parse(text, filename=filename)
     except (SyntaxError, ValueError) as exc:
