@@ -20,7 +20,7 @@ Useful options:
 - `--once`: claim and process at most one eligible task, then exit.
 - `--engagement-id`: restrict `--once` to one Engagement.
 
-The Worker requires Nmap on `PATH`. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap installed:
+The Worker requires Nmap on `PATH`. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. If an external research source fails, the Worker records a warning and still saves the scan report rather than discarding successfully collected scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap installed:
 
 ```bash
 docker compose up --build -d
