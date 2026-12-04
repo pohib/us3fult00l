@@ -137,9 +137,11 @@ BUILTIN_TOOL_CAPABILITIES = (
         import_formats=("nmap_text", "nmap_xml", "nmap_grepable"),
         output_formats=("nmap_text", "nmap_xml", "nmap_grepable"),
         integration_level="command_guidance",
+        execution_adapter=True,
         notes=(
-            "APTT can suggest bounded Nmap follow-up commands and import scan output; "
-            "it does not launch Nmap."
+            "APTT can execute the bounded quick_tcp and authorized service-detection "
+            "profiles through its Worker, and can suggest follow-up commands and import "
+            "scan output. Other Nmap profiles are not implemented."
         ),
     ),
     ToolCapability(
