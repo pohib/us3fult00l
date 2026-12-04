@@ -77,7 +77,7 @@ class ScopeRule(BaseModel):
         return normalized
 
     @model_validator(mode="after")
-    def validate_rule_value(self) -> "ScopeRule":
+    def validate_rule_value(self) -> ScopeRule:
         if self.kind == "ip":
             object.__setattr__(self, "value", str(ipaddress.ip_address(self.value)))
         elif self.kind == "cidr":
@@ -120,7 +120,7 @@ class ScopePolicy(BaseModel):
     unrestricted_confirmed_at: datetime | None = None
 
     @model_validator(mode="after")
-    def validate_policy(self) -> "ScopePolicy":
+    def validate_policy(self) -> ScopePolicy:
         for value in (self.valid_from, self.valid_until, self.confirmed_at):
             if value.tzinfo is None or value.utcoffset() is None:
                 raise ValueError("Scope policy timestamps must be timezone-aware.")
