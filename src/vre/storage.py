@@ -95,7 +95,6 @@ class _ConnectionAdapter:
                     "input_json",
                     "result_json",
                     "payload_json",
-                    "attributes_json",
                     "details_json",
                 }:
                     values[index] = f"CAST({values[index]} AS JSONB)"
