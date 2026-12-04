@@ -41,6 +41,7 @@ def make_request(**overrides: object) -> ScopeRequest:
         "target": "192.0.2.10",
         "action": ScopeAction.ACTIVE_SCANNING,
         "requested_at": NOW,
+        "third_party": False,
     }
     values.update(overrides)
     return ScopeRequest.model_validate(values)
@@ -213,3 +214,11 @@ def test_scope_rejects_conflicting_or_credentialed_url_authority(
 def test_scope_rejects_unsupported_protocol_values() -> None:
     with pytest.raises(ValidationError, match="Unsupported scope protocol"):
         make_request(protocol="ssh")
+
+
+
+def test_scope_denies_unknown_third_party_status_even_inside_inclusion() -> None:
+    result = evaluate_scope(make_policy(), make_request(third_party=None))
+
+    assert result.allowed is False
+    assert "status is unknown" in result.reason
