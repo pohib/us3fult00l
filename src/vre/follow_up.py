@@ -334,6 +334,57 @@ def generate_follow_up_recommendations(
                     )
                 )
 
+        if any(term in os_description for term in ("windows", "microsoft")):
+            windows_objective = "Collect Windows OS, installed-software, and hotfix inventory"
+            windows_id = _recommendation_id(
+                target, None, "host", windows_objective
+            )
+            if windows_id not in seen:
+                seen.add(windows_id)
+                recommendations.append(
+                    FollowUpRecommendation(
+                        recommendation_id=windows_id,
+                        reason=(
+                            "The host fingerprint indicates Microsoft Windows, but the "
+                            "evidence has no OS build, installed-software, or hotfix inventory. "
+                            "These details are needed to distinguish product versions and "
+                            "assess patch applicability."
+                        ),
+                        target=target,
+                        missing_data=[
+                            "Windows edition and build",
+                            "installed application names and versions",
+                            "installed hotfix identifiers and dates",
+                            "publisher metadata",
+                        ],
+                        objective=windows_objective,
+                        tool="windows-shell",
+                        command=(
+                            "Get-CimInstance Win32_OperatingSystem | "
+                            "Select-Object Caption,Version,BuildNumber,OSArchitecture; "
+                            "Get-ItemProperty "
+                            "'HKLM:\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\*',"
+                            "'HKLM:\\\\Software\\\\WOW6432Node\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\*' "
+                            "-ErrorAction SilentlyContinue | "
+                            "Where-Object { $_.DisplayName } | "
+                            "Select-Object DisplayName,DisplayVersion,Publisher; "
+                            "Get-HotFix | Select-Object -First 100 "
+                            "HotFixID,InstalledOn,Description"
+                        ),
+                        expected_evidence=(
+                            "Windows edition/build/architecture, installed application "
+                            "versions and publishers, and recent hotfix identifiers."
+                        ),
+                        priority="high",
+                        status="suggested",
+                        next_action=(
+                            "Run in an elevated or otherwise appropriately privileged "
+                            "PowerShell session on the assessed host, import the output, "
+                            "and correlate exact builds and hotfixes with vendor advisories."
+                        ),
+                    )
+                )
+
         if any(item.state.casefold() == "open" for item in host_services):
             continue
 
@@ -441,11 +492,12 @@ def generate_follow_up_recommendations(
     # Attach explainable capability metadata to each recommendation. This is
     # advisory only: it neither checks local installation nor authorizes scope.
     for recommendation in recommendations:
-        if recommendation.tool == "host-shell":
+        if recommendation.tool in {"host-shell", "windows-shell"}:
+            shell_domain = "linux" if recommendation.tool == "host-shell" else "windows"
             selection = select_tools(
-                domain="linux",
+                domain=shell_domain,
                 action="authenticated_check",
-                preferred_tool_id="host-shell",
+                preferred_tool_id=recommendation.tool,
             )
         else:
             selection = select_tools(
