@@ -21,6 +21,7 @@ from vre.storage import (
     get_recommendation_statuses,
     get_report,
     get_scope_policy,
+    list_asset_observations,
     list_assets,
     list_engagements,
     list_reports,
@@ -207,6 +208,10 @@ def test_asset_identity_is_project_shared_but_observations_are_engagement_scoped
     assert first_assets[0]["asset"].asset_id == asset.asset_id
     assert first_assets[0]["asset"].canonical_value == "www.example.test"
     assert first_assets[0]["observation_count"] == 2
+    observations = list_asset_observations(asset.asset_id, first.engagement_id)
+    assert len(observations) == 2
+    assert {item.source for item in observations} == {"nmap", "manual"}
+    assert len(list_asset_observations(asset.asset_id, second.engagement_id)) == 1
     assert len(second_assets) == 1
     assert second_assets[0]["observation_count"] == 1
 
