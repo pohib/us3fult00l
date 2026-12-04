@@ -168,6 +168,10 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
             ServiceResearch(fingerprint=item) for item in parsed.services
         ]
         service_warnings, service_sources = [], []
+    persisted_cwe_hypotheses = (
+        get_engagement_cwe_hypotheses(request.engagement_id)
+        if request.engagement_id is not None else []
+    )
     recommendations = generate_follow_up_recommendations(
         parsed.services,
         parsed.hosts,
@@ -176,6 +180,7 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         service_sources,
         parsed.findings,
         vulnerabilities,
+        persisted_cwe_hypotheses,
     )
     saved_statuses = get_recommendation_statuses(
         [item.recommendation_id for item in recommendations],

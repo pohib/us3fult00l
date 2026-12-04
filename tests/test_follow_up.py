@@ -1626,3 +1626,62 @@ def test_explicit_extended_cwe_ids_resolve_to_existing_kb_articles() -> None:
     assert "aptt.cwe.selection-mapping" in references
     for reference in references:
         assert kb.show(reference).kb_id == reference
+
+
+
+def test_planner_consumes_persisted_cwe_hypotheses_and_component_gaps() -> None:
+    from vre.core.cwe_records import CweComponentContext, CweHypothesisRecord
+    from vre.core.findings import stable_finding_id
+    from vre.core.models import Finding, HostFingerprint
+
+    host = HostFingerprint(
+        address="192.0.2.210", status="up", os_matches=["Linux"]
+    )
+    finding = Finding(
+        source="trivy",
+        finding_id="django-component-finding",
+        title="Component security weakness candidate",
+        host="192.0.2.210",
+        matched_at="/opt/app/requirements.txt",
+        raw={
+            "package": "django",
+            "installed_version": "5.1.4",
+            "ecosystem": "python",
+        },
+    )
+    hypothesis = CweHypothesisRecord(
+        engagement_id="12345678-1234-5678-1234-567812345678",
+        finding_id=stable_finding_id(finding),
+        cwe_id="CWE-79",
+        cwe_name="Cross-site scripting",
+        mapping_source="deterministic",
+        rationale="Persisted candidate from scanner evidence.",
+        confidence="low",
+        status="needs_evidence",
+        missing_evidence=["Verify the actual browser output encoding path."],
+        validation_guidance=["Trace input to the rendered browser sink."],
+        component_context=[
+            CweComponentContext(
+                name="django",
+                version="5.1.4",
+                ecosystem="python",
+                location="/opt/app/requirements.txt",
+                source_fields=["package", "installed_version", "ecosystem"],
+            )
+        ],
+        created_by="test-analyst",
+    )
+
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], [finding], [], [hypothesis]
+    )
+    host_recommendation = next(
+        item for item in recommendations if item.tool == "host-shell"
+    )
+
+    assert "CWE-79" in host_recommendation.reason
+    assert "status=needs_evidence" in host_recommendation.reason
+    assert "confidence=low" in host_recommendation.reason
+    assert "django version 5.1.4 (python)" in host_recommendation.reason
+    assert "Verify the actual browser output encoding path." in host_recommendation.missing_data
+    assert "Trace input to the rendered browser sink." in host_recommendation.next_action

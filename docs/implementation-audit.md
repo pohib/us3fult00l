@@ -194,3 +194,10 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Package URL fields are parsed conservatively to fill missing package name, ecosystem, and version; free-form finding prose is not treated as authoritative component inventory.
 - Component context is stored with each persistent hypothesis and returned by the API. It is contextual evidence only: it does not raise confidence, validate a hypothesis, or establish that a component is affected by a CWE/CVE.
 - Initial coverage uses fields already present in Trivy and Grype normalized findings, plus explicit artifact paths where parsers provide them. Broader service fingerprint correlation, source-code symbol/configuration analysis, version-range applicability, catalog synchronization, and multi-domain component discovery remain open.
+
+
+## 2026-12-05 deterministic Planner integration for persisted CWE hypotheses
+
+- Host-level follow-up planning now loads engagement-scoped CWE hypothesis records and matches them to normalized findings using the canonical finding identity.
+- Recommendations retain the stored CWE identifier, mapping source, status, confidence, component context, missing evidence, and validation guidance. The Planner does not upgrade persisted confidence/status and does not treat CWE classification as proof of exploitability.
+- This enriches existing host-level deterministic recommendations. It does not yet generate domain-specific commands for every CWE evidence gap, and it does not replace the need for dedicated web/API, source-code, endpoint, AD, network, cloud, container, database, and IoT planners.

@@ -8,6 +8,8 @@ import re
 from collections.abc import Sequence
 from urllib.parse import urlsplit
 
+from vre.core.findings import stable_finding_id
+from vre.core.cwe_records import CweHypothesisRecord
 from vre.core.models import (
     Finding,
     FollowUpRecommendation,
@@ -201,6 +203,7 @@ def _host_finding_context(
     findings: Sequence[Finding],
     vulnerabilities: Sequence[VulnerabilityCandidate],
     host_aliases: set[str],
+    persisted_cwe_hypotheses: Sequence[CweHypothesisRecord] = (),
 ) -> tuple[str, list[str], str, list[str]]:
     """Correlate scanner findings and CWE intelligence to an identified host."""
     host_findings = [
@@ -211,8 +214,16 @@ def _host_finding_context(
     if not host_findings:
         return "", [], "", []
 
+    host_finding_ids = {stable_finding_id(finding) for finding in host_findings}
+    persisted_for_host = [
+        item for item in persisted_cwe_hypotheses
+        if item.finding_id in host_finding_ids
+    ]
     cve_ids = sorted({cve for finding in host_findings for cve in finding.cve_ids})
-    cwe_ids = sorted({cwe for finding in host_findings for cwe in finding.cwe_ids})
+    cwe_ids = sorted(
+        {cwe for finding in host_findings for cwe in finding.cwe_ids}
+        | {item.cwe_id for item in persisted_for_host}
+    )
     explicit_cwe_ids = {
         normalized
         for value in cwe_ids
@@ -226,10 +237,50 @@ def _host_finding_context(
         references_for_cwe_ids(cwe_ids)
         + references_for_hypotheses(cwe_hypotheses)
     ))
+    persisted_guidance = [
+        guidance
+        for item in persisted_for_host
+        for guidance in item.validation_guidance
+    ]
     cwe_guidance = list(dict.fromkeys(
         validation_guidance_for_cwe_ids(cwe_ids)
         + [item.validation_guidance for item in cwe_hypotheses]
+        + persisted_guidance
     ))
+    persisted_component_context = sorted({
+        " ".join(
+            part for part in (
+                component.name,
+                f"version {component.version}" if component.version else "",
+                f"({component.ecosystem})" if component.ecosystem else "",
+            ) if part
+        )
+        for item in persisted_for_host
+        for component in item.component_context
+        if component.name or component.version or component.ecosystem
+    })
+    persisted_summary = ""
+    if persisted_for_host:
+        statuses = sorted({
+            f"{item.cwe_id}: status={item.status}, confidence={item.confidence}, "
+            f"source={item.mapping_source}"
+            for item in persisted_for_host
+        })
+        persisted_summary = (
+            " Persistent CWE hypothesis record(s): "
+            + "; ".join(statuses)
+            + ". These records are engagement-scoped analysis state; status and "
+            "confidence are preserved and are not upgraded by Planner."
+        )
+        if persisted_component_context:
+            persisted_summary += (
+                " Recorded component context: "
+                + "; ".join(persisted_component_context[:8])
+                + "."
+            )
+    persisted_missing = [
+        gap for item in persisted_for_host for gap in item.missing_evidence
+    ]
     descriptions = sorted({finding.title for finding in host_findings if finding.title})
     finding_sources = sorted({finding.source for finding in host_findings if finding.source})
     finding_ids = sorted({
@@ -287,6 +338,7 @@ def _host_finding_context(
                 ]
                 if provenance:
                     context += " CWE evidence provenance: " + " | ".join(provenance[:12]) + "."
+            context += persisted_summary
             context += (
                 title_context
                 + " A CWE classification does not establish that the affected "
@@ -298,6 +350,7 @@ def _host_finding_context(
                 "request/response evidence",
                 "reproduction preconditions and a focused validation result",
                 *(gap for item in cwe_hypotheses for gap in item.missing_evidence),
+                *persisted_missing,
             ]
             next_action = (
                 "Review the original scanner evidence and linked CWE guidance, verify "
@@ -360,6 +413,8 @@ def _host_finding_context(
             + ". These candidates require root-cause evidence and are not "
             "explicit scanner mappings."
         )
+    if persisted_for_host:
+        context += persisted_summary
     if confirmed_not_affected:
         context += (
             " Enrichment currently marks these candidate(s) not affected: "
@@ -375,6 +430,7 @@ def _host_finding_context(
             "applicability result"
         ]
     )
+    missing.extend(persisted_missing)
     next_action = (
         "Correlate the scanner finding with authenticated package/software inventory and "
         "vendor security advisories; keep the CVE as unconfirmed until build-level "
@@ -393,6 +449,7 @@ def generate_follow_up_recommendations(
     service_research_sources: Sequence[str] = (),
     findings: Sequence[Finding] = (),
     vulnerabilities: Sequence[VulnerabilityCandidate] = (),
+    persisted_cwe_hypotheses: Sequence[CweHypothesisRecord] = (),
 ) -> list[FollowUpRecommendation]:
     """Build deterministic, narrowly scoped commands from observed evidence gaps.
 
@@ -609,7 +666,7 @@ def generate_follow_up_recommendations(
             service_research_warnings,
         )
         finding_context, finding_missing, finding_next, finding_kb_refs = _host_finding_context(
-            findings, vulnerabilities, host_aliases
+            findings, vulnerabilities, host_aliases, persisted_cwe_hypotheses
         )
         finding_kb_refs_by_target[target] = finding_kb_refs
         research_context = " ".join(
