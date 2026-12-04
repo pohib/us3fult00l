@@ -52,7 +52,7 @@ class ScopeRule(BaseModel):
 
     @field_validator("value")
     @classmethod
-    def normalize_value(cls, value: str, info: object) -> str:
+    def normalize_value(cls, value: str) -> str:
         normalized = value.strip()
         if not normalized or any(char in normalized for char in "\r\n\x00"):
             raise ValueError("Scope rule value is invalid.")
@@ -199,6 +199,8 @@ def _normalize_target(target: str) -> tuple[str, int | None, str | None]:
         candidate = parsed.hostname
         parsed_port = parsed.port
         port = parsed_port if parsed_port is not None else (443 if scheme == "https" else 80)
+        if not 1 <= port <= 65535:
+            raise ValueError("Target port is outside the valid range.")
     else:
         try:
             address = ipaddress.ip_address(raw)
