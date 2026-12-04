@@ -142,3 +142,19 @@ def test_gate_rejects_invalid_actor_and_permit_lifetime() -> None:
         PersistentScopeExecutionGate(
             actor="operator", permit_lifetime=timedelta(minutes=2)
         )
+
+
+
+def test_persistent_gate_rejects_task_lineage_mismatch(monkeypatch) -> None:
+    context = _context()
+    prior = _prior(context)
+    prior["task_id"] = str(uuid4())
+    monkeypatch.setattr("vre.storage.get_scope_decision", lambda *_: prior)
+
+    def record(*args, **kwargs):
+        raise AssertionError("Mismatched task lineage must be rejected before revalidation.")
+
+    monkeypatch.setattr("vre.storage.record_scope_decision", record)
+
+    with pytest.raises(ExecutionDenied, match="task"):
+        asyncio.run(PersistentScopeExecutionGate(actor="operator").authorize(context))
