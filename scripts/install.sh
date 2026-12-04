@@ -145,7 +145,7 @@ compose up --build -d postgres api worker
 
 say "Waiting for the API health check."
 for attempt in $(seq 1 90); do
-  if compose exec -T api python -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8765/health", timeout=3)' >/dev/null 2>&1; then
+  if compose exec -T api python -c 'import os, urllib.request; request = urllib.request.Request("http://127.0.0.1:8765/health", headers={"Authorization": "Bearer " + os.environ["APTT_API_TOKEN"]}); urllib.request.urlopen(request, timeout=3)' >/dev/null 2>&1; then
     break
   fi
   if [ "$attempt" -eq 90 ]; then
@@ -157,7 +157,7 @@ for attempt in $(seq 1 90); do
 done
 
 say "Checking the CLI entry point."
-compose run --build --no-deps --rm cli --help >/dev/null || die "CLI smoke test failed."
+compose run --no-deps --rm cli --help >/dev/null || die "CLI smoke test failed."
 
 say "Installation completed."
 say "Run these commands in this terminal: aptt --help"
