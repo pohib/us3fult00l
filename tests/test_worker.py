@@ -262,3 +262,35 @@ def test_worker_poll_loop_drains_active_task_after_stop_signal(monkeypatch) -> N
     assert completed is not None
     assert completed.status is TaskStatus.SUCCEEDED
     assert len(list_task_artifacts(task.task_id)) == 2
+
+
+
+def test_worker_blocks_hostname_target_until_dns_scope_binding_exists() -> None:
+    project = create_project("Hostname scope boundary")
+    engagement = create_engagement(
+        project.project_id,
+        "Hostname scope boundary engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="scan.example.test",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-hostname-target-001",
+        created_by="worker-test",
+        input_data={"profile": "quick_tcp"},
+        third_party=False,
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-hostname-boundary"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    blocked = get_task(task.task_id)
+    assert blocked is not None
+    assert blocked.status is TaskStatus.BLOCKED
+    assert "literal IP address" in (blocked.error or "")
+    assert list_task_artifacts(task.task_id) == []
