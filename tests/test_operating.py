@@ -4,7 +4,6 @@ import pytest
 
 from vre.core.operating import (
     DispatchState,
-    ExecutionImpactProfile,
     OperatingMode,
     decide_task_dispatch,
     impact_profile_allows_action,
