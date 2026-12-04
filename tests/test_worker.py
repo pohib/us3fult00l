@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from vre.core.models import ParseResult
+from vre.core.models import ParseResult, ServiceFingerprint
 from vre.core.tasks import TaskAction, TaskStatus
 from vre.storage import (
     claim_next_task,
@@ -413,3 +413,109 @@ def test_worker_saves_scan_report_when_external_enrichment_fails(monkeypatch) ->
     report = get_report(completed.result["report_id"])
     assert report is not None
     assert any("Service enrichment failed" in item for item in report.warnings)
+
+
+
+def test_worker_runs_per_port_service_detection_and_merges_fingerprints(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+    initial_service = ServiceFingerprint(
+        host=task.target,
+        port=443,
+        protocol="tcp",
+        service="https",
+        source="nmap_xml",
+    )
+    enriched_service = ServiceFingerprint(
+        host=task.target,
+        port=443,
+        protocol="tcp",
+        service="https",
+        product="Example Web Server",
+        version="4.2",
+        source="nmap_xml",
+    )
+
+    async def fake_quick_scan(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun><host /></nmaprun>",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml",
+                source_name="initial-discovery.xml",
+                services=[initial_service],
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    async def fake_service_detection(
+        self, *, engagement_id, target, ports, third_party, task_id, attempt=1
+    ):
+        assert ports == (443,)
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun><host /></nmaprun>",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml",
+                source_name="service-detection.xml",
+                services=[enriched_service],
+            ),
+            parse_error=None,
+            denied_ports=(),
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_quick_scan)
+    monkeypatch.setattr(
+        NmapExecutionService, "run_service_detection", fake_service_detection
+    )
+    monkeypatch.setattr(
+        "vre.worker.research_services",
+        lambda services: (
+            [
+                {
+                    "fingerprint": item,
+                    "candidates": [],
+                    "notes": [],
+                }
+                for item in services
+            ],
+            [],
+            [],
+        ),
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-service-detection"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    report = get_report(completed.result["report_id"])
+    assert report is not None
+    assert len(report.services) == 1
+    assert report.services[0].fingerprint.product == "Example Web Server"
+    assert report.services[0].fingerprint.version == "4.2"
+    artifact_names = {item["name"] for item in list_task_artifacts(task.task_id)}
+    assert (
+        f"nmap-service-detection-{task.task_id}-attempt-1.xml" in artifact_names
+    )
+    assert (
+        f"nmap-service-detection-{task.task_id}-attempt-1.normalized.json"
+        in artifact_names
+    )
