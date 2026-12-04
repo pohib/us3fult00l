@@ -21,7 +21,9 @@ from vre.storage import (
     get_recommendation_statuses,
     get_report,
     list_reports,
+    recommendation_exists,
     save_report,
+    update_recommendation_status,
 )
 
 
@@ -89,6 +91,21 @@ def _build_parser() -> argparse.ArgumentParser:
     compare.add_argument("before_id", type=int)
     compare.add_argument("after_id", type=int)
     compare.add_argument("--json", action="store_true", help="Print full JSON diff.")
+
+    recommendations = subparsers.add_parser(
+        "recommendations",
+        help="Manage persisted follow-up recommendation states.",
+    )
+    recommendation_sub = recommendations.add_subparsers(dest="recommendation_action")
+    set_status = recommendation_sub.add_parser(
+        "set-status",
+        help="Update the status of a recommendation saved in report history.",
+    )
+    set_status.add_argument("recommendation_id")
+    set_status.add_argument(
+        "status",
+        choices=("suggested", "executed", "inconclusive", "completed"),
+    )
 
     serve = subparsers.add_parser("serve", help="Start the local HTTP API.")
     serve.add_argument("--host", default=settings.host)
@@ -370,6 +387,23 @@ def run(argv: Sequence[str] | None = None) -> None:
                         f"{item['parser']:<15} {item['service_count']:<9} "
                         f"{item['finding_count']:<9} {item['vulnerability_count']}"
                     )
+        return
+    if args.command == "recommendations":
+        if args.recommendation_action == "set-status":
+            if not recommendation_exists(args.recommendation_id):
+                print(
+                    f"aptt: recommendation {args.recommendation_id!r} was not found "
+                    "in saved report history",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2)
+            update_recommendation_status(args.recommendation_id, args.status)
+            print(
+                f"Recommendation {args.recommendation_id} status updated to "
+                f"{args.status}."
+            )
+        else:
+            parser.parse_args(["recommendations", "--help"])
         return
     if args.command == "serve":
         uvicorn.run(
