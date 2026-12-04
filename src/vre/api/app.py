@@ -2,6 +2,7 @@
 
 import hmac
 import ipaddress
+from datetime import UTC, datetime
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -18,11 +19,14 @@ from vre.api.schemas import (
     ProjectCreateRequest,
     ProjectStatusUpdate,
     RecommendationStatusUpdate,
+    ScopeEvaluationRequest,
+    ScopePolicyCreateRequest,
 )
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ServiceResearch
+from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
@@ -34,6 +38,11 @@ from vre.storage import (
     get_project,
     get_recommendation_statuses,
     get_report,
+    get_scope_policy,
+    list_scope_decisions,
+    list_scope_policy_history,
+    record_scope_decision,
+    save_scope_policy,
     list_engagements,
     list_projects,
     list_reports,
@@ -309,6 +318,119 @@ def project_status_endpoint(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"project_id": project_id, "status": request.status}
 
+
+
+@app.get("/v1/engagements/{engagement_id}/scope")
+def engagement_scope_endpoint(engagement_id: str) -> dict[str, object]:
+    """Return the current persisted scope policy for one engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    policy = get_scope_policy(engagement_id)
+    if policy is None:
+        raise HTTPException(status_code=404, detail="Scope policy not configured")
+    return policy.model_dump(mode="json")
+
+
+@app.post("/v1/engagements/{engagement_id}/scope")
+def create_engagement_scope_endpoint(
+    engagement_id: str, request: ScopePolicyCreateRequest
+) -> dict[str, object]:
+    """Append a new immutable scope policy version."""
+    engagement = get_engagement(engagement_id)
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    history = list_scope_policy_history(engagement_id)
+    policy_values = request.model_dump(
+        exclude={"created_by", "change_reason"}
+    )
+    try:
+        policy = ScopePolicy(
+            engagement_id=engagement_id,
+            version=(history[-1]["version"] + 1 if history else 1),
+            **policy_values,
+        )
+        save_scope_policy(
+            policy,
+            created_by=request.created_by,
+            change_reason=request.change_reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return policy.model_dump(mode="json")
+
+
+@app.get("/v1/engagements/{engagement_id}/scope/history")
+def engagement_scope_history_endpoint(engagement_id: str) -> dict[str, object]:
+    """Return append-only policy version history."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    history = list_scope_policy_history(engagement_id)
+    return {
+        "history": [
+            {
+                **{
+                    key: value
+                    for key, value in item.items()
+                    if key != "policy"
+                },
+                "policy": item["policy"].model_dump(mode="json"),
+            }
+            for item in history
+        ]
+    }
+
+
+@app.post("/v1/engagements/{engagement_id}/scope/evaluate")
+def evaluate_engagement_scope_endpoint(
+    engagement_id: str, request: ScopeEvaluationRequest
+) -> dict[str, object]:
+    """Evaluate and persist one decision against the current policy version."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    scope_request = ScopeRequest(
+        engagement_id=engagement_id,
+        target=request.target,
+        action=request.action,
+        port=request.port,
+        protocol=request.protocol,
+        requested_at=request.requested_at or datetime.now(UTC),
+        third_party=request.third_party,
+    )
+    try:
+        decision = record_scope_decision(
+            scope_request,
+            created_by=request.created_by,
+            task_id=request.task_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return decision.model_dump(mode="json")
+
+
+@app.get("/v1/engagements/{engagement_id}/scope/decisions")
+def engagement_scope_decisions_endpoint(
+    engagement_id: str, task_id: str | None = None, limit: int = 100
+) -> dict[str, object]:
+    """Return persisted scope decisions, optionally filtered to one task."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    records = list_scope_decisions(
+        engagement_id, task_id=task_id, limit=limit
+    )
+    return {
+        "decisions": [
+            {
+                **{
+                    key: value
+                    for key, value in item.items()
+                    if key not in {"request", "decision"}
+                },
+                "request": item["request"].model_dump(mode="json"),
+                "decision": item["decision"].model_dump(mode="json"),
+            }
+            for item in records
+        ]
+    }
 
 
 @app.get("/v1/engagements/{engagement_id}/recommendations")
