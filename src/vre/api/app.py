@@ -17,6 +17,7 @@ from vre.api.schemas import (
     AnalyzeResponse,
     AssetCreateRequest,
     EngagementCreateRequest,
+    FindingStatusUpdate,
     EngagementStatusUpdate,
     ProjectCreateRequest,
     ProjectStatusUpdate,
@@ -42,6 +43,7 @@ from vre.storage import (
     create_task,
     get_asset,
     get_engagement,
+    get_engagement_findings,
     get_engagement_recommendations,
     get_project,
     get_recommendation_statuses,
@@ -66,6 +68,7 @@ from vre.storage import (
     set_engagement_status,
     set_project_status,
     transition_task_record,
+    update_finding_status,
     update_recommendation_status,
     verify_database_connection,
 )
@@ -538,6 +541,37 @@ def engagement_scope_decisions_endpoint(
             }
             for item in records
         ]
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/findings")
+def engagement_findings_endpoint(engagement_id: str) -> dict[str, object]:
+    """List canonical findings and lifecycle states for one engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return {
+        "findings": [
+            item.model_dump(mode="json")
+            for item in get_engagement_findings(engagement_id)
+        ]
+    }
+
+
+@app.put(
+    "/v1/engagements/{engagement_id}/findings/{finding_id}/status"
+)
+def engagement_finding_status_endpoint(
+    engagement_id: str, finding_id: str, request: FindingStatusUpdate
+) -> dict[str, str]:
+    """Update one finding without affecting other engagements."""
+    try:
+        update_finding_status(engagement_id, finding_id, request.status)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "engagement_id": engagement_id,
+        "finding_id": finding_id,
+        "status": request.status,
     }
 
 
