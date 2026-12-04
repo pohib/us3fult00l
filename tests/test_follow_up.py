@@ -52,10 +52,40 @@ def test_generates_coverage_recommendation_for_host_without_services() -> None:
         [HostFingerprint(address="192.0.2.15", status="up")],
     )
 
-    assert len(recommendations) == 1
-    item = recommendations[0]
-    assert item.command == "nmap -sT --top-ports 1000 192.0.2.15"
-    assert "not proof that no ports are open" in item.reason
+    coverage = next(
+        item for item in recommendations
+        if item.objective == "Establish common TCP service coverage"
+    )
+    os_identification = next(
+        item for item in recommendations
+        if item.objective == "Identify the operating system and platform family"
+    )
+    assert coverage.command == "nmap -sT --top-ports 1000 192.0.2.15"
+    assert "not proof that no ports are open" in coverage.reason
+    assert os_identification.command == (
+        "nmap -O --osscan-limit -Pn --max-retries 2 --host-timeout 2m 192.0.2.15"
+    )
+    assert os_identification.tool_executable is False
+    assert "operating system family" in os_identification.missing_data
+
+
+
+def test_os_fingerprint_follow_up_is_not_repeated_when_os_evidence_exists() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [],
+        [
+            HostFingerprint(
+                address="192.0.2.16",
+                status="up",
+                os_matches=["Microsoft Windows 10 22H2"],
+            )
+        ],
+    )
+
+    assert not any(
+        item.objective == "Identify the operating system and platform family"
+        for item in recommendations
+    )
 
 
 def test_does_not_generate_command_for_untrusted_target_text() -> None:
