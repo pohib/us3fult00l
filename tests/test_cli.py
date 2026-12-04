@@ -33,8 +33,11 @@ def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys, monkeyp
     assert "OpenSSH 9.3p1" in output
     assert f"Source: {scan_file}" in output
     assert "Input SHA-256:" in output
-    assert "Tool integration: command_guidance; APTT adapter: available" in output
-    assert "implemented APTT execution adapter" in output
+    assert (
+        "Tool integration: command_guidance; APTT adapter: "
+        "not implemented for this command profile"
+    ) in output
+    assert "specific command profile" in output
     assert "Saved to APTT history as report #1" in output
 
 
@@ -672,3 +675,21 @@ def test_cli_lists_and_downloads_task_artifacts(capsys, tmp_path) -> None:
     download_result = json.loads(capsys.readouterr().out)
     assert output_path.read_bytes() == b"<nmaprun />"
     assert download_result["sha256"] == artifact["sha256"]
+
+
+def test_cli_marks_service_detection_profile_as_executable(tmp_path, capsys, monkeypatch) -> None:
+    _disable_external_research(monkeypatch, tmp_path)
+    scan_file = tmp_path / "scan-with-unidentified-service.txt"
+    scan_file.write_text(
+        "Nmap scan report for 192.0.2.11\\n"
+        "PORT   STATE SERVICE\\n"
+        "443/tcp open https",
+        encoding="utf-8",
+    )
+
+    exit_code = _analyze(str(scan_file), "auto", None, False)
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert "APTT adapter: available (service_detection)" in output
+    assert "nmap -sV --version-light -p T:443 192.0.2.11" in output
