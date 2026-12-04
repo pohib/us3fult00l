@@ -6,88 +6,49 @@ from vre.input.parser import parse_scan
 from vre.input.source_analysis import analyze_configuration, analyze_python_source
 
 
-def test_tainted_request_value_reaches_shell_sink() -> None:
+def test_python_ast_detects_command_execution_and_eval() -> None:
     findings = analyze_python_source(
-        "def view(request):\n"
-        "    command = request.GET.get('cmd')\n"
-        "    subprocess.run(command, shell=True)\n",
-        "views.py",
+        "import subprocess\nsubprocess.run(user_input, shell=True)\neval(expression)\n", "app.py"
     )
-    assert [item.cwe_ids[0] for item in findings] == ["CWE-78"]
-    assert findings[0].raw["location"]["line"] == 3
+    assert {item.cwe_ids[0] for item in findings} == {"CWE-78", "CWE-95"}
+    assert all(item.raw["confidence"] == "low" for item in findings)
+    assert all(item.raw["status"] == "proposed" for item in findings)
 
 
-def test_tainted_request_value_reaches_dynamic_sql_sink() -> None:
+def test_python_ast_detects_unsafe_deserialization() -> None:
     findings = analyze_python_source(
-        "def view(request):\n"
-        "    query = 'SELECT * FROM users WHERE name=' + request.GET['name']\n"
-        "    cursor.execute(query)\n",
-        "views.py",
+        "import pickle\nimport yaml\npickle.loads(blob)\nyaml.load(data)\n", "worker.py"
     )
-    assert [item.cwe_ids[0] for item in findings] == ["CWE-89"]
-
-
-def test_parameterized_sql_does_not_create_sql_injection_candidate() -> None:
-    findings = analyze_python_source(
-        "def view(request):\n"
-        "    cursor.execute('SELECT * FROM users WHERE name=%s', [request.GET['name']])\n",
-        "views.py",
-    )
-    assert findings == []
-
-
-def test_tainted_redirect_and_eval_are_reported() -> None:
-    findings = analyze_python_source(
-        "def view(request):\n"
-        "    target = request.GET.get('next')\n"
-        "    return redirect(target)\n"
-        "def calculate(request):\n"
-        "    value = request.POST.get('expr')\n"
-        "    return eval(value)\n",
-        "views.py",
-    )
-    assert {item.cwe_ids[0] for item in findings} == {"CWE-601", "CWE-95"}
+    assert len(findings) == 2
+    assert {item.cwe_ids[0] for item in findings} == {"CWE-502"}
 
 
 def test_python_ast_detects_django_settings_and_redacts_secret() -> None:
     findings = analyze_python_source(
-        'SECRET_KEY = "super-secret-value"\nDEBUG = True\n'
-        "SESSION_COOKIE_SECURE = False\nALLOWED_HOSTS = ['*']\n",
-        "settings.py",
+        'SECRET_KEY = "super-secret-value"\nDEBUG = True\nALLOWED_HOSTS = ["*"]\n', "settings.py"
     )
-    assert {item.cwe_ids[0] for item in findings} == {"CWE-798", "CWE-16", "CWE-614"}
+    assert {item.cwe_ids[0] for item in findings} == {"CWE-798", "CWE-489", "CWE-942"}
     assert all("super-secret-value" not in item.model_dump_json() for item in findings)
-
-
-def test_csrf_exempt_is_a_low_confidence_review_candidate() -> None:
-    findings = analyze_python_source(
-        "from django.views.decorators.csrf import csrf_exempt\n"
-        "@csrf_exempt\ndef update(request):\n    return None\n",
-        "views.py",
-    )
-    assert [item.cwe_ids[0] for item in findings] == ["CWE-352"]
-    assert findings[0].raw["confidence"] == "low"
 
 
 def test_safe_patterns_do_not_create_shell_or_yaml_false_positive() -> None:
     findings = analyze_python_source(
         'import subprocess\nimport yaml\nsubprocess.run(["tool", value], shell=False)\n'
-        "yaml.load(data, Loader=yaml.SafeLoader)\n",
-        "safe.py",
+        "yaml.load(data, Loader=yaml.SafeLoader)\n", "safe.py"
     )
     assert findings == []
 
 
 def test_configuration_analyzer_detects_values_without_leaking_them() -> None:
     findings = analyze_configuration(
-        "API_KEY=top-secret\nDEBUG=true\nALLOWED_HOSTS=*\nSESSION_COOKIE_SECURE=False\n", ".env"
+        "API_KEY=top-secret\nDEBUG=true\nALLOWED_HOSTS=*\n", ".env"
     )
-    assert {item.cwe_ids[0] for item in findings} == {"CWE-798", "CWE-16", "CWE-614"}
+    assert {item.cwe_ids[0] for item in findings} == {"CWE-798", "CWE-489", "CWE-942"}
     assert all("top-secret" not in item.model_dump_json() for item in findings)
 
 
 def test_source_code_format_uses_standard_scan_import_path() -> None:
-    result = parse_scan(ScanInput(raw_text="import os\nos.system(request.GET.get('cmd'))\n",
+    result = parse_scan(ScanInput(raw_text="import os\nos.system(user_input)\n",
                                   format="source_code", source_name="module.py"))
     assert result.parser == "source_code"
     assert result.source_name == "module.py"

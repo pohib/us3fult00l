@@ -8,23 +8,38 @@ from vre.core.models import Finding, ParseResult
 
 _RULES = {
     "CWE-16": ("Security misconfiguration", "Review the effective deployment configuration."),
-    "CWE-78": ("Potential OS command injection", "Trace untrusted input and verify command construction."),
-    "CWE-89": ("Potential SQL injection", "Verify query construction and use parameterized database APIs."),
+    "CWE-78": (
+        "Potential OS command injection",
+        "Trace untrusted input and verify command construction.",
+    ),
+    "CWE-89": (
+        "Potential SQL injection",
+        "Verify query construction and use parameterized database APIs.",
+    ),
     "CWE-95": (
         "Dynamic evaluation of input",
         "Establish whether an attacker can influence eval/exec input.",
     ),
-    "CWE-352": ("CSRF protection disabled for a Django view", "Verify the endpoint's state-changing behavior and compensating protections."),
+    "CWE-352": (
+        "CSRF protection disabled for a Django view",
+        "Verify the endpoint's state-changing behavior and compensating protections.",
+    ),
     "CWE-502": (
         "Unsafe deserialization",
         "Determine whether attacker-controlled bytes reach object deserialization.",
     ),
-    "CWE-601": ("Potential open redirect", "Verify whether the redirect destination is attacker-controlled."),
+    "CWE-601": (
+        "Potential open redirect",
+        "Verify whether the redirect destination is attacker-controlled.",
+    ),
     "CWE-611": (
         "Potential unsafe XML parsing",
         "Check parser hardening and external entity resolution.",
     ),
-    "CWE-614": ("Sensitive cookie missing Secure attribute", "Verify HTTPS deployment and effective cookie settings."),
+    "CWE-614": (
+        "Sensitive cookie missing Secure attribute",
+        "Verify HTTPS deployment and effective cookie settings.",
+    ),
     "CWE-798": (
         "Hard-coded credential or secret",
         "Verify whether the literal is live; never disclose its value.",
@@ -49,7 +64,11 @@ def _finding(cwe: str, filename: str, line: int, column: int, detail: str) -> Fi
             "confidence": "low",
             "status": "proposed",
             "validation_guidance": guidance,
-            "framework_hints": ["django"] if "django" in filename.lower() or cwe in {"CWE-352", "CWE-614"} else [],
+            "framework_hints": (
+                ["django"]
+                if "django" in filename.lower() or cwe in {"CWE-352", "CWE-614"}
+                else []
+            ),
         },
     )
 
@@ -159,15 +178,22 @@ class _FlowAnalyzer:
                 and item.value.value is True for item in node.keywords
             )
             if shell and first_tainted and (not name.startswith("subprocess.") or shell_true):
-                self.add("CWE-78", node, f"Request-derived data reaches shell execution via {name}().")
+                self.add(
+                    "CWE-78", node,
+                    f"Request-derived data reaches shell execution via {name}().",
+                )
             if name.endswith((".execute", ".executemany")) and node.args:
                 query = node.args[0]
                 parameterized = len(node.args) > 1 or any(
                     item.arg in {"params", "parameters"} for item in node.keywords
                 )
                 if self.tainted_expr(query) and not parameterized:
-                    self.add("CWE-89", node, "Request-derived data reaches SQL execution without separate parameters.")
-            if name in {"redirect", "HttpResponseRedirect", "django.shortcuts.redirect"} and first_tainted:
+                    self.add(
+                        "CWE-89", node,
+                        "Request-derived data reaches SQL execution without separate parameters.",
+                    )
+            if name in {"redirect", "HttpResponseRedirect", "django.shortcuts.redirect"} \
+                    and first_tainted:
                 self.add("CWE-601", node, "Request-derived data reaches a redirect destination.")
             for child in node.args:
                 self.visit_expr(child)
@@ -240,7 +266,10 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
                     findings.append(_finding("CWE-614", filename, node.lineno, node.col_offset,
                                              f"{key}=False disables the cookie Secure attribute."))
                 if key == "ALLOWED_HOSTS" and isinstance(value, (ast.List, ast.Tuple)) \
-                        and any(isinstance(item, ast.Constant) and item.value == "*" for item in value.elts):
+                        and any(
+                            isinstance(item, ast.Constant) and item.value == "*"
+                            for item in value.elts
+                        ):
                     findings.append(_finding("CWE-16", filename, node.lineno, node.col_offset,
                                              "ALLOWED_HOSTS contains a wildcard."))
 
@@ -258,12 +287,17 @@ def analyze_configuration(text: str, filename: str = "config.env") -> list[Findi
         )
         if match:
             value = match.group(2).strip().strip("\"'")
-            if value and value.lower() not in {"$" + "{secret}", "$" + "{vault}", "changeme", "replace_me"}:
+            placeholders = {"$" + "{secret}", "$" + "{vault}", "changeme", "replace_me"}
+            if value and value.lower() not in placeholders:
                 findings.append(_finding("CWE-798", filename, number, 0,
                                          f"{match.group(1)} has a literal value (redacted)."))
         if re.match(r"(?i)^\s*DEBUG\s*[:=]\s*(true|1|yes)\s*(?:#.*)?$", line):
             findings.append(_finding("CWE-16", filename, number, 0, "Debug mode is enabled."))
-        if re.match(r"(?i)^\s*(SESSION_COOKIE_SECURE|CSRF_COOKIE_SECURE)\s*[:=]\s*(false|0|no)\s*(?:#.*)?$", line):
+        insecure_cookie = re.match(
+            r"(?i)^\s*(SESSION_COOKIE_SECURE|CSRF_COOKIE_SECURE)\s*[:=]\s*(false|0|no)\s*(?:#.*)?$",
+            line,
+        )
+        if insecure_cookie:
             findings.append(_finding("CWE-614", filename, number, 0,
                                      "Cookie Secure attribute is disabled."))
         if re.match(r"(?i)^\s*ALLOWED_HOSTS\s*[:=].*\*", line):
@@ -278,5 +312,7 @@ def parse_source_code(text: str, filename: str = "source.py") -> ParseResult:
                 else analyze_python_source(text, filename))
     return ParseResult(
         parser="source_code", services=[], findings=findings,
-        warnings=[] if findings else ["No supported source/configuration indicators were detected."],
+        warnings=(
+            [] if findings else ["No supported source/configuration indicators were detected."]
+        ),
     )
