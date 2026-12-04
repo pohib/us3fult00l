@@ -68,7 +68,7 @@ aptt tasks transition <TASK_ID> --action cancel --actor operator
 
 The Worker polls cancellation state, cancels the execution coroutine, and relies on the subprocess executor to terminate the process group (SIGTERM followed by bounded SIGKILL escalation where supported). It then acknowledges cancellation in the task state machine.
 
-Artifact metadata is available from `GET /v1/tasks/{task_id}/artifacts`; download raw bytes from `GET /v1/tasks/{task_id}/artifacts/{artifact_id}`. The response includes the SHA-256 digest in `X-Content-SHA256`. Raw XML, stderr (when present), and normalized JSON are stored as immutable task artifacts.
+Artifact metadata is available from `GET /v1/tasks/{task_id}/artifacts`; download raw bytes from `GET /v1/tasks/{task_id}/artifacts/{artifact_id}`. The response includes the SHA-256 digest in `X-Content-SHA256`. Raw XML, stderr (when present), and normalized JSON are stored as immutable task artifacts. Artifact names include the task attempt number, so a manual retry preserves the prior attempt's output rather than replacing it.
 
 ## Failure and recovery semantics
 
