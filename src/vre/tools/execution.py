@@ -64,7 +64,7 @@ class NmapExecutionService:
         task_id: str | None = None,
     ) -> NmapExecutionResult:
         """Run one validated quick TCP scan under the engagement's current policy."""
-        normalized_target = self._adapter._validate_target(target)
+        normalized_target = self._adapter.normalize_target(target)
         availability = await self._adapter.detect()
         if not availability.available or availability.executable_path is None:
             raise ToolUnavailable(availability.reason)
