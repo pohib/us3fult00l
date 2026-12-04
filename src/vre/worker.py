@@ -317,18 +317,38 @@ class TaskWorker:
             )
         )
         if enrich:
-            (
-                vulnerabilities,
-                research_warnings,
-                cve_sources,
-            ), (
-                service_results,
-                service_warnings,
-                service_sources,
-            ) = await asyncio.gather(
-                asyncio.to_thread(research_cves, cve_ids),
-                asyncio.to_thread(research_services, result.parsed.services),
-            )
+            try:
+                (
+                    vulnerabilities,
+                    research_warnings,
+                    cve_sources,
+                ) = await asyncio.to_thread(research_cves, cve_ids)
+            except Exception as exc:
+                vulnerabilities, cve_sources = [], []
+                research_warnings = [
+                    f"CVE enrichment failed: {type(exc).__name__}: {exc}"
+                ]
+            try:
+                (
+                    service_results,
+                    service_warnings,
+                    service_sources,
+                ) = await asyncio.to_thread(
+                    research_services, result.parsed.services
+                )
+            except Exception as exc:
+                warning = (
+                    f"Service enrichment failed: {type(exc).__name__}: {exc}"
+                )
+                service_results = [
+                    {
+                        "fingerprint": service,
+                        "candidates": [],
+                        "notes": [warning],
+                    }
+                    for service in result.parsed.services
+                ]
+                service_warnings, service_sources = [warning], []
         else:
             vulnerabilities, research_warnings, cve_sources = [], [], []
             service_results = [
