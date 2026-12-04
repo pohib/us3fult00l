@@ -213,6 +213,7 @@ def test_scope_policy_versions_and_decisions_persist_immutably() -> None:
         target="192.0.2.10",
         action=ScopeAction.ACTIVE_SCANNING,
         requested_at=now,
+        third_party=False,
     )
     decision = record_scope_decision(
         request,
