@@ -1068,7 +1068,10 @@ def test_scanner_cwe_finding_creates_component_and_validation_gaps() -> None:
 
     assert "CWE-352" in package.reason
     assert "does not establish" in package.reason
-    assert "exact affected component, version, and configuration" in package.missing_data
+    assert any(
+        item.endswith("exact affected component, version, and configuration")
+        for item in package.missing_data
+    )
     assert any("request/response evidence" in item for item in package.missing_data)
     assert "focused non-destructive validation" in package.next_action
 
@@ -1096,4 +1099,75 @@ def test_generic_scanner_finding_is_preserved_as_unverified_host_lead() -> None:
     assert "Interesting response behavior" in package.reason
     assert "original scanner request/response" in " ".join(package.missing_data)
     assert "focused validation" in package.next_action
+
+def test_zap_xml_import_flows_into_host_finding_planner_context() -> None:
+    from vre.input.zap import parse_zap_xml
+
+    host = HostFingerprint(
+        address="192.0.2.96",
+        hostname="app.example.test",
+        status="up",
+        os_matches=["Linux"],
+    )
+    report = """<?xml version="1.0"?>
+    <OWASPZAPReport>
+      <site name="https://app.example.test">
+        <alerts>
+          <alertitem>
+            <pluginid>40012</pluginid>
+            <alert>Anti-CSRF Tokens Check</alert>
+            <desc>Missing anti-CSRF protection on a state-changing request.</desc>
+            <riskcode>2</riskcode>
+            <cweid>352</cweid>
+            <instances>
+              <instance>
+                <uri>https://app.example.test/account/email</uri>
+              </instance>
+            </instances>
+          </alertitem>
+        </alerts>
+      </site>
+    </OWASPZAPReport>
+    """
+    parsed = parse_zap_xml(report)
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], parsed.findings
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert parsed.findings[0].matched_at == "https://app.example.test/account/email"
+    assert "CWE-352" in package.reason
+    assert any("request/response evidence" in item for item in package.missing_data)
+
+
+def test_nuclei_json_import_flows_into_host_finding_planner_context() -> None:
+    import json
+
+    from vre.input.nuclei import parse_nuclei_json
+
+    host = HostFingerprint(
+        address="192.0.2.97",
+        hostname="api.example.test",
+        status="up",
+        os_matches=["Linux"],
+    )
+    payload = {
+        "template-id": "generic-auth-check",
+        "host": "api.example.test",
+        "matched-at": "https://api.example.test/admin/login",
+        "info": {
+            "name": "Unexpected administrative response",
+            "severity": "medium",
+            "classification": {"cwe-id": ["CWE-284"]},
+        },
+    }
+    parsed = parse_nuclei_json(json.dumps(payload))
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], parsed.findings
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert parsed.findings[0].matched_at == "https://api.example.test/admin/login"
+    assert "CWE-284" in package.reason
+    assert "Unexpected administrative response" in package.reason
 
