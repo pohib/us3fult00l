@@ -104,6 +104,7 @@ class MainWindow(QMainWindow):
         self.engagement_id: str | None = None
         self._engagement_scope_modes: dict[str, str] = {}
         self._workers: set[_ApiWorker] = set()
+        self._error_dialogs: set[QMessageBox] = set()
         self._tables: dict[str, QTableWidget] = {}
         self._pages: dict[str, QWidget] = {}
 
@@ -350,7 +351,20 @@ class MainWindow(QMainWindow):
         def failed(message: str) -> None:
             self._workers.discard(worker)
             self.connection_label.setText("API error")
-            QMessageBox.warning(self, "APTT API", message)
+            self.connection_label.setToolTip(message)
+            # Never open a modal dialog from an asynchronous worker callback:
+            # queued failures can otherwise nest modal event loops indefinitely.
+            dialog = QMessageBox(self)
+            dialog.setIcon(QMessageBox.Icon.Warning)
+            dialog.setWindowTitle("APTT API")
+            dialog.setText(message)
+            dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            self._error_dialogs.add(dialog)
+            dialog.finished.connect(
+                lambda _result, current=dialog: self._error_dialogs.discard(current)
+            )
+            dialog.open()
 
         worker.signals.finished.connect(completed)
         worker.signals.failed.connect(failed)
