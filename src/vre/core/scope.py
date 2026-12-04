@@ -191,7 +191,9 @@ def _normalize_target(target: str) -> tuple[str, int | None, str | None]:
             or parsed.username is not None
             or parsed.password is not None
         ):
-            raise ValueError("Only absolute HTTP(S) URLs without embedded credentials are supported.")
+            raise ValueError(
+                "Only absolute HTTP(S) URLs without embedded credentials are supported."
+            )
         candidate = parsed.hostname
         port = parsed.port or (443 if scheme == "https" else 80)
     else:
