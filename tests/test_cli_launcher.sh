@@ -9,7 +9,8 @@ APP="$TMP/app"
 mkdir -p "$APP/bin" "$APP/fake-bin"
 : > "$APP/.env"
 : > "$APP/compose.yaml"
-cp "$REPO_ROOT/scripts/aptt-launcher.sh" "$APP/bin/aptt"
+cp "$REPO_ROOT/scripts/aptt-launcher.sh" "$TMP/aptt"
+ln -s "$TMP/aptt" "$TMP/aptt"
 
 export APTT_TEST_DOCKER_LOG="$TMP/docker.log"
 cat > "$APP/fake-bin/docker" <<'DOCKER'
@@ -30,7 +31,7 @@ export PATH="$APP/fake-bin:$PATH"
 
 # Help must not start infrastructure and must not trigger a build.
 : > "$APTT_TEST_DOCKER_LOG"
-HELP_OUTPUT="$("$APP/bin/aptt" tools list --help)"
+HELP_OUTPUT="$("$TMP/aptt" tools list --help)"
 grep -q 'CLI_OUTPUT' <<< "$HELP_OUTPUT"
 ! grep -q 'COMPOSE_CONTAINER_SUMMARY' <<< "$HELP_OUTPUT"
 ! grep -q ' up ' "$APTT_TEST_DOCKER_LOG"
@@ -40,7 +41,7 @@ grep -q -- '--no-deps' "$APTT_TEST_DOCKER_LOG"
 # Routine commands start already-built services quietly, skip migrations,
 # then return the CLI's stdout unchanged.
 : > "$APTT_TEST_DOCKER_LOG"
-NORMAL_OUTPUT="$("$APP/bin/aptt" tools list)"
+NORMAL_OUTPUT="$("$TMP/aptt" tools list)"
 grep -q '^CLI_OUTPUT$' <<< "$NORMAL_OUTPUT"
 ! grep -q 'COMPOSE_CONTAINER_SUMMARY' <<< "$NORMAL_OUTPUT"
 grep -q 'compose .* up -d --no-deps postgres api worker' "$APTT_TEST_DOCKER_LOG"
