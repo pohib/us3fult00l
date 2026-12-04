@@ -10,6 +10,7 @@ import ipaddress
 from datetime import UTC, datetime
 from enum import StrEnum
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -165,6 +166,7 @@ class ScopeRequest(BaseModel):
 class ScopeDecision(BaseModel):
     model_config = ConfigDict(frozen=True)
 
+    decision_id: str = Field(default_factory=lambda: str(uuid4()), min_length=36, max_length=36)
     allowed: bool
     engagement_id: str
     policy_version: int
@@ -195,7 +197,8 @@ def _normalize_target(target: str) -> tuple[str, int | None, str | None]:
                 "Only absolute HTTP(S) URLs without embedded credentials are supported."
             )
         candidate = parsed.hostname
-        port = parsed.port or (443 if scheme == "https" else 80)
+        parsed_port = parsed.port
+        port = parsed_port if parsed_port is not None else (443 if scheme == "https" else 80)
     else:
         try:
             address = ipaddress.ip_address(raw)
@@ -279,7 +282,11 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
         return decision(False, "Action category is not permitted by this engagement.")
     if request.port is not None and url_port is not None and request.port != url_port:
         return decision(False, "Requested port conflicts with the URL authority.")
-    if request.protocol is not None and url_scheme is not None and request.protocol != url_scheme:
+    if (
+        request.protocol is not None
+        and url_scheme is not None
+        and request.protocol != url_scheme
+    ):
         return decision(False, "Requested protocol conflicts with the URL scheme.")
     port = request.port if request.port is not None else url_port
     protocol = request.protocol or url_scheme
