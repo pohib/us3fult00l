@@ -358,3 +358,49 @@ def test_research_treats_open_service_state_case_insensitively(monkeypatch) -> N
 
     assert [item.cve_id for item in results[0].candidates] == ["CVE-2024-88888"]
     assert warnings == []
+
+
+
+def test_research_marks_deferred_service_queries_explicitly(monkeypatch) -> None:
+    from vre.config import settings
+
+    calls: list[str] = []
+
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_keyword(self, keyword, limit=20):
+            calls.append(keyword)
+            return []
+
+    monkeypatch.setattr(settings, "nvd_api_key", "")
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    fingerprints = [
+        ServiceFingerprint(
+            host=f"192.0.2.{index + 1}",
+            port=8000 + index,
+            product=f"Example Product {index}",
+            version="1.0",
+        )
+        for index in range(6)
+    ]
+
+    results, warnings, sources = research_services(fingerprints)
+
+    assert len(calls) == 5
+    assert [item.lookup_status for item in results] == [
+        "completed", "completed", "completed", "completed", "completed", "deferred"
+    ]
+    assert any("lookup budget reached" in item for item in warnings)
+    assert "NVD keyword search" in sources
