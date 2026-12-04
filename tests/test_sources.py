@@ -161,3 +161,53 @@ def test_nvd_exploit_tag_becomes_unvalidated_poc_reference() -> None:
     assert candidate.public_poc is True
     assert candidate.poc_validated is False
     assert candidate.poc_references[0].url == "https://example.test/poc"
+
+
+
+def test_nvd_prefers_cvss_4_and_preserves_its_vector() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2025-12345",
+                            "descriptions": [{"lang": "en", "value": "CVSS selection test"}],
+                            "metrics": {
+                                "cvssMetricV40": [
+                                    {
+                                        "cvssData": {
+                                            "version": "4.0",
+                                            "vectorString": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H",
+                                            "baseScore": 9.3,
+                                            "baseSeverity": "CRITICAL",
+                                        }
+                                    }
+                                ],
+                                "cvssMetricV31": [
+                                    {
+                                        "cvssData": {
+                                            "version": "3.1",
+                                            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                                            "baseScore": 8.8,
+                                            "baseSeverity": "HIGH",
+                                        }
+                                    }
+                                ],
+                            },
+                        }
+                    }
+                ]
+            },
+        )
+
+    with NVDClient(transport=httpx.MockTransport(handler)) as client:
+        results = client.fetch_by_ids(["CVE-2025-12345"])
+
+    assert len(results) == 1
+    assert results[0].cvss_score == 9.3
+    assert results[0].cvss_version == "4.0"
+    assert results[0].cvss_vector == (
+        "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H"
+    )
