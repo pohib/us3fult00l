@@ -90,7 +90,6 @@ def test_api_report_history_returns_404_for_missing_report() -> None:
 
 
 def test_api_can_compare_two_saved_reports(tmp_path, monkeypatch) -> None:
-    from vre.config import settings
     from vre.core.models import ServiceResearch
 
     monkeypatch.setattr(
@@ -158,7 +157,6 @@ def test_analyze_endpoint_includes_core_follow_up_recommendations(monkeypatch) -
 
 
 def test_recommendation_status_endpoint_persists_status(tmp_path, monkeypatch) -> None:
-    from vre.config import settings
     from vre.core.models import ServiceResearch
 
     monkeypatch.setattr(
@@ -264,7 +262,6 @@ def test_api_requires_bearer_token_for_non_loopback_clients(monkeypatch) -> None
 
 
 def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> None:
-    from vre.config import settings
     from vre.core.models import ServiceResearch
 
     monkeypatch.setattr(
@@ -334,7 +331,6 @@ def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> N
 
 
 def test_analyze_api_rejects_missing_or_closed_engagement(tmp_path, monkeypatch) -> None:
-    from vre.config import settings
     from vre.storage import create_engagement, create_project, set_engagement_status
 
     missing = client.post(
