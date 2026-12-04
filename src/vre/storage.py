@@ -118,7 +118,6 @@ class _ConnectionAdapter:
                     "payload_json",
                     "details_json",
                     "finding_json",
-                    "component_context_json",
                 }:
                     values[index] = f"CAST({values[index]} AS JSONB)"
             statement = (
@@ -2478,7 +2477,7 @@ def create_cwe_hypothesis(
                 cwe_list_version, mapping_source, rationale, confidence, status,
                 evidence_refs_json, missing_evidence_json, validation_guidance_json,
                 component_context_json, created_by, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSONB), ?, ?, ?)
             """,
             (
                 record.hypothesis_id, record.engagement_id, record.finding_id,
