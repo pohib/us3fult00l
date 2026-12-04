@@ -1502,3 +1502,79 @@ def test_explicit_authorization_cwe_ids_reach_planner_guidance_and_kb() -> None:
     kb = KnowledgeBase()
     assert kb.show("aptt.vuln.authorization").kb_id == "aptt.vuln.authorization"
     assert kb.show("aptt.vuln.idor-bola").kb_id == "aptt.vuln.idor-bola"
+
+
+
+def test_extended_cwe_rules_cover_xml_upload_template_and_redirect_weaknesses() -> None:
+    from vre.core.models import Finding
+    from vre.cwe_intelligence import infer_cwe_hypotheses, references_for_hypotheses
+
+    findings = [
+        Finding(source="zap", finding_id="xml-entity", title="XXE external entity resolution"),
+        Finding(source="burp", finding_id="upload", title="Unrestricted file upload endpoint"),
+        Finding(source="nuclei", finding_id="ssti", title="Server-side template injection"),
+        Finding(source="manual", finding_id="redirect", title="Open redirect via returnUrl"),
+    ]
+    hypotheses = infer_cwe_hypotheses(findings)
+    by_id = {item.cwe_id: item for item in hypotheses}
+
+    assert set(by_id) == {"CWE-434", "CWE-601", "CWE-611", "CWE-1336"}
+    assert all(item.confidence == "low" for item in hypotheses)
+    assert all(item.missing_evidence and item.validation_guidance for item in hypotheses)
+    assert "finding_id=xml-entity" in by_id["CWE-611"].evidence_provenance[0]
+    assert "finding_id=upload" in by_id["CWE-434"].evidence_provenance[0]
+    assert "aptt.vuln.xxe" in references_for_hypotheses(hypotheses)
+    assert "aptt.vuln.file-upload" in references_for_hypotheses(hypotheses)
+    assert "aptt.vuln.ssti" in references_for_hypotheses(hypotheses)
+
+
+def test_extended_cwe_rules_cover_session_and_credential_weaknesses() -> None:
+    from vre.core.models import Finding
+    from vre.cwe_intelligence import infer_cwe_hypotheses, references_for_hypotheses
+
+    findings = [
+        Finding(source="burp", finding_id="fixation", title="Session fixation after login"),
+        Finding(source="zap", finding_id="expiry", title="Expired session remains valid"),
+        Finding(source="semgrep", finding_id="hardcoded", title="Hard-coded credentials in source"),
+        Finding(source="scanner", finding_id="plaintext", title="Credentials stored in plaintext"),
+        Finding(source="scanner", finding_id="missing-auth", title="Missing authentication for critical function"),
+    ]
+    hypotheses = infer_cwe_hypotheses(findings)
+    by_id = {item.cwe_id: item for item in hypotheses}
+
+    assert set(by_id) == {"CWE-306", "CWE-384", "CWE-522", "CWE-613", "CWE-798"}
+    assert all(item.confidence == "low" for item in hypotheses)
+    refs = references_for_hypotheses(hypotheses)
+    assert "aptt.vuln.authentication" in refs
+    assert "aptt.vuln.session-management" in refs
+
+
+def test_extended_cwe_rules_cover_command_injection_error_and_cors() -> None:
+    from vre.core.models import Finding
+    from vre.cwe_intelligence import infer_cwe_hypotheses
+
+    findings = [
+        Finding(source="scanner", finding_id="cmd", title="OS command injection vulnerability"),
+        Finding(source="scanner", finding_id="trace", title="Stack trace disclosure on error"),
+        Finding(source="scanner", finding_id="cors", title="Permissive CORS configuration"),
+        Finding(source="scanner", finding_id="data", title="Sensitive data exposure"),
+    ]
+    hypotheses = infer_cwe_hypotheses(findings)
+    by_id = {item.cwe_id: item for item in hypotheses}
+
+    assert set(by_id) == {"CWE-78", "CWE-200", "CWE-209", "CWE-942"}
+    assert all(item.confidence == "low" for item in hypotheses)
+    assert all(item.evidence_provenance for item in hypotheses)
+
+
+def test_extended_cwe_rules_do_not_map_generic_security_review_language() -> None:
+    from vre.core.models import Finding
+    from vre.cwe_intelligence import infer_cwe_hypotheses
+
+    finding = Finding(
+        source="manual",
+        title="Review session, upload, XML, credentials, CORS, and redirects",
+        description="Perform a general security review of these features.",
+    )
+
+    assert infer_cwe_hypotheses([finding]) == []

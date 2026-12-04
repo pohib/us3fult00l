@@ -194,10 +194,250 @@ _RULES = (
         "Compare controlled valid/invalid authentication flows; a generic success "
         "status is not proof of bypass.",
     ),
+
+    _Rule(
+        "CWE-78",
+        "Improper neutralization of special elements used in an OS command",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bos command injection\\b", re.I),
+            re.compile(r"\\bshell command injection\\b", re.I),
+            re.compile(r"\\bcommand injection vulnerability\\b", re.I),
+        ),
+        (
+            "the input source and server-side process invocation path",
+            "whether untrusted input reaches a shell or command argument",
+            "a harmless controlled marker demonstrating command interpretation",
+        ),
+        "Trace the input into the process API and distinguish shell interpretation "
+        "from safe argument-vector execution; use only inert markers in a lab.",
+    ),
+    _Rule(
+        "CWE-1336",
+        "Improper neutralization of special elements used in a template engine",
+        "aptt.vuln.ssti",
+        (
+            re.compile(r"\\bserver[- ]side template injection\\b", re.I),
+            re.compile(r"\\btemplate injection\\b", re.I),
+            re.compile(r"\\bssti\\b", re.I),
+        ),
+        (
+            "the template engine and server-side rendering context",
+            "evidence that untrusted input is evaluated as template syntax",
+            "a harmless expression result distinguishable from literal reflection",
+        ),
+        "Identify the template engine and compare a literal marker with a harmless "
+        "arithmetic expression; do not escalate to file or command access as proof.",
+    ),
+    _Rule(
+        "CWE-611",
+        "Improper restriction of XML external entity reference",
+        "aptt.vuln.xxe",
+        (
+            re.compile(r"\\bxxe\\b", re.I),
+            re.compile(r"\\bxml external entit(?:y|ies)\\b", re.I),
+            re.compile(r"\\bexternal dtd resolution\\b", re.I),
+        ),
+        (
+            "the XML parser and content-processing path",
+            "DTD and external-entity resolution configuration",
+            "controlled evidence that an external entity is resolved",
+        ),
+        "Use a harmless local test entity or assessor-controlled callback; never "
+        "reference local secrets or internal network services.",
+    ),
+    _Rule(
+        "CWE-434",
+        "Unrestricted upload of file with dangerous type",
+        "aptt.vuln.file-upload",
+        (
+            re.compile(r"\\bunrestricted file upload\\b", re.I),
+            re.compile(r"\\barbitrary file upload\\b", re.I),
+            re.compile(r"\\bdangerous file type upload\\b", re.I),
+        ),
+        (
+            "the upload validation policy and accepted file types",
+            "server-side storage and retrieval behavior for a harmless test file",
+            "evidence that a prohibited type is accepted or interpreted unsafely",
+        ),
+        "Use harmless non-executable files and verify extension, content, storage, "
+        "retrieval, and serving behavior; do not upload malware or destructive polyglots.",
+    ),
+    _Rule(
+        "CWE-601",
+        "URL redirection to untrusted site",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bopen redirect(?:ion)?\\b", re.I),
+            re.compile(r"\\bunvalidated redirect\\b", re.I),
+            re.compile(r"\\buntrusted redirect target\\b", re.I),
+        ),
+        (
+            "the redirect parameter and server-side redirect construction",
+            "allowlist and canonicalization behavior for redirect destinations",
+            "a controlled redirect to an assessor-owned test destination",
+        ),
+        "Use an assessor-controlled destination and inspect redirect handling; "
+        "distinguish a client-side link from a server-generated redirect.",
+    ),
+    _Rule(
+        "CWE-384",
+        "Session fixation",
+        "aptt.vuln.session-management",
+        (
+            re.compile(r"\\bsession fixation\\b", re.I),
+            re.compile(r"\\bsession identifier not rotated\\b", re.I),
+            re.compile(r"\\bsession id remains unchanged after authentication\\b", re.I),
+        ),
+        (
+            "session identifier before and after authentication",
+            "rotation behavior after login and privilege changes",
+            "controlled evidence that a pre-authentication session remains authenticated",
+        ),
+        "Compare session identifiers across anonymous-to-authenticated transitions "
+        "using dedicated accounts; redact token values in stored evidence.",
+    ),
+    _Rule(
+        "CWE-613",
+        "Insufficient session expiration",
+        "aptt.vuln.session-management",
+        (
+            re.compile(r"\\binsufficient session expiration\\b", re.I),
+            re.compile(r"\\bsession does not expire\\b", re.I),
+            re.compile(r"\\bexpired session remains valid\\b", re.I),
+            re.compile(r"\\bsession timeout weakness\\b", re.I),
+        ),
+        (
+            "documented idle and absolute session lifetime expectations",
+            "session validity observations after logout, timeout, and credential reset",
+            "repeatable evidence that a session remains usable beyond its policy lifetime",
+        ),
+        "Test idle/absolute expiry and revocation with a dedicated account; do not "
+        "store raw session tokens in reports or logs.",
+    ),
+    _Rule(
+        "CWE-200",
+        "Exposure of sensitive information to an unauthorized actor",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bsensitive information exposure\\b", re.I),
+            re.compile(r"\\bsensitive data exposure\\b", re.I),
+            re.compile(r"\\bconfidential data disclosure\\b", re.I),
+        ),
+        (
+            "the data classification and intended access policy",
+            "the response, storage, or log location exposing the data",
+            "evidence that an unauthorized principal can access the specific data",
+        ),
+        "Identify the data and intended audience, then verify access with controlled "
+        "principals; avoid collecting unnecessary sensitive content.",
+    ),
+    _Rule(
+        "CWE-209",
+        "Generation of error message containing sensitive information",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bsensitive information in error message\\b", re.I),
+            re.compile(r"\\bverbose error disclosure\\b", re.I),
+            re.compile(r"\\bstack trace disclosure\\b", re.I),
+            re.compile(r"\\bdebug traceback exposed\\b", re.I),
+        ),
+        (
+            "the error condition and response visible to an untrusted caller",
+            "whether the message exposes paths, queries, secrets, or internal state",
+            "a reproducible error response with sensitive details safely redacted",
+        ),
+        "Trigger a benign error and inspect the response for internal implementation "
+        "details; redact secrets and distinguish harmless framework metadata.",
+    ),
+    _Rule(
+        "CWE-306",
+        "Missing authentication for critical function",
+        "aptt.vuln.authentication",
+        (
+            re.compile(r"\\bmissing authentication for (?:a )?critical function\\b", re.I),
+            re.compile(r"\\bunauthenticated access to (?:a )?protected operation\\b", re.I),
+            re.compile(r"\\bcritical endpoint without authentication\\b", re.I),
+        ),
+        (
+            "the operation's authentication requirement and intended caller identity",
+            "the server-side authentication enforcement path",
+            "a controlled unauthenticated request demonstrating protected functionality",
+        ),
+        "Compare unauthenticated and authenticated requests to a synthetic or "
+        "reversible protected operation; distinguish authentication from authorization.",
+    ),
+    _Rule(
+        "CWE-798",
+        "Use of hard-coded credentials",
+        "aptt.vuln.authentication",
+        (
+            re.compile(r"\\bhard[- ]coded (?:passwords?|credentials?|secrets?)\\b", re.I),
+            re.compile(r"\\bembedded default credentials\\b", re.I),
+            re.compile(r"\\bcredentials embedded in (?:source|binary|image)\\b", re.I),
+        ),
+        (
+            "the credential location and affected build or deployment artifact",
+            "whether the value is active, privileged, and shared across deployments",
+            "safe validation of credential exposure without disclosing or reusing secrets",
+        ),
+        "Record the secret's location and exposure metadata without copying its value; "
+        "validate status through the approved secret-management process.",
+    ),
+    _Rule(
+        "CWE-522",
+        "Insufficiently protected credentials",
+        "aptt.vuln.authentication",
+        (
+            re.compile(r"\\binsufficiently protected credentials\\b", re.I),
+            re.compile(r"\\bcredentials stored in plaintext\\b", re.I),
+            re.compile(r"\\bplaintext password storage\\b", re.I),
+            re.compile(r"\\bweak password hashing\\b", re.I),
+        ),
+        (
+            "the credential storage or transport mechanism",
+            "hashing, encryption, key-management, and access-control properties",
+            "configuration or code evidence showing inadequate credential protection",
+        ),
+        "Inspect storage and transport controls without retrieving real user passwords; "
+        "verify password-hash algorithms and key handling from configuration/code evidence.",
+    ),
+    _Rule(
+        "CWE-942",
+        "Overly permissive cross-domain policy",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bpermissive cors\\b", re.I),
+            re.compile(r"\\baccess-control-allow-origin.*\\*\\b", re.I),
+            re.compile(r"\\bcredentialed cross[- ]origin access\\b", re.I),
+            re.compile(r"\\boverly permissive cross[- ]domain policy\\b", re.I),
+        ),
+        (
+            "the allowed origins and credential policy",
+            "preflight and actual response headers for relevant endpoints",
+            "browser-context evidence that an untrusted origin can read protected data",
+        ),
+        "Test with an assessor-controlled origin and browser context; wildcard headers "
+        "alone do not prove credentialed cross-origin data exposure.",
+    ),
+
 )
 
 _EXPLICIT_CWE_REFS = {
     "CWE-22": "aptt.vuln.path-traversal",
+    "CWE-78": "aptt.cwe.selection-mapping",
+    "CWE-1336": "aptt.vuln.ssti",
+    "CWE-611": "aptt.vuln.xxe",
+    "CWE-434": "aptt.vuln.file-upload",
+    "CWE-601": "aptt.cwe.selection-mapping",
+    "CWE-384": "aptt.vuln.session-management",
+    "CWE-613": "aptt.vuln.session-management",
+    "CWE-200": "aptt.cwe.selection-mapping",
+    "CWE-209": "aptt.cwe.selection-mapping",
+    "CWE-306": "aptt.vuln.authentication",
+    "CWE-798": "aptt.vuln.authentication",
+    "CWE-522": "aptt.vuln.authentication",
+    "CWE-942": "aptt.cwe.selection-mapping",
     "CWE-79": "aptt.vuln.xss",
     "CWE-89": "aptt.vuln.sqli",
     "CWE-287": "aptt.vuln.authentication",

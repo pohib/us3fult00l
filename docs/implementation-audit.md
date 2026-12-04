@@ -173,3 +173,11 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 
 
 - CWE hypothesis validation now resolves each supplied evidence reference to a persisted immutable task artifact in the same engagement. The canonical reference format is `task-artifact:<task_id>:<artifact_id>`; storage verifies task/engagement ownership, SHA-256 content integrity, and byte length. Report/finding provenance references cannot be used as validation proof. The API and storage tests now exercise a real artifact-backed validation path and reject cross-engagement evidence. This does not complete the broader Evidence model or CWE Intelligence discovery requirements.
+
+
+## 2026-12-05 CWE rule coverage expansion
+
+- Extended deterministic scanner-text CWE hypotheses with narrowly worded rules for command injection, SSTI, XXE, unrestricted file upload, open redirect, session fixation/expiration, sensitive information exposure, error-message disclosure, missing authentication for critical functions, hard-coded/insufficiently protected credentials, and permissive CORS.
+- Mapped rules only to existing reviewed KB article IDs where a matching article exists; otherwise retained the general CWE mapping reference.
+- Added regression coverage for all added families, provenance retention, low-confidence status, focused evidence gaps, and rejection of generic security-review wording.
+- These are candidate-generation heuristics over scanner finding text, not source-code analysis, configuration parsing, component/version intelligence, or confirmation of a weakness. Do not mark CWE Intelligence complete.
