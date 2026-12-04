@@ -6,8 +6,8 @@ Revises:
 
 from __future__ import annotations
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "0001_postgresql"
@@ -29,7 +29,9 @@ def upgrade() -> None:
     op.create_table(
         "engagements",
         sa.Column("engagement_id", sa.String(36), primary_key=True),
-        sa.Column("project_id", sa.String(36), sa.ForeignKey("projects.project_id"), nullable=False),
+        sa.Column(
+            "project_id", sa.String(36), sa.ForeignKey("projects.project_id"), nullable=False
+        ),
         sa.Column("name", sa.String(120), nullable=False),
         sa.Column("objective", sa.Text(), nullable=False),
         sa.Column("status", sa.String(16), nullable=False),
@@ -92,7 +94,10 @@ def upgrade() -> None:
         sa.Column("last_seen", sa.DateTime(timezone=True), nullable=False),
         sa.Column("occurrence_count", sa.Integer(), nullable=False),
         sa.Column(
-            "last_report_id", sa.BigInteger(), sa.ForeignKey("reports.id"), nullable=False
+            "last_report_id",
+            sa.BigInteger(),
+            sa.ForeignKey("reports.id"),
+            nullable=False,
         ),
     )
     op.create_index(
