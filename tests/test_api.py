@@ -257,3 +257,88 @@ def test_api_rejects_non_loopback_clients() -> None:
 
     assert response.status_code == 403
     assert "loopback-only" in response.json()["detail"]
+
+
+
+def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> None:
+    from vre.config import settings
+    from vre.core.models import ServiceResearch
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'workspace-api.db'}")
+    monkeypatch.setattr(
+        "vre.api.app.research_services",
+        lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
+    )
+    project_response = client.post(
+        "/v1/projects", json={"name": "API assessment", "description": "Test workspace"}
+    )
+    assert project_response.status_code == 200
+    project = project_response.json()
+
+    engagement_response = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Black-box campaign",
+            "objective": "External surface review",
+            "assessment_profile": "black_box",
+            "operating_mode": "assisted",
+            "scope": {"include": ["192.0.2.10"], "exclude": ["192.0.2.11"]},
+        },
+    )
+    assert engagement_response.status_code == 200
+    engagement = engagement_response.json()
+
+    analyzed = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": (
+                "Nmap scan report for 192.0.2.10\n"
+                "PORT STATE SERVICE VERSION\n"
+                "22/tcp open ssh OpenSSH 9.3p1"
+            ),
+            "format": "nmap",
+            "engagement_id": engagement["engagement_id"],
+        },
+    )
+    assert analyzed.status_code == 200
+    assert analyzed.json()["engagement_id"] == engagement["engagement_id"]
+
+    scoped_history = client.get(
+        "/v1/reports", params={"engagement_id": engagement["engagement_id"]}
+    )
+    assert scoped_history.status_code == 200
+    assert len(scoped_history.json()["reports"]) == 1
+    assert scoped_history.json()["reports"][0]["engagement_id"] == engagement["engagement_id"]
+
+    project_engagements = client.get(
+        f"/v1/projects/{project['project_id']}/engagements"
+    )
+    assert project_engagements.status_code == 200
+    assert len(project_engagements.json()["engagements"]) == 1
+
+
+def test_analyze_api_rejects_missing_or_closed_engagement(tmp_path, monkeypatch) -> None:
+    from vre.config import settings
+    from vre.storage import create_engagement, create_project, set_engagement_status
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'closed-api.db'}")
+    missing = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": "Nmap scan report for 192.0.2.10",
+            "engagement_id": "00000000-0000-0000-0000-000000000000",
+        },
+    )
+    assert missing.status_code == 404
+
+    project = create_project("Closed workspace")
+    engagement = create_engagement(project.project_id, "Closed campaign")
+    set_engagement_status(engagement.engagement_id, "closed")
+    closed = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": "Nmap scan report for 192.0.2.10",
+            "engagement_id": engagement.engagement_id,
+        },
+    )
+    assert closed.status_code == 409
