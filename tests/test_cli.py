@@ -356,6 +356,13 @@ def test_cli_asset_inventory_add_list_and_show(capsys) -> None:
     shown = json.loads(capsys.readouterr().out)
     assert shown["asset"]["asset_id"] == asset_id
     assert shown["observation_count"] == 1
+    run([
+        "assets", "observations", asset_id,
+        "--engagement-id", engagement["engagement_id"],
+    ])
+    observations = json.loads(capsys.readouterr().out)
+    assert len(observations) == 1
+    assert observations[0]["source"] == "manual"
 
 
 def test_cli_history_list_formats_database_datetime_values(capsys, monkeypatch) -> None:
