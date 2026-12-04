@@ -175,6 +175,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "--mode", choices=("manual", "assisted", "automated"), default="manual"
     )
     engagement_create.add_argument(
+        "--scope-mode", choices=("scoped", "unscoped"), default="scoped",
+        help="Target boundary mode; unscoped disables Scope target allowlist matching.",
+    )
+    engagement_create.add_argument(
+        "--impact-profile", choices=("passive", "low_impact", "active", "intrusive"),
+        default="passive", help="Execution-impact profile, independent of automation mode.",
+    )
+    engagement_create.add_argument(
         "--scope-json",
         help="Optional JSON object describing declared scope inclusions/exclusions.",
     )
@@ -684,6 +692,8 @@ def run(argv: Sequence[str] | None = None) -> None:
                     objective=args.objective,
                     assessment_profile=args.profile,
                     operating_mode=args.mode,
+                    scope_mode=args.scope_mode,
+                    execution_impact_profile=args.impact_profile,
                     scope=scope,
                 )
             except (ValueError, json.JSONDecodeError) as exc:
