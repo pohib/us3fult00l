@@ -1396,7 +1396,7 @@ def heartbeat_task_lease(
             "WHERE task_id = ?",
             (
                 now.isoformat(),
-                (now + __import__("datetime").timedelta(seconds=lease_seconds)).isoformat(),
+                (now + timedelta(seconds=lease_seconds)).isoformat(),
                 now.isoformat(),
                 task_id,
             ),
