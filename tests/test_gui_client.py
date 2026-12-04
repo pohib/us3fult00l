@@ -486,6 +486,74 @@ def test_gui_scope_policy_dialog_scrolls_instead_of_clipping_fields(
     application.processEvents()
 
 
+
+def test_gui_engagement_setup_dialog_keeps_all_controls_reachable(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import (
+        QApplication,
+        QComboBox,
+        QDialog,
+        QDialogButtonBox,
+        QLineEdit,
+        QScrollArea,
+        QTextEdit,
+    )
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    captured: dict[str, QDialog] = {}
+
+    def reject_and_capture(dialog: QDialog) -> QDialog.DialogCode:
+        captured["dialog"] = dialog
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(QDialog, "exec", reject_and_capture)
+    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.project_id = "project-layout-test"
+    window._create_engagement_dialog()
+
+    dialog = captured["dialog"]
+    dialog.resize(560, 440)
+    dialog.show()
+    application.processEvents()
+
+    scroll = dialog.findChild(QScrollArea)
+    buttons = dialog.findChild(QDialogButtonBox)
+    name = dialog.findChild(QLineEdit, "engagementName")
+    objective = dialog.findChild(QTextEdit, "engagementObjective")
+    profile = dialog.findChild(QComboBox, "engagementProfile")
+    operating_mode = dialog.findChild(QComboBox, "engagementOperatingMode")
+    scope_mode = dialog.findChild(QComboBox, "engagementScopeMode")
+    impact = dialog.findChild(QComboBox, "engagementImpactProfile")
+
+    assert scroll is not None and buttons is not None
+    assert name is not None and objective is not None
+    assert profile is not None and operating_mode is not None
+    assert scope_mode is not None and impact is not None
+    assert scroll.widget() is not None
+    assert scroll.widget().sizeHint().height() > scroll.viewport().height()
+    assert scroll.verticalScrollBar().maximum() > 0
+    assert scroll.geometry().bottom() < buttons.geometry().top()
+    assert buttons.geometry().bottom() <= dialog.height()
+    assert profile.findData("black_box") >= 0
+    assert profile.findData("gray_box") >= 0
+    assert profile.findData("white_box") >= 0
+    assert profile.findData("mixed") >= 0
+    assert operating_mode.findData("manual") >= 0
+    assert operating_mode.findData("assisted") >= 0
+    assert operating_mode.findData("automated") >= 0
+    assert scope_mode.findData("scoped") >= 0
+    assert scope_mode.findData("unscoped") >= 0
+    assert impact.findData("passive") >= 0
+    assert impact.findData("intrusive") >= 0
+
+    dialog.close()
+    window.close()
+    application.processEvents()
+
+
 def test_gui_task_details_loads_state_events_and_artifacts(monkeypatch) -> None:
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTableWidget
