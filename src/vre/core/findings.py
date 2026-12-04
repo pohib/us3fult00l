@@ -19,9 +19,9 @@ def stable_finding_id(finding: Finding) -> str:
     identity = {
         "source": finding.source.strip().lower(),
         "scanner_id": (
-            finding.finding_id
-            or finding.template_id
+            finding.template_id
             or finding.matcher_name
+            or finding.finding_id
             or finding.title
         ).strip().lower(),
         "host": (finding.host or "").strip().lower(),
