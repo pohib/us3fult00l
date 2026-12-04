@@ -24,7 +24,12 @@ from vre.core.assets import (
     AssetType,
     normalize_asset_value,
 )
-from vre.core.cwe_records import (\n    CweHypothesisEventRecord,\n    CweHypothesisRecord,\n    CweHypothesisStatus,\n)\nfrom vre.core.findings import (
+from vre.core.cwe_records import (
+    CweHypothesisEventRecord,
+    CweHypothesisRecord,
+    CweHypothesisStatus,
+)
+from vre.core.findings import (
     EngagementFindingRecord,
     FindingEventRecord,
     FindingStatus,
@@ -2290,7 +2295,8 @@ def create_cwe_hypothesis(
         hypothesis.confidence != "high" or not hypothesis.evidence_refs
     ):
         raise ValueError(
-            "A validated CWE hypothesis requires high confidence and at least one evidence reference."
+            "A validated CWE hypothesis requires high confidence and at least one "
+            "evidence reference."
         )
     now = datetime.now(UTC)
     record = hypothesis.model_copy(update={"created_at": now, "updated_at": now})
@@ -2414,7 +2420,8 @@ def update_cwe_hypothesis(
         raise ValueError("CWE hypothesis lists cannot contain more than 100 entries.")
     if status == "validated" and (confidence != "high" or not evidence_refs):
         raise ValueError(
-            "A validated CWE hypothesis requires high confidence and at least one evidence reference."
+            "A validated CWE hypothesis requires high confidence and at least one "
+            "evidence reference."
         )
     now = datetime.now(UTC)
     with _connect() as connection:
