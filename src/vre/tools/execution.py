@@ -17,6 +17,7 @@ from vre.tools.adapter import (
     ExecutionLimits,
     ProcessResult,
     SubprocessExecutor,
+    ToolUnavailable,
 )
 from vre.tools.nmap import NmapAdapter
 
@@ -64,6 +65,14 @@ class NmapExecutionService:
     ) -> NmapExecutionResult:
         """Run one validated quick TCP scan under the engagement's current policy."""
         normalized_target = self._adapter._validate_target(target)
+        availability = await self._adapter.detect()
+        if not availability.available or availability.executable_path is None:
+            raise ToolUnavailable(availability.reason)
+        if availability.version is None or availability.version_supported is False:
+            raise ToolUnavailable(
+                "Nmap version could not be verified or is below the supported minimum: "
+                + availability.reason
+            )
         effective_task_id = task_id or str(uuid4())
         request = ScopeRequest(
             engagement_id=engagement_id,
@@ -86,6 +95,7 @@ class NmapExecutionService:
         command = self._adapter.build_command(
             target=normalized_target,
             options={"profile": "quick_tcp"},
+            executable_path=availability.executable_path,
         )
         context = ExecutionContext(
             engagement_id=engagement_id,
