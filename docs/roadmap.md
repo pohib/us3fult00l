@@ -596,9 +596,9 @@ This section records the current implementation boundary; milestone checkboxes
 below remain the source of truth for individual acceptance items.
 
 - The installable Linux CLI, Compose runtime, PostgreSQL migrations, API, and
-  asynchronous Worker are available. Linux and Windows launchers are being
-  aligned so routine CLI calls do not rebuild images, rerun migrations, or
-  print Compose lifecycle summaries.
+  asynchronous Worker are available. Linux and Windows launchers now use the
+  same quiet daily-use contract: no image rebuilds, migration reruns, or
+  Compose lifecycle summaries during ordinary CLI commands.
 - Persistent Projects, Engagements, reports, recommendation history, task
   lifecycle, Scope policy versions/decisions, and Nmap task artifacts are
   implemented through PostgreSQL and exposed through the available CLI/API
