@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from vre.core.models import ResearchReport, ScanInput
 from vre.core.scope import ScopeAction, ScopeMode, ScopeRule
+from vre.core.tasks import TaskAction
 
 
 class AnalyzeRequest(ScanInput):
@@ -89,3 +90,27 @@ class ScopeEvaluationRequest(BaseModel):
     third_party: bool | None = None
     created_by: str = Field(min_length=1, max_length=256)
     task_id: str | None = Field(default=None, max_length=36)
+
+
+class TaskCreateRequest(BaseModel):
+    """Create one idempotent assessment task."""
+
+    task_type: str = Field(min_length=1, max_length=64)
+    target: str = Field(min_length=1, max_length=2048)
+    action: ScopeAction
+    tool_id: str = Field(min_length=1, max_length=128)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    created_by: str = Field(min_length=1, max_length=256)
+    input_data: dict[str, object] = Field(default_factory=dict)
+    approval_required: bool = False
+    max_attempts: int = Field(default=1, ge=1, le=10)
+    third_party: bool | None = None
+
+
+class TaskTransitionRequest(BaseModel):
+    """Request one task state transition."""
+
+    action: TaskAction
+    actor: str = Field(min_length=1, max_length=256)
+    result: dict[str, object] | None = None
+    error: str | None = Field(default=None, max_length=8000)
