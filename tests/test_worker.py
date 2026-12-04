@@ -83,8 +83,8 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
     assert completed.worker_id is None
     artifacts = list_task_artifacts(task.task_id)
     assert {item["name"] for item in artifacts} == {
-        f"nmap-{task.task_id}.xml",
-        f"nmap-{task.task_id}.normalized.json",
+        f"nmap-{task.task_id}-attempt-1.xml",
+        f"nmap-{task.task_id}-attempt-1.normalized.json",
     }
     raw_artifact = next(item for item in artifacts if item["name"].endswith(".xml"))
     assert raw_artifact["size_bytes"] == len(raw_xml)
