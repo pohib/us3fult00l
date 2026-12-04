@@ -2,10 +2,10 @@
 
 import hmac
 import ipaddress
-from urllib.parse import quote
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -46,12 +46,12 @@ from vre.storage import (
     get_scope_policy,
     get_task,
     get_task_artifact,
-    list_task_artifacts,
     list_engagements,
     list_projects,
     list_reports,
     list_scope_decisions,
     list_scope_policy_history,
+    list_task_artifacts,
     list_task_events,
     list_tasks,
     recommendation_exists,
