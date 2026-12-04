@@ -28,7 +28,8 @@ class NmapExecutionResult:
 
     preflight_decision: ScopeDecision
     process: ProcessResult
-    parsed: ParseResult
+    parsed: ParseResult | None
+    parse_error: str | None
     task_id: str
 
 
@@ -107,17 +108,20 @@ class NmapExecutionService:
             task_id=effective_task_id,
         )
         process = await self._executor.execute(command, context=context)
+        parsed: ParseResult | None = None
+        parse_error: str | None = None
         try:
             parsed = self._adapter.parse_output(
                 process, source_name=f"nmap-{effective_task_id}.xml"
             )
-        except ScanParseError:
-            # Preserve the fact that the process ran, but never turn malformed
-            # or unsuccessful scanner output into accepted normalized evidence.
-            raise
+        except ScanParseError as exc:
+            # Return the process output so the Worker can retain raw evidence
+            # even when parsing fails or the scanner exits unsuccessfully.
+            parse_error = str(exc)
         return NmapExecutionResult(
             preflight_decision=preflight,
             process=process,
             parsed=parsed,
+            parse_error=parse_error,
             task_id=effective_task_id,
         )
