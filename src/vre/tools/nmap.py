@@ -36,7 +36,12 @@ class NmapAdapter:
     @staticmethod
     def _validate_target(target: str) -> str:
         value = target.strip()
-        if not value or len(value) > 253 or any(char in value for char in "\\r\\n\\x00,;") or "%" in value:
+        if (
+            not value
+            or len(value) > 253
+            or any(char in value for char in "\\r\\n\\x00,;")
+            or "%" in value
+        ):
             raise ValueError("Target must be one IP address, CIDR, or DNS hostname.")
         if "/" in value:
             try:
