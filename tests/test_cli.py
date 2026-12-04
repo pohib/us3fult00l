@@ -440,3 +440,47 @@ def test_cli_manages_persisted_scope_policies_and_decisions(
 
     run(["scope", "decisions", "--engagement-id", engagement.engagement_id])
     assert len(json.loads(capsys.readouterr().out)) == 2
+
+
+
+def test_cli_creates_and_transitions_persistent_tasks(capsys) -> None:
+    from vre.main import run
+
+    run(["projects", "create", "--name", "CLI Task Manager"])
+    project = json.loads(capsys.readouterr().out)
+    run([
+        "engagements", "create",
+        "--project-id", project["project_id"],
+        "--name", "Manual unscoped task",
+        "--mode", "manual",
+        "--scope-mode", "unscoped",
+        "--impact-profile", "active",
+    ])
+    engagement = json.loads(capsys.readouterr().out)
+
+    run([
+        "tasks", "create",
+        "--engagement-id", engagement["engagement_id"],
+        "--type", "network_discovery",
+        "--target", "198.51.100.41",
+        "--action", "active_scanning",
+        "--tool-id", "nmap",
+        "--idempotency-key", "cli-task-0001",
+        "--created-by", "cli-test-operator",
+        "--third-party", "unknown",
+        "--input-json", '{"profile":"quick_tcp"}',
+    ])
+    task = json.loads(capsys.readouterr().out)
+    assert task["status"] == "awaiting_operator"
+
+    run([
+        "tasks", "transition", task["task_id"],
+        "--action", "operator_start",
+        "--actor", "cli-test-operator",
+    ])
+    updated = json.loads(capsys.readouterr().out)
+    assert updated["status"] == "queued"
+
+    run(["tasks", "events", task["task_id"]])
+    events = json.loads(capsys.readouterr().out)
+    assert [item["event_type"] for item in events] == ["created", "operator_start"]
