@@ -35,27 +35,32 @@ export APTT_DATABASE_URL='postgresql+psycopg://aptt:password@localhost:5432/aptt
 alembic upgrade head
 ```
 
-The migration environment rejects non-PostgreSQL URLs. The initial revision creates
-the project, engagement, report, and recommendation tables with PostgreSQL JSONB,
-timezone-aware timestamps, foreign keys, identity-backed report IDs, and indexes.
+The migration environment rejects non-PostgreSQL URLs. The initial revision establishes the persistent PostgreSQL schema; subsequent
+revisions add Scope policy history/decisions, Task Manager state, task events, and
+related constraints/indexes. The schema uses PostgreSQL JSONB, timezone-aware
+timestamps, foreign keys, identity-backed report IDs, and database-enforced
+immutability for selected audit/history records.
 
 ## CI coverage
 
-The `postgres-schema` job starts a real PostgreSQL 16 service, applies the schema,
-downgrades to the base revision, and reapplies the head revision. This verifies the
-migration against PostgreSQL rather than relying on SQLite behavior.
+The `postgres-schema` job starts a real PostgreSQL 19.0 service, applies all Alembic
+revisions, downgrades to the base revision, and reapplies the head revision. This
+verifies the migration against PostgreSQL rather than relying on SQLite behavior.
 
 ## Current migration boundary
 
 Current migration follow-up work remains:
 
 1. expand the one-time importer tests to cover every supported historical SQLite schema and interruption/retry procedures;
-2. add PostgreSQL concurrency, rollback, migration-interruption, backup, and restore tests;
-3. add a restart-safe worker when Task Manager/orchestration is implemented;
-4. complete secure remote API transport and user/project authorization;
-5. document native PostgreSQL setup and Compose operations in detail.
+2. add PostgreSQL concurrency, rollback, migration-interruption, and automated backup/restore tests;
+3. strengthen abrupt Worker/process recovery and validate schema compatibility across supported upgrades;
+4. complete secure remote API transport, authenticated user/project authorization, and token rotation;
+5. retain the documented operational recovery process and add tested automated backup/restore workflows.
 
-No existing SQLite data is deleted or modified by these Alembic migrations.
+No existing SQLite data is deleted or modified by these Alembic migrations. The
+current background Worker is PostgreSQL-backed and executes the bounded Nmap
+task path; see [Worker operations](worker-operations.md) for its lifecycle and
+[PostgreSQL operations](postgresql-operations.md) for backup/restore procedures.
 
 
 ## One-time import of existing SQLite history
