@@ -1,4 +1,4 @@
-from datetime import UTC, datetime\nimport hashlib\n\nimport pytest\n\nfrom vre.core.exceptions import ScanParseError\nfrom vre.tools.adapter import ProcessResult\nfrom vre.tools.nmap import NmapAdapter
+import hashlib\nfrom datetime import UTC, datetime\n\nimport pytest\n\nfrom vre.core.exceptions import ScanParseError\nfrom vre.tools.adapter import ProcessResult\nfrom vre.tools.nmap import NmapAdapter
 
 
 def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
