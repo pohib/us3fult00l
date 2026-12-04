@@ -126,7 +126,7 @@ jobs:
         run: python fuzz/fuzz_scan_input.py fuzz/corpus/scan -max_total_time=300 -max_len=65536
       - name: Preserve crash artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: atheris-crash-artifacts
           path: |
