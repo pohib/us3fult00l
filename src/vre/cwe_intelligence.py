@@ -501,6 +501,52 @@ def references_for_cwe_ids(values: Sequence[str]) -> list[str]:
     return list(dict.fromkeys(references))
 
 
+def extract_component_context(finding: Finding) -> list[dict[str, object]]:
+    """Extract only explicit component identity fields carried by scanner evidence."""
+    raw = finding.raw if isinstance(finding.raw, dict) else {}
+    nested = raw.get("component")
+    source = dict(nested) if isinstance(nested, dict) else {}
+    source.update(raw)
+
+    aliases = {
+        "name": ("package", "package_name", "PkgName", "component_name", "artifact_name"),
+        "version": ("installed_version", "component_version", "version"),
+        "ecosystem": ("ecosystem", "package_type", "artifact_type", "language"),
+        "package_url": ("purl", "package_url"),
+        "cpe": ("cpe", "cpe23Uri", "cpe23_uri"),
+        "location": ("location", "file_path", "path", "target"),
+    }
+    context: dict[str, object] = {}
+    source_fields: list[str] = []
+    for field, keys in aliases.items():
+        for key in keys:
+            value = source.get(key)
+            if isinstance(value, str) and value.strip():
+                context[field] = value.strip()[:2048]
+                source_fields.append(key)
+                break
+
+    package_url = context.get("package_url")
+    if isinstance(package_url, str) and package_url.startswith("pkg:"):
+        match = re.match(
+            r"^pkg:([^/]+)/(?:(?:[^/]+)/)?([^@?#]+)(?:@([^?]+))?",
+            package_url,
+        )
+        if match:
+            context.setdefault("ecosystem", match.group(1))
+            context.setdefault("name", match.group(2))
+            if match.group(3):
+                context.setdefault("version", match.group(3))
+            source_fields.append("purl")
+    if finding.matched_at and "location" not in context:
+        context["location"] = finding.matched_at[:2048]
+        source_fields.append("matched_at")
+    if not context:
+        return []
+    context["source_fields"] = list(dict.fromkeys(source_fields))[:20]
+    return [context]
+
+
 def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
     """Infer unconfirmed CWE candidates while retaining per-finding provenance."""
     candidates: dict[str, dict[str, object]] = {}

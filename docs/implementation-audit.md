@@ -177,12 +177,20 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 
 ## 2026-12-05 CWE rule coverage expansion
 
-- Extended deterministic scanner-text CWE hypotheses with narrowly worded rules for command injection, SSTI, XXE, unrestricted file upload, open redirect, session fixation/expiration, sensitive information exposure, error-message disclosure, missing authentication for critical functions, hard-coded/insufficiently protected credentials, and permissive CORS.
+- Extended deterministic scanner-text CWE hypotheses with narrowly worded rules for command injection, SSTI, XXE, unrestricted file upload, open redirect, session fixation/expiration, sensitive information exposure, error-message disclosure, missing authentication for critical functions, hard-coded/insufficiently protected credentials, and permissive cross-domain security policies with untrusted domains.
 - Mapped rules only to existing reviewed KB article IDs where a matching article exists; otherwise retained the general CWE mapping reference.
 - Added regression coverage for all added families, provenance retention, low-confidence status, focused evidence gaps, and rejection of generic security-review wording.
 - These are candidate-generation heuristics over scanner finding text, not source-code analysis, configuration parsing, component/version intelligence, or confirmation of a weakness. Do not mark CWE Intelligence complete.
 
 
-- Mapping review correction: CWE-942 now targets permissive cross-domain security policies that include untrusted domains, consistent with the MITRE definition. Generic permissive CORS wording no longer maps to CWE-942; a regression test protects this distinction. See MITRE's [CWE-942 definition](https://cwe.mitre.org/data/definitions/942.html).
+- Mapping review correction: CWE-942 now targets permissive cross-domain security policies that include untrusted domains, consistent with the MITRE definition. Generic CORS wording alone no longer maps to CWE-942; a regression test protects this distinction. See MITRE's [CWE-942 definition](https://cwe.mitre.org/data/definitions/942.html).
 
 - Credential mapping precision: explicit plaintext-password-storage indicators now map to CWE-256, while CWE-522 is reserved for broader insufficient protection/insecure transport of credentials. This follows the MITRE relationship in which CWE-256 is a more specific child of CWE-522; regression coverage keeps the two cases distinct. [MITRE CWE-256](https://cwe.mitre.org/data/definitions/256.html).
+
+
+## 2026-12-05 structured CWE component context
+
+- CWE hypotheses now preserve structured component identity extracted from explicit scanner fields: package/component name, installed version, ecosystem, PURL, CPE, and artifact/location context.
+- Package URL fields are parsed conservatively to fill missing package name, ecosystem, and version; free-form finding prose is not treated as authoritative component inventory.
+- Component context is stored with each persistent hypothesis and returned by the API. It is contextual evidence only: it does not raise confidence, validate a hypothesis, or establish that a component is affected by a CWE/CVE.
+- Initial coverage uses fields already present in Trivy and Grype normalized findings, plus explicit artifact paths where parsers provide them. Broader service fingerprint correlation, source-code symbol/configuration analysis, version-range applicability, catalog synchronization, and multi-domain component discovery remain open.

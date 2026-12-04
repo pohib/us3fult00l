@@ -25,6 +25,7 @@ from vre.core.assets import (
     normalize_asset_value,
 )
 from vre.core.cwe_records import (
+    CweComponentContext,
     CweHypothesisEventRecord,
     CweHypothesisRecord,
     CweHypothesisStatus,
@@ -63,7 +64,11 @@ from vre.core.tasks import (
     transition_task,
 )
 from vre.core.timeline import EngagementTimelineEvent
-from vre.cwe_intelligence import infer_cwe_hypotheses, normalize_cwe_id
+from vre.cwe_intelligence import (
+    extract_component_context,
+    infer_cwe_hypotheses,
+    normalize_cwe_id,
+)
 
 
 @lru_cache(maxsize=4)
@@ -113,6 +118,7 @@ class _ConnectionAdapter:
                     "payload_json",
                     "details_json",
                     "finding_json",
+                    "component_context_json",
                 }:
                     values[index] = f"CAST({values[index]} AS JSONB)"
             statement = (
@@ -604,6 +610,7 @@ def save_report(report: ResearchReport) -> int:
                         [inferred_item.validation_guidance]
                         if inferred_item is not None else []
                     )
+                    component_context = extract_component_context(finding)
                     provenance = (
                         list(inferred_item.evidence_provenance)
                         if inferred_item is not None else []
@@ -627,11 +634,12 @@ def save_report(report: ResearchReport) -> int:
                             hypothesis_id, engagement_id, finding_id, cwe_id, cwe_name,
                             mapping_source, rationale, confidence, status,
                             evidence_refs_json, missing_evidence_json,
-                            validation_guidance_json, created_by, created_at, updated_at
+                            validation_guidance_json, component_context_json,
+                            created_by, created_at, updated_at
                         ) VALUES (
                             ?, ?, ?, ?, ?, ?, ?, 'low', 'proposed',
                             CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB),
-                            'aptt', ?, ?
+                            CAST(? AS JSONB), 'aptt', ?, ?
                         )
                         ON CONFLICT (engagement_id, finding_id, cwe_id) DO NOTHING
                         RETURNING hypothesis_id
@@ -642,6 +650,7 @@ def save_report(report: ResearchReport) -> int:
                             json.dumps([f"report:{report_id}/finding:{finding_id}"]),
                             json.dumps(missing_evidence),
                             json.dumps(validation_guidance),
+                            json.dumps(component_context),
                             created_at, created_at,
                         ),
                     ).fetchone()
@@ -2477,6 +2486,7 @@ def create_cwe_hypothesis(
                 record.mapping_source, record.rationale, record.confidence,
                 record.status, json.dumps(record.evidence_refs),
                 json.dumps(record.missing_evidence), json.dumps(record.validation_guidance),
+                json.dumps([item.model_dump(mode="json") for item in record.component_context]),
                 record.created_by, now, now,
             ),
         )
@@ -2524,6 +2534,10 @@ def get_engagement_cwe_hypotheses(
             evidence_refs=_json_load(row["evidence_refs_json"]),
             missing_evidence=_json_load(row["missing_evidence_json"]),
             validation_guidance=_json_load(row["validation_guidance_json"]),
+            component_context=[
+                CweComponentContext.model_validate(item)
+                for item in _json_load(row["component_context_json"])
+            ],
             created_by=row["created_by"], created_at=row["created_at"],
             updated_at=row["updated_at"],
         )

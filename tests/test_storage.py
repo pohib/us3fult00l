@@ -771,6 +771,12 @@ def test_report_import_materializes_deduplicated_cwe_hypotheses() -> None:
             port=443,
             matched_at="https://192.0.2.81/search?q=test",
             cwe_ids=["CWE-79"],
+            raw={
+                "package": "django",
+                "installed_version": "5.1.4",
+                "ecosystem": "python",
+                "purl": "pkg:pypi/django@5.1.4",
+            },
         ),
         Finding(
             source="burp_xml",
@@ -804,6 +810,13 @@ def test_report_import_materializes_deduplicated_cwe_hypotheses() -> None:
         for item in hypotheses
     )
     assert all("not proof" in item.rationale for item in hypotheses)
+    xss_hypothesis = next(item for item in hypotheses if item.cwe_id == "CWE-79")
+    assert len(xss_hypothesis.component_context) == 1
+    component = xss_hypothesis.component_context[0]
+    assert (component.name, component.version, component.ecosystem) == (
+        "django", "5.1.4", "python"
+    )
+    assert component.package_url == "pkg:pypi/django@5.1.4"
 
     save_report(
         ResearchReport(

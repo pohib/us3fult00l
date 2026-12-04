@@ -15,6 +15,18 @@ CweMappingSource = Literal["scanner", "deterministic", "manual"]
 CweConfidence = Literal["low", "medium", "high"]
 
 
+class CweComponentContext(BaseModel):
+    """Structured component identity extracted from scanner evidence."""
+
+    name: str | None = Field(default=None, max_length=512)
+    version: str | None = Field(default=None, max_length=256)
+    ecosystem: str | None = Field(default=None, max_length=128)
+    package_url: str | None = Field(default=None, max_length=2048)
+    cpe: str | None = Field(default=None, max_length=512)
+    location: str | None = Field(default=None, max_length=2048)
+    source_fields: list[str] = Field(default_factory=list, max_length=20)
+
+
 class CweHypothesisRecord(BaseModel):
     hypothesis_id: str = Field(default_factory=lambda: str(uuid4()), min_length=36, max_length=36)
     engagement_id: str = Field(min_length=36, max_length=36)
@@ -29,6 +41,7 @@ class CweHypothesisRecord(BaseModel):
     evidence_refs: list[str] = Field(default_factory=list, max_length=100)
     missing_evidence: list[str] = Field(default_factory=list, max_length=100)
     validation_guidance: list[str] = Field(default_factory=list, max_length=100)
+    component_context: list[CweComponentContext] = Field(default_factory=list, max_length=20)
     created_by: str = Field(min_length=1, max_length=256)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
