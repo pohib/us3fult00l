@@ -2,8 +2,8 @@
 
 Audit date: 2026-12-04  
 Audited branch: `main`  
-Baseline implementation commit: `979c09b77b369c6129533c0c89443c5be5ae1668`  
-Last fully green implementation CI: `979c09b77b369c6129533c0c89443c5be5ae1668` — Ruff passed, 154 tests passed, 87% total coverage.
+Baseline implementation commit: `43099a0dd2bec751dfbb2d9eb88389e08f57ba37`  
+Last fully green implementation CI: `43099a0dd2bec751dfbb2d9eb88389e08f57ba37` — Ruff passed, 159 tests passed, 87% total coverage.
 
 ## Scope and interpretation
 
@@ -22,6 +22,7 @@ This audit checks the code that exists today against the product architecture an
 - Engagement-level recommendation registry deduplicates stable recommendation IDs across report snapshots, preserving first/last seen, occurrence count, latest report, and current status while keeping original per-report snapshots intact.
 - Additive SQLite migration for the new report engagement link; this is not yet a general versioned migration framework.
 - Initial deterministic Nmap follow-up recommendations. They are proposals only; the current product does not launch scanners or execute PoCs.
+- Declarative tool capability registry with domain/action/platform/import-format filters, explicit integration levels, and a separate `can_execute` check; all built-in entries currently have no executable adapter.
 
 ## Corrections made during this audit
 
