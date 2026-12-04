@@ -205,7 +205,7 @@ class MainWindow(QMainWindow):
         self.status_button = QPushButton("Update status")
         self.status_button.clicked.connect(self.update_selected_item)
         self.details_button = QPushButton("Details")
-        self.details_button.clicked.connect(self.show_selected_task_details)
+        self.details_button.clicked.connect(self.show_selected_details)
         self.details_button.setVisible(False)
         self.download_button = QPushButton("Download selected")
         self.download_button.clicked.connect(self.download_selected_evidence)
@@ -423,13 +423,14 @@ class MainWindow(QMainWindow):
             in {"projects", "engagements", "findings", "recommendations", "tasks"}
         )
         self.download_button.setVisible(page_id == "evidence")
-        self.details_button.setVisible(page_id == "tasks")
+        self.details_button.setVisible(page_id in {"tasks", "assets"})
         action_labels = {
             "projects": "Archive project",
             "engagements": "Update lifecycle",
             "findings": "Update status",
             "recommendations": "Update status",
             "tasks": "Task action",
+            "assets": "Asset details",
         }
         self.status_button.setText(action_labels.get(page_id, "Update"))
         self.action_label.setText(
@@ -626,7 +627,7 @@ class MainWindow(QMainWindow):
             "assets": [
                 ("Type", "asset_type"), ("Asset", "canonical_value"),
                 ("Display name", "display_name"), ("Observations", "observation_count"),
-                ("Last seen", "last_seen")
+                ("Last seen", "last_seen"), ("Asset ID", "asset_id")
             ],
             "findings": [
                 ("Status", "status"), ("Severity", "severity"), ("Title", "title"),
@@ -1113,6 +1114,106 @@ class MainWindow(QMainWindow):
         worker.signals.failed.connect(failed)
         self.pool.start(worker)
 
+
+
+    def show_selected_details(self) -> None:
+        """Open the detail workspace for the selected task or asset."""
+        if self.current_page == "tasks":
+            self.show_selected_task_details()
+        elif self.current_page == "assets":
+            self.show_selected_asset_details()
+
+
+    def show_selected_asset_details(self) -> None:
+        """Show one engagement-linked asset and its append-only observation history."""
+        if self.current_page != "assets" or not self.engagement_id:
+            return
+        table = self._tables["assets"]
+        row = table.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Asset details", "Select an asset first.")
+            return
+        asset_item = table.item(row, 5)
+        if asset_item is None or not asset_item.text():
+            return
+        asset_id = asset_item.text()
+        active_dialog = getattr(self, "_active_asset_dialog", None)
+        if active_dialog is not None:
+            active_dialog.close()
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Asset details")
+        self._fit_dialog_to_screen(dialog, preferred_width=960, preferred_height=700)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("Asset " + asset_id)
+        heading.setWordWrap(True)
+        heading.setObjectName("pageSubtitle")
+        layout.addWidget(heading)
+
+        tabs = QTabWidget()
+        identity_view = QPlainTextEdit()
+        identity_view.setObjectName("assetIdentityView")
+        identity_view.setReadOnly(True)
+        observations_table = QTableWidget()
+        observations_table.setObjectName("assetObservationsTable")
+        observations_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        observations_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        observations_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        tabs.addTab(identity_view, "Asset identity")
+        tabs.addTab(observations_table, "Observation history")
+        layout.addWidget(tabs, 1)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        self._active_asset_dialog = dialog
+        dialog.finished.connect(
+            lambda _result: setattr(self, "_active_asset_dialog", None)
+        )
+        dialog.show()
+
+        def show_asset(result: dict[str, Any]) -> None:
+            identity_view.setPlainText(
+                json.dumps(result, ensure_ascii=False, indent=2)
+            )
+
+        def show_observations(result: dict[str, Any]) -> None:
+            observations = result.get("observations", [])
+            columns = (
+                ("Observed at", "observed_at"),
+                ("Source", "source"),
+                ("Confidence", "confidence"),
+                ("Details", "details"),
+                ("Created by", "created_by"),
+            )
+            observations_table.setColumnCount(len(columns))
+            observations_table.setHorizontalHeaderLabels(
+                [label for label, _key in columns]
+            )
+            observations_table.setRowCount(len(observations))
+            for observation_row, observation in enumerate(observations):
+                for column, (_label, key) in enumerate(columns):
+                    value = observation.get(key)
+                    if isinstance(value, (dict, list)):
+                        value = json.dumps(value, ensure_ascii=False)
+                    observations_table.setItem(
+                        observation_row,
+                        column,
+                        QTableWidgetItem("" if value is None else str(value)),
+                    )
+            observations_table.resizeColumnsToContents()
+            observations_table.horizontalHeader().setStretchLastSection(True)
+
+        self._request(
+            "GET",
+            f"/v1/engagements/{self.engagement_id}/assets/{asset_id}",
+            show_asset,
+        )
+        self._request(
+            "GET",
+            f"/v1/engagements/{self.engagement_id}/assets/{asset_id}/observations",
+            show_observations,
+        )
 
     def show_selected_task_details(self) -> None:
         """Open an asynchronous task detail view with lifecycle and artifact history."""
