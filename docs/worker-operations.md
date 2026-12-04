@@ -34,8 +34,10 @@ The Compose Worker has a 70-second shutdown grace period so it can stop claiming
 Task creation follows the Engagement operating mode:
 
 - **Manual:** task remains `awaiting_operator` until `operator_start`.
-- **Assisted:** task remains `awaiting_approval` until approved.
-- **Automated:** task enters `queued` only if queue-time Scope/impact checks pass and no separate approval is required.
+- **Assisted:** task remains `awaiting_approval` until the task's operational dispatch approval is recorded.
+- **Automated:** task enters `queued` when queue-time technical Scope/impact checks pass and no task-level operational approval is configured.
+
+These are task scheduling controls, not legal authorization checks or consent attestations. APTT does not ask users to confirm that they have legal permission; that responsibility remains with the operator.
 
 The Worker only claims `tool_id=nmap` tasks. Other queued tasks remain untouched until an executable adapter for their tool is implemented. Currently supported task parameters are:
 
