@@ -562,6 +562,7 @@ def test_gui_engagement_details_loads_configuration_and_scope_history(monkeypatc
     from vre.gui.window import MainWindow
 
     application = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
     window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
     window.navigate("engagements")
     table = window._tables["engagements"]
