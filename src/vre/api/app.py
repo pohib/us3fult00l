@@ -679,6 +679,27 @@ def list_engagement_tasks_endpoint(
     }
 
 
+@app.get("/v1/engagements/{engagement_id}/artifacts")
+def engagement_artifacts_endpoint(
+    engagement_id: str, limit: int = 500
+) -> dict[str, object]:
+    """List immutable evidence metadata across recent tasks in one engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if not 1 <= limit <= 500:
+        raise HTTPException(status_code=422, detail="Artifact task limit must be 1..500")
+    artifacts = [
+        artifact
+        for task in list_tasks(engagement_id, limit=limit)
+        for artifact in list_task_artifacts(task.task_id)
+    ]
+    artifacts.sort(
+        key=lambda item: (str(item.get("created_at", "")), str(item.get("artifact_id", ""))),
+        reverse=True,
+    )
+    return {"artifacts": artifacts}
+
+
 @app.get("/v1/tasks/{task_id}")
 def task_endpoint(task_id: str) -> dict[str, object]:
     """Return one task and its current lifecycle state."""
