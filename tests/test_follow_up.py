@@ -663,4 +663,7 @@ def test_hostname_service_detection_remains_command_guidance_until_scope_bound()
     assert version_detection.execution_profile == "service_detection"
     assert version_detection.tool_integration_level == "command_guidance"
     assert version_detection.tool_executable is False
-    assert any("specific command profile" in item for item in version_detection.tool_constraints)
+    assert any(
+        "specific command profile" in item
+        for item in version_detection.tool_constraints
+    )
