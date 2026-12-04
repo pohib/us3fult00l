@@ -27,6 +27,7 @@ jobs:
           --health-retries 10
     env:
       APTT_DATABASE_URL: postgresql+psycopg://aptt:aptt@localhost:5432/aptt
+      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v7
       - name: Validate installer and launcher shell syntax
