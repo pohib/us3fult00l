@@ -46,3 +46,9 @@ class EngagementStatusUpdate(BaseModel):
     """Update an engagement lifecycle state."""
 
     status: Literal["active", "closed", "archived"]
+
+
+class ProjectStatusUpdate(BaseModel):
+    """Update a project lifecycle state."""
+
+    status: Literal["active", "archived"]
