@@ -106,6 +106,10 @@ class ExecutionDenied(ExecutionError):
     pass
 
 
+class ToolUnavailable(ExecutionError):
+    pass
+
+
 class ExecutionTimedOut(ExecutionError):
     pass
 
