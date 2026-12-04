@@ -16,7 +16,7 @@ from vre.storage import (
     save_task_artifact,
     transition_task_record,
 )
-from vre.tools.execution import NmapExecutionService
+from vre.tools.execution import ExecutionDenied, NmapExecutionService
 from vre.tools.scope_gate import PersistentScopeExecutionGate
 
 
@@ -147,6 +147,21 @@ class TaskWorker:
             execution.cancel()
             await asyncio.gather(execution, return_exceptions=True)
             raise
+        except ExecutionDenied as exc:
+            if not monitor.done():
+                monitor.cancel()
+                await asyncio.gather(monitor, return_exceptions=True)
+            try:
+                await asyncio.to_thread(
+                    transition_task_record,
+                    task.task_id,
+                    TaskAction.BLOCK,
+                    actor=self.config.worker_id,
+                    worker_id=self.config.worker_id,
+                    error=f"Execution-time policy denied launch: {exc}"[:4000],
+                )
+            except ValueError:
+                return
         except Exception as exc:
             if not monitor.done():
                 monitor.cancel()
