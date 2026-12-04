@@ -804,7 +804,10 @@ def run(argv: Sequence[str] | None = None) -> None:
                 item.finding_id == args.finding_id
                 for item in get_engagement_findings(args.engagement_id)
             ):
-                print("aptt: finding was not found in the selected engagement", file=sys.stderr)
+                print(
+                    "aptt: finding was not found in the selected engagement",
+                    file=sys.stderr,
+                )
                 raise SystemExit(2)
             records = list_finding_events(args.engagement_id, args.finding_id)
             print(json.dumps(
