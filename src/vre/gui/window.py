@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from contextlib import ExitStack
 from collections.abc import Callable
+from contextlib import ExitStack
 from functools import partial
 from typing import Any
 from uuid import uuid4
