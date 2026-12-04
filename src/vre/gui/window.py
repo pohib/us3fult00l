@@ -25,6 +25,8 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -103,18 +105,31 @@ class MainWindow(QMainWindow):
         subtitle = QLabel("ASSESSMENT WORKSPACE")
         subtitle.setObjectName("sidebarSubtitle")
         sidebar_layout.addWidget(subtitle)
-        sidebar_layout.addSpacing(20)
+        sidebar_layout.addSpacing(12)
+        self.navigation_scroll = QScrollArea()
+        self.navigation_scroll.setObjectName("navigationScroll")
+        self.navigation_scroll.setWidgetResizable(True)
+        self.navigation_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        navigation_content = QWidget()
+        navigation_layout = QVBoxLayout(navigation_content)
+        navigation_layout.setContentsMargins(0, 0, 0, 0)
+        navigation_layout.setSpacing(3)
         for label, page_id in self._NAVIGATION:
             button = QPushButton(label)
             button.setObjectName("navButton")
             button.setCheckable(True)
+            button.setMinimumHeight(36)
             button.clicked.connect(
                 lambda _checked=False, selected=page_id: self.navigate(selected)
             )
-            sidebar_layout.addWidget(button)
+            navigation_layout.addWidget(button)
             setattr(self, f"_nav_{page_id}", button)
-        sidebar_layout.addStretch(1)
-        sidebar_layout.addWidget(QLabel("Core + API · PostgreSQL"))
+        navigation_layout.addStretch(1)
+        self.navigation_scroll.setWidget(navigation_content)
+        sidebar_layout.addWidget(self.navigation_scroll, 1)
+        footer = QLabel("Core + API · PostgreSQL")
+        footer.setWordWrap(True)
+        sidebar_layout.addWidget(footer)
         root_layout.addWidget(sidebar)
 
         content = QWidget()
@@ -122,33 +137,45 @@ class MainWindow(QMainWindow):
         content_layout.setContentsMargins(26, 22, 26, 24)
         content_layout.setSpacing(16)
 
-        header = QHBoxLayout()
+        header = QVBoxLayout()
+        heading_row = QHBoxLayout()
         title_box = QVBoxLayout()
         self.page_title = QLabel("Dashboard")
         self.page_title.setObjectName("pageTitle")
         self.page_subtitle = QLabel("Projects, engagements and assessment evidence")
         self.page_subtitle.setObjectName("pageSubtitle")
+        self.page_subtitle.setWordWrap(True)
         title_box.addWidget(self.page_title)
         title_box.addWidget(self.page_subtitle)
-        header.addLayout(title_box)
-        header.addStretch(1)
+        heading_row.addLayout(title_box)
+        heading_row.addStretch(1)
+        header.addLayout(heading_row)
 
+        selector_row = QHBoxLayout()
+        selector_row.setSpacing(8)
         self.project_combo = QComboBox()
-        self.project_combo.setMinimumWidth(210)
+        self.project_combo.setMinimumWidth(120)
+        self.project_combo.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self.project_combo.setPlaceholderText("Select project")
         self.project_combo.currentIndexChanged.connect(self._project_changed)
         self.engagement_combo = QComboBox()
-        self.engagement_combo.setMinimumWidth(240)
+        self.engagement_combo.setMinimumWidth(140)
+        self.engagement_combo.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self.engagement_combo.setPlaceholderText("Select engagement")
         self.engagement_combo.currentIndexChanged.connect(self._engagement_changed)
         self.connection_label = QLabel("Connecting…")
         self.connection_label.setObjectName("connectionStatus")
         self.refresh_button = QPushButton("Refresh")
         self.refresh_button.clicked.connect(self.refresh)
-        header.addWidget(self.project_combo)
-        header.addWidget(self.engagement_combo)
-        header.addWidget(self.connection_label)
-        header.addWidget(self.refresh_button)
+        selector_row.addWidget(self.project_combo, 1)
+        selector_row.addWidget(self.engagement_combo, 1)
+        selector_row.addWidget(self.connection_label)
+        selector_row.addWidget(self.refresh_button)
+        header.addLayout(selector_row)
         content_layout.addLayout(header)
 
         self.action_bar = QHBoxLayout()
@@ -778,8 +805,17 @@ class MainWindow(QMainWindow):
 
         dialog = QDialog(self)
         dialog.setWindowTitle("Create Scope policy version")
-        dialog.setMinimumWidth(600)
-        layout = QFormLayout(dialog)
+        dialog.setMinimumSize(520, 420)
+        dialog.resize(700, 680)
+        dialog_layout = QVBoxLayout(dialog)
+        scroll = QScrollArea(dialog)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        form_content = QWidget()
+        layout = QFormLayout(form_content)
+        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+        scroll.setWidget(form_content)
+        dialog_layout.addWidget(scroll, 1)
 
         policy_mode = QComboBox()
         policy_mode.addItem("Explicit target allowlist", "explicit")
@@ -873,7 +909,7 @@ class MainWindow(QMainWindow):
         )
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
-        layout.addRow(buttons)
+        dialog_layout.addWidget(buttons)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
 
