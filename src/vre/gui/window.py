@@ -191,7 +191,10 @@ class MainWindow(QMainWindow):
         #sidebar { background: #0b111a; border-right: 1px solid #253246; }
         #brand { color: #f5f8ff; font-size: 27px; font-weight: 800; letter-spacing: 2px; }
         #sidebarSubtitle { color: #8293aa; font-size: 9px; letter-spacing: 1px; }
-        #navButton { text-align: left; padding: 10px 12px; border: 0; border-radius: 7px; color: #aab8ca; }
+        #navButton {
+            text-align: left; padding: 10px 12px; border: 0;
+            border-radius: 7px; color: #aab8ca;
+        }
         #navButton:hover { background: #1b293b; color: #ffffff; }
         #navButton:checked { background: #203d60; color: #ffffff; font-weight: 600; }
         #pageTitle { font-size: 24px; font-weight: 700; color: #f6f8fc; }
@@ -199,12 +202,25 @@ class MainWindow(QMainWindow):
         #sectionTitle { color: #cbd6e5; font-size: 15px; font-weight: 600; }
         #connectionStatus { color: #8bd3a7; padding: 0 8px; }
         #dashboardIntro { color: #aab8ca; font-size: 16px; padding: 32px; }
-        QPushButton { background: #203d60; color: #f5f8ff; border: 1px solid #31577f; border-radius: 6px; padding: 8px 13px; }
+        QPushButton {
+            background: #203d60; color: #f5f8ff; border: 1px solid #31577f;
+            border-radius: 6px; padding: 8px 13px;
+        }
         QPushButton:hover { background: #2a527d; }
         QPushButton:disabled { color: #718096; background: #1a2533; border-color: #29374a; }
-        QComboBox { background: #172333; border: 1px solid #31445c; border-radius: 6px; padding: 7px 9px; }
-        QTableWidget { background: #141e2b; alternate-background-color: #182536; gridline-color: #29384b; border: 1px solid #29384b; border-radius: 8px; }
-        QHeaderView::section { background: #1d2b3d; color: #b8c6d8; padding: 9px; border: 0; font-weight: 600; }
+        QComboBox {
+            background: #172333; border: 1px solid #31445c;
+            border-radius: 6px; padding: 7px 9px;
+        }
+        QTableWidget {
+            background: #141e2b; alternate-background-color: #182536;
+            gridline-color: #29384b; border: 1px solid #29384b;
+            border-radius: 8px;
+        }
+        QHeaderView::section {
+            background: #1d2b3d; color: #b8c6d8; padding: 9px;
+            border: 0; font-weight: 600;
+        }
         QTableWidget::item { padding: 7px; }
         QTableWidget::item:selected { background: #284c73; }
         QLineEdit, QInputDialog, QTextEdit { background: #172333; color: #e8edf5; }
@@ -328,7 +344,11 @@ class MainWindow(QMainWindow):
         if self.current_page == "dashboard":
             return
         if self.current_page == "projects":
-            self._request("GET", "/v1/projects", lambda result: self._render("projects", result.get("projects", [])))
+            self._request(
+                "GET",
+                "/v1/projects",
+                lambda result: self._render("projects", result.get("projects", [])),
+            )
             return
         if self.current_page == "engagements":
             if self.project_id:
