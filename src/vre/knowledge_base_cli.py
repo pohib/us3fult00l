@@ -28,6 +28,7 @@ def _parser() -> argparse.ArgumentParser:
     show.add_argument("--json", action="store_true")
     sources = actions.add_parser("sources", help="List an article's source records.")
     sources.add_argument("identifier")
+    sources.add_argument("--json", action="store_true")
     validate = actions.add_parser("validate", help="Validate metadata and local Markdown links.")
     validate.add_argument("--json", action="store_true")
     return parser
