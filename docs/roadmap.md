@@ -761,8 +761,10 @@ below remain the source of truth for individual acceptance items.
 - [ ] Implement consistent dark-first design system across all GUI components; no gradients, glassmorphism, glow, decorative backgrounds, or mixed system-default controls
 - [ ] Add responsive/resizable panels, contextual inspector, global search, command palette, saved views, keyboard shortcuts, density preferences, and navigation/workspace restoration
 - [ ] Add GUI accessibility, visual-regression, navigation, policy-denial, lifecycle, large-data, and restart/reconnect tests
-- [ ] Provide Windows x64 desktop installer and standalone CLI distribution, with upgrade/uninstall and user-data preservation
-- [ ] Provide Kali Linux x64 GUI DEB package and CLI installation path; evaluate optional AppImage distribution
+- [x] Provide the initial Windows PowerShell installer/updater for the Docker Compose runtime, preserving .env and the PostgreSQL volume
+- [ ] Provide production Windows x64 native desktop/CLI packages with signed installer, upgrade/uninstall, logs, and user-data preservation
+- [x] Provide the initial Kali/Linux Compose-based CLI installation and update path
+- [ ] Provide Kali Linux x64 GUI DEB package and native CLI distribution; evaluate optional AppImage distribution
 - [ ] Add platform adapters and runtime capability detection for paths, process execution, terminals, secure storage, and external tools
 - [ ] Provide a desktop application packaging/distribution path and upgrade behavior; keep any local web interface as an optional access surface rather than a substitute for the integrated GUI
 - [ ] Add Windows/Kali CI and release qualification for clean install, launch, CLI, upgrade, localization, and representative workflows
@@ -772,7 +774,8 @@ below remain the source of truth for individual acceptance items.
 - [x] Require a bearer token for the current local API surface
 - [ ] Complete request limits, authenticated user identities/roles, token rotation, TLS, and the remaining security controls before LAN exposure
 - [ ] Prepare stable API and machine-readable response contracts for later LLM integrations
-- [ ] Windows installer, upgrade path, logs, and backup/restore
+- [x] Initial Windows PowerShell bootstrapper and fast-forward-only update path for the Compose deployment
+- [ ] Production installer diagnostics/log collection, native application packaging, uninstall, and automated backup/restore
 - [ ] Implement project/workspace backup, restore preview, integrity manifests, schema migrations, interrupted-task recovery, and retention/archive behavior
 - [ ] Complete threat model, secure credential storage, secrets redaction, worker/tool isolation, secure session storage, and tamper-evident audit controls
 - [ ] Complete CLI functional parity and non-interactive automation contract for every supported Core workflow
