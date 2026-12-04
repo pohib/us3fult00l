@@ -294,3 +294,68 @@ def test_worker_blocks_hostname_target_until_dns_scope_binding_exists() -> None:
     assert blocked.status is TaskStatus.BLOCKED
     assert "literal IP address" in (blocked.error or "")
     assert list_task_artifacts(task.task_id) == []
+
+
+
+def test_worker_retry_preserves_artifacts_from_each_attempt(monkeypatch) -> None:
+    project = create_project("Worker retry artifacts")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker retry artifacts engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.121",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-retry-artifacts-001",
+        created_by="worker-test",
+        input_data={"profile": "quick_tcp"},
+        max_attempts=2,
+        third_party=False,
+    )
+    attempts: list[int] = []
+
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
+        attempts.append(attempt)
+        failed = attempt == 1
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=1 if failed else 0,
+                stdout=b"<nmaprun />",
+                stderr=b"scanner failed" if failed else b"",
+                started_at=datetime.now(UTC),
+                finished_at=datetime.now(UTC) + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=None if failed else ParseResult(
+                parser="nmap_xml", source_name=f"attempt-{attempt}.xml", services=[]
+            ),
+            parse_error="Nmap exited with status 1" if failed else None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-retry-artifacts"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+    failed = get_task(task.task_id)
+    assert failed is not None and failed.status is TaskStatus.FAILED
+
+    transition_task_record(task.task_id, TaskAction.RETRY, actor="operator")
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert attempts == [1, 2]
+    names = {item["name"] for item in list_task_artifacts(task.task_id)}
+    assert f"nmap-{task.task_id}-attempt-1.xml" in names
+    assert f"nmap-{task.task_id}-attempt-1.stderr.txt" in names
+    assert f"nmap-{task.task_id}-attempt-2.xml" in names
+    assert f"nmap-{task.task_id}-attempt-2.normalized.json" in names
