@@ -9,16 +9,18 @@ from vre.tools.registry import (
 )
 
 
-def test_builtin_registry_describes_imports_without_claiming_execution() -> None:
+def test_builtin_registry_marks_the_implemented_nmap_adapter_as_executable() -> None:
     registry = create_default_tool_registry()
 
     nmap = registry.get("NMAP")
 
     assert nmap is not None
     assert nmap.integration_level == "command_guidance"
-    assert nmap.execution_adapter is False
+    assert nmap.execution_adapter is True
     assert registry.supports("nmap", "low_impact_discovery")
-    assert not registry.can_execute("nmap", "active_scan")
+    assert registry.can_execute("nmap", "active_scan")
+    assert registry.can_execute("nmap", "low_impact_discovery")
+    assert not registry.can_execute("nmap", "exploit_execution")
     assert not registry.supports("nmap", "persistence")
 
 
@@ -88,7 +90,9 @@ def test_expanded_catalog_covers_major_pentest_domains_without_claiming_adapters
         "metasploit-framework",
         "searchsploit",
     } <= {item.tool_id for item in tools}
-    assert all(not item.execution_adapter for item in tools)
+    assert all(
+        not item.execution_adapter for item in tools if item.tool_id != "nmap"
+    )
     assert all(item.integration_level == "catalog_only" for item in tools if item.tool_id not in {
         "nmap", "nuclei", "owasp-zap", "nikto", "sqlmap", "whatweb",
         "masscan", "trivy", "nessus", "openvas", "burp-suite", "grype",
