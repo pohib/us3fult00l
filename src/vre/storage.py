@@ -253,7 +253,10 @@ def record_scope_decision(
         raise ValueError("Scope decision task ID cannot exceed 36 characters.")
     with _connect() as connection:
         engagement = connection.execute(
-            "SELECT status, scope_mode, execution_impact_profile FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            """
+            SELECT status, scope_mode, execution_impact_profile
+            FROM engagements WHERE engagement_id = ? FOR UPDATE
+            """,
             (request.engagement_id,),
         ).fetchone()
         if engagement is None or engagement["status"] != "active":
