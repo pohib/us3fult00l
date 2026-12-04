@@ -48,8 +48,8 @@ class TaskWorker:
     """Claim, execute, persist, and finalize supported background tasks.
 
     This first worker supports only the implemented Nmap quick_tcp adapter.
-    Unsupported tool IDs or task profiles fail explicitly rather than being
-    treated as successful or silently executed through shell commands.
+    Tasks for unsupported tool IDs are left queued for a future adapter rather
+    than being consumed, failed, or executed through shell commands.
     """
 
     def __init__(self, config: WorkerConfig) -> None:
@@ -137,6 +137,16 @@ class TaskWorker:
                     await asyncio.gather(execution, return_exceptions=True)
                     return
             result = await execution
+            latest = await asyncio.to_thread(get_task, task.task_id)
+            if latest is not None and latest.status is TaskStatus.CANCELLATION_REQUESTED:
+                await asyncio.to_thread(
+                    transition_task_record,
+                    task.task_id,
+                    TaskAction.CONFIRM_CANCEL,
+                    actor=self.config.worker_id,
+                    worker_id=self.config.worker_id,
+                )
+                return
             await asyncio.to_thread(
                 transition_task_record,
                 task.task_id,
