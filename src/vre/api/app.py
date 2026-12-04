@@ -78,8 +78,9 @@ app = FastAPI(
     lifespan=lifespan,
     title="Automated Penetration Testing Toolkit",
     description=(
-        "Parse scanner output and correlate discovered services with vulnerability "
-        "intelligence. This service does not execute scans or exploits."
+        "Coordinate assessment workspaces, evidence analysis, task orchestration, "
+        "and supported bounded tool execution through the APTT Worker. APTT does "
+        "not automatically execute PoCs or exploit code."
     ),
     version=__version__,
 )
