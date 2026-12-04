@@ -13,7 +13,7 @@ run_privileged() {
 }
 
 package_installed() {
-  dpkg-query -W -f=''${Status}'' "$1" 2>/dev/null | grep -q '^install ok installed$'
+  dpkg-query -W -f='\u0024{Status}' "$1" 2>/dev/null | grep -q '^install ok installed$'
 }
 
 TARGET_USER="${SUDO_USER:-$(id -un)}"
