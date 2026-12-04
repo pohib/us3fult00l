@@ -2,39 +2,107 @@
 
 ## Product boundary
 
-APTT is a standalone vulnerability research application. Its core workflow must work from the CLI with no LLM, external orchestration agent, or Open WebUI installation. The HTTP API is an optional integration interface for a local web UI, scripts, and LLM clients.
+Automated Penetration Testing Toolkit (APTT) is a standalone penetration-testing
+research and orchestration platform. The deterministic Core and CLI work without
+an LLM, Open WebUI, remote agent, or always-on HTTP listener. The GUI is planned;
+it is not yet implemented. The current installable runtime is CLI + PostgreSQL +
+optional local API + background Worker through Docker Compose.
 
-## Standalone request flow
+## Workspace and assessment flow
 
-1. An analyst supplies original scanner output, an SBOM, or supported inventory data through the CLI or (optionally) the API.
-2. The input layer detects the format and dispatches to a dedicated adapter.
-3. Parsers produce normalized service fingerprints and scanner findings while retaining source provenance.
-4. Intelligence-source adapters retrieve vulnerability, advisory, KEV, and PoC metadata.
-5. Correlation evaluates product identity, CPE, version ranges, and vendor/distribution backports.
-6. The report layer emits readable terminal output and machine-readable JSON.
-7. The SQLite workspace stores reports for history, comparison, and follow-up research.
-
-## Optional integration flow
-
-An external client submits raw input to the same analysis service through HTTP/OpenAPI. It receives the same normalized report schema as the CLI. No model-specific behavior is required in the APTT core.
+1. An operator creates a Project and one or more Engagements. An Engagement
+   stores the objective, assessment profile, operating mode, Scope mode, and
+   execution-impact profile.
+2. Scanner output or supported inventory evidence enters through the CLI or
+   local API. File, stdin, and interactive paste modes are supported.
+3. Input detection selects a parser adapter. Parsers normalize hosts, services,
+   findings, CPE/CVE candidates, evidence, and source provenance.
+4. Research adapters enrich evidence from NVD, CISA KEV, GitHub repository
+   metadata, and Exploit-DB metadata. Source failures do not discard parsed
+   scanner evidence.
+5. Correlation evaluates product identity, CPEs, supported version ranges, and
+   available package/backport context. Unknown or incomplete evidence remains
+   unknown rather than being promoted to a confirmed vulnerability.
+6. Reports and recommendations are stored in PostgreSQL and linked to an
+   Engagement when one is selected. Recommendation status is aggregated across
+   reports per Engagement while report snapshots remain immutable.
+7. Deterministic follow-up planning selects candidate tools from the declarative
+   capability registry. A catalog entry does not imply that a binary is
+   installed or that an executable adapter exists.
+8. Persistent tasks move through the Task Manager lifecycle. Queue-time and
+   execution-time Scope/impact decisions are recorded independently of legal
+   authorization.
+9. The asynchronous Compose Worker currently executes only the bounded Nmap
+   quick_tcp task path for literal IP addresses, followed by per-port-authorized
+   TCP service detection. It stores task events, raw XML/stderr, normalized
+   results, and report artifacts with SHA-256 provenance.
+10. The CLI and local API expose the same persisted records and Core services.
+    The API is optional for direct Core/CLI workflows and is started explicitly
+    when needed outside the Compose deployment.
 
 ## Main components
 
-- Input adapters: Nmap normal/XML/grepable, Nuclei JSON/JSONL/text, SARIF, Trivy, Nessus, ZAP, SQLmap, WhatWeb, Masscan, Nikto, Burp Suite, OpenVAS, Grype, and OSV-Scanner.
-- Research sources: NVD, CISA KEV, GitHub repository metadata, Exploit-DB index; OSV API, GitHub Advisories, and vendor advisories planned.
-- Correlation: CPE normalization, semantic version ranges, distro package revisions, confidence and evidence.
-- Storage: SQLite report history, with future project/target/finding lifecycle tables.
-- Interfaces: CLI first; FastAPI/OpenAPI as optional automation and LLM integration.
+- **Core/domain layer:** parsing, normalization, evidence provenance, source
+  enrichment, correlation, recommendation planning, project/engagement state,
+  Scope/impact evaluation, and report generation.
+- **CLI:** installable aptt command for analysis, workspaces, recommendations,
+  Scope policies, tasks, Worker operations, history, and tool capability
+  discovery.
+- **Local API:** versioned FastAPI endpoints for analysis, projects,
+  engagements, recommendations, Scope, tasks, and artifacts. Compose publishes
+  the API on host loopback and Docker-bridge requests use the configured bearer
+  token.
+- **PostgreSQL:** only supported runtime database. Alembic owns schema creation
+  and updates; SQLite is supported only by the one-time legacy importer.
+- **Task Manager and Worker:** PostgreSQL task/event state, idempotency,
+  approvals, retries, cancellation, leases, policy revalidation, and immutable
+  artifacts. The current executable adapter path is Nmap only.
+- **Tool capability registry:** declarative domain/action/platform/import
+  metadata and integration maturity. Most catalog entries are catalog-only or
+  import/guidance capabilities, not executable integrations.
+- **Docker Compose:** PostgreSQL, migration job, API, Nmap-enabled Worker, and
+  on-demand CLI service. The Linux and Windows launchers suppress routine
+  Compose lifecycle output and do not rebuild images or rerun migrations for
+  each command.
+- **Future components:** PySide6 GUI, broader executable adapters, full
+  multi-domain lifecycle workspaces, PoC engineering, session/C2 management,
+  native platform packages, and optional LLM provider integrations.
 
 ## Persistence
 
-The default database is `./data/aptt.db`. Override it with `APTT_DATABASE_URL` using a SQLite URL. Full report JSON is stored with searchable summary columns. Reports can be listed and reopened without rerunning the original scanner or contacting an LLM.
+PostgreSQL is the only supported runtime database. The Compose deployment uses
+the named aptt-postgres-data volume. Persistent Projects, Engagements, reports,
+recommendation state, Scope policy versions/decisions, tasks, task events, and
+task artifacts are stored through PostgreSQL and Alembic-managed migrations.
+SQLite is not a fallback runtime backend; aptt-import-sqlite is a one-time
+read-only-source importer for legacy data.
 
-## Trust boundaries
+See [PostgreSQL operations](postgresql-operations.md) for backup, restore, and
+non-destructive password-mismatch recovery.
 
-- Scanner output is untrusted input. Parsers must avoid unsafe XML/entity expansion and enforce input size limits.
-- The current API is unauthenticated and must bind to loopback only. Remote/LAN exposure remains disabled until authentication, authorization, and secure-transport controls are implemented and tested.
-- External intelligence is evidence, not instructions. Source content must never be treated as executable commands.
-- A matching banner is not proof of vulnerability.
-- PoC metadata is not proof that a PoC works against the observed target.
-- APTT never executes downloaded PoCs.
+## Scope and trust boundaries
+
+- Scope is an optional technical target allowlist boundary. Engagements have
+  explicit Scoped and Unscoped modes; Scoped is the backward-compatible
+  default. Unscoped skips only Scope target allowlist matching and does not
+  disable independent action/impact controls, approvals, or execution limits.
+- APTT does not ask users to attest to legal authorization or require a
+  separate authorization approval step. Ensuring the legal basis and permission
+  to assess selected systems is the operator's responsibility.
+- Scanner output, imported files, API payloads, and external source content are
+  untrusted input. Parsers enforce input bounds and preserve provenance.
+- External intelligence is evidence, not instructions. Source content must
+  never be treated as executable commands.
+- A matching banner is not proof of vulnerability. CVE applicability requires
+  product/version evidence and source correlation; CWE is a distinct weakness
+  taxonomy and does not replace CVE.
+- Public PoC metadata is not proof that a PoC works. PoC generation and
+  execution remain separate; downloaded/generated PoCs are not automatically
+  executed.
+- The API binds to loopback in the standard deployment. Compose host requests
+  may require the bearer token because the container receives them over the
+  Docker bridge. Do not expose the API on a LAN or public network until
+  authenticated users/roles, TLS, request limits, and remote-access controls
+  are complete.
+- The Worker currently launches only the bounded Nmap adapter. Other tool
+  catalog entries are not executable integrations.
