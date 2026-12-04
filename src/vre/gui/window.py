@@ -78,7 +78,15 @@ class MainWindow(QMainWindow):
     def __init__(self, *, base_url: str, token: str) -> None:
         super().__init__()
         self.setWindowTitle("APTT — Automated Penetration Testing Toolkit")
-        self.resize(1440, 900)
+        screen = self.screen()
+        available = screen.availableGeometry() if screen is not None else None
+        if available is None:
+            self.resize(1440, 900)
+        else:
+            self.resize(
+                min(1440, available.width()),
+                min(900, available.height()),
+            )
         self.api = ApiClient(base_url, token)
         self.pool = QThreadPool.globalInstance()
         self.current_page = "dashboard"
@@ -227,6 +235,20 @@ class MainWindow(QMainWindow):
 
         self.navigate("dashboard")
         self._request("GET", "/health", self._health_loaded)
+
+    @staticmethod
+    def _fit_dialog_to_screen(
+        dialog: QDialog, *, preferred_width: int, preferred_height: int
+    ) -> None:
+        screen = dialog.screen()
+        if screen is None:
+            dialog.resize(preferred_width, preferred_height)
+            return
+        available = screen.availableGeometry()
+        width = max(360, min(preferred_width, available.width() - 32))
+        height = max(300, min(preferred_height, available.height() - 48))
+        dialog.setMinimumSize(min(520, width), min(420, height))
+        dialog.resize(width, height)
 
     @staticmethod
     def _stylesheet() -> str:
@@ -805,8 +827,9 @@ class MainWindow(QMainWindow):
 
         dialog = QDialog(self)
         dialog.setWindowTitle("Create Scope policy version")
-        dialog.setMinimumSize(520, 420)
-        dialog.resize(700, 680)
+        self._fit_dialog_to_screen(
+            dialog, preferred_width=700, preferred_height=680
+        )
         dialog_layout = QVBoxLayout(dialog)
         scroll = QScrollArea(dialog)
         scroll.setWidgetResizable(True)
