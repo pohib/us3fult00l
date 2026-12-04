@@ -34,10 +34,35 @@ migration against PostgreSQL rather than relying on SQLite behavior.
 
 Current migration follow-up work remains:
 
-1. implement and verify a one-time SQLite-to-PostgreSQL import utility for existing user data;
+1. expand the one-time importer tests to cover every supported historical SQLite schema and interruption/retry procedures;
 2. add PostgreSQL concurrency, rollback, migration-interruption, backup, and restore tests;
 3. add a restart-safe worker when Task Manager/orchestration is implemented;
 4. complete secure remote API transport and user/project authorization;
 5. document native PostgreSQL setup and Compose operations in detail.
 
 No existing SQLite data is deleted or modified by these Alembic migrations.
+
+
+## One-time import of existing SQLite history
+
+The importer is available as `aptt-import-sqlite`. First create a PostgreSQL database,
+apply the Alembic schema, and point `APTT_DATABASE_URL` at it. Keep the SQLite file
+unchanged as a backup.
+
+```bash
+export APTT_DATABASE_URL='postgresql+psycopg://aptt:password@localhost:5432/aptt'
+alembic upgrade head
+
+# Inspect the source and record counts without writing.
+aptt-import-sqlite ./data/vre.db --dry-run
+
+# Import all recognized workspace, report, and recommendation records.
+aptt-import-sqlite ./data/vre.db
+```
+
+The importer opens SQLite in read-only mode and refuses to merge into non-empty
+PostgreSQL tables. All imported records are written in one PostgreSQL transaction;
+any error rolls the transaction back. It preserves report IDs and resets the
+PostgreSQL identity sequence. Verify the printed table counts and application-level
+history before retaining or retiring the source file. Do not run the importer against
+a database that already contains APTT workspace/report data.
