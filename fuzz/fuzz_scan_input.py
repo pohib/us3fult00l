@@ -7,9 +7,9 @@ import sys
 import atheris
 
 with atheris.instrument_imports():
-    from vre.correlation.cpe import parse_cpe23
     from vre.core.exceptions import ScanParseError
     from vre.core.models import ScanInput
+    from vre.correlation.cpe import parse_cpe23
     from vre.input.parser import parse_scan
 
 
