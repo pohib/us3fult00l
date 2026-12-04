@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Iterator, Sequence
@@ -1206,6 +1207,8 @@ def transition_task_record(
     actor: str,
     result: dict[str, object] | None = None,
     error: str | None = None,
+    worker_id: str | None = None,
+    lease_seconds: int = 60,
 ) -> TaskRecord:
     """Apply one locked task transition and append an immutable event."""
     normalized_actor = actor.strip()
@@ -1271,18 +1274,36 @@ def transition_task_record(
         )
         started_at = row["started_at"]
         finished_at = row["finished_at"]
+        current_worker_id = row["worker_id"]
+        lease_expires_at = row["lease_expires_at"]
+        heartbeat_at = row["heartbeat_at"]
         if transition.current is TaskStatus.RUNNING and started_at is None:
             started_at = now
+        if action is TaskAction.DISPATCH and worker_id is not None:
+            if not 5 <= lease_seconds <= 3600:
+                raise ValueError("Worker lease must be between 5 and 3600 seconds.")
+            if current_worker_id is not None and lease_expires_at is not None:
+                if lease_expires_at > now:
+                    raise ValueError("Task is already leased by a worker.")
+            current_worker_id = worker_id.strip()
+            if not current_worker_id or len(current_worker_id) > 128:
+                raise ValueError("Worker ID must contain 1 to 128 characters.")
+            heartbeat_at = now
+            lease_expires_at = now + __import__("datetime").timedelta(seconds=lease_seconds)
         if action is TaskAction.RETRY:
             finished_at = None
         elif transition.current in {
             TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED
         }:
             finished_at = now
+            current_worker_id = None
+            lease_expires_at = None
+            heartbeat_at = None
         connection.execute(
             """
             UPDATE tasks SET status = ?, attempt = ?, result_json = ?, error_text = ?,
-                updated_at = ?, started_at = ?, finished_at = ?, scope_decision_id = ?
+                updated_at = ?, started_at = ?, finished_at = ?, scope_decision_id = ?,
+                worker_id = ?, lease_expires_at = ?, heartbeat_at = ?
             WHERE task_id = ?
             """,
             (
@@ -1294,6 +1315,9 @@ def transition_task_record(
                 started_at.isoformat() if started_at else None,
                 finished_at.isoformat() if finished_at else None,
                 fresh_scope_decision_id or row["scope_decision_id"],
+                current_worker_id,
+                lease_expires_at.isoformat() if lease_expires_at else None,
+                heartbeat_at.isoformat() if heartbeat_at else None,
                 task_id,
             ),
         )
@@ -1322,6 +1346,162 @@ def transition_task_record(
     if updated is None:
         raise RuntimeError("Updated task could not be loaded.")
     return updated
+
+
+def claim_next_task(
+    *, worker_id: str, actor: str, lease_seconds: int = 60
+) -> TaskRecord | None:
+    """Claim the oldest queued task; row-locked dispatch rechecks current policy."""
+    normalized_worker = worker_id.strip()
+    if not normalized_worker or len(normalized_worker) > 128:
+        raise ValueError("Worker ID must contain 1 to 128 characters.")
+    if not 5 <= lease_seconds <= 3600:
+        raise ValueError("Worker lease must be between 5 and 3600 seconds.")
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT task_id FROM tasks WHERE status = ? "
+            "ORDER BY created_at, task_id LIMIT 1",
+            (TaskStatus.QUEUED.value,),
+        ).fetchone()
+    if row is None:
+        return None
+    return transition_task_record(
+        row["task_id"], TaskAction.DISPATCH, actor=actor,
+        worker_id=normalized_worker, lease_seconds=lease_seconds,
+    )
+
+
+def heartbeat_task_lease(
+    task_id: str, *, worker_id: str, lease_seconds: int = 60
+) -> TaskRecord:
+    """Extend a lease only while the caller owns the running task."""
+    now = datetime.now(UTC)
+    if not 5 <= lease_seconds <= 3600:
+        raise ValueError("Worker lease must be between 5 and 3600 seconds.")
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT status, worker_id FROM tasks WHERE task_id = ? FOR UPDATE",
+            (task_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"Unknown task: {task_id}")
+        if row["status"] != TaskStatus.RUNNING.value or row["worker_id"] != worker_id:
+            raise ValueError("Worker does not own this running task lease.")
+        connection.execute(
+            "UPDATE tasks SET heartbeat_at = ?, lease_expires_at = ?, updated_at = ? "
+            "WHERE task_id = ?",
+            (
+                now.isoformat(),
+                (now + __import__("datetime").timedelta(seconds=lease_seconds)).isoformat(),
+                now.isoformat(),
+                task_id,
+            ),
+        )
+    task = get_task(task_id)
+    if task is None:
+        raise RuntimeError("Heartbeated task could not be loaded.")
+    return task
+
+
+def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
+    """Fail stale tasks without replaying uncertain external side effects."""
+    normalized_actor = actor.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Recovery actor must contain 1 to 256 characters.")
+    now = datetime.now(UTC)
+    bounded_limit = max(1, min(limit, 500))
+    recovered: list[str] = []
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT task_id, status FROM tasks WHERE status IN (?, ?) "
+            "AND lease_expires_at IS NOT NULL AND lease_expires_at <= ? "
+            "ORDER BY lease_expires_at LIMIT ? FOR UPDATE SKIP LOCKED",
+            (
+                TaskStatus.RUNNING.value,
+                TaskStatus.CANCELLATION_REQUESTED.value,
+                now.isoformat(),
+                bounded_limit,
+            ),
+        ).fetchall()
+        for row in rows:
+            task_id = row["task_id"]
+            connection.execute(
+                "UPDATE tasks SET status = ?, error_text = ?, finished_at = ?, "
+                "updated_at = ?, worker_id = NULL, lease_expires_at = NULL, "
+                "heartbeat_at = NULL WHERE task_id = ?",
+                (
+                    TaskStatus.FAILED.value,
+                    "Worker lease expired; execution outcome is uncertain. Manual review required.",
+                    now.isoformat(),
+                    now.isoformat(),
+                    task_id,
+                ),
+            )
+            connection.execute(
+                "INSERT INTO task_events (task_id, event_type, from_status, to_status, "
+                "actor, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    task_id, "lease_expired", row["status"], TaskStatus.FAILED.value,
+                    normalized_actor,
+                    json.dumps({"automatic_retry": False, "outcome": "uncertain"}),
+                    now.isoformat(),
+                ),
+            )
+            recovered.append(task_id)
+    return recovered
+
+
+def save_task_artifact(
+    task_id: str, *, name: str, media_type: str, content: bytes, actor: str
+) -> dict[str, object]:
+    """Persist immutable task output bytes with engagement and hash provenance."""
+    normalized_name = name.strip()
+    normalized_type = media_type.strip().lower()
+    normalized_actor = actor.strip()
+    if not normalized_name or len(normalized_name) > 255:
+        raise ValueError("Artifact name must contain 1 to 255 characters.")
+    if not normalized_type or len(normalized_type) > 128:
+        raise ValueError("Artifact media type must contain 1 to 128 characters.")
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Artifact actor must contain 1 to 256 characters.")
+    if not isinstance(content, bytes) or len(content) > 64_000_000:
+        raise ValueError("Artifact content must be bytes no larger than 64 MB.")
+    digest = hashlib.sha256(content).hexdigest()
+    artifact_id = str(uuid4())
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        task = connection.execute(
+            "SELECT engagement_id FROM tasks WHERE task_id = ?", (task_id,)
+        ).fetchone()
+        if task is None:
+            raise ValueError(f"Unknown task: {task_id}")
+        connection.execute(
+            "INSERT INTO task_artifacts (artifact_id, task_id, engagement_id, name, "
+            "media_type, content, sha256, size_bytes, created_at, created_by) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                artifact_id, task_id, task["engagement_id"], normalized_name,
+                normalized_type, content, digest, len(content), now.isoformat(), normalized_actor,
+            ),
+        )
+    return {
+        "artifact_id": artifact_id, "task_id": task_id,
+        "engagement_id": task["engagement_id"], "name": normalized_name,
+        "media_type": normalized_type, "sha256": digest,
+        "size_bytes": len(content), "created_at": now, "created_by": normalized_actor,
+    }
+
+
+def list_task_artifacts(task_id: str) -> list[dict[str, object]]:
+    """List metadata without loading potentially large binary content."""
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT artifact_id, task_id, engagement_id, name, media_type, sha256, "
+            "size_bytes, created_at, created_by FROM task_artifacts "
+            "WHERE task_id = ? ORDER BY created_at, artifact_id",
+            (task_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def list_task_events(task_id: str, *, limit: int = 200) -> list[TaskEventRecord]:
