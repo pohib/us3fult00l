@@ -227,3 +227,15 @@ def references_for_hypotheses(
     references = ["aptt.cwe.selection-mapping"] if hypotheses else []
     references.extend(item.knowledge_base_ref for item in hypotheses)
     return list(dict.fromkeys(references))
+
+
+def validation_guidance_for_cwe_ids(values: Sequence[str]) -> list[str]:
+    """Return focused guidance for explicit CWE IDs when a curated rule exists."""
+    identifiers = {
+        item for value in values
+        if (item := normalize_cwe_id(value)) is not None
+    }
+    guidance_by_id = {rule.cwe_id: rule.guidance for rule in _RULES}
+    return list(dict.fromkeys(
+        guidance_by_id[item] for item in sorted(identifiers) if item in guidance_by_id
+    ))

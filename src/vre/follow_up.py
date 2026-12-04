@@ -21,6 +21,7 @@ from vre.cwe_intelligence import (
     normalize_cwe_id,
     references_for_cwe_ids,
     references_for_hypotheses,
+    validation_guidance_for_cwe_ids,
 )
 from vre.kb_references import references_for_recommendation
 from vre.tools.planner import select_tools
@@ -225,6 +226,10 @@ def _host_finding_context(
         references_for_cwe_ids(cwe_ids)
         + references_for_hypotheses(cwe_hypotheses)
     ))
+    cwe_guidance = list(dict.fromkeys(
+        validation_guidance_for_cwe_ids(cwe_ids)
+        + [item.validation_guidance for item in cwe_hypotheses]
+    ))
     descriptions = sorted({finding.title for finding in host_findings if finding.title})
     finding_sources = sorted({finding.source for finding in host_findings if finding.source})
     finding_ids = sorted({
@@ -288,10 +293,8 @@ def _host_finding_context(
                 "the root cause and affected execution path, then perform focused "
                 "non-destructive validation before treating the weakness as confirmed."
             )
-            if cwe_hypotheses:
-                next_action += " " + " ".join(
-                    item.validation_guidance for item in cwe_hypotheses
-                )
+            if cwe_guidance:
+                next_action += " " + " ".join(cwe_guidance)
             return context, list(dict.fromkeys(missing)), next_action, cwe_references
         context = (
             "Imported scanner finding(s) are correlated to this host, but no CVE or "
@@ -366,10 +369,8 @@ def _host_finding_context(
         "vendor security advisories; keep the CVE as unconfirmed until build-level "
         "applicability is established."
     )
-    if cwe_hypotheses:
-        next_action += " " + " ".join(
-            item.validation_guidance for item in cwe_hypotheses
-        )
+    if cwe_guidance:
+        next_action += " " + " ".join(cwe_guidance)
     return context, missing, next_action, cwe_references
 
 
