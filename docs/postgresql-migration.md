@@ -69,10 +69,10 @@ export APTT_DATABASE_URL='postgresql+psycopg://aptt:password@localhost:5432/aptt
 alembic upgrade head
 
 # Inspect the source and record counts without writing.
-aptt-import-sqlite ./data/vre.db --dry-run
+aptt-import-sqlite ./data/aptt.db --dry-run
 
 # Import all recognized workspace, report, and recommendation records.
-aptt-import-sqlite ./data/vre.db
+aptt-import-sqlite ./data/aptt.db
 ```
 
 The importer opens SQLite in read-only mode and refuses to merge into non-empty
