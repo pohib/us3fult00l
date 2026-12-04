@@ -8,9 +8,11 @@ from functools import partial
 from typing import Any
 from uuid import uuid4
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+from PySide6.QtCore import QDateTime, QObject, QRunnable, QThreadPool, Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
+    QDateTimeEdit,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -19,6 +21,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QPlainTextEdit,
     QMessageBox,
     QPushButton,
     QStackedWidget,
@@ -57,6 +60,7 @@ class MainWindow(QMainWindow):
         ("Dashboard", "dashboard"),
         ("Projects", "projects"),
         ("Engagements", "engagements"),
+        ("Scope", "scope"),
         ("Assets", "assets"),
         ("Findings", "findings"),
         ("Recommendations", "recommendations"),
@@ -75,6 +79,7 @@ class MainWindow(QMainWindow):
         self.current_page = "dashboard"
         self.project_id: str | None = None
         self.engagement_id: str | None = None
+        self._engagement_scope_modes: dict[str, str] = {}
         self._workers: set[_ApiWorker] = set()
         self._tables: dict[str, QTableWidget] = {}
         self._pages: dict[str, QWidget] = {}
@@ -301,6 +306,11 @@ class MainWindow(QMainWindow):
 
     def _engagements_loaded(self, result: dict[str, Any]) -> None:
         engagements = result.get("engagements", [])
+        self._engagement_scope_modes = {
+            str(item.get("engagement_id")): str(item.get("scope_mode", "scoped"))
+            for item in engagements
+            if item.get("engagement_id")
+        }
         selected = self.engagement_id
         self.engagement_combo.blockSignals(True)
         self.engagement_combo.clear()
@@ -334,7 +344,7 @@ class MainWindow(QMainWindow):
             button = getattr(self, f"_nav_{nav_id}")
             button.setChecked(nav_id == page_id)
         self.create_button.setVisible(
-            page_id in {"projects", "engagements", "assets", "tasks"}
+            page_id in {"projects", "engagements", "scope", "assets", "tasks"}
         )
         self.status_button.setVisible(
             page_id
@@ -378,6 +388,7 @@ class MainWindow(QMainWindow):
             self._render(self.current_page, [])
             return
         paths = {
+            "scope": f"/v1/engagements/{self.engagement_id}/scope/history",
             "assets": f"/v1/engagements/{self.engagement_id}/assets",
             "findings": f"/v1/engagements/{self.engagement_id}/findings",
             "recommendations": (
@@ -409,6 +420,7 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _extract_rows(page_id: str, result: dict[str, Any]) -> list[dict[str, Any]]:
         keys = {
+            "scope": "history",
             "assets": "assets",
             "findings": "findings",
             "recommendations": "recommendations",
@@ -418,6 +430,16 @@ class MainWindow(QMainWindow):
             "tools": "tools",
         }
         rows = result.get(keys[page_id], [])
+        if page_id == "scope":
+            return [
+                {
+                    **item.get("policy", {}),
+                    "created_by": item.get("created_by"),
+                    "change_reason": item.get("change_reason"),
+                    "created_at": item.get("created_at"),
+                }
+                for item in rows
+            ]
         if page_id == "assets":
             return [
                 {
@@ -490,6 +512,13 @@ class MainWindow(QMainWindow):
             "engagements": [
                 ("Name", "name"), ("Status", "status"), ("Mode", "operating_mode"),
                 ("Scope", "scope_mode"), ("Engagement ID", "engagement_id")
+            ],
+            "scope": [
+                ("Version", "version"), ("Policy mode", "mode"),
+                ("Inclusions", "inclusions"), ("Exclusions", "exclusions"),
+                ("Permitted actions", "permitted_actions"),
+                ("Valid from", "valid_from"), ("Valid until", "valid_until"),
+                ("Created by", "created_by"), ("Change reason", "change_reason"),
             ],
             "assets": [
                 ("Type", "asset_type"), ("Asset", "canonical_value"),
@@ -679,9 +708,201 @@ class MainWindow(QMainWindow):
         self.engagement_id = result.get("engagement_id")
         self.load_engagements()
 
+    @staticmethod
+    def _parse_scope_rules(value: str) -> list[dict[str, str]]:
+        """Parse one target rule per line using the explicit kind:value format."""
+        rules: list[dict[str, str]] = []
+        for line_number, raw_line in enumerate(value.splitlines(), start=1):
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            kind, separator, target = line.partition(":")
+            if not separator or kind not in {"ip", "cidr", "hostname", "domain"}:
+                raise ValueError(
+                    f"Scope rule line {line_number} must use kind:value "
+                    "(ip, cidr, hostname, or domain)."
+                )
+            if not target.strip():
+                raise ValueError(f"Scope rule line {line_number} has no target.")
+            rules.append({"kind": kind, "value": target.strip()})
+        return rules
+
+    def _create_scope_policy_dialog(self) -> None:
+        if not self.engagement_id:
+            return
+        if self._engagement_scope_modes.get(self.engagement_id, "scoped") != "scoped":
+            QMessageBox.information(
+                self,
+                "Scope Manager",
+                "This Engagement is Unscoped. Scope target allowlists are not "
+                "applied in that mode. Create a Scoped Engagement to configure "
+                "and enforce an allowlist.",
+            )
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Create Scope policy version")
+        dialog.setMinimumWidth(600)
+        layout = QFormLayout(dialog)
+
+        policy_mode = QComboBox()
+        policy_mode.addItem("Explicit target allowlist", "explicit")
+        policy_mode.addItem("Unrestricted targets (recorded reason)", "unrestricted_targets")
+        inclusions = QPlainTextEdit()
+        inclusions.setPlaceholderText(
+            "One target per line, for example:\n"
+            "ip:192.168.1.10\n"
+            "cidr:10.20.0.0/16\n"
+            "domain:example.test"
+        )
+        inclusions.setFixedHeight(105)
+        exclusions = QPlainTextEdit()
+        exclusions.setPlaceholderText(
+            "Optional exclusions, one target per line:\n"
+            "ip:192.168.1.15\n"
+            "cidr:10.20.4.0/24"
+        )
+        exclusions.setFixedHeight(85)
+        unrestricted_reason = QLineEdit()
+        unrestricted_reason.setPlaceholderText(
+            "Required only for unrestricted target policy"
+        )
+
+        action_values = (
+            "passive_collection",
+            "low_impact_discovery",
+            "active_scanning",
+            "authenticated_checks",
+            "diagnostic_validation",
+            "exploit_execution",
+            "post_access_research",
+            "persistence_validation",
+            "lateral_movement_validation",
+            "cleanup",
+        )
+        action_labels = {
+            "passive_collection": "Passive collection",
+            "low_impact_discovery": "Low-impact discovery",
+            "active_scanning": "Active scanning",
+            "authenticated_checks": "Authenticated checks",
+            "diagnostic_validation": "Diagnostic validation",
+            "exploit_execution": "Exploit execution",
+            "post_access_research": "Post-access research",
+            "persistence_validation": "Persistence validation",
+            "lateral_movement_validation": "Lateral movement validation",
+            "cleanup": "Cleanup",
+        }
+        action_checks: dict[str, QCheckBox] = {}
+        action_container = QWidget()
+        action_layout = QVBoxLayout(action_container)
+        action_layout.setContentsMargins(0, 0, 0, 0)
+        for action in action_values:
+            check = QCheckBox(action_labels[action])
+            action_checks[action] = check
+            action_layout.addWidget(check)
+
+        valid_from = QDateTimeEdit(QDateTime.currentDateTimeUtc())
+        valid_from.setDisplayFormat("yyyy-MM-dd HH:mm 'UTC'")
+        valid_from.setTimeSpec(Qt.TimeSpec.UTC)
+        valid_from.setCalendarPopup(True)
+        valid_until = QDateTimeEdit(QDateTime.currentDateTimeUtc().addDays(30))
+        valid_until.setDisplayFormat("yyyy-MM-dd HH:mm 'UTC'")
+        valid_until.setTimeSpec(Qt.TimeSpec.UTC)
+        valid_until.setCalendarPopup(True)
+        change_reason = QLineEdit()
+        change_reason.setPlaceholderText("Why is this Scope policy being created?")
+        actor = QLineEdit("desktop-user")
+
+        layout.addRow("Policy type", policy_mode)
+        layout.addRow("Included targets", inclusions)
+        layout.addRow("Excluded targets", exclusions)
+        layout.addRow("Unrestricted reason", unrestricted_reason)
+        layout.addRow("Permitted action categories", action_container)
+        layout.addRow("Valid from", valid_from)
+        layout.addRow("Valid until", valid_until)
+        layout.addRow("Change reason", change_reason)
+        layout.addRow("Recorded actor", actor)
+        note = QLabel(
+            "Rules are technical target boundaries. They do not represent legal "
+            "authorization. Action categories are separately constrained by the "
+            "Engagement execution-impact ceiling and task controls."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("pageSubtitle")
+        layout.addRow(note)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save
+            | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addRow(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        try:
+            inclusion_rules = self._parse_scope_rules(inclusions.toPlainText())
+            exclusion_rules = self._parse_scope_rules(exclusions.toPlainText())
+        except ValueError as exc:
+            QMessageBox.warning(self, "Invalid Scope rules", str(exc))
+            return
+        selected_actions = [
+            action for action, check in action_checks.items() if check.isChecked()
+        ]
+        if not selected_actions:
+            QMessageBox.information(
+                self, "Scope policy", "Select at least one permitted action category."
+            )
+            return
+        if policy_mode.currentData() == "explicit" and not inclusion_rules:
+            QMessageBox.information(
+                self, "Scope policy", "Explicit policy requires at least one inclusion."
+            )
+            return
+        if valid_until.dateTime() <= valid_from.dateTime():
+            QMessageBox.information(
+                self, "Scope policy", "Valid-until must be later than valid-from."
+            )
+            return
+        if not change_reason.text().strip() or not actor.text().strip():
+            QMessageBox.information(
+                self, "Scope policy", "Change reason and recorded actor are required."
+            )
+            return
+
+        payload: dict[str, object] = {
+            "mode": str(policy_mode.currentData()),
+            "inclusions": inclusion_rules,
+            "exclusions": exclusion_rules,
+            "permitted_actions": selected_actions,
+            "valid_from": valid_from.dateTime().toString(Qt.DateFormat.ISODate),
+            "valid_until": valid_until.dateTime().toString(Qt.DateFormat.ISODate),
+            "created_by": actor.text().strip(),
+            "change_reason": change_reason.text().strip(),
+        }
+        if policy_mode.currentData() == "unrestricted_targets":
+            if not unrestricted_reason.text().strip():
+                QMessageBox.information(
+                    self,
+                    "Scope policy",
+                    "An unrestricted target policy requires a recorded reason.",
+                )
+                return
+            payload["unrestricted_reason"] = unrestricted_reason.text().strip()
+
+        self._request(
+            "POST",
+            f"/v1/engagements/{self.engagement_id}/scope",
+            lambda _result: self.load_current_page(),
+            payload=payload,
+        )
+
     def create_current_item(self) -> None:
         if self.current_page == "projects":
             self._create_project_dialog()
+        elif self.current_page == "scope":
+            self._create_scope_policy_dialog()
         elif self.current_page == "engagements":
             self._create_engagement_dialog()
         elif self.current_page == "assets" and self.engagement_id:
