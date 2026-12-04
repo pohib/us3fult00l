@@ -117,8 +117,8 @@ else
 fi
 
 if [ ! -f "$ENV_FILE" ]; then
-  POSTGRES_PASSWORD="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \\n')"
-  APTT_API_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \\n')"
+  POSTGRES_PASSWORD="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  APTT_API_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
   cat > "$ENV_FILE" <<EOF
 POSTGRES_DB=aptt
 POSTGRES_USER=aptt
