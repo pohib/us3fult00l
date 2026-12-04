@@ -13,6 +13,7 @@ from vre.storage import (
     create_task,
     get_task,
     list_task_artifacts,
+    list_task_events,
     set_engagement_status,
     transition_task_record,
 )
@@ -220,3 +221,5 @@ def test_worker_marks_execution_time_scope_denial_as_blocked(monkeypatch) -> Non
     assert blocked.status is TaskStatus.BLOCKED
     assert blocked.worker_id is None
     assert "policy changed" in (blocked.error or "")
+    events = list_task_events(task.task_id)
+    assert "policy changed" in (events[-1].payload["error"] or "")
