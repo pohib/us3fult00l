@@ -26,6 +26,7 @@ class TaskAction(StrEnum):
     OPERATOR_START = "operator_start"
     APPROVE = "approve"
     DISPATCH = "dispatch"
+    BLOCK = "block"
     COMPLETE = "complete"
     FAIL = "fail"
     RETRY = "retry"
@@ -70,6 +71,9 @@ def transition_task(
             raise ValueError("Task retry limit has been reached.")
         next_status = TaskStatus.RUNNING
         reason = "Worker claimed the queued task."
+    elif requested is TaskAction.BLOCK and current is TaskStatus.QUEUED:
+        next_status = TaskStatus.BLOCKED
+        reason = "Task was blocked by current execution policy or engagement state."
     elif requested is TaskAction.COMPLETE and current in {
         TaskStatus.RUNNING,
         TaskStatus.CANCELLATION_REQUESTED,
