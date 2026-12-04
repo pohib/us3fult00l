@@ -110,3 +110,15 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - The Engagements workspace now has a read-only Details view for the persisted assessment configuration and Scope policy version history. It uses the existing API only and keeps Unscoped mode distinct from historical policy records; no settings are silently changed when viewing details. GUI tests cover the loaded configuration, policy history, and dialog screen bounds.
 
 - Added a conservative Active Directory hypothesis to deterministic follow-up planning: only when the same live host has a Windows platform fingerprint and confirmed-open TCP/389 (LDAP) and TCP/445 (SMB), APTT proposes a targeted SMB OS-discovery and LDAP RootDSE metadata command. SMB alone does not trigger an AD assumption. The command remains guidance-only; it does not enumerate users or execute remotely.
+
+
+## 2026-12-04 Knowledge Base implementation
+
+- Added the canonical offline-first Markdown corpus at repository root under knowledge-base/. The supplied top-level taxonomy and its subcategory directories are represented in the repository; category README files describe coverage and explicitly remain incomplete until substantive reviewed articles exist.
+- Added the master KB index and the seven 00-KB-Core documents. The core articles establish deterministic command generation independent of LLM, evidence provenance/integrity, repeatable research, source reliability/freshness, tool-output interpretation, and structured troubleshooting.
+- Added the offline KnowledgeBase reader/search service. It resolves the source checkout or packaged corpus and supports an explicit APTT_KB_PATH override. It parses article metadata, exposes categories/articles/sources, performs deterministic local search, and validates metadata plus relative Markdown links. It does not connect to PostgreSQL, the API, or the network.
+- Added initial CLI operations under aptt kb: categories, search, show, sources, and validate. The commands call the same local KB service and are handled before any database-backed command path.
+- Added a dedicated Knowledge Base sidebar entry separated from assessment navigation, with a category/article tree, local search, article reader, and source list. This workspace is independent of Project/Engagement selection and does not change assessment records.
+- Added a Knowledge Base SVG navigation icon and included the Markdown corpus/icon in wheel packaging.
+- Added service, CLI, and GUI regression tests for deterministic search, source extraction, metadata/link validation, offline CLI use, article navigation, and compact-window layout. CI status must be checked before declaring this work validated.
+- Remaining: full substantive article population across all domains/tools; exact supplied multi-file tool chapter sets; richer metadata schema and validation; generated search index and rebuild command; import/export/update safety; CLI coverage reporting; planner-to-KB provenance links; source freshness workflow; complete GUI filters/history/related-article navigation; packaging verification on native Windows/Kali/macOS artifacts.
