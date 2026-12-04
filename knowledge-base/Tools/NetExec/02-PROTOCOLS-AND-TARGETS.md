@@ -7,6 +7,8 @@ status: draft
 version: 1
 created: 2026-12-04
 updated: 2026-12-04
+reviewed: null
+review_interval_days: 180
 sources:
   - title: Selecting and using a protocol
     publisher: NetExec project
