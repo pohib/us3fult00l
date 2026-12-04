@@ -44,7 +44,7 @@ The Worker only claims `tool_id=nmap` tasks. Other queued tasks remain untouched
 - `input.profile=quick_tcp` (or omitted, which defaults to `quick_tcp`)
 - `target` must be one literal IPv4 or IPv6 address. Hostnames and CIDR ranges are blocked for this adapter until DNS resolution and network-range matching are bound to persisted Scope decisions.
 
-The first adapter pass performs a bounded TCP connect scan of the Nmap fast-port set. For discovered open TCP ports, a second pass runs `-sV --version-light` only against ports with individual allowed Scope decisions; the execution-time gate revalidates every included port immediately before process creation. Ports denied by Scope are omitted and recorded as report warnings. Neither pass uses raw SYN packets or NSE scripts. Service detection is capped at 100 distinct ports per task.
+The first adapter pass performs a bounded TCP connect scan of the Nmap fast-port set. For discovered open TCP ports, a second pass runs `-sV --version-light` only against ports with individual allowed Scope decisions; the execution-time gate revalidates every included port immediately before process creation and refuses the batch if the Scope policy version changes while those per-port checks are being made. Ports denied by Scope are omitted and recorded as report warnings. Neither pass uses raw SYN packets or NSE scripts. Service detection is capped at 100 distinct ports per task.
 
 ## Scope and execution boundary
 
