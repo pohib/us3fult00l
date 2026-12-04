@@ -67,3 +67,23 @@ def test_auto_detection_strips_utf8_bom_and_ansi_color_codes() -> None:
     )
 
     assert result.services[0].product == "OpenSSH"
+
+
+
+def test_parse_scan_preserves_source_name_and_original_input_hash() -> None:
+    import hashlib
+
+    from vre.core.models import ScanInput
+    from vre.input.parser import parse_scan
+
+    raw = (
+        "\ufeffNmap scan report for 192.0.2.120\n"
+        "PORT STATE SERVICE\n"
+        "22/tcp open ssh\n"
+    )
+    result = parse_scan(
+        ScanInput(raw_text=raw, format="auto", source_name="nmap-import.txt")
+    )
+
+    assert result.source_name == "nmap-import.txt"
+    assert result.source_sha256 == hashlib.sha256(raw.encode("utf-8")).hexdigest()
