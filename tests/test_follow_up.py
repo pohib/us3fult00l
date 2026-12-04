@@ -236,9 +236,8 @@ def test_no_cve_result_requests_linux_package_revision_evidence() -> None:
     assert "rpm -qa" in item.command
     assert "backport/security patch status" in item.missing_data
     assert item.priority == "high"
-    assert item.tool_integration_level is None
+    assert item.tool_integration_level == "command_guidance"
     assert item.tool_executable is False
-    assert "No registered capability" in item.tool_selection_reason
 
 
 def test_no_cve_package_workflow_is_not_triggered_when_research_failed() -> None:
@@ -318,3 +317,34 @@ def test_no_cve_follow_up_is_not_generated_for_deferred_or_partial_lookup() -> N
             ["NVD keyword search"],
         )
         assert not any(item.tool == "host-shell" for item in recommendations)
+
+
+def test_linux_package_inventory_is_marked_as_operator_command_guidance() -> None:
+    from vre.core.models import ServiceResearch
+
+    fingerprint = ServiceFingerprint(
+        host="192.0.2.62",
+        port=443,
+        state="open",
+        service="https",
+        product="nginx",
+        version="1.24.0",
+    )
+    recommendations = generate_follow_up_recommendations(
+        [fingerprint],
+        [HostFingerprint(address="192.0.2.62", status="up", os_matches=["Linux"])],
+        [
+            ServiceResearch(
+                fingerprint=fingerprint,
+                candidates=[],
+                lookup_status="completed",
+            )
+        ],
+        [],
+        ["NVD keyword search"],
+    )
+
+    package_item = next(item for item in recommendations if item.tool == "host-shell")
+    assert package_item.tool_integration_level == "command_guidance"
+    assert package_item.tool_executable is False
+    assert "dpkg-query" in package_item.command
