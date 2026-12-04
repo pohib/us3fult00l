@@ -6,6 +6,7 @@ import getpass
 import ipaddress
 import json
 import os
+import socket
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -284,7 +285,11 @@ def _build_parser() -> argparse.ArgumentParser:
     worker = subparsers.add_parser(
         "worker", help="Run the PostgreSQL-backed background task worker."
     )
-    worker.add_argument("--worker-id", default=f"{getpass.getuser()}-{os.getpid()}")
+    worker.add_argument(
+        "--worker-id",
+        default=os.environ.get("APTT_WORKER_ID")
+        or f"{getpass.getuser()}-{socket.gethostname()}-{os.getpid()}",
+    )
     worker.add_argument("--poll-interval", type=float, default=1.0)
     worker.add_argument("--lease-seconds", type=int, default=60)
     worker.add_argument("--concurrency", type=int, default=1)
