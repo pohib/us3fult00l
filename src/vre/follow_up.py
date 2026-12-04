@@ -393,7 +393,11 @@ def generate_follow_up_recommendations(
                 and item.state.casefold() == "open"
             }
         )
-        if 445 in open_tcp_ports and 389 in open_tcp_ports:
+        if (
+            any(term in os_description for term in ("windows", "microsoft"))
+            and 445 in open_tcp_ports
+            and 389 in open_tcp_ports
+        ):
             ad_objective = "Identify Active Directory domain-controller indicators"
             ad_id = _recommendation_id(target, None, "host", ad_objective)
             if ad_id not in seen:
