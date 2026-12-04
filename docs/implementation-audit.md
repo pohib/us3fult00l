@@ -2,8 +2,8 @@
 
 Audit date: 2026-12-04  
 Audited branch: `main`  
-Baseline implementation commit: `43099a0dd2bec751dfbb2d9eb88389e08f57ba37`  
-Last fully green implementation CI: `43099a0dd2bec751dfbb2d9eb88389e08f57ba37` — Ruff passed, 159 tests passed, 87% total coverage.
+Baseline implementation commit: `5dfae76857c94d62c6cbeae42a290c149231ff04`  
+Last fully green implementation CI: `5dfae76857c94d62c6cbeae42a290c149231ff04` — quality, PostgreSQL migrations, fuzz-smoke, and Python 3.15 container build passed.
 
 ## Scope and interpretation
 
@@ -48,11 +48,11 @@ These remain roadmap work, not defects that can be solved by changing labels or 
 3. **Full assessment lifecycle:** multi-domain discovery, PoC engineering and validation, initial access, access contexts, internal reconnaissance, privilege escalation, sessions/C2, persistence/post-exploitation research, lateral movement, cleanup/recovery, and lifecycle reporting are not implemented.
 4. **Evidence artifacts:** source names and hashes are now recorded, but the original scanner input is not persisted as a retrievable, immutable raw artifact with task/engagement provenance.
 5. **Isolation and state ownership:** recommendation statuses are engagement-scoped for engagement-linked reports. Legacy unassigned reports retain the prior global status namespace. Project-wide access control, asset ownership, evidence ownership, and complete cross-entity isolation remain incomplete.
-6. **API security:** authentication, authorization, idempotency, and remote/LAN access are not implemented. Remote clients and non-loopback binds are therefore blocked; do not remove that restriction until the required controls exist.
+6. **API security:** explicit non-loopback opt-in and shared bearer-token authentication are implemented. Per-user/project authorization, token rotation/revocation, idempotency, TLS termination, and secure remote/LAN deployment are not implemented. Compose remains host-loopback-only.
 7. **Packaging and GUI:** the PySide6 desktop GUI, Windows installer, Kali DEB desktop integration, native release artifacts, clean-install/upgrade tests, and Windows/Kali CI matrix are not implemented.
-8. **Localization and operations:** complete Russian/English localization, a full migration/upgrade policy beyond the initial Alembic baseline, automated backup/restore and retention, secure credential storage, secrets redaction, tamper-evident audit, and restart-safe background-task recovery are not implemented. A documented backup/restore runbook and a transactional one-time SQLite importer are present; the importer still requires successful CI validation against representative historical databases.
+8. **Localization and operations:** complete Russian/English localization, a full migration/upgrade policy beyond the initial Alembic baseline, automated backup/restore and retention, secure credential storage, secrets redaction, tamper-evident audit, and restart-safe background-task recovery are not implemented. A documented backup/restore runbook and a transactional one-time SQLite importer are present; importer tests pass against a synthetic legacy schema, but real historical database files still require operator validation.
 9. **Namespace migration:** public package and executable names are APTT, but implementation modules still live under `src/vre`. The compatibility bridge is temporary; the internal migration and its compatibility/removal tests remain open.
-10. **Quality gates:** current CI runs Ruff and pytest on Ubuntu/Python 3.12 against PostgreSQL 19.0 and separately validates Alembic upgrade/downgrade/re-upgrade. It does not yet qualify Windows/Kali artifacts or run the configured strict mypy check.
+10. **Quality gates:** current CI runs Ruff and pytest on Ubuntu/Python 3.12 against PostgreSQL 19.0, validates Alembic upgrade/downgrade/re-upgrade, fuzz-smoke, Docker Compose configuration, and a non-root Python 3.15 image build. It does not yet qualify Windows/Kali artifacts or run the configured strict mypy check.
 
 ## Audit completion rule
 
