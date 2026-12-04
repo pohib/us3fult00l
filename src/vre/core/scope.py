@@ -169,7 +169,8 @@ class ScopeDecision(BaseModel):
     decision_id: str = Field(default_factory=lambda: str(uuid4()), min_length=36, max_length=36)
     allowed: bool
     engagement_id: str
-    policy_version: int
+    policy_version: int | None = None
+    scope_mode: str = "scoped"
     target: str
     action: ScopeAction
     matched_rule: str | None = None
@@ -344,4 +345,56 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
         True,
         "Target, action, and time window are permitted.",
         f"{matching_inclusion.kind}:{matching_inclusion.value}",
+    )
+
+
+def evaluate_unscoped_scope(request: ScopeRequest) -> ScopeDecision:
+    """Evaluate only the explicit absence of a Scope target boundary.
+
+    This is not authorization: it means only that no Scope allowlist is being
+    applied. Target syntax and request consistency are still validated.
+    """
+    decided_at = datetime.now(UTC)
+    try:
+        target, url_port, url_scheme = _normalize_target(request.target)
+    except (ValueError, UnicodeError) as exc:
+        return ScopeDecision(
+            allowed=False,
+            engagement_id=request.engagement_id,
+            policy_version=None,
+            scope_mode="unscoped",
+            target=request.target,
+            action=request.action,
+            reason=f"Invalid target: {exc}",
+            decided_at=decided_at,
+        )
+    if request.requested_at.tzinfo is None or request.requested_at.utcoffset() is None:
+        allowed = False
+        reason = "Request timestamp must be timezone-aware."
+    elif request.port is not None and url_port is not None and request.port != url_port:
+        allowed = False
+        reason = "Requested port conflicts with the URL authority."
+    elif (
+        request.protocol is not None
+        and url_scheme is not None
+        and request.protocol != url_scheme
+    ):
+        allowed = False
+        reason = "Requested protocol conflicts with the URL scheme."
+    else:
+        allowed = True
+        reason = (
+            "Unscoped mode: no Scope target allowlist is applied. "
+            "This decision does not establish legal authorization or override "
+            "independent action permissions, approvals, or execution controls."
+        )
+    return ScopeDecision(
+        allowed=allowed,
+        engagement_id=request.engagement_id,
+        policy_version=None,
+        scope_mode="unscoped",
+        target=target,
+        action=request.action,
+        reason=reason,
+        decided_at=decided_at,
     )
