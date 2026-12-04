@@ -203,24 +203,14 @@ class KnowledgeBase:
 
     def sources(self, identifier: str) -> list[dict[str, str]]:
         article = self.show(identifier)
-        raw = article.content
-        source_block = re.search(r"(?ms)^sources:\s*\n((?:\s+.*\n?)*)", raw)
-        if not source_block:
+        raw_sources = article.metadata.get("sources", [])
+        if not isinstance(raw_sources, list):
             return []
-        values: list[dict[str, str]] = []
-        current: dict[str, str] | None = None
-        for line in source_block.group(1).splitlines():
-            match = re.match(r"\s*-\s*([^:]+):\s*(.*)", line)
-            if match:
-                if current:
-                    values.append(current)
-                current = {match.group(1).strip(): match.group(2).strip().strip("\"'")}
-            elif current and ":" in line:
-                key, value = line.strip().split(":", 1)
-                current[key.strip()] = value.strip().strip("\"'")
-        if current:
-            values.append(current)
-        return values
+        return [
+            {str(key): str(value) for key, value in source.items()}
+            for source in raw_sources
+            if isinstance(source, dict)
+        ]
 
     def validate(self) -> list[dict[str, str]]:
         errors: list[dict[str, str]] = []
