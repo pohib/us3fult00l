@@ -16,6 +16,7 @@ from vre.tools.adapter import (
     ExecutionDenied,
     ExecutionGate,
     ExecutionLimits,
+    ExecutionPermit,
     ProcessResult,
     SubprocessExecutor,
     ToolUnavailable,
@@ -33,6 +34,43 @@ class NmapExecutionResult:
     parse_error: str | None
     task_id: str
     tool_version: str
+
+
+@dataclass(frozen=True)
+class NmapServiceDetectionResult:
+    """One per-port-authorized service-version detection pass."""
+
+    preflight_decisions: tuple[ScopeDecision, ...]
+    process: ProcessResult | None
+    parsed: ParseResult | None
+    parse_error: str | None
+    task_id: str
+    tool_version: str
+    authorized_ports: tuple[int, ...]
+    denied_ports: tuple[tuple[int, str], ...]
+
+
+class _MultiPortExecutionGate:
+    """Require a fresh persistent Scope decision for every scanned port."""
+
+    def __init__(
+        self, gate: ExecutionGate, contexts: tuple[ExecutionContext, ...]
+    ) -> None:
+        if not contexts:
+            raise ValueError("At least one per-port execution context is required.")
+        self._gate = gate
+        self._contexts = contexts
+
+    async def authorize(self, context: ExecutionContext) -> ExecutionPermit:
+        if context.scope_decision_id != self._contexts[0].scope_decision_id:
+            raise ExecutionDenied("Multi-port gate primary decision does not match.")
+        permits = []
+        for port_context in self._contexts:
+            permits.append(await self._gate.authorize(port_context))
+        return ExecutionPermit(
+            scope_decision_id=context.scope_decision_id,
+            expires_at=min(item.expires_at for item in permits),
+        )
 
 
 class NmapExecutionService:
@@ -56,7 +94,9 @@ class NmapExecutionService:
             raise ValueError("Execution actor must contain 1 to 256 characters.")
         self._actor = normalized_actor
         self._adapter = adapter or NmapAdapter()
-        self._executor = SubprocessExecutor(gate, limits)
+        self._gate = gate
+        self._limits = limits or ExecutionLimits()
+        self._executor = SubprocessExecutor(gate, self._limits)
 
     async def run_quick_tcp(
         self,
@@ -138,4 +178,134 @@ class NmapExecutionService:
             parse_error=parse_error,
             task_id=effective_task_id,
             tool_version=availability.version,
+        )
+
+
+    async def run_service_detection(
+        self,
+        *,
+        engagement_id: str,
+        target: str,
+        ports: tuple[int, ...] | list[int],
+        third_party: bool | None,
+        task_id: str,
+        attempt: int = 1,
+    ) -> NmapServiceDetectionResult:
+        """Fingerprint only discovered ports with independent Scope checks.
+
+        Each requested port gets its own persisted preflight decision. Only
+        allowed ports are included in the Nmap argv, and the composite execution
+        gate revalidates every included port immediately before process launch.
+        """
+        if not task_id or len(task_id) > 36:
+            raise ValueError("Service detection requires a valid task ID.")
+        if not 1 <= attempt <= 10:
+            raise ValueError("Nmap task attempt must be between 1 and 10.")
+        normalized_target = self._adapter.normalize_target(target)
+        try:
+            ipaddress.ip_address(normalized_target)
+        except ValueError as exc:
+            raise ExecutionDenied(
+                "Nmap service detection requires a literal IP address."
+            ) from exc
+        if not ports or len(ports) > 100:
+            raise ValueError("Service detection requires between 1 and 100 ports.")
+        if any(
+            isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535
+            for port in ports
+        ):
+            raise ValueError("Service detection ports must be integers from 1 to 65535.")
+        normalized_ports = tuple(sorted(set(ports)))
+        if len(normalized_ports) != len(ports):
+            raise ValueError("Service detection ports must be unique.")
+
+        availability = await self._adapter.detect()
+        if not availability.available or availability.executable_path is None:
+            raise ToolUnavailable(availability.reason)
+        if availability.version is None or availability.version_supported is False:
+            raise ToolUnavailable(
+                "Nmap version could not be verified or is below the supported minimum: "
+                + availability.reason
+            )
+
+        preflight_decisions: list[ScopeDecision] = []
+        allowed_ports: list[int] = []
+        denied_ports: list[tuple[int, str]] = []
+        for port in normalized_ports:
+            request = ScopeRequest(
+                engagement_id=engagement_id,
+                target=normalized_target,
+                action=ScopeAction.ACTIVE_SCANNING,
+                port=port,
+                protocol="tcp",
+                third_party=third_party,
+            )
+            decision = await asyncio.to_thread(
+                record_scope_decision,
+                request,
+                created_by=self._actor,
+                task_id=task_id,
+            )
+            preflight_decisions.append(decision)
+            if decision.allowed:
+                allowed_ports.append(port)
+            else:
+                denied_ports.append((port, decision.reason))
+
+        if not allowed_ports:
+            return NmapServiceDetectionResult(
+                preflight_decisions=tuple(preflight_decisions),
+                process=None,
+                parsed=None,
+                parse_error=None,
+                task_id=task_id,
+                tool_version=availability.version,
+                authorized_ports=(),
+                denied_ports=tuple(denied_ports),
+            )
+
+        command = self._adapter.build_service_detection_command(
+            target=normalized_target,
+            ports=tuple(allowed_ports),
+            executable_path=availability.executable_path,
+        )
+        contexts = tuple(
+            ExecutionContext(
+                engagement_id=engagement_id,
+                target=normalized_target,
+                action=ScopeAction.ACTIVE_SCANNING.value,
+                scope_decision_id=decision.decision_id,
+                port=port,
+                protocol="tcp",
+                third_party=third_party,
+                task_id=task_id,
+            )
+            for port, decision in zip(
+                normalized_ports, preflight_decisions, strict=True
+            )
+            if decision.allowed
+        )
+        composite_gate = _MultiPortExecutionGate(self._gate, contexts)
+        executor = SubprocessExecutor(composite_gate, self._limits)
+        process = await executor.execute(command, context=contexts[0])
+        parsed: ParseResult | None = None
+        parse_error: str | None = None
+        try:
+            parsed = self._adapter.parse_output(
+                process,
+                source_name=(
+                    f"nmap-service-detection-{task_id}-attempt-{attempt}.xml"
+                ),
+            )
+        except ScanParseError as exc:
+            parse_error = str(exc)
+        return NmapServiceDetectionResult(
+            preflight_decisions=tuple(preflight_decisions),
+            process=process,
+            parsed=parsed,
+            parse_error=parse_error,
+            task_id=task_id,
+            tool_version=availability.version,
+            authorized_ports=tuple(allowed_ports),
+            denied_ports=tuple(denied_ports),
         )
