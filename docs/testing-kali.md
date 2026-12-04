@@ -100,6 +100,14 @@ aptt history show <REPORT_ID>
 aptt history show <REPORT_ID> --json
 ```
 
+Create a second saved report from the fixture, copy both IDs from history, and
+test the comparison command:
+
+```bash
+aptt analyze "$APP_DIR/tests/fixtures/nmap_full_normal.txt" --no-enrich
+aptt history compare <BEFORE_REPORT_ID> <AFTER_REPORT_ID> --json
+```
+
 Test the stdin and paste input modes:
 
 ```bash
@@ -316,7 +324,18 @@ Check for:
 - Nmap executable or version-detection failures;
 - task state inconsistencies or missing artifact hashes.
 
-## 10. Regression tests and fuzzing
+## 10. Optional cleanup
+
+After all tests have completed, close both test Engagements and archive the
+test Project if you do not need to keep the records:
+
+```bash
+aptt engagements set-status "$SCOPED_ENGAGEMENT_ID" closed
+aptt engagements set-status "$ENGAGEMENT_ID" closed
+aptt projects set-status "$PROJECT_ID" archived
+```
+
+## 11. Regression tests and fuzzing
 
 The production runtime image intentionally does not include development dependencies. The complete pytest, PostgreSQL migration, container-build, Hypothesis, and Atheris suites run in GitHub Actions on pushes and pull requests. Check the latest run at [the repository Actions page](https://github.com/pohib/us3fult00l/actions).
 
