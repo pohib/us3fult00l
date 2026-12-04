@@ -379,3 +379,72 @@ def test_tool_capability_api_filters_declared_catalog() -> None:
         item["execution_adapter"] is False
         for item in response.json()["tools"]
     )
+
+
+
+def test_scope_policy_api_persists_versions_and_decisions() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("Scope API workspace")
+    engagement = create_engagement(project.project_id, "Scope API campaign")
+    now = datetime.now(UTC)
+    policy_payload = {
+        "inclusions": [{"kind": "cidr", "value": "192.0.2.0/24"}],
+        "permitted_actions": ["active_scanning"],
+        "valid_from": (now - timedelta(minutes=5)).isoformat(),
+        "valid_until": (now + timedelta(minutes=30)).isoformat(),
+        "authorization_reference": "ROE-API-001",
+        "authorizing_party": "Assessment Owner",
+        "responsible_operator": "API Operator",
+        "confirmed_at": now.isoformat(),
+        "created_by": "api-test-operator",
+        "change_reason": "Initial authorized scope",
+    }
+
+    created = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/scope",
+        json=policy_payload,
+    )
+    assert created.status_code == 200
+    assert created.json()["version"] == 1
+
+    current = client.get(f"/v1/engagements/{engagement.engagement_id}/scope")
+    assert current.status_code == 200
+    assert current.json()["engagement_id"] == engagement.engagement_id
+
+    allowed = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/scope/evaluate",
+        json={
+            "target": "192.0.2.10",
+            "action": "active_scanning",
+            "created_by": "api-test-operator",
+            "task_id": "scope-task-01",
+        },
+    )
+    assert allowed.status_code == 200
+    assert allowed.json()["allowed"] is True
+
+    denied = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/scope/evaluate",
+        json={
+            "target": "198.51.100.10",
+            "action": "active_scanning",
+            "created_by": "api-test-operator",
+        },
+    )
+    assert denied.status_code == 200
+    assert denied.json()["allowed"] is False
+
+    history = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/scope/history"
+    )
+    decisions = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/scope/decisions",
+        params={"task_id": "scope-task-01"},
+    )
+    assert history.status_code == 200
+    assert len(history.json()["history"]) == 1
+    assert decisions.status_code == 200
+    assert len(decisions.json()["decisions"]) == 1
