@@ -161,7 +161,9 @@ def _render_text(report: ResearchReport) -> str:
     for service_result in report.services:
         for candidate in service_result.candidates:
             score = (
-                " CVSS " + str(candidate.cvss_score)
+                " CVSS "
+                + (candidate.cvss_version + " " if candidate.cvss_version else "")
+                + str(candidate.cvss_score)
                 if candidate.cvss_score is not None
                 else ""
             )
@@ -196,7 +198,9 @@ def _render_text(report: ResearchReport) -> str:
             lines.append(f"    Template: {finding.template_id}")
     for candidate in report.vulnerabilities:
         score = (
-            " CVSS " + str(candidate.cvss_score)
+            " CVSS "
+            + (candidate.cvss_version + " " if candidate.cvss_version else "")
+            + str(candidate.cvss_score)
             if candidate.cvss_score is not None
             else ""
         )
