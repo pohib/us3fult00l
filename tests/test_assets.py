@@ -34,3 +34,8 @@ def test_asset_identity_normalization(asset_type: AssetType, value: str, expecte
 def test_asset_identity_rejects_invalid_values(asset_type: AssetType, value: str) -> None:
     with pytest.raises(ValueError):
         normalize_asset_value(asset_type, value)
+
+
+def test_asset_identity_rejects_unknown_type() -> None:
+    with pytest.raises(ValueError, match="Unsupported asset type"):
+        normalize_asset_value("unknown", "example.test")  # type: ignore[arg-type]
