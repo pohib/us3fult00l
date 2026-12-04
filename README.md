@@ -91,7 +91,7 @@ aptt projects show <PROJECT_ID>
 aptt engagements show <ENGAGEMENT_ID>
 
 # Attach a report to the active engagement
-aptt analyze .\scan.xml --format nmap_xml --engagement-id <ENGAGEMENT_ID>
+aptt analyze /input/scan.xml --format nmap_xml --engagement-id <ENGAGEMENT_ID>
 
 # Browse reports for only that engagement
 aptt history list --engagement-id <ENGAGEMENT_ID>
