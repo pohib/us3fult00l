@@ -120,6 +120,12 @@ def _render_text(report: ResearchReport) -> str:
         f"| findings: {len(report.findings)}",
         "",
     ]
+    if report.source_name:
+        lines.append(f"Source: {report.source_name}")
+    if report.source_sha256:
+        lines.append(f"Input SHA-256: {report.source_sha256}")
+    if report.source_name or report.source_sha256:
+        lines.append("")
     for host in report.hosts:
         identity = host.hostname or host.address
         lines.append(f"[HOST] {identity} ({host.status})")
