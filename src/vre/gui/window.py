@@ -1162,6 +1162,33 @@ class MainWindow(QMainWindow):
         tabs.addTab(artifacts_table, "Artifacts")
         layout.addWidget(tabs, 1)
 
+        task_status = QLabel("Loading task status…")
+        task_status.setObjectName("taskStatusLabel")
+        layout.addWidget(task_status)
+        task_actions = QHBoxLayout()
+        action_buttons: dict[str, QPushButton] = {}
+        for action, label in (
+            ("operator_start", "Start"),
+            ("approve", "Approve"),
+            ("retry", "Retry"),
+            ("cancel", "Cancel"),
+        ):
+            action_button = QPushButton(label)
+            action_button.setObjectName(f"taskAction_{action}")
+            action_button.setVisible(False)
+            action_button.clicked.connect(
+                lambda _checked=False, selected_action=action: perform_action(
+                    selected_action
+                )
+            )
+            task_actions.addWidget(action_button)
+            action_buttons[action] = action_button
+        task_actions.addStretch(1)
+        refresh_button = QPushButton("Refresh details")
+        refresh_button.clicked.connect(load_details)
+        task_actions.addWidget(refresh_button)
+        layout.addLayout(task_actions)
+
         hint = QLabel(
             "Artifacts are immutable task evidence. Use the Evidence workspace to "
             "download and verify their stored SHA-256 hashes."
@@ -1179,9 +1206,42 @@ class MainWindow(QMainWindow):
         )
         dialog.show()
 
+        def update_task_actions(task: dict[str, Any]) -> None:
+            status = str(task.get("status", "unknown"))
+            attempt = int(task.get("attempt", 0))
+            max_attempts = int(task.get("max_attempts", 1))
+            task_status.setText(
+                f"Status: {status} · Attempt: {attempt}/{max_attempts}"
+            )
+            allowed_actions = {
+                "awaiting_operator": {"operator_start", "cancel"},
+                "awaiting_approval": {"approve", "cancel"},
+                "queued": {"cancel"},
+                "running": {"cancel"},
+                "failed": {"retry", "cancel"} if attempt < max_attempts else {"cancel"},
+            }.get(status, set())
+            for action, button in action_buttons.items():
+                button.setVisible(action in allowed_actions)
+
         def show_task(result: dict[str, Any]) -> None:
             details_view.setPlainText(
                 json.dumps(result, ensure_ascii=False, indent=2)
+            )
+            update_task_actions(result)
+
+        def load_details() -> None:
+            self._request("GET", f"/v1/tasks/{task_id}", show_task)
+            self._request("GET", f"/v1/tasks/{task_id}/events", show_events)
+            self._request("GET", f"/v1/tasks/{task_id}/artifacts", show_artifacts)
+
+        def perform_action(action: str) -> None:
+            for button in action_buttons.values():
+                button.setEnabled(False)
+            self._request(
+                "POST",
+                f"/v1/tasks/{task_id}/transition",
+                lambda _result: load_details(),
+                payload={"action": action, "actor": "desktop-user"},
             )
 
         def show_events(result: dict[str, Any]) -> None:
@@ -1228,9 +1288,7 @@ class MainWindow(QMainWindow):
             artifacts_table.resizeColumnsToContents()
             artifacts_table.horizontalHeader().setStretchLastSection(True)
 
-        self._request("GET", f"/v1/tasks/{task_id}", show_task)
-        self._request("GET", f"/v1/tasks/{task_id}/events", show_events)
-        self._request("GET", f"/v1/tasks/{task_id}/artifacts", show_artifacts)
+        load_details()
 
     def download_selected_evidence(self) -> None:
         if self.current_page != "evidence" or not self.engagement_id:
