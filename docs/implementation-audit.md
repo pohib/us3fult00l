@@ -22,7 +22,7 @@ This audit checks the code that exists today against the product architecture an
 - Engagement-level recommendation registry deduplicates stable recommendation IDs across report snapshots, preserving first/last seen, occurrence count, latest report, and current status while keeping original per-report snapshots intact.
 - Additive SQLite migration for the new report engagement link; this is not yet a general versioned migration framework.
 - Initial deterministic Nmap follow-up recommendations. They are proposals only; the current product does not launch scanners or execute PoCs.
-- Declarative tool capability registry with domain/action/platform/import-format filters, explicit integration levels, and a separate `can_execute` check; all built-in entries currently have no executable adapter.
+- Declarative tool capability registry with domain/action/platform/import-format filters, explicit integration levels, and a separate `can_execute` check; catalog expanded to 61 tool entries across the major pentest domains. Candidate additions are catalog-only, and no new executable adapters are claimed.
 
 ## Corrections made during this audit
 
