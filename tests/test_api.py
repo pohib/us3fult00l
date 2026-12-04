@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 from vre.api.app import app
 
-client = TestClient(app)
+client = TestClient(app, client=("127.0.0.1", 50000))
 
 
 def test_health() -> None:
@@ -241,3 +241,16 @@ def test_analyze_endpoint_supports_no_enrichment_and_no_store(monkeypatch) -> No
     assert payload["report_id"] is None
     assert payload["services"][0]["candidates"] == []
     assert payload["recommendations"]
+
+
+
+def test_api_rejects_non_loopback_clients() -> None:
+    from fastapi.testclient import TestClient
+
+    from vre.api.app import app
+
+    remote_client = TestClient(app, client=("192.0.2.55", 50000))
+    response = remote_client.get("/health")
+
+    assert response.status_code == 403
+    assert "loopback-only" in response.json()["detail"]
