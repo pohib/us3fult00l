@@ -800,6 +800,12 @@ def run(argv: Sequence[str] | None = None) -> None:
             if get_engagement(args.engagement_id) is None:
                 print("aptt: engagement was not found", file=sys.stderr)
                 raise SystemExit(2)
+            if not any(
+                item.finding_id == args.finding_id
+                for item in get_engagement_findings(args.engagement_id)
+            ):
+                print("aptt: finding was not found in the selected engagement", file=sys.stderr)
+                raise SystemExit(2)
             records = list_finding_events(args.engagement_id, args.finding_id)
             print(json.dumps(
                 [item.model_dump(mode="json") for item in records],
