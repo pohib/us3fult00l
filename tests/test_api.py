@@ -147,6 +147,7 @@ def test_analyze_endpoint_includes_core_follow_up_recommendations(monkeypatch) -
     )
 
     assert response.status_code == 200
+    assert isinstance(response.json()["report_id"], int)
     recommendations = response.json()["recommendations"]
     assert recommendations
     assert recommendations[0]["tool"] == "nmap"
