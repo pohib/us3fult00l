@@ -36,6 +36,10 @@ services:
       APTT_API_TOKEN: ${APTT_API_TOKEN:?Set APTT_API_TOKEN in .env}
       APTT_ALLOW_NON_LOOPBACK_API: "true"
       APTT_PORT: 8765
+      APTT_NVD_API_KEY: ${APTT_NVD_API_KEY:-}
+      APTT_GITHUB_TOKEN: ${APTT_GITHUB_TOKEN:-}
+      APTT_HTTP_TIMEOUT_SECONDS: ${APTT_HTTP_TIMEOUT_SECONDS:-20}
+      APTT_HTTP_USER_AGENT: "${APTT_HTTP_USER_AGENT:-AutomatedPenetrationTestingToolkit/0.1}"
     ports:
       - "127.0.0.1:${APTT_PORT:-8765}:8765"
     depends_on:
@@ -62,6 +66,10 @@ services:
     environment:
       APTT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aptt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aptt}
       APTT_WORKER_ID: ${APTT_WORKER_ID:-}
+      APTT_NVD_API_KEY: ${APTT_NVD_API_KEY:-}
+      APTT_GITHUB_TOKEN: ${APTT_GITHUB_TOKEN:-}
+      APTT_HTTP_TIMEOUT_SECONDS: ${APTT_HTTP_TIMEOUT_SECONDS:-20}
+      APTT_HTTP_USER_AGENT: "${APTT_HTTP_USER_AGENT:-AutomatedPenetrationTestingToolkit/0.1}"
     command: ["aptt", "worker", "--concurrency", "${APTT_WORKER_CONCURRENCY:-1}"]
     depends_on:
       migrate:
@@ -76,6 +84,10 @@ services:
     profiles: ["cli"]
     environment:
       APTT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aptt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aptt}
+      APTT_NVD_API_KEY: ${APTT_NVD_API_KEY:-}
+      APTT_GITHUB_TOKEN: ${APTT_GITHUB_TOKEN:-}
+      APTT_HTTP_TIMEOUT_SECONDS: ${APTT_HTTP_TIMEOUT_SECONDS:-20}
+      APTT_HTTP_USER_AGENT: "${APTT_HTTP_USER_AGENT:-AutomatedPenetrationTestingToolkit/0.1}"
     volumes:
       - ./data:/app/data
       - ./input:/input:ro
