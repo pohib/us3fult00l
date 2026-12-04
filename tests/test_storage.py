@@ -11,14 +11,17 @@ from vre.core.scope import (
     ScopeRule,
 )
 from vre.storage import (
+    add_asset_observation,
     create_engagement,
     create_project,
+    get_asset,
     get_engagement,
     get_engagement_recommendations,
     get_project,
     get_recommendation_statuses,
     get_report,
     get_scope_policy,
+    list_assets,
     list_engagements,
     list_reports,
     list_scope_decisions,
@@ -160,6 +163,68 @@ def test_projects_engagements_and_recommendations_are_isolated() -> None:
     assert recommendation_exists(recommendation.recommendation_id, first.engagement_id)
     assert recommendation_exists(recommendation.recommendation_id, second.engagement_id)
     assert not recommendation_exists(recommendation.recommendation_id)
+
+
+def test_asset_identity_is_project_shared_but_observations_are_engagement_scoped() -> None:
+    project = create_project("Asset inventory isolation")
+    first = create_engagement(project.project_id, "External assessment")
+    second = create_engagement(project.project_id, "Retest")
+    other_project = create_project("Separate asset boundary")
+    other_engagement = create_engagement(other_project.project_id, "Independent assessment")
+
+    asset, first_observation = add_asset_observation(
+        first.engagement_id,
+        "hostname",
+        "WWW.Example.Test.",
+        source="nmap",
+        source_ref="report:101",
+        confidence="high",
+        details={"resolved_addresses": ["192.0.2.10"]},
+    )
+    repeated_asset, second_observation = add_asset_observation(
+        first.engagement_id,
+        "hostname",
+        "www.example.test",
+        source="manual",
+        source_ref="analyst-note:1",
+    )
+    linked_asset, other_observation = add_asset_observation(
+        second.engagement_id,
+        "hostname",
+        "www.example.test",
+        source="nmap",
+        source_ref="report:202",
+    )
+
+    assert repeated_asset.asset_id == asset.asset_id
+    assert linked_asset.asset_id == asset.asset_id
+    assert first_observation.observation_id != second_observation.observation_id
+    assert other_observation.engagement_id == second.engagement_id
+
+    first_assets = list_assets(first.engagement_id)
+    second_assets = list_assets(second.engagement_id)
+    assert len(first_assets) == 1
+    assert first_assets[0]["asset"].asset_id == asset.asset_id
+    assert first_assets[0]["asset"].canonical_value == "www.example.test"
+    assert first_assets[0]["observation_count"] == 2
+    assert len(second_assets) == 1
+    assert second_assets[0]["observation_count"] == 1
+
+    assert get_asset(asset.asset_id, first.engagement_id) is not None
+    assert get_asset(asset.asset_id, other_engagement.engagement_id) is None
+
+
+def test_asset_observations_reject_closed_engagements() -> None:
+    project = create_project("Closed asset campaign")
+    engagement = create_engagement(project.project_id, "Closed campaign")
+    set_engagement_status(engagement.engagement_id, "closed")
+
+    with pytest.raises(ValueError, match="non-active"):
+        add_asset_observation(
+            engagement.engagement_id,
+            "ip_address",
+            "192.0.2.10",
+        )
 
 
 def test_closed_engagements_and_archived_projects_are_read_only() -> None:
