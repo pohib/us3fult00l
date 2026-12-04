@@ -1,0 +1,71 @@
+# APTT Knowledge Base
+
+## Purpose
+
+The APTT Knowledge Base is an offline-first Markdown corpus for cybersecurity concepts, assessment methodology, tools, evidence interpretation, and vulnerability research. It is included with the project and intended to be available in the desktop GUI and CLI without PostgreSQL, the local API, Docker, external network access, or an LLM.
+
+The canonical corpus is in the repository's `knowledge-base/` directory. The root `KB-INDEX.md` is the master navigation index. The seven documents under `00-KB-Core/` define cross-domain operating rules.
+
+## CLI
+
+Current commands:
+
+```bash
+# List top-level categories and article counts
+aptt kb categories
+
+# Search locally; all terms must match
+aptt kb search "CVE KEV" --limit 20
+
+# Restrict by category or tag
+aptt kb search "Nmap filtered" --category Tools/Nmap
+aptt kb search "session" --tag authentication
+
+# Read by stable article ID or relative Markdown path
+aptt kb show aptt.core.command-generation
+aptt kb show Tools/Nmap/02-Port-Scanning.md
+
+# List sources recorded in an article's YAML front matter
+aptt kb sources aptt.tools.nmap.port-scanning
+
+# Validate metadata and local Markdown links
+aptt kb validate
+```
+
+Search uses deterministic local text matching and returns the article ID, title, path, status, score, and snippet. JSON output is available where supported with `--json`.
+
+## GUI
+
+The sidebar contains a separate **Knowledge Base** section, visually separated from engagement workspaces. It offers:
+- a category/subcategory tree;
+- local search;
+- an article reader;
+- article status and metadata;
+- source references.
+
+KB browsing does not require selecting a Project or Engagement and does not change assessment records. The current reader is local and offline.
+
+## Article metadata and review
+
+Substantive articles use YAML front matter with a stable `kb_id`, title, category, tags, status, version, created/updated/reviewed dates, review interval, and source records. Each source record includes title, publisher, URL, source type, access date, and reliability.
+
+Status values:
+- `draft`: incomplete or not yet reviewed;
+- `reviewed`: claims and sources have been checked;
+- `deprecated`: superseded guidance retained for traceability;
+- `historical`: useful only for a clearly identified older version/context.
+
+A category README or index is navigation scaffolding, not proof that the topic is fully documented. Tool chapters must distinguish documented tool behavior from APTT adapter capabilities.
+
+## APTT-specific boundaries
+
+- Core deterministic logic owns evidence-gap analysis, next-step selection, command construction, and task orchestration.
+- A KB example command is operator guidance unless a matching APTT execution profile is implemented and registered.
+- KB content cannot change Scope, action/impact policy, approval requirements, or finding states.
+- A CVE/CWE/CVSS/KEV/PoC reference is not proof that a particular asset is affected or exploitable.
+- The current Worker supports only explicitly implemented profiles; the Nmap adapter does not make all Nmap options executable.
+- Legal permission remains the operator's responsibility.
+
+## Corpus expansion
+
+The taxonomy is populated in batches. The initial core, CVE/CVSS/CWE, vulnerability research, methodology, Nmap, FFUF, and Burp Suite material is present. Remaining framework, cloud, endpoint, identity, mobile, wireless, IoT, DevSecOps, Blue Team/SecOps, malware, and tool chapters are still being authored and reviewed. OWASP ZAP content remains deferred until the APTT platform work is complete, as previously agreed.
