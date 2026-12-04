@@ -36,20 +36,24 @@ class NmapAdapter:
     @staticmethod
     def _validate_target(target: str) -> str:
         value = target.strip()
-        if not value or len(value) > 253 or any(char in value for char in "\\r\\n\\x00,;/"):
+        if not value or len(value) > 253 or any(char in value for char in "\\r\\n\\x00,;") or "%" in value:
             raise ValueError("Target must be one IP address, CIDR, or DNS hostname.")
-        try:
-            return str(ipaddress.ip_network(value, strict=False))
-        except ValueError:
+        if "/" in value:
             try:
-                return str(ipaddress.ip_address(value))
+                return str(ipaddress.ip_network(value, strict=False))
             except ValueError:
-                labels = value.rstrip(".").split(".")
-                if not labels or any(not _HOST_LABEL.fullmatch(label) for label in labels):
-                    raise ValueError(
-                        "Target must be one IP address, CIDR, or DNS hostname."
-                    ) from None
-                return value.rstrip(".").encode("idna").decode("ascii").lower()
+                raise ValueError(
+                    "Target must be one IP address, CIDR, or DNS hostname."
+                ) from None
+        try:
+            return str(ipaddress.ip_address(value))
+        except ValueError:
+            labels = value.rstrip(".").split(".")
+            if not labels or any(not _HOST_LABEL.fullmatch(label) for label in labels):
+                raise ValueError(
+                    "Target must be one IP address, CIDR, or DNS hostname."
+                ) from None
+            return value.rstrip(".").encode("idna").decode("ascii").lower()
 
     def build_command(
         self, *, target: str, options: dict[str, str]
