@@ -807,6 +807,7 @@ class MainWindow(QMainWindow):
                 ("Status", "status"), ("Priority", "priority"),
                 ("Objective", "objective"), ("Target", "target"),
                 ("Occurrences", "occurrence_count"),
+                ("KB articles", "knowledge_base_refs"),
                 ("Recommendation ID", "recommendation_id")
             ],
             "tasks": [

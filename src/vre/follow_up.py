@@ -13,6 +13,7 @@ from vre.core.models import (
     ServiceFingerprint,
     ServiceResearch,
 )
+from vre.kb_references import references_for_recommendation
 from vre.tools.planner import select_tools
 
 _HOSTNAME_RE = re.compile(
@@ -566,6 +567,9 @@ def generate_follow_up_recommendations(
         recommendation.tool_executable = selection.executable and profile_supported
         recommendation.tool_selection_reason = " ".join(selection.reasons)
         recommendation.tool_constraints = list(selection.constraints)
+        recommendation.knowledge_base_refs = references_for_recommendation(
+            recommendation.objective, recommendation.tool
+        )
         if selection.selected_tool_id is None:
             recommendation.tool_selection_reason = (
                 f"No registered capability matches tool {recommendation.tool!r} "

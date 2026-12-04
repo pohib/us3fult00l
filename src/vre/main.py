@@ -539,6 +539,8 @@ def _render_text(report: ResearchReport) -> str:
                 lines.append(f"      Tool selection: {recommendation.tool_selection_reason}")
             for constraint in recommendation.tool_constraints:
                 lines.append(f"      Constraint: {constraint}")
+            for kb_id in recommendation.knowledge_base_refs:
+                lines.append(f"      Knowledge base: aptt kb show {kb_id}")
             lines.append(f"      Missing: {', '.join(recommendation.missing_data)}")
             lines.append(f"      Expected: {recommendation.expected_evidence}")
     if report.warnings:

@@ -502,3 +502,36 @@ def test_linux_package_inventory_is_marked_as_operator_command_guidance() -> Non
     assert package_item.tool_integration_level == "command_guidance"
     assert package_item.tool_executable is False
     assert "dpkg-query" in package_item.command
+
+
+
+def test_follow_up_recommendations_reference_existing_knowledge_articles() -> None:
+    from vre.knowledge_base import KnowledgeBase
+
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="192.0.2.90",
+                port=443,
+                state="open",
+                service="https",
+            )
+        ],
+        [HostFingerprint(address="192.0.2.90", status="up")],
+    )
+    by_objective = {item.objective: item for item in recommendations}
+
+    assert "aptt.core.command-generation" in by_objective[
+        "Identify the service product and exact version"
+    ].knowledge_base_refs
+    assert "aptt.tools.nmap.service-version" in by_objective[
+        "Identify the service product and exact version"
+    ].knowledge_base_refs
+    assert "aptt.tools.nmap.os-detection" in by_objective[
+        "Identify the operating system and platform family"
+    ].knowledge_base_refs
+
+    knowledge_base = KnowledgeBase()
+    for recommendation in recommendations:
+        for kb_id in recommendation.knowledge_base_refs:
+            assert knowledge_base.show(kb_id).kb_id == kb_id
