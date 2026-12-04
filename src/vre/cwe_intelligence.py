@@ -397,7 +397,8 @@ _RULES = (
         (
             "the exact password storage location and affected application component",
             "whether the stored value is a password rather than another credential type",
-            "code or configuration evidence showing a password is stored reversibly or in plaintext",
+            "code or configuration evidence showing a password is stored reversibly "
+            "or in plaintext",
         ),
         "Inspect password storage code and configuration without copying real values; "
         "verify whether a one-way password hash is used and whether access to the "
@@ -429,7 +430,9 @@ _RULES = (
         (
             re.compile(r"\bpermissive cross[- ]domain (?:security )?policy\b", re.I),
             re.compile(r"\bcross[- ]domain policy with untrusted domains\b", re.I),
-            re.compile(r"\b(?:csp|content security policy).*(?:untrusted domains?|wildcards?)\b", re.I),
+            re.compile(
+                r"\b(?:csp|content security policy).*(?:untrusted domains?|wildcards?)\b", re.I
+            ),
             re.compile(r"\bcrossdomain\.xml\b", re.I),
             re.compile(r"\bclientaccesspolicy\.xml\b", re.I),
         ),

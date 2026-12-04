@@ -1536,9 +1536,18 @@ def test_extended_cwe_rules_cover_session_and_credential_weaknesses() -> None:
         Finding(source="burp", finding_id="fixation", title="Session fixation after login"),
         Finding(source="zap", finding_id="expiry", title="Expired session remains valid"),
         Finding(source="semgrep", finding_id="hardcoded", title="Hard-coded credentials in source"),
-        Finding(source="scanner", finding_id="password-plaintext", title="Password stored in plaintext"),
-        Finding(source="scanner", finding_id="credential-transport", title="Insecure credential transport"),
-        Finding(source="scanner", finding_id="missing-auth", title="Missing authentication for critical function"),
+        Finding(
+            source="scanner", finding_id="password-plaintext",
+            title="Password stored in plaintext",
+        ),
+        Finding(
+            source="scanner", finding_id="credential-transport",
+            title="Insecure credential transport",
+        ),
+        Finding(
+            source="scanner", finding_id="missing-auth",
+            title="Missing authentication for critical function",
+        ),
     ]
     hypotheses = infer_cwe_hypotheses(findings)
     by_id = {item.cwe_id: item for item in hypotheses}
@@ -1557,7 +1566,10 @@ def test_extended_cwe_rules_cover_command_injection_error_and_cors() -> None:
     findings = [
         Finding(source="scanner", finding_id="cmd", title="OS command injection vulnerability"),
         Finding(source="scanner", finding_id="trace", title="Stack trace disclosure on error"),
-        Finding(source="scanner", finding_id="policy", title="Content Security Policy allows untrusted domains"),
+        Finding(
+            source="scanner", finding_id="policy",
+            title="Content Security Policy allows untrusted domains",
+        ),
         Finding(source="scanner", finding_id="data", title="Sensitive data exposure"),
     ]
     hypotheses = infer_cwe_hypotheses(findings)
