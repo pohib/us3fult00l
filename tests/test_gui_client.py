@@ -395,6 +395,18 @@ def test_gui_main_window_controls_stay_inside_viewport(
         assert control.geometry().left() >= 0
         assert control.geometry().right() <= control.parentWidget().width()
 
+    selector_controls = (
+        window.project_combo,
+        window.engagement_combo,
+        window.connection_label,
+        window.refresh_button,
+    )
+    for index, first in enumerate(selector_controls):
+        for second in selector_controls[index + 1 :]:
+            assert not first.geometry().intersects(second.geometry())
+    if height <= 600:
+        assert window.navigation_scroll.verticalScrollBar().maximum() > 0
+
     window.navigate("evidence")
     window._render(
         "evidence",
