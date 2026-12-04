@@ -85,7 +85,6 @@ class ScopePolicyCreateRequest(BaseModel):
     valid_from: datetime
     valid_until: datetime
     unrestricted_reason: str | None = Field(default=None, max_length=2000)
-    unrestricted_confirmed_at: datetime | None = None
     created_by: str = Field(min_length=1, max_length=256)
     change_reason: str = Field(min_length=1, max_length=2000)
 
