@@ -95,7 +95,8 @@ def _connect() -> Iterator[sqlite3.Connection]:
         }
         if "engagement_id" not in report_columns:
             connection.execute(
-                "ALTER TABLE reports ADD COLUMN engagement_id TEXT REFERENCES engagements(engagement_id)"
+                "ALTER TABLE reports ADD COLUMN engagement_id TEXT "
+                "REFERENCES engagements(engagement_id)"
             )
         connection.execute(
             """
