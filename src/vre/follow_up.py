@@ -59,7 +59,8 @@ def _host_research_context(
     host_results = [
         item
         for item in service_research
-        if _safe_host(item.fingerprint.host) in host_aliases
+        if item.fingerprint.state.casefold() == "open"
+        and _safe_host(item.fingerprint.host) in host_aliases
     ]
     if not host_results:
         return "", [], ""
@@ -81,6 +82,14 @@ def _host_research_context(
             if item.lookup_status in {"partial", "failed", "deferred"}
         }
     )
+    not_attempted = [
+        item for item in host_results if item.lookup_status == "not_attempted"
+    ]
+    completed_without_candidates = [
+        item
+        for item in host_results
+        if item.lookup_status == "completed" and not item.candidates
+    ]
     context: list[str] = []
     missing: list[str] = []
     next_steps: list[str] = []
@@ -102,6 +111,34 @@ def _host_research_context(
             "before assigning host applicability."
         )
 
+    if not_attempted:
+        context.append(
+            "Vulnerability-intelligence lookup was not attempted for one or more "
+            "open services because a usable CPE or product/version identity was "
+            "unavailable; no-vulnerability conclusions are not available."
+        )
+        missing.append("exact service product, version, or supported CPE identity")
+        next_steps.append(
+            "Improve the service fingerprint with a version-detection result or "
+            "a verified CPE before retrying vulnerability research."
+        )
+
+    if completed_without_candidates:
+        context.append(
+            "Vulnerability-intelligence lookup completed without returning CVE "
+            "candidates for one or more services; this is not proof that those "
+            "services are free of vulnerabilities."
+        )
+        missing.append(
+            "vendor advisory and installed-package/software correlation for "
+            "services with no returned CVE candidates"
+        )
+        next_steps.append(
+            "Check the exact product release against vendor security advisories "
+            "and installed package/software inventory; broaden research beyond NVD "
+            "keyword/CPE results where appropriate."
+        )
+
     if incomplete_states:
         states = ", ".join(incomplete_states)
         context.append(
@@ -119,7 +156,9 @@ def _host_research_context(
                 "One or more research-source warnings are recorded in this report."
             )
 
-    if sources and (unresolved_ids or incomplete_states):
+    if sources and (
+        unresolved_ids or incomplete_states or not_attempted or completed_without_candidates
+    ):
         context.append(
             "Research sources queried: " + ", ".join(dict.fromkeys(sources)) + "."
         )

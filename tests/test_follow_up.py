@@ -832,6 +832,103 @@ def test_incomplete_service_research_is_not_treated_as_no_vulnerabilities() -> N
 
     assert "research is incomplete" in package.reason
     assert "not evidence" in package.reason
-    assert "complete vulnerability-intelligence lookup for affected services" in package.missing_data
+    assert (
+        "complete vulnerability-intelligence lookup for affected services"
+        in package.missing_data
+    )
     assert "source warnings" in package.next_action
     assert "NVD CPE" in package.reason
+
+
+def test_completed_lookup_without_cve_candidates_is_not_a_clean_bill_of_health() -> None:
+    from vre.core.models import ServiceResearch
+
+    fingerprint = ServiceFingerprint(
+        host="192.0.2.65",
+        port=443,
+        state="open",
+        service="https",
+        product="nginx",
+        version="1.24.0",
+    )
+    research = ServiceResearch(
+        fingerprint=fingerprint,
+        candidates=[],
+        lookup_status="completed",
+    )
+
+    recommendations = generate_follow_up_recommendations(
+        [fingerprint],
+        [HostFingerprint(address="192.0.2.65", status="up", os_matches=["Linux"])],
+        [research],
+        [],
+        ["NVD CPE"],
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "completed without returning CVE candidates" in package.reason
+    assert "not proof" in package.reason
+    assert "vendor advisory and installed-package/software correlation" in (
+        " ".join(package.missing_data)
+    )
+    assert "broaden research beyond NVD" in package.next_action
+
+
+def test_open_service_without_research_identity_requests_better_fingerprint() -> None:
+    from vre.core.models import ServiceResearch
+
+    fingerprint = ServiceFingerprint(
+        host="192.0.2.66",
+        port=443,
+        state="open",
+        service="https",
+    )
+    research = ServiceResearch(
+        fingerprint=fingerprint,
+        candidates=[],
+        lookup_status="not_attempted",
+    )
+
+    recommendations = generate_follow_up_recommendations(
+        [fingerprint],
+        [HostFingerprint(address="192.0.2.66", status="up", os_matches=["Linux"])],
+        [research],
+        [],
+        [],
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "lookup was not attempted" in package.reason
+    assert "supported CPE identity" in package.reason
+    assert "exact service product, version, or supported CPE identity" in (
+        package.missing_data
+    )
+    assert "version-detection result" in package.next_action
+
+
+def test_closed_service_research_does_not_create_host_research_gap() -> None:
+    from vre.core.models import ServiceResearch
+
+    fingerprint = ServiceFingerprint(
+        host="192.0.2.67",
+        port=443,
+        state="closed",
+        service="https",
+    )
+    research = ServiceResearch(
+        fingerprint=fingerprint,
+        candidates=[],
+        lookup_status="not_attempted",
+    )
+
+    recommendations = generate_follow_up_recommendations(
+        [],
+        [HostFingerprint(address="192.0.2.67", status="up", os_matches=["Linux"])],
+        [research],
+        [],
+        [],
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "lookup was not attempted" not in package.reason
+    assert "completed without returning CVE candidates" not in package.reason
