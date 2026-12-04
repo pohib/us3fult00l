@@ -903,7 +903,8 @@ This is a mandatory platform foundation and takes priority over adding further p
 - [ ] Add supported upgrade revisions as the persistent model evolves and validate the importer against representative historical databases; SQLite remains migration-only, never a runtime backend.
 - [ ] Make PostgreSQL the source of truth shared by GUI, CLI, API, and workers. All clients must observe the same Projects, Engagements, tasks, findings, evidence, PoCs, reports, and audit history.
 - [x] Document PostgreSQL backup/restore operations for the Compose deployment.
-- [x] Add Docker Compose services for PostgreSQL, the migration job, API, and headless CLI, with persistent storage, health checks, and loopback-only host API publishing.\n- [ ] Add the background worker after Task Manager exists, plus automated backup/restore and recovery procedures.
+- [x] Add Docker Compose services for PostgreSQL, the migration job, API, and headless CLI, with persistent storage, health checks, and loopback-only host API publishing.
+- [ ] Add the background worker after Task Manager exists, plus automated backup/restore and recovery procedures.
 - [x] Provide a Compose CLI profile for headless CLI execution against the same PostgreSQL instance.
 - [ ] Add dedicated Compose development/test profiles and complete shared Core service orchestration.
 - [ ] Keep GUI and CLI usable outside Docker through native distributions for Windows x64, Kali Linux x64, mainstream Debian/Ubuntu x64, and macOS (Apple Silicon and Intel where supported). Maintain one shared PySide6 GUI codebase and one CLI/Core codebase; native packaging is platform-specific. Native clients connect to a configured APTT API endpoint for shared/containerized deployments; local single-machine deployments may run the Core service locally against PostgreSQL.
