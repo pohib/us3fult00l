@@ -95,6 +95,8 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
 
     report = AnalyzeResponse(
         parser=parsed.parser,
+        source_name=parsed.source_name,
+        source_sha256=parsed.source_sha256,
         services=service_results,
         hosts=parsed.hosts,
         findings=parsed.findings,
