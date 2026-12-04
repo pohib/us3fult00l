@@ -1,10 +1,10 @@
 """FastAPI application."""
 
-import hmac
-import ipaddress
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+import hmac
+import ipaddress
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
