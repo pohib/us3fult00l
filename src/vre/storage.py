@@ -681,6 +681,8 @@ def create_engagement(
     objective: str = "",
     assessment_profile: Literal["black_box", "gray_box", "white_box", "mixed"] = "black_box",
     operating_mode: Literal["manual", "assisted", "automated"] = "manual",
+    scope_mode: Literal["scoped", "unscoped"] = "scoped",
+    execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"] = "passive",
     scope: dict[str, list[str]] | None = None,
 ) -> EngagementRecord:
     """Create an engagement under an existing, active project."""
@@ -700,6 +702,8 @@ def create_engagement(
         objective=objective.strip(),
         assessment_profile=assessment_profile,
         operating_mode=operating_mode,
+        scope_mode=scope_mode,
+        execution_impact_profile=execution_impact_profile,
         scope=scope,
         created_at=now,
         updated_at=now,
@@ -709,8 +713,9 @@ def create_engagement(
             """
             INSERT INTO engagements (
                 engagement_id, project_id, name, objective, status,
-                assessment_profile, operating_mode, scope_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                assessment_profile, operating_mode, scope_mode, execution_impact_profile,
+                scope_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 engagement.engagement_id,
@@ -720,6 +725,8 @@ def create_engagement(
                 engagement.status,
                 engagement.assessment_profile,
                 engagement.operating_mode,
+                engagement.scope_mode,
+                engagement.execution_impact_profile,
                 json.dumps(engagement.scope, ensure_ascii=False)
                 if engagement.scope is not None else None,
                 engagement.created_at.isoformat(),
@@ -745,6 +752,8 @@ def get_engagement(engagement_id: str) -> EngagementRecord | None:
         status=row["status"],
         assessment_profile=row["assessment_profile"],
         operating_mode=row["operating_mode"],
+        scope_mode=row["scope_mode"],
+        execution_impact_profile=row["execution_impact_profile"],
         scope=_json_load(row["scope_json"]) if row["scope_json"] else None,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
