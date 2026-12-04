@@ -68,7 +68,10 @@ class ScopeRule(BaseModel):
     @classmethod
     def normalize_protocols(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         normalized = tuple(sorted({item.lower() for item in value}))
-        if any(\n            item not in {"tcp", "udp", "sctp", "icmp", "http", "https"}\n            for item in normalized\n        ):
+        if any(
+            item not in {"tcp", "udp", "sctp", "icmp", "http", "https"}
+            for item in normalized
+        ):
             raise ValueError("Unsupported scope protocol.")
         return normalized
 
