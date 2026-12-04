@@ -177,7 +177,7 @@ def research_services(
     keyword_groups: dict[str, list[int]] = {}
 
     for index, service in enumerate(services):
-        if service.state != "open":
+        if service.state.casefold() != "open":
             service_notes.setdefault(index, []).append(
                 f"Skipped vulnerability lookup: Nmap state is '{service.state}', "
                 "not confirmed open."
