@@ -131,7 +131,10 @@ def test_nmap_execution_service_does_not_execute_denied_target(monkeypatch) -> N
         executed = True
         raise AssertionError("Denied targets must never reach the executor.")
 
-    monkeypatch.setattr("vre.tools.nmap.NmapAdapter.detect", lambda self: _available_nmap())
+    async def available(self):
+        return _available_nmap()
+
+    monkeypatch.setattr("vre.tools.nmap.NmapAdapter.detect", available)
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
     monkeypatch.setattr("vre.tools.execution.SubprocessExecutor.execute", execute)
 
