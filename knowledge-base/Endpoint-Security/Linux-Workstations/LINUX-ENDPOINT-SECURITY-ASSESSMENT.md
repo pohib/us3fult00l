@@ -53,7 +53,7 @@ Read-only starting commands:
 - uname -a
 - uname -m
 - systemctl --version
-- dpkg-query -W -f='\${binary:Package}\\t\${Version}\\n'
+- dpkg-query -W
 - rpm -qa --qf '%{NAME}\\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\\n'
 
 Run only the package-manager command supported by the target. Do not compare upstream version strings without distribution context. Vendors may backport fixes while retaining an earlier-looking upstream version. Preserve the full package revision and map it to the distribution advisory and changelog.
@@ -65,9 +65,9 @@ Review local users and groups, UID 0 accounts, interactive shells, locked/expire
 Read-only starting commands:
 - getent passwd
 - getent group
-- awk -F: '$3 == 0 {print $1 \":\" $3 \":\" $6 \":\" $7}' /etc/passwd
+- awk -F: '$3 == 0 {print $1, $3, $6, $7}' /etc/passwd
 - sudo -n -l
-- find /etc/sudoers.d -maxdepth 1 -type f -printf '%m %u:%g %p\\n' 2>/dev/null
+- ls -ld /etc/sudoers.d
 - sshd -T
 
 These commands have different privilege and platform requirements. sudo -n -l may fail when the current identity cannot query policy without interaction; record that limitation rather than interpreting it as absence of privilege.
