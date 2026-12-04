@@ -34,3 +34,9 @@ Articles may link to assets, evidence, findings, recommendations, tasks, and rep
 
 ### Tool references
 - [Nmap index](Tools/Nmap/00-INDEX.md) — host discovery, TCP scanning, service/version detection, OS fingerprinting, NSE, UDP, firewall states, output, troubleshooting.
+
+
+### Tool chapter sets
+- [Burp Suite](Tools/Burp-Suite/00-INDEX.md) — Proxy, HTTP history/Site Map, Scope, Repeater, Intruder, Decoder/Comparer, Sequencer/WebSockets, API/authentication, Scanner, troubleshooting.
+- [FFUF](Tools/FFUF/00-INDEX.md) — installation, wordlists, discovery, matching/filtering, parameter/header/auth fuzzing, vhosts, recursion, output, troubleshooting.
+- [Nmap](Tools/Nmap/00-INDEX.md) — discovery, TCP/UDP scanning, service and OS fingerprinting, NSE, filtering, output, troubleshooting.
