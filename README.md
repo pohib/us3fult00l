@@ -56,7 +56,7 @@ aptt projects set-status <PROJECT_ID> archived
 
 Project and engagement IDs are stable UUIDs. Reports retain their engagement link, and recommendation status is stored separately per engagement. Closing an engagement prevents new reports from being attached while preserving its history. A project can be archived only after its active engagements have been closed or archived.
 
-The current `--scope-json` value is stored as declared engagement metadata only; it is not the runtime policy. A separate versioned Scope Policy workflow is available through `aptt scope` and the API: it records target/action/time rules and append-only policy/decision history. This is a manual policy-management and evaluation foundation only. It is not yet wired into task queueing or scanner execution, and it does not yet resolve DNS/redirects or enforce independent approvals. Do not treat either declared metadata or a manually recorded decision as authorization for a tool launch.
+The `--scope-json` value is descriptive engagement metadata, not the runtime policy. Each Engagement independently stores an operating mode (`manual`, `assisted`, `automated`), a Scope mode (`scoped`, `unscoped`), and an execution-impact profile (`passive`, `low_impact`, `active`, `intrusive`). The default Scope mode is `scoped`; explicitly choose `--scope-mode unscoped` to disable Scope target allowlist matching for that Engagement. Unscoped does not establish legal authorization or disable independent action/impact controls. A versioned Scope Policy workflow records target/action/time rules and immutable decisions. Task creation performs queue-time Scope and impact checks; worker dispatch revalidates the Engagement mode/profile snapshot and current policy. The Task Manager does not yet launch Nmap or other tools, and DNS/redirect revalidation, authenticated identities, and the full independent approval system remain incomplete.
 
 Inspect the current tool capability catalog without launching any external program:
 
@@ -67,6 +67,27 @@ aptt tools list --platform kali --import-format nmap_xml --json
 ```
 
 The catalog distinguishes command guidance from scanner-output import support. It does not claim that a tool is installed and does not execute external binaries.
+
+Select the Engagement's operating and impact modes when creating it:
+
+```bash
+# Explicitly unscoped by target allowlist, but with active-scanning impact ceiling
+aptt engagements create --project-id <PROJECT_ID> --name "Assessment" \
+  --profile gray_box --mode assisted --scope-mode unscoped --impact-profile active
+
+# Create an idempotent task; Manual mode waits for operator start
+aptt tasks create --engagement-id <ENGAGEMENT_ID> --type network_discovery \
+  --target 198.51.100.40 --action active_scanning --tool-id nmap \
+  --idempotency-key discovery-001 --created-by operator --third-party unknown
+
+# Inspect, start, and follow the task's append-only lifecycle history
+aptt tasks list --engagement-id <ENGAGEMENT_ID>
+aptt tasks show <TASK_ID>
+aptt tasks transition <TASK_ID> --action operator_start --actor operator
+aptt tasks events <TASK_ID>
+```
+
+Manual tasks wait for an explicit operator start. Assisted tasks wait for approval. Automated tasks enter the queue only when the independent policy checks pass and no separate approval is required. Running task transitions revalidate current Scope/impact policy; the background Worker and actual tool handoff are still under development.
 
 Update a saved recommendation state directly from the terminal:
 
@@ -121,6 +142,9 @@ A user pastes raw scanner output into Open WebUI. The model calls APTT with the 
 - Append a scope policy version: `POST http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope`
 - Scope policy history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope/history`
 - Evaluate and record a scope decision: `POST http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope/evaluate`
+- Create/list engagement tasks: `POST/GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/tasks`
+- Read task and transition it: `GET http://127.0.0.1:8765/v1/tasks/{task_id}` and `POST http://127.0.0.1:8765/v1/tasks/{task_id}/transition`
+- Read append-only task events: `GET http://127.0.0.1:8765/v1/tasks/{task_id}/events`
 - Scope decision history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope/decisions`
 - Change engagement status: `PUT http://127.0.0.1:8765/v1/engagements/{engagement_id}/status`
 - Change project status: `PUT http://127.0.0.1:8765/v1/projects/{project_id}/status`
