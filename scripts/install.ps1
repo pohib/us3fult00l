@@ -28,8 +28,17 @@ if (-not (Test-Path (Join-Path $App ".git"))) {
 }
 
 if (-not (Test-Path $EnvFile)) {
-    $secret = -join ((1..32) | ForEach-Object { "{0:x2}" -f (Get-Random -Maximum 256) })
-    $token = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+    $secretBytes = New-Object byte[] 32
+    $tokenBytes = New-Object byte[] 32
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $rng.GetBytes($secretBytes)
+        $rng.GetBytes($tokenBytes)
+    } finally {
+        $rng.Dispose()
+    }
+    $secret = [BitConverter]::ToString($secretBytes).Replace("-", "").ToLowerInvariant()
+    $token = [BitConverter]::ToString($tokenBytes).Replace("-", "").ToLowerInvariant()
     $envContent = @"
 POSTGRES_DB=aptt
 POSTGRES_USER=aptt
