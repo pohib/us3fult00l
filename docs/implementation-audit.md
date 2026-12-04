@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-04  
 Audited branch: `main`  
-Baseline commit: `1f69793c1fbb7d71238ba65362e4613f326bab8d`
+Baseline implementation commit: `cec831182da4063ed120da96a4c913ddbc9f23c0`
 
 ## Scope and interpretation
 
@@ -16,6 +16,9 @@ This audit checks the code that exists today against the product architecture an
 - NVD CVE/CPE and keyword research, CISA KEV enrichment, GitHub repository metadata references, and Exploit-DB metadata references.
 - Conservative product identity/CPE correlation and report comparison.
 - SQLite report history, persisted recommendation states, CLI text/JSON reports, and local FastAPI endpoints.
+- Initial persistent Project and Engagement records with stable UUIDs, status, objective, assessment profile, operating mode, and declared scope metadata; CLI and local API can create/list workspaces and update project/engagement lifecycle state.
+- Engagement-linked reports, engagement-filtered report history, and recommendation status persistence isolated by engagement; legacy unassigned reports and their global recommendation status behavior remain available.
+- Additive SQLite migration for the new report engagement link; this is not yet a general versioned migration framework.
 - Initial deterministic Nmap follow-up recommendations. They are proposals only; the current product does not launch scanners or execute PoCs.
 
 ## Corrections made during this audit
@@ -37,14 +40,14 @@ This audit checks the code that exists today against the product architecture an
 
 These remain roadmap work, not defects that can be solved by changing labels or adding placeholder screens:
 
-1. **Workspace and authorization:** workspace/project/engagement hierarchy, target and asset ownership, per-engagement scope, authorization evidence, policy versioning, and execution-time scope enforcement do not yet exist.
+1. **Workspace and authorization:** the initial Project → Engagement record foundation now exists, but target/asset ownership, authorization evidence, versioned scope policies, Scope Manager, and execution-time Scope Enforcement do not yet exist. The stored scope field is declarative metadata only and must not be treated as an authorization decision.
 2. **Tool execution layer:** current scanner adapters primarily import and parse outputs. A common capability registry, invocation adapters, task orchestration, managed terminals, background workers, and watched-directory ingestion are not implemented.
 3. **Full assessment lifecycle:** multi-domain discovery, PoC engineering and validation, initial access, access contexts, internal reconnaissance, privilege escalation, sessions/C2, persistence/post-exploitation research, lateral movement, cleanup/recovery, and lifecycle reporting are not implemented.
 4. **Evidence artifacts:** source names and hashes are now recorded, but the original scanner input is not persisted as a retrievable, immutable raw artifact with task/engagement provenance.
-5. **Isolation and state ownership:** recommendation statuses are currently global to the local report database because project/engagement ownership does not exist yet. They must become engagement-scoped before project isolation is considered complete.
+5. **Isolation and state ownership:** recommendation statuses are engagement-scoped for engagement-linked reports. Legacy unassigned reports retain the prior global status namespace. Project-wide access control, asset ownership, evidence ownership, and complete cross-entity isolation remain incomplete.
 6. **API security:** authentication, authorization, idempotency, and remote/LAN access are not implemented. Remote clients and non-loopback binds are therefore blocked; do not remove that restriction until the required controls exist.
 7. **Packaging and GUI:** the PySide6 desktop GUI, Windows installer, Kali DEB desktop integration, native release artifacts, clean-install/upgrade tests, and Windows/Kali CI matrix are not implemented.
-8. **Localization and operations:** complete Russian/English localization, schema migrations, backup/restore, retention/archive, secure credential storage, secrets redaction, tamper-evident audit, and restart-safe background-task recovery are not implemented.
+8. **Localization and operations:** complete Russian/English localization, a general versioned schema-migration framework, backup/restore, retention, secure credential storage, secrets redaction, tamper-evident audit, and restart-safe background-task recovery are not implemented. Basic project/engagement archive states and one additive report-column migration are present.
 9. **Namespace migration:** public package and executable names are APTT, but implementation modules still live under `src/vre`. The compatibility bridge is temporary; the internal migration and its compatibility/removal tests remain open.
 10. **Quality gates:** current CI runs Ruff and pytest on Ubuntu/Python 3.12. It does not yet qualify Windows/Kali artifacts or run the configured strict mypy check.
 
