@@ -107,7 +107,9 @@ def generate_follow_up_recommendations(
                         objective=objective,
                         tool="nmap",
                         command=command,
-                        execution_profile="service_detection",
+                        execution_profile=(
+                            "service_detection" if protocol == "tcp" else None
+                        ),
                         expected_evidence=(
                             "Service probe response, product name, version string, and any "
                             "additional service fingerprint reported by Nmap."

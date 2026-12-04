@@ -239,9 +239,16 @@ def test_udp_recommendation_uses_udp_scan_and_port_selector() -> None:
         ]
     )
 
-    assert recommendations[0].command == (
+    version_detection = next(
+        item for item in recommendations
+        if item.objective == "Identify the service product and exact version"
+    )
+    assert version_detection.command == (
         "nmap -sU -sV --version-light -p U:53 192.0.2.53"
     )
+    assert version_detection.execution_profile is None
+    assert version_detection.tool_executable is False
+    assert version_detection.tool_integration_level == "command_guidance"
 
 
 def test_generates_protocol_specific_nmap_templates() -> None:
