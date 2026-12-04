@@ -53,12 +53,12 @@ from vre.storage import (
     save_scope_policy,
     set_engagement_status,
     set_project_status,
-    update_recommendation_status,
     create_task,
     get_task,
-    list_tasks,
     list_task_events,
+    list_tasks,
     transition_task_record,
+    update_recommendation_status,
     verify_database_connection,
 )
 from vre.tools.registry import create_default_tool_registry
