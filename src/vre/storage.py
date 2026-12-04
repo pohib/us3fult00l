@@ -283,6 +283,29 @@ def record_scope_decision(
     return decision
 
 
+def get_scope_decision(
+    engagement_id: str, decision_id: str
+) -> dict[str, Any] | None:
+    """Load one immutable scope decision and its original request."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT decision_id, policy_version, scope_request_json,
+                   scope_decision_json, task_id, created_at, created_by
+            FROM scope_decisions
+            WHERE engagement_id = ? AND decision_id = ?
+            """,
+            (engagement_id, decision_id),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        **dict(row),
+        "request": ScopeRequest.model_validate(_json_load(row["scope_request_json"])),
+        "decision": ScopeDecision.model_validate(_json_load(row["scope_decision_json"])),
+    }
+
+
 def list_scope_decisions(
     engagement_id: str, *, task_id: str | None = None, limit: int = 100
 ) -> list[dict[str, Any]]:
