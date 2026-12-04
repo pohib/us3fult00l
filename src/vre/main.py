@@ -18,6 +18,7 @@ import uvicorn
 from vre.api.schemas import AnalyzeRequest
 from vre.comparison import compare_reports
 from vre.config import settings
+from vre.core.assets import AssetType
 from vre.core.exceptions import ScanParseError
 from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
@@ -26,9 +27,11 @@ from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
 from vre.storage import (
+    add_asset_observation,
     create_engagement,
     create_project,
     create_task,
+    get_asset,
     get_engagement,
     get_engagement_recommendations,
     get_project,
@@ -37,6 +40,7 @@ from vre.storage import (
     get_scope_policy,
     get_task,
     get_task_artifact,
+    list_assets,
     list_engagements,
     list_projects,
     list_reports,
@@ -210,6 +214,36 @@ def _build_parser() -> argparse.ArgumentParser:
     engagement_status.add_argument(
         "status", choices=("active", "closed", "archived")
     )
+
+    assets = subparsers.add_parser("assets", help="Manage project assets and engagement observations.")
+    asset_sub = assets.add_subparsers(dest="asset_action")
+    asset_add = asset_sub.add_parser("add", help="Add an asset observation to an engagement.")
+    asset_add.add_argument("--engagement-id", required=True)
+    asset_add.add_argument(
+        "--type",
+        dest="asset_type",
+        required=True,
+        choices=(
+            "ip_address", "hostname", "domain", "network", "url",
+            "application", "cloud_resource", "device",
+        ),
+    )
+    asset_add.add_argument("--value", required=True)
+    asset_add.add_argument("--display-name")
+    asset_add.add_argument("--attributes-json", default="{}")
+    asset_add.add_argument("--source", default="manual")
+    asset_add.add_argument("--source-ref")
+    asset_add.add_argument(
+        "--confidence", choices=("high", "medium", "low", "unverified"), default="medium"
+    )
+    asset_add.add_argument("--details-json", default="{}")
+    asset_add.add_argument("--observed-at")
+    asset_add.add_argument("--created-by", default="operator")
+    asset_list = asset_sub.add_parser("list", help="List assets linked to an engagement.")
+    asset_list.add_argument("--engagement-id", required=True)
+    asset_show = asset_sub.add_parser("show", help="Show an asset in an engagement context.")
+    asset_show.add_argument("asset_id")
+    asset_show.add_argument("--engagement-id", required=True)
 
     tasks = subparsers.add_parser("tasks", help="Create and manage persistent assessment tasks.")
     task_sub = tasks.add_subparsers(dest="task_action")
@@ -763,6 +797,74 @@ def run(argv: Sequence[str] | None = None) -> None:
                     print(f"    APTT execution adapter: {capability.execution_adapter}")
         else:
             parser.parse_args(["tools", "--help"])
+        return
+    if args.command == "assets":
+        try:
+            if args.asset_action == "add":
+                attributes = json.loads(args.attributes_json)
+                details = json.loads(args.details_json)
+                if not isinstance(attributes, dict) or not isinstance(details, dict):
+                    raise ValueError("Asset attributes/details must be JSON objects.")
+                observed_at = (
+                    datetime.fromisoformat(args.observed_at.replace("Z", "+00:00"))
+                    if args.observed_at else None
+                )
+                asset, observation = add_asset_observation(
+                    args.engagement_id,
+                    AssetType(args.asset_type),
+                    args.value,
+                    display_name=args.display_name,
+                    attributes=attributes,
+                    source=args.source,
+                    source_ref=args.source_ref,
+                    confidence=args.confidence,
+                    details=details,
+                    observed_at=observed_at,
+                    created_by=args.created_by,
+                )
+                print(json.dumps(
+                    {
+                        "asset": asset.model_dump(mode="json"),
+                        "observation": observation.model_dump(mode="json"),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif args.asset_action == "list":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                items = list_assets(args.engagement_id)
+                print(json.dumps(
+                    [
+                        {
+                            **item,
+                            "asset": item["asset"].model_dump(mode="json"),
+                        }
+                        for item in items
+                    ],
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ))
+            elif args.asset_action == "show":
+                item = get_asset(args.asset_id, args.engagement_id)
+                if item is None:
+                    raise ValueError("Asset not found in the selected engagement.")
+                print(json.dumps(
+                    {
+                        **item,
+                        "asset": item["asset"].model_dump(mode="json"),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ))
+            else:
+                parser.parse_args(["assets", "--help"])
+        except (ValueError, json.JSONDecodeError) as exc:
+            print(f"aptt: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
         return
     if args.command == "projects":
         if args.project_action == "create":
