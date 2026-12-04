@@ -349,8 +349,19 @@ def test_cli_finding_lifecycle_list_and_update(capsys) -> None:
     run([
         "findings", "set-status", finding_id, "false_positive",
         "--engagement-id", engagement.engagement_id,
+        "--actor", "cli-analyst",
+        "--note", "Marked as a false positive",
     ])
     assert "false_positive" in capsys.readouterr().out
+
+    run([
+        "findings", "events", finding_id,
+        "--engagement-id", engagement.engagement_id,
+    ])
+    events = json.loads(capsys.readouterr().out)
+    assert len(events) == 2
+    assert events[1]["actor"] == "cli-analyst"
+    assert events[1]["note"] == "Marked as a false positive"
 
     run(["findings", "list", "--engagement-id", engagement.engagement_id])
     refreshed = json.loads(capsys.readouterr().out)
