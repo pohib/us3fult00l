@@ -484,3 +484,45 @@ def test_cli_creates_and_transitions_persistent_tasks(capsys) -> None:
     run(["tasks", "events", task["task_id"]])
     events = json.loads(capsys.readouterr().out)
     assert [item["event_type"] for item in events] == ["created", "operator_start"]
+
+
+
+def test_cli_lists_task_artifacts(capsys) -> None:
+    from vre.main import run
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        create_task,
+        save_task_artifact,
+    )
+
+    project = create_project("CLI task artifacts")
+    engagement = create_engagement(
+        project.project_id,
+        "CLI artifact engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.111",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="cli-artifact-task-001",
+        created_by="cli-test",
+    )
+    artifact = save_task_artifact(
+        task.task_id,
+        name="nmap-output.xml",
+        media_type="application/xml",
+        content=b"<nmaprun />",
+        actor="cli-test-worker",
+    )
+
+    run(["tasks", "artifacts", task.task_id])
+
+    items = json.loads(capsys.readouterr().out)
+    assert items[0]["artifact_id"] == artifact["artifact_id"]
+    assert items[0]["sha256"] == artifact["sha256"]
