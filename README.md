@@ -23,6 +23,12 @@ aptt analyze --paste
 
 # Start the local HTTP API
 aptt serve
+
+# Start a background worker (Nmap must be installed and available on PATH)
+aptt worker
+
+# Claim and execute at most one eligible task
+aptt worker --once --engagement-id <ENGAGEMENT_ID>
 ```
 
 Running `aptt` without a subcommand displays CLI help. Start the optional local API explicitly with `aptt serve`; it binds to loopback only.
@@ -56,7 +62,7 @@ aptt projects set-status <PROJECT_ID> archived
 
 Project and engagement IDs are stable UUIDs. Reports retain their engagement link, and recommendation status is stored separately per engagement. Closing an engagement prevents new reports from being attached while preserving its history. A project can be archived only after its active engagements have been closed or archived.
 
-The `--scope-json` value is descriptive engagement metadata, not the runtime policy. Each Engagement independently stores an operating mode (`manual`, `assisted`, `automated`), a Scope mode (`scoped`, `unscoped`), and an execution-impact profile (`passive`, `low_impact`, `active`, `intrusive`). The default Scope mode is `scoped`; explicitly choose `--scope-mode unscoped` to disable Scope target allowlist matching for that Engagement. Unscoped does not establish legal authorization or disable independent action/impact controls. A versioned Scope Policy workflow records target/action/time rules and immutable decisions. Task creation performs queue-time Scope and impact checks; worker dispatch revalidates the Engagement mode/profile snapshot and current policy. The Task Manager does not yet launch Nmap or other tools, and DNS/redirect revalidation, authenticated identities, and the full independent approval system remain incomplete.
+The `--scope-json` value is descriptive engagement metadata, not the runtime policy. Each Engagement independently stores an operating mode (`manual`, `assisted`, `automated`), a Scope mode (`scoped`, `unscoped`), and an execution-impact profile (`passive`, `low_impact`, `active`, `intrusive`). The default Scope mode is `scoped`; explicitly choose `--scope-mode unscoped` to disable Scope target allowlist matching for that Engagement. Unscoped does not establish legal authorization or disable independent action/impact controls. A versioned Scope Policy workflow records target/action/time rules and immutable decisions. Task creation performs queue-time Scope and impact checks; worker dispatch revalidates the Engagement mode/profile snapshot and current policy. The background Worker now claims eligible tasks from PostgreSQL, revalidates Scope/impact at dispatch and immediately before Nmap process creation, executes the bounded Nmap `quick_tcp` profile, renews leases, observes cancellation requests, and persists raw XML/stderr plus normalized JSON as immutable SHA-256 artifacts. It currently executes Nmap only; other catalog tools remain non-executable. DNS/redirect revalidation, authenticated identities, full independent approval workflow, and recovery-time OS process supervision remain incomplete.
 
 Inspect the current tool capability catalog without launching any external program:
 
@@ -87,7 +93,7 @@ aptt tasks transition <TASK_ID> --action operator_start --actor operator
 aptt tasks events <TASK_ID>
 ```
 
-Manual tasks wait for an explicit operator start. Assisted tasks wait for approval. Automated tasks enter the queue only when the independent policy checks pass and no separate approval is required. Running task transitions revalidate current Scope/impact policy; the background Worker and actual tool handoff are still under development.
+Manual tasks wait for an explicit operator start. Assisted tasks wait for approval. Automated tasks enter the queue only when the independent policy checks pass and no separate approval is required. Worker execution revalidates current Scope/impact policy at dispatch and immediately before process launch. Start a native worker with `aptt worker`; use `--once` to process at most one queued task. The worker currently supports only Nmap `quick_tcp` tasks. Manual and Assisted tasks still require explicit operator start/approval before entering the queue.
 
 Update a saved recommendation state directly from the terminal:
 
