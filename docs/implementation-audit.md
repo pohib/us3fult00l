@@ -3,7 +3,7 @@
 Audit date: 2026-12-04  
 Audited branch: `main`  
 Baseline implementation commit: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb`  
-Latest verified green CI at this audit refresh: [run 47333226599](https://github.com/pohib/us3fult00l/actions/runs/47333226599) for commit `09051d5476bd0b47113cade2159dcd2984fd9b62` — quality tests, PostgreSQL schema migration/downgrade/re-upgrade, fuzz-smoke, and Python 3.15 container builds passed. This run also validates the current Scope-policy changes; newer documentation-only commits are checked by subsequent runs.
+Latest verified full green CI at this audit refresh: [run 47338046995](https://github.com/pohib/us3fult00l/actions/runs/47338046995) for commit `01fe567377767f59df22836d097d01799aa7b40a` — Linux quality tests (including launcher and installer contract checks), PostgreSQL schema migration/downgrade/re-upgrade, Hypothesis/Atheris fuzz-smoke, Windows PowerShell installer/launcher validation, and Python 3.15 container builds passed. Later commits in this documentation refresh are documentation-only and have their own CI runs.
 
 ## Scope and interpretation
 
@@ -34,6 +34,8 @@ This audit checks the code that exists today against the product architecture an
 ## Corrections made during this audit
 - Removed legal authorization attestations from the Scope policy model. Scope policies now express technical target/action/time rules only; they do not collect authorization references, authorizing-party confirmations, or confirmation timestamps, and third-party status is not treated as legal authorization evidence.
 - Added a Kali end-to-end functional smoke-test runbook covering CLI, parsers, API, PostgreSQL persistence, Projects/Engagements, Scope modes, recommendations, and the supported Nmap Worker path.
+- Refreshed Linux and Windows installer launchers so normal commands do not rebuild images, rerun migrations, or print Compose lifecycle summaries; installer health checks authenticate against the API using the generated token. Linux and Windows contract checks are now part of CI. Windows CI validates PowerShell syntax and launcher invariants, but a full Docker Desktop clean-install/upgrade cycle on a physical Windows host remains unqualified.
+- Updated the Kali test runbook and input-mode documentation to use container-visible `/input` and persistent `/app/data` paths, and to authenticate host-side Compose API requests with the bearer token. PostgreSQL operations documentation now covers the active Worker service and non-destructive recovery from a retained-volume password mismatch.
 - Reworked the installed CLI launcher into a standalone, shell-syntax-checked script with regression tests for symlink invocation, help without service startup, quiet routine Compose startup, and no repeated build/migration execution.
 - Updated the Linux installer health check to honor the configured `APTT_PORT`; routine CLI calls no longer print Compose lifecycle summaries or start the one-shot migration service.
 - Kept native API binding loopback-only by default; non-loopback binds require both `APTT_API_TOKEN` and `APTT_ALLOW_NON_LOOPBACK_API=true`, and middleware enforces Bearer authentication for non-loopback clients. Compose publishes the API only on host loopback.
