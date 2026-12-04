@@ -1,3 +1,5 @@
+import hashlib
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -668,7 +670,7 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
         content=raw_xml,
         actor="worker-test-1",
     )
-    assert artifact["sha256"] == __import__("hashlib").sha256(raw_xml).hexdigest()
+    assert artifact["sha256"] == hashlib.sha256(raw_xml).hexdigest()
     listed = list_task_artifacts(task_id)
     assert len(listed) == 1
     assert listed[0]["artifact_id"] == artifact["artifact_id"]
