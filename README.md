@@ -382,3 +382,18 @@ Python 3.12 is the minimum supported runtime; the Docker image uses Python 3.15.
 ## Responsible use
 
 You are responsible for independently ensuring that you have the legal right and permission to assess every system you select. This is a legal responsibility notice, not an in-application authorization confirmation: APTT does not ask users to attest to authorization or require a separate authorization approval step. Scope, operating mode, and impact policies are technical controls and do not establish legal permission.
+
+
+## Offline Knowledge Base
+
+APTT includes a local cybersecurity Knowledge Base with a dedicated GUI sidebar section and CLI access. Search and article viewing work without an LLM, PostgreSQL, or an active API listener:
+
+```bash
+aptt kb categories
+aptt kb search "CVE KEV"
+aptt kb show aptt.core.command-generation
+aptt kb sources aptt.tools.nmap.port-scanning
+aptt kb validate
+```
+
+See the [Knowledge Base guide](docs/knowledge-base.md) for metadata rules, source review, APTT integration boundaries, and current corpus coverage. The taxonomy is broader than the currently populated article set; empty/planned categories are not presented as complete.
