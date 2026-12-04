@@ -82,6 +82,7 @@ class NmapAdapter:
         normalized_target = self._validate_target(target)
         return ToolCommand(
             executable=self.binary_name,
+            target=normalized_target,
             args=(
                 "-sT",
                 "-T2",
