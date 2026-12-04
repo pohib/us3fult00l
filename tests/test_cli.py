@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 
@@ -52,7 +53,6 @@ def test_cli_analyze_writes_json_report(tmp_path: Path, monkeypatch) -> None:
     assert exit_code == 0
     assert report["services"][0]["fingerprint"]["product"] == "Apache httpd"
     assert report["source_name"] == str(scan_file)
-    import hashlib
     assert report["source_sha256"] == hashlib.sha256(
         scan_file.read_text(encoding="utf-8").encode("utf-8")
     ).hexdigest()
