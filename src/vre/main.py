@@ -1,6 +1,7 @@
 """APTT command-line interface and API server launcher."""
 
 import argparse
+import getpass
 import ipaddress
 import json
 import sys
@@ -15,6 +16,7 @@ from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
+from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
@@ -26,6 +28,11 @@ from vre.storage import (
     get_project,
     get_recommendation_statuses,
     get_report,
+    get_scope_policy,
+    list_scope_decisions,
+    list_scope_policy_history,
+    record_scope_decision,
+    save_scope_policy,
     list_engagements,
     list_projects,
     list_reports,
@@ -182,6 +189,43 @@ def _build_parser() -> argparse.ArgumentParser:
     engagement_status.add_argument(
         "status", choices=("active", "closed", "archived")
     )
+
+    scope = subparsers.add_parser(
+        "scope", help="Manage persisted engagement scope policies and decisions."
+    )
+    scope_sub = scope.add_subparsers(dest="scope_action")
+    scope_set = scope_sub.add_parser("set", help="Append a new scope policy version.")
+    scope_set.add_argument("--engagement-id", required=True)
+    scope_set.add_argument("--policy-json", required=True, help="Path to a scope policy JSON file.")
+    scope_set.add_argument("--created-by", default=getpass.getuser())
+    scope_set.add_argument("--reason", required=True, help="Reason for this policy version.")
+    scope_show = scope_sub.add_parser("show", help="Show the current scope policy.")
+    scope_show.add_argument("--engagement-id", required=True)
+    scope_history = scope_sub.add_parser("history", help="Show immutable scope policy history.")
+    scope_history.add_argument("--engagement-id", required=True)
+    scope_evaluate = scope_sub.add_parser(
+        "evaluate", help="Evaluate and persist one target/action scope decision."
+    )
+    scope_evaluate.add_argument("--engagement-id", required=True)
+    scope_evaluate.add_argument("--target", required=True)
+    scope_evaluate.add_argument(
+        "--action", choices=[item.value for item in ScopeAction], required=True
+    )
+    scope_evaluate.add_argument("--port", type=int)
+    scope_evaluate.add_argument(
+        "--protocol", choices=("tcp", "udp", "sctp", "icmp", "http", "https")
+    )
+    scope_evaluate.add_argument(
+        "--third-party", choices=("yes", "no", "unknown"), default="unknown"
+    )
+    scope_evaluate.add_argument("--task-id")
+    scope_evaluate.add_argument("--created-by", default=getpass.getuser())
+    scope_decisions = scope_sub.add_parser(
+        "decisions", help="List persisted scope decisions."
+    )
+    scope_decisions.add_argument("--engagement-id", required=True)
+    scope_decisions.add_argument("--task-id")
+    scope_decisions.add_argument("--limit", type=int, default=100)
 
     serve = subparsers.add_parser("serve", help="Start the local HTTP API.")
     serve.add_argument("--host", default=settings.host)
@@ -677,6 +721,102 @@ def run(argv: Sequence[str] | None = None) -> None:
         else:
             parser.parse_args(["engagements", "--help"])
         return
+    if args.command == "scope":
+        try:
+            if args.scope_action == "set":
+                payload = json.loads(
+                    Path(args.policy_json).read_text(encoding="utf-8")
+                )
+                if not isinstance(payload, dict):
+                    raise ValueError("Scope policy JSON must contain an object.")
+                history = list_scope_policy_history(args.engagement_id)
+                policy = ScopePolicy.model_validate(
+                    {
+                        **payload,
+                        "engagement_id": args.engagement_id,
+                        "version": history[-1]["version"] + 1 if history else 1,
+                    }
+                )
+                save_scope_policy(
+                    policy,
+                    created_by=args.created_by,
+                    change_reason=args.reason,
+                )
+                print(json.dumps(policy.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.scope_action == "show":
+                policy = get_scope_policy(args.engagement_id)
+                if policy is None:
+                    raise ValueError("No scope policy is configured for this engagement.")
+                print(json.dumps(policy.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.scope_action == "history":
+                history = list_scope_policy_history(args.engagement_id)
+                print(json.dumps(
+                    [
+                        {
+                            **{key: value for key, value in item.items() if key != "policy"},
+                            "policy": item["policy"].model_dump(mode="json"),
+                        }
+                        for item in history
+                    ],
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ))
+            elif args.scope_action == "evaluate":
+                third_party = (
+                    True if args.third_party == "yes"
+                    else False if args.third_party == "no"
+                    else None
+                )
+                request = ScopeRequest(
+                    engagement_id=args.engagement_id,
+                    target=args.target,
+                    action=args.action,
+                    port=args.port,
+                    protocol=args.protocol,
+                    third_party=third_party,
+                )
+                decision = record_scope_decision(
+                    request,
+                    created_by=args.created_by,
+                    task_id=args.task_id,
+                )
+                print(json.dumps(
+                    decision.model_dump(mode="json"),
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+                return 0 if decision.allowed else 3
+            elif args.scope_action == "decisions":
+                decisions = list_scope_decisions(
+                    args.engagement_id,
+                    task_id=args.task_id,
+                    limit=args.limit,
+                )
+                print(json.dumps(
+                    [
+                        {
+                            **{
+                                key: value
+                                for key, value in item.items()
+                                if key not in {"request", "decision"}
+                            },
+                            "request": item["request"].model_dump(mode="json"),
+                            "decision": item["decision"].model_dump(mode="json"),
+                        }
+                        for item in decisions
+                    ],
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ))
+            else:
+                parser.parse_args(["scope", "--help"])
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"aptt: {exc}", file=sys.stderr)
+            return_code = 2
+            raise SystemExit(return_code) from exc
+        return 0
     if args.command == "serve":
         uvicorn.run(
             "vre.api.app:app",
