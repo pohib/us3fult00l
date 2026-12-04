@@ -183,7 +183,6 @@ class MainWindow(QMainWindow):
 
         self.navigate("dashboard")
         self._request("GET", "/health", self._health_loaded)
-        self.load_projects()
 
     @staticmethod
     def _stylesheet() -> str:
@@ -264,6 +263,7 @@ class MainWindow(QMainWindow):
         self.connection_label.setText(
             "API connected" if isinstance(result, dict) else "API response received"
         )
+        self.load_projects()
 
     def load_projects(self) -> None:
         self._request("GET", "/v1/projects", self._projects_loaded)
