@@ -90,7 +90,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Validate Compose configuration
         run: docker compose config --quiet
-      - name: Build non-root Python 3.14 image
+      - name: Build non-root Python 3.15 image
         run: docker build --pull --tag aptt:ci .
   fuzz-smoke:
     runs-on: ubuntu-latest
