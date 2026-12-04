@@ -714,3 +714,51 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
     assert recovered_task["status"] == "failed"
     assert recovered_task["worker_id"] is None
     assert "outcome is uncertain" in recovered_task["error"]
+
+
+
+def test_task_artifact_api_lists_metadata_and_downloads_immutable_bytes() -> None:
+    from vre.storage import save_task_artifact
+
+    project = client.post("/v1/projects", json={"name": "Artifact API"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Artifact API engagement",
+            "operating_mode": "automated",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "active",
+        },
+    ).json()
+    task = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json={
+            "task_type": "network_discovery",
+            "target": "198.51.100.101",
+            "action": "active_scanning",
+            "tool_id": "nmap",
+            "idempotency_key": "artifact-api-task-001",
+            "created_by": "api-test-operator",
+        },
+    ).json()
+    raw = b"<nmaprun />"
+    artifact = save_task_artifact(
+        task["task_id"],
+        name="nmap-output.xml",
+        media_type="application/xml",
+        content=raw,
+        actor="api-test-worker",
+    )
+
+    listed = client.get(f"/v1/tasks/{task['task_id']}/artifacts")
+    assert listed.status_code == 200
+    assert listed.json()["artifacts"][0]["sha256"] == artifact["sha256"]
+    assert "content" not in listed.json()["artifacts"][0]
+
+    downloaded = client.get(
+        f"/v1/tasks/{task['task_id']}/artifacts/{artifact['artifact_id']}"
+    )
+    assert downloaded.status_code == 200
+    assert downloaded.content == raw
+    assert downloaded.headers["x-content-sha256"] == artifact["sha256"]
+    assert "attachment" in downloaded.headers["content-disposition"]
