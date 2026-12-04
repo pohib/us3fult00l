@@ -1138,6 +1138,48 @@ def transition_task_record(
     if not normalized_actor or len(normalized_actor) > 256:
         raise ValueError("Task actor must contain 1 to 256 characters.")
     now = datetime.now(UTC)
+    fresh_scope_decision_id: str | None = None
+    if action is TaskAction.DISPATCH:
+        snapshot = get_task(task_id)
+        if snapshot is None:
+            raise ValueError(f"Unknown task: {task_id}")
+        engagement = get_engagement(snapshot.engagement_id)
+        if engagement is None or engagement.status != "active":
+            raise ValueError("Task dispatch requires an active engagement.")
+        if (
+            snapshot.operating_mode != engagement.operating_mode
+            or snapshot.execution_impact_profile != engagement.execution_impact_profile
+        ):
+            raise ValueError(
+                "Engagement operating or impact profile changed after task creation."
+            )
+        if snapshot.scope_decision_id is None:
+            raise ValueError("Task has no persisted Scope preflight decision.")
+        prior = get_scope_decision(snapshot.engagement_id, snapshot.scope_decision_id)
+        if prior is None:
+            raise ValueError("Task Scope preflight decision is missing.")
+        prior_decision = prior["decision"]
+        prior_request = prior["request"]
+        if (
+            not prior_decision.allowed
+            or prior_decision.scope_mode != engagement.scope_mode
+            or prior.get("task_id") != task_id
+            or prior_request.target != snapshot.target
+            or prior_request.action.value != snapshot.action
+        ):
+            raise ValueError("Task Scope preflight lineage or mode no longer matches.")
+        fresh_decision = record_scope_decision(
+            prior_request.model_copy(update={"requested_at": now}),
+            created_by=normalized_actor,
+            task_id=task_id,
+        )
+        if not fresh_decision.allowed:
+            raise ValueError(
+                "Task dispatch was denied by current Scope/impact policy: "
+                + fresh_decision.reason
+            )
+        fresh_scope_decision_id = fresh_decision.decision_id
+
     with _connect() as connection:
         row = connection.execute(
             "SELECT * FROM tasks WHERE task_id = ? FOR UPDATE", (task_id,)
@@ -1164,7 +1206,7 @@ def transition_task_record(
         connection.execute(
             """
             UPDATE tasks SET status = ?, attempt = ?, result_json = ?, error_text = ?,
-                updated_at = ?, started_at = ?, finished_at = ?
+                updated_at = ?, started_at = ?, finished_at = ?, scope_decision_id = ?
             WHERE task_id = ?
             """,
             (
@@ -1175,6 +1217,7 @@ def transition_task_record(
                 now.isoformat(),
                 started_at.isoformat() if started_at else None,
                 finished_at.isoformat() if finished_at else None,
+                fresh_scope_decision_id or row["scope_decision_id"],
                 task_id,
             ),
         )
@@ -1192,7 +1235,8 @@ def transition_task_record(
                 transition.current.value,
                 normalized_actor,
                 json.dumps(
-                    {"reason": transition.reason, "attempt": transition.attempt},
+                    {"reason": transition.reason, "attempt": transition.attempt,
+                     "scope_decision_id": fresh_scope_decision_id or row["scope_decision_id"]},
                     ensure_ascii=False,
                 ),
                 now.isoformat(),
