@@ -70,6 +70,33 @@ def test_generates_coverage_recommendation_for_host_without_services() -> None:
 
 
 
+
+def test_windows_host_requests_read_only_os_software_and_hotfix_inventory() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [],
+        [
+            HostFingerprint(
+                address="192.0.2.17",
+                status="up",
+                os_matches=["Microsoft Windows 10 22H2"],
+            )
+        ],
+    )
+
+    item = next(
+        item for item in recommendations
+        if item.objective == "Collect Windows OS, installed-software, and hotfix inventory"
+    )
+    assert item.tool == "windows-shell"
+    assert "Get-CimInstance Win32_OperatingSystem" in item.command
+    assert "Get-ItemProperty" in item.command
+    assert "Get-HotFix" in item.command
+    assert "HKLM:\\\\Software" in item.command
+    assert item.tool_integration_level == "command_guidance"
+    assert item.tool_executable is False
+    assert "installed application names and versions" in item.missing_data
+
+
 def test_os_fingerprint_follow_up_is_not_repeated_when_os_evidence_exists() -> None:
     recommendations = generate_follow_up_recommendations(
         [],
