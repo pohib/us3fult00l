@@ -1,8 +1,8 @@
 from hypothesis import given, settings, strategies as st
 
+from vre.correlation.cpe import parse_cpe23
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ScanInput
-from vre.correlation.cpe import parse_cpe23
 from vre.input.parser import parse_scan
 
 
@@ -38,9 +38,17 @@ def test_cpe_parser_is_total_and_deterministic(value: str) -> None:
 @settings(max_examples=100, deadline=200)
 @given(
     st.sampled_from(["a", "o", "h"]),
+    st.text(
+        alphabet=st.characters(whitelist_categories=("Ll", "Nd")),
+        min_size=1,
+        max_size=20,
+    ),
     st.text(alphabet=st.characters(whitelist_categories=("Ll", "Nd")), min_size=1, max_size=20),
-    st.text(alphabet=st.characters(whitelist_categories=("Ll", "Nd")), min_size=1, max_size=20),
-    st.text(alphabet=st.characters(whitelist_categories=("Nd",)), min_size=1, max_size=12),
+    st.text(
+        alphabet=st.characters(whitelist_categories=("Nd",)),
+        min_size=1,
+        max_size=12,
+    ),
 )
 def test_legacy_cpe_conversion_always_produces_parseable_cpe(
     part: str, vendor: str, product: str, version: str
