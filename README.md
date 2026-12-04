@@ -145,11 +145,7 @@ A separate scope policy can be attached to an active engagement. Provide a JSON 
   "exclusions": [{"kind": "ip", "value": "192.0.2.25"}],
   "permitted_actions": ["passive_collection", "low_impact_discovery", "active_scanning"],
   "valid_from": "2026-12-04T09:00:00+05:00",
-  "valid_until": "2026-12-04T18:00:00+05:00",
-  "authorization_reference": "ROE-2026-001",
-  "authorizing_party": "Assessment Owner",
-  "responsible_operator": "Security Team",
-  "confirmed_at": "2026-12-04T08:30:00+05:00"
+  "valid_until": "2026-12-04T18:00:00+05:00"
 }
 ```
 
@@ -161,7 +157,7 @@ aptt scope history --engagement-id <ENGAGEMENT_ID>
 aptt scope decisions --engagement-id <ENGAGEMENT_ID>
 ```
 
-`--third-party` must be explicitly set to `no` for a decision to be allowed; `yes` and `unknown` are denied by this technical policy. This is a target-policy decision, not a legal authorization check. Policy versions and decision records are append-only in PostgreSQL. The `--created-by` value is currently an operator-supplied audit label, not a verified user identity. Manual scope evaluation records a decision but does not enqueue or launch a scan; task creation and the currently supported Nmap execution path enforce their own technical checks.
+`--third-party` is retained as request metadata for audit/context; it is not a legal authorization check and does not itself block a Scope decision. Target inclusion/exclusion, action category, and time-window rules determine the technical Scope result. Policy versions and decision records are append-only in PostgreSQL. The `--created-by` value is currently an operator-supplied audit label, not a verified user identity. Manual scope evaluation records a decision but does not enqueue or launch a scan; task creation and the currently supported Nmap execution path enforce their own technical checks.
 
 ### 2. Local HTTP API (currently available; optional LLM client)
 
