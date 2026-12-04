@@ -41,6 +41,8 @@ class EngagementCreateRequest(BaseModel):
     objective: str = Field(default="", max_length=2000)
     assessment_profile: Literal["black_box", "gray_box", "white_box", "mixed"] = "black_box"
     operating_mode: Literal["manual", "assisted", "automated"] = "manual"
+    scope_mode: Literal["scoped", "unscoped"] = "scoped"
+    execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"] = "passive"
     scope: dict[str, list[str]] | None = None
 
 
