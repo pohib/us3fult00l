@@ -49,14 +49,13 @@ def transition_task(
     action: TaskAction | str,
     *,
     attempt: int = 0,
-    max_attempts: int = 1,
     approval_required: bool = False,
 ) -> TaskTransition:
     """Validate one legal task transition; persistence and side effects are external."""
     current = TaskStatus(status)
     requested = TaskAction(action)
-    if attempt < 0 or max_attempts < 1 or attempt > max_attempts:
-        raise ValueError("Task attempt counters are outside the configured bounds.")
+    if attempt < 0:
+        raise ValueError("Task attempt counter cannot be negative.")
 
     if requested is TaskAction.OPERATOR_START and current is TaskStatus.AWAITING_OPERATOR:
         next_status = (
@@ -67,8 +66,6 @@ def transition_task(
         next_status = TaskStatus.QUEUED
         reason = "Required operator approval was recorded."
     elif requested is TaskAction.DISPATCH and current is TaskStatus.QUEUED:
-        if attempt >= max_attempts:
-            raise ValueError("Task retry limit has been reached.")
         next_status = TaskStatus.RUNNING
         reason = "Worker claimed the queued task."
     elif requested is TaskAction.BLOCK and current in {
@@ -144,7 +141,6 @@ class TaskRecord(BaseModel):
     result: dict[str, object] | None = None
     error: str | None = None
     attempt: int = Field(default=0, ge=0)
-    max_attempts: int = Field(default=1, ge=1)
     approval_required: bool = False
     created_by: str = Field(min_length=1, max_length=256)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
