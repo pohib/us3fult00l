@@ -17,6 +17,9 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.create_unique_constraint(
+        "uq_reports_id_engagement", "reports", ["id", "engagement_id"]
+    )
     op.create_table(
         "engagement_findings",
         sa.Column("engagement_id", sa.String(36), nullable=False),
@@ -31,7 +34,10 @@ def upgrade() -> None:
             ["engagement_id"], ["engagements.engagement_id"], ondelete="RESTRICT"
         ),
         sa.ForeignKeyConstraint(
-            ["last_report_id"], ["reports.id"], ondelete="RESTRICT"
+            ["last_report_id", "engagement_id"],
+            ["reports.id", "reports.engagement_id"],
+            ondelete="RESTRICT",
+            name="fk_engagement_findings_report_engagement",
         ),
         sa.PrimaryKeyConstraint("engagement_id", "finding_id"),
         sa.CheckConstraint(
@@ -55,3 +61,6 @@ def downgrade() -> None:
         "idx_engagement_findings_status_seen", table_name="engagement_findings"
     )
     op.drop_table("engagement_findings")
+    op.drop_constraint(
+        "uq_reports_id_engagement", "reports", type_="unique"
+    )
