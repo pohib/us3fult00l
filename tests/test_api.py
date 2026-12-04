@@ -54,10 +54,8 @@ def test_analyze_endpoint_returns_nuclei_findings() -> None:
 
 
 def test_analysis_report_is_available_in_local_history(tmp_path, monkeypatch) -> None:
-    from vre.config import settings
-    from vre.core.models import ServiceResearch
+        from vre.core.models import ServiceResearch
 
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'api.db'}")
     monkeypatch.setattr(
         "vre.api.app.research_services",
         lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
@@ -95,7 +93,6 @@ def test_api_can_compare_two_saved_reports(tmp_path, monkeypatch) -> None:
     from vre.config import settings
     from vre.core.models import ServiceResearch
 
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'compare.db'}")
     monkeypatch.setattr(
         "vre.api.app.research_services",
         lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
@@ -164,7 +161,6 @@ def test_recommendation_status_endpoint_persists_status(tmp_path, monkeypatch) -
     from vre.config import settings
     from vre.core.models import ServiceResearch
 
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'status.db'}")
     monkeypatch.setattr(
         "vre.api.app.research_services",
         lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
@@ -264,7 +260,6 @@ def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> N
     from vre.config import settings
     from vre.core.models import ServiceResearch
 
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'workspace-api.db'}")
     monkeypatch.setattr(
         "vre.api.app.research_services",
         lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
@@ -335,7 +330,6 @@ def test_analyze_api_rejects_missing_or_closed_engagement(tmp_path, monkeypatch)
     from vre.config import settings
     from vre.storage import create_engagement, create_project, set_engagement_status
 
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'closed-api.db'}")
     missing = client.post(
         "/v1/analyze",
         json={
