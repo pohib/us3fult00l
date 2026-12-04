@@ -49,7 +49,7 @@ class ToolCapability(BaseModel):
     domains: tuple[ToolDomain, ...]
     supported_platforms: tuple[ToolPlatform, ...]
     actions: tuple[ToolAction, ...]
-    input_formats: tuple[str, ...] = ()
+    import_formats: tuple[str, ...] = ()
     output_formats: tuple[str, ...] = ()
     integration_level: IntegrationLevel = "catalog_only"
     execution_adapter: bool = False
@@ -110,7 +110,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("network", "linux", "windows"),
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("low_impact_discovery", "active_scan", "authenticated_check"),
-        input_formats=("nmap_text", "nmap_xml", "nmap_grepable"),
+        import_formats=("nmap_text", "nmap_xml", "nmap_grepable"),
         output_formats=("nmap_text", "nmap_xml", "nmap_grepable"),
         integration_level="command_guidance",
         notes="APTT can suggest bounded Nmap follow-up commands and import scan output; it does not launch Nmap.",
@@ -121,7 +121,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("web", "api", "network"),
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("active_scan", "diagnostic_validation"),
-        input_formats=("nuclei_json", "nuclei_jsonl", "nuclei_text"),
+        import_formats=("nuclei_json", "nuclei_jsonl", "nuclei_text"),
         integration_level="import_only",
         notes="Nuclei output parsing is supported; scanner execution is not implemented.",
     ),
@@ -131,7 +131,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("web", "api"),
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("active_scan", "authenticated_check", "diagnostic_validation"),
-        input_formats=("zap_xml",),
+        import_formats=("zap_xml",),
         integration_level="import_only",
         notes="ZAP XML import is supported; no ZAP adapter is launched by APTT.",
     ),
@@ -141,7 +141,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("web",),
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("active_scan", "low_impact_discovery"),
-        input_formats=("nikto_text",),
+        import_formats=("nikto_text",),
         integration_level="import_only",
     ),
     ToolCapability(
@@ -150,7 +150,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("web", "api", "database"),
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("active_scan", "diagnostic_validation", "exploit_execution"),
-        input_formats=("sqlmap_text",),
+        import_formats=("sqlmap_text",),
         integration_level="import_only",
         notes="Imported output can be analyzed; APTT does not execute sqlmap or its payloads.",
     ),
@@ -160,7 +160,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("web",),
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("passive_collection", "low_impact_discovery"),
-        input_formats=("whatweb_json",),
+        import_formats=("whatweb_json",),
         integration_level="import_only",
     ),
     ToolCapability(
@@ -169,7 +169,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("network",),
         supported_platforms=("kali", "linux", "macos"),
         actions=("active_scan",),
-        input_formats=("masscan_json",),
+        import_formats=("masscan_json",),
         integration_level="import_only",
     ),
     ToolCapability(
@@ -178,7 +178,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("container", "dependency", "cloud"),
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("passive_collection", "low_impact_discovery", "active_scan"),
-        input_formats=("trivy_json",),
+        import_formats=("trivy_json",),
         integration_level="import_only",
     ),
     ToolCapability(
@@ -187,7 +187,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("network", "linux", "windows"),
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("active_scan", "authenticated_check"),
-        input_formats=("nessus_xml",),
+        import_formats=("nessus_xml",),
         integration_level="import_only",
     ),
     ToolCapability(
@@ -196,7 +196,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("network", "linux", "windows"),
         supported_platforms=("kali", "linux"),
         actions=("active_scan", "authenticated_check"),
-        input_formats=("openvas_xml",),
+        import_formats=("openvas_xml",),
         integration_level="import_only",
     ),
     ToolCapability(
@@ -205,7 +205,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("web", "api"),
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("active_scan", "authenticated_check", "diagnostic_validation"),
-        input_formats=("burp_xml",),
+        import_formats=("burp_xml",),
         integration_level="import_only",
     ),
     ToolCapability(
@@ -214,7 +214,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("container", "dependency"),
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("passive_collection", "low_impact_discovery"),
-        input_formats=("grype_json",),
+        import_formats=("grype_json",),
         integration_level="import_only",
     ),
     ToolCapability(
@@ -223,7 +223,7 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("dependency",),
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("passive_collection", "low_impact_discovery"),
-        input_formats=("osv_scanner_json",),
+        import_formats=("osv_scanner_json",),
         integration_level="import_only",
     ),
 )
