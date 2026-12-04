@@ -191,7 +191,9 @@ When a report is saved to an Engagement, APTT also aggregates its findings into 
 
 ```bash
 aptt findings list --engagement-id <ENGAGEMENT_ID>
-aptt findings set-status <FINDING_ID> confirmed --engagement-id <ENGAGEMENT_ID>
+aptt findings set-status <FINDING_ID> confirmed --engagement-id <ENGAGEMENT_ID> \
+  --actor analyst --note "Confirmed during manual review"
+aptt findings events <FINDING_ID> --engagement-id <ENGAGEMENT_ID>
 ```
 
 Finding states: new, confirmed, false_positive, accepted, and fixed. Status is isolated by Engagement and is preserved when the same finding appears in later reports.
@@ -234,6 +236,7 @@ A user pastes raw scanner output into Open WebUI. The model calls APTT with the 
 - Read an engagement: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}`
 - Engagement findings: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/findings`
 - Update finding status: `PUT http://127.0.0.1:8765/v1/engagements/{engagement_id}/findings/{finding_id}/status`
+- Finding lifecycle events: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/findings/{finding_id}/events`
 - Aggregated recommendation history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/recommendations`
 - Add/list engagement assets: `POST/GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/assets`
 - Read an engagement-linked asset: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/assets/{asset_id}`
