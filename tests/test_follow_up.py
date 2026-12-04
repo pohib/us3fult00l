@@ -91,7 +91,7 @@ def test_windows_host_requests_read_only_os_software_and_hotfix_inventory() -> N
     assert "Get-CimInstance Win32_OperatingSystem" in item.command
     assert "Get-ItemProperty" in item.command
     assert "Get-HotFix" in item.command
-    assert "HKLM:\\\\Software" in item.command
+    assert r"HKLM:\Software" in item.command
     assert item.tool_integration_level == "command_guidance"
     assert item.tool_executable is False
     assert "installed application names and versions" in item.missing_data
