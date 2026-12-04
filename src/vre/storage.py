@@ -1364,6 +1364,7 @@ def claim_next_task(
     worker_id: str,
     actor: str,
     engagement_id: str | None = None,
+    tool_id: str | None = None,
     lease_seconds: int = 60,
 ) -> TaskRecord | None:
     """Claim the oldest queued task; row-locked dispatch rechecks current policy."""
@@ -1372,19 +1373,23 @@ def claim_next_task(
         raise ValueError("Worker ID must contain 1 to 128 characters.")
     if not 5 <= lease_seconds <= 3600:
         raise ValueError("Worker lease must be between 5 and 3600 seconds.")
+    if tool_id is not None and (not tool_id.strip() or len(tool_id) > 128):
+        raise ValueError("Worker tool filter must contain 1 to 128 characters.")
+    filters = ["status = ?"]
+    parameters: list[object] = [TaskStatus.QUEUED.value]
+    if engagement_id is not None:
+        filters.append("engagement_id = ?")
+        parameters.append(engagement_id)
+    if tool_id is not None:
+        filters.append("tool_id = ?")
+        parameters.append(tool_id.strip())
+    query = (
+        "SELECT task_id FROM tasks WHERE "
+        + " AND ".join(filters)
+        + " ORDER BY created_at, task_id LIMIT 1"
+    )
     with _connect() as connection:
-        if engagement_id is None:
-            row = connection.execute(
-                "SELECT task_id FROM tasks WHERE status = ? "
-                "ORDER BY created_at, task_id LIMIT 1",
-                (TaskStatus.QUEUED.value,),
-            ).fetchone()
-        else:
-            row = connection.execute(
-                "SELECT task_id FROM tasks WHERE status = ? AND engagement_id = ? "
-                "ORDER BY created_at, task_id LIMIT 1",
-                (TaskStatus.QUEUED.value, engagement_id),
-            ).fetchone()
+        row = connection.execute(query, tuple(parameters)).fetchone()
     if row is None:
         return None
     try:
