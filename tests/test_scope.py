@@ -222,3 +222,14 @@ def test_scope_denies_unknown_third_party_status_even_inside_inclusion() -> None
 
     assert result.allowed is False
     assert "status is unknown" in result.reason
+
+
+
+def test_scope_rejects_zero_port_in_url_authority() -> None:
+    result = evaluate_scope(
+        make_policy(),
+        make_request(target="https://example.org:0/"),
+    )
+
+    assert result.allowed is False
+    assert "port is outside the valid range" in result.reason
