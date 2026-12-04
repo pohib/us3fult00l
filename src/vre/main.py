@@ -786,7 +786,8 @@ def run(argv: Sequence[str] | None = None) -> None:
                     ensure_ascii=False,
                     indent=2,
                 ))
-                return 0 if decision.allowed else 3
+                if not decision.allowed:
+                    raise SystemExit(3)
             elif args.scope_action == "decisions":
                 decisions = list_scope_decisions(
                     args.engagement_id,
@@ -816,7 +817,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             print(f"aptt: {exc}", file=sys.stderr)
             return_code = 2
             raise SystemExit(return_code) from exc
-        return 0
+        return
     if args.command == "serve":
         uvicorn.run(
             "vre.api.app:app",
