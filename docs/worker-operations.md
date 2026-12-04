@@ -1,0 +1,81 @@
+# APTT Background Worker Operations
+
+The first production-shaped Worker is intentionally narrow: it executes only queued Nmap `quick_tcp` tasks. It does not execute other tools from the capability catalog.
+
+## Start the Worker
+
+The native Worker uses the same PostgreSQL database and migrations as the API and CLI. Apply migrations before starting it:
+
+```bash
+alembic upgrade head
+aptt worker --worker-id worker-host-a --concurrency 1
+```
+
+Useful options:
+
+- `--worker-id`: stable, unique identity for this Worker process. By default APTT combines the OS user, hostname, and PID.
+- `--concurrency`: maximum simultaneous tasks, from 1 to 16. Start conservatively.
+- `--lease-seconds`: task ownership lease, from 5 to 3600 seconds; default 60.
+- `--poll-interval`: queue polling interval in seconds; default 1.
+- `--once`: claim and process at most one eligible task, then exit.
+- `--engagement-id`: restrict `--once` to one Engagement.
+
+The Worker requires Nmap on `PATH`. The Compose deployment includes a separate Worker image with Nmap installed:
+
+```bash
+docker compose up --build -d
+docker compose logs -f worker
+```
+
+The Compose Worker has a 70-second shutdown grace period so it can stop claiming tasks and drain bounded Nmap executions (the current subprocess timeout is 60 seconds). Set `APTT_WORKER_ID` explicitly when overriding the default identity or managing replicas manually. Every concurrently running Worker must have a distinct ID.
+
+## Queue behavior
+
+Task creation follows the Engagement operating mode:
+
+- **Manual:** task remains `awaiting_operator` until `operator_start`.
+- **Assisted:** task remains `awaiting_approval` until approved.
+- **Automated:** task enters `queued` only if queue-time Scope/impact checks pass and no separate approval is required.
+
+The Worker only claims `tool_id=nmap` tasks. Other queued tasks remain untouched until an executable adapter for their tool is implemented. Currently supported task parameters are:
+
+- `action=active_scanning`
+- `tool_id=nmap`
+- `input.profile=quick_tcp` (or omitted, which defaults to `quick_tcp`)
+
+The adapter performs a bounded TCP connect scan of the Nmap fast-port set. It does not use raw SYN packets or execute NSE scripts.
+
+## Scope and execution boundary
+
+Before dispatch, APTT rechecks that the Engagement is active, its operating/impact profile has not changed, the task's Scope-decision lineage is intact, and the current Scope/impact policy still permits the task. Immediately before process creation, `PersistentScopeExecutionGate` checks the exact target/action/protocol context again and persists a fresh decision.
+
+A configured Scope policy with port-specific inclusions does not authorize this current all-fast-ports profile; such a task is denied rather than silently scanning ports outside the permitted list. Explicit Unscoped mode skips target allowlist matching only. It does not establish legal authorization or bypass impact/action controls.
+
+## Observe, cancel, and retrieve results
+
+```bash
+aptt tasks list --engagement-id <ENGAGEMENT_ID>
+aptt tasks show <TASK_ID>
+aptt tasks events <TASK_ID>
+aptt tasks artifacts <TASK_ID>
+```
+
+Cancel a running task:
+
+```bash
+aptt tasks transition <TASK_ID> --action cancel --actor operator
+```
+
+The Worker polls cancellation state, cancels the execution coroutine, and relies on the subprocess executor to terminate the process group (SIGTERM followed by bounded SIGKILL escalation where supported). It then acknowledges cancellation in the task state machine.
+
+Artifact metadata is available from `GET /v1/tasks/{task_id}/artifacts`; download raw bytes from `GET /v1/tasks/{task_id}/artifacts/{artifact_id}`. The response includes the SHA-256 digest in `X-Content-SHA256`. Raw XML, stderr (when present), and normalized JSON are stored as immutable task artifacts.
+
+## Failure and recovery semantics
+
+- A missing Nmap binary, unsupported profile, nonzero exit, timeout, output-limit violation, or parse failure marks the task failed. When process output exists, raw bytes are retained before a parse failure is reported.
+- A Scope denial immediately before launch marks the task blocked; no process is created.
+- Worker heartbeats renew leases only while the same Worker owns a non-expired lease.
+- Expired leases are marked failed with an uncertain-outcome message. APTT does not automatically replay work whose external side effects may have occurred.
+- A graceful shutdown stops new claims and drains active tasks. If a Worker is killed abruptly outside container supervision, an Nmap child process may outlive its parent; expired-lease recovery records uncertainty but does not yet provide cross-platform PID/process-group recovery. Review the target and host before manually retrying.
+
+Worker actor IDs are currently caller-supplied audit labels, not authenticated user identities. Remote API security, authenticated operator identity, distributed priorities/dependencies, and adapters beyond Nmap remain separate implementation work.
