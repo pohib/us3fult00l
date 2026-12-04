@@ -657,7 +657,9 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
     )
 
     project = create_project("CWE hypothesis workspace")
-    engagement = create_engagement(project.project_id, "CWE mapping assessment")
+    engagement = create_engagement(
+        project.project_id, "CWE mapping assessment", scope_mode="unscoped"
+    )
     finding = Finding(source="burp", title="Potential authorization weakness")
     save_report(
         ResearchReport(
