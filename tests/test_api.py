@@ -499,6 +499,13 @@ def test_task_manager_api_persists_idempotent_tasks_and_transitions() -> None:
     assert repeated.status_code == 200
     assert repeated.json()["task_id"] == task["task_id"]
 
+    conflicting = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json={**payload, "target": "198.51.100.41"},
+    )
+    assert conflicting.status_code == 409
+    assert "different parameters" in conflicting.json()["detail"]
+
     started = client.post(
         f"/v1/tasks/{task['task_id']}/transition",
         json={"action": "operator_start", "actor": "api-test-operator"},
