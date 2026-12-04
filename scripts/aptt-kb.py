@@ -9,7 +9,7 @@ from pathlib import Path
 APP_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP_ROOT / "src"))
 
-from vre.knowledge_base_cli import run_kb_cli
+from vre.knowledge_base_cli import run_kb_cli  # noqa: E402
 
 
 if __name__ == "__main__":
