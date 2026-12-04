@@ -223,7 +223,6 @@ Copy its ID:
 ```bash
 SCOPED_ENGAGEMENT_ID="<SCOPED_ENGAGEMENT_ID>"
 aptt engagements show "$SCOPED_ENGAGEMENT_ID"
-aptt scope show --engagement-id "$SCOPED_ENGAGEMENT_ID"
 ```
 
 A Scoped Engagement without a configured Scope policy must not silently become Unscoped. Verify that a decision is rejected before adding a policy:
