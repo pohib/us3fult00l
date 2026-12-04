@@ -739,6 +739,7 @@ def test_task_artifact_api_lists_metadata_and_downloads_immutable_bytes() -> Non
             "tool_id": "nmap",
             "idempotency_key": "artifact-api-task-001",
             "created_by": "api-test-operator",
+            "third_party": False,
         },
     ).json()
     raw = b"<nmaprun />"
