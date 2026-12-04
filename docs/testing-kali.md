@@ -47,16 +47,6 @@ The launcher quietly ensures PostgreSQL, API, and Worker are running. It does no
 curl -fsS http://127.0.0.1:8765/health
 curl -fsS http://127.0.0.1:8765/v1/tools/capabilities | python -m json.tool
 curl -fsS http://127.0.0.1:8765/v1/projects | python -m json.tool
-curl -fsS "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID" | python -m json.tool
-curl -fsS "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID/recommendations" | python -m json.tool
-curl -fsS "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID/tasks" | python -m json.tool
-```
-
-After the task has been created, also check its event and artifact API routes:
-
-```bash
-curl -fsS "http://127.0.0.1:8765/v1/tasks/$TASK_ID/events" | python -m json.tool
-curl -fsS "http://127.0.0.1:8765/v1/tasks/$TASK_ID/artifacts" | python -m json.tool
 ```
 
 The health endpoint should return a healthy response. The capability endpoint should return the declared tool catalog; catalog presence does not mean a tool is executable.
