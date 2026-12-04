@@ -136,6 +136,10 @@ class FollowUpRecommendation(BaseModel):
     objective: str
     tool: str
     command: str
+    tool_integration_level: Literal["catalog_only", "command_guidance", "import_only"] | None = None
+    tool_executable: bool = False
+    tool_selection_reason: str = ""
+    tool_constraints: list[str] = Field(default_factory=list)
     expected_evidence: str
     priority: Literal["critical", "high", "medium", "low"] = "medium"
     status: Literal["suggested", "executed", "inconclusive", "completed"] = "suggested"
