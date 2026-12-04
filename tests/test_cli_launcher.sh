@@ -19,9 +19,9 @@ printf '%s\n' "$*" >> "$APTT_TEST_DOCKER_LOG"
 if [[ "${1:-}" == "info" ]]; then
   exit 0
 fi
-if [[ "${1:-}" == "compose" && "${5:-}" == "up" ]]; then
+if [[ "${1:-}" == "compose" && "$*" == *" up -d --no-deps postgres api worker"* ]]; then
   printf 'COMPOSE_CONTAINER_SUMMARY\n'
-elif [[ "${1:-}" == "compose" && "${5:-}" == "run" ]]; then
+elif [[ "${1:-}" == "compose" && "$*" == *" run --no-deps --rm cli"* ]]; then
   printf 'CLI_OUTPUT\n'
 fi
 DOCKER
