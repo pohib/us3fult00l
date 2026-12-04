@@ -13,8 +13,8 @@ def test_selects_nmap_for_network_discovery_without_claiming_execution() -> None
     assert result.status == "candidate"
     assert result.selected_tool_id == "nmap"
     assert result.integration_level == "command_guidance"
-    assert result.executable is False
-    assert any("no implemented" in reason for reason in result.reasons)
+    assert result.executable is True
+    assert any("implemented APTT execution adapter" in reason for reason in result.reasons)
     assert any("scope" in constraint for constraint in result.constraints)
 
 
