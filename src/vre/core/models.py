@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from typing import Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
@@ -141,8 +142,35 @@ class FollowUpRecommendation(BaseModel):
     next_action: str
 
 
+class ProjectRecord(BaseModel):
+    """Persistent container for one assessed product, organization, or environment."""
+
+    project_id: str = Field(default_factory=lambda: str(uuid4()), min_length=36, max_length=36)
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
+    status: Literal["active", "archived"] = "active"
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class EngagementRecord(BaseModel):
+    """One authorized assessment campaign within a project."""
+
+    engagement_id: str = Field(default_factory=lambda: str(uuid4()), min_length=36, max_length=36)
+    project_id: str = Field(min_length=36, max_length=36)
+    name: str = Field(min_length=1, max_length=120)
+    objective: str = Field(default="", max_length=2000)
+    status: Literal["active", "closed", "archived"] = "active"
+    assessment_profile: Literal["black_box", "gray_box", "white_box", "mixed"] = "black_box"
+    operating_mode: Literal["manual", "assisted", "automated"] = "manual"
+    scope: dict[str, list[str]] | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
 class ResearchReport(BaseModel):
     report_id: int | None = Field(default=None, ge=1)
+    engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
     source_name: str | None = None
     source_sha256: str | None = None
     schema_version: str = "1.0"
