@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -7,8 +8,6 @@ from vre.core.models import ParseResult
 from vre.core.scope import ScopeAction, ScopeDecision
 from vre.tools.adapter import ExecutionDenied, ProcessResult, ToolAvailability, ToolUnavailable
 from vre.tools.execution import NmapExecutionService
-from vre.tools.nmap import NmapAdapter
-
 
 
 def _available_nmap() -> ToolAvailability:
@@ -44,16 +43,17 @@ def test_nmap_execution_service_preflights_before_executor(monkeypatch) -> None:
     target = "192.0.2.15"
     recorded = []
     executed = []
+    decisions = []
 
     def record(request, *, created_by, task_id=None):
         recorded.append((request, created_by, task_id))
-        return _decision(engagement_id, target, allowed=True)
+        decision = _decision(engagement_id, target, allowed=True)
+        decisions.append(decision)
+        return decision
 
     async def execute(self, command, *, context):
         executed.append((command, context))
-        assert context.scope_decision_id == recorded[0][0].model_dump().get(
-            "decision_id", context.scope_decision_id
-        )
+        assert context.scope_decision_id == decisions[0].decision_id
         return ProcessResult(
             exit_code=0,
             stdout=b"<nmaprun></nmaprun>",
@@ -63,7 +63,6 @@ def test_nmap_execution_service_preflights_before_executor(monkeypatch) -> None:
             duration_seconds=0.01,
         )
 
-    monkeypatch.setattr("vre.tools.nmap.NmapAdapter.detect", lambda self: _available_nmap())
     monkeypatch.setattr("vre.tools.nmap.NmapAdapter.detect", lambda self: _available_nmap())
     monkeypatch.setattr("vre.tools.nmap.NmapAdapter.detect", lambda self: _available_nmap())
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
@@ -78,7 +77,6 @@ def test_nmap_execution_service_preflights_before_executor(monkeypatch) -> None:
         ),
     )
 
-    import asyncio
 
     result = asyncio.run(
         NmapExecutionService(actor="operator", gate=RecordingGate()).run_quick_tcp(
@@ -154,7 +152,6 @@ def test_nmap_execution_service_rejects_invalid_target_before_scope_lookup(monke
             )
         )
     assert called is False
-
 
 
 def test_nmap_execution_service_requires_detected_binary_before_scope(monkeypatch) -> None:
