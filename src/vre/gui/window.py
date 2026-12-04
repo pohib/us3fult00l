@@ -11,15 +11,20 @@ from uuid import uuid4
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QMessageBox,
     QPushButton,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -529,38 +534,156 @@ class MainWindow(QMainWindow):
             return configured
         return [(key.replace("_", " ").title(), key) for key in rows[0]]
 
+    @staticmethod
+    def _engagement_payload(
+        *,
+        name: str,
+        objective: str,
+        assessment_profile: str,
+        operating_mode: str,
+        scope_mode: str,
+        execution_impact_profile: str,
+    ) -> dict[str, str]:
+        """Build the API payload from the explicit engagement setup choices."""
+        return {
+            "name": name.strip(),
+            "objective": objective.strip(),
+            "assessment_profile": assessment_profile,
+            "operating_mode": operating_mode,
+            "scope_mode": scope_mode,
+            "execution_impact_profile": execution_impact_profile,
+        }
+
+    def _create_project_dialog(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Create project")
+        dialog.setMinimumWidth(440)
+        layout = QFormLayout(dialog)
+        name = QLineEdit()
+        name.setPlaceholderText("e.g. Corporate infrastructure assessment")
+        description = QTextEdit()
+        description.setPlaceholderText("Purpose, environment and project notes")
+        description.setFixedHeight(100)
+        layout.addRow("Project name", name)
+        layout.addRow("Description", description)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Create
+            | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addRow(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        if not name.text().strip():
+            QMessageBox.information(self, "Create project", "Enter a project name.")
+            return
+        self._request(
+            "POST",
+            "/v1/projects",
+            lambda _result: self.load_projects(),
+            payload={
+                "name": name.text().strip(),
+                "description": description.toPlainText().strip() or None,
+            },
+        )
+
+    def _create_engagement_dialog(self) -> None:
+        if not self.project_id:
+            QMessageBox.information(
+                self, "Create engagement", "Select or create a project first."
+            )
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("New assessment engagement")
+        dialog.setMinimumWidth(520)
+        layout = QFormLayout(dialog)
+
+        name = QLineEdit()
+        name.setPlaceholderText("e.g. External perimeter assessment")
+        objective = QTextEdit()
+        objective.setPlaceholderText(
+            "What should be assessed and what outcomes are expected?"
+        )
+        objective.setFixedHeight(90)
+
+        profile = QComboBox()
+        profile.addItem("Black box — no internal knowledge", "black_box")
+        profile.addItem("Gray box — limited internal knowledge", "gray_box")
+        profile.addItem("White box — full internal knowledge", "white_box")
+        profile.addItem("Mixed — different knowledge levels", "mixed")
+
+        mode = QComboBox()
+        mode.addItem("Manual — operator starts each task", "manual")
+        mode.addItem("Assisted — tasks require approval", "assisted")
+        mode.addItem("Automated — policy-controlled dispatch", "automated")
+
+        scope_mode = QComboBox()
+        scope_mode.addItem("Scoped — enforce configured target boundaries", "scoped")
+        scope_mode.addItem("Unscoped — no Scope allowlist boundary", "unscoped")
+
+        impact = QComboBox()
+        impact.addItem("Passive", "passive")
+        impact.addItem("Low impact", "low_impact")
+        impact.addItem("Active", "active")
+        impact.addItem("Intrusive", "intrusive")
+
+        layout.addRow("Engagement name", name)
+        layout.addRow("Objective", objective)
+        layout.addRow("Assessment profile", profile)
+        layout.addRow("Operating mode", mode)
+        layout.addRow("Scope mode", scope_mode)
+        layout.addRow("Execution impact ceiling", impact)
+
+        hint = QLabel(
+            "Scope mode is a technical target boundary, not a legal authorization. "
+            "Scoped engagements need a separately configured Scope policy before "
+            "targeted tasks can run. Unscoped skips only Scope allowlist matching; "
+            "execution-impact limits and task controls still apply."
+        )
+        hint.setWordWrap(True)
+        hint.setObjectName("pageSubtitle")
+        layout.addRow(hint)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Create
+            | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addRow(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        if not name.text().strip():
+            QMessageBox.information(
+                self, "Create engagement", "Enter an engagement name."
+            )
+            return
+
+        payload = self._engagement_payload(
+            name=name.text(),
+            objective=objective.toPlainText(),
+            assessment_profile=str(profile.currentData()),
+            operating_mode=str(mode.currentData()),
+            scope_mode=str(scope_mode.currentData()),
+            execution_impact_profile=str(impact.currentData()),
+        )
+        self._request(
+            "POST",
+            f"/v1/projects/{self.project_id}/engagements",
+            lambda result: self._engagement_created(result),
+            payload=payload,
+        )
+
+    def _engagement_created(self, result: dict[str, Any]) -> None:
+        self.engagement_id = result.get("engagement_id")
+        self.load_engagements()
+
     def create_current_item(self) -> None:
         if self.current_page == "projects":
-            name, accepted = QInputDialog.getText(self, "New project", "Project name:")
-            if accepted and name.strip():
-                self._request(
-                    "POST",
-                    "/v1/projects",
-                    lambda _result: self.load_projects(),
-                    payload={"name": name.strip()},
-                )
-        elif self.current_page == "engagements" and self.project_id:
-            name, accepted = QInputDialog.getText(
-                self, "New engagement", "Engagement name:"
-            )
-            if not accepted or not name.strip():
-                return
-            mode, mode_accepted = QInputDialog.getItem(
-                self,
-                "Scope mode",
-                "Technical target boundary:",
-                ["scoped", "unscoped"],
-                0,
-                False,
-            )
-            if not mode_accepted:
-                return
-            self._request(
-                "POST",
-                f"/v1/projects/{self.project_id}/engagements",
-                lambda _result: self.load_engagements(),
-                payload={"name": name.strip(), "scope_mode": mode},
-            )
+            self._create_project_dialog()
+        elif self.current_page == "engagements":
+            self._create_engagement_dialog()
         elif self.current_page == "assets" and self.engagement_id:
             asset_type, accepted = QInputDialog.getItem(
                 self,
