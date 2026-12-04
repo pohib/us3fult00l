@@ -141,6 +141,13 @@ still required before existing installations can migrate their historical data;
 do not delete the old database file until that importer is implemented and its
 verification report confirms a complete transfer.
 
+The one-time importer is now available as `aptt-import-sqlite`. After applying the
+PostgreSQL migrations, run `aptt-import-sqlite ./data/vre.db --dry-run` to inspect
+source counts, then run `aptt-import-sqlite ./data/vre.db` to import into an empty
+PostgreSQL database. The importer opens SQLite read-only, writes in one transaction,
+refuses to merge into non-empty tables, and preserves report IDs. See
+[docs/postgresql-migration.md](docs/postgresql-migration.md) for the full procedure.
+
 The native local API permits loopback clients without a token. The Compose API requires
 `APTT_API_TOKEN` for non-loopback container-network clients and is published only on
 host loopback. TLS and full user/project authorization are not implemented; do not
