@@ -732,6 +732,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 
 ## Milestone 7 — Guided follow-up reconnaissance (APTT Core; no LLM dependency)
 - [x] Build the declarative Tool Capability Registry for domain/action/platform/import-format coverage; distinguish import-only, command-guidance, and executable adapters, and never imply a binary is installed or executable merely because it is catalogued.
+- [x] Integrate an explainable, deterministic capability-selection layer into follow-up planning and CLI reports; filter by domain/action/platform, honor compatible preferred tools, preserve no-match states, and explicitly expose integration maturity and adapter readiness. This does not yet execute tools or enforce engagement scope.
 - [x] Expand the candidate catalog to 60+ tools across network, web/API, AD/identity, Linux/Windows, Wi-Fi/Bluetooth, mobile, cloud, containers/Kubernetes, source/dependencies, packet analysis, password auditing, and firmware; all newly added candidates remain explicitly catalog-only until validated adapters and tests exist.
 - [x] Persist the Project → Engagement workspace foundation with stable identifiers, lifecycle state, assessment profile, operating mode, objective, and a declared scope record; expose create/list/status operations through CLI and local API.
 - [x] Complete and CI-verify direct project and engagement detail/retrieval operations through CLI and local API.
