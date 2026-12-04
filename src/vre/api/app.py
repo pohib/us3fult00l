@@ -45,6 +45,7 @@ from vre.storage import (
     get_engagement,
     get_engagement_findings,
     get_engagement_recommendations,
+    get_engagement_timeline,
     get_project,
     get_recommendation_statuses,
     get_report,
@@ -541,6 +542,23 @@ def engagement_scope_decisions_endpoint(
                 "decision": item["decision"].model_dump(mode="json"),
             }
             for item in records
+        ]
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/timeline")
+def engagement_timeline_endpoint(
+    engagement_id: str, limit: int = 200
+) -> dict[str, object]:
+    """Return a unified chronological event stream for one engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if not 1 <= limit <= 500:
+        raise HTTPException(status_code=422, detail="Timeline limit must be 1..500")
+    return {
+        "events": [
+            item.model_dump(mode="json")
+            for item in get_engagement_timeline(engagement_id, limit=limit)
         ]
     }
 
