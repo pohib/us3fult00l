@@ -267,6 +267,13 @@ def record_scope_decision(
         ).fetchone()
         if engagement["scope_mode"] == "unscoped":
             decision = evaluate_unscoped_scope(request)
+        else:
+            if policy_row is None:
+                raise ValueError(
+                    "Scoped engagement has no saved Scope policy; refusing to fail open."
+                )
+            policy = ScopePolicy.model_validate(_json_load(policy_row["scope_policy_json"]))
+            decision = evaluate_scope(policy, request)
         impact_profile = engagement["execution_impact_profile"]
         if not impact_profile_allows_action(impact_profile, request.action):
             decision = decision.model_copy(
