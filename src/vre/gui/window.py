@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from uuid import uuid4
 from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
@@ -143,7 +144,7 @@ class MainWindow(QMainWindow):
         self.create_button = QPushButton("New…")
         self.create_button.clicked.connect(self.create_current_item)
         self.status_button = QPushButton("Update status")
-        self.status_button.clicked.connect(self.update_selected_finding)
+        self.status_button.clicked.connect(self.update_selected_item)
         self.action_bar.addWidget(self.status_button)
         self.action_bar.addWidget(self.create_button)
         content_layout.addLayout(self.action_bar)
@@ -308,8 +309,13 @@ class MainWindow(QMainWindow):
         for _label, nav_id in self._NAVIGATION:
             button = getattr(self, f"_nav_{nav_id}")
             button.setChecked(nav_id == page_id)
-        self.create_button.setVisible(page_id in {"projects", "engagements", "assets"})
-        self.status_button.setVisible(page_id == "findings")
+        self.create_button.setVisible(
+            page_id in {"projects", "engagements", "assets", "tasks"}
+        )
+        self.status_button.setVisible(page_id in {"findings", "tasks"})
+        self.status_button.setText(
+            "Update status" if page_id == "findings" else "Task action"
+        )
         self.action_label.setText(
             "Assessment overview" if page_id == "dashboard" else self.page_title.text()
         )
@@ -533,36 +539,113 @@ class MainWindow(QMainWindow):
                     "created_by": "desktop-user",
                 },
             )
+        elif self.current_page == "tasks" and self.engagement_id:
+            task_type, accepted = QInputDialog.getText(
+                self, "New task", "Task type:", text="network_discovery"
+            )
+            if not accepted or not task_type.strip():
+                return
+            target, accepted = QInputDialog.getText(
+                self, "New task", "Target (IP or hostname):"
+            )
+            if not accepted or not target.strip():
+                return
+            action, accepted = QInputDialog.getItem(
+                self,
+                "New task",
+                "Action category:",
+                [
+                    "passive_collection", "low_impact_discovery", "active_scanning",
+                    "authenticated_checks", "diagnostic_validation",
+                ],
+                2,
+                False,
+            )
+            if not accepted:
+                return
+            tool_id, accepted = QInputDialog.getText(
+                self, "New task", "Tool ID:", text="nmap"
+            )
+            if not accepted or not tool_id.strip():
+                return
+            self._request(
+                "POST",
+                f"/v1/engagements/{self.engagement_id}/tasks",
+                lambda _result: self.load_current_page(),
+                payload={
+                    "task_type": task_type.strip(),
+                    "target": target.strip(),
+                    "action": action,
+                    "tool_id": tool_id.strip(),
+                    "idempotency_key": str(uuid4()),
+                    "created_by": "desktop-user",
+                    "input_data": {"profile": "quick_tcp", "enrich": True},
+                },
+            )
 
-    def update_selected_finding(self) -> None:
+    def update_selected_item(self) -> None:
         if not self.engagement_id:
             return
-        table = self._tables["findings"]
-        row = table.currentRow()
-        if row < 0:
-            QMessageBox.information(self, "Findings", "Select a finding first.")
+        if self.current_page == "findings":
+            table = self._tables["findings"]
+            row = table.currentRow()
+            if row < 0:
+                QMessageBox.information(self, "Findings", "Select a finding first.")
+                return
+            finding_id = table.item(row, 5)
+            if finding_id is None:
+                return
+            status, accepted = QInputDialog.getItem(
+                self,
+                "Finding status",
+                "New lifecycle state:",
+                ["new", "confirmed", "false_positive", "accepted", "fixed"],
+                1,
+                False,
+            )
+            if not accepted:
+                return
+            note, _ = QInputDialog.getText(self, "Finding note", "Reason / note:")
+            self._request(
+                "PUT",
+                f"/v1/engagements/{self.engagement_id}/findings/{finding_id.text()}/status",
+                lambda _result: self.load_current_page(),
+                payload={"status": status, "actor": "desktop-user", "note": note},
+            )
             return
-        finding_column = 5
-        finding_id = table.item(row, finding_column)
-        if finding_id is None:
-            return
-        status, accepted = QInputDialog.getItem(
-            self,
-            "Finding status",
-            "New lifecycle state:",
-            ["new", "confirmed", "false_positive", "accepted", "fixed"],
-            1,
-            False,
-        )
-        if not accepted:
-            return
-        note, _ = QInputDialog.getText(self, "Finding note", "Reason / note:")
-        self._request(
-            "PUT",
-            f"/v1/engagements/{self.engagement_id}/findings/{finding_id.text()}/status",
-            lambda _result: self.load_current_page(),
-            payload={"status": status, "actor": "desktop-user", "note": note},
-        )
+        if self.current_page == "tasks":
+            table = self._tables["tasks"]
+            row = table.currentRow()
+            if row < 0:
+                QMessageBox.information(self, "Tasks", "Select a task first.")
+                return
+            task_id = table.item(row, 4)
+            status_item = table.item(row, 3)
+            if task_id is None or status_item is None:
+                return
+            actions = {
+                "awaiting_operator": ["operator_start", "cancel"],
+                "awaiting_approval": ["approve", "cancel"],
+                "queued": ["cancel"],
+                "running": ["cancel"],
+                "failed": ["retry", "cancel"],
+            }.get(status_item.text(), [])
+            if not actions:
+                QMessageBox.information(
+                    self, "Tasks", "No lifecycle action is available for this task."
+                )
+                return
+            action, accepted = QInputDialog.getItem(
+                self, "Task action", "Action:", actions, 0, False
+            )
+            if not accepted:
+                return
+            self._request(
+                "POST",
+                f"/v1/tasks/{task_id.text()}/transition",
+                lambda _result: self.load_current_page(),
+                payload={"action": action, "actor": "desktop-user"},
+            )
 
     def closeEvent(self, event: Any) -> None:
         self.api.close()
