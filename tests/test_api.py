@@ -356,3 +356,20 @@ def test_analyze_api_rejects_missing_or_closed_engagement(tmp_path, monkeypatch)
         },
     )
     assert closed.status_code == 409
+
+
+
+def test_tool_capability_api_filters_declared_catalog() -> None:
+    response = client.get(
+        "/v1/tools/capabilities",
+        params={"domain": "web", "action": "active_scan"},
+    )
+
+    assert response.status_code == 200
+    tool_ids = {item["tool_id"] for item in response.json()["tools"]}
+    assert "nuclei" in tool_ids
+    assert "owasp-zap" in tool_ids
+    assert all(
+        item["execution_adapter"] is False
+        for item in response.json()["tools"]
+    )
