@@ -51,7 +51,10 @@ class ApiClient:
         if response.is_error:
             try:
                 payload = response.json()
-                detail = payload.get("detail", payload)
+                detail = (
+                    payload.get("detail", payload)
+                    if isinstance(payload, dict) else payload
+                )
             except ValueError:
                 detail = response.text[:1000]
             raise ApiClientError(f"APTT API returned {response.status_code}: {detail}")
