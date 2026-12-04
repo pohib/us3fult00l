@@ -205,8 +205,50 @@ def _host_finding_context(
         return "", [], ""
 
     cve_ids = sorted({cve for finding in host_findings for cve in finding.cve_ids})
+    cwe_ids = sorted({cwe for finding in host_findings for cwe in finding.cwe_ids})
+    descriptions = sorted({finding.title for finding in host_findings if finding.title})
     if not cve_ids:
-        return "", [], ""
+        title_context = (
+            f" Scanner finding title(s): {', '.join(descriptions[:3])}."
+            if descriptions else ""
+        )
+        if cwe_ids:
+            identifiers = ", ".join(cwe_ids)
+            context = (
+                "Imported scanner evidence is classified under CWE weakness "
+                f"category/categories {identifiers}."
+                + title_context
+                + " CWE classification describes a weakness class; it does not "
+                "establish that the affected component is vulnerable or exploitable."
+            )
+            missing = [
+                "the exact affected component, version, and configuration",
+                "the affected endpoint or code path and its security-relevant request/response evidence",
+                "reproduction preconditions and a focused validation result",
+            ]
+            next_action = (
+                "Review the original scanner evidence, identify the affected component "
+                "and execution path, then perform a focused non-destructive validation "
+                "before treating the weakness as confirmed."
+            )
+            return context, missing, next_action
+        context = (
+            "Imported scanner finding(s) are correlated to this host, but no CVE or "
+            "CWE identifier is available."
+            + title_context
+            + " Treat the scanner output as an unverified lead until its underlying "
+            "evidence and affected component are reviewed."
+        )
+        missing = [
+            "the exact affected asset, endpoint, or component",
+            "the original scanner request/response or equivalent supporting evidence",
+            "reproduction preconditions and a focused validation result",
+        ]
+        next_action = (
+            "Inspect the original scanner record and raw evidence, determine what "
+            "component and behavior it refers to, then perform a focused validation."
+        )
+        return context, missing, next_action
 
     enriched = {item.cve_id: item for item in vulnerabilities if item.cve_id in cve_ids}
     unresolved = sorted(
@@ -217,7 +259,6 @@ def _host_finding_context(
         cve_id for cve_id in cve_ids
         if cve_id in enriched and enriched[cve_id].affected == "not_affected"
     )
-    descriptions = sorted({finding.title for finding in host_findings if finding.title})
     context = (
         "Imported scanner evidence reports CVE candidate(s) "
         + ", ".join(cve_ids)

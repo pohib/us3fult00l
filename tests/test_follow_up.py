@@ -1044,3 +1044,56 @@ def test_scanner_cve_finding_rejects_non_http_matched_url_for_correlation() -> N
     package = next(item for item in recommendations if item.tool == "host-shell")
 
     assert "CVE-2025-54323" not in package.reason
+
+
+def test_scanner_cwe_finding_creates_component_and_validation_gaps() -> None:
+    from vre.core.models import Finding
+
+    host = HostFingerprint(
+        address="192.0.2.94",
+        hostname="app.example.test",
+        status="up",
+        os_matches=["Linux"],
+    )
+    finding = Finding(
+        source="zap",
+        title="Missing anti-CSRF protection",
+        host="192.0.2.94",
+        cwe_ids=["CWE-352"],
+    )
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], [finding]
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CWE-352" in package.reason
+    assert "does not establish" in package.reason
+    assert "exact affected component, version, and configuration" in package.missing_data
+    assert any("request/response evidence" in item for item in package.missing_data)
+    assert "focused non-destructive validation" in package.next_action
+
+
+def test_generic_scanner_finding_is_preserved_as_unverified_host_lead() -> None:
+    from vre.core.models import Finding
+
+    host = HostFingerprint(
+        address="192.0.2.95",
+        hostname="app.example.test",
+        status="up",
+        os_matches=["Linux"],
+    )
+    finding = Finding(
+        source="burp",
+        title="Interesting response behavior",
+        host="192.0.2.95",
+    )
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], [finding]
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "no CVE or CWE identifier" in package.reason
+    assert "Interesting response behavior" in package.reason
+    assert "original scanner request/response" in " ".join(package.missing_data)
+    assert "focused validation" in package.next_action
+
