@@ -423,7 +423,7 @@ class MainWindow(QMainWindow):
             in {"projects", "engagements", "findings", "recommendations", "tasks"}
         )
         self.download_button.setVisible(page_id == "evidence")
-        self.details_button.setVisible(page_id in {"tasks", "assets", "findings"})
+        self.details_button.setVisible(page_id in {"engagements", "tasks", "assets", "findings"})
         action_labels = {
             "projects": "Archive project",
             "engagements": "Update lifecycle",
@@ -1134,7 +1134,9 @@ class MainWindow(QMainWindow):
 
     def show_selected_details(self) -> None:
         """Open the detail workspace for the selected task or asset."""
-        if self.current_page == "tasks":
+        if self.current_page == "engagements":
+            self.show_selected_engagement_details()
+        elif self.current_page == "tasks":
             self.show_selected_task_details()
         elif self.current_page == "assets":
             self.show_selected_asset_details()
@@ -1142,6 +1144,77 @@ class MainWindow(QMainWindow):
             self.show_selected_finding_details()
 
 
+
+    def show_selected_engagement_details(self) -> None:
+        """Show persisted engagement setup and versioned Scope policy history."""
+        if self.current_page != "engagements":
+            return
+        table = self._tables["engagements"]
+        row = table.currentRow()
+        if row < 0:
+            QMessageBox.information(
+                self, "Engagement details", "Select an engagement first."
+            )
+            return
+        engagement_item = table.item(row, 4)
+        if engagement_item is None or not engagement_item.text():
+            return
+        engagement_id = engagement_item.text()
+        active_dialog = getattr(self, "_active_engagement_dialog", None)
+        if active_dialog is not None:
+            active_dialog.close()
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Engagement details")
+        self._fit_dialog_to_screen(dialog, preferred_width=900, preferred_height=680)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("Engagement " + engagement_id)
+        heading.setWordWrap(True)
+        heading.setObjectName("pageSubtitle")
+        layout.addWidget(heading)
+
+        tabs = QTabWidget()
+        configuration_view = QPlainTextEdit()
+        configuration_view.setObjectName("engagementConfigurationView")
+        configuration_view.setReadOnly(True)
+        scope_history_view = QPlainTextEdit()
+        scope_history_view.setObjectName("engagementScopeHistoryView")
+        scope_history_view.setReadOnly(True)
+        tabs.addTab(configuration_view, "Assessment configuration")
+        tabs.addTab(scope_history_view, "Scope policy history")
+        layout.addWidget(tabs, 1)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        self._active_engagement_dialog = dialog
+        dialog.finished.connect(
+            lambda _result: setattr(self, "_active_engagement_dialog", None)
+        )
+        dialog.show()
+
+        def show_configuration(result: dict[str, Any]) -> None:
+            configuration_view.setPlainText(
+                json.dumps(result, ensure_ascii=False, indent=2)
+            )
+
+        def show_scope_history(result: dict[str, Any]) -> None:
+            history = result.get("history", [])
+            scope_history_view.setPlainText(
+                json.dumps(history, ensure_ascii=False, indent=2)
+                if history else "No Scope policy versions have been configured."
+            )
+
+        self._request(
+            "GET",
+            f"/v1/engagements/{engagement_id}",
+            show_configuration,
+        )
+        self._request(
+            "GET",
+            f"/v1/engagements/{engagement_id}/scope/history",
+            show_scope_history,
+        )
 
     def show_selected_finding_details(self) -> None:
         """Show one engagement finding and its append-only analyst event history."""
