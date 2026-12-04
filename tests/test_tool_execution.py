@@ -206,3 +206,25 @@ def test_nmap_execution_service_requires_detected_binary_before_scope(monkeypatc
             )
         )
     assert called is False
+
+
+
+def test_nmap_execution_service_rejects_hostname_until_dns_is_scope_bound(monkeypatch) -> None:
+    called = False
+
+    def record(*args, **kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("Hostname targets must not reach scope persistence.")
+
+    monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
+
+    with pytest.raises(ExecutionDenied, match="literal IP address"):
+        asyncio.run(
+            NmapExecutionService(actor="operator", gate=RecordingGate()).run_quick_tcp(
+                engagement_id=str(uuid4()),
+                target="scan.example.test",
+                third_party=False,
+            )
+        )
+    assert called is False
