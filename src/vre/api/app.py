@@ -27,6 +27,7 @@ from vre.storage import (
     create_engagement,
     create_project,
     get_engagement,
+    get_engagement_recommendations,
     get_project,
     get_recommendation_statuses,
     get_report,
@@ -280,3 +281,17 @@ def project_status_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"project_id": project_id, "status": request.status}
+
+
+
+@app.get("/v1/engagements/{engagement_id}/recommendations")
+def engagement_recommendations_endpoint(engagement_id: str) -> dict[str, object]:
+    """List canonical recommendations aggregated across reports in one engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return {
+        "recommendations": [
+            item.model_dump(mode="json")
+            for item in get_engagement_recommendations(engagement_id)
+        ]
+    }
