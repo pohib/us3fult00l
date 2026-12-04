@@ -272,7 +272,7 @@ def _analyze(
             pasted_lines: list[str] = []
             total_chars = 0
             while True:
-                line = sys.stdin.readline()
+                line = sys.stdin.readline(MAX_SCAN_INPUT_CHARS - total_chars + 6)
                 if not line:
                     break
                 if line.strip() == ".end":
