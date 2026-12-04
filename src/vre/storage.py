@@ -399,7 +399,7 @@ def recommendation_exists(
                 (engagement_id,),
             ).fetchall()
     for row in rows:
-        payload = json.loads(row["report_json"])
+        payload = _json_load(row["report_json"])
         if any(
             item.get("recommendation_id") == recommendation_id
             for item in payload.get("recommendations", [])
