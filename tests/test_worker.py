@@ -89,7 +89,7 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
     assert raw_artifact["size_bytes"] == len(raw_xml)
 
 
-def test_worker_fails_unsupported_tool_without_claiming_success() -> None:
+def test_worker_leaves_unsupported_tool_queued_for_a_future_adapter() -> None:
     project = create_project("Unsupported worker tool")
     engagement = create_engagement(
         project.project_id,
@@ -101,7 +101,7 @@ def test_worker_fails_unsupported_tool_without_claiming_success() -> None:
     task = create_task(
         engagement_id=engagement.engagement_id,
         task_type="web_scan",
-        target="https://example.invalid",
+        target="example.invalid",
         action="active_scanning",
         tool_id="nuclei",
         idempotency_key="worker-unsupported-001",
@@ -110,12 +110,12 @@ def test_worker_fails_unsupported_tool_without_claiming_success() -> None:
     )
     worker = TaskWorker(WorkerConfig(worker_id="worker-unsupported-test"))
 
-    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is False
 
-    failed = get_task(task.task_id)
-    assert failed is not None
-    assert failed.status is TaskStatus.FAILED
-    assert "No executable adapter" in (failed.error or "")
+    untouched = get_task(task.task_id)
+    assert untouched is not None
+    assert untouched.status is TaskStatus.QUEUED
+    assert untouched.worker_id is None
 
 
 def test_worker_owned_task_cannot_be_completed_by_another_worker() -> None:
