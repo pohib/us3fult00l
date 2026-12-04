@@ -223,3 +223,38 @@ def test_worker_marks_execution_time_scope_denial_as_blocked(monkeypatch) -> Non
     assert "policy changed" in (blocked.error or "")
     events = list_task_events(task.task_id)
     assert "policy changed" in (events[-1].payload["error"] or "")
+
+
+
+def test_worker_poll_loop_drains_active_task_after_stop_signal(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+    raw_xml = b"<nmaprun />"
+    stop_event = asyncio.Event()
+
+    async def fake_run(self, *, engagement_id, target, third_party, task_id=None):
+        stop_event.set()
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=raw_xml,
+                stderr=b"",
+                started_at=datetime.now(UTC),
+                finished_at=datetime.now(UTC) + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(parser="nmap_xml", source_name="worker-loop.xml", services=[]),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
+    worker = TaskWorker(
+        WorkerConfig(worker_id="worker-loop-test", poll_interval_seconds=0.1)
+    )
+
+    asyncio.run(worker.run_forever(stop_event))
+
+    completed = get_task(task.task_id)
+    assert completed is not None
+    assert completed.status is TaskStatus.SUCCEEDED
+    assert len(list_task_artifacts(task.task_id)) == 2
