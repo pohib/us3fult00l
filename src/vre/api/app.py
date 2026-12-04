@@ -53,6 +53,7 @@ from vre.storage import (
     get_task_artifact,
     list_asset_observations,
     list_assets,
+    list_finding_events,
     list_engagements,
     list_projects,
     list_reports,
@@ -567,13 +568,41 @@ def engagement_finding_status_endpoint(
     if get_engagement(engagement_id) is None:
         raise HTTPException(status_code=404, detail="Engagement not found")
     try:
-        update_finding_status(engagement_id, finding_id, request.status)
+        update_finding_status(
+            engagement_id,
+            finding_id,
+            request.status,
+            actor=request.actor,
+            note=request.note,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {
         "engagement_id": engagement_id,
         "finding_id": finding_id,
         "status": request.status,
+    }
+
+
+@app.get(
+    "/v1/engagements/{engagement_id}/findings/{finding_id}/events"
+)
+def engagement_finding_events_endpoint(
+    engagement_id: str, finding_id: str
+) -> dict[str, object]:
+    """List append-only analyst decisions for one finding."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if not any(
+        item.finding_id == finding_id
+        for item in get_engagement_findings(engagement_id)
+    ):
+        raise HTTPException(status_code=404, detail="Finding not found")
+    return {
+        "events": [
+            item.model_dump(mode="json")
+            for item in list_finding_events(engagement_id, finding_id)
+        ]
     }
 
 
