@@ -1,0 +1,98 @@
+"""Deterministic CWE mapping and weakness-indicator hypotheses for Planner findings."""
+from __future__ import annotations
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from vre.core.models import Finding
+
+_CWE_ID_RE = re.compile(r"^CWE-(\d+)$", re.IGNORECASE)
+
+@dataclass(frozen=True, slots=True)
+class CweHypothesis:
+    cwe_id: str
+    label: str
+    knowledge_base_ref: str
+    missing_evidence: tuple[str, ...]
+    validation_guidance: str
+
+@dataclass(frozen=True, slots=True)
+class _Rule:
+    cwe_id: str
+    label: str
+    kb_ref: str
+    patterns: tuple[re.Pattern[str], ...]
+    missing: tuple[str, ...]
+    guidance: str
+
+_RULES = (
+    _Rule("CWE-352", "Cross-site request forgery", "aptt.vuln.csrf",
+          (re.compile(r"\bcsrf\b", re.I), re.compile(r"cross[- ]site request forgery", re.I), re.compile(r"anti[- ]csrf", re.I)),
+          ("cookie authentication behavior", "state-changing request and token/Origin validation evidence", "cross-site reproduction preconditions and a controlled validation result"),
+          "Compare a state-changing request with and without CSRF controls using a test account and reversible action."),
+    _Rule("CWE-639", "Authorization bypass through user-controlled object key", "aptt.vuln.idor-bola",
+          (re.compile(r"\bidor\b", re.I), re.compile(r"\bbola\b", re.I), re.compile(r"broken object[- ]level authorization", re.I), re.compile(r"object[- ]level authorization", re.I)),
+          ("two principals with distinct object ownership", "the same object request under both principals", "response/body or state-difference evidence proving cross-principal access"),
+          "Compare access to a synthetic object under two distinct test principals; changing an identifier alone is not confirmation."),
+    _Rule("CWE-89", "SQL injection", "aptt.vuln.sqli",
+          (re.compile(r"\bsql[\s_-]*injection\b", re.I), re.compile(r"\bsqli\b", re.I)),
+          ("affected parameter and request context", "repeatable differential evidence that input changes SQL behavior", "database/query context or equivalent corroborating evidence"),
+          "Use bounded, non-destructive differential checks; database error text alone is insufficient."),
+    _Rule("CWE-79", "Cross-site scripting", "aptt.vuln.xss",
+          (re.compile(r"\bxss\b", re.I), re.compile(r"cross[- ]site scripting", re.I)),
+          ("attacker-controlled source and browser interpretation sink", "output context and encoding/sanitization behavior", "rendered-browser evidence showing executable interpretation rather than reflection alone"),
+          "Trace controlled input to a browser sink and use inert markers/harmless proof in a test account."),
+    _Rule("CWE-918", "Server-side request forgery", "aptt.vuln.ssrf",
+          (re.compile(r"\bssrf\b", re.I), re.compile(r"server[- ]side request forgery", re.I)),
+          ("input-controlled server-side fetch feature", "controlled callback evidence linking the request to the server", "scheme, DNS, redirect, and egress-control behavior"),
+          "Use only an assessor-controlled callback endpoint; accepting a URL is not proof of server-side fetching."),
+    _Rule("CWE-22", "Path traversal", "aptt.vuln.path-traversal",
+          (re.compile(r"path traversal", re.I), re.compile(r"directory traversal", re.I)),
+          ("affected file/path parameter and server-side file operation", "normalization/decoding behavior", "controlled test-file access evidence"),
+          "Use a harmless known test file in a lab; do not read secrets or operating-system files."),
+    _Rule("CWE-287", "Improper authentication", "aptt.vuln.authentication",
+          (re.compile(r"authentication bypass", re.I), re.compile(r"improper authentication", re.I), re.compile(r"authentication weakness", re.I)),
+          ("authentication mechanism and expected identity", "request/response evidence across valid and invalid states", "repeatable proof that an unauthenticated or incorrect principal gains authenticated capabilities"),
+          "Compare controlled valid/invalid authentication flows; a generic success status is not proof of bypass."),
+)
+
+_EXPLICIT_CWE_REFS = {
+    "CWE-22": "aptt.vuln.path-traversal", "CWE-79": "aptt.vuln.xss",
+    "CWE-89": "aptt.vuln.sqli", "CWE-287": "aptt.vuln.authentication",
+    "CWE-352": "aptt.vuln.csrf", "CWE-639": "aptt.vuln.idor-bola",
+    "CWE-918": "aptt.vuln.ssrf", "CWE-284": "aptt.vuln.authorization",
+    "CWE-862": "aptt.vuln.authorization", "CWE-863": "aptt.vuln.authorization",
+}
+
+def normalize_cwe_id(value: str) -> str | None:
+    """Normalize a single CWE identifier without accepting arbitrary text."""
+    match = _CWE_ID_RE.fullmatch(value.strip())
+    return f"CWE-{int(match.group(1))}" if match else None
+
+def references_for_cwe_ids(values: Sequence[str]) -> list[str]:
+    """Return curated KB references for explicit CWE identifiers."""
+    identifiers = sorted({item for value in values if (item := normalize_cwe_id(value)) is not None})
+    if not identifiers:
+        return []
+    refs = ["aptt.cwe.selection-mapping"]
+    refs.extend(_EXPLICIT_CWE_REFS[item] for item in identifiers if item in _EXPLICIT_CWE_REFS)
+    return list(dict.fromkeys(refs))
+
+def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
+    """Infer reviewable CWE candidates from scanner wording, never confirmed facts."""
+    candidates: dict[str, CweHypothesis] = {}
+    for finding in findings:
+        haystack = " ".join(value for value in (
+            finding.title, finding.description or "", finding.template_id or "",
+            finding.matcher_name or "", " ".join(finding.tags),
+        ) if value)
+        for rule in _RULES:
+            if rule.cwe_id not in candidates and any(p.search(haystack) for p in rule.patterns):
+                candidates[rule.cwe_id] = CweHypothesis(
+                    rule.cwe_id, rule.label, rule.kb_ref, rule.missing, rule.guidance
+                )
+    return [candidates[key] for key in sorted(candidates)]
+
+def references_for_hypotheses(hypotheses: Sequence[CweHypothesis]) -> list[str]:
+    refs = ["aptt.cwe.selection-mapping"] if hypotheses else []
+    refs.extend(item.knowledge_base_ref for item in hypotheses)
+    return list(dict.fromkeys(refs))

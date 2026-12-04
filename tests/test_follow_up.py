@@ -1292,3 +1292,55 @@ def test_nuclei_json_import_flows_into_host_finding_planner_context() -> None:
     assert "CWE-284" in package.reason
     assert "Unexpected administrative response" in package.reason
 
+
+
+def test_cwe_indicator_rules_create_unconfirmed_hypotheses_and_kb_links() -> None:
+    from vre.core.models import Finding
+    from vre.cwe_intelligence import infer_cwe_hypotheses, references_for_hypotheses
+
+    findings = [
+        Finding(source="zap", title="Potential cross-site scripting (XSS)",
+                description="Reflected input observed in an HTML response.", host="192.0.2.111"),
+        Finding(source="burp", title="Broken object-level authorization",
+                description="Object ID is accepted in a request.", host="192.0.2.111"),
+    ]
+    hypotheses = infer_cwe_hypotheses(findings)
+    refs = references_for_hypotheses(hypotheses)
+
+    assert [item.cwe_id for item in hypotheses] == ["CWE-639", "CWE-79"]
+    assert all(item.missing_evidence and item.validation_guidance for item in hypotheses)
+    assert "aptt.cwe.selection-mapping" in refs
+    assert "aptt.vuln.idor-bola" in refs
+    assert "aptt.vuln.xss" in refs
+
+
+def test_cwe_id_normalization_rejects_non_identifiers_and_maps_known_articles() -> None:
+    from vre.cwe_intelligence import normalize_cwe_id, references_for_cwe_ids
+
+    assert normalize_cwe_id(" cWe-00352 ") == "CWE-352"
+    assert normalize_cwe_id("CWE-352 extra") is None
+    assert normalize_cwe_id("352") is None
+    assert references_for_cwe_ids(["CWE-352", "CWE-639", "CWE-999999"]) == [
+        "aptt.cwe.selection-mapping", "aptt.vuln.csrf", "aptt.vuln.idor-bola",
+    ]
+
+
+def test_planner_infers_cwe_candidate_without_promoting_it_to_confirmed() -> None:
+    from vre.core.models import Finding
+
+    host = HostFingerprint(address="192.0.2.112", hostname="app.example.test",
+                           status="up", os_matches=["Linux"])
+    finding = Finding(
+        source="zap", title="Potential SSRF in URL fetch parameter",
+        host="192.0.2.112",
+        description="Server-side request behavior may be influenced by the supplied URL.",
+    )
+    recommendations = generate_follow_up_recommendations([], [host], [], [], [], [finding])
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CWE-918 (Server-side request forgery)" in package.reason
+    assert "not explicit scanner classifications" in package.reason
+    assert any("controlled callback evidence" in item for item in package.missing_data)
+    assert "aptt.cwe.selection-mapping" in package.knowledge_base_refs
+    assert "aptt.vuln.ssrf" in package.knowledge_base_refs
+    assert package.status == "suggested"

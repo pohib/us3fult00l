@@ -17,6 +17,7 @@ from vre.core.models import (
     VulnerabilityCandidate,
 )
 from vre.kb_references import references_for_recommendation
+from vre.cwe_intelligence import infer_cwe_hypotheses, references_for_cwe_ids, references_for_hypotheses
 from vre.tools.planner import select_tools
 
 _HOSTNAME_RE = re.compile(
@@ -194,18 +195,20 @@ def _host_finding_context(
     findings: Sequence[Finding],
     vulnerabilities: Sequence[VulnerabilityCandidate],
     host_aliases: set[str],
-) -> tuple[str, list[str], str]:
-    """Correlate scanner findings to an explicitly identified host only."""
+) -> tuple[str, list[str], str, list[str]]:
+    """Correlate scanner findings and CWE intelligence to an identified host."""
     host_findings = [
         finding
         for finding in findings
         if _finding_host_aliases(finding) & host_aliases
     ]
     if not host_findings:
-        return "", [], ""
+        return "", [], "", []
 
     cve_ids = sorted({cve for finding in host_findings for cve in finding.cve_ids})
     cwe_ids = sorted({cwe for finding in host_findings for cwe in finding.cwe_ids})
+    cwe_hypotheses = infer_cwe_hypotheses(host_findings)
+    cwe_references = list(dict.fromkeys(references_for_cwe_ids(cwe_ids) + references_for_hypotheses(cwe_hypotheses)))
     descriptions = sorted({finding.title for finding in host_findings if finding.title})
     finding_sources = sorted({finding.source for finding in host_findings if finding.source})
     finding_ids = sorted({
@@ -238,27 +241,38 @@ def _host_finding_context(
             f" Scanner finding title(s): {', '.join(descriptions[:3])}."
             if descriptions else ""
         ) + source_context + record_context + location_context + port_context
-        if cwe_ids:
+        if cwe_ids or cwe_hypotheses:
             identifiers = ", ".join(cwe_ids)
             context = (
                 "Imported scanner evidence is classified under CWE weakness "
                 f"category/categories {identifiers}."
-                + title_context
-                + " CWE classification describes a weakness class; it does not "
-                "establish that the affected component is vulnerable or exploitable."
+                if identifiers else ""
+            )
+            if cwe_hypotheses:
+                context += (
+                    " Deterministic wording-based CWE hypothesis/hypotheses: "
+                    + "; ".join(f"{item.cwe_id} ({item.label})" for item in cwe_hypotheses)
+                    + ". These are candidate mappings inferred from scanner text, "
+                    "not explicit scanner classifications or confirmed weaknesses."
+                )
+            context += (
+                title_context
+                + " CWE classifications and inferred mappings describe weakness "
+                "classes; they do not establish that the affected component is "
+                "vulnerable or exploitable."
             )
             missing = [
                 "the exact affected component, version, and configuration",
-                "the affected endpoint or code path and its security-relevant "
-                "request/response evidence",
+                "the affected endpoint or code path and its security-relevant request/response evidence",
                 "reproduction preconditions and a focused validation result",
+                *(gap for item in cwe_hypotheses for gap in item.missing_evidence),
             ]
             next_action = (
-                "Review the original scanner evidence, identify the affected component "
-                "and execution path, then perform a focused non-destructive validation "
-                "before treating the weakness as confirmed."
+                "Review the original scanner evidence and linked CWE guidance, verify "
+                "the root cause and affected execution path, then perform focused "
+                "non-destructive validation before treating the weakness as confirmed."
             )
-            return context, missing, next_action
+            return context, list(dict.fromkeys(missing)), next_action, cwe_references
         context = (
             "Imported scanner finding(s) are correlated to this host, but no CVE or "
             "CWE identifier is available."
@@ -275,7 +289,7 @@ def _host_finding_context(
             "Inspect the original scanner record and raw evidence, determine what "
             "component and behavior it refers to, then perform a focused validation."
         )
-        return context, missing, next_action
+        return context, missing, next_action, []
 
     enriched = {item.cve_id: item for item in vulnerabilities if item.cve_id in cve_ids}
     unresolved = sorted(
@@ -305,6 +319,12 @@ def _host_finding_context(
             + ". CWE describes a weakness class independently of CVE applicability "
             "and does not by itself confirm that the weakness is present or exploitable."
         )
+    if cwe_hypotheses:
+        context += (
+            " Scanner wording also suggests unconfirmed CWE candidate(s): "
+            + ", ".join(f"{item.cwe_id} ({item.label})" for item in cwe_hypotheses)
+            + ". These candidates require root-cause evidence and are not explicit scanner mappings."
+        )
     if confirmed_not_affected:
         context += (
             " Enrichment currently marks these candidate(s) not affected: "
@@ -325,7 +345,7 @@ def _host_finding_context(
         "vendor security advisories; keep the CVE as unconfirmed until build-level "
         "applicability is established."
     )
-    return context, missing, next_action
+    return context, missing, next_action, cwe_references
 
 
 def generate_follow_up_recommendations(
@@ -343,6 +363,7 @@ def generate_follow_up_recommendations(
     confirmed-open services and valid IP/DNS targets.
     """
     recommendations: list[FollowUpRecommendation] = []
+    finding_kb_refs_by_target: dict[str, list[str]] = {}
     seen: set[str] = set()
 
     for service in services:
@@ -550,9 +571,10 @@ def generate_follow_up_recommendations(
             service_research_sources,
             service_research_warnings,
         )
-        finding_context, finding_missing, finding_next = _host_finding_context(
+        finding_context, finding_missing, finding_next, finding_kb_refs = _host_finding_context(
             findings, vulnerabilities, host_aliases
         )
+        finding_kb_refs_by_target[target] = finding_kb_refs
         research_context = " ".join(
             part for part in (research_context, finding_context) if part
         )
@@ -894,9 +916,10 @@ def generate_follow_up_recommendations(
         recommendation.tool_executable = selection.executable and profile_supported
         recommendation.tool_selection_reason = " ".join(selection.reasons)
         recommendation.tool_constraints = list(selection.constraints)
-        recommendation.knowledge_base_refs = references_for_recommendation(
-            recommendation.objective, recommendation.tool
-        )
+        recommendation.knowledge_base_refs = list(dict.fromkeys(
+            references_for_recommendation(recommendation.objective, recommendation.tool)
+            + finding_kb_refs_by_target.get(recommendation.target, [])
+        ))
         if selection.selected_tool_id is None:
             recommendation.tool_selection_reason = (
                 f"No registered capability matches tool {recommendation.tool!r} "
