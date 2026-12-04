@@ -41,7 +41,12 @@ def _prior(context: ExecutionContext, *, allowed: bool = True) -> dict[str, obje
         reason="preflight decision",
         decided_at=datetime.now(UTC),
     )
-    return {"request": request, "decision": decision, "policy_version": 1, "task_id": context.task_id}
+    return {
+        "request": request,
+        "decision": decision,
+        "policy_version": 1,
+        "task_id": context.task_id,
+    }
 
 
 def test_persistent_gate_revalidates_and_records_fresh_decision(monkeypatch) -> None:
