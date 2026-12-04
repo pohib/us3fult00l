@@ -40,6 +40,17 @@ bash scripts/install.sh
 ```
 
 If APTT was installed as root, use `/root/.local/share/aptt/app` instead.
+
+**Update an existing Windows installation** by rerunning the PowerShell installer:
+
+~~~powershell
+Set-ExecutionPolicy -Scope Process Bypass
+irm https://raw.githubusercontent.com/pohib/us3fult00l/main/scripts/install.ps1 | iex
+~~~
+
+The Windows updater performs a fast-forward-only checkout update and preserves
+its existing `.env` and PostgreSQL volume. macOS users can rerun
+`bash scripts/install.sh` from the installed checkout.
 The installer now checks Debian package status with `dpkg-query` and skips
 `apt-get update` when all system dependencies are already present. It will
 not modify or disable unrelated APT repositories. If a required package is
