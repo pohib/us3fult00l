@@ -18,6 +18,7 @@ from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
+from vre.tools.registry import create_default_tool_registry
 from vre.storage import (
     create_engagement,
     create_project,
@@ -129,6 +130,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "--engagement-id",
         help="Update the status only within this engagement.",
     )
+
+    tools = subparsers.add_parser("tools", help="Inspect declared tool capabilities.")
+    tool_sub = tools.add_subparsers(dest="tools_action")
+    tool_list = tool_sub.add_parser("list", help="List tools known to APTT Core.")
+    tool_list.add_argument("--domain")
+    tool_list.add_argument("--action")
+    tool_list.add_argument("--json", action="store_true", help="Print JSON.")
 
     projects = subparsers.add_parser("projects", help="Manage project workspaces.")
     project_sub = projects.add_subparsers(dest="project_action")
@@ -541,6 +549,29 @@ def run(argv: Sequence[str] | None = None) -> None:
             )
         else:
             parser.parse_args(["recommendations", "--help"])
+        return
+    if args.command == "tools":
+        if args.tools_action == "list":
+            capabilities = create_default_tool_registry().list(
+                domain=args.domain, action=args.action
+            )
+            if args.json:
+                print(json.dumps(
+                    [item.model_dump(mode="json") for item in capabilities],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            else:
+                for capability in capabilities:
+                    print(
+                        f"{capability.tool_id:<14} {capability.display_name} | "
+                        f"{capability.integration_level} | "
+                        f"domains: {', '.join(capability.domains)}"
+                    )
+                    print(f"    actions: {', '.join(capability.actions)}")
+                    print(f"    APTT execution adapter: {capability.execution_adapter}")
+        else:
+            parser.parse_args(["tools", "--help"])
         return
     if args.command == "projects":
         if args.project_action == "create":
