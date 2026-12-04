@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -203,8 +204,12 @@ class MainWindow(QMainWindow):
         self.create_button.clicked.connect(self.create_current_item)
         self.status_button = QPushButton("Update status")
         self.status_button.clicked.connect(self.update_selected_item)
+        self.details_button = QPushButton("Details")
+        self.details_button.clicked.connect(self.show_selected_task_details)
+        self.details_button.setVisible(False)
         self.download_button = QPushButton("Download selected")
         self.download_button.clicked.connect(self.download_selected_evidence)
+        self.action_bar.addWidget(self.details_button)
         self.action_bar.addWidget(self.download_button)
         self.action_bar.addWidget(self.status_button)
         self.action_bar.addWidget(self.create_button)
@@ -232,6 +237,10 @@ class MainWindow(QMainWindow):
                 table.setAlternatingRowColors(True)
                 table.horizontalHeader().setStretchLastSection(True)
                 table.verticalHeader().setVisible(False)
+                if page_id == "tasks":
+                    table.cellDoubleClicked.connect(
+                        lambda _row, _column: self.show_selected_task_details()
+                    )
                 page_layout.addWidget(table)
                 self._tables[page_id] = table
             self._pages[page_id] = page
@@ -414,6 +423,7 @@ class MainWindow(QMainWindow):
             in {"projects", "engagements", "findings", "recommendations", "tasks"}
         )
         self.download_button.setVisible(page_id == "evidence")
+        self.details_button.setVisible(page_id == "tasks")
         action_labels = {
             "projects": "Archive project",
             "engagements": "Update lifecycle",
@@ -1102,6 +1112,125 @@ class MainWindow(QMainWindow):
         worker.signals.finished.connect(completed)
         worker.signals.failed.connect(failed)
         self.pool.start(worker)
+
+
+    def show_selected_task_details(self) -> None:
+        """Open an asynchronous task detail view with lifecycle and artifact history."""
+        if self.current_page != "tasks":
+            return
+        table = self._tables["tasks"]
+        row = table.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Task details", "Select a task first.")
+            return
+        task_item = table.item(row, 4)
+        if task_item is None or not task_item.text():
+            return
+        task_id = task_item.text()
+
+        active_dialog = getattr(self, "_active_task_dialog", None)
+        if active_dialog is not None:
+            active_dialog.close()
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Task details")
+        self._fit_dialog_to_screen(
+            dialog, preferred_width=960, preferred_height=720
+        )
+        layout = QVBoxLayout(dialog)
+        heading = QLabel(f"Task {task_id}")
+        heading.setWordWrap(True)
+        heading.setObjectName("pageSubtitle")
+        layout.addWidget(heading)
+
+        tabs = QTabWidget()
+        details_view = QPlainTextEdit()
+        details_view.setObjectName("taskDetailsView")
+        details_view.setReadOnly(True)
+        details_view.setPlaceholderText("Loading task state…")
+        events_view = QPlainTextEdit()
+        events_view.setObjectName("taskEventsView")
+        events_view.setReadOnly(True)
+        events_view.setPlaceholderText("Loading lifecycle events…")
+        artifacts_table = QTableWidget()
+        artifacts_table.setObjectName("taskArtifactsTable")
+        artifacts_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        artifacts_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        artifacts_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        tabs.addTab(details_view, "Task state")
+        tabs.addTab(events_view, "Lifecycle events")
+        tabs.addTab(artifacts_table, "Artifacts")
+        layout.addWidget(tabs, 1)
+
+        hint = QLabel(
+            "Artifacts are immutable task evidence. Use the Evidence workspace to "
+            "download and verify their stored SHA-256 hashes."
+        )
+        hint.setWordWrap(True)
+        hint.setObjectName("pageSubtitle")
+        layout.addWidget(hint)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+
+        self._active_task_dialog = dialog
+        dialog.finished.connect(
+            lambda _result: setattr(self, "_active_task_dialog", None)
+        )
+        dialog.show()
+
+        def show_task(result: dict[str, Any]) -> None:
+            details_view.setPlainText(
+                json.dumps(result, ensure_ascii=False, indent=2)
+            )
+
+        def show_events(result: dict[str, Any]) -> None:
+            events = result.get("events", [])
+            events_view.setPlainText(
+                "\\n".join(
+                    " | ".join(
+                        str(value)
+                        for value in (
+                            item.get("occurred_at"),
+                            item.get("event_type"),
+                            item.get("actor"),
+                            item.get("summary"),
+                        )
+                        if value
+                    )
+                    for item in events
+                ) or "No lifecycle events recorded."
+            )
+
+        def show_artifacts(result: dict[str, Any]) -> None:
+            artifacts = result.get("artifacts", [])
+            columns = (
+                ("Artifact ID", "artifact_id"),
+                ("Name", "name"),
+                ("Type", "media_type"),
+                ("Size", "size_bytes"),
+                ("SHA-256", "sha256"),
+                ("Created at", "created_at"),
+            )
+            artifacts_table.setColumnCount(len(columns))
+            artifacts_table.setHorizontalHeaderLabels(
+                [label for label, _key in columns]
+            )
+            artifacts_table.setRowCount(len(artifacts))
+            for artifact_row, artifact in enumerate(artifacts):
+                for column, (_label, key) in enumerate(columns):
+                    value = artifact.get(key)
+                    artifacts_table.setItem(
+                        artifact_row,
+                        column,
+                        QTableWidgetItem("" if value is None else str(value)),
+                    )
+            artifacts_table.resizeColumnsToContents()
+            artifacts_table.horizontalHeader().setStretchLastSection(True)
+
+        self._request("GET", f"/v1/tasks/{task_id}", show_task)
+        self._request("GET", f"/v1/tasks/{task_id}/events", show_events)
+        self._request("GET", f"/v1/tasks/{task_id}/artifacts", show_artifacts)
 
     def download_selected_evidence(self) -> None:
         if self.current_page != "evidence" or not self.engagement_id:
