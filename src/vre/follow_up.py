@@ -212,6 +212,7 @@ def generate_follow_up_recommendations(
         )
         if (
             research_result is not None
+            and research_result.lookup_status == "completed"
             and not research_result.candidates
             and service.product
             and service.version
@@ -219,7 +220,6 @@ def generate_follow_up_recommendations(
                 source in service_research_sources
                 for source in ("NVD keyword search", "NVD CPE")
             )
-            and not service_research_warnings
             and "linux" in os_description
         ):
             package_command = (
