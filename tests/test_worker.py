@@ -508,7 +508,9 @@ def test_worker_runs_per_port_service_detection_and_merges_fingerprints(monkeypa
     assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
 
     completed = get_task(task.task_id)
-    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED, (
+        completed.error if completed else "task disappeared"
+    )
     report = get_report(completed.result["report_id"])
     assert report is not None
     assert len(report.services) == 1
