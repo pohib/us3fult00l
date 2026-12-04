@@ -27,6 +27,14 @@ aptt serve
 
 Running `aptt` without a subcommand displays CLI help. Start the optional local API explicitly with `aptt serve`; it binds to loopback only.
 
+Update a saved recommendation state directly from the terminal:
+
+```powershell
+aptt recommendations set-status <RECOMMENDATION_ID> executed
+```
+
+Supported states are `suggested`, `executed`, `inconclusive`, and `completed`.
+
 ### 2. Local HTTP API (currently available; optional LLM client)
 
 A user pastes raw scanner output into Open WebUI. The model calls APTT with the original text, receives structured evidence, and explains the report. The API and CLI share the same parsers and report models.
