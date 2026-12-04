@@ -5,15 +5,15 @@ set -Eeuo pipefail
 # (which is not available on the default macOS toolchain).
 SOURCE="${BASH_SOURCE[0]}"
 while [ -h "$SOURCE" ]; do
-  SOURCE_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" >/dev/null 2>&1 && pwd)"
-  LINK_TARGET="$(readlink -- "$SOURCE")"
+  SOURCE_DIR="$(cd -P -- "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+  LINK_TARGET="$(readlink "$SOURCE")"
   if [[ "$LINK_TARGET" == /* ]]; then
     SOURCE="$LINK_TARGET"
   else
     SOURCE="$SOURCE_DIR/$LINK_TARGET"
   fi
 done
-APP="$(cd -P -- "$(dirname -- "$SOURCE")/.." >/dev/null 2>&1 && pwd)"
+APP="$(cd -P -- "$(dirname "$SOURCE")/.." >/dev/null 2>&1 && pwd)"
 ENV_FILE="$APP/.env"
 
 die() {
