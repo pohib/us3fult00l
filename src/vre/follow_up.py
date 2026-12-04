@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import re
-from urllib.parse import urlsplit
 from collections.abc import Sequence
+from urllib.parse import urlsplit
 
 from vre.core.models import (
     Finding,
