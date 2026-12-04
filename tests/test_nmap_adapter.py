@@ -1,6 +1,4 @@
-import pytest
-
-from vre.tools.nmap import NmapAdapter
+from datetime import UTC, datetime\nimport hashlib\n\nimport pytest\n\nfrom vre.core.exceptions import ScanParseError\nfrom vre.tools.adapter import ProcessResult\nfrom vre.tools.nmap import NmapAdapter
 
 
 def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
@@ -50,3 +48,47 @@ def test_nmap_adapter_rejects_unsupported_profiles() -> None:
         NmapAdapter().build_command(
             target="192.0.2.10", options={"profile": "arbitrary"}
         )
+
+
+
+def test_nmap_adapter_parses_xml_and_preserves_source_hash() -> None:
+    xml = (
+        '<nmaprun><host><status state="up"/>'
+        '<address addr="192.0.2.10" addrtype="ipv4"/>'
+        '<ports><port protocol="tcp" portid="80"><state state="open"/>'
+        '<service name="http" product="Example HTTP" version="1.2"/>'
+        '</port></ports></host></nmaprun>'
+    )
+    now = datetime.now(UTC)
+    result = ProcessResult(
+        exit_code=0,
+        stdout=xml.encode(),
+        stderr=b"",
+        started_at=now,
+        finished_at=now,
+        duration_seconds=0.01,
+    )
+
+    parsed = NmapAdapter.parse_output(result, source_name="nmap-run-1.xml")
+
+    assert parsed.parser == "nmap_xml"
+    assert parsed.source_name == "nmap-run-1.xml"
+    assert parsed.source_sha256 == hashlib.sha256(xml.encode()).hexdigest()
+    assert parsed.services[0].host == "192.0.2.10"
+    assert parsed.services[0].port == 80
+    assert parsed.services[0].product == "Example HTTP"
+
+
+def test_nmap_adapter_does_not_accept_nonzero_process_output() -> None:
+    now = datetime.now(UTC)
+    result = ProcessResult(
+        exit_code=1,
+        stdout=b"<nmaprun/>",
+        stderr=b"failed",
+        started_at=now,
+        finished_at=now,
+        duration_seconds=0.01,
+    )
+
+    with pytest.raises(ScanParseError, match="status 1"):
+        NmapAdapter.parse_output(result)
