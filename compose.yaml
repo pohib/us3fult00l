@@ -34,6 +34,7 @@ services:
       APTT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aptt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aptt}
       APTT_HOST: 0.0.0.0
       APTT_API_TOKEN: ${APTT_API_TOKEN:?Set APTT_API_TOKEN in .env}
+      APTT_ALLOW_NON_LOOPBACK_API: "true"
       APTT_PORT: 8765
     ports:
       - "127.0.0.1:${APTT_PORT:-8765}:8765"
