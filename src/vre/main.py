@@ -464,10 +464,12 @@ def run(argv: Sequence[str] | None = None) -> None:
     parser = _build_parser()
     args = parser.parse_args(argv)
     bind_host = args.host if args.command == "serve" else settings.host
-    if args.command == "serve" and not _is_loopback_host(bind_host) and not settings.api_token:
+    if args.command == "serve" and not _is_loopback_host(bind_host) and not (
+        settings.api_token and settings.allow_non_loopback_api
+    ):
         parser.error(
-            "non-loopback API binding requires APTT_API_TOKEN; "
-            "publish the service only on a trusted interface and use TLS for remote access"
+            "non-loopback API binding requires APTT_API_TOKEN and "
+            "APTT_ALLOW_NON_LOOPBACK_API=true; use TLS for remote access"
         )
     if args.command == "analyze":
         raise SystemExit(
