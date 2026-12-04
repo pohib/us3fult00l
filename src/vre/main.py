@@ -30,6 +30,7 @@ from vre.storage import (
     recommendation_exists,
     save_report,
     set_engagement_status,
+    set_project_status,
     update_recommendation_status,
 )
 
@@ -129,6 +130,11 @@ def _build_parser() -> argparse.ArgumentParser:
     project_create.add_argument("--name", required=True)
     project_create.add_argument("--description")
     project_sub.add_parser("list", help="List projects.")
+    project_status = project_sub.add_parser(
+        "set-status", help="Archive a project after its engagements are closed."
+    )
+    project_status.add_argument("project_id")
+    project_status.add_argument("status", choices=("active", "archived"))
 
     engagements = subparsers.add_parser("engagements", help="Manage assessment engagements.")
     engagement_sub = engagements.add_subparsers(dest="engagement_action")
@@ -530,6 +536,13 @@ def run(argv: Sequence[str] | None = None) -> None:
                 [item.model_dump(mode="json") for item in list_projects()],
                 ensure_ascii=False, indent=2,
             ))
+        elif args.project_action == "set-status":
+            try:
+                set_project_status(args.project_id, args.status)
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(f"Project {args.project_id} status set to {args.status}.")
         else:
             parser.parse_args(["projects", "--help"])
         return
