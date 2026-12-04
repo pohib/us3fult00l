@@ -68,6 +68,31 @@ install_linux_dependencies() {
   fi
 }
 
+install_macos_dependencies() {
+  command -v brew >/dev/null 2>&1 || die "Homebrew is required to install Docker Desktop and Git automatically. Install Homebrew, then rerun."
+  command -v git >/dev/null 2>&1 || brew install git
+  command -v curl >/dev/null 2>&1 || brew install curl
+  if ! command -v docker >/dev/null 2>&1; then
+    brew install --cask docker
+  fi
+  if ! docker compose version >/dev/null 2>&1; then
+    brew install --cask docker
+  fi
+  open -a Docker >/dev/null 2>&1 || true
+  for attempt in $(seq 1 90); do
+    docker info >/dev/null 2>&1 && break
+    [ "$attempt" -lt 90 ] || die "Docker Desktop did not start. Open Docker Desktop, complete its first-run setup, and rerun the installer."
+    sleep 2
+  done
+  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is unavailable in Docker Desktop."
+}
+
+case "$(uname -s)" in
+  Linux) install_linux_dependencies ;;
+  Darwin) install_macos_dependencies ;;
+  *) die "Unsupported operating system." ;;
+esac
+
 docker_cli() {
   if docker info >/dev/null 2>&1; then
     docker "$@"
@@ -81,8 +106,6 @@ docker_cli() {
 compose() {
   docker_cli compose --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" "$@"
 }
-
-install_linux_dependencies
 
 say "Preparing application directory: $APP"
 mkdir -p "$ROOT"
