@@ -13,7 +13,6 @@ from vre.core.scope import (
     evaluate_scope,
 )
 
-
 ENGAGEMENT_ID = str(uuid4())
 NOW = datetime.now(UTC)
 
