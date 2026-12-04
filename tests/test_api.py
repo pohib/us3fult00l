@@ -346,6 +346,54 @@ def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> N
     assert isinstance(recommendations.json()["recommendations"], list)
 
 
+def test_engagement_asset_api_preserves_engagement_isolation() -> None:
+    project = client.post("/v1/projects", json={"name": "Asset API workspace"}).json()
+    first = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={"name": "External assessment", "scope_mode": "unscoped"},
+    ).json()
+    second = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={"name": "Retest", "scope_mode": "unscoped"},
+    ).json()
+
+    created = client.post(
+        f"/v1/engagements/{first['engagement_id']}/assets",
+        json={
+            "asset_type": "hostname",
+            "value": "WWW.Example.Test.",
+            "source": "nmap",
+            "source_ref": "report:1",
+            "confidence": "high",
+            "details": {"resolved_addresses": ["192.0.2.10"]},
+        },
+    )
+    assert created.status_code == 200
+    asset_id = created.json()["asset"]["asset_id"]
+    assert created.json()["asset"]["canonical_value"] == "www.example.test"
+
+    first_assets = client.get(f"/v1/engagements/{first['engagement_id']}/assets")
+    second_assets = client.get(f"/v1/engagements/{second['engagement_id']}/assets")
+    assert len(first_assets.json()["assets"]) == 1
+    assert second_assets.json()["assets"] == []
+    hidden = client.get(
+        f"/v1/engagements/{second['engagement_id']}/assets/{asset_id}"
+    )
+    assert hidden.status_code == 404
+
+    linked = client.post(
+        f"/v1/engagements/{second['engagement_id']}/assets",
+        json={"asset_type": "hostname", "value": "www.example.test", "source": "manual"},
+    )
+    assert linked.status_code == 200
+    assert linked.json()["asset"]["asset_id"] == asset_id
+    visible = client.get(
+        f"/v1/engagements/{second['engagement_id']}/assets/{asset_id}"
+    )
+    assert visible.status_code == 200
+    assert visible.json()["observation_count"] == 1
+
+
 def test_analyze_api_rejects_missing_or_closed_engagement(tmp_path, monkeypatch) -> None:
     from vre.storage import create_engagement, create_project, set_engagement_status
 
