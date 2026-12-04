@@ -238,6 +238,7 @@ def test_gui_workspace_constructs_all_initial_navigation_pages(monkeypatch) -> N
         "engagements",
         "scope",
         "scope_decisions",
+        "evidence",
         "assets",
         "findings",
         "recommendations",
