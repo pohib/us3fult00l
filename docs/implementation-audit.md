@@ -26,7 +26,7 @@ This audit checks the code that exists today against the product architecture an
 
 ## Corrections made during this audit
 
-- Restricted API startup to loopback addresses and added request-client enforcement so a direct ASGI server bind cannot expose the unauthenticated API to remote clients.
+- Kept native API binding loopback-only by default; non-loopback binds require `APTT_API_TOKEN`, and middleware enforces Bearer authentication for non-loopback clients. Compose publishes the API only on host loopback.
 - Changed bare `aptt` invocation to display help; API startup is explicit through `aptt serve`.
 - Made terminal recommendation output explicit that commands are proposals only and require manual authorization/scope checks before execution.
 - Added CLI recommendation status updates through `aptt recommendations set-status`.
@@ -50,7 +50,7 @@ These remain roadmap work, not defects that can be solved by changing labels or 
 5. **Isolation and state ownership:** recommendation statuses are engagement-scoped for engagement-linked reports. Legacy unassigned reports retain the prior global status namespace. Project-wide access control, asset ownership, evidence ownership, and complete cross-entity isolation remain incomplete.
 6. **API security:** authentication, authorization, idempotency, and remote/LAN access are not implemented. Remote clients and non-loopback binds are therefore blocked; do not remove that restriction until the required controls exist.
 7. **Packaging and GUI:** the PySide6 desktop GUI, Windows installer, Kali DEB desktop integration, native release artifacts, clean-install/upgrade tests, and Windows/Kali CI matrix are not implemented.
-8. **Localization and operations:** complete Russian/English localization, a full migration/upgrade policy beyond the initial Alembic baseline, backup/restore, retention, secure credential storage, secrets redaction, tamper-evident audit, and restart-safe background-task recovery are not implemented. The PostgreSQL baseline and Compose deployment are present; the one-time SQLite import utility is still missing.
+8. **Localization and operations:** complete Russian/English localization, a full migration/upgrade policy beyond the initial Alembic baseline, automated backup/restore and retention, secure credential storage, secrets redaction, tamper-evident audit, and restart-safe background-task recovery are not implemented. A documented backup/restore runbook and a transactional one-time SQLite importer are present; the importer still requires successful CI validation against representative historical databases.
 9. **Namespace migration:** public package and executable names are APTT, but implementation modules still live under `src/vre`. The compatibility bridge is temporary; the internal migration and its compatibility/removal tests remain open.
 10. **Quality gates:** current CI runs Ruff and pytest on Ubuntu/Python 3.12 against PostgreSQL 19.0 and separately validates Alembic upgrade/downgrade/re-upgrade. It does not yet qualify Windows/Kali artifacts or run the configured strict mypy check.
 
