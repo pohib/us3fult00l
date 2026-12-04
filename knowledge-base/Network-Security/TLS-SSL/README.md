@@ -1,23 +1,13 @@
-# TLS SSL
+# TLS and SSL security
 
 ## Scope
 
-DNS, firewalls, HTTP(S), TCP/IP, TLS, VPN fundamentals.
+Protocol versions, cipher negotiation, certificates, PKI, SNI, hostname validation, STARTTLS, and client/server compatibility.
+
+## Articles
+
+- [TLS and certificate configuration assessment](TLS-CONFIGURATION-ASSESSMENT.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
-
-## Content status
-
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Store endpoint, SNI, vantage point, client profile, tool version, and timestamp with imported handshake/certificate evidence. Do not treat results from different virtual hosts or client profiles as interchangeable.

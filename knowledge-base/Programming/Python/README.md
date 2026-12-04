@@ -1,23 +1,13 @@
-# Python
+# Python secure development
 
 ## Scope
 
-Language/runtime fundamentals for code review, secure implementation, parsing, memory safety, root-cause analysis.
+Python application and service code review, data-flow analysis, framework integration, subprocess and filesystem boundaries, serialization, secrets, dependencies, and test coverage.
+
+## Articles
+
+- [Secure Python code review](SECURE-PYTHON-CODE-REVIEW.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
-
-## Content status
-
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Code-review guidance is distinct from SAST execution. Tool maturity and actual adapter availability must be checked in the APTT capability registry.

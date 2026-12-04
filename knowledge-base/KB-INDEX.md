@@ -80,3 +80,14 @@ Articles may link to assets, evidence, findings, recommendations, tasks, and rep
 - [Software composition and supply-chain security assessment](DevSecOps/SCA/SOFTWARE-SUPPLY-CHAIN-ASSESSMENT.md)
 - [IoT device cybersecurity assessment](Hardware-IoT-Security/IoT/DEVICE-CYBERSECURITY-ASSESSMENT.md)
 - [Wi-Fi security assessment](Wireless-Security/WiFi/WIFI-SECURITY-ASSESSMENT.md)
+
+
+### Frameworks, network, detection, and code analysis
+- [ATT&CK technique mapping](MITRE/ATT-CK/ATTACK-TECHNIQUE-MAPPING.md)
+- [CAPEC attack patterns](MITRE/CAPEC/CAPEC-ATTACK-PATTERNS.md)
+- [D3FEND defensive mapping](MITRE/D3FEND/D3FEND-DEFENSIVE-MAPPING.md)
+- [OWASP WSTG assessment workflow](OWASP/WSTG/WEB-SECURITY-TESTING-GUIDE-WORKFLOW.md)
+- [TLS configuration assessment](Network-Security/TLS-SSL/TLS-CONFIGURATION-ASSESSMENT.md)
+- [Security logging and event validation](Blue-Team/EDR/SECURITY-LOGGING-AND-EVENT-VALIDATION.md)
+- [Secure Python code review](Programming/Python/SECURE-PYTHON-CODE-REVIEW.md)
+- [Safe static malware triage](Malware-Analysis/Static-Analysis/SAFE-STATIC-MALWARE-TRIAGE.md)

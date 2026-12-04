@@ -1,23 +1,15 @@
-# MITRE
+# MITRE security knowledge
 
 ## Scope
 
-Adversary behavior, attack-pattern, defensive-technique taxonomies. Mappings are references, not proof.
+Use ATT&CK to contextualize observed adversary behavior, CAPEC to describe attack patterns, and D3FEND to organize defensive techniques. These are complementary knowledge models, not interchangeable vulnerability identifiers.
+
+## Articles
+
+- [ATT&CK technique mapping](ATT-CK/ATTACK-TECHNIQUE-MAPPING.md)
+- [CAPEC attack patterns](CAPEC/CAPEC-ATTACK-PATTERNS.md)
+- [D3FEND defensive mapping](D3FEND/D3FEND-DEFENSIVE-MAPPING.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
-
-## Content status
-
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Mappings are evidence-linked analyst context. They do not prove compromise, establish exploitability, grant permission, or automatically change finding severity. Preserve taxonomy/ontology version and mapping rationale.

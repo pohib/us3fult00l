@@ -1,23 +1,13 @@
-# WSTG
+# OWASP Web Security Testing Guide
 
 ## Scope
 
-Application/API verification frameworks. Map tests to exact guide versions and preserve evidence.
+Versioned web application and web service security test procedures, from discovery and configuration review through identity, authentication, authorization, session, input validation, business logic, and reporting.
+
+## Articles
+
+- [Applying WSTG to web application assessments](WEB-SECURITY-TESTING-GUIDE-WORKFLOW.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
-
-## Content status
-
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Use versioned WSTG IDs as test-case metadata linked to evidence and findings. The guide is methodology, not an executable adapter. OWASP ZAP-specific knowledge content remains deferred until APTT is complete.

@@ -1,23 +1,13 @@
-# EDR
+# Endpoint detection and security telemetry
 
 ## Scope
 
-Defensive telemetry, detection, triage, and response. Missing telemetry is not proof a control is absent.
+Endpoint and application event sources, telemetry quality, event integrity, alert validation, investigation coverage, and response evidence.
+
+## Articles
+
+- [Security logging and event validation](SECURITY-LOGGING-AND-EVENT-VALIDATION.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
-
-## Content status
-
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+APTT can link sanitized imported event artifacts to timeline and evidence records. This material does not imply a native EDR connector or automated response capability.
