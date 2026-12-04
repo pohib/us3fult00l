@@ -170,7 +170,7 @@ def test_version_probe_detects_binary_and_checks_minimum_version() -> None:
             sys.executable,
             tool_id="python-test",
             version_args=("-c", "print('Nmap version 7.96')"),
-            version_pattern=r"version\\s+([0-9.]+)",
+            version_pattern=r"version\s+([0-9.]+)",
             minimum_version=(7, 95),
         )
 
