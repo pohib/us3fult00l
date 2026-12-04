@@ -746,7 +746,9 @@ def add_asset_observation(
                 engagement_id, asset_id, project_id, first_seen, last_seen, linked_by
             ) VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (engagement_id, asset_id)
-            DO UPDATE SET last_seen = EXCLUDED.last_seen
+            DO UPDATE SET
+                first_seen = LEAST(engagement_assets.first_seen, EXCLUDED.first_seen),
+                last_seen = GREATEST(engagement_assets.last_seen, EXCLUDED.last_seen)
             """,
             (engagement_id, asset.asset_id, project_id, timestamp, timestamp, normalized_actor),
         )
@@ -818,6 +820,38 @@ def list_assets(engagement_id: str) -> list[dict[str, Any]]:
             "observation_count": row["observation_count"],
             "latest_observed_at": row["latest_observed_at"],
         }
+        for row in rows
+    ]
+
+
+def list_asset_observations(
+    asset_id: str, engagement_id: str
+) -> list[AssetObservationRecord]:
+    """Return provenance observations only from the selected engagement."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT observation_id, engagement_id, asset_id, source, source_ref,
+                   confidence, details_json, observed_at, created_at, created_by
+            FROM asset_observations
+            WHERE asset_id = ? AND engagement_id = ?
+            ORDER BY observed_at DESC, created_at DESC
+            """,
+            (asset_id, engagement_id),
+        ).fetchall()
+    return [
+        AssetObservationRecord(
+            observation_id=row["observation_id"],
+            engagement_id=row["engagement_id"],
+            asset_id=row["asset_id"],
+            source=row["source"],
+            source_ref=row["source_ref"],
+            confidence=row["confidence"],
+            details=_json_load(row["details_json"]),
+            observed_at=row["observed_at"],
+            created_at=row["created_at"],
+            created_by=row["created_by"],
+        )
         for row in rows
     ]
 
