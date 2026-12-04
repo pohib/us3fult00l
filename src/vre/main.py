@@ -42,6 +42,7 @@ from vre.storage import (
     get_task_artifact,
     list_asset_observations,
     list_assets,
+    list_finding_events,
     list_engagements,
     list_projects,
     list_reports,
@@ -149,6 +150,13 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=("new", "confirmed", "false_positive", "accepted", "fixed"),
     )
     finding_status.add_argument("--engagement-id", required=True)
+    finding_status.add_argument("--actor", default="operator")
+    finding_status.add_argument("--note")
+    finding_events = finding_sub.add_parser(
+        "events", help="List lifecycle events for a finding."
+    )
+    finding_events.add_argument("finding_id")
+    finding_events.add_argument("--engagement-id", required=True)
 
     recommendations = subparsers.add_parser(
         "recommendations",
@@ -775,7 +783,11 @@ def run(argv: Sequence[str] | None = None) -> None:
         elif args.finding_action == "set-status":
             try:
                 update_finding_status(
-                    args.engagement_id, args.finding_id, args.status
+                    args.engagement_id,
+                    args.finding_id,
+                    args.status,
+                    actor=args.actor,
+                    note=args.note,
                 )
             except ValueError as exc:
                 print(f"aptt: {exc}", file=sys.stderr)
@@ -784,6 +796,16 @@ def run(argv: Sequence[str] | None = None) -> None:
                 f"Finding {args.finding_id} status set to {args.status} "
                 f"in engagement {args.engagement_id}."
             )
+        elif args.finding_action == "events":
+            if get_engagement(args.engagement_id) is None:
+                print("aptt: engagement was not found", file=sys.stderr)
+                raise SystemExit(2)
+            records = list_finding_events(args.engagement_id, args.finding_id)
+            print(json.dumps(
+                [item.model_dump(mode="json") for item in records],
+                ensure_ascii=False,
+                indent=2,
+            ))
         else:
             parser.parse_args(["findings", "--help"])
         return
