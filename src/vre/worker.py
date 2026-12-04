@@ -275,9 +275,6 @@ class TaskWorker:
             attempt=task.attempt,
         )
 
-        if result.parsed is None:
-            raise WorkerExecutionError("Initial Nmap discovery returned no parsed data.")
-
         process = result.process
         await asyncio.to_thread(
             save_task_artifact,
