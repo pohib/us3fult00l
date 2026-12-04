@@ -151,6 +151,16 @@ class ScopeRequest(BaseModel):
     requested_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     third_party: bool | None = None
 
+    @field_validator("protocol")
+    @classmethod
+    def validate_protocol(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.lower()
+        if normalized not in {"tcp", "udp", "sctp", "icmp", "http", "https"}:
+            raise ValueError("Unsupported scope protocol.")
+        return normalized
+
 
 class ScopeDecision(BaseModel):
     model_config = ConfigDict(frozen=True)
@@ -165,22 +175,29 @@ class ScopeDecision(BaseModel):
     decided_at: datetime
 
 
-def _normalize_target(target: str) -> tuple[str, int | None]:
+def _normalize_target(target: str) -> tuple[str, int | None, str | None]:
     raw = target.strip()
     if not raw or any(char in raw for char in "\r\n\x00,;"):
         raise ValueError("Scope target must be one IP address, hostname, or URL.")
     candidate = raw
     port: int | None = None
+    scheme: str | None = None
     if "://" in raw:
         parsed = urlsplit(raw)
-        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
-            raise ValueError("Only absolute HTTP(S) URLs are supported by this scope matcher.")
+        scheme = parsed.scheme.lower()
+        if (
+            scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            raise ValueError("Only absolute HTTP(S) URLs without embedded credentials are supported.")
         candidate = parsed.hostname
-        port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+        port = parsed.port or (443 if scheme == "https" else 80)
     else:
         try:
             address = ipaddress.ip_address(raw)
-            return str(address), None
+            return str(address), None, None
         except ValueError:
             pass
         if raw.count(":") == 1:
@@ -191,7 +208,7 @@ def _normalize_target(target: str) -> tuple[str, int | None]:
                 if not 1 <= port <= 65535:
                     raise ValueError("Target port is outside the valid range.")
     try:
-        return str(ipaddress.ip_address(candidate)), port
+        return str(ipaddress.ip_address(candidate)), port, scheme
     except ValueError:
         domain = candidate.rstrip(".").encode("idna").decode("ascii").lower()
         labels = domain.split(".")
@@ -205,7 +222,7 @@ def _normalize_target(target: str) -> tuple[str, int | None]:
             )
         ):
             raise ValueError("Scope target is not a valid single hostname or IP address.")
-        return domain, port
+        return domain, port, scheme
 
 
 def _rule_matches(rule: ScopeRule, target: str) -> bool:
@@ -225,7 +242,7 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
     """Evaluate one action against a policy snapshot; deny by default."""
     decided_at = datetime.now(UTC)
     try:
-        target, url_port = _normalize_target(request.target)
+        target, url_port, url_scheme = _normalize_target(request.target)
     except (ValueError, UnicodeError) as exc:
         return ScopeDecision(
             allowed=False,
@@ -258,8 +275,12 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
         return decision(False, "Request is outside the authorization time window.")
     if request.action not in policy.permitted_actions:
         return decision(False, "Action category is not permitted by this engagement.")
+    if request.port is not None and url_port is not None and request.port != url_port:
+        return decision(False, "Requested port conflicts with the URL authority.")
+    if request.protocol is not None and url_scheme is not None and request.protocol != url_scheme:
+        return decision(False, "Requested protocol conflicts with the URL scheme.")
     port = request.port if request.port is not None else url_port
-    protocol = request.protocol.lower() if request.protocol else None
+    protocol = request.protocol or url_scheme
 
     matching_exclusion = next(
         (
