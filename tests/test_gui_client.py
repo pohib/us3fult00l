@@ -249,6 +249,9 @@ def test_gui_workspace_constructs_all_initial_navigation_pages(monkeypatch) -> N
     }
     assert expected_pages.issubset(window._pages)
     assert expected_pages - {"dashboard"} <= set(window._tables)
+    for _label, page_id in MainWindow._NAVIGATION:
+        button = getattr(window, f"_nav_{page_id}")
+        assert not button.icon().isNull()
 
     window.navigate("scope_decisions")
     assert window.current_page == "scope_decisions"
