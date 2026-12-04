@@ -9,7 +9,6 @@ from vre.core.scope import (
     ScopePolicy,
     ScopeRequest,
     ScopeRule,
-    evaluate_scope,
 )
 from vre.storage import (
     create_engagement,
@@ -215,14 +214,13 @@ def test_scope_policy_versions_and_decisions_persist_immutably() -> None:
         action=ScopeAction.ACTIVE_SCANNING,
         requested_at=now,
     )
-    decision = evaluate_scope(policy, request)
-    assert decision.allowed is True
-    decision_id = record_scope_decision(
+    decision = record_scope_decision(
         request,
-        decision,
         created_by="operator@example.test",
         task_id="task-0001",
     )
+    assert decision.allowed is True
+    decision_id = decision.decision_id
     records = list_scope_decisions(engagement.engagement_id, task_id="task-0001")
     assert len(records) == 1
     assert records[0]["decision"].decision_id == decision_id
@@ -238,12 +236,11 @@ def test_scope_policy_versions_and_decisions_persist_immutably() -> None:
     assert [item["version"] for item in history] == [1, 2]
     assert get_scope_policy(engagement.engagement_id) == updated_policy
 
-    with pytest.raises(ValueError, match="stale policy version"):
-        record_scope_decision(
-            request,
-            decision,
-            created_by="operator@example.test",
-        )
+    refreshed_decision = record_scope_decision(
+        request,
+        created_by="operator@example.test",
+    )
+    assert refreshed_decision.policy_version == 2
 
 
 def test_scope_policy_history_rejects_mutation() -> None:
