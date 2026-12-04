@@ -1008,8 +1008,12 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
     from vre.core.models import Finding, ResearchReport
     from vre.core.scope import ScopeAction
     from vre.storage import (
-        create_engagement, create_project, create_task, get_engagement_findings,
-        save_report, save_task_artifact,
+        create_engagement,
+        create_project,
+        create_task,
+        get_engagement_findings,
+        save_report,
+        save_task_artifact,
     )
 
     project = create_project("CWE hypothesis API")
