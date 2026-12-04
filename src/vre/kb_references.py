@@ -1,7 +1,5 @@
 """Curated links from deterministic Planner recommendations to KB articles."""
 
-from __future__ import annotations
-
 
 _CORE_ARTICLE = "aptt.core.command-generation"
 
