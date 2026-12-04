@@ -63,6 +63,7 @@ Inspect the current tool capability catalog without launching any external progr
 ```powershell
 aptt tools list
 aptt tools list --domain web --action active_scan --json
+aptt tools list --platform kali --import-format nmap_xml --json
 ```
 
 The catalog distinguishes command guidance from scanner-output import support. It does not claim that a tool is installed and does not execute external binaries.
@@ -80,7 +81,7 @@ Supported states are `suggested`, `executed`, `inconclusive`, and `completed`. F
 A user pastes raw scanner output into Open WebUI. The model calls APTT with the original text, receives structured evidence, and explains the report. The API and CLI share the same parsers and report models.
 
 - Health: `GET http://127.0.0.1:8765/health`
-- Tool capabilities: `GET http://127.0.0.1:8765/v1/tools/capabilities` (optional `domain` and `action` filters)
+- Tool capabilities: `GET http://127.0.0.1:8765/v1/tools/capabilities` (optional `domain`, `action`, `platform`, and `import_format` filters)
 - Projects: `GET/POST http://127.0.0.1:8765/v1/projects`
 - Read a project: `GET http://127.0.0.1:8765/v1/projects/{project_id}`
 - Create an engagement: `POST http://127.0.0.1:8765/v1/projects/{project_id}/engagements`
