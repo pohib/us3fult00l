@@ -323,3 +323,45 @@ def test_service_detection_does_not_launch_when_every_port_is_denied(monkeypatch
     assert result.authorized_ports == ()
     assert {port for port, _ in result.denied_ports} == {22, 443}
     assert gate.calls == 0
+
+
+
+def test_service_detection_fails_if_scope_policy_changes_between_port_checks(
+    monkeypatch,
+) -> None:
+    engagement_id = str(uuid4())
+
+    def record(request, *, created_by, task_id=None):
+        return _decision(engagement_id, request.target, allowed=True)
+
+    class ChangingPolicyGate:
+        def __init__(self):
+            self.calls = 0
+
+        async def authorize(self, context):
+            self.calls += 1
+            return ExecutionPermit(
+                scope_decision_id=context.scope_decision_id,
+                expires_at=datetime.now(UTC) + timedelta(seconds=5),
+                scope_mode="scoped",
+                policy_version=self.calls,
+            )
+
+    gate = ChangingPolicyGate()
+    monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
+
+    with pytest.raises(ExecutionDenied, match="Scope policy changed"):
+        asyncio.run(
+            NmapExecutionService(
+                actor="operator",
+                gate=gate,
+                adapter=FakeNmapAdapter(),
+            ).run_service_detection(
+                engagement_id=engagement_id,
+                target="192.0.2.15",
+                ports=(22, 443),
+                third_party=False,
+                task_id=str(uuid4()),
+            )
+        )
+    assert gate.calls == 2
