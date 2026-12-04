@@ -74,14 +74,14 @@ class NmapAdapter:
             return ascii_value
 
     def build_command(
-        self, *, target: str, options: dict[str, str]
+        self, *, target: str, options: dict[str, str], executable_path: str | None = None
     ) -> ToolCommand:
         profile = options.get("profile", "quick_tcp")
         if profile != "quick_tcp":
             raise ValueError("Only the bounded quick_tcp profile is currently supported.")
         normalized_target = self._validate_target(target)
         return ToolCommand(
-            executable=self.binary_name,
+            executable=executable_path or self.binary_name,
             target=normalized_target,
             args=(
                 "-sT",
