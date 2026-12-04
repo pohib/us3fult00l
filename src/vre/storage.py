@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import UTC, datetime
-from uuid import uuid4
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
+from uuid import uuid4
 
 from vre.config import settings
 from vre.core.models import EngagementRecord, ProjectRecord, ResearchReport
@@ -510,7 +510,9 @@ def set_project_status(project_id: str, status: Literal["active", "archived"]) -
                 (project_id,),
             ).fetchone()
             if active is not None:
-                raise ValueError("Close or archive all active engagements before archiving a project")
+                raise ValueError(
+                    "Close or archive all active engagements before archiving a project"
+                )
         connection.execute(
             "UPDATE projects SET status = ?, updated_at = ? WHERE project_id = ?",
             (status, datetime.now(UTC).isoformat(), project_id),
