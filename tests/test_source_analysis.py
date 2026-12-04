@@ -87,7 +87,7 @@ def test_configuration_analyzer_detects_values_without_leaking_them() -> None:
 
 
 def test_source_code_format_uses_standard_scan_import_path() -> None:
-    result = parse_scan(ScanInput(raw_text="import os\nos.system(user_input)\n",
+    result = parse_scan(ScanInput(raw_text="import os\nos.system(request.GET.get('cmd'))\n",
                                   format="source_code", source_name="module.py"))
     assert result.parser == "source_code"
     assert result.source_name == "module.py"

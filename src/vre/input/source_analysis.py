@@ -10,13 +10,25 @@ _RULES = {
     "CWE-16": ("Security misconfiguration", "Review the effective deployment configuration."),
     "CWE-78": ("Potential OS command injection", "Trace untrusted input and verify command construction."),
     "CWE-89": ("Potential SQL injection", "Verify query construction and use parameterized database APIs."),
-    "CWE-95": ("Dynamic evaluation of input", "Establish whether an attacker can influence eval/exec input."),
+    "CWE-95": (
+        "Dynamic evaluation of input",
+        "Establish whether an attacker can influence eval/exec input.",
+    ),
     "CWE-352": ("CSRF protection disabled for a Django view", "Verify the endpoint's state-changing behavior and compensating protections."),
-    "CWE-502": ("Unsafe deserialization", "Determine whether attacker-controlled bytes reach object deserialization."),
+    "CWE-502": (
+        "Unsafe deserialization",
+        "Determine whether attacker-controlled bytes reach object deserialization.",
+    ),
     "CWE-601": ("Potential open redirect", "Verify whether the redirect destination is attacker-controlled."),
-    "CWE-611": ("Potential unsafe XML parsing", "Check parser hardening and external entity resolution."),
+    "CWE-611": (
+        "Potential unsafe XML parsing",
+        "Check parser hardening and external entity resolution.",
+    ),
     "CWE-614": ("Sensitive cookie missing Secure attribute", "Verify HTTPS deployment and effective cookie settings."),
-    "CWE-798": ("Hard-coded credential or secret", "Verify whether the literal is live; never disclose its value."),
+    "CWE-798": (
+        "Hard-coded credential or secret",
+        "Verify whether the literal is live; never disclose its value.",
+    ),
 }
 
 
@@ -218,7 +230,8 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
                         and isinstance(value, ast.Constant) and isinstance(value.value, str) \
                         and value.value.strip():
                     findings.append(_finding("CWE-798", filename, node.lineno, node.col_offset,
-                                             f"{target.id} is assigned a string literal (redacted)."))
+                                             f"{target.id} is assigned a string literal (redacted).",
+                    ))
                 if key == "DEBUG" and isinstance(value, ast.Constant) and value.value is True:
                     findings.append(_finding("CWE-16", filename, node.lineno, node.col_offset,
                                              "DEBUG is explicitly enabled."))
@@ -245,7 +258,7 @@ def analyze_configuration(text: str, filename: str = "config.env") -> list[Findi
         )
         if match:
             value = match.group(2).strip().strip("\"'")
-            if value and value.lower() not in {"\${secret}", "\${vault}", "changeme", "replace_me"}:
+            if value and value.lower() not in {"$" + "{secret}", "$" + "{vault}", "changeme", "replace_me"}:
                 findings.append(_finding("CWE-798", filename, number, 0,
                                          f"{match.group(1)} has a literal value (redacted)."))
         if re.match(r"(?i)^\s*DEBUG\s*[:=]\s*(true|1|yes)\s*(?:#.*)?$", line):
