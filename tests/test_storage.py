@@ -187,7 +187,9 @@ def test_projects_and_engagements_persist_with_isolated_recommendation_states(
     assert get_recommendation_statuses([recommendation_id], first.engagement_id) == {
         recommendation_id: "executed"
     }
-    assert get_recommendation_statuses([recommendation_id], second.engagement_id) == {}
+    assert get_recommendation_statuses([recommendation_id], second.engagement_id) == {
+        recommendation_id: "suggested"
+    }
     assert recommendation_exists(recommendation_id, first.engagement_id)
     assert recommendation_exists(recommendation_id, second.engagement_id)
     assert not recommendation_exists(recommendation_id)
