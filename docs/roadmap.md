@@ -697,7 +697,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 
 ## Milestone 6 — Usability and integrations
 
-> **Implementation note (2026-12-04):** PostgreSQL worker ownership/lease fields, engagement-filtered task claiming, owner-checked heartbeat renewal, stale-lease recovery without automatic replay of uncertain work, and immutable task-artifact persistence with SHA-256 provenance have been added as foundations. These do not complete the Background Worker requirement: there is no long-running worker loop, process supervision, cancellation propagation, Nmap adapter handoff, or automatic artifact capture yet.
+> **Implementation note (2026-12-04):** The first native asynchronous Worker is now implemented for Nmap `quick_tcp`: PostgreSQL task claiming/leases, heartbeat renewal, bounded concurrency, dispatch-time policy revalidation, cancellation polling with executor process-group termination, stale-lease recovery without automatic replay, and immutable raw XML/stderr/normalized JSON artifacts with SHA-256 provenance. CLI and Compose launch paths exist. The Worker does not complete this milestone: additional tool adapters, robust OS-process recovery after abrupt native Worker death, task dependencies/priorities/progress, artifact retrieval API/CLI, and the broader import/enrichment/report job types remain open.
 - [ ] Rich terminal output, filtering, and severity summaries
 - [ ] Implement Russian/English CLI localization (--lang, APTT_LANG, system-locale fallback), localized help/errors/recommendations/reports, and locale-independent JSON contracts
 - [ ] Manual / assisted / automated operating modes, selectable per engagement or workflow
