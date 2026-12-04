@@ -41,7 +41,7 @@ def _prior(context: ExecutionContext, *, allowed: bool = True) -> dict[str, obje
         reason="preflight decision",
         decided_at=datetime.now(UTC),
     )
-    return {"request": request, "decision": decision}
+    return {"request": request, "decision": decision, "policy_version": 1, "task_id": context.task_id}
 
 
 def test_persistent_gate_revalidates_and_records_fresh_decision(monkeypatch) -> None:
@@ -82,7 +82,7 @@ def test_persistent_gate_rejects_missing_preflight_decision(monkeypatch) -> None
     monkeypatch.setattr("vre.storage.get_scope_decision", lambda *_: None)
 
     with pytest.raises(ExecutionDenied, match="preflight scope decision"):
-        __import__("asyncio").run(
+        asyncio.run(
             PersistentScopeExecutionGate(actor="operator").authorize(context)
         )
 
