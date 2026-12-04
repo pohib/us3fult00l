@@ -464,10 +464,10 @@ def run(argv: Sequence[str] | None = None) -> None:
     parser = _build_parser()
     args = parser.parse_args(argv)
     bind_host = args.host if args.command == "serve" else settings.host
-    if args.command == "serve" and not _is_loopback_host(bind_host):
+    if args.command == "serve" and not _is_loopback_host(bind_host) and not settings.api_token:
         parser.error(
-            "remote API binding is disabled: APTT has no API authentication yet; "
-            "use 127.0.0.1, ::1, or localhost"
+            "non-loopback API binding requires APTT_API_TOKEN; "
+            "publish the service only on a trusted interface and use TLS for remote access"
         )
     if args.command == "analyze":
         raise SystemExit(
