@@ -43,7 +43,7 @@ def test_registry_rejects_duplicate_ids_and_supports_explicit_replacement() -> N
         supported_platforms=("linux",),
         actions=("passive_collection",),
     )
-    registry = ToolCapabilityRegistry([capability])
+    registry = ToolCapabilityRegistry((capability,))
 
     with pytest.raises(ValueError, match="already registered"):
         registry.register(capability)
