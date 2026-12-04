@@ -1094,6 +1094,10 @@ def test_scanner_cwe_finding_creates_component_and_validation_gaps() -> None:
     assert "CWE-352" in package.reason
     assert "Scanner source(s): zap" in package.reason
     assert "does not establish" in package.reason
+    assert "aptt.cwe.selection-mapping" in package.knowledge_base_refs
+    assert "aptt.vuln.csrf" in package.knowledge_base_refs
+    assert "CSRF controls" in package.next_action
+    assert "wording-based CWE hypothesis" not in package.reason
     assert any(
         item.endswith("exact affected component, version, and configuration")
         for item in package.missing_data

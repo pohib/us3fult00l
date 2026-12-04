@@ -273,9 +273,8 @@ def _host_finding_context(
                 )
             context += (
                 title_context
-                + " CWE classifications and inferred mappings describe weakness "
-                "classes; they do not establish that the affected component is "
-                "vulnerable or exploitable."
+                + " A CWE classification does not establish that the affected "
+                "component is vulnerable or exploitable."
             )
             missing = [
                 "the exact affected component, version, and configuration",
@@ -289,6 +288,10 @@ def _host_finding_context(
                 "the root cause and affected execution path, then perform focused "
                 "non-destructive validation before treating the weakness as confirmed."
             )
+            if cwe_hypotheses:
+                next_action += " " + " ".join(
+                    item.validation_guidance for item in cwe_hypotheses
+                )
             return context, list(dict.fromkeys(missing)), next_action, cwe_references
         context = (
             "Imported scanner finding(s) are correlated to this host, but no CVE or "
@@ -363,6 +366,10 @@ def _host_finding_context(
         "vendor security advisories; keep the CVE as unconfirmed until build-level "
         "applicability is established."
     )
+    if cwe_hypotheses:
+        next_action += " " + " ".join(
+            item.validation_guidance for item in cwe_hypotheses
+        )
     return context, missing, next_action, cwe_references
 
 
