@@ -34,6 +34,7 @@ from vre.storage import (
     get_engagement,
     get_engagement_findings,
     get_engagement_recommendations,
+    get_engagement_timeline,
     get_project,
     get_recommendation_statuses,
     get_report,
@@ -134,6 +135,12 @@ def _build_parser() -> argparse.ArgumentParser:
     compare.add_argument("before_id", type=int)
     compare.add_argument("after_id", type=int)
     compare.add_argument("--json", action="store_true", help="Print full JSON diff.")
+
+    timeline = subparsers.add_parser(
+        "timeline", help="Show the unified event timeline for an engagement."
+    )
+    timeline.add_argument("--engagement-id", required=True)
+    timeline.add_argument("--limit", type=int, default=200)
 
     findings = subparsers.add_parser(
         "findings", help="Review and update engagement finding lifecycle."
@@ -768,6 +775,20 @@ def run(argv: Sequence[str] | None = None) -> None:
                         f"{item['parser']:<15} {item['service_count']:<9} "
                         f"{item['finding_count']:<9} {item['vulnerability_count']}"
                     )
+        return
+    if args.command == "timeline":
+        if get_engagement(args.engagement_id) is None:
+            print("aptt: engagement was not found", file=sys.stderr)
+            raise SystemExit(2)
+        if not 1 <= args.limit <= 500:
+            print("aptt: timeline limit must be between 1 and 500", file=sys.stderr)
+            raise SystemExit(2)
+        events = get_engagement_timeline(args.engagement_id, limit=args.limit)
+        print(json.dumps(
+            [item.model_dump(mode="json") for item in events],
+            ensure_ascii=False,
+            indent=2,
+        ))
         return
     if args.command == "findings":
         if args.finding_action == "list":
