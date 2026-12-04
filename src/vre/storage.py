@@ -158,10 +158,10 @@ def save_scope_policy(
     """Append a new immutable policy version for one active engagement."""
     actor = created_by.strip()
     reason = change_reason.strip()
-    if not actor:
-        raise ValueError("Scope policy actor cannot be empty.")
-    if not reason:
-        raise ValueError("Scope policy change reason cannot be empty.")
+    if not actor or len(actor) > 256:
+        raise ValueError("Scope policy actor must contain 1 to 256 characters.")
+    if not reason or len(reason) > 2000:
+        raise ValueError("Scope policy change reason must contain 1 to 2000 characters.")
     now = datetime.now(UTC)
     with _connect() as connection:
         engagement = connection.execute(
@@ -240,8 +240,10 @@ def record_scope_decision(
 ) -> ScopeDecision:
     """Re-evaluate against the current policy and append the resulting decision."""
     actor = created_by.strip()
-    if not actor:
-        raise ValueError("Scope decision actor cannot be empty.")
+    if not actor or len(actor) > 256:
+        raise ValueError("Scope decision actor must contain 1 to 256 characters.")
+    if task_id is not None and len(task_id) > 36:
+        raise ValueError("Scope decision task ID cannot exceed 36 characters.")
     with _connect() as connection:
         engagement = connection.execute(
             "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
