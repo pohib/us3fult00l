@@ -115,6 +115,33 @@ The local API is a stable, versioned first-class interface to shared Core servic
 - Define secure defaults for filesystem permissions, local API binding, CORS, authentication, dependency updates, signing/release provenance, vulnerability disclosure, and security incident recovery.
 - Acceptance: threat-model review, secrets-redaction tests, project/engagement isolation tests, policy-bypass tests across all clients, subprocess-boundary tests, audit-tamper tests, and secure backup/restore tests.
 
+### Cross-platform desktop technology and distribution
+
+- **Primary implementation choice:** Python 3 for APTT Core and application services; **PySide6 (Qt 6)** for the integrated desktop GUI. Keep the GUI as a first-class desktop application, not a browser wrapper. Reuse the same Core services and persistent data model from GUI, CLI, and API.
+- Use Qt Widgets for the information-dense desktop shell, navigation, tables, trees, dialogs, docking/resizable panels, and terminal workspaces. Use Qt-supported graphics/visualization components or a maintained graph library for attack-path views; select the graph implementation through a small UI adapter so it can be replaced without changing Core.
+- Keep platform-specific code behind adapters: filesystem paths, process launch, terminal integration, secure credential storage, packaging, and optional system-tool discovery. Business logic, policy enforcement, data models, and workflow state remain platform-independent.
+- Support **Windows x64** and **Kali Linux x64** as first-class desktop/CLI platforms. Kali is rolling-release and Debian-based; validate against current supported Kali images in CI/release qualification rather than hardcoding one Kali snapshot as permanently supported. Document minimum OS/runtime requirements and tested tool versions.
+- Windows distribution: signed installer (EXE or MSI, final format selected during packaging work), including GUI, CLI entry point, required runtime dependencies, upgrade/uninstall behavior, and preservation of user data.
+- Kali distribution: Debian DEB package for the GUI and CLI integration, plus a documented isolated Python installation path (pipx or virtual environment) for CLI use. Evaluate AppImage as an optional portable GUI artifact; do not make it the only Linux installation method or bundle incompatible system libraries.
+- Provide both bundled desktop distributions and developer/source installation. CLI must also remain installable independently of the GUI. Installation must not overwrite system Python packages or require running APTT as root; privileged tool operations must be explicit and narrowly scoped.
+- Detect platform capabilities and available external tools at runtime. Show missing tools, unsupported versions, permissions, and platform-specific limitations clearly; never imply that a tool is available merely because it is documented.
+- Maintain platform-specific CI/release checks for Windows and Kali Linux: clean install, launch, CLI invocation, upgrade, uninstall/data preservation, path handling, subprocess/terminal behavior, localization loading, and representative workflow tests.
+- PySide6/Qt licensing and third-party dependency licenses must be reviewed before distribution. Keep a dependency/license inventory and choose a distribution model compatible with APTT's selected project license; do not assume that packaging removes Qt licensing obligations.
+
+### Russian and English localization (GUI, CLI, API, and reports)
+
+- Ship complete **Russian (ru) and English (en)** localizations in the first public GUI and CLI releases. English is the canonical fallback language; Russian is a fully supported interface language, not a partial translation.
+- On first launch, detect the operating-system locale when supported; otherwise default to English. Allow explicit language selection in GUI settings and CLI (--lang ru|en), with APTT_LANG=ru|en as an environment override. Define and document precedence between command-line option, environment, saved user preference, OS locale, and fallback.
+- GUI language selection must apply consistently to navigation, dialogs, forms, tooltips, notifications, validation, task descriptions, scope/policy decisions, findings explanations, PoC guides, session states, reports, and error/recovery messages. Apply changes immediately where practical, otherwise prompt for a controlled restart.
+- CLI localization must cover help/usage, command descriptions, progress/status output, warnings, validation, errors, recommendations, and human-readable reports. Provide localized man/help documentation or equivalent generated command reference.
+- Use Qt translation catalogs (QTranslator / Qt Linguist TS and compiled QM) for Qt-owned UI strings, and a consistent translation catalog strategy for Core/CLI messages (for example gettext PO/MO). Establish a single message-key convention and localization workflow so translations remain synchronized.
+- Never translate stable machine identifiers or protocol values: command names and flags, JSON field names/schema keys, database enums, CVE/CWE/CPE identifiers, MITRE ATT&CK IDs, file formats, API routes, and tool executable names remain stable. Localize their human-readable labels and explanations.
+- Machine-readable JSON output must be locale-independent and schema-stable. Where useful, return stable error/message codes plus structured parameters; render localized human-readable text separately. Scripts must not break when the operator switches language.
+- Preserve original tool stdout/stderr and imported evidence verbatim. APTT may provide a translated explanation or normalized summary alongside the original output, but must never silently rewrite source evidence or commands.
+- Reports must support Russian and English output, with the selected language recorded in report metadata. Technical identifiers, raw evidence, commands, paths, and code remain unchanged.
+- Translation catalogs must be versioned and tested for missing keys, malformed placeholders, encoding, pluralization, long strings, and layout overflow. New user-facing strings require both Russian and English entries before release; intentional untranslated external tool output must be clearly distinguished.
+- Acceptance: automated tests verify language selection and precedence on Windows/Kali, complete GUI/CLI coverage, stable JSON across locales, correct report language, fallback behavior, and preservation of original evidence.
+
 ### APTT GUI product and visual design specification
 
 APTT GUI is a first-class application, not an administrative dashboard or a thin wrapper around CLI output. Its interaction model may take inspiration from the workspace/navigation patterns of Open WebUI, but it must have its own APTT information architecture and visual identity.
@@ -256,6 +283,8 @@ The following sections form the planned application navigation. They are grouped
 
 ### Product-level acceptance criteria
 - The project-first hierarchy is enforced: a project contains one or more engagements; each engagement owns its independent scope, approvals, task policy, and assessment history; targets/assets are linked records, not separate chat-only workspaces.
+- GUI and CLI are released for Windows x64 and Kali Linux x64 from a shared platform-independent Core, with documented platform-specific capabilities and installation/upgrade behavior.
+- Russian and English are complete first-release languages for GUI and CLI; machine-readable JSON/API contracts remain locale-independent and original tool evidence is preserved verbatim.
 - A single engagement supports the complete authorized chain from external discovery through confirmed access, internal reconnaissance, privilege escalation, and horizontal movement, with every transition linked to evidence and Access Contexts.
 - GUI contextual tabs and optional investigation threads are navigational/presentation features; project, engagement, scope, evidence, tasks, PoCs, sessions, and reports remain persistent Core records.
 - CLI and API provide functional parity for every supported Core workflow, including non-interactive automation, structured output, durable tasks, sessions, reporting, and administrative recovery operations.
@@ -432,9 +461,10 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Implement the workspace → project → engagement → target/asset hierarchy, project catalog, persistent working context, and project/engagement isolation
 - [ ] Target/project/engagement grouping, assessment profiles (black-box / gray-box / white-box), scope boundaries, and tags
 - [ ] Configuration wizard and first-run diagnostics
-- [ ] Establish GUI application shell, dark design tokens, sidebar/top-bar/workspace layout, navigation model, global search/command palette, and reusable loading/empty/error states
+- [ ] Establish the cross-platform PySide6/Qt 6 desktop application shell for Windows and Kali Linux, dark design tokens, sidebar/top-bar/workspace layout, navigation model, global search/command palette, and reusable loading/empty/error states
 - [ ] Unified engagement workspace for scope, assets, scans, findings, PoCs, tasks, access contexts, attack paths, timeline, and reports
 - [ ] Add persistent contextual tabs and deep links for projects, engagements, targets/assets, findings, PoCs, tasks, sessions, evidence, and reports; restore tabs safely after restart
+- [ ] Implement first-release Russian and English GUI localization, OS-language detection, in-app language switching, and complete translation coverage
 
 ## Milestone 1 — Reliable intelligence collection
 - [x] NVD API 2.0 exact-CVE and CPE lookup
@@ -525,6 +555,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 
 ## Milestone 6 — Usability and integrations
 - [ ] Rich terminal output, filtering, and severity summaries
+- [ ] Implement Russian/English CLI localization (--lang, APTT_LANG, system-locale fallback), localized help/errors/recommendations/reports, and locale-independent JSON contracts
 - [ ] Manual / assisted / automated operating modes, selectable per engagement or workflow
 - [ ] Persistent Task Manager with queues, dependencies, priorities, progress, statuses, retry/error details, and evidence/recommendation links
 - [ ] Background Worker for long-running scans, imports, enrichment, analysis, and reports, with persisted progress across application restarts
@@ -555,7 +586,13 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Implement consistent dark-first design system across all GUI components; no gradients, glassmorphism, glow, decorative backgrounds, or mixed system-default controls
 - [ ] Add responsive/resizable panels, contextual inspector, global search, command palette, saved views, keyboard shortcuts, density preferences, and navigation/workspace restoration
 - [ ] Add GUI accessibility, visual-regression, navigation, policy-denial, lifecycle, large-data, and restart/reconnect tests
+- [ ] Provide Windows x64 desktop installer and standalone CLI distribution, with upgrade/uninstall and user-data preservation
+- [ ] Provide Kali Linux x64 GUI DEB package and CLI installation path; evaluate optional AppImage distribution
+- [ ] Add platform adapters and runtime capability detection for paths, process execution, terminals, secure storage, and external tools
 - [ ] Provide a desktop application packaging/distribution path and upgrade behavior; keep any local web interface as an optional access surface rather than a substitute for the integrated GUI
+- [ ] Add Windows/Kali CI and release qualification for clean install, launch, CLI, upgrade, localization, and representative workflows
+- [ ] Complete Qt/PySide6 and third-party dependency license review and publish dependency/license inventory
+- [ ] Complete Russian and English localization of GUI, CLI, Core messages, and report templates; test translation completeness and stable machine-readable output
 - [ ] Stable, versioned OpenAPI contract
 - [ ] API authentication and request limits before LAN exposure
 - [ ] Prepare stable API and machine-readable response contracts for later LLM integrations
