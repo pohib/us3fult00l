@@ -7,11 +7,11 @@ import pytest
 from vre.core.models import ParseResult
 from vre.core.tasks import TaskAction, TaskStatus
 from vre.storage import (
+    claim_next_task,
     create_engagement,
     create_project,
     create_task,
     get_task,
-    claim_next_task,
     list_task_artifacts,
     set_engagement_status,
     transition_task_record,
