@@ -133,13 +133,20 @@ def save_report(report: ResearchReport) -> int:
     with _connect() as connection:
         if report.engagement_id is not None:
             engagement = connection.execute(
-                "SELECT status FROM engagements WHERE engagement_id = ?",
+                """
+                SELECT e.status AS engagement_status, p.status AS project_status
+                FROM engagements AS e
+                JOIN projects AS p ON p.project_id = e.project_id
+                WHERE e.engagement_id = ?
+                """,
                 (report.engagement_id,),
             ).fetchone()
             if engagement is None:
                 raise ValueError(f"Unknown engagement: {report.engagement_id}")
-            if engagement["status"] != "active":
+            if engagement["engagement_status"] != "active":
                 raise ValueError("Cannot save a report to a non-active engagement")
+            if engagement["project_status"] != "active":
+                raise ValueError("Cannot save a report to an archived project")
         cursor = connection.execute(
             """
             INSERT INTO reports (
@@ -244,6 +251,13 @@ def update_recommendation_status(
         raise ValueError(f"Unsupported recommendation status: {status}")
     updated_at = datetime.now(UTC).isoformat()
     with _connect() as connection:
+        if engagement_id is not None:
+            engagement = connection.execute(
+                "SELECT status FROM engagements WHERE engagement_id = ?",
+                (engagement_id,),
+            ).fetchone()
+            if engagement is None or engagement["status"] != "active":
+                raise ValueError("Engagement was not found or is not active")
         if engagement_id is None:
             connection.execute(
                 """
@@ -462,9 +476,40 @@ def set_engagement_status(engagement_id: str, status: str) -> None:
     if status not in {"active", "closed", "archived"}:
         raise ValueError(f"Unsupported engagement status: {status}")
     with _connect() as connection:
-        cursor = connection.execute(
+        current = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+        if current is None:
+            raise ValueError(f"Unknown engagement: {engagement_id}")
+        if current["status"] == "archived" and status != "archived":
+            raise ValueError("Archived engagements cannot be reopened")
+        connection.execute(
             "UPDATE engagements SET status = ?, updated_at = ? WHERE engagement_id = ?",
             (status, datetime.now(UTC).isoformat(), engagement_id),
         )
-        if cursor.rowcount == 0:
-            raise ValueError(f"Unknown engagement: {engagement_id}")
+
+
+def set_project_status(project_id: str, status: str) -> None:
+    """Archive a project only after all of its engagements are closed."""
+    if status not in {"active", "archived"}:
+        raise ValueError(f"Unsupported project status: {status}")
+    with _connect() as connection:
+        current = connection.execute(
+            "SELECT status FROM projects WHERE project_id = ?", (project_id,)
+        ).fetchone()
+        if current is None:
+            raise ValueError(f"Unknown project: {project_id}")
+        if current["status"] == "archived" and status != "archived":
+            raise ValueError("Archived projects cannot be reopened")
+        if status == "archived":
+            active = connection.execute(
+                "SELECT 1 FROM engagements WHERE project_id = ? AND status = 'active' LIMIT 1",
+                (project_id,),
+            ).fetchone()
+            if active is not None:
+                raise ValueError("Close or archive all active engagements before archiving a project")
+        connection.execute(
+            "UPDATE projects SET status = ?, updated_at = ? WHERE project_id = ?",
+            (status, datetime.now(UTC).isoformat(), project_id),
+        )
