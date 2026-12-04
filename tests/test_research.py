@@ -322,3 +322,39 @@ def test_research_reports_conflicting_scanner_and_cpe_identities(monkeypatch) ->
     assert any("Product identity conflict" in note for note in services[0].notes)
     assert any("OpenSSH" in note and "nginx" in note for note in services[0].notes)
     assert warnings == []
+
+
+
+def test_research_treats_open_service_state_case_insensitively(monkeypatch) -> None:
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_keyword(self, keyword, limit=20):
+            return [VulnerabilityCandidate(cve_id="CVE-2024-88888")]
+
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    results, warnings, _ = research_services(
+        [
+            ServiceFingerprint(
+                host="192.0.2.99",
+                port=443,
+                state="OPEN",
+                product="nginx",
+                version="1.24.0",
+            )
+        ]
+    )
+
+    assert [item.cve_id for item in results[0].candidates] == ["CVE-2024-88888"]
+    assert warnings == []
