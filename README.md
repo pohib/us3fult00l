@@ -395,12 +395,12 @@ aptt analyze /input/.env --format source_code --json
 ```
 
 The current deterministic rules include:
-- Intraprocedural request-input tracing into selected shell execution, dynamic evaluation, SQL execution, and redirect sinks.
+- Bounded same-module interprocedural request-input tracing through simple function arguments and return values into selected shell execution, dynamic evaluation, SQL execution, and redirect sinks.
 - Django-oriented review indicators for `csrf_exempt`, `DEBUG`, `ALLOWED_HOSTS`, and cookie Secure settings.
 - Candidate detection for unsafe pickle/YAML deserialization and XML parser usage that requires entity-resolution review.
 - Literal credential-like assignments, with secret values redacted from generated finding text.
 
-This is an early static-analysis layer, not a complete SAST engine. Its data-flow analysis is intraprocedural and conservative; it does not perform interprocedural or whole-program taint analysis, symbolic execution, or framework-wide authorization analysis. Candidate findings remain low-confidence and proposed until validated with independent evidence. A lack of matches does not establish that the source is secure. Third-party SARIF/SAST imports remain supported separately.
+This is an early static-analysis layer, not a complete SAST engine. Its data-flow summaries are bounded to simple same-module function calls and returns; it does not perform whole-program or cross-module taint analysis, robust alias/import resolution, symbolic execution, path-sensitive analysis, or framework-wide authorization analysis. Candidate findings remain low-confidence and proposed until validated with independent evidence. A lack of matches does not establish that the source is secure. Third-party SARIF/SAST imports remain supported separately.
 
 ## Development
 
