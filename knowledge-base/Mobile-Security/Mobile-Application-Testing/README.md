@@ -18,10 +18,6 @@ Use this material to interpret evidence and support deterministic follow-up plan
 - APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
 - Primary sources, review date, and related articles
 
-## Articles
-
-- [Mobile application security assessment with MASVS](MOBILE-APP-TESTING-MASVS.md)
-
 ## Content status
 
-Substantive article added; expand coverage and revalidate sources during scheduled KB review.
+Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.

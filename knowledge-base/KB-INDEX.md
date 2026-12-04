@@ -73,3 +73,10 @@ Articles may link to assets, evidence, findings, recommendations, tasks, and rep
 - [Docker Engine security assessment](Infrastructure-Security/Docker/DOCKER-ENGINE-SECURITY.md)
 - [Kubernetes security assessment](Infrastructure-Security/Kubernetes/KUBERNETES-SECURITY-ASSESSMENT.md)
 - [Mobile application security assessment with MASVS](Mobile-Security/Mobile-Application-Testing/MOBILE-APP-TESTING-MASVS.md)
+
+
+## Detection engineering, software supply chain, IoT, and wireless
+- [Security log management and detection assessment](Blue-Team/SIEM/LOG-MANAGEMENT-AND-DETECTION.md)
+- [Software composition and supply-chain security assessment](DevSecOps/SCA/SOFTWARE-SUPPLY-CHAIN-ASSESSMENT.md)
+- [IoT device cybersecurity assessment](Hardware-IoT-Security/IoT/DEVICE-CYBERSECURITY-ASSESSMENT.md)
+- [Wi-Fi security assessment](Wireless-Security/WiFi/WIFI-SECURITY-ASSESSMENT.md)
