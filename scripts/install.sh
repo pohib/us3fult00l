@@ -1,121 +1,99 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 REPO_URL="https://github.com/pohib/us3fult00l.git"
-ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/aptt"
-APP="$ROOT/app"
-BIN="${HOME}/.local/bin"
-ENV_FILE="$APP/.env"
-
-say_error() { printf 'APTT installer: %s\n' "$*" >&2; }
+say() { printf '[APTT] %s\n' "$*"; }
+die() { printf '[APTT] ERROR: %s\n' "$*" >&2; exit 1; }
 is_root() { [ "$(id -u)" -eq 0 ]; }
 
 run_privileged() {
-  if is_root; then
-    "$@"
-  elif command -v sudo >/dev/null 2>&1; then
-    sudo "$@"
-  else
-    say_error "This step needs root privileges. Run the installer as root or install dependencies manually."
-    return 1
-  fi
+  if is_root; then "$@"; return; fi
+  command -v sudo >/dev/null 2>&1 || die "sudo is required to install system packages and configure Docker."
+  sudo "$@"
 }
+
+TARGET_USER="\${SUDO_USER:-$(id -un)}"
+getent passwd "$TARGET_USER" >/dev/null 2>&1 || die "Cannot resolve installation account: $TARGET_USER"
+TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+[ -n "$TARGET_HOME" ] || die "Cannot determine home directory for $TARGET_USER"
+ROOT="\${XDG_DATA_HOME:-$TARGET_HOME/.local/share}/aptt"
+APP="$ROOT/app"
+ENV_FILE="$APP/.env"
+LAUNCHER="$APP/bin/aptt"
+GLOBAL_BIN="/usr/local/bin/aptt"
 
 install_linux_dependencies() {
-  local distro_id="" packages=() need_apt=0
-  if [ -r /etc/os-release ]; then
-    . /etc/os-release
-    distro_id="${ID:-}"
-  fi
+  [ -r /etc/os-release ] || die "Cannot identify this Linux distribution."
+  . /etc/os-release
+  command -v apt-get >/dev/null 2>&1 || die "Automatic installation currently supports APT-based distributions."
 
-  command -v apt-get >/dev/null 2>&1 || {
-    say_error "Automatic dependency installation is currently supported on Debian/Kali/Ubuntu. Install Git, Docker Engine and the Docker Compose v2 plugin, then rerun."
-    return 1
-  }
-
-  command -v git >/dev/null 2>&1 || { packages+=(git); need_apt=1; }
-  command -v docker >/dev/null 2>&1 || { packages+=(docker.io); need_apt=1; }
+  local packages=()
+  command -v ca-certificates >/dev/null 2>&1 || packages+=(ca-certificates)
+  command -v curl >/dev/null 2>&1 || packages+=(curl)
+  command -v git >/dev/null 2>&1 || packages+=(git)
+  command -v docker >/dev/null 2>&1 || packages+=(docker.io)
 
   if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
-    case "$distro_id" in
-      kali) packages+=(docker-compose) ;;
+    case "\${ID:-}" in
+      kali|debian) packages+=(docker-compose) ;;
       ubuntu) packages+=(docker-compose-v2) ;;
-      debian) packages+=(docker-compose) ;;
       *) packages+=(docker-compose) ;;
     esac
-    need_apt=1
   fi
 
-  if [ "$need_apt" -eq 1 ]; then
-    say_error "Installing missing system packages: ${packages[*]}"
+  if (("\${#packages[@]}")); then
+    say "Installing missing packages: \${packages[*]}"
     run_privileged apt-get update
-    run_privileged apt-get install -y "${packages[@]}"
+    run_privileged apt-get install -y --no-install-recommends "\${packages[@]}"
   fi
 
-  command -v git >/dev/null 2>&1 || {
-    say_error "Git is still unavailable after package installation."
-    return 1
-  }
-  command -v docker >/dev/null 2>&1 || {
-    say_error "Docker Engine is still unavailable after package installation."
-    return 1
-  }
-  docker compose version >/dev/null 2>&1 || {
-    say_error "Docker Compose v2 is unavailable. On Kali, install it with: sudo apt install docker-compose"
-    return 1
-  }
+  command -v git >/dev/null 2>&1 || die "Git installation failed."
+  command -v docker >/dev/null 2>&1 || die "Docker Engine installation failed."
+  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is unavailable after package installation."
 
-  if ! docker info >/dev/null 2>&1; then
-    if command -v systemctl >/dev/null 2>&1; then
-      say_error "Starting Docker service."
-      run_privileged systemctl enable --now docker
-    fi
+  if ! getent group docker >/dev/null 2>&1; then
+    run_privileged groupadd --system docker
+  fi
+  if [ "$TARGET_USER" != "root" ] && ! id -nG "$TARGET_USER" | tr ' ' '\n' | grep -qx docker; then
+    say "Adding $TARGET_USER to the docker group for future logins."
+    run_privileged usermod -aG docker "$TARGET_USER"
   fi
 
-  if ! docker info >/dev/null 2>&1; then
-    say_error "Docker is installed, but the daemon is unavailable or this user cannot access it."
-    if ! is_root; then
-      say_error "For non-root use, add your account to the docker group with 'sudo usermod -aG docker $USER', then log out and back in. Docker-group membership grants root-equivalent privileges."
-    else
-      say_error "Check the service with: systemctl status docker"
-    fi
-    return 1
+  if command -v systemctl >/dev/null 2>&1; then
+    run_privileged systemctl enable --now docker
+  elif command -v service >/dev/null 2>&1; then
+    run_privileged service docker start
+  else
+    die "Docker is installed, but this system has no supported service manager."
   fi
 }
 
-install_macos_dependencies() {
-  if ! command -v git >/dev/null 2>&1; then
-    if command -v brew >/dev/null 2>&1; then
-      brew install git
-    else
-      say_error "Git is missing. Install Xcode Command Line Tools or Homebrew Git."
-      return 1
-    fi
+docker_cli() {
+  if docker info >/dev/null 2>&1; then
+    docker "$@"
+  elif [ "$TARGET_USER" != "root" ] && command -v sudo >/dev/null 2>&1; then
+    sudo docker "$@"
+  else
+    die "Docker daemon is unavailable. Check: systemctl status docker"
   fi
-  if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
-    say_error "Install and start Docker Desktop for Mac (it provides Docker Engine and Compose v2), then rerun this installer."
-    return 1
-  fi
-  docker info >/dev/null 2>&1 || {
-    say_error "Docker Desktop is installed but its engine is not running. Start it and retry."
-    return 1
-  }
 }
 
-case "$(uname -s)" in
-  Linux) install_linux_dependencies ;;
-  Darwin) install_macos_dependencies ;;
-  *) say_error "Unsupported operating system."; exit 1 ;;
-esac
+compose() {
+  docker_cli compose --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" "$@"
+}
 
-mkdir -p "$ROOT" "$BIN"
+install_linux_dependencies
+
+say "Preparing application directory: $APP"
+mkdir -p "$ROOT"
 if [ ! -d "$APP/.git" ]; then
-  rm -rf "$APP"
-  git clone "$REPO_URL" "$APP"
+  [ ! -e "$APP" ] || die "$APP exists but is not a Git checkout. Move it aside before installing."
+  git clone "$REPO_URL" "$APP" || die "Unable to clone the APTT repository."
 else
-  git -C "$APP" pull --ff-only
+  git -C "$APP" pull --ff-only || die "Unable to update the existing checkout (local changes or divergent history)."
 fi
 
+mkdir -p "$APP/bin" "$APP/input" "$APP/data"
 if [ ! -f "$ENV_FILE" ]; then
   POSTGRES_PASSWORD="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
   APTT_API_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
@@ -130,26 +108,62 @@ EOF
   chmod 600 "$ENV_FILE"
 fi
 
-mkdir -p "$APP/input" "$APP/data"
-cat > "$BIN/aptt" <<'LAUNCHER'
+cat > "$LAUNCHER" <<'LAUNCHER_EOF'
 #!/usr/bin/env bash
-set -euo pipefail
-APP="${XDG_DATA_HOME:-$HOME/.local/share}/aptt/app"
-COMPOSE=(docker compose -f "$APP/compose.yaml" --project-directory "$APP")
+set -Eeuo pipefail
+SELF="$(readlink -f -- "\${BASH_SOURCE[0]}")"
+APP="$(cd -- "$(dirname -- "$SELF")/.." && pwd)"
+ENV_FILE="$APP/.env"
 
-# Help is independent of PostgreSQL/API/Worker: build and run only the CLI.
-if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  exec "${COMPOSE[@]}" run --build --no-deps --rm cli "$@"
+docker_cli() {
+  if docker info >/dev/null 2>&1; then
+    docker "$@"
+  else
+    sudo docker "$@"
+  fi
+}
+compose() {
+  docker_cli compose --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" "$@"
+}
+
+if [[ "\${1:-}" == "-h" || "\${1:-}" == "--help" ]]; then
+  exec sudo docker compose --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" run --build --no-deps --rm cli "$@"
 fi
 
-"${COMPOSE[@]}" up --build -d postgres api worker
-exec "${COMPOSE[@]}" run --rm cli "$@"
-LAUNCHER
-chmod +x "$BIN/aptt"
+compose up --build -d postgres api worker
+exec compose run --rm --no-deps cli "$@"
+LAUNCHER_EOF
+chmod 755 "$LAUNCHER"
 
-case ":$PATH:" in
-  *":$BIN:"*) ;;
-  *) echo "Add $BIN to PATH. For Zsh: echo 'export PATH=\"$BIN:\$PATH\"' >> ~/.zshrc" ;;
-esac
-echo "APTT installed. Run: aptt --help"
-echo "The first normal invocation builds images and starts PostgreSQL, API and Worker."
+if [ "$TARGET_USER" != "root" ]; then
+  run_privileged chown -R "$TARGET_USER":"$(id -gn "$TARGET_USER")" "$ROOT"
+fi
+run_privileged ln -sfn "$LAUNCHER" "$GLOBAL_BIN"
+
+say "Building images, applying PostgreSQL migrations, and starting APTT services."
+compose up --build -d postgres api worker
+
+say "Waiting for the API health check."
+for attempt in $(seq 1 90); do
+  if curl --silent --show-error --fail http://127.0.0.1:8765/health >/dev/null 2>&1; then
+    break
+  fi
+  if [ "$attempt" -eq 90 ]; then
+    compose ps
+    compose logs --tail=100 postgres migrate api worker
+    die "APTT API did not become healthy. See the service logs above."
+  fi
+  sleep 2
+done
+
+say "Checking the CLI entry point."
+compose run --build --no-deps --rm cli --help >/dev/null || die "CLI smoke test failed."
+
+say "Installation completed."
+say "Run these commands in this terminal: aptt --help"
+say "Then try: aptt tools list"
+if [ "$TARGET_USER" != "root" ]; then
+  say "$TARGET_USER was added to the docker group. The installer uses sudo for Docker until the next login; after logging in again, Docker can be used without sudo."
+fi
+say "Application data: $APP"
+say "PostgreSQL data is stored in the Docker volume aptt-postgres-data."
