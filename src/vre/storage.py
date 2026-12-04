@@ -1,15 +1,18 @@
-"""SQLite-backed report history for standalone APTT use."""
+"""PostgreSQL-backed persistent storage for APTT."""
 
 from __future__ import annotations
 
 import json
-import sqlite3
-from collections.abc import Iterator
+import re
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from pathlib import Path
+from functools import lru_cache
 from typing import Any, Literal
 from uuid import uuid4
+
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
 from vre.core.models import (
@@ -20,135 +23,101 @@ from vre.core.models import (
 )
 
 
-def _database_path() -> str:
-    url = settings.database_url
-    prefix = "sqlite:///"
-    if not url.startswith(prefix):
+@lru_cache(maxsize=4)
+def _engine_for_url(database_url: str) -> Engine:
+    """Create a pooled SQLAlchemy engine for a PostgreSQL URL only."""
+    if not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
         raise ValueError(
-            "APTT currently supports SQLite database URLs only; "
-            "set APTT_DATABASE_URL=sqlite:///./data/aptt.db"
+            "APTT requires PostgreSQL. Set APTT_DATABASE_URL to "
+            "postgresql+psycopg://user:password@host:5432/database."
         )
-    path = url[len(prefix):]
-    if path == ":memory:":
-        raise ValueError("APTT report history requires a persistent SQLite file path.")
-    target = Path(path).expanduser()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    return str(target)
+    return create_engine(
+        database_url,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=10,
+        pool_recycle=1800,
+    )
+
+
+class _ConnectionAdapter:
+    """Small transitional adapter for existing storage queries using qmark binds."""
+
+    def __init__(self, connection: Connection) -> None:
+        self._connection = connection
+
+    @staticmethod
+    def _prepare(statement: str, parameters: Sequence[Any]) -> tuple[str, dict[str, Any]]:
+        # JSONB values are passed as serialized JSON and explicitly cast by PostgreSQL.
+        insert_match = re.search(
+            r"INSERT\\s+INTO\\s+\\w+\\s*\\((.*?)\\)\\s*VALUES\\s*\\((.*?)\\)",
+            statement,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if insert_match:
+            columns = [item.strip() for item in insert_match.group(1).split(",")]
+            values = [item.strip() for item in insert_match.group(2).split(",")]
+            for index, column in enumerate(columns):
+                if column in {"report_json", "recommendation_json", "scope_json"}:
+                    values[index] = f"CAST({values[index]} AS JSONB)"
+            statement = (
+                statement[: insert_match.start(2)]
+                + ", ".join(values)
+                + statement[insert_match.end(2) :]
+            )
+        statement = re.sub(
+            r"\\b(report_json|recommendation_json|scope_json)\\s*=\\s*\\?",
+            lambda match: f"{match.group(1)} = CAST(? AS JSONB)",
+            statement,
+            flags=re.IGNORECASE,
+        )
+        values: dict[str, Any] = {}
+        index = 0
+
+        def replace_placeholder(_: re.Match[str]) -> str:
+            nonlocal index
+            key = f"p{index}"
+            value = parameters[index]
+            if isinstance(value, str) and "T" in value:
+                try:
+                    value = datetime.fromisoformat(value)
+                except ValueError:
+                    pass
+            values[key] = value
+            index += 1
+            return f":{key}"
+
+        prepared = re.sub(r"\\?", replace_placeholder, statement)
+        if index != len(parameters):
+            raise ValueError(
+                f"SQL parameter mismatch: statement expects {index}, got {len(parameters)}"
+            )
+        return prepared, values
+
+    def execute(
+        self, statement: str, parameters: Sequence[Any] = ()
+    ) -> MappingResult[Any]:
+        prepared, values = self._prepare(statement, parameters)
+        return self._connection.execute(text(prepared), values).mappings()
 
 
 @contextmanager
-def _connect() -> Iterator[sqlite3.Connection]:
-    database_path = _database_path()
-    connection = sqlite3.connect(database_path, timeout=10)
-    connection.row_factory = sqlite3.Row
-    try:
-        if database_path != ":memory:":
-            connection.execute("PRAGMA journal_mode=WAL")
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS recommendation_statuses (
-                recommendation_id TEXT PRIMARY KEY,
-                status TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-            """
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS projects (
-                project_id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                description TEXT,
-                status TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-            """
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS engagements (
-                engagement_id TEXT PRIMARY KEY,
-                project_id TEXT NOT NULL REFERENCES projects(project_id),
-                name TEXT NOT NULL,
-                objective TEXT NOT NULL,
-                status TEXT NOT NULL,
-                assessment_profile TEXT NOT NULL,
-                operating_mode TEXT NOT NULL,
-                scope_json TEXT,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-            """
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS reports (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at TEXT NOT NULL,
-                parser TEXT NOT NULL,
-                service_count INTEGER NOT NULL,
-                finding_count INTEGER NOT NULL,
-                vulnerability_count INTEGER NOT NULL,
-                report_json TEXT NOT NULL,
-                engagement_id TEXT REFERENCES engagements(engagement_id)
-            )
-            """
-        )
-        report_columns = {
-            row["name"] for row in connection.execute("PRAGMA table_info(reports)")
-        }
-        if "engagement_id" not in report_columns:
-            connection.execute(
-                "ALTER TABLE reports ADD COLUMN engagement_id TEXT "
-                "REFERENCES engagements(engagement_id)"
-            )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS engagement_recommendation_statuses (
-                engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
-                recommendation_id TEXT NOT NULL,
-                status TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                PRIMARY KEY (engagement_id, recommendation_id)
-            )
-            """
-        )
-        connection.execute(
-            "CREATE INDEX IF NOT EXISTS idx_engagements_project "
-            "ON engagements(project_id, created_at)"
-        )
-        connection.execute(
-            "CREATE INDEX IF NOT EXISTS idx_reports_engagement "
-            "ON reports(engagement_id, id)"
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS engagement_recommendations (
-                engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
-                recommendation_id TEXT NOT NULL,
-                recommendation_json TEXT NOT NULL,
-                status TEXT NOT NULL,
-                first_seen TEXT NOT NULL,
-                last_seen TEXT NOT NULL,
-                occurrence_count INTEGER NOT NULL,
-                last_report_id INTEGER NOT NULL REFERENCES reports(id),
-                PRIMARY KEY (engagement_id, recommendation_id)
-            )
-            """
-        )
-        connection.execute(
-            "CREATE INDEX IF NOT EXISTS idx_engagement_recommendations_last_seen "
-            "ON engagement_recommendations(engagement_id, last_seen)"
-        )
-        connection.commit()
-        yield connection
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        connection.close()
+def _connect() -> Iterator[_ConnectionAdapter]:
+    """Open one PostgreSQL transaction; schema changes are managed by Alembic."""
+    engine = _engine_for_url(settings.database_url)
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            yield _ConnectionAdapter(connection)
+            transaction.commit()
+        except Exception:
+            transaction.rollback()
+            raise
+
+
+def _json_load(value: Any) -> Any:
+    """Accept JSONB-decoded values and serialized legacy payloads."""
+    return json.loads(value) if isinstance(value, (str, bytes, bytearray)) else value
 
 
 def save_report(report: ResearchReport) -> int:
@@ -189,7 +158,7 @@ def save_report(report: ResearchReport) -> int:
                 report.engagement_id,
             ),
         )
-        report_id = int(cursor.lastrowid)
+        report_id = int(cursor.scalar_one())
         report.report_id = report_id
         connection.execute(
             "UPDATE reports SET report_json = ? WHERE id = ?",
@@ -284,7 +253,7 @@ def get_report(report_id: int) -> ResearchReport | None:
         ).fetchone()
     if row is None:
         return None
-    report = ResearchReport.model_validate(json.loads(row["report_json"]))
+    report = ResearchReport.model_validate(_json_load(row["report_json"]))
     if report.report_id is None:
         # Backfill the identifier in memory for reports saved before report_id existed.
         report.report_id = int(row["id"])
@@ -375,7 +344,7 @@ def update_recommendation_status(
                 (engagement_id, recommendation_id),
             ).fetchone()
             if registry_row is not None:
-                recommendation_payload = json.loads(registry_row["recommendation_json"])
+                recommendation_payload = _json_load(registry_row["recommendation_json"])
                 recommendation_payload["status"] = status
                 connection.execute(
                     """
@@ -554,7 +523,7 @@ def get_engagement(engagement_id: str) -> EngagementRecord | None:
         status=row["status"],
         assessment_profile=row["assessment_profile"],
         operating_mode=row["operating_mode"],
-        scope=json.loads(row["scope_json"]) if row["scope_json"] else None,
+        scope=_json_load(row["scope_json"]) if row["scope_json"] else None,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -646,7 +615,7 @@ def get_engagement_recommendations(
         ).fetchall()
     records: list[EngagementRecommendationRecord] = []
     for row in rows:
-        recommendation_payload = json.loads(row["recommendation_json"])
+        recommendation_payload = _json_load(row["recommendation_json"])
         recommendation_payload["status"] = row["status"]
         records.append(
             EngagementRecommendationRecord(
