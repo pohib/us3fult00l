@@ -569,6 +569,7 @@ def test_gui_engagement_details_loads_configuration_and_scope_history(monkeypatc
     table.setColumnCount(5)
     table.setRowCount(1)
     table.setItem(0, 4, QTableWidgetItem("engagement-detail-123"))
+    table.setCurrentCell(0, 4)
     calls = []
 
     def request(method, path, callback, **_kwargs):
