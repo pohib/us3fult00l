@@ -64,3 +64,12 @@ Articles may link to assets, evidence, findings, recommendations, tasks, and rep
 - [Django REST Framework authentication and permissions](Frameworks/Django/REST-Framework/DRF-AUTHENTICATION-AND-PERMISSIONS.md)
 - [Django deployment security checklist](Frameworks/Django/Documentation/DJANGO-DEPLOYMENT-SECURITY-CHECKLIST.md)
 - [FastAPI security review](Frameworks/FastAPI/FASTAPI-SECURITY-REVIEW.md)
+
+
+## Cloud, identity, infrastructure, and mobile assessments
+- [AWS IAM least-privilege assessment](Cloud-Security/AWS/IAM-LEAST-PRIVILEGE.md)
+- [Active Directory security assessment](Endpoint-Security/Active-Directory/AD-SECURITY-ASSESSMENT.md)
+- [LDAP signing, TLS, and channel-binding assessment](Identity-Access-Security/LDAP/LDAP-SIGNING-AND-CHANNEL-BINDING.md)
+- [Docker Engine security assessment](Infrastructure-Security/Docker/DOCKER-ENGINE-SECURITY.md)
+- [Kubernetes security assessment](Infrastructure-Security/Kubernetes/KUBERNETES-SECURITY-ASSESSMENT.md)
+- [Mobile application security assessment with MASVS](Mobile-Security/Mobile-Application-Testing/MOBILE-APP-TESTING-MASVS.md)
