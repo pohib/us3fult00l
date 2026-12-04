@@ -317,6 +317,46 @@ def test_cli_creates_workspace_and_attaches_reports_to_engagement(
 
 
 
+def test_cli_finding_lifecycle_list_and_update(capsys) -> None:
+    from vre.core.models import Finding, ResearchReport
+    from vre.main import run
+    from vre.storage import create_engagement, create_project, save_report
+
+    project = create_project("Finding CLI workspace")
+    engagement = create_engagement(project.project_id, "Finding campaign")
+    save_report(
+        ResearchReport(
+            parser="nuclei_json",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=[
+                Finding(
+                    source="nuclei_json",
+                    finding_id="cli-finding-001",
+                    title="Exposed test endpoint",
+                    host="192.0.2.91",
+                )
+            ],
+        )
+    )
+
+    run(["findings", "list", "--engagement-id", engagement.engagement_id])
+    records = json.loads(capsys.readouterr().out)
+    assert len(records) == 1
+    finding_id = records[0]["finding_id"]
+    assert records[0]["status"] == "new"
+
+    run([
+        "findings", "set-status", finding_id, "false_positive",
+        "--engagement-id", engagement.engagement_id,
+    ])
+    assert "false_positive" in capsys.readouterr().out
+
+    run(["findings", "list", "--engagement-id", engagement.engagement_id])
+    refreshed = json.loads(capsys.readouterr().out)
+    assert refreshed[0]["status"] == "false_positive"
+
+
 def test_cli_asset_inventory_add_list_and_show(capsys) -> None:
     from vre.main import run
 
