@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -8,12 +9,12 @@ from vre.tools.adapter import ExecutionContext, ExecutionDenied
 from vre.tools.scope_gate import PersistentScopeExecutionGate
 
 
-def _context(decision_id: str = "preflight-1") -> ExecutionContext:
+def _context(decision_id: str | None = None) -> ExecutionContext:
     return ExecutionContext(
         engagement_id=str(uuid4()),
         target="192.0.2.10",
         action=ScopeAction.ACTIVE_SCANNING.value,
-        scope_decision_id=decision_id,
+        scope_decision_id=decision_id or str(uuid4()),
         port=443,
         protocol="tcp",
         third_party=False,
@@ -65,7 +66,7 @@ def test_persistent_gate_revalidates_and_records_fresh_decision(monkeypatch) -> 
 
     monkeypatch.setattr("vre.storage.record_scope_decision", record)
 
-    permit = __import__("asyncio").run(
+    permit = asyncio.run(
         PersistentScopeExecutionGate(actor="operator").authorize(context)
     )
 
