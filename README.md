@@ -198,6 +198,14 @@ aptt findings events <FINDING_ID> --engagement-id <ENGAGEMENT_ID>
 
 Finding states: new, confirmed, false_positive, accepted, and fixed. Status is isolated by Engagement and is preserved when the same finding appears in later reports.
 
+### Engagement timeline
+
+The unified timeline combines saved reports, task transitions, Scope decisions, asset observations, and finding lifecycle events. It is isolated to one Engagement and can be retrieved from either interface.
+
+```bash
+aptt timeline --engagement-id <ENGAGEMENT_ID> --limit 200
+```
+
 ### Versioned scope policy foundation
 
 A separate scope policy can be attached to an active engagement. Provide a JSON file containing the policy fields below (timestamps must include a timezone):
@@ -234,6 +242,7 @@ A user pastes raw scanner output into Open WebUI. The model calls APTT with the 
 - Create an engagement: `POST http://127.0.0.1:8765/v1/projects/{project_id}/engagements`
 - List a project's engagements: `GET http://127.0.0.1:8765/v1/projects/{project_id}/engagements`
 - Read an engagement: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}`
+- Unified engagement timeline: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/timeline?limit=200`
 - Engagement findings: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/findings`
 - Update finding status: `PUT http://127.0.0.1:8765/v1/engagements/{engagement_id}/findings/{finding_id}/status`
 - Finding lifecycle events: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/findings/{finding_id}/events`
