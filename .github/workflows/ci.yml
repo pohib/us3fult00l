@@ -29,8 +29,13 @@ jobs:
       APTT_DATABASE_URL: postgresql+psycopg://aptt:aptt@localhost:5432/aptt
     steps:
       - uses: actions/checkout@v7
-      - name: Validate Linux installer syntax
-        run: bash -n scripts/install.sh
+      - name: Validate installer and launcher shell syntax
+        run: |
+          bash -n scripts/install.sh
+          bash -n scripts/aptt-launcher.sh
+          bash -n tests/test_cli_launcher.sh
+      - name: Test CLI launcher behavior
+        run: bash tests/test_cli_launcher.sh
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
