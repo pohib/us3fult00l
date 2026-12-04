@@ -18,8 +18,37 @@ def _as_text(value: Any) -> str | None:
     return None
 
 
+def _strings(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str)]
+
+
+def _location_context(location: Any) -> dict[str, Any] | None:
+    if not isinstance(location, dict):
+        return None
+    physical = location.get("physicalLocation")
+    if not isinstance(physical, dict):
+        return None
+    artifact = physical.get("artifactLocation")
+    region = physical.get("region")
+    context: dict[str, Any] = {}
+    if isinstance(artifact, dict) and isinstance(artifact.get("uri"), str):
+        context["uri"] = artifact["uri"]
+    if isinstance(region, dict):
+        for key in ("startLine", "startColumn", "endLine", "endColumn"):
+            value = region.get(key)
+            if isinstance(value, int) and value >= 0:
+                context[key] = value
+        snippet = region.get("snippet")
+        snippet_text = _as_text(snippet)
+        if snippet_text:
+            context["snippet"] = snippet_text[:2000]
+    return context or None
+
+
 def parse_sarif(text: str) -> ParseResult:
-    """Parse SARIF 2.1.0 output (Semgrep, CodeQL, Trivy and compatible tools)."""
+    """Parse SARIF 2.1.0 while retaining rule and source-location provenance."""
     import json
 
     try:
@@ -47,36 +76,78 @@ def parse_sarif(text: str) -> ParseResult:
             rule = rules.get(rule_id, {})
             message = _as_text(result.get("message")) or ""
             short_description = _as_text(rule.get("shortDescription"))
+            full_description = _as_text(rule.get("fullDescription"))
             title = short_description or rule_id
             locations = result.get("locations", [])
-            artifact = None
-            if locations and isinstance(locations[0], dict):
-                physical = locations[0].get("physicalLocation", {})
-                artifact = physical.get("artifactLocation", {}).get("uri")
+            first_location = locations[0] if locations and isinstance(locations[0], dict) else None
+            location_context = _location_context(first_location)
+            artifact = location_context.get("uri") if location_context else None
             level = str(result.get("level") or "warning").lower()
-            properties = result.get("properties", {})
-            tags = properties.get("tags", []) if isinstance(properties, dict) else []
-            text_blob = " ".join((rule_id, title, message, str(tags)))
+
+            result_properties = result.get("properties", {})
+            rule_properties = rule.get("properties", {})
+            result_properties = result_properties if isinstance(result_properties, dict) else {}
+            rule_properties = rule_properties if isinstance(rule_properties, dict) else {}
+            tags = list(dict.fromkeys(
+                _strings(result_properties.get("tags")) + _strings(rule_properties.get("tags"))
+            ))
+            security_severity = (
+                result_properties.get("security-severity")
+                or rule_properties.get("security-severity")
+            )
+            text_blob = " ".join(
+                (rule_id, title, full_description or "", message, " ".join(tags))
+            )
             cve_ids = list(dict.fromkeys(item.upper() for item in _CVE.findall(text_blob)))
             cwe_ids = list(dict.fromkeys(item.upper() for item in _CWE.findall(text_blob)))
             references = []
             help_uri = rule.get("helpUri")
             if isinstance(help_uri, str):
                 references.append(help_uri)
+
+            raw: dict[str, Any] = {
+                "level": level,
+                "sarif_rule": {
+                    "id": rule_id,
+                    "short_description": title,
+                    "full_description": full_description,
+                    "security_severity": security_severity,
+                    "tags": tags,
+                },
+                "sarif_locations": [
+                    context for item in locations
+                    if (context := _location_context(item)) is not None
+                ][:20],
+            }
+            for key in ("fingerprints", "partialFingerprints"):
+                value = result.get(key)
+                if isinstance(value, dict):
+                    raw[key] = {
+                        str(name): item[:512]
+                        for name, item in list(value.items())[:20]
+                        if isinstance(name, str) and isinstance(item, str)
+                    }
+            related = result.get("relatedLocations")
+            if isinstance(related, list):
+                raw["sarif_related_locations"] = [
+                    context for item in related
+                    if (context := _location_context(item)) is not None
+                ][:20]
+
             findings.append(
                 Finding(
                     source=tool_name.lower().replace(" ", "_"),
                     finding_id=rule_id,
                     title=title,
-                    description=message or None,
+                    description=message or full_description,
                     severity=level,
                     matched_at=str(artifact) if artifact else None,
                     template_id=rule_id,
-                    tags=[str(tag) for tag in tags if isinstance(tag, str)],
+                    tags=tags,
                     references=references,
                     cve_ids=cve_ids,
                     cwe_ids=cwe_ids,
-                    raw={"level": level},
+                    raw=raw,
                 )
             )
     warnings = [] if findings else ["SARIF document contains no result entries."]

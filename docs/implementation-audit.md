@@ -201,3 +201,11 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Host-level follow-up planning now loads engagement-scoped CWE hypothesis records and matches them to normalized findings using the canonical finding identity.
 - Recommendations retain the stored CWE identifier, mapping source, status, confidence, component context, missing evidence, and validation guidance. The Planner does not upgrade persisted confidence/status and does not treat CWE classification as proof of exploitability.
 - This enriches existing host-level deterministic recommendations. It does not yet generate domain-specific commands for every CWE evidence gap, and it does not replace the need for dedicated web/API, source-code, endpoint, AD, network, cloud, container, database, and IoT planners.
+
+
+## 2026-12-05 SARIF source-code provenance enrichment
+
+- The SARIF 2.1.0 parser now merges rule-level and result-level tags, extracts CWE/CVE identifiers from both rule metadata and result text, and retains rule descriptions plus security-severity metadata.
+- Physical source locations preserve URI, start/end line and column, and bounded source snippets. Related locations and SARIF fingerprints are retained as structured finding provenance with per-list/item bounds.
+- Existing canonical finding fields remain stable: `matched_at` continues to hold the artifact URI, while precise code coordinates are stored in the structured SARIF metadata. This avoids changing finding identity semantics for existing imports.
+- This improves SAST evidence provenance and CWE hypothesis context; it is not source-code semantic analysis and does not independently confirm a weakness. Cross-run fingerprint correlation, source artifact retrieval, code-flow interpretation, and rule-specific CWE reasoning remain open.
