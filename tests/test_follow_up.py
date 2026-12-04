@@ -97,6 +97,67 @@ def test_windows_host_requests_read_only_os_software_and_hotfix_inventory() -> N
     assert "installed application names and versions" in item.missing_data
 
 
+
+def test_smb_and_ldap_evidence_generates_ad_domain_controller_follow_up() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="192.0.2.18",
+                port=389,
+                state="open",
+                service="ldap",
+                product="Microsoft Active Directory LDAP",
+                version="",
+            ),
+            ServiceFingerprint(
+                host="192.0.2.18",
+                port=445,
+                state="open",
+                service="microsoft-ds",
+                product="Microsoft Windows SMB",
+                version="",
+            ),
+        ],
+        [
+            HostFingerprint(
+                address="192.0.2.18",
+                status="up",
+                os_matches=["Microsoft Windows Server"],
+            )
+        ],
+    )
+
+    item = next(
+        item for item in recommendations
+        if item.objective == "Identify Active Directory domain-controller indicators"
+    )
+    assert item.command == (
+        "nmap -sV -Pn --script smb-os-discovery,ldap-rootdse "
+        "-p T:389,445 192.0.2.18"
+    )
+    assert "LDAP naming contexts" in item.missing_data
+    assert item.tool_executable is False
+
+
+def test_smb_without_ldap_does_not_assume_active_directory() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="192.0.2.19",
+                port=445,
+                state="open",
+                service="microsoft-ds",
+            )
+        ],
+        [HostFingerprint(address="192.0.2.19", status="up", os_matches=["Windows"])],
+    )
+
+    assert not any(
+        item.objective == "Identify Active Directory domain-controller indicators"
+        for item in recommendations
+    )
+
+
 def test_os_fingerprint_follow_up_is_not_repeated_when_os_evidence_exists() -> None:
     recommendations = generate_follow_up_recommendations(
         [],
