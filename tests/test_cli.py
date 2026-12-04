@@ -7,9 +7,7 @@ from vre.main import _analyze
 
 
 def _disable_external_research(monkeypatch, tmp_path: Path) -> None:
-    from vre.config import settings
-
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'history.db'}")
+    
     monkeypatch.setattr("vre.main.research_cves", lambda identifiers: ([], [], []))
     monkeypatch.setattr(
         "vre.main.research_services",
@@ -73,7 +71,6 @@ def test_cli_history_compare_renders_summary(tmp_path, monkeypatch, capsys) -> N
     from vre.main import run
     from vre.storage import save_report
 
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'compare.db'}")
     first = ResearchReport(
         parser="nmap",
         services=[
@@ -212,7 +209,6 @@ def test_cli_can_update_persisted_recommendation_status(tmp_path, monkeypatch, c
     from vre.main import run
     from vre.storage import get_recommendation_statuses, save_report
 
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'recommendations.db'}")
     recommendation_id = "cli-status-test"
     report = ResearchReport(
         parser="test",
@@ -246,7 +242,6 @@ def test_cli_rejects_unknown_recommendation_status_target(tmp_path, monkeypatch,
     from vre.config import settings
     from vre.main import run
 
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'recommendations.db'}")
     with pytest.raises(SystemExit) as exc_info:
         run(["recommendations", "set-status", "missing-id", "completed"])
 
@@ -325,7 +320,6 @@ def test_cli_bare_history_command_lists_reports(tmp_path, monkeypatch, capsys) -
     from vre.main import run
     from vre.storage import save_report
 
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'history-command.db'}")
     save_report(ResearchReport(parser="test", services=[]))
 
     run(["history"])
