@@ -83,4 +83,4 @@ Reference/evidence-guidance article. APTT can organize imported APK/IPA metadata
 ## Related material
 - [Mobile testing overview](README.md)
 - [Core evidence collection](../../00-KB-Core/EVIDENCE-COLLECTION.md)
-- [Web/API testing methodology](../../Methodologies/WEB-APPLICATION-PENTESTING.md)
+- [Web/API testing methodology](../../Methodologies/Penetration-Testing/ENGAGEMENT-ASSESSMENT-LIFECYCLE.md)
