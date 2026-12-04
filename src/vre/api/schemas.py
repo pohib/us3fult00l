@@ -122,7 +122,6 @@ class TaskCreateRequest(BaseModel):
     created_by: str = Field(min_length=1, max_length=256)
     input_data: dict[str, object] = Field(default_factory=dict)
     approval_required: bool = False
-    max_attempts: int = Field(default=1, ge=1, le=10)
     third_party: bool | None = None
 
 
