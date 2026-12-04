@@ -213,3 +213,31 @@ def test_recommendation_status_endpoint_rejects_unknown_id() -> None:
         json={"status": "completed"},
     )
     assert response.status_code == 404
+
+
+
+def test_analyze_endpoint_supports_no_enrichment_and_no_store(monkeypatch) -> None:
+    def unexpected_research(*args, **kwargs):
+        raise AssertionError("external research must be skipped when enrich=false")
+
+    monkeypatch.setattr("vre.api.app.research_cves", unexpected_research)
+    monkeypatch.setattr("vre.api.app.research_services", unexpected_research)
+    response = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": (
+                "Nmap scan report for 192.0.2.111\n"
+                "PORT STATE SERVICE\n"
+                "22/tcp open ssh"
+            ),
+            "format": "nmap",
+            "enrich": False,
+            "store": False,
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["report_id"] is None
+    assert payload["services"][0]["candidates"] == []
+    assert payload["recommendations"]
