@@ -61,7 +61,8 @@ services:
         APTT_INSTALL_NMAP: "1"
     environment:
       APTT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aptt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aptt}
-    command: ["aptt", "worker", "--worker-id", "${APTT_WORKER_ID:-worker-1}", "--concurrency", "${APTT_WORKER_CONCURRENCY:-1}"]
+      APTT_WORKER_ID: ${APTT_WORKER_ID:-}
+    command: ["aptt", "worker", "--concurrency", "${APTT_WORKER_CONCURRENCY:-1}"]
     depends_on:
       migrate:
         condition: service_completed_successfully
