@@ -238,7 +238,7 @@ def test_udp_filtered_ports_use_udp_recheck() -> None:
     )
 
 
-def test_no_cve_result_requests_linux_package_revision_evidence() -> None:
+def test_linux_host_requests_package_inventory_for_distro_backport_evidence() -> None:
     from vre.core.models import ServiceResearch
 
     fingerprint = ServiceFingerprint(
@@ -282,7 +282,7 @@ def test_no_cve_result_requests_linux_package_revision_evidence() -> None:
     assert item.tool_executable is False
 
 
-def test_no_cve_package_workflow_is_not_triggered_when_research_failed() -> None:
+def test_linux_package_inventory_is_not_blocked_by_failed_cve_research() -> None:
     from vre.core.models import ServiceResearch
 
     fingerprint = ServiceFingerprint(
@@ -307,7 +307,7 @@ def test_no_cve_package_workflow_is_not_triggered_when_research_failed() -> None
         ["NVD keyword search"],
     )
 
-    assert not any(item.tool == "host-shell" for item in recommendations)
+    assert any(item.tool == "host-shell" for item in recommendations)
 
 
 def test_generates_udp_dns_and_snmp_templates_with_udp_scan_flags() -> None:
@@ -333,7 +333,7 @@ def test_generates_udp_dns_and_snmp_templates_with_udp_scan_flags() -> None:
 
 
 
-def test_no_cve_follow_up_is_not_generated_for_deferred_or_partial_lookup() -> None:
+def test_linux_package_inventory_is_independent_of_cve_lookup_state() -> None:
     from vre.core.models import ServiceResearch
 
     fingerprint = ServiceFingerprint(
@@ -358,7 +358,7 @@ def test_no_cve_follow_up_is_not_generated_for_deferred_or_partial_lookup() -> N
             [],
             ["NVD keyword search"],
         )
-        assert not any(item.tool == "host-shell" for item in recommendations)
+        assert any(item.tool == "host-shell" for item in recommendations)
 
 
 def test_linux_package_inventory_is_marked_as_operator_command_guidance() -> None:
