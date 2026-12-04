@@ -25,7 +25,7 @@ aptt analyze --paste
 aptt serve
 ```
 
-Running `aptt` without a subcommand also starts the API for backward compatibility. Use `aptt --help` and `aptt analyze --help` for CLI options.
+Running `aptt` without a subcommand displays CLI help. Start the optional local API explicitly with `aptt serve`; it binds to loopback only.
 
 ### 2. Local HTTP API (currently available; optional LLM client)
 
