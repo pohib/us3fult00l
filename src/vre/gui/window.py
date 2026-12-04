@@ -1192,7 +1192,7 @@ class MainWindow(QMainWindow):
             events = result.get("events", [])
             columns = (
                 ("When", "created_at"),
-                ("Status", "status"),
+                ("Status", "to_status"),
                 ("Actor", "actor"),
                 ("Note", "note"),
             )
