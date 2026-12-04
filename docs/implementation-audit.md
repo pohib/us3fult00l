@@ -129,3 +129,5 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Hardened KB corpus validation against duplicate/invalid stable IDs, missing metadata/source fields, unsupported article statuses, malformed source URLs/reliability labels, broken local links, and links escaping the corpus root. Symlinked Markdown files are excluded from corpus traversal.
 
 - Added a host-native KB command entry point using only Python standard-library dependencies. Linux/macOS launchers invoke host python3 and Windows uses py -3; if unavailable, the launcher falls back to a one-shot CLI container without starting PostgreSQL, API, or Worker services. A launcher regression test verifies that the native path does not invoke Docker.
+
+- Added reviewed topic articles for 12 web vulnerability classes (authentication, authorization, CSRF, file upload, IDOR/BOLA, path traversal, session management, SQL injection, SSRF, SSTI, XSS, XXE) and framework-specific security for Django, Django REST Framework, and FastAPI. The articles separate test hypotheses from confirmed evidence and cite official framework/OWASP sources.
