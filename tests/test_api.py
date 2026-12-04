@@ -269,6 +269,7 @@ def test_api_requires_bearer_token_for_non_loopback_clients(monkeypatch) -> None
     )
     assert authorized.status_code == 200
 
+
 def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> None:
     from vre.core.models import ServiceResearch
 
