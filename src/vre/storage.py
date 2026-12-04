@@ -1353,7 +1353,11 @@ def transition_task_record(
 
 
 def claim_next_task(
-    *, worker_id: str, actor: str, lease_seconds: int = 60
+    *,
+    worker_id: str,
+    actor: str,
+    engagement_id: str | None = None,
+    lease_seconds: int = 60,
 ) -> TaskRecord | None:
     """Claim the oldest queued task; row-locked dispatch rechecks current policy."""
     normalized_worker = worker_id.strip()
@@ -1362,11 +1366,18 @@ def claim_next_task(
     if not 5 <= lease_seconds <= 3600:
         raise ValueError("Worker lease must be between 5 and 3600 seconds.")
     with _connect() as connection:
-        row = connection.execute(
-            "SELECT task_id FROM tasks WHERE status = ? "
-            "ORDER BY created_at, task_id LIMIT 1",
-            (TaskStatus.QUEUED.value,),
-        ).fetchone()
+        if engagement_id is None:
+            row = connection.execute(
+                "SELECT task_id FROM tasks WHERE status = ? "
+                "ORDER BY created_at, task_id LIMIT 1",
+                (TaskStatus.QUEUED.value,),
+            ).fetchone()
+        else:
+            row = connection.execute(
+                "SELECT task_id FROM tasks WHERE status = ? AND engagement_id = ? "
+                "ORDER BY created_at, task_id LIMIT 1",
+                (TaskStatus.QUEUED.value, engagement_id),
+            ).fetchone()
     if row is None:
         return None
     return transition_task_record(
