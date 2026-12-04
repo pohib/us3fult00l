@@ -137,8 +137,16 @@ the launcher, rebuilds the Compose image, applies migrations, and preserves
 the existing .env file and PostgreSQL volume. Do not remove the APTT directory
 or Docker volume as part of an update.
 
-For macOS, rerun bash scripts/install.sh from the installed checkout. The
-installer updates the checkout and applies the same image/migration workflow.
+For macOS, first fast-forward the installed checkout, then execute the refreshed
+installer so the updated script itself is used:
+
+~~~bash
+cd ~/.local/share/aptt/app
+git pull --ff-only
+bash scripts/install.sh
+~~~
+
+The installer applies the same image/migration workflow.
 
 The Linux installer checks installed Debian packages through `dpkg-query`.
 When all dependencies are already present, it skips `apt-get update`
