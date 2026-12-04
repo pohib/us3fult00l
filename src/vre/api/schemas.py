@@ -28,6 +28,8 @@ class FindingStatusUpdate(BaseModel):
     """Update an engagement finding lifecycle state."""
 
     status: FindingStatus
+    actor: str = Field(default="operator", min_length=1, max_length=256)
+    note: str | None = Field(default=None, max_length=2000)
 
 
 class RecommendationStatusUpdate(BaseModel):
