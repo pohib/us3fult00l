@@ -832,6 +832,6 @@ def test_incomplete_service_research_is_not_treated_as_no_vulnerabilities() -> N
 
     assert "research is incomplete" in package.reason
     assert "not evidence" in package.reason
-    assert "complete vulnerability-intelligence lookup" in package.missing_data
+    assert "complete vulnerability-intelligence lookup for affected services" in package.missing_data
     assert "source warnings" in package.next_action
     assert "NVD CPE" in package.reason
