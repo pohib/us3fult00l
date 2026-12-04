@@ -32,6 +32,7 @@ class NmapExecutionResult:
     parsed: ParseResult | None
     parse_error: str | None
     task_id: str
+    tool_version: str
 
 
 class NmapExecutionService:
@@ -136,4 +137,5 @@ class NmapExecutionService:
             parsed=parsed,
             parse_error=parse_error,
             task_id=effective_task_id,
+            tool_version=availability.version,
         )
