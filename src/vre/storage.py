@@ -1283,6 +1283,13 @@ def transition_task_record(
         heartbeat_at = row["heartbeat_at"]
         if transition.current is TaskStatus.RUNNING and started_at is None:
             started_at = now
+        if row["worker_id"] is not None and action in {
+            TaskAction.COMPLETE, TaskAction.FAIL, TaskAction.CONFIRM_CANCEL
+        }:
+            if worker_id != row["worker_id"]:
+                raise ValueError("Worker does not own this task lease.")
+            if lease_expires_at is None or lease_expires_at <= now:
+                raise ValueError("Worker task lease has expired.")
         if action is TaskAction.DISPATCH and worker_id is not None:
             if not 5 <= lease_seconds <= 3600:
                 raise ValueError("Worker lease must be between 5 and 3600 seconds.")
@@ -1380,10 +1387,16 @@ def claim_next_task(
             ).fetchone()
     if row is None:
         return None
-    return transition_task_record(
-        row["task_id"], TaskAction.DISPATCH, actor=actor,
-        worker_id=normalized_worker, lease_seconds=lease_seconds,
-    )
+    try:
+        return transition_task_record(
+            row["task_id"], TaskAction.DISPATCH, actor=actor,
+            worker_id=normalized_worker, lease_seconds=lease_seconds,
+        )
+    except ValueError as exc:
+        # Another worker may win between the candidate lookup and row lock.
+        if "Only queued tasks" in str(exc) or "already leased" in str(exc):
+            return None
+        raise
 
 
 def heartbeat_task_lease(
@@ -1400,8 +1413,10 @@ def heartbeat_task_lease(
         ).fetchone()
         if row is None:
             raise ValueError(f"Unknown task: {task_id}")
-        if row["status"] != TaskStatus.RUNNING.value or row["worker_id"] != worker_id:
-            raise ValueError("Worker does not own this running task lease.")
+        if row["status"] not in {
+            TaskStatus.RUNNING.value, TaskStatus.CANCELLATION_REQUESTED.value
+        } or row["worker_id"] != worker_id:
+            raise ValueError("Worker does not own this active task lease.")
         connection.execute(
             "UPDATE tasks SET heartbeat_at = ?, lease_expires_at = ?, updated_at = ? "
             "WHERE task_id = ?",
