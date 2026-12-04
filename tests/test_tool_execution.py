@@ -115,6 +115,7 @@ def test_nmap_execution_service_preflights_before_executor(monkeypatch) -> None:
     assert recorded[0][1] == "operator"
     assert gate.calls == 1
     assert result.process.exit_code == 0
+    assert result.tool_version == "7.96"
     assert result.process.stdout.strip() == b"<nmaprun/>"
     assert result.parsed.parser == "nmap_xml"
     assert result.parsed.source_name.startswith("nmap-")
