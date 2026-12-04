@@ -115,7 +115,7 @@ exit /b %errorlevel%
 :run_kb
 py -3 --version >nul 2>nul
 if not errorlevel 1 (
-  py -3 "%APPT_ROOT%\\scripts\\aptt-kb.py" %*
+  py -3 "%APPT_ROOT%\scripts\aptt-kb.py" %*
   exit /b %errorlevel%
 )
 %APPT_COMPOSE% run --no-deps --rm cli %*
