@@ -143,11 +143,14 @@ def test_analyze_endpoint_includes_core_follow_up_recommendations(monkeypatch) -
                 "8443/tcp open https"
             ),
             "format": "nmap",
+            "source_name": "test-nmap-output.txt",
         },
     )
 
     assert response.status_code == 200
     assert isinstance(response.json()["report_id"], int)
+    assert response.json()["source_name"] == "test-nmap-output.txt"
+    assert len(response.json()["source_sha256"]) == 64
     recommendations = response.json()["recommendations"]
     assert recommendations
     assert recommendations[0]["tool"] == "nmap"
