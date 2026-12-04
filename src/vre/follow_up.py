@@ -8,8 +8,8 @@ import re
 from collections.abc import Sequence
 from urllib.parse import urlsplit
 
-from vre.core.findings import stable_finding_id
 from vre.core.cwe_records import CweHypothesisRecord
+from vre.core.findings import stable_finding_id
 from vre.core.models import (
     Finding,
     FollowUpRecommendation,
@@ -218,6 +218,7 @@ def _host_finding_context(
     persisted_for_host = [
         item for item in persisted_cwe_hypotheses
         if item.finding_id in host_finding_ids
+        and item.status not in {"rejected", "superseded"}
     ]
     cve_ids = sorted({cve for finding in host_findings for cve in finding.cve_ids})
     cwe_ids = sorted(
@@ -316,8 +317,8 @@ def _host_finding_context(
         if cwe_ids or cwe_hypotheses:
             identifiers = ", ".join(cwe_ids)
             context = (
-                "Imported scanner evidence is classified under CWE weakness "
-                f"category/categories {identifiers}."
+                "CWE weakness classification(s) or persisted hypothesis record(s) "
+                f"associated with this host: {identifiers}."
                 if identifiers else ""
             )
             if cwe_hypotheses:
@@ -401,7 +402,7 @@ def _host_finding_context(
     )
     if cwe_ids:
         context += (
-            " The same scanner evidence also carries CWE weakness classification(s): "
+            " Associated CWE weakness classification(s) or hypothesis record(s): "
             + ", ".join(cwe_ids)
             + ". CWE describes a weakness class independently of CVE applicability "
             "and does not by itself confirm that the weakness is present or exploitable."
