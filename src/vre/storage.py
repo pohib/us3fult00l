@@ -21,7 +21,10 @@ from vre.core.models import (
     ProjectRecord,
     ResearchReport,
 )
-from vre.core.scope import ScopeDecision, ScopePolicy, ScopeRequest, evaluate_scope
+from vre.core.scope import (
+    ScopeDecision, ScopePolicy, ScopeRequest, evaluate_scope,
+    evaluate_unscoped_scope,
+)
 
 
 @lru_cache(maxsize=4)
@@ -165,7 +168,7 @@ def save_scope_policy(
     now = datetime.now(UTC)
     with _connect() as connection:
         engagement = connection.execute(
-            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            "SELECT status, scope_mode FROM engagements WHERE engagement_id = ? FOR UPDATE",
             (policy.engagement_id,),
         ).fetchone()
         if engagement is None or engagement["status"] != "active":
@@ -258,10 +261,15 @@ def record_scope_decision(
             """,
             (request.engagement_id,),
         ).fetchone()
-        if policy_row is None:
-            raise ValueError("Cannot record a scope decision without a saved policy.")
-        policy = ScopePolicy.model_validate(_json_load(policy_row["scope_policy_json"]))
-        decision = evaluate_scope(policy, request)
+        if engagement["scope_mode"] == "unscoped":
+            decision = evaluate_unscoped_scope(request)
+        else:
+            if policy_row is None:
+                raise ValueError(
+                    "Scoped engagement has no saved Scope policy; refusing to fail open."
+                )
+            policy = ScopePolicy.model_validate(_json_load(policy_row["scope_policy_json"]))
+            decision = evaluate_scope(policy, request)
         connection.execute(
             """
             INSERT INTO scope_decisions (
@@ -273,6 +281,7 @@ def record_scope_decision(
                 decision.decision_id,
                 decision.engagement_id,
                 decision.policy_version,
+                decision.scope_mode,
                 json.dumps(request.model_dump(mode="json"), ensure_ascii=False),
                 json.dumps(decision.model_dump(mode="json"), ensure_ascii=False),
                 task_id,
