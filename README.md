@@ -166,6 +166,23 @@ aptt recommendations set-status <RECOMMENDATION_ID> executed
 
 Supported states are `suggested`, `executed`, `inconclusive`, and `completed`. For an engagement-linked recommendation, add `--engagement-id <ENGAGEMENT_ID>` so its state is changed only in that engagement.
 
+### Engagement asset inventory
+
+Asset identities are deduplicated only inside their parent Project. An asset becomes visible in an Engagement only after it is explicitly observed/linked there; observation details, source references, confidence, and timestamps remain engagement-scoped and append-only. This prevents one Engagement's collection evidence from appearing in another merely because both reference the same hostname or IP.
+
+```bash
+# Add an asset observation to one engagement
+aptt assets add --engagement-id <ENGAGEMENT_ID> \
+  --type hostname --value www.example.test \
+  --source nmap --source-ref report:12 --confidence high \
+  --details-json '{"resolved_addresses":["192.0.2.10"]}'
+
+# List and inspect assets only in that engagement
+aptt assets list --engagement-id <ENGAGEMENT_ID>
+aptt assets show <ASSET_ID> --engagement-id <ENGAGEMENT_ID>
+```
+
+Supported asset types: `ip_address`, `hostname`, `domain`, `network`, `url`, `application`, `cloud_resource`, and `device`. IP addresses, networks, hostnames, domains, and URLs are normalized before identity matching. Asset observations cannot be added to closed or archived engagements.
 
 ### Versioned scope policy foundation
 
@@ -204,6 +221,8 @@ A user pastes raw scanner output into Open WebUI. The model calls APTT with the 
 - List a project's engagements: `GET http://127.0.0.1:8765/v1/projects/{project_id}/engagements`
 - Read an engagement: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}`
 - Aggregated recommendation history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/recommendations`
+- Add/list engagement assets: `POST/GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/assets`
+- Read an engagement-linked asset: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/assets/{asset_id}`
 - Current scope policy: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope`
 - Append a scope policy version: `POST http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope`
 - Scope policy history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope/history`
