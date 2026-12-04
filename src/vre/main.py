@@ -214,7 +214,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "status", choices=("active", "closed", "archived")
     )
 
-    assets = subparsers.add_parser("assets", help="Manage project assets and engagement observations.")
+    assets = subparsers.add_parser(
+        "assets", help="Manage project assets and engagement observations."
+    )
     asset_sub = assets.add_subparsers(dest="asset_action")
     asset_add = asset_sub.add_parser("add", help="Add an asset observation to an engagement.")
     asset_add.add_argument("--engagement-id", required=True)
