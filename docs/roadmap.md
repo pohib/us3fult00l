@@ -793,7 +793,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Track persistence assessment separately as not assessed / candidate identified / benign validation attempted / detection observed / not detected in tested coverage / inconclusive / cleanup required / cleanup verified
 - [ ] Track post-exploitation and lateral-movement coverage separately from confirmed findings; missing evidence remains unknown, not proof of safety
 - [x] Persist recommendation lifecycle status (suggested / executed / inconclusive / completed) across reports and expose analyst updates through the API
-- [ ] Add cross-report semantic duplicate suppression
+- [ ] Complete cross-report semantic duplicate suppression: use a stable recommendation identity derived from target/endpoint/protocol/objective, retain immutable per-report snapshots, and expose one engagement-level canonical record with first/last seen, occurrence count, latest report, and current status; do not fuzzy-merge different assets without reliable correlation evidence.
 - [x] Add CLI recommendation status-update command (`aptt recommendations set-status`)
 - [x] Expose initial core recommendations through CLI text/JSON reports and the analysis API so any client can consume them
 - [x] Add regression tests for version-unknown services, no-open-port scans, recommendation status persistence, and initial Linux no-CVE package evidence
