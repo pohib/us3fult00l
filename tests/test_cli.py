@@ -693,3 +693,25 @@ def test_cli_marks_service_detection_profile_as_executable(tmp_path, capsys, mon
     assert exit_code == 0
     assert "APTT adapter: available (service_detection)" in output
     assert "nmap -sV --version-light -p T:443 192.0.2.11" in output
+
+
+def test_cli_kb_search_and_sources_work_without_database(monkeypatch, capsys) -> None:
+    from vre.main import run
+
+    run(["kb", "search", "deterministic command generation", "--json"])
+    search_result = json.loads(capsys.readouterr().out)
+    assert search_result
+    assert search_result[0]["kb_id"] == "aptt.core.command-generation"
+
+    run(["kb", "sources", "aptt.core.command-generation"])
+    sources = json.loads(capsys.readouterr().out)
+    assert sources[0]["publisher"] == "NIST"
+
+
+def test_cli_kb_validate_reports_complete_core_corpus(capsys) -> None:
+    from vre.main import run
+
+    run(["kb", "validate"])
+    result = json.loads(capsys.readouterr().out)
+    assert result["valid"] is True
+    assert result["errors"] == []
