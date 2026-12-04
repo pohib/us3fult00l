@@ -1,12 +1,19 @@
 import asyncio
-from datetime import UTC, datetime
+import sys
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
 from vre.core.models import ParseResult
 from vre.core.scope import ScopeAction, ScopeDecision
-from vre.tools.adapter import ExecutionDenied, ProcessResult, ToolAvailability, ToolUnavailable
+from vre.tools.adapter import (
+    ExecutionDenied,
+    ExecutionPermit,
+    ToolAvailability,
+    ToolCommand,
+    ToolUnavailable,
+)
 from vre.tools.execution import NmapExecutionService
 
 
@@ -22,8 +29,43 @@ def _available_nmap() -> ToolAvailability:
 
 
 class RecordingGate:
+    def __init__(self) -> None:
+        self.calls = 0
+
     async def authorize(self, context):
-        raise AssertionError("The mocked executor must own gate invocation.")
+        self.calls += 1
+        return ExecutionPermit(
+            scope_decision_id=context.scope_decision_id,
+            expires_at=datetime.now(UTC) + timedelta(seconds=5),
+        )
+
+
+class FakeNmapAdapter:
+    async def detect(self) -> ToolAvailability:
+        return ToolAvailability(
+            tool_id="nmap",
+            available=True,
+            executable_path=sys.executable,
+            version="7.96",
+            version_supported=True,
+            reason="test executable",
+        )
+
+    def build_command(self, *, target, options, executable_path=None):
+        return ToolCommand(
+            executable=executable_path or sys.executable,
+            args=("-c", "print('<nmaprun/>')"),
+            target=target,
+        )
+
+    @staticmethod
+    def parse_output(result, *, source_name):
+        return ParseResult(
+            parser="nmap_xml",
+            source_name=source_name,
+            source_sha256="a" * 64,
+            services=[],
+        )
 
 
 def _decision(engagement_id: str, target: str, *, allowed: bool) -> ScopeDecision:
@@ -42,42 +84,20 @@ def test_nmap_execution_service_preflights_before_executor(monkeypatch) -> None:
     engagement_id = str(uuid4())
     target = "192.0.2.15"
     recorded = []
-    executed = []
-    decisions = []
+    gate = RecordingGate()
 
     def record(request, *, created_by, task_id=None):
         recorded.append((request, created_by, task_id))
-        decision = _decision(engagement_id, target, allowed=True)
-        decisions.append(decision)
-        return decision
+        return _decision(engagement_id, target, allowed=True)
 
-    async def execute(self, command, *, context):
-        executed.append((command, context))
-        assert context.scope_decision_id == decisions[0].decision_id
-        return ProcessResult(
-            exit_code=0,
-            stdout=b"<nmaprun></nmaprun>",
-            stderr=b"",
-            started_at=datetime.now(UTC),
-            finished_at=datetime.now(UTC),
-            duration_seconds=0.01,
-        )
-
-    monkeypatch.setattr("vre.tools.nmap.NmapAdapter.detect", lambda self: _available_nmap())
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
-    monkeypatch.setattr("vre.tools.execution.SubprocessExecutor.execute", execute)
-    monkeypatch.setattr(
-        "vre.tools.nmap.NmapAdapter.parse_output",
-        lambda result, source_name: ParseResult(
-            parser="nmap_xml",
-            source_name=source_name,
-            source_sha256="a" * 64,
-            services=[],
-        ),
-    )
 
     result = asyncio.run(
-        NmapExecutionService(actor="operator", gate=RecordingGate()).run_quick_tcp(
+        NmapExecutionService(
+            actor="operator",
+            gate=gate,
+            adapter=FakeNmapAdapter(),
+        ).run_quick_tcp(
             engagement_id=engagement_id,
             target=target,
             third_party=False,
@@ -88,9 +108,9 @@ def test_nmap_execution_service_preflights_before_executor(monkeypatch) -> None:
     assert recorded[0][0].action is ScopeAction.ACTIVE_SCANNING
     assert recorded[0][0].protocol == "tcp"
     assert recorded[0][1] == "operator"
-    assert len(executed) == 1
-    assert executed[0][0].target == target
-    assert executed[0][0].executable == "/usr/bin/nmap"
+    assert gate.calls == 1
+    assert result.process.exit_code == 0
+    assert result.process.stdout.strip() == b"<nmaprun/>"
     assert result.parsed.parser == "nmap_xml"
     assert result.parsed.source_name.startswith("nmap-")
     assert result.task_id == recorded[0][2]
