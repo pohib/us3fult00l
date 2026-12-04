@@ -89,7 +89,7 @@ def parse_sarif(text: str) -> ParseResult:
             result_properties = result_properties if isinstance(result_properties, dict) else {}
             rule_properties = rule_properties if isinstance(rule_properties, dict) else {}
             tags = list(dict.fromkeys(
-                _strings(result_properties.get("tags")) + _strings(rule_properties.get("tags"))
+                _strings(rule_properties.get("tags")) + _strings(result_properties.get("tags"))
             ))
             security_severity = (
                 result_properties.get("security-severity")
