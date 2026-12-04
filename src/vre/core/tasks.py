@@ -71,7 +71,9 @@ def transition_task(
             raise ValueError("Task retry limit has been reached.")
         next_status = TaskStatus.RUNNING
         reason = "Worker claimed the queued task."
-    elif requested is TaskAction.BLOCK and current is TaskStatus.QUEUED:
+    elif requested is TaskAction.BLOCK and current in {
+        TaskStatus.QUEUED, TaskStatus.RUNNING
+    }:
         next_status = TaskStatus.BLOCKED
         reason = "Task was blocked by current execution policy or engagement state."
     elif requested is TaskAction.COMPLETE and current in {
