@@ -611,7 +611,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] PoC artifact model covering source, dependencies, setup, parameters, expected behavior, limitations, and validation evidence
 - [ ] Distinguish diagnostic/verification PoCs from full exploit PoCs
 - [ ] Generate diagnostic PoCs when existing verification coverage is missing and sufficient evidence exists
-- [ ] Design an Exploit PoC generation workflow for cases where no suitable public PoC exists; use available vulnerability details, affected product/version/platform, and evidence to determine feasibility
+- [ ] Provide Exploit PoC generation whether or not a public PoC already exists; use all supplied context and clearly label assumptions, unknowns, compatibility confidence, and technical limitations without treating incomplete evidence as a generation restriction
 - [ ] Extend PoC outcome planning to distinguish diagnostic response, one-shot command execution, non-interactive channel, and interactive shell/session; support evidence-based assessment of reverse, bind, authenticated, and agent-mediated access options where relevant
 - [ ] Define a PoC-to-session contract: explicit prerequisites and network assumptions, separately approved execution, independently observed callback/session evidence, provenance linking, and no automatic promotion from command execution to an established session
 - [ ] Add tests and fixtures for callback absent/late/unexpected, listener unavailable, egress blocked, wrong target, session established but command channel unresponsive, and clean session closure
@@ -780,7 +780,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Keep provisional CVSS clearly distinct from vendor/CNA-assigned scores; do not infer missing metrics or treat diagnostic confirmation alone as sufficient to determine every metric
 - [ ] Make full Exploit PoC generation directly requestable at any point in the finding/PoC workflow; diagnostic validation and provisional CVSS are optional supporting context, not generation prerequisites
 - [ ] Before generation, show the exploit-risk warning and require the user to acknowledge it; after acknowledgement, generate the PoC and provide its complete usage guide without additional PoC-generation approval gates
-- [ ] If generation is technically infeasible, explain the concrete technical blocker and offer relevant alternatives; missing diagnostic confirmation or an unset scope must not be presented as a technical infeasibility
+- [ ] Do not refuse generation merely because evidence is incomplete, a diagnostic has not run, or applicability is not yet confirmed; generate with explicit assumptions/unknowns where possible. If a concrete technical limitation makes the requested artifact impossible to produce, explain that limitation and offer a practical alternative. An unset scope is not a generation blocker.
 - [ ] Generalize no-match workflows beyond CVEs: missing web/API coverage, identity evidence, endpoint configuration, cloud posture, dependency provenance, and source-code context
 - [ ] Extend no-match research to CWE coverage gaps: distinguish no candidate weakness identified, domain not assessed, insufficient evidence, unsupported technique, and completed checks with no observed issue; absence of a CWE match is not proof of safety.
 - [ ] Distinguish tool unavailable, unsupported version, insufficient privileges, out-of-scope, not attempted, inconclusive, and completed states
@@ -820,7 +820,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Add LLM-assisted exploit research: compare PoC prerequisites and platform/version claims with APTT evidence, identify missing validation, and distinguish references from reviewed or validated PoCs
 - [ ] Let the LLM explain APTT-generated provisional CVSS scores and vectors without independently changing the score or evidence state
 - [ ] Let the LLM help the analyst request Exploit PoC generation and explain the generated artifact and usage guide; PoC generation remains a APTT capability and must work without an LLM
-- [ ] Allow exploitation planning and validation assistance only for explicitly authorized targets and scoped engagements; require user approval before any intrusive action
+- [ ] Let the LLM request and explain Exploit PoC generation under the same warning-acknowledgement and optional-scope rules as the native APTT workflow; keep runtime exploitation planning/validation and intrusive execution subject to applicable engagement authorization, scope/action permissions, and execution approval.
 - [ ] Keep command execution outside the LLM provider: APTT may propose commands, but must not silently execute model-generated commands or downloaded PoCs
 - [ ] Enforce target scope, action categories, approval records, timeouts, and audit logging at any future execution boundary
 - [ ] Ensure model output cannot change APTT applicability, confidence, or validation states without deterministic evidence and explicit analyst decisions
