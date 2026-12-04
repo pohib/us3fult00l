@@ -2,7 +2,7 @@
 
 | Source | Intended use | Status and interpretation |
 |---|---|---|
-| NVD CVE API 2.0 | Exact CVE lookup, CVSS, CPE applicability and bounded product/version keyword search | Implemented; keyword results are low-confidence leads, not proof of affected status |
+| NVD CVE API 2.0 | Exact CVE lookup, CVSS score/version/vector, CPE applicability and bounded product/version keyword search | Implemented; the selected CVSS version/vector are preserved; keyword results are low-confidence leads, not proof of affected status |
 | CISA KEV JSON | Known-exploited catalog membership and required-action metadata | Implemented; KEV means exploitation is known in the wild, not that the scanned host is vulnerable |
 | NVD CVE references | Public references tagged Exploit | Implemented; links are unvalidated |
 | Exploit-DB CSV index | Map CVE IDs to public exploit metadata and EDB entry URLs | Implemented; metadata only, exploit files are not downloaded |
