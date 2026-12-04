@@ -554,6 +554,74 @@ def test_gui_engagement_setup_dialog_keeps_all_controls_reachable(monkeypatch) -
     application.processEvents()
 
 
+
+def test_gui_engagement_details_loads_configuration_and_scope_history(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTableWidgetItem
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.navigate("engagements")
+    table = window._tables["engagements"]
+    table.setColumnCount(5)
+    table.setRowCount(1)
+    table.setItem(0, 4, QTableWidgetItem("engagement-detail-123"))
+    calls = []
+
+    def request(method, path, callback, **_kwargs):
+        calls.append((method, path, callback))
+
+    monkeypatch.setattr(window, "_request", request)
+    window.show_selected_details()
+
+    assert [path for _method, path, _callback in calls] == [
+        "/v1/engagements/engagement-detail-123",
+        "/v1/engagements/engagement-detail-123/scope/history",
+    ]
+    calls[0][2]({
+        "engagement_id": "engagement-detail-123",
+        "name": "Windows internal assessment",
+        "assessment_profile": "gray_box",
+        "operating_mode": "assisted",
+        "scope_mode": "unscoped",
+        "execution_impact_profile": "active",
+    })
+    calls[1][2]({
+        "history": [{
+            "version": 1,
+            "created_by": "desktop-user",
+            "change_reason": "Initial technical boundaries",
+            "policy": {"mode": "explicit", "inclusions": [{"kind": "ip", "value": "192.0.2.10"}]},
+        }]
+    })
+
+    dialog = window._active_engagement_dialog
+    assert dialog is not None
+    screen = dialog.screen()
+    if screen is not None:
+        available = screen.availableGeometry()
+        assert dialog.width() <= available.width()
+        assert dialog.height() <= available.height()
+    assert not window.details_button.isHidden()
+    configuration = dialog.findChild(
+        QPlainTextEdit, "engagementConfigurationView"
+    )
+    scope_history = dialog.findChild(
+        QPlainTextEdit, "engagementScopeHistoryView"
+    )
+    assert configuration is not None and "assisted" in configuration.toPlainText()
+    assert "unscoped" in configuration.toPlainText()
+    assert scope_history is not None
+    assert "Initial technical boundaries" in scope_history.toPlainText()
+    assert "192.0.2.10" in scope_history.toPlainText()
+
+    dialog.close()
+    window.close()
+    application.processEvents()
+
+
 def test_gui_task_details_loads_state_events_and_artifacts(monkeypatch) -> None:
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTableWidget
