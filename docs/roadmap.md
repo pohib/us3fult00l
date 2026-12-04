@@ -870,3 +870,50 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - GUI and CLI remain consistent views of the same Core state; GUI-only business logic cannot alter scope, evidence, findings, task status, or validation results.
 - LLM output is advisory; only APTT evidence and explicit analyst decisions can change technical finding states.
 - No model-generated command or downloaded PoC is executed without explicit user approval and scope validation.
+
+
+## Cross-platform deployment, PostgreSQL, and container architecture
+
+This is a mandatory platform foundation and takes priority over adding further persistence-heavy features.
+
+- [ ] Replace SQLite as the application database with PostgreSQL as the only supported runtime database. Do not retain SQLite as a fallback or silently select it when configuration is missing.
+- [ ] Introduce SQLAlchemy 2.x as the database access layer and Alembic as the schema migration system. Use explicit transactions, connection pooling, constraints, indexes, and PostgreSQL-native types where appropriate.
+- [ ] Define a single configuration contract based on `APTT_DATABASE_URL`; validate PostgreSQL URLs at startup and fail with an actionable error if PostgreSQL is unavailable or the URL is invalid.
+- [ ] Provide versioned, reversible where practical, Alembic migrations for every persistent entity. Preserve existing user data through a documented one-time SQLite-to-PostgreSQL import utility; this utility is migration-only and does not make SQLite a supported runtime backend.
+- [ ] Make PostgreSQL the source of truth shared by GUI, CLI, API, and workers. All clients must observe the same Projects, Engagements, tasks, findings, evidence, PoCs, reports, and audit history.
+- [ ] Add Docker Compose deployment with PostgreSQL, API/Core service, background worker, health checks, persistent named volumes, startup dependency checks, environment-based configuration, and documented backup/restore.
+- [ ] Provide Compose profiles or documented commands for headless CLI execution and development/test workflows. CLI commands must run against the same PostgreSQL instance and shared Core services.
+- [ ] Keep GUI and CLI usable outside Docker through native Windows x64 and Kali Linux x64 distributions. Native clients connect to a configured APTT API endpoint for shared/containerized deployments; local single-machine deployments may run the Core service locally against PostgreSQL.
+- [ ] Provide container images for server/API, worker, and CLI. GUI remains a native desktop application for reliable cross-platform window-system integration; do not claim that a headless container itself provides a portable desktop GUI.
+- [ ] Define a stable remote connection profile for GUI/CLI: API URL, TLS policy, authentication, user/project authorization, timeout, and server compatibility. Never expose PostgreSQL directly to untrusted networks; clients connect through the authenticated API.
+- [ ] Add PostgreSQL integration tests to CI using a real PostgreSQL service/container. SQLite-based unit-test substitutes are not acceptable for database correctness or migration coverage.
+- [ ] Test fresh database bootstrap, upgrade from every supported schema revision, interrupted migration recovery, concurrent writes, transaction rollback, uniqueness/foreign-key constraints, restart persistence, backup/restore, and multi-client consistency.
+- [ ] Add a deployment compatibility matrix for Windows, Kali Linux, Docker Engine, and Docker Compose; test clean installation, upgrade, restart, and data retention.
+- [ ] Update README, installation, configuration, troubleshooting, backup, and developer documentation. Remove SQLite runtime instructions and defaults.
+
+## Fuzzing, property-based testing, and robustness gates
+
+Fuzzing is a required quality discipline, not an optional future enhancement and not a replacement for ordinary unit/integration tests.
+
+- [ ] Add Hypothesis property-based tests for parsers, normalizers, recommendation identity/deduplication, CVE/CWE input handling, configuration validation, API schemas, state transitions, and database serialization.
+- [ ] Add coverage-guided fuzz targets using Atheris for untrusted input boundaries: XML/JSON/HTML scanner imports, banner/service fingerprints, URLs and host/port parsing, CVE/CPE/version strings, and report deserialization.
+- [ ] Seed fuzz corpora with sanitized real-world fixtures plus minimal valid and malformed examples; never include secrets, live credentials, or customer artifacts.
+- [ ] Enforce input-size, nesting-depth, collection-count, timeout, and memory bounds. Fuzz tests must verify bounded failure and must not hang or exhaust the test runner.
+- [ ] Add regression fixtures for every discovered crash, parser differential, uncaught exception, pathological runtime, or invariant violation.
+- [ ] Run deterministic Hypothesis suites on every pull request with reproducible profiles and stored failing examples.
+- [ ] Run bounded Atheris smoke fuzzing in CI on Linux for every pull request; run longer scheduled fuzz campaigns and preserve crash artifacts for triage.
+- [ ] Add fuzzing for API request bodies and task/recommendation state transitions, including invalid transition sequences and cross-engagement identifiers.
+- [ ] Add PostgreSQL-backed property tests for transaction atomicity, uniqueness, concurrent duplicate creation, isolation between engagements, and migration invariants.
+- [ ] Track fuzz coverage and corpus growth separately from line coverage. Do not treat 100% line coverage as evidence that parsers and state machines are robust.
+- [ ] Keep ordinary regression/unit/integration tests, static analysis, dependency scanning, and fuzzing as independent CI gates.
+
+## Platform implementation order
+
+1. PostgreSQL persistence layer and migrations; remove SQLite from runtime configuration.
+2. Docker Compose server/worker/PostgreSQL stack and container health/recovery behavior.
+3. PostgreSQL integration CI and Hypothesis/Atheris fuzzing gates.
+4. Persistent Task Manager and event-driven orchestration on the new database layer.
+5. Integrate the Tool Capability Registry into deterministic planning.
+6. Continue the remaining M7 and M0–M6 implementation in dependency-aware order.
+7. Native Windows/Kali CLI and GUI packaging plus remote API connection profiles.
+8. Optional local LLM integration only after the standalone platform is complete.
