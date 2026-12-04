@@ -536,6 +536,12 @@ def test_gui_task_details_loads_state_events_and_artifacts(monkeypatch) -> None:
     })
     dialog = window._active_task_dialog
     assert dialog is not None
+    screen = dialog.screen()
+    if screen is not None:
+        available = screen.availableGeometry()
+        assert dialog.width() <= available.width()
+        assert dialog.height() <= available.height()
+    assert not window.details_button.isHidden()
     details = dialog.findChild(QPlainTextEdit, "taskDetailsView")
     events = dialog.findChild(QPlainTextEdit, "taskEventsView")
     artifacts = dialog.findChild(QTableWidget, "taskArtifactsTable")
