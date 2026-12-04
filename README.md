@@ -49,8 +49,14 @@ irm https://raw.githubusercontent.com/pohib/us3fult00l/main/scripts/install.ps1 
 ~~~
 
 The Windows updater performs a fast-forward-only checkout update and preserves
-its existing `.env` and PostgreSQL volume. macOS users can rerun
-`bash scripts/install.sh` from the installed checkout.
+its existing `.env` and PostgreSQL volume. On macOS, update the installed
+checkout before running the refreshed installer:
+
+~~~bash
+cd ~/.local/share/aptt/app
+git pull --ff-only
+bash scripts/install.sh
+~~~
 The installer now checks Debian package status with `dpkg-query` and skips
 `apt-get update` when all system dependencies are already present. It will
 not modify or disable unrelated APT repositories. If a required package is
