@@ -10,7 +10,11 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     throw "Git is required. Install Git for Windows and run this installer again."
 }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    throw "Docker Desktop is required for the container-backed APTT launcher."
+    throw "Docker Desktop is required for the container-backed APTT launcher. Install Docker Desktop and rerun this installer."
+}
+docker compose version *> $null
+if ($LASTEXITCODE -ne 0) {
+    throw "Docker Compose v2 is missing. Update or reinstall Docker Desktop, then verify with: docker compose version"
 }
 docker info *> $null
 if ($LASTEXITCODE -ne 0) {
