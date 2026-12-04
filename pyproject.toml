@@ -47,6 +47,7 @@ aptt-gui = "vre.gui.app:run"
 packages = ["src/vre", "src/aptt"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"knowledge-base" = "vre/knowledge_base"
 "assets/icons/app/aptt.svg" = "aptt/assets/icons/aptt.svg"
 "assets/icons/ui/dashboard.svg" = "aptt/assets/icons/ui/dashboard.svg"
 "assets/icons/ui/projects.svg" = "aptt/assets/icons/ui/projects.svg"
