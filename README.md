@@ -198,7 +198,7 @@ docker compose up --build -d
 docker compose run --rm cli --help
 ```
 
-Set both `POSTGRES_PASSWORD` and `APTT_API_TOKEN` to unique random values in `.env` before startup. Requests reaching the container API through the Docker bridge must include `Authorization: Bearer <APTT_API_TOKEN>`; the published host port remains bound to `127.0.0.1`.
+Set both `POSTGRES_PASSWORD` and `APTT_API_TOKEN` to unique random values in `.env` before startup. Requests reaching the container API through the Docker bridge must include `Authorization: Bearer <APTT_API_TOKEN>`; the published host port remains bound to `127.0.0.1`. The Compose deployment also starts a separate Nmap-enabled Worker that consumes eligible queued Nmap `quick_tcp` tasks. Tasks for tools without an executable adapter remain queued for a future Worker version. Set `APTT_WORKER_ID` uniquely when running multiple worker replicas; tune `APTT_WORKER_CONCURRENCY` conservatively.
 
 Reports, projects, engagements, recommendation history, and status changes are stored
 in PostgreSQL. Schema changes are managed only through Alembic migrations; the
