@@ -43,13 +43,26 @@ The launcher quietly ensures PostgreSQL, API, and Worker are running. It does no
 
 ## 2. Verify the local runtime and API
 
+The API requires the bearer token generated in the installation's `.env`.
+Load it without printing it to the terminal, then use a small helper for
+authenticated requests:
+
 ```bash
-curl -fsS http://127.0.0.1:8765/health
-curl -fsS http://127.0.0.1:8765/v1/tools/capabilities | python -m json.tool
-curl -fsS http://127.0.0.1:8765/v1/projects | python -m json.tool
+APTT_API_TOKEN="$(sed -n 's/^APTT_API_TOKEN=//p' "$APP_DIR/.env" | head -n1)"
+test -n "$APTT_API_TOKEN" || { echo "APTT_API_TOKEN is missing" >&2; exit 1; }
+api() {
+  curl -fsS -H "Authorization: Bearer $APTT_API_TOKEN" "$@"
+}
+
+api http://127.0.0.1:8765/health
+api http://127.0.0.1:8765/v1/tools/capabilities | python -m json.tool
+api http://127.0.0.1:8765/v1/projects | python -m json.tool
 ```
 
-The health endpoint should return a healthy response. The capability endpoint should return the declared tool catalog; catalog presence does not mean a tool is executable.
+A direct unauthenticated request may return HTTP 403; this is expected when
+the API token is not supplied. The health endpoint should return a healthy
+response when called with the token. The capability endpoint should return
+the declared tool catalog; catalog presence does not mean a tool is executable.
 
 For direct infrastructure diagnostics, use Compose explicitly:
 
@@ -311,11 +324,11 @@ aptt tasks list --engagement-id "$ENGAGEMENT_ID"
 Check the corresponding API resources against the same PostgreSQL records:
 
 ```bash
-curl -fsS "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID" | python -m json.tool
-curl -fsS "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID/recommendations" | python -m json.tool
-curl -fsS "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID/tasks" | python -m json.tool
-curl -fsS "http://127.0.0.1:8765/v1/tasks/$TASK_ID/events" | python -m json.tool
-curl -fsS "http://127.0.0.1:8765/v1/tasks/$TASK_ID/artifacts" | python -m json.tool
+api "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID" | python -m json.tool
+api "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID/recommendations" | python -m json.tool
+api "http://127.0.0.1:8765/v1/engagements/$ENGAGEMENT_ID/tasks" | python -m json.tool
+api "http://127.0.0.1:8765/v1/tasks/$TASK_ID/events" | python -m json.tool
+api "http://127.0.0.1:8765/v1/tasks/$TASK_ID/artifacts" | python -m json.tool
 ```
 
 The Worker runs asynchronously. Repeat `aptt tasks show "$TASK_ID"` until the task reaches a terminal state (`completed`, `failed`, or `blocked`). A successful run should include an Nmap result and task artifacts.
@@ -355,7 +368,7 @@ Restart the application services (this does not delete the database volume):
 
 ```bash
 dc restart api worker
-curl -fsS http://127.0.0.1:8765/health
+api http://127.0.0.1:8765/health
 aptt projects show "$PROJECT_ID"
 aptt engagements show "$ENGAGEMENT_ID"
 aptt history list --engagement-id "$ENGAGEMENT_ID"
