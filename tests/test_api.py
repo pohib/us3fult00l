@@ -421,7 +421,7 @@ def test_scope_policy_api_persists_versions_and_decisions() -> None:
             "action": "active_scanning",
             "created_by": "api-test-operator",
             "task_id": "scope-task-01",
-            "third_party": false,
+            "third_party": False,
         },
     )
     assert allowed.status_code == 200
@@ -433,7 +433,7 @@ def test_scope_policy_api_persists_versions_and_decisions() -> None:
             "target": "198.51.100.10",
             "action": "active_scanning",
             "created_by": "api-test-operator",
-            "third_party": false,
+            "third_party": False,
         },
     )
     assert denied.status_code == 200
