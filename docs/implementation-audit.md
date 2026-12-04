@@ -21,6 +21,7 @@ This audit checks the code that exists today against the product architecture an
 - Engagement-linked reports, engagement-filtered report history, and recommendation status persistence isolated by engagement; legacy unassigned reports and their global recommendation status behavior remain available.
 - Engagement-level recommendation registry deduplicates stable recommendation IDs across report snapshots, preserving first/last seen, occurrence count, latest report, and current status while keeping original per-report snapshots intact.
 - Alembic-managed PostgreSQL schema baseline covering projects, engagements, reports, and recommendation registries; schema creation no longer occurs at application runtime.
+- One-time SQLite-to-PostgreSQL import command (`aptt-import-sqlite`) for preserving legacy workspace, report, and recommendation records; SQLite is not a runtime backend.
 - Initial deterministic Nmap follow-up recommendations. They are proposals only; the current product does not launch scanners or execute PoCs.
 - Declarative tool capability registry with domain/action/platform/import-format filters, explicit integration levels, and a separate `can_execute` check; catalog expanded to 61 tool entries across the major pentest domains. Candidate additions are catalog-only, and no new executable adapters are claimed.
 
@@ -41,6 +42,9 @@ This audit checks the code that exists today against the product architecture an
 - Replaced the SQLite runtime storage layer with SQLAlchemy 2.1/Psycopg 3 and PostgreSQL JSONB, made `APTT_DATABASE_URL` explicit, and rejected SQLite URLs.
 - Added PostgreSQL 19.0 CI service coverage for storage tests and migration bootstrap/downgrade/re-upgrade.
 - Added a non-root Docker image and Compose services for PostgreSQL, migrations, API, and CLI; the container API requires a bearer token and is published on host loopback only.
+- Added a one-time SQLite importer that reads the source in read-only mode, refuses to merge into non-empty target tables, writes all recognized records transactionally, and preserves report IDs; synthetic legacy-schema tests pass.
+- Added PostgreSQL backup/restore runbook documentation, weekly Dependabot checks, and current stable GitHub Actions releases.
+- Updated the container runtime to Python 3.15 and validated the non-root image build in CI.
 
 ## Confirmed gaps — do not mark as implemented
 
