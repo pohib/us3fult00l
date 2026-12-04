@@ -80,6 +80,18 @@ jobs:
           alembic upgrade head
           alembic current
 
+  container-build:
+    needs: [quality, postgres-schema]
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-only-alphanumeric-password
+      APTT_API_TOKEN: ci-only-test-token
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Build non-root Python 3.14 image
+        run: docker build --pull --tag aptt:ci .
   fuzz-smoke:
     runs-on: ubuntu-latest
     steps:
