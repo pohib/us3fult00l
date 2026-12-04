@@ -1,6 +1,6 @@
 # Automated Penetration Testing Toolkit (APTT)
 
-APTT is being developed as a standalone platform for authorized penetration testing, with a shared Core, CLI, GUI, local API, persistent engagement workspace, and pluggable tool integrations. The current implementation is an early CLI/API foundation; the full GUI and end-to-end assessment lifecycle remain planned. **No LLM is required to run APTT.**
+APTT is being developed as a standalone platform for authorized penetration testing, with a shared Core, CLI, native GUI, local API, persistent engagement workspace, and pluggable tool integrations. The current implementation includes the CLI/API foundation and an early API-backed PySide6 desktop shell; the complete GUI workspace and end-to-end assessment lifecycle remain in development. **No LLM is required to run APTT.**
 
 ## Install the `aptt` terminal command
 
@@ -231,7 +231,20 @@ aptt scope decisions --engagement-id <ENGAGEMENT_ID>
 
 `--third-party` is retained as request metadata for audit/context; it is not a legal authorization check and does not itself block a Scope decision. Target inclusion/exclusion, action category, and time-window rules determine the technical Scope result. Policy versions and decision records are append-only in PostgreSQL. The `--created-by` value is currently an operator-supplied audit label, not a verified user identity. Manual scope evaluation records a decision but does not enqueue or launch a scan; task creation and the currently supported Nmap execution path enforce their own technical checks.
 
-### 2. Local HTTP API (currently available; optional LLM client)
+### 2. Native GUI (early development)
+
+The native PySide6 desktop shell uses the HTTP API and never connects directly to PostgreSQL. It currently provides project/engagement selectors and API-backed views for assets, findings, tasks, reports, timeline, and tool capabilities, with initial create/update actions.
+
+Install the optional GUI extra in a native Python environment from the repository checkout:
+
+```bash
+python -m pip install -e ".[gui]"
+aptt-gui
+```
+
+The GUI connects to `http://127.0.0.1:8765` by default. Configure `APTT_HOST`, `APTT_PORT`, and `APTT_API_TOKEN` to match the local API, or enter the token when prompted. Keep the token out of source control and screenshots. The full workspace, task/artifact workflows, filtering, and platform-specific packaging are still in progress.
+
+### 3. Local HTTP API (currently available; optional LLM client)
 
 A user pastes raw scanner output into Open WebUI. The model calls APTT with the original text, receives structured evidence, and explains the report. The API and CLI share the same parsers and report models.
 
