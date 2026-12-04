@@ -27,6 +27,7 @@ def test_registry_filters_by_domain_and_action() -> None:
 
     web_scanners = registry.list(domain="WEB", action="active_scan")
     dependency_tools = registry.list(domain="dependency")
+    kali_tools = registry.list(platform="KALI", import_format="nmap_xml")
 
     web_ids = {item.tool_id for item in web_scanners}
     dependency_ids = {item.tool_id for item in dependency_tools}
@@ -34,6 +35,7 @@ def test_registry_filters_by_domain_and_action() -> None:
     assert {"nuclei", "owasp-zap", "nikto", "sqlmap", "burp-suite"} <= web_ids
     assert {"trivy", "grype", "osv-scanner"} <= dependency_ids
     assert all(not item.execution_adapter for item in web_scanners)
+    assert {item.tool_id for item in kali_tools} == {"nmap"}
 
 
 def test_registry_rejects_duplicate_ids_and_supports_explicit_replacement() -> None:
