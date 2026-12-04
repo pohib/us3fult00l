@@ -16,11 +16,11 @@ This audit checks the code that exists today against the product architecture an
 - Normalized host, service, finding, CPE, CVE candidate, source-evidence, and follow-up recommendation models.
 - NVD CVE/CPE and keyword research, CISA KEV enrichment, GitHub repository metadata references, and Exploit-DB metadata references.
 - Conservative product identity/CPE correlation and report comparison.
-- SQLite report history, persisted recommendation states, CLI text/JSON reports, and local FastAPI endpoints.
+- PostgreSQL report history through SQLAlchemy 2.1/Psycopg 3, persisted recommendation states, CLI text/JSON reports, and local FastAPI endpoints.
 - Initial persistent Project and Engagement records with stable UUIDs, status, objective, assessment profile, operating mode, and declared scope metadata; CLI and local API can create/list/retrieve workspaces and update project/engagement lifecycle state.
 - Engagement-linked reports, engagement-filtered report history, and recommendation status persistence isolated by engagement; legacy unassigned reports and their global recommendation status behavior remain available.
 - Engagement-level recommendation registry deduplicates stable recommendation IDs across report snapshots, preserving first/last seen, occurrence count, latest report, and current status while keeping original per-report snapshots intact.
-- Additive SQLite migration for the new report engagement link; this is not yet a general versioned migration framework.
+- Alembic-managed PostgreSQL schema baseline covering projects, engagements, reports, and recommendation registries; schema creation no longer occurs at application runtime.
 - Initial deterministic Nmap follow-up recommendations. They are proposals only; the current product does not launch scanners or execute PoCs.
 - Declarative tool capability registry with domain/action/platform/import-format filters, explicit integration levels, and a separate `can_execute` check; catalog expanded to 61 tool entries across the major pentest domains. Candidate additions are catalog-only, and no new executable adapters are claimed.
 
@@ -37,7 +37,7 @@ This audit checks the code that exists today against the product architecture an
 - Bounded CLI file/stdin/paste reads to the same 2,000,000-character limit enforced by the API request model.
 - Preserved NVD CVSS version and vector alongside the score, and included them in terminal reports.
 - Added explicit per-service vulnerability lookup states (`not_attempted`, `completed`, `partial`, `failed`, `deferred`) so deferred or failed NVD requests cannot be mistaken for successful no-CVE research.
-- Removed remaining user-facing legacy VRE branding from parser errors and default source User-Agent strings.
+- Removed remaining user-facing legacy VRE branding from parser errors and default source User-Agent strings.\n- Replaced the SQLite runtime storage layer with SQLAlchemy 2.1/Psycopg 3 and PostgreSQL JSONB, made `APTT_DATABASE_URL` explicit, and rejected SQLite URLs.\n- Added PostgreSQL 19.0 CI service coverage for storage tests and migration bootstrap/downgrade/re-upgrade.\n- Added a non-root Docker image and Compose services for PostgreSQL, migrations, API, and CLI; the container API requires a bearer token and is published on host loopback only.
 
 ## Confirmed gaps — do not mark as implemented
 
@@ -50,9 +50,9 @@ These remain roadmap work, not defects that can be solved by changing labels or 
 5. **Isolation and state ownership:** recommendation statuses are engagement-scoped for engagement-linked reports. Legacy unassigned reports retain the prior global status namespace. Project-wide access control, asset ownership, evidence ownership, and complete cross-entity isolation remain incomplete.
 6. **API security:** authentication, authorization, idempotency, and remote/LAN access are not implemented. Remote clients and non-loopback binds are therefore blocked; do not remove that restriction until the required controls exist.
 7. **Packaging and GUI:** the PySide6 desktop GUI, Windows installer, Kali DEB desktop integration, native release artifacts, clean-install/upgrade tests, and Windows/Kali CI matrix are not implemented.
-8. **Localization and operations:** complete Russian/English localization, a general versioned schema-migration framework, backup/restore, retention, secure credential storage, secrets redaction, tamper-evident audit, and restart-safe background-task recovery are not implemented. Basic project/engagement archive states and one additive report-column migration are present.
+8. **Localization and operations:** complete Russian/English localization, a full migration/upgrade policy beyond the initial Alembic baseline, backup/restore, retention, secure credential storage, secrets redaction, tamper-evident audit, and restart-safe background-task recovery are not implemented. The PostgreSQL baseline and Compose deployment are present; the one-time SQLite import utility is still missing.
 9. **Namespace migration:** public package and executable names are APTT, but implementation modules still live under `src/vre`. The compatibility bridge is temporary; the internal migration and its compatibility/removal tests remain open.
-10. **Quality gates:** current CI runs Ruff and pytest on Ubuntu/Python 3.12. It does not yet qualify Windows/Kali artifacts or run the configured strict mypy check.
+10. **Quality gates:** current CI runs Ruff and pytest on Ubuntu/Python 3.12 against PostgreSQL 19.0 and separately validates Alembic upgrade/downgrade/re-upgrade. It does not yet qualify Windows/Kali artifacts or run the configured strict mypy check.
 
 ## Audit completion rule
 
