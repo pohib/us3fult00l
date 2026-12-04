@@ -11,10 +11,10 @@ from vre.storage import (
     create_project,
     create_task,
     get_task,
-    list_task_artifacts,
-    transition_task_record,
-    set_engagement_status,
     claim_next_task,
+    list_task_artifacts,
+    set_engagement_status,
+    transition_task_record,
 )
 from vre.tools.adapter import ProcessResult
 from vre.tools.execution import NmapExecutionService
