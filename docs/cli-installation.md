@@ -1,101 +1,123 @@
 # Install and use the APTT command
 
-The installer adds a shell command named `aptt`. You do not need to type
-`docker compose` for normal CLI use. Docker remains the local runtime for
-PostgreSQL, API, and the background Worker; the launcher starts those services
-and forwards all arguments to the CLI container.
+The installer provisions the local APTT runtime rather than merely creating a
+shell alias. It installs or checks system dependencies, configures Docker,
+clones or updates the application, generates credentials, builds the images,
+applies PostgreSQL migrations, starts the API and Worker, waits for the API
+health check, and runs a CLI smoke test.
 
-## Windows 10/11 (PowerShell)
-
-Requirements: Git for Windows and Docker Desktop with its engine running.
-Docker Desktop includes Docker Compose v2.
-
-From the repository checkout:
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\install.ps1
-```
-
-The installer places the launcher at `%LOCALAPPDATA%\APTT\bin\aptt.cmd`,
-adds that directory to the user PATH, clones/updates the application at
-`%LOCALAPPDATA%\APTT\app`, and creates a local `.env` with generated
-credentials. Open a new terminal after installation.
+After successful installation, the `aptt` command is available directly in
+the terminal.
 
 ## Kali Linux
 
-The Linux installer can install missing dependencies from Kali's APT
-repositories. On Kali it uses the package names `docker.io` (Docker Engine)
-and `docker-compose` (Compose v2 plugin), not `docker-compose-v2`.
-
-Run from the repository checkout:
+Run the installer from a checkout:
 
 ```bash
 bash scripts/install.sh
 ```
 
-The installer checks for Git, Docker Engine, and `docker compose`. If a
-dependency is missing, it runs `apt-get update` and installs the required
-packages. It also enables and starts the Docker service when systemd is
-available. If the installer is not running as root, it uses `sudo` for
-system package installation.
-
-If Docker is already installed but your account cannot access its daemon, the
-installer reports the required permission step. Adding a user to the `docker`
-group grants root-equivalent privileges; log out and back in after making that
-choice.
-
-The launcher is installed at `~/.local/bin/aptt`. If that directory is not in
-PATH, add it to Zsh:
+Or install directly without manually cloning the repository:
 
 ```bash
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
-source ~/.zshrc
+curl -fsSL https://raw.githubusercontent.com/pohib/us3fult00l/main/scripts/install.sh | bash
 ```
 
-Do not source `.bashrc` from Zsh.
+The installer uses Kali's APT packages, including:
 
-## Other Linux distributions and macOS
+- `git`, `curl`, and `ca-certificates`;
+- `docker.io` for Docker Engine;
+- `docker-compose` for the `docker compose` Compose V2 command.
 
-On Debian/Ubuntu, the installer selects the distribution package for Compose
-v2 (`docker-compose` on Debian, `docker-compose-v2` on Ubuntu). Automatic
-package installation is currently supported on APT-based Linux distributions.
-On macOS, install and start Docker Desktop; the installer can install Git with
-Homebrew if needed.
+It enables and starts Docker through systemd (or the service command when
+systemd is unavailable), adds a non-root installing account to the Docker
+group, and creates a system-wide `/usr/local/bin/aptt` command. When the
+current login session has not picked up the new Docker group membership, the
+launcher uses `sudo docker` as a fallback. Docker-group membership is
+root-equivalent.
+
+The application checkout is stored under
+`~/.local/share/aptt/app` (or `$XDG_DATA_HOME/aptt/app`). Database/API
+credentials are generated in its `.env` file with restrictive permissions.
+PostgreSQL data is stored in the persistent Docker volume
+`aptt-postgres-data`.
+
+## Debian and Ubuntu
+
+The Linux installer also supports APT-based Debian and Ubuntu systems. It
+selects the distribution Compose V2 package (`docker-compose` on Debian,
+`docker-compose-v2` on Ubuntu), installs missing dependencies, configures
+the Docker service, and performs the same initialization and health checks.
+
+## Windows 10/11
+
+Run PowerShell (Administrator may be required for Docker Desktop installation)
+and execute:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+irm https://raw.githubusercontent.com/pohib/us3fult00l/main/scripts/install.ps1 | iex
+```
+
+The installer uses Windows Package Manager (`winget`) to install missing Git
+for Windows and Docker Desktop. It starts Docker Desktop, waits for the engine,
+creates the local configuration, builds the images, applies migrations,
+starts services, verifies API health, and runs the CLI smoke test. It adds
+`%LOCALAPPDATA%\APTT\bin` to the current user's PATH and updates the current
+PowerShell process as well.
+
+Docker Desktop's first-run WSL2 setup or a Windows restart may still be
+required by the operating system. If the engine cannot start, the installer
+stops and explains what must be completed before rerunning it.
+
+## macOS
+
+Install Homebrew first, then run:
+
+```bash
+bash scripts/install.sh
+```
+
+The installer installs missing Git/curl through Homebrew, installs Docker
+Desktop when needed, starts it, waits for the engine, and then performs the
+same APTT build, migration, service-health, and CLI checks. Docker Desktop may
+require first-run user interaction.
 
 ## Daily use
-
-After installation, use APTT directly:
 
 ```bash
 aptt --help
 aptt tools list
-aptt projects create --name "My lab"
-aptt engagements --help
-aptt tasks --help
+aptt projects list
+aptt engagements list
 ```
 
-Help commands build and run only the CLI container; they do not start
-PostgreSQL, API, or Worker. The first normal command builds the images and
-starts PostgreSQL, API, and Worker in the background. Later invocations reuse
-them. CLI arguments are forwarded to the containerized CLI.
+Help commands build and run only the CLI container. Normal commands ensure
+PostgreSQL, API, and Worker are running before executing the CLI.
 
-To stop background services:
+To inspect services and logs:
+
+```bash
+docker compose -f "$HOME/.local/share/aptt/app/compose.yaml" --project-directory "$HOME/.local/share/aptt/app" ps
+docker compose -f "$HOME/.local/share/aptt/app/compose.yaml" --project-directory "$HOME/.local/share/aptt/app" logs --tail=100
+```
+
+To stop services without deleting the database volume:
 
 ```bash
 docker compose -f "$HOME/.local/share/aptt/app/compose.yaml" --project-directory "$HOME/.local/share/aptt/app" down
 ```
 
-On Windows, use the corresponding path under `%LOCALAPPDATA%\APTT\app`.
+## Updating
 
-## Notes
+Rerun the installer. It performs a fast-forward-only Git update and preserves
+the existing `.env` and PostgreSQL volume. If the checkout contains local
+changes or has diverged from the remote branch, the installer stops rather
+than overwriting those changes.
 
-- Docker must be running for normal APTT operations. The installer hides
-  Docker Compose commands during normal use; it does not remove Docker as a
-  runtime dependency.
-- The current Worker executes supported Nmap tasks only. Other tools in the
-  catalog are not yet executable adapters.
-- Configuration and generated credentials live in the installation's
-  `.env`. Do not publish this file or share its API token/database password.
-- To update the checkout, rerun the installer. It performs a fast-forward-only
-  Git pull and preserves the existing `.env` and database volume.
+## Current implementation boundary
+
+The installer prepares the runtime; it does not imply that every catalogued
+security tool is already executable. At this stage the Worker executes the
+supported Nmap task path, while other tool entries may be catalog-only or
+import-only.
