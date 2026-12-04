@@ -669,7 +669,7 @@ def test_gui_asset_details_loads_identity_and_observation_history(monkeypatch) -
     assert application is not None
 
 
-@pytest.mark.parametrize("page_id", ["assets", "tasks"])
+@pytest.mark.parametrize("page_id", ["assets", "tasks", "findings"])
 def test_gui_details_action_fits_compact_window(monkeypatch, page_id: str) -> None:
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
@@ -728,7 +728,7 @@ def test_gui_finding_details_loads_record_and_analyst_history(monkeypatch) -> No
     calls[1][2]({
         "events": [{
             "created_at": "2026-12-04T10:00:00Z",
-            "status": "confirmed",
+            "to_status": "confirmed",
             "actor": "analyst",
             "note": "Validated manually",
         }]
