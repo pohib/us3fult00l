@@ -157,6 +157,18 @@ BUILTIN_TOOL_CAPABILITIES = (
         ),
     ),
     ToolCapability(
+        tool_id="windows-shell",
+        display_name="Windows host shell",
+        domains=("windows",),
+        supported_platforms=("windows",),
+        actions=("authenticated_check",),
+        integration_level="command_guidance",
+        notes=(
+            "APTT generates operator-run read-only Windows inventory commands. "
+            "No remote PowerShell or local command execution adapter is implemented."
+        ),
+    ),
+    ToolCapability(
         tool_id="nuclei",
         display_name="Nuclei",
         domains=("web", "api", "network"),
