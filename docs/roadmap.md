@@ -424,9 +424,26 @@ The following are candidate tool families to guide adapter and planner developme
 - **Cloud and infrastructure-as-code (gray-box / white-box):** Prowler, ScoutSuite, cloud-provider security posture exports, Terraform/IaC scanners and IAM/configuration evidence.
 - **Containers and Kubernetes (gray-box / white-box):** Trivy, Grype, kube-bench, kube-hunter and Kubernetes configuration/RBAC exports; distinguish image findings from live-cluster findings.
 - **Source code, secrets and dependencies (white-box):** Semgrep, Bandit, Gitleaks, OSV-Scanner, Dependency-Check, SBOM formats and repository-native security findings.
-- **Databases, IoT and firmware (all profiles as applicable):** database-native audit exports, protocol-specific assessment tools, firmware/static-analysis reports and device inventory evidence.
+- **Databases, IoT and firmware (all profiles as applicable):** database-native audit exports and protocol-specific assessment tools; Binwalk and firmware/static-analysis reports; device inventory and configuration evidence.
+- **Bluetooth and BLE:** BlueZ utilities, bluetoothctl, btmon, Wireshark/tshark and BLE inventory/analysis tools; distinguish passive discovery, pairing/security review, and active interaction with devices.
+- **Password and authentication auditing:** Hashcat, John the Ripper and Hydra as candidate integrations for explicitly authorized password-audit workflows; support offline hash-audit inputs separately from online authentication testing, with rate/lockout constraints and credential-handling controls.
+- **Packet capture, network monitoring and detection validation:** Wireshark, tshark, tcpdump, Zeek and Suricata; ingest PCAP/PCAPNG and structured alert/log exports, preserving capture provenance and time ranges.
+- **Vulnerability research and exploit validation:** SearchSploit/Exploit-DB, Metasploit Framework, vendor advisories, NVD and OSV; keep vulnerability identification, applicability research, diagnostic validation, and full Exploit PoC generation/execution as distinct lifecycle capabilities.
+- **Linux/Windows privilege and configuration assessment:** LinPEAS, WinPEAS, Seatbelt, Linux Exploit Suggester, Lynis, OpenSCAP and osquery as candidate evidence sources; imported/manual results must retain execution context and privilege level.
+- **Network interception and protocol assessment:** bettercap and protocol-specific DNS, DHCP, ARP/NDP, LLMNR/NBT-NS and proxy-analysis utilities; map each capability to the separately authorized passive, simulation, or controlled-active action category.
 
 The planner must not assume every candidate tool is installed, licensed, reachable, or suitable for every engagement. It should expose prerequisites and offer a manual evidence request when no validated automated workflow exists. Missing evidence is not a negative finding.
+
+### Tool coverage and adapter delivery expectations
+
+- Maintain a broad, versioned catalog across all assessment domains; the catalog is not limited to the initial built-in tools.
+- Deliver integrations incrementally by domain and capability. For each tool, record whether APTT supports discovery, import, normalization, planning/command guidance, managed execution, or interactive session handling. These are separate capabilities.
+- Prioritize stable machine-readable interfaces and structured output formats. Where a tool has no stable API or output format, use a version-tested CLI adapter or manual import rather than brittle screen scraping.
+- Prefer native package-manager installation or user-managed installations; APTT detects binaries and versions but must not silently install tools, modify system repositories, or run privileged installers.
+- Keep optional/commercial tools optional. APTT must provide useful alternatives where possible and must not require paid licenses for its core workflows.
+- Do not bundle the entire Kali tool collection into APTT containers or desktop packages. Container images should include only explicitly supported, redistributable dependencies; external tools can be installed in dedicated, documented tool images or discovered on the host.
+- Each adapter requires contract tests, sanitized input/output fixtures, supported-version declarations, timeout/output/resource limits, failure isolation, and fuzz/property tests for its parsers.
+- A tool may be listed as a candidate before integration, but UI/CLI must clearly label it as planned, import-only, command-guidance, or execution-capable. Never show a planned integration as installed or ready.
 
 ## APTT operating model and orchestration architecture
 
