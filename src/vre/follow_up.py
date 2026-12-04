@@ -16,8 +16,13 @@ from vre.core.models import (
     ServiceResearch,
     VulnerabilityCandidate,
 )
+from vre.cwe_intelligence import (
+    infer_cwe_hypotheses,
+    normalize_cwe_id,
+    references_for_cwe_ids,
+    references_for_hypotheses,
+)
 from vre.kb_references import references_for_recommendation
-from vre.cwe_intelligence import infer_cwe_hypotheses, references_for_cwe_ids, references_for_hypotheses
 from vre.tools.planner import select_tools
 
 _HOSTNAME_RE = re.compile(
@@ -207,8 +212,19 @@ def _host_finding_context(
 
     cve_ids = sorted({cve for finding in host_findings for cve in finding.cve_ids})
     cwe_ids = sorted({cwe for finding in host_findings for cwe in finding.cwe_ids})
-    cwe_hypotheses = infer_cwe_hypotheses(host_findings)
-    cwe_references = list(dict.fromkeys(references_for_cwe_ids(cwe_ids) + references_for_hypotheses(cwe_hypotheses)))
+    explicit_cwe_ids = {
+        normalized
+        for value in cwe_ids
+        if (normalized := normalize_cwe_id(value)) is not None
+    }
+    cwe_hypotheses = [
+        item for item in infer_cwe_hypotheses(host_findings)
+        if item.cwe_id not in explicit_cwe_ids
+    ]
+    cwe_references = list(dict.fromkeys(
+        references_for_cwe_ids(cwe_ids)
+        + references_for_hypotheses(cwe_hypotheses)
+    ))
     descriptions = sorted({finding.title for finding in host_findings if finding.title})
     finding_sources = sorted({finding.source for finding in host_findings if finding.source})
     finding_ids = sorted({
@@ -263,7 +279,8 @@ def _host_finding_context(
             )
             missing = [
                 "the exact affected component, version, and configuration",
-                "the affected endpoint or code path and its security-relevant request/response evidence",
+                "the affected endpoint or code path and its security-relevant "
+                "request/response evidence",
                 "reproduction preconditions and a focused validation result",
                 *(gap for item in cwe_hypotheses for gap in item.missing_evidence),
             ]
@@ -323,7 +340,8 @@ def _host_finding_context(
         context += (
             " Scanner wording also suggests unconfirmed CWE candidate(s): "
             + ", ".join(f"{item.cwe_id} ({item.label})" for item in cwe_hypotheses)
-            + ". These candidates require root-cause evidence and are not explicit scanner mappings."
+            + ". These candidates require root-cause evidence and are not "
+            "explicit scanner mappings."
         )
     if confirmed_not_affected:
         context += (
