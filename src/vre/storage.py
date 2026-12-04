@@ -15,13 +15,13 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
-from vre.core.operating import impact_profile_allows_action
 from vre.core.models import (
     EngagementRecommendationRecord,
     EngagementRecord,
     ProjectRecord,
     ResearchReport,
 )
+from vre.core.operating import impact_profile_allows_action
 from vre.core.scope import (
     ScopeDecision,
     ScopePolicy,
