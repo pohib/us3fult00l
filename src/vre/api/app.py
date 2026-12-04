@@ -267,6 +267,8 @@ def create_engagement_endpoint(
             objective=request.objective,
             assessment_profile=request.assessment_profile,
             operating_mode=request.operating_mode,
+            scope_mode=request.scope_mode,
+            execution_impact_profile=request.execution_impact_profile,
             scope=request.scope,
         )
     except ValueError as exc:
