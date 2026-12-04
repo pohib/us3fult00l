@@ -715,3 +715,12 @@ def test_cli_kb_validate_reports_complete_core_corpus(capsys) -> None:
     result = json.loads(capsys.readouterr().out)
     assert result["valid"] is True
     assert result["errors"] == []
+
+
+def test_cli_format_choices_include_source_code() -> None:
+    from vre.main import _build_parser
+
+    args = _build_parser().parse_args(
+        ["analyze", "source.py", "--format", "source_code"]
+    )
+    assert args.format == "source_code"
