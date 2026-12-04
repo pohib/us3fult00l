@@ -1400,4 +1400,4 @@ def test_planner_exposes_cwe_specific_provenance_without_cross_host_leakage() ->
     assert "CWE-918: source=zap; finding_id=zap-ssrf" in package.reason
     assert "CWE-79: source=burp; finding_id=burp-xss" in package.reason
     assert "other-host" not in package.reason
-    assert "low confidence" in package.reason
+    assert "inferred confidence is low" in package.reason
