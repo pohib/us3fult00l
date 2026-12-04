@@ -1,7 +1,7 @@
 """FastAPI application."""
 
-import ipaddress
 import hmac
+import ipaddress
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, HTTPException, Request
