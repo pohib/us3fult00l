@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import re
+from urllib.parse import urlsplit
 from collections.abc import Sequence
 
 from vre.core.models import (
@@ -33,6 +34,27 @@ def _safe_host(value: str) -> str | None:
         if _HOSTNAME_RE.fullmatch(candidate):
             return candidate.rstrip(".").lower()
     return None
+
+
+def _finding_host_aliases(finding: Finding) -> set[str]:
+    """Extract conservative host identities from normalized scanner evidence."""
+    aliases: set[str] = set()
+    if finding.host:
+        host = _safe_host(finding.host)
+        if host is not None:
+            aliases.add(host)
+    if finding.matched_at:
+        try:
+            parsed = urlsplit(finding.matched_at)
+            valid_scheme = parsed.scheme.casefold() in {"http", "https"}
+            hostname = parsed.hostname if valid_scheme else None
+        except ValueError:
+            hostname = None
+        if hostname:
+            host = _safe_host(hostname)
+            if host is not None:
+                aliases.add(host)
+    return aliases
 
 
 def _recommendation_has_literal_ip_target(target: str) -> bool:
@@ -177,7 +199,7 @@ def _host_finding_context(
     host_findings = [
         finding
         for finding in findings
-        if finding.host and _safe_host(finding.host) in host_aliases
+        if _finding_host_aliases(finding) & host_aliases
     ]
     if not host_findings:
         return "", [], ""

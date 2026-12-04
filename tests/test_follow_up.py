@@ -972,3 +972,75 @@ def test_closed_service_research_does_not_create_host_research_gap() -> None:
 
     assert "lookup was not attempted" not in package.reason
     assert "completed without returning CVE candidates" not in package.reason
+
+
+
+def test_scanner_cve_finding_correlates_by_matched_url_hostname() -> None:
+    from vre.core.models import Finding
+
+    host = HostFingerprint(
+        address="192.0.2.91",
+        hostname="app.example.test",
+        status="up",
+        os_matches=["Linux"],
+    )
+    finding = Finding(
+        source="nuclei",
+        title="Outdated component detected",
+        matched_at="https://app.example.test:8443/admin/login",
+        cve_ids=["CVE-2025-54321"],
+    )
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], [finding]
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CVE-2025-54321" in package.reason
+    assert any("CVE-2025-54321" in item for item in package.missing_data)
+
+
+def test_scanner_cve_finding_with_unrelated_matched_url_is_not_correlated() -> None:
+    from vre.core.models import Finding
+
+    host = HostFingerprint(
+        address="192.0.2.92",
+        hostname="app.example.test",
+        status="up",
+        os_matches=["Linux"],
+    )
+    finding = Finding(
+        source="nuclei",
+        title="Potential issue",
+        matched_at="https://other.example.test/path",
+        cve_ids=["CVE-2025-54322"],
+    )
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], [finding]
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CVE-2025-54322" not in package.reason
+    assert not any("CVE-2025-54322" in item for item in package.missing_data)
+
+
+def test_scanner_cve_finding_rejects_non_http_matched_url_for_correlation() -> None:
+    from vre.core.models import Finding
+
+    host = HostFingerprint(
+        address="192.0.2.93",
+        hostname="app.example.test",
+        status="up",
+        os_matches=["Linux"],
+    )
+    finding = Finding(
+        source="scanner",
+        title="Potential issue",
+        matched_at="file://app.example.test/etc/passwd",
+        cve_ids=["CVE-2025-54323"],
+    )
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], [finding]
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CVE-2025-54323" not in package.reason
