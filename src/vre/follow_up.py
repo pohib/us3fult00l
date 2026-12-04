@@ -7,13 +7,13 @@ import ipaddress
 import re
 from collections.abc import Sequence
 
-from vre.tools.planner import select_tools
 from vre.core.models import (
     FollowUpRecommendation,
     HostFingerprint,
     ServiceFingerprint,
     ServiceResearch,
 )
+from vre.tools.planner import select_tools
 
 _HOSTNAME_RE = re.compile(
     r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)"
