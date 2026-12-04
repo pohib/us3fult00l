@@ -263,13 +263,14 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
         flow.visit_block(tree.body)
         findings.extend(flow.findings)
         changed = False
-        tainted_returns.update(flow.return_is_tainted)
+        new_returns = flow.return_is_tainted - tainted_returns
+        if new_returns:
+            tainted_returns.update(new_returns)
+            changed = True
         for callee, index in flow.tainted_calls:
             if callee in tainted_parameters and index not in tainted_parameters[callee]:
                 tainted_parameters[callee].add(index)
                 changed = True
-        if flow.return_is_tainted - tainted_returns:
-            changed = True
         if not changed:
             break
 
