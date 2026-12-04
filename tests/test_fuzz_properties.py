@@ -6,6 +6,7 @@ from vre.core.models import ScanInput
 from vre.core.tasks import TaskAction, TaskStatus, transition_task
 from vre.correlation.cpe import parse_cpe23
 from vre.input.parser import parse_scan
+from vre.tools.nmap import NmapAdapter
 
 SAFE_TEXT = st.text(
     alphabet=st.characters(blacklist_categories=("Cs",)),
@@ -91,3 +92,41 @@ def test_task_state_machine_is_total_for_arbitrary_transition_requests(
     assert result.previous is status
     assert isinstance(result.current, TaskStatus)
     assert result.attempt <= max_attempts
+
+
+
+@settings(max_examples=150, deadline=200)
+@given(st.lists(st.integers(min_value=1, max_value=65535), min_size=1, max_size=100, unique=True))
+def test_nmap_service_detection_port_serialization_is_exact(ports: list[int]) -> None:
+    command = NmapAdapter().build_service_detection_command(
+        target="192.0.2.10",
+        ports=ports,
+    )
+    serialized = command.args[5]
+    assert serialized == ",".join(str(port) for port in sorted(ports))
+    assert tuple(int(item) for item in serialized.split(",")) == tuple(sorted(ports))
+
+
+@settings(max_examples=150, deadline=200)
+@given(st.lists(st.integers(min_value=-100000, max_value=100000), min_size=1, max_size=110))
+def test_nmap_service_detection_rejects_out_of_range_or_oversized_port_lists(
+    ports: list[int],
+) -> None:
+    valid = len(ports) <= 100 and all(1 <= port <= 65535 for port in ports)
+    if len(set(ports)) != len(ports):
+        valid = False
+    if valid:
+        command = NmapAdapter().build_service_detection_command(
+            target="192.0.2.10",
+            ports=ports,
+        )
+        assert command.args[5]
+    else:
+        try:
+            NmapAdapter().build_service_detection_command(
+                target="192.0.2.10",
+                ports=ports,
+            )
+        except ValueError:
+            return
+        raise AssertionError("Invalid service-detection port lists must be rejected.")
