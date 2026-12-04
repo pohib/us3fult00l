@@ -540,3 +540,32 @@ def test_task_manager_api_persists_idempotent_tasks_and_transitions() -> None:
         "dispatch",
         "complete",
     ]
+
+
+
+def test_task_manager_blocks_action_above_impact_profile() -> None:
+    project = client.post("/v1/projects", json={"name": "Impact ceiling API"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Passive-only engagement",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    created = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json={
+            "task_type": "active_scan",
+            "target": "198.51.100.42",
+            "action": "active_scanning",
+            "tool_id": "nmap",
+            "idempotency_key": "passive-ceiling-001",
+            "created_by": "api-test-operator",
+        },
+    )
+
+    assert created.status_code == 200
+    task = created.json()
+    assert task["status"] == "blocked"
+    assert task["scope_decision_id"]
