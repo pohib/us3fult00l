@@ -14,7 +14,7 @@ from vre.tools.adapter import (
     ToolAvailability,
     ToolCommand,
 )
-from vre.tools.registry import create_default_tool_registry, ToolCapability
+from vre.tools.registry import ToolCapability, create_default_tool_registry
 
 
 _HOST_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
