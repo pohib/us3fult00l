@@ -332,13 +332,17 @@ class MainWindow(QMainWindow):
             page_id in {"projects", "engagements", "assets", "tasks"}
         )
         self.status_button.setVisible(
-            page_id in {"findings", "recommendations", "tasks"}
+            page_id
+            in {"projects", "engagements", "findings", "recommendations", "tasks"}
         )
-        self.status_button.setText(
-            "Update status"
-            if page_id in {"findings", "recommendations"}
-            else "Task action"
-        )
+        action_labels = {
+            "projects": "Archive project",
+            "engagements": "Update lifecycle",
+            "findings": "Update status",
+            "recommendations": "Update status",
+            "tasks": "Task action",
+        }
+        self.status_button.setText(action_labels.get(page_id, "Update"))
         self.action_label.setText(
             "Assessment overview" if page_id == "dashboard" else self.page_title.text()
         )
@@ -632,6 +636,57 @@ class MainWindow(QMainWindow):
             )
 
     def update_selected_item(self) -> None:
+        if self.current_page == "projects":
+            table = self._tables["projects"]
+            row = table.currentRow()
+            if row < 0:
+                QMessageBox.information(self, "Projects", "Select a project first.")
+                return
+            project_id = table.item(row, 2)
+            if project_id is None or not project_id.text():
+                return
+            answer = QMessageBox.question(
+                self,
+                "Archive project",
+                "Archive this project? It must not contain active engagements.",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            self._request(
+                "PUT",
+                f"/v1/projects/{project_id.text()}/status",
+                lambda _result: self.refresh(),
+                payload={"status": "archived"},
+            )
+            return
+        if self.current_page == "engagements":
+            table = self._tables["engagements"]
+            row = table.currentRow()
+            if row < 0:
+                QMessageBox.information(
+                    self, "Engagements", "Select an engagement first."
+                )
+                return
+            engagement_id = table.item(row, 4)
+            if engagement_id is None or not engagement_id.text():
+                return
+            status, accepted = QInputDialog.getItem(
+                self,
+                "Engagement lifecycle",
+                "New state:",
+                ["closed", "archived"],
+                0,
+                False,
+            )
+            if not accepted:
+                return
+            self._request(
+                "PUT",
+                f"/v1/engagements/{engagement_id.text()}/status",
+                lambda _result: self.load_engagements(),
+                payload={"status": status},
+            )
+            return
         if not self.engagement_id:
             return
         if self.current_page == "findings":
