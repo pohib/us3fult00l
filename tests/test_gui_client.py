@@ -364,6 +364,11 @@ def test_gui_main_window_controls_stay_inside_viewport(
     application = QApplication.instance() or QApplication([])
     monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
     window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    screen = window.screen()
+    if screen is not None:
+        available = screen.availableGeometry()
+        assert window.width() <= available.width()
+        assert window.height() <= available.height()
     window.show()
     window.resize(width, height)
     application.processEvents()
@@ -425,6 +430,11 @@ def test_gui_scope_policy_dialog_scrolls_instead_of_clipping_fields(
     window._create_scope_policy_dialog()
 
     dialog = captured["dialog"]
+    screen = dialog.screen()
+    if screen is not None:
+        available = screen.availableGeometry()
+        assert dialog.width() <= available.width()
+        assert dialog.height() <= available.height()
     dialog.resize(560, 440)
     dialog.show()
     application.processEvents()
