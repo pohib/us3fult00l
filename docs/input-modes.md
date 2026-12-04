@@ -38,7 +38,7 @@ Send the unmodified text to `POST /v1/analyze`:
 }
 ```
 
-The response contains normalized hosts, services, findings, evidence and vulnerability candidates. Nmap TLS/HTTP NSE output and unknown-service fingerprints are preserved as findings; certificate subjects and selected fields are extracted separately. The request may set `enrich: false` to skip online CVE/PoC lookups or `store: false` to avoid saving the report; an unstored response has `report_id: null`. Product identity hints derived from certificates or response banners are explicitly low confidence and produce research leads, not confirmed version matches.
+The response contains normalized hosts, services, findings, evidence and vulnerability candidates. Nmap TLS/HTTP NSE output and unknown-service fingerprints are preserved as findings; certificate subjects and selected fields are extracted separately. Reports also carry the optional `source_name` and a `source_sha256` digest of the decoded input before parser normalization. This records provenance metadata; it is not a retained copy of the raw source artifact. The request may set `enrich: false` to skip online CVE/PoC lookups or `store: false` to avoid saving the report; an unstored response has `report_id: null`. Product identity hints derived from certificates or response banners are explicitly low confidence and produce research leads, not confirmed version matches.
 
 ## Input behavior
 
