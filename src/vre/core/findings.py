@@ -45,3 +45,16 @@ class EngagementFindingRecord(BaseModel):
     last_seen: datetime = Field(default_factory=lambda: datetime.now(UTC))
     occurrence_count: int = Field(ge=1)
     last_report_id: int = Field(ge=1)
+
+
+class FindingEventRecord(BaseModel):
+    """Append-only audit event for a finding lifecycle transition."""
+
+    event_id: int = Field(ge=1)
+    engagement_id: str = Field(min_length=36, max_length=36)
+    finding_id: str = Field(min_length=24, max_length=24)
+    from_status: FindingStatus | None = None
+    to_status: FindingStatus
+    actor: str = Field(min_length=1, max_length=256)
+    note: str | None = Field(default=None, max_length=2000)
+    created_at: datetime
