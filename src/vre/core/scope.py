@@ -316,7 +316,8 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
     if request.third_party is None:
         return decision(
             False,
-            "Third-party/shared-infrastructure status is unknown; authorization review is required.",
+            "Third-party/shared-infrastructure status is unknown; "
+            "authorization review is required.",
         )
 
     if policy.mode == ScopeMode.UNRESTRICTED_TARGETS:
