@@ -6,6 +6,7 @@ import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TextIO
 
 import uvicorn
 
@@ -244,7 +245,7 @@ def _render_text(report: ResearchReport) -> str:
     return "\n".join(lines)
 
 
-def _read_bounded_input(stream) -> str:
+def _read_bounded_input(stream: TextIO) -> str:
     raw = stream.read(MAX_SCAN_INPUT_CHARS + 1)
     if len(raw) > MAX_SCAN_INPUT_CHARS:
         raise ValueError(
