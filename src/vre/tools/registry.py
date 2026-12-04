@@ -145,6 +145,18 @@ BUILTIN_TOOL_CAPABILITIES = (
         ),
     ),
     ToolCapability(
+        tool_id="host-shell",
+        display_name="Host shell",
+        domains=("linux",),
+        supported_platforms=("kali", "linux"),
+        actions=("authenticated_check",),
+        integration_level="command_guidance",
+        notes=(
+            "APTT generates operator-run Linux inventory commands for evidence collection. "
+            "No remote shell or local command execution adapter is implemented."
+        ),
+    ),
+    ToolCapability(
         tool_id="nuclei",
         display_name="Nuclei",
         domains=("web", "api", "network"),
