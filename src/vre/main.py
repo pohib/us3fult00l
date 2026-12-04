@@ -696,65 +696,10 @@ def run(argv: Sequence[str] | None = None) -> None:
     parser = _build_parser()
     args = parser.parse_args(argv)
     if args.command == "kb":
-        from vre.knowledge_base import KnowledgeBase, KnowledgeBaseError
+        from vre.knowledge_base_cli import run_kb_cli
 
-        try:
-            knowledge_base = KnowledgeBase()
-            if args.kb_action == "categories":
-                records = knowledge_base.categories()
-                print(json.dumps(records, ensure_ascii=False, indent=2))
-            elif args.kb_action == "search":
-                records = knowledge_base.search(
-                    args.query,
-                    category=args.category,
-                    tag=args.tag,
-                    limit=args.limit,
-                )
-                if args.json:
-                    print(json.dumps(records, ensure_ascii=False, indent=2))
-                else:
-                    for item in records:
-                        print(
-                            f"{item['kb_id'] or item['path']} | {item['title']} "
-                            f"| {item['status']} | {item['path']}"
-                        )
-                        print(f"    {item['snippet']}")
-                    if not records:
-                        print("No matching knowledge-base articles.")
-            elif args.kb_action == "show":
-                article = knowledge_base.show(args.identifier)
-                if args.json:
-                    print(json.dumps({
-                        "kb_id": article.kb_id,
-                        "title": article.title,
-                        "path": article.path,
-                        "category": article.category,
-                        "status": article.status,
-                        "tags": article.tags,
-                        "metadata": article.metadata,
-                        "content": article.content,
-                    }, ensure_ascii=False, indent=2))
-                else:
-                    print(f"# {article.title}")
-                    print(f"KB ID: {article.kb_id or 'index'}")
-                    print(f"Path: {article.path}")
-                    print(f"Status: {article.status}")
-                    print()
-                    print(article.content)
-            elif args.kb_action == "sources":
-                records = knowledge_base.sources(args.identifier)
-                print(json.dumps(records, ensure_ascii=False, indent=2))
-            elif args.kb_action == "validate":
-                errors = knowledge_base.validate()
-                result = {"valid": not errors, "errors": errors, "error_count": len(errors)}
-                print(json.dumps(result, ensure_ascii=False, indent=2))
-                if errors:
-                    raise SystemExit(1)
-            else:
-                parser.parse_args(["kb", "--help"])
-        except KnowledgeBaseError as exc:
-            print(f"aptt kb: {exc}", file=sys.stderr)
-            raise SystemExit(2) from exc
+        kb_arguments = list(argv if argv is not None else sys.argv[1:])
+        run_kb_cli(kb_arguments)
         return
     bind_host = args.host if args.command == "serve" else settings.host
     if args.command == "serve" and not _is_loopback_host(bind_host) and not (
