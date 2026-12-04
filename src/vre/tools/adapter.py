@@ -61,6 +61,7 @@ class ExecutionContext(BaseModel):
     port: int | None = Field(default=None, ge=1, le=65535)
     protocol: str | None = None
     third_party: bool | None = None
+    task_id: str | None = Field(default=None, min_length=1, max_length=36)
 
 
 class ExecutionPermit(BaseModel):
