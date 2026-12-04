@@ -3,7 +3,7 @@
 Audit date: 2026-12-04  
 Audited branch: `main`  
 Baseline implementation commit: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb`  
-Last fully green implementation CI: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb` — quality, PostgreSQL migrations, fuzz-smoke, and Python 3.15 container build passed.
+Last fully green implementation CI: `34cd645e51434d0f236e8dc24cbffa3baff03c5b` ([run 47254658488](https://github.com/pohib/us3fult00l/actions/runs/47254658488)) — quality, PostgreSQL migrations, fuzz-smoke, and Python 3.15 container build passed; 192 tests passed, 87% total coverage, one warning.
 
 ## Scope and interpretation
 
