@@ -51,10 +51,6 @@ def generate_follow_up_recommendations(
     """
     recommendations: list[FollowUpRecommendation] = []
     seen: set[str] = set()
-    research_by_endpoint = {
-        (item.fingerprint.host, item.fingerprint.port, item.fingerprint.protocol): item
-        for item in service_research
-    }
     host_by_address = {item.address: item for item in hosts}
 
     for service in services:
@@ -204,74 +200,6 @@ def generate_follow_up_recommendations(
                 "Memcached version, uptime, and server settings exposed by the info command.",
             )
 
-        research_result = research_by_endpoint.get(
-            (service.host, service.port, service.protocol)
-        )
-        host_fingerprint = host_by_address.get(service.host)
-        os_description = (
-            " ".join(host_fingerprint.os_matches).casefold()
-            if host_fingerprint else ""
-        )
-        if (
-            research_result is not None
-            and research_result.lookup_status == "completed"
-            and not research_result.candidates
-            and service.product
-            and service.version
-            and any(
-                source in service_research_sources
-                for source in ("NVD keyword search", "NVD CPE")
-            )
-            and "linux" in os_description
-        ):
-            package_command = (
-                "cat /etc/os-release && "
-                "(command -v dpkg-query >/dev/null 2>&1 && "
-                "dpkg-query -W -f='${binary:Package}\\t${Version}\\n' || "
-                "command -v rpm >/dev/null 2>&1 && "
-                "rpm -qa --qf '%{NAME}\\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\\n')"
-            )
-            package_objective = (
-                "Collect Linux distribution package revisions after no CVE candidates"
-            )
-            package_id = _recommendation_id(
-                target, service.port, protocol, package_objective
-            )
-            if package_id not in seen:
-                seen.add(package_id)
-                recommendations.append(
-                    FollowUpRecommendation(
-                        recommendation_id=package_id,
-                        reason=(
-                            f"NVD research returned no candidates for "
-                            f"{service.product} {service.version}. Network banners do not "
-                            "reliably expose distribution package revisions or backported "
-                            "security fixes; collect the host package inventory before "
-                            "concluding that no relevant CVE exists."
-                        ),
-                        target=target,
-                        missing_data=[
-                            "distribution and release",
-                            "installed package name",
-                            "full package revision",
-                            "backport/security patch status",
-                            "vendor advisory references",
-                        ],
-                        objective=package_objective,
-                        tool="host-shell",
-                        command=package_command,
-                        expected_evidence=(
-                            "Linux distribution release and installed package versions "
-                            "including Debian revisions or RPM release fields."
-                        ),
-                        priority="high",
-                        status="suggested",
-                        next_action=(
-                            "Run on the authorized Linux host, import the output into APTT, "
-                            "and repeat package-aware vulnerability correlation."
-                        ),
-                    )
-                )
         if script_group is not None and (protocol == "tcp" or service.port in {53, 161}):
             scripts, script_objective, expected = script_group
             script_id = _recommendation_id(
@@ -353,6 +281,55 @@ def generate_follow_up_recommendations(
                             "Review whether the host permits OS fingerprint probes, run "
                             "within the engagement's active-scan policy, and import the "
                             "result to refine platform-specific follow-up planning."
+                        ),
+                    )
+                )
+
+        os_description = " ".join(host.os_matches).casefold()
+        if "linux" in os_description:
+            package_objective = "Collect Linux distribution and package inventory"
+            package_id = _recommendation_id(
+                target, None, "host", package_objective
+            )
+            if package_id not in seen:
+                seen.add(package_id)
+                package_command = (
+                    "cat /etc/os-release && "
+                    "(command -v dpkg-query >/dev/null 2>&1 && "
+                    "dpkg-query -W -f='\${binary:Package}\\t\${Version}\\n' || "
+                    "command -v rpm >/dev/null 2>&1 && "
+                    "rpm -qa --qf '%{NAME}\\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\\n')"
+                )
+                recommendations.append(
+                    FollowUpRecommendation(
+                        recommendation_id=package_id,
+                        reason=(
+                            "The host has a Linux OS fingerprint, but no distribution "
+                            "release or installed package revision inventory is attached. "
+                            "Network service banners cannot establish distro backports "
+                            "or the exact package build."
+                        ),
+                        target=target,
+                        missing_data=[
+                            "distribution and release",
+                            "installed package name",
+                            "full package revision",
+                            "backport/security patch status",
+                            "vendor advisory references",
+                        ],
+                        objective=package_objective,
+                        tool="host-shell",
+                        command=package_command,
+                        expected_evidence=(
+                            "Linux distribution release and installed package versions "
+                            "including Debian revisions or RPM release fields."
+                        ),
+                        priority="high",
+                        status="suggested",
+                        next_action=(
+                            "Run read-only inventory commands on the assessment host, "
+                            "import the output into APTT, and correlate package revisions "
+                            "with distribution vendor advisories and backported fixes."
                         ),
                     )
                 )
