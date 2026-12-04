@@ -23,7 +23,9 @@ def test_nvd_fetch_by_cve_id_parses_cvss_and_description() -> None:
                                     {
                                         "cvssData": {
                                             "version": "3.1",
-                                            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                                            "vectorString": (
+                                                "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+                                            ),
                                             "baseScore": 8.8,
                                             "baseSeverity": "HIGH",
                                         }
@@ -42,7 +44,9 @@ def test_nvd_fetch_by_cve_id_parses_cvss_and_description() -> None:
     assert results[0].cve_id == "CVE-2024-12345"
     assert results[0].cvss_score == 8.8
     assert results[0].cvss_version == "3.1"
-    assert results[0].cvss_vector == "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+    assert results[0].cvss_vector == (
+        "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+    )
     assert results[0].severity == "high"
     assert results[0].affected == "unknown"
     assert results[0].evidence[0].source == "NVD"
