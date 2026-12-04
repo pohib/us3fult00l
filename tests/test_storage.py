@@ -20,6 +20,7 @@ def test_report_history_round_trip(tmp_path, monkeypatch) -> None:
     restored = get_report(report_id)
     assert restored is not None
     assert restored.parser == "nmap"
+    assert restored.report_id == report_id
     assert restored.generated_at == report.generated_at
 
     summaries = list_reports()
