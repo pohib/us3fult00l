@@ -162,6 +162,8 @@ chmod 755 "$LAUNCHER"
 if [ "$TARGET_USER" != "root" ]; then
   run_privileged chown -R "$TARGET_USER":"$(id -gn "$TARGET_USER")" "$ROOT"
 fi
+mkdir -p "$TARGET_HOME/.local/bin"
+ln -sfn "$LAUNCHER" "$TARGET_HOME/.local/bin/aptt"
 run_privileged ln -sfn "$LAUNCHER" "$GLOBAL_BIN"
 
 say "Building images, applying PostgreSQL migrations, and starting APTT services."
