@@ -4,6 +4,7 @@ import pytest
 
 from vre.config import settings
 from vre.core.models import (
+    Finding,
     FollowUpRecommendation,
     HostFingerprint,
     ResearchReport,
@@ -22,6 +23,7 @@ from vre.storage import (
     create_project,
     get_asset,
     get_engagement,
+    get_engagement_findings,
     get_engagement_recommendations,
     get_project,
     get_recommendation_statuses,
@@ -39,6 +41,7 @@ from vre.storage import (
     save_scope_policy,
     set_engagement_status,
     set_project_status,
+    update_finding_status,
     update_recommendation_status,
 )
 
@@ -267,6 +270,66 @@ def test_asset_observation_rows_are_append_only() -> None:
                 "UPDATE asset_observations SET source = ? WHERE observation_id = ?",
                 ("changed", observation.observation_id),
             )
+
+
+def test_engagement_finding_registry_deduplicates_and_isolates_lifecycle() -> None:
+    project = create_project("Finding lifecycle workspace")
+    first = create_engagement(project.project_id, "Primary assessment")
+    second = create_engagement(project.project_id, "Independent retest")
+    finding = Finding(
+        source="nuclei_json",
+        finding_id="exposed-admin-template",
+        title="Exposed administration panel",
+        severity="high",
+        host="192.0.2.44",
+        port=443,
+        matched_at="https://192.0.2.44/admin",
+        template_id="exposed-admin",
+    )
+
+    first_report_id = save_report(
+        ResearchReport(
+            parser="nuclei_json",
+            engagement_id=first.engagement_id,
+            services=[],
+            findings=[finding, finding],
+        )
+    )
+    first_records = get_engagement_findings(first.engagement_id)
+    assert len(first_records) == 1
+    finding_id = first_records[0].finding_id
+    assert first_records[0].status == "new"
+    assert first_records[0].occurrence_count == 1
+    assert first_records[0].last_report_id == first_report_id
+
+    update_finding_status(first.engagement_id, finding_id, "confirmed")
+    second_report_id = save_report(
+        ResearchReport(
+            parser="nuclei_json",
+            engagement_id=first.engagement_id,
+            services=[],
+            findings=[finding],
+        )
+    )
+    second_records = get_engagement_findings(first.engagement_id)
+    assert len(second_records) == 1
+    assert second_records[0].status == "confirmed"
+    assert second_records[0].occurrence_count == 2
+    assert second_records[0].last_report_id == second_report_id
+
+    save_report(
+        ResearchReport(
+            parser="nuclei_json",
+            engagement_id=second.engagement_id,
+            services=[],
+            findings=[finding],
+        )
+    )
+    other_records = get_engagement_findings(second.engagement_id)
+    assert len(other_records) == 1
+    assert other_records[0].finding_id == finding_id
+    assert other_records[0].status == "new"
+    assert other_records[0].occurrence_count == 1
 
 
 def test_saved_reports_populate_engagement_asset_inventory() -> None:
