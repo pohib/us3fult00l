@@ -67,9 +67,18 @@ class _MultiPortExecutionGate:
         permits = []
         for port_context in self._contexts:
             permits.append(await self._gate.authorize(port_context))
+        policy_snapshots = {
+            (item.scope_mode, item.policy_version) for item in permits
+        }
+        if len(policy_snapshots) != 1:
+            raise ExecutionDenied(
+                "Scope policy changed while per-port execution decisions were being revalidated."
+            )
         return ExecutionPermit(
             scope_decision_id=context.scope_decision_id,
             expires_at=min(item.expires_at for item in permits),
+            scope_mode=permits[0].scope_mode,
+            policy_version=permits[0].policy_version,
         )
 
 
