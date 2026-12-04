@@ -14,7 +14,7 @@ from vre.core.assets import normalize_asset_value
         ("hostname", "WWW.Example.Test.", "www.example.test"),
         ("domain", "Example.Test", "example.test"),
         ("url", "HTTPS://Example.Test:443/login#fragment",
-         "https://example.test:443/login"),
+         "https://example.test/login"),
     ],
 )
 def test_asset_identity_normalization(asset_type: str, value: str, expected: str) -> None:
