@@ -899,11 +899,51 @@ def test_open_service_without_research_identity_requests_better_fingerprint() ->
     package = next(item for item in recommendations if item.tool == "host-shell")
 
     assert "lookup was not attempted" in package.reason
-    assert "supported CPE identity" in package.reason
+    assert "usable CPE or product/version identity" in package.reason
     assert "exact service product, version, or supported CPE identity" in (
         package.missing_data
     )
     assert "version-detection result" in package.next_action
+
+
+def test_scanner_cve_findings_feed_host_package_research_gap() -> None:
+    from vre.core.models import Finding, VulnerabilityCandidate
+
+    host = HostFingerprint(address="192.0.2.88", status="up", os_matches=["Linux"])
+    finding = Finding(
+        source="nuclei",
+        title="Outdated component detected",
+        host="192.0.2.88",
+        cve_ids=["CVE-2025-12345"],
+        severity="high",
+    )
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], [finding],
+        [VulnerabilityCandidate(cve_id="CVE-2025-12345", affected="unknown")],
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CVE-2025-12345" in package.reason
+    assert "not proof of host-level exploitability" in package.reason
+    assert any("CVE-2025-12345" in item for item in package.missing_data)
+    assert "unconfirmed" in package.next_action
+
+
+def test_scanner_finding_without_matching_host_is_not_cross_correlated() -> None:
+    from vre.core.models import Finding
+
+    host = HostFingerprint(address="192.0.2.89", status="up", os_matches=["Linux"])
+    finding = Finding(
+        source="nuclei", title="Potential issue", host="192.0.2.90",
+        cve_ids=["CVE-2025-12345"],
+    )
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], [finding]
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CVE-2025-12345" not in package.reason
+    assert not any("CVE-2025-12345" in item for item in package.missing_data)
 
 
 def test_closed_service_research_does_not_create_host_research_gap() -> None:

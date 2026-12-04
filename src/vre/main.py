@@ -639,6 +639,8 @@ def _analyze(
         service_results if enrich else [],
         service_warnings,
         service_sources,
+        parsed.findings,
+        vulnerabilities,
     )
     saved_statuses = get_recommendation_statuses(
         [item.recommendation_id for item in recommendations], engagement_id

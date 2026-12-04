@@ -8,10 +8,12 @@ import re
 from collections.abc import Sequence
 
 from vre.core.models import (
+    Finding,
     FollowUpRecommendation,
     HostFingerprint,
     ServiceFingerprint,
     ServiceResearch,
+    VulnerabilityCandidate,
 )
 from vre.kb_references import references_for_recommendation
 from vre.tools.planner import select_tools
@@ -166,12 +168,70 @@ def _host_research_context(
     return " ".join(context), missing, " ".join(next_steps)
 
 
+def _host_finding_context(
+    findings: Sequence[Finding],
+    vulnerabilities: Sequence[VulnerabilityCandidate],
+    host_aliases: set[str],
+) -> tuple[str, list[str], str]:
+    """Correlate scanner CVE leads to an explicitly identified host only."""
+    host_findings = [
+        finding
+        for finding in findings
+        if finding.host and _safe_host(finding.host) in host_aliases
+    ]
+    if not host_findings:
+        return "", [], ""
+
+    cve_ids = sorted({cve for finding in host_findings for cve in finding.cve_ids})
+    if not cve_ids:
+        return "", [], ""
+
+    enriched = {item.cve_id: item for item in vulnerabilities if item.cve_id in cve_ids}
+    unresolved = sorted(
+        cve_id for cve_id in cve_ids
+        if cve_id not in enriched or enriched[cve_id].affected == "unknown"
+    )
+    confirmed_not_affected = sorted(
+        cve_id for cve_id in cve_ids
+        if cve_id in enriched and enriched[cve_id].affected == "not_affected"
+    )
+    descriptions = sorted({finding.title for finding in host_findings if finding.title})
+    context = (
+        "Imported scanner evidence reports CVE candidate(s) "
+        + ", ".join(cve_ids)
+        + (f" in finding(s): {', '.join(descriptions[:3])}." if descriptions else ".")
+        + " Scanner detections and CVE identifiers are leads, not proof of host-level "
+        "exploitability; verify the exact installed product/package build and vendor "
+        "advisory before confirming applicability."
+    )
+    if confirmed_not_affected:
+        context += (
+            " Enrichment currently marks these candidate(s) not affected: "
+            + ", ".join(confirmed_not_affected)
+            + "; retain the source evidence and review the applicability basis."
+        )
+    missing = (
+        ["exact installed product/package name and version",
+         "vendor advisory and patch/backport applicability for: " + ", ".join(unresolved)]
+        if unresolved else
+        ["installed product/package build and evidence supporting the enriched applicability result"]
+    )
+    next_action = (
+        "Correlate the scanner finding with authenticated package/software inventory and "
+        "vendor security advisories; keep the CVE as unconfirmed until build-level "
+        "applicability is established."
+    )
+    return context, missing, next_action
+
+
 def generate_follow_up_recommendations(
     services: Sequence[ServiceFingerprint],
     hosts: Sequence[HostFingerprint] = (),
     service_research: Sequence[ServiceResearch] = (),
     service_research_warnings: Sequence[str] = (),
     service_research_sources: Sequence[str] = (),
+    findings: Sequence[Finding] = (),
+    vulnerabilities: Sequence[VulnerabilityCandidate] = (),
 ) -> list[FollowUpRecommendation]:
     """Build deterministic, narrowly scoped commands from observed evidence gaps.
 
@@ -385,6 +445,16 @@ def generate_follow_up_recommendations(
             host_aliases,
             service_research_sources,
             service_research_warnings,
+        )
+        finding_context, finding_missing, finding_next = _host_finding_context(
+            findings, vulnerabilities, host_aliases
+        )
+        research_context = " ".join(
+            part for part in (research_context, finding_context) if part
+        )
+        research_missing.extend(finding_missing)
+        research_next = " ".join(
+            part for part in (research_next, finding_next) if part
         )
 
         # OS identification is a separate evidence gap from port/service discovery.
