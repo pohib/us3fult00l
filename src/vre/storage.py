@@ -2477,8 +2477,8 @@ def create_cwe_hypothesis(
                 hypothesis_id, engagement_id, finding_id, cwe_id, cwe_name,
                 cwe_list_version, mapping_source, rationale, confidence, status,
                 evidence_refs_json, missing_evidence_json, validation_guidance_json,
-                created_by, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                component_context_json, created_by, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 record.hypothesis_id, record.engagement_id, record.finding_id,
