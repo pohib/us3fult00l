@@ -72,6 +72,7 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
             ),
             parse_error=None,
             preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
         )
 
     monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
@@ -249,6 +250,7 @@ def test_worker_poll_loop_drains_active_task_after_stop_signal(monkeypatch) -> N
             parsed=ParseResult(parser="nmap_xml", source_name="worker-loop.xml", services=[]),
             parse_error=None,
             preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
         )
 
     monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
