@@ -18,11 +18,6 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
-from vre.cwe_intelligence import (
-    infer_cwe_hypotheses,
-    normalize_cwe_id,
-    validation_guidance_for_cwe_ids,
-)
 from vre.core.assets import (
     AssetObservationRecord,
     AssetRecord,
@@ -68,6 +63,7 @@ from vre.core.tasks import (
     transition_task,
 )
 from vre.core.timeline import EngagementTimelineEvent
+from vre.cwe_intelligence import infer_cwe_hypotheses, normalize_cwe_id
 
 
 @lru_cache(maxsize=4)
