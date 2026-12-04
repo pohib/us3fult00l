@@ -603,3 +603,75 @@ def test_task_creation_uses_manual_assisted_and_automated_modes() -> None:
         )
         assert response.status_code == 200
         assert response.json()["status"] == expected_status
+
+
+
+def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
+    from vre.storage import (
+        claim_next_task,
+        heartbeat_task_lease,
+        list_task_artifacts,
+        save_task_artifact,
+        transition_task_record,
+    )
+    from vre.core.tasks import TaskAction
+
+    project = client.post("/v1/projects", json={"name": "Worker lease workflow"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Automated worker engagement",
+            "operating_mode": "automated",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "active",
+        },
+    ).json()
+    response = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json={
+            "task_type": "network_discovery",
+            "target": "198.51.100.77",
+            "action": "active_scanning",
+            "tool_id": "nmap",
+            "idempotency_key": "worker-lease-test-001",
+            "created_by": "api-test-operator",
+            "input_data": {"profile": "quick_tcp"},
+        },
+    )
+    assert response.status_code == 200
+    task_id = response.json()["task_id"]
+
+    claimed = claim_next_task(worker_id="worker-test-1", actor="worker-test-1")
+    assert claimed is not None
+    assert claimed.task_id == task_id
+    assert claimed.status.value == "running"
+    assert claimed.worker_id == "worker-test-1"
+    assert claimed.lease_expires_at is not None
+
+    with pytest.raises(ValueError, match="does not own"):
+        heartbeat_task_lease(task_id, worker_id="different-worker")
+
+    renewed = heartbeat_task_lease(task_id, worker_id="worker-test-1")
+    assert renewed.heartbeat_at is not None
+    assert renewed.lease_expires_at > claimed.lease_expires_at
+
+    raw_xml = b"<nmaprun><host /></nmaprun>"
+    artifact = save_task_artifact(
+        task_id,
+        name="nmap-output.xml",
+        media_type="application/xml",
+        content=raw_xml,
+        actor="worker-test-1",
+    )
+    assert artifact["sha256"] == __import__("hashlib").sha256(raw_xml).hexdigest()
+    listed = list_task_artifacts(task_id)
+    assert len(listed) == 1
+    assert listed[0]["artifact_id"] == artifact["artifact_id"]
+
+    completed = transition_task_record(
+        task_id, TaskAction.COMPLETE, actor="worker-test-1",
+        result={"artifact_id": artifact["artifact_id"]},
+    )
+    assert completed.status.value == "succeeded"
+    assert completed.worker_id is None
+    assert completed.lease_expires_at is None
