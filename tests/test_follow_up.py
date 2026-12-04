@@ -557,7 +557,11 @@ def test_active_directory_follow_up_links_to_ad_and_ldap_guides() -> None:
                 service="ldap",
             ),
         ],
-        [HostFingerprint(address="192.0.2.91", status="up", os_matches=["Windows Server"])],
+        [
+            HostFingerprint(
+                address="192.0.2.91", status="up", os_matches=["Windows Server"]
+            )
+        ],
     )
     ad_recommendation = next(
         item for item in recommendations

@@ -91,3 +91,10 @@ Articles may link to assets, evidence, findings, recommendations, tasks, and rep
 - [Security logging and event validation](Blue-Team/EDR/SECURITY-LOGGING-AND-EVENT-VALIDATION.md)
 - [Secure Python code review](Programming/Python/SECURE-PYTHON-CODE-REVIEW.md)
 - [Safe static malware triage](Malware-Analysis/Static-Analysis/SAFE-STATIC-MALWARE-TRIAGE.md)
+
+
+### API, endpoint, DNS, and incident-response assessments
+- [OWASP API Security assessment](OWASP/API-SECURITY/API-SECURITY-ASSESSMENT.md)
+- [Incident response evidence workflow](Security-Operations/Incident-Response/INCIDENT-RESPONSE-EVIDENCE-WORKFLOW.md)
+- [Windows endpoint security assessment](Endpoint-Security/Windows-Workstations/WINDOWS-ENDPOINT-SECURITY-ASSESSMENT.md)
+- [DNS infrastructure security assessment](Network-Security/DNS/DNS-SECURITY-ASSESSMENT.md)

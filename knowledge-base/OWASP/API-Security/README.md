@@ -1,23 +1,13 @@
-# API Security
+# OWASP API Security
 
 ## Scope
 
-Application/API verification frameworks. Map tests to exact guide versions and preserve evidence.
+REST, GraphQL, gRPC, WebSocket, and asynchronous API inventories; authentication, object/function/property authorization, resource consumption, sensitive business flows, SSRF, configuration, and upstream trust.
+
+## Articles
+
+- [OWASP API Security Top 10 assessment workflow](API-SECURITY-ASSESSMENT.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
-
-## Content status
-
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Link API findings to endpoints, principals, roles, test records, and evidence. Guidance does not imply a native crawler or execution adapter.
