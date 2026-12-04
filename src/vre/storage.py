@@ -20,8 +20,6 @@ from vre.core.models import (
     EngagementRecord,
     ProjectRecord,
     ResearchReport,
-    TaskEventRecord,
-    TaskRecord,
 )
 from vre.core.operating import (
     DispatchState,
@@ -36,7 +34,13 @@ from vre.core.scope import (
     evaluate_scope,
     evaluate_unscoped_scope,
 )
-from vre.core.tasks import TaskAction, TaskStatus, transition_task
+from vre.core.tasks import (
+    TaskAction,
+    TaskEventRecord,
+    TaskRecord,
+    TaskStatus,
+    transition_task,
+)
 
 
 @lru_cache(maxsize=4)
