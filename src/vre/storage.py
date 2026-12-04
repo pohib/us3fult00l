@@ -1428,7 +1428,7 @@ def heartbeat_task_lease(
         raise ValueError("Worker lease must be between 5 and 3600 seconds.")
     with _connect() as connection:
         row = connection.execute(
-            "SELECT status, worker_id FROM tasks WHERE task_id = ? FOR UPDATE",
+            "SELECT status, worker_id, lease_expires_at FROM tasks WHERE task_id = ? FOR UPDATE",
             (task_id,),
         ).fetchone()
         if row is None:
@@ -1437,6 +1437,8 @@ def heartbeat_task_lease(
             TaskStatus.RUNNING.value, TaskStatus.CANCELLATION_REQUESTED.value
         } or row["worker_id"] != worker_id:
             raise ValueError("Worker does not own this active task lease.")
+        if row["lease_expires_at"] is None or row["lease_expires_at"] <= now:
+            raise ValueError("Worker task lease has expired.")
         connection.execute(
             "UPDATE tasks SET heartbeat_at = ?, lease_expires_at = ?, updated_at = ? "
             "WHERE task_id = ?",
