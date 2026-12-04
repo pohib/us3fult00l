@@ -33,6 +33,17 @@ def _safe_host(value: str) -> str | None:
     return None
 
 
+def _recommendation_has_literal_ip_target(target: str) -> bool:
+    """Return whether a recommendation target is executable by current Nmap adapters."""
+    endpoint = target.partition("/")[0]
+    candidate = endpoint.rsplit(":", 1)[0] if "/" in target else endpoint
+    try:
+        ipaddress.ip_address(candidate)
+    except ValueError:
+        return False
+    return True
+
+
 def _recommendation_id(host: str, port: int | None, protocol: str, objective: str) -> str:
     material = f"{host}|{port or 0}|{protocol.lower()}|{objective}"
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:16]
@@ -563,6 +574,7 @@ def generate_follow_up_recommendations(
         profile_supported = (
             recommendation.tool == "nmap"
             and recommendation.execution_profile in {"quick_tcp", "service_detection"}
+            and _recommendation_has_literal_ip_target(recommendation.target)
         )
         recommendation.tool_executable = selection.executable and profile_supported
         recommendation.tool_selection_reason = " ".join(selection.reasons)

@@ -637,3 +637,30 @@ def test_active_directory_follow_up_links_to_ad_and_ldap_guides() -> None:
     for recommendation in recommendations:
         for kb_id in recommendation.knowledge_base_refs:
             assert kb.show(kb_id).kb_id == kb_id
+
+
+
+def test_hostname_service_detection_remains_command_guidance_until_scope_bound() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [
+            ServiceFingerprint(
+                host="app.example.test",
+                port=443,
+                protocol="tcp",
+                state="open",
+                service="https",
+            )
+        ]
+    )
+
+    version_detection = next(
+        item for item in recommendations
+        if item.objective == "Identify the service product and exact version"
+    )
+    assert version_detection.command == (
+        "nmap -sV --version-light -p T:443 app.example.test"
+    )
+    assert version_detection.execution_profile == "service_detection"
+    assert version_detection.tool_integration_level == "command_guidance"
+    assert version_detection.tool_executable is False
+    assert any("specific command profile" in item for item in version_detection.tool_constraints)
