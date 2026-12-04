@@ -178,3 +178,21 @@ def test_loopback_host_validation_accepts_ipv4_ipv6_and_localhost() -> None:
     assert _is_loopback_host("localhost")
     assert not _is_loopback_host("0.0.0.0")
     assert not _is_loopback_host("192.0.2.10")
+
+
+
+def test_cli_analyze_reports_unwritable_output_path(tmp_path: Path, capsys, monkeypatch) -> None:
+    _disable_external_research(monkeypatch, tmp_path)
+    scan_file = tmp_path / "scan.txt"
+    scan_file.write_text(
+        "Nmap scan report for 192.0.2.10\n"
+        "PORT STATE SERVICE VERSION\n"
+        "22/tcp open ssh OpenSSH 9.3p1",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "missing-directory" / "report.json"
+
+    exit_code = _analyze(str(scan_file), "auto", str(output_path), False)
+
+    assert exit_code == 2
+    assert "could not write report" in capsys.readouterr().err
