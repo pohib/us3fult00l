@@ -99,6 +99,7 @@ if not exist "%APPT_ROOT%\compose.yaml" (
   exit /b 1
 )
 set "APPT_COMPOSE=docker compose --progress quiet --env-file "%APPT_ROOT%\.env" -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%"
+if /I "%~1"=="kb" goto run_kb
 if "%~1"=="" goto show_help
 :scan_help_flags
 if "%~1"=="" goto run_command
@@ -109,6 +110,14 @@ goto scan_help_flags
 :run_command
 %APPT_COMPOSE% up -d --no-deps postgres api worker >nul 2>&1
 if errorlevel 1 exit /b %errorlevel%
+%APPT_COMPOSE% run --no-deps --rm cli %*
+exit /b %errorlevel%
+:run_kb
+py -3 --version >nul 2>nul
+if not errorlevel 1 (
+  py -3 "%APPT_ROOT%\\scripts\\aptt-kb.py" %*
+  exit /b %errorlevel%
+)
 %APPT_COMPOSE% run --no-deps --rm cli %*
 exit /b %errorlevel%
 :show_help
