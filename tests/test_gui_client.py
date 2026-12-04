@@ -137,3 +137,49 @@ def test_gui_engagement_setup_payload_preserves_independent_modes() -> None:
         "scope_mode": "unscoped",
         "execution_impact_profile": "active",
     }
+
+
+def test_gui_scope_history_rows_expose_policy_version_and_constraints() -> None:
+    pytest.importorskip("PySide6")
+    from vre.gui.window import MainWindow
+
+    rows = MainWindow._extract_rows(
+        "scope",
+        {
+            "history": [
+                {
+                    "created_by": "operator",
+                    "change_reason": "Initial perimeter definition",
+                    "created_at": "2026-12-04T10:00:00Z",
+                    "policy": {
+                        "version": 2,
+                        "mode": "explicit",
+                        "inclusions": [{"kind": "cidr", "value": "192.168.1.0/24"}],
+                        "exclusions": [],
+                        "permitted_actions": ["low_impact_discovery"],
+                    },
+                }
+            ]
+        },
+    )
+
+    assert rows[0]["version"] == 2
+    assert rows[0]["created_by"] == "operator"
+    assert rows[0]["inclusions"] == [
+        {"kind": "cidr", "value": "192.168.1.0/24"}
+    ]
+    assert ("Version", "version") in MainWindow._columns("scope", rows)
+
+
+def test_gui_scope_rule_parser_requires_explicit_supported_rule_kind() -> None:
+    pytest.importorskip("PySide6")
+    from vre.gui.window import MainWindow
+
+    assert MainWindow._parse_scope_rules(
+        "# approved targets\nip:192.168.1.10\ncidr:10.20.0.0/16"
+    ) == [
+        {"kind": "ip", "value": "192.168.1.10"},
+        {"kind": "cidr", "value": "10.20.0.0/16"},
+    ]
+    with pytest.raises(ValueError, match="kind:value"):
+        MainWindow._parse_scope_rules("192.168.1.10")
