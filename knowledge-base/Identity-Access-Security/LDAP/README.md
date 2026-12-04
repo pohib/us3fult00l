@@ -20,4 +20,4 @@ Use this material to interpret evidence and support deterministic follow-up plan
 
 ## Content status
 
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Substantive protocol assessment article available: [LDAP signing, TLS, and channel binding](LDAP-SIGNING-AND-CHANNEL-BINDING.md). Continue expanding coverage with LDAP discovery, bind analysis, directory queries, and implementation-specific compatibility testing.

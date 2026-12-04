@@ -20,4 +20,4 @@ Use this material to interpret evidence and support deterministic follow-up plan
 
 ## Content status
 
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Substantive assessment article available: [AD security assessment](AD-SECURITY-ASSESSMENT.md). Continue expanding coverage with dedicated material for trusts, Kerberos, ACL analysis, GPO, delegation, and DC hardening.
