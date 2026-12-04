@@ -10,6 +10,9 @@ from vre.core.models import ResearchReport, ScanInput
 class AnalyzeRequest(ScanInput):
     """Submit raw scanner output for vulnerability research."""
 
+    enrich: bool = True
+    store: bool = True
+
 
 class AnalyzeResponse(ResearchReport):
     """Normalized research report returned to LLM clients."""
