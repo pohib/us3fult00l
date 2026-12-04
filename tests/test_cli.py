@@ -66,7 +66,6 @@ def test_cli_analyze_reports_invalid_file(capsys) -> None:
 
 
 def test_cli_history_compare_renders_summary(tmp_path, monkeypatch, capsys) -> None:
-    from vre.config import settings
     from vre.core.models import ResearchReport, ServiceFingerprint, ServiceResearch
     from vre.main import run
     from vre.storage import save_report
@@ -204,7 +203,6 @@ def test_cli_analyze_reports_unwritable_output_path(tmp_path: Path, capsys, monk
 
 
 def test_cli_can_update_persisted_recommendation_status(tmp_path, monkeypatch, capsys) -> None:
-    from vre.config import settings
     from vre.core.models import FollowUpRecommendation, ResearchReport
     from vre.main import run
     from vre.storage import get_recommendation_statuses, save_report
@@ -239,7 +237,6 @@ def test_cli_can_update_persisted_recommendation_status(tmp_path, monkeypatch, c
 def test_cli_rejects_unknown_recommendation_status_target(tmp_path, monkeypatch, capsys) -> None:
     import pytest
 
-    from vre.config import settings
     from vre.main import run
 
     with pytest.raises(SystemExit) as exc_info:
@@ -315,7 +312,6 @@ def test_cli_creates_workspace_and_attaches_reports_to_engagement(
 
 
 def test_cli_bare_history_command_lists_reports(tmp_path, monkeypatch, capsys) -> None:
-    from vre.config import settings
     from vre.core.models import ResearchReport
     from vre.main import run
     from vre.storage import save_report
