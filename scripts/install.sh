@@ -28,7 +28,7 @@ install_linux_dependencies() {
   command -v apt-get >/dev/null 2>&1 || die "Automatic installation currently supports APT-based distributions."
 
   local packages=()
-  dpkg-query -W -f='${Status}' ca-certificates 2>/dev/null | grep -q '^install ok installed
+  dpkg-query -s ca-certificates 2>/dev/null | grep -q 'Status: install ok installed' || packages+=(ca-certificates)
   command -v curl >/dev/null 2>&1 || packages+=(curl)
   command -v git >/dev/null 2>&1 || packages+=(git)
   command -v docker >/dev/null 2>&1 || packages+=(docker.io)
