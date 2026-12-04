@@ -548,6 +548,7 @@ def test_gui_task_details_loads_state_events_and_artifacts(monkeypatch) -> None:
     assert details is not None and '"succeeded"' in details.toPlainText()
     assert events is not None and "Task completed" in events.toPlainText()
     assert artifacts is not None and artifacts.rowCount() == 1
+    dialog.close()
     window.close()
     assert application is not None
 
@@ -615,6 +616,7 @@ def test_task_details_exposes_only_valid_lifecycle_actions(monkeypatch) -> None:
     assert approve.isHidden()
     assert retry.isHidden()
     assert cancel.isVisible()
+    dialog.close()
     window.close()
     assert application is not None
 
@@ -665,6 +667,7 @@ def test_gui_asset_details_loads_identity_and_observation_history(monkeypatch) -
     assert identity is not None and "192.0.2.10" in identity.toPlainText()
     assert observations is not None and observations.rowCount() == 1
     assert not window.details_button.isHidden()
+    dialog.close()
     window.close()
     assert application is not None
 
@@ -739,5 +742,6 @@ def test_gui_finding_details_loads_record_and_analyst_history(monkeypatch) -> No
     events = dialog.findChild(QTableWidget, "findingEventsTable")
     assert record is not None and "Exposed service" in record.toPlainText()
     assert events is not None and events.rowCount() == 1
+    dialog.close()
     window.close()
     assert application is not None
