@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-04  
 Audited branch: `main`  
-Baseline implementation commit: `cec831182da4063ed120da96a4c913ddbc9f23c0`
+Baseline implementation commit: `56f653cb5f44f542cc4e9c985c067c712a97bd3a`
 
 ## Scope and interpretation
 
@@ -16,7 +16,7 @@ This audit checks the code that exists today against the product architecture an
 - NVD CVE/CPE and keyword research, CISA KEV enrichment, GitHub repository metadata references, and Exploit-DB metadata references.
 - Conservative product identity/CPE correlation and report comparison.
 - SQLite report history, persisted recommendation states, CLI text/JSON reports, and local FastAPI endpoints.
-- Initial persistent Project and Engagement records with stable UUIDs, status, objective, assessment profile, operating mode, and declared scope metadata; CLI and local API can create/list workspaces and update project/engagement lifecycle state.
+- Initial persistent Project and Engagement records with stable UUIDs, status, objective, assessment profile, operating mode, and declared scope metadata; CLI and local API can create/list/retrieve workspaces and update project/engagement lifecycle state.
 - Engagement-linked reports, engagement-filtered report history, and recommendation status persistence isolated by engagement; legacy unassigned reports and their global recommendation status behavior remain available.
 - Additive SQLite migration for the new report engagement link; this is not yet a general versioned migration framework.
 - Initial deterministic Nmap follow-up recommendations. They are proposals only; the current product does not launch scanners or execute PoCs.
