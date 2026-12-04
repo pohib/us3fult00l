@@ -98,7 +98,7 @@ if not exist "%APPT_ROOT%\compose.yaml" (
   echo APTT installation is missing. Run the installer again. 1>&2
   exit /b 1
 )
-set "APPT_COMPOSE=docker compose --progress quiet --env-file \"%APPT_ROOT%\.env\" -f \"%APPT_ROOT%\compose.yaml\" --project-directory \"%APPT_ROOT%\""
+set "APPT_COMPOSE=docker compose --progress quiet --env-file "%APPT_ROOT%\.env" -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%"
 if "%~1"=="" goto show_help
 for %%A in (%*) do if /I "%%~A"=="--help" goto show_help
 for %%A in (%*) do if /I "%%~A"=="-h" goto show_help
