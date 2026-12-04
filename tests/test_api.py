@@ -324,6 +324,12 @@ def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> N
     assert project_engagements.status_code == 200
     assert len(project_engagements.json()["engagements"]) == 1
 
+    recommendations = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}/recommendations"
+    )
+    assert recommendations.status_code == 200
+    assert isinstance(recommendations.json()["recommendations"], list)
+
 
 def test_analyze_api_rejects_missing_or_closed_engagement(tmp_path, monkeypatch) -> None:
     from vre.config import settings
