@@ -131,6 +131,8 @@ docker compose up --build -d
 docker compose run --rm cli --help
 ```
 
+Set both `POSTGRES_PASSWORD` and `APTT_API_TOKEN` to unique random values in `.env` before startup. Requests reaching the container API through the Docker bridge must include `Authorization: Bearer <APTT_API_TOKEN>`; the published host port remains bound to `127.0.0.1`.
+
 Reports, projects, engagements, recommendation history, and status changes are stored
 in PostgreSQL. Schema changes are managed only through Alembic migrations; the
 application no longer creates or alters tables at runtime. Existing SQLite databases
