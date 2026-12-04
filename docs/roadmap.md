@@ -362,21 +362,21 @@ An engagement may start with only an IP address or domain, or with a non-network
 - Keep unknown, not observed, not tested, not applicable, unsupported, out of scope, inconclusive, and confirmed as distinct states. Unknown must never be treated as absent or safe.
 - Discovered DNS names, redirects, certificate relationships, hosting relationships, and network paths do not automatically authorize testing newly discovered or third-party assets.
 
-## Scope, authorization, and execution policy
+## Scope and execution policy
 
-Scope is a first-class Core security boundary configured during Engagement Setup, after initial entry points and before discovery. It is not merely a GUI filter or a note. The same deterministic policy applies to GUI, CLI, API, planner, task queue, adapters, terminal/execution boundary, PoC validation, and future LLM clients.
+Scope is an optional, first-class Core technical target-boundary control. It is not a legal authorization mechanism, consent form, or proof of permission. The same deterministic policy applies to GUI, CLI, API, planner, task queue, adapters, terminal/execution boundary, PoC validation, and future LLM clients. Users remain independently responsible for ensuring they have the legal right to assess selected systems; APTT does not collect or confirm that authorization.
 
 ### Scope configuration
-- Provide a dedicated **Scope & Authorization** wizard step with a readable preflight summary and explicit confirmation before active work.
+- Provide a dedicated **Scope** setup step where the operator chooses Scoped or Unscoped mode and, when Scoped, configures the technical target allowlist. Show a readable preflight summary, but do not require legal authorization confirmation.
 - Support inclusions and exclusions for IPv4/IPv6 addresses, CIDR ranges, hostnames, domains/subdomains, URLs/path prefixes, ports/protocols, applications/packages, cloud accounts/projects/subscriptions/tenants, Kubernetes contexts/clusters, wireless networks, Bluetooth devices, endpoints, repositories, firmware artifacts, databases, and network appliances.
 - Configure permitted action categories independently: passive collection, low-impact discovery, active scanning, authenticated checks, diagnostic validation, exploit execution, post-access research, persistence validation, lateral-movement validation, and cleanup. A broad assessment profile or broad target scope must not implicitly permit every action.
 - Support time windows and blackout periods, request/packet budgets where applicable, rate/concurrency limits, permitted source systems, credential-use constraints, emergency stop conditions, and per-target overrides. Overrides may narrow parent policy; they must not silently broaden it.
-- Record authorization reference/notes, authorizing party, responsible operator, validity period, and confirmation timestamp. This is an auditable operator attestation, not an automatic legal determination.
+- Record technical Scope policy changes with actor label, timestamp, reason, validity period, and immutable policy version. Do not collect authorization references, authorizing-party attestations, or legal confirmation timestamps.
 
 ### Scope modes
 - **Explicit scope (default):** only listed in-scope targets and permitted actions may be tested; exclusions always take precedence.
-- **Unscoped Assessment / “Без ограничений по Scope”:** explicit opt-in mode in which no Scope target allowlist is configured or enforced. The operator can assess targets discovered during the engagement without adding each one to a Scope list. This mode is a first-class persisted Engagement setting, not an inference from a missing policy.
-- Selecting Unscoped is explicit, visible, and auditable. Existing engagements and newly created engagements default to Scoped unless the operator deliberately selects Unscoped. Switching modes records the actor, timestamp, reason/authorization context, and previous/new mode.
+- **Unscoped Assessment / “Без ограничений по Scope”:** explicit opt-in mode in which no Scope target allowlist is configured or enforced. The operator can assess targets discovered during the engagement without adding each one to a Scope list. This mode is a first-class persisted Engagement setting, not an inference from a missing policy. It does not trigger a legal authorization confirmation.
+- Selecting Unscoped is explicit, visible, and auditable. Existing engagements and newly created engagements default to Scoped unless the operator deliberately selects Unscoped. Switching modes records the actor label, timestamp, reason, and previous/new mode; it does not ask the operator to attest to legal authorization.
 - In Unscoped mode, absence of a Scope policy or target entry must not itself block planning, target discovery, or execution. Conversely, an engagement still marked Scoped must fail closed when its required Scope policy/decision is missing; the implementation must never silently treat missing Scope as Unscoped.
 - Unscoped means unrestricted **by Scope target matching**; it is not proof of legal authorization and does not disable independently configured action/impact limits, time/rate/resource limits, audit, cancellation, or emergency stop. Third-party/shared-infrastructure context may be recorded for operator awareness, but it is not an authorization attestation or an automatic Scope denial.
 - The explicit mode must be visible in GUI/CLI task previews, queue entries, audit history, and reports. It is not inherited silently by a different engagement.
