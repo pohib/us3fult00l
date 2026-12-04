@@ -6,13 +6,18 @@ import asyncio
 from dataclasses import dataclass
 from typing import Any
 
+from vre.core.models import ResearchReport
 from vre.core.tasks import TaskAction, TaskRecord, TaskStatus
+from vre.follow_up import generate_follow_up_recommendations
+from vre.research import research_cves, research_services
 from vre.storage import (
     claim_next_task,
+    get_recommendation_statuses,
     get_scope_decision,
     get_task,
     heartbeat_task_lease,
     recover_expired_task_leases,
+    save_report,
     save_task_artifact,
     transition_task_record,
 )
@@ -247,6 +252,9 @@ class TaskWorker:
             raise WorkerExecutionError(
                 f"Unsupported Nmap profile {profile!r}; only quick_tcp is implemented."
             )
+        enrich = task.input.get("enrich", True)
+        if not isinstance(enrich, bool):
+            raise WorkerExecutionError("Task input 'enrich' must be a boolean.")
         if task.scope_decision_id is None:
             raise WorkerExecutionError("Task has no persisted Scope decision.")
         prior = await asyncio.to_thread(
@@ -298,10 +306,84 @@ class TaskWorker:
             raise WorkerExecutionError(
                 "Nmap process output was retained, but parsing failed: " + result.parse_error
             )
+        if result.parsed is None:
+            raise WorkerExecutionError("Nmap completed without normalized scan data.")
+
+        cve_ids = list(
+            dict.fromkeys(
+                cve_id
+                for finding in result.parsed.findings
+                for cve_id in finding.cve_ids
+            )
+        )
+        if enrich:
+            (
+                vulnerabilities,
+                research_warnings,
+                cve_sources,
+            ), (
+                service_results,
+                service_warnings,
+                service_sources,
+            ) = await asyncio.gather(
+                asyncio.to_thread(research_cves, cve_ids),
+                asyncio.to_thread(research_services, result.parsed.services),
+            )
+        else:
+            vulnerabilities, research_warnings, cve_sources = [], [], []
+            service_results = [
+                {"fingerprint": service, "candidates": [], "notes": []}
+                for service in result.parsed.services
+            ]
+            service_warnings, service_sources = [], []
+
+        recommendations = generate_follow_up_recommendations(
+            result.parsed.services,
+            result.parsed.hosts,
+            service_results if enrich else [],
+            service_warnings,
+            service_sources,
+        )
+        saved_statuses = await asyncio.to_thread(
+            get_recommendation_statuses,
+            [item.recommendation_id for item in recommendations],
+            task.engagement_id,
+        )
+        for recommendation in recommendations:
+            if recommendation.recommendation_id in saved_statuses:
+                recommendation.status = saved_statuses[recommendation.recommendation_id]
+
+        report = ResearchReport(
+            engagement_id=task.engagement_id,
+            parser=result.parsed.parser,
+            source_name=result.parsed.source_name,
+            source_sha256=result.parsed.source_sha256,
+            services=service_results,
+            hosts=result.parsed.hosts,
+            findings=result.parsed.findings,
+            vulnerabilities=vulnerabilities,
+            warnings=[
+                *result.parsed.warnings,
+                *research_warnings,
+                *service_warnings,
+            ],
+            sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
+            recommendations=recommendations,
+        )
+        report_id = await asyncio.to_thread(save_report, report)
+        await asyncio.to_thread(
+            save_task_artifact,
+            task.task_id,
+            name=f"aptt-report-{task.task_id}-attempt-{task.attempt}.json",
+            media_type="application/json",
+            content=report.model_dump_json(indent=2).encode("utf-8"),
+            actor=self.config.worker_id,
+        )
         return {
             "tool_id": "nmap",
             "tool_version": result.tool_version,
             "profile": "quick_tcp",
+            "report_id": report_id,
             "exit_code": process.exit_code,
             "duration_seconds": process.duration_seconds,
             "started_at": process.started_at.isoformat(),
