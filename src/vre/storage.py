@@ -905,6 +905,32 @@ def get_engagement_recommendations(
     return records
 
 
+def _validate_task_idempotency_match(
+    existing: TaskRecord,
+    *,
+    task_type: str,
+    target: str,
+    action: ScopeAction,
+    tool_id: str,
+    input_data: dict[str, object] | None,
+    approval_required: bool,
+    max_attempts: int,
+) -> None:
+    """Reject reuse of one idempotency key for a different task payload."""
+    if (
+        existing.task_type != task_type
+        or existing.target != target
+        or existing.action != action.value
+        or existing.tool_id != tool_id
+        or existing.input != (input_data or {})
+        or existing.approval_required != approval_required
+        or existing.max_attempts != max_attempts
+    ):
+        raise ValueError(
+            "Task idempotency key is already associated with different parameters."
+        )
+
+
 def create_task(
     *,
     engagement_id: str,
@@ -940,6 +966,16 @@ def create_task(
         existing_task = get_task(existing_id)
         if existing_task is None:
             raise RuntimeError("Idempotent task disappeared during lookup.")
+        _validate_task_idempotency_match(
+            existing_task,
+            task_type=task_type,
+            target=target,
+            action=action,
+            tool_id=tool_id,
+            input_data=input_data,
+            approval_required=approval_required,
+            max_attempts=max_attempts,
+        )
         return existing_task
 
     engagement = get_engagement(engagement_id)
@@ -1064,6 +1100,16 @@ def create_task(
     created = get_task(existing_id)
     if created is None:
         raise RuntimeError("Created task could not be loaded.")
+    _validate_task_idempotency_match(
+        created,
+        task_type=task_type,
+        target=target,
+        action=action,
+        tool_id=tool_id,
+        input_data=input_data,
+        approval_required=approval_required,
+        max_attempts=max_attempts,
+    )
     return created
 
 
