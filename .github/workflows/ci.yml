@@ -92,6 +92,8 @@ jobs:
         run: docker compose config --quiet
       - name: Build non-root Python 3.15 image
         run: docker build --pull --tag aptt:ci .
+      - name: Build Nmap-enabled non-root Worker image
+        run: docker build --pull --build-arg APTT_INSTALL_NMAP=1 --tag aptt-worker:ci .
   fuzz-smoke:
     runs-on: ubuntu-latest
     steps:
