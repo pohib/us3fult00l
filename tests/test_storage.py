@@ -169,6 +169,7 @@ def test_projects_and_engagements_persist_with_isolated_recommendation_states(
     assert get_recommendation_statuses([recommendation_id], second.engagement_id) == {}
     assert recommendation_exists(recommendation_id, first.engagement_id)
     assert recommendation_exists(recommendation_id, second.engagement_id)
+    assert not recommendation_exists(recommendation_id)
 
 
 def test_reports_are_filtered_by_engagement_and_closed_engagements_are_read_only(
