@@ -278,9 +278,13 @@ def test_cli_creates_workspace_and_attaches_reports_to_engagement(
         "--name", "External assessment",
         "--profile", "black_box",
         "--mode", "assisted",
+        "--scope-mode", "unscoped",
+        "--impact-profile", "low_impact",
         "--scope-json", '{"include":["192.0.2.10"],"exclude":[]}',
     ])
     engagement = json.loads(capsys.readouterr().out)
+    assert engagement["scope_mode"] == "unscoped"
+    assert engagement["execution_impact_profile"] == "low_impact"
     run(["engagements", "show", engagement["engagement_id"]])
     assert json.loads(capsys.readouterr().out)["engagement_id"] == engagement["engagement_id"]
 
