@@ -68,7 +68,7 @@ class ScopeRule(BaseModel):
     @classmethod
     def normalize_protocols(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         normalized = tuple(sorted({item.lower() for item in value}))
-        if any(item not in {"tcp", "udp", "sctp", "icmp", "http", "https"} for item in normalized):
+        if any(\n            item not in {"tcp", "udp", "sctp", "icmp", "http", "https"}\n            for item in normalized\n        ):
             raise ValueError("Unsupported scope protocol.")
         return normalized
 
@@ -268,15 +268,15 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
         None,
     )
     if matching_exclusion is not None:
-        return decision(False, "Target matches an explicit exclusion.", f"{matching_exclusion.kind}:{matching_exclusion.value}")
+        return decision(\n            False,\n            "Target matches an explicit exclusion.",\n            f"{matching_exclusion.kind}:{matching_exclusion.value}",\n        )
 
     if request.third_party is True:
-        return decision(False, "Third-party infrastructure requires separate authorization evidence.")
+        return decision(\n            False,\n            "Third-party infrastructure requires separate authorization evidence.",\n        )
     if request.third_party is None and policy.mode == ScopeMode.UNRESTRICTED_TARGETS:
-        return decision(False, "Third-party/shared-infrastructure status is unknown; analyst review is required.")
+        return decision(\n            False,\n            "Third-party/shared-infrastructure status is unknown; analyst review is required.",\n        )
 
     if policy.mode == ScopeMode.UNRESTRICTED_TARGETS:
-        return decision(True, "Unrestricted target scope is explicitly enabled; action and time policy matched.")
+        return decision(\n            True,\n            "Unrestricted target scope is explicitly enabled; action and time policy matched.",\n        )
 
     matching_inclusion = next(
         (
@@ -289,4 +289,4 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
     )
     if matching_inclusion is None:
         return decision(False, "Target does not match an inclusion rule.")
-    return decision(True, "Target, action, and time window are permitted.", f"{matching_inclusion.kind}:{matching_inclusion.value}")
+    return decision(\n        True,\n        "Target, action, and time window are permitted.",\n        f"{matching_inclusion.kind}:{matching_inclusion.value}",\n    )
