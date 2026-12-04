@@ -315,6 +315,48 @@ def generate_follow_up_recommendations(
         if target is None:
             continue
         host_services = [item for item in services if item.host == host.address]
+
+        # OS identification is a separate evidence gap from port/service discovery.
+        # Keep it as operator guidance until a dedicated bounded profile exists.
+        if not host.os_matches:
+            os_objective = "Identify the operating system and platform family"
+            os_id = _recommendation_id(target, None, "host", os_objective)
+            if os_id not in seen:
+                seen.add(os_id)
+                recommendations.append(
+                    FollowUpRecommendation(
+                        recommendation_id=os_id,
+                        reason=(
+                            "The host is reported up, but the evidence contains no OS "
+                            "fingerprint. Service banners alone are insufficient to "
+                            "establish the host platform or select platform-specific checks."
+                        ),
+                        target=target,
+                        missing_data=[
+                            "operating system family",
+                            "OS version/build where fingerprinting permits",
+                            "fingerprint confidence and match evidence",
+                        ],
+                        objective=os_objective,
+                        tool="nmap",
+                        command=(
+                            "nmap -O --osscan-limit -Pn --max-retries 2 "
+                            "--host-timeout 2m " + target
+                        ),
+                        expected_evidence=(
+                            "Nmap OS match candidates, accuracy/confidence, device type, "
+                            "and fingerprint limitations."
+                        ),
+                        priority="medium",
+                        status="suggested",
+                        next_action=(
+                            "Review whether the host permits OS fingerprint probes, run "
+                            "within the engagement's active-scan policy, and import the "
+                            "result to refine platform-specific follow-up planning."
+                        ),
+                    )
+                )
+
         if any(item.state.casefold() == "open" for item in host_services):
             continue
 
