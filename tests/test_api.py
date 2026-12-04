@@ -274,6 +274,9 @@ def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> N
     )
     assert project_response.status_code == 200
     project = project_response.json()
+    project_detail = client.get(f"/v1/projects/{project['project_id']}")
+    assert project_detail.status_code == 200
+    assert project_detail.json()["name"] == "API assessment"
 
     engagement_response = client.post(
         f"/v1/projects/{project['project_id']}/engagements",
@@ -287,6 +290,11 @@ def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> N
     )
     assert engagement_response.status_code == 200
     engagement = engagement_response.json()
+    engagement_detail = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}"
+    )
+    assert engagement_detail.status_code == 200
+    assert engagement_detail.json()["assessment_profile"] == "black_box"
 
     analyzed = client.post(
         "/v1/analyze",
