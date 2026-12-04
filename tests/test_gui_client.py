@@ -577,7 +577,6 @@ def test_task_details_exposes_only_valid_lifecycle_actions(monkeypatch) -> None:
         "task_id": "task-approval",
         "status": "awaiting_approval",
         "attempt": 0,
-        "max_attempts": 2,
     })
 
     dialog = window._active_task_dialog
@@ -610,11 +609,10 @@ def test_task_details_exposes_only_valid_lifecycle_actions(monkeypatch) -> None:
     calls[-3][2]({
         "task_id": "task-approval",
         "status": "failed",
-        "attempt": 2,
-        "max_attempts": 2,
+        "attempt": 25,
     })
     assert approve.isHidden()
-    assert retry.isHidden()
+    assert retry.isVisible()
     assert cancel.isVisible()
     dialog.close()
     window.close()
