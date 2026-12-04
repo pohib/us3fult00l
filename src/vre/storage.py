@@ -118,11 +118,15 @@ def get_report(report_id: int) -> ResearchReport | None:
     """Load a previously saved report by its local history ID."""
     with _connect() as connection:
         row = connection.execute(
-            "SELECT report_json FROM reports WHERE id = ?", (report_id,)
+            "SELECT id, report_json FROM reports WHERE id = ?", (report_id,)
         ).fetchone()
     if row is None:
         return None
-    return ResearchReport.model_validate(json.loads(row["report_json"]))
+    report = ResearchReport.model_validate(json.loads(row["report_json"]))
+    if report.report_id is None:
+        # Backfill the identifier in memory for reports saved before report_id existed.
+        report.report_id = int(row["id"])
+    return report
 
 
 
