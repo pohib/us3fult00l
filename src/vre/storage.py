@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Any, Literal
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from sqlalchemy import create_engine, inspect, text
@@ -187,6 +188,22 @@ def verify_database_connection() -> None:
 def _json_load(value: Any) -> Any:
     """Accept JSONB-decoded values and serialized legacy payloads."""
     return json.loads(value) if isinstance(value, (str, bytes, bytearray)) else value
+
+
+def _host_asset_identity(value: str) -> tuple[AssetType, str]:
+    """Resolve scanner host notation to a canonical IP or hostname identity."""
+    candidate = value.strip()
+    parsed = urlsplit(candidate)
+    if parsed.scheme.lower() in {"http", "https"} and parsed.hostname:
+        candidate = parsed.hostname
+    if candidate.startswith("[") and candidate.endswith("]"):
+        candidate = candidate[1:-1]
+    try:
+        ipaddress.ip_address(candidate)
+        asset_type: AssetType = "ip_address"
+    except ValueError:
+        asset_type = "hostname"
+    return asset_type, normalize_asset_value(asset_type, candidate)
 
 
 def save_scope_policy(
@@ -452,23 +469,13 @@ def save_report(report: ResearchReport) -> int:
                 tuple[AssetType, str], dict[str, object]
             ] = {}
             for host in report.hosts:
-                try:
-                    ipaddress.ip_address(host.address)
-                    asset_type: AssetType = "ip_address"
-                except ValueError:
-                    asset_type = "hostname"
-                canonical_value = normalize_asset_value(asset_type, host.address)
+                asset_type, canonical_value = _host_asset_identity(host.address)
                 asset_observations.setdefault(
                     (asset_type, canonical_value), {"host": None, "services": []}
                 )["host"] = host.model_dump(mode="json")
             for service in report.services:
                 fingerprint = service.fingerprint
-                try:
-                    ipaddress.ip_address(fingerprint.host)
-                    asset_type = "ip_address"
-                except ValueError:
-                    asset_type = "hostname"
-                canonical_value = normalize_asset_value(asset_type, fingerprint.host)
+                asset_type, canonical_value = _host_asset_identity(fingerprint.host)
                 asset_observations.setdefault(
                     (asset_type, canonical_value), {"host": None, "services": []}
                 )["services"].append(fingerprint.model_dump(mode="json"))
