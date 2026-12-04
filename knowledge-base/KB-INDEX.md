@@ -15,3 +15,22 @@ Blue-Team · Cloud-Security · CVE · CVSS · CWE · DevSecOps · Endpoint-Secur
 
 ## APTT linkage
 Articles may link to assets, evidence, findings, recommendations, tasks, and reports. Persist KB ID, article version, and content hash used. A KB reference is provenance, not proof or permission. Category existence does not mean all planned articles are complete.
+
+
+## Populated reference articles
+
+### Vulnerability intelligence and taxonomies
+- [CVE record lifecycle](CVE/CVE-RECORD-LIFECYCLE.md)
+- [CVSS v4.0 scoring](CVSS/CVSS-V4.0.md)
+- [CWE selection and mapping](CWE/CWE-SELECTION-AND-MAPPING.md)
+- [CPE and NVD applicability](Vulnerability-Research/CPE-Matching/CPE-APPLICABILITY.md)
+- [CVE research workflow](Vulnerability-Research/CVE-Research/CVE-RESEARCH-WORKFLOW.md)
+- [False-positive reduction](Vulnerability-Research/False-Positives/FALSE-POSITIVE-REDUCTION.md)
+
+### Assessment methodology
+- [Evidence-led engagement lifecycle](Methodologies/Penetration-Testing/ENGAGEMENT-ASSESSMENT-LIFECYCLE.md)
+- [Evidence-linked reporting](Methodologies/Reporting/EVIDENCE-LINKED-REPORTING.md)
+- [Network discovery and coverage](Network-Pentesting/Network-Discovery/NETWORK-DISCOVERY-AND-COVERAGE.md)
+
+### Tool references
+- [Nmap index](Tools/Nmap/00-INDEX.md) — host discovery, TCP scanning, service/version detection, OS fingerprinting, NSE, UDP, firewall states, output, troubleshooting.
