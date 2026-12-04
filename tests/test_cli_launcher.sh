@@ -56,7 +56,7 @@ NORMAL_OUTPUT="$("$TMP/aptt" tools list)"
 grep -q '^CLI_OUTPUT$' <<< "$NORMAL_OUTPUT"
 ! grep -q 'COMPOSE_CONTAINER_SUMMARY' <<< "$NORMAL_OUTPUT"
 grep -q 'compose .* up -d --no-deps postgres api worker' "$APTT_TEST_DOCKER_LOG"
-grep -q 'compose .* --progress quiet .* run --no-deps --rm cli tools list' "$APTT_TEST_DOCKER_LOG"
+grep -q 'compose --progress quiet .* run --no-deps --rm cli tools list' "$APTT_TEST_DOCKER_LOG"
 ! grep -q -- '--build' "$APTT_TEST_DOCKER_LOG"
 ! grep -q 'migrate' "$APTT_TEST_DOCKER_LOG"
 
