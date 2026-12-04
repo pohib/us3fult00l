@@ -573,6 +573,13 @@ def test_active_directory_follow_up_links_to_ad_and_ldap_guides() -> None:
                 state="open",
                 service="ldap",
             ),
+            ServiceFingerprint(
+                host="192.0.2.91",
+                port=3389,
+                protocol="tcp",
+                state="open",
+                service="ms-wbt-server",
+            ),
         ],
         [
             HostFingerprint(
@@ -592,6 +599,15 @@ def test_active_directory_follow_up_links_to_ad_and_ldap_guides() -> None:
         "aptt.identity.ldap.signing-channel-binding"
         in ad_recommendation.knowledge_base_refs
     )
+    rdp_recommendation = next(
+        item for item in recommendations
+        if item.objective == "Identify RDP security and encryption configuration"
+    )
+    assert (
+        "aptt.endpoint.windows.security-assessment"
+        in rdp_recommendation.knowledge_base_refs
+    )
     kb = KnowledgeBase()
-    for kb_id in ad_recommendation.knowledge_base_refs:
-        assert kb.show(kb_id).kb_id == kb_id
+    for recommendation in recommendations:
+        for kb_id in recommendation.knowledge_base_refs:
+            assert kb.show(kb_id).kb_id == kb_id
