@@ -32,6 +32,7 @@ from vre.storage import (
     create_task,
     get_asset,
     get_engagement,
+    get_engagement_findings,
     get_engagement_recommendations,
     get_project,
     get_recommendation_statuses,
@@ -56,6 +57,7 @@ from vre.storage import (
     set_engagement_status,
     set_project_status,
     transition_task_record,
+    update_finding_status,
     update_recommendation_status,
 )
 from vre.tools.registry import create_default_tool_registry
@@ -131,6 +133,22 @@ def _build_parser() -> argparse.ArgumentParser:
     compare.add_argument("before_id", type=int)
     compare.add_argument("after_id", type=int)
     compare.add_argument("--json", action="store_true", help="Print full JSON diff.")
+
+    findings = subparsers.add_parser(
+        "findings", help="Review and update engagement finding lifecycle."
+    )
+    finding_sub = findings.add_subparsers(dest="finding_action")
+    finding_list = finding_sub.add_parser("list", help="List engagement findings.")
+    finding_list.add_argument("--engagement-id", required=True)
+    finding_status = finding_sub.add_parser(
+        "set-status", help="Update a finding lifecycle state."
+    )
+    finding_status.add_argument("finding_id")
+    finding_status.add_argument(
+        "status",
+        choices=("new", "confirmed", "false_positive", "accepted", "fixed"),
+    )
+    finding_status.add_argument("--engagement-id", required=True)
 
     recommendations = subparsers.add_parser(
         "recommendations",
@@ -742,6 +760,32 @@ def run(argv: Sequence[str] | None = None) -> None:
                         f"{item['parser']:<15} {item['service_count']:<9} "
                         f"{item['finding_count']:<9} {item['vulnerability_count']}"
                     )
+        return
+    if args.command == "findings":
+        if args.finding_action == "list":
+            if get_engagement(args.engagement_id) is None:
+                print("aptt: engagement was not found", file=sys.stderr)
+                raise SystemExit(2)
+            records = get_engagement_findings(args.engagement_id)
+            print(json.dumps(
+                [item.model_dump(mode="json") for item in records],
+                ensure_ascii=False,
+                indent=2,
+            ))
+        elif args.finding_action == "set-status":
+            try:
+                update_finding_status(
+                    args.engagement_id, args.finding_id, args.status
+                )
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(
+                f"Finding {args.finding_id} status set to {args.status} "
+                f"in engagement {args.engagement_id}."
+            )
+        else:
+            parser.parse_args(["findings", "--help"])
         return
     if args.command == "recommendations":
         if args.recommendation_action == "list":
