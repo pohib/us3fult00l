@@ -4,7 +4,7 @@ The first production-shaped Worker is intentionally narrow: it executes only que
 
 ## Start the Worker
 
-The native Worker uses the same PostgreSQL database and migrations as the API and CLI. Apply migrations before starting it:
+The native Worker uses the same PostgreSQL database and migrations as the API and CLI. Apply migrations before starting it. In the standard Docker Compose installation, the Worker service is already started by the installer; do not launch a second Worker unless you intentionally want an additional consumer. The native command below is for a direct Python/source deployment or a deliberately separate Worker process:
 
 ```bash
 alembic upgrade head
@@ -23,8 +23,8 @@ Useful options:
 The Worker requires Nmap on `PATH`. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. If an external research source fails, the Worker records a warning and still saves the scan report rather than discarding successfully collected scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap installed:
 
 ```bash
-docker compose up --build -d
-docker compose logs -f worker
+docker compose --env-file .env up --build -d postgres api worker
+docker compose --env-file .env logs -f worker
 ```
 
 The Compose Worker has a 70-second shutdown grace period so it can stop claiming tasks and drain bounded Nmap executions (the current subprocess timeout is 60 seconds). Set `APTT_WORKER_ID` explicitly when overriding the default identity or managing replicas manually. Every concurrently running Worker must have a distinct ID.
@@ -61,7 +61,7 @@ aptt tasks list --engagement-id <ENGAGEMENT_ID>
 aptt tasks show <TASK_ID>
 aptt tasks events <TASK_ID>
 aptt tasks artifacts <TASK_ID>
-aptt tasks artifacts <TASK_ID> --download <ARTIFACT_ID> --output ./artifact.xml
+aptt tasks artifacts <TASK_ID> --download <ARTIFACT_ID> --output /app/data/artifact.xml
 ```
 
 Cancel a running task:
@@ -72,7 +72,7 @@ aptt tasks transition <TASK_ID> --action cancel --actor operator
 
 The Worker polls cancellation state, cancels the execution coroutine, and relies on the subprocess executor to terminate the process group (SIGTERM followed by bounded SIGKILL escalation where supported). It then acknowledges cancellation in the task state machine.
 
-Artifact metadata is available from `GET /v1/tasks/{task_id}/artifacts`; download raw bytes from `GET /v1/tasks/{task_id}/artifacts/{artifact_id}`. The response includes the SHA-256 digest in `X-Content-SHA256`. Normalized output is passed through the existing deterministic CVE/service research and follow-up planner; the resulting report is saved to the Engagement's report history and recommendations registry, with its originating task ID and attempt recorded in the report. Raw discovery and service-detection XML, stderr (when present), normalized JSON for each pass, and report JSON are stored as immutable task artifacts. Artifact names include the task attempt number, so a manual retry preserves the prior attempt's output rather than replacing it.
+With the Compose CLI launcher, `/app/data` is mounted to the host app data directory; use that path for downloaded files so they persist after the one-off CLI container exits. Artifact metadata is available from `GET /v1/tasks/{task_id}/artifacts`; download raw bytes from `GET /v1/tasks/{task_id}/artifacts/{artifact_id}`. The response includes the SHA-256 digest in `X-Content-SHA256`. Normalized output is passed through the existing deterministic CVE/service research and follow-up planner; the resulting report is saved to the Engagement's report history and recommendations registry, with its originating task ID and attempt recorded in the report. Raw discovery and service-detection XML, stderr (when present), normalized JSON for each pass, and report JSON are stored as immutable task artifacts. Artifact names include the task attempt number, so a manual retry preserves the prior attempt's output rather than replacing it.
 
 ## Failure and recovery semantics
 
