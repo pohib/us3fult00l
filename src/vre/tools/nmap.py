@@ -1,10 +1,19 @@
 """Nmap adapter: local detection and validated command construction only."""
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import re
 
-from vre.tools.adapter import probe_tool_version, ToolAvailability, ToolCommand
+from vre.core.exceptions import ScanParseError
+from vre.core.models import ParseResult
+from vre.input.nmap_xml import parse_nmap_xml
+from vre.tools.adapter import (
+    probe_tool_version,
+    ProcessResult,
+    ToolAvailability,
+    ToolCommand,
+)
 from vre.tools.registry import create_default_tool_registry, ToolCapability
 
 
@@ -12,7 +21,7 @@ _HOST_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 
 
 class NmapAdapter:
-    """Build a bounded TCP discovery command; execution remains scope-gated."""
+    """Build bounded Nmap commands and normalize their XML output."""
 
     def __init__(self, binary_name: str = "nmap") -> None:
         self.binary_name = binary_name
@@ -39,7 +48,7 @@ class NmapAdapter:
         if (
             not value
             or len(value) > 253
-            or any(char in value for char in "\\r\\n\\x00,;")
+            or any(char in value for char in "\r\n\x00,;")
             or "%" in value
         ):
             raise ValueError("Target must be one IP address, CIDR, or DNS hostname.")
@@ -55,7 +64,11 @@ class NmapAdapter:
         except ValueError:
             ascii_value = value.rstrip(".").encode("idna").decode("ascii").lower()
             labels = ascii_value.split(".")
-            if not labels or any(not _HOST_LABEL.fullmatch(label) for label in labels):
+            if (
+                len(ascii_value) > 253
+                or not labels
+                or any(not _HOST_LABEL.fullmatch(label) for label in labels)
+            ):
                 raise ValueError(
                     "Target must be one IP address, CIDR, or DNS hostname."
                 ) from None
@@ -80,3 +93,25 @@ class NmapAdapter:
                 normalized_target,
             ),
         )
+
+    @staticmethod
+    def parse_output(
+        result: ProcessResult, *, source_name: str = "nmap-adapter.xml"
+    ) -> ParseResult:
+        """Normalize successful XML output and retain source provenance metadata."""
+        if result.exit_code != 0:
+            raise ScanParseError(
+                f"Nmap exited with status {result.exit_code}; output was not accepted."
+            )
+        try:
+            raw_xml = result.stdout.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ScanParseError("Nmap XML output is not valid UTF-8.") from exc
+        parsed = parse_nmap_xml(raw_xml)
+        parsed.source_name = source_name
+        parsed.source_sha256 = hashlib.sha256(result.stdout).hexdigest()
+        if result.stderr:
+            parsed.warnings.append(
+                "Nmap wrote diagnostic output to stderr; inspect the retained process result."
+            )
+        return parsed
