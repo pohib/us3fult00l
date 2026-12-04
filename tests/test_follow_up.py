@@ -1133,6 +1133,44 @@ def test_multiple_scanner_findings_aggregate_provenance_without_cross_host_leaka
     assert "burp-other-host" not in package.reason
 
 
+def test_burp_xml_import_flows_into_host_finding_planner_context() -> None:
+    from vre.core.models import ScanInput
+    from vre.input.parser import parse_scan
+
+    host = HostFingerprint(
+        address="192.0.2.98",
+        hostname="app.example.test",
+        status="up",
+        os_matches=["Linux"],
+    )
+    report = """<?xml version="1.0"?>
+    <issues burpVersion="2026.1">
+      <issue>
+        <serialNumber>77</serialNumber>
+        <type>10410</type>
+        <name>Weak authorization check</name>
+        <host ip="192.0.2.98">https://app.example.test</host>
+        <path>/admin</path>
+        <severity>High</severity>
+        <confidence>Certain</confidence>
+        <issueBackground>Potential CWE-639 authorization weakness.</issueBackground>
+      </issue>
+    </issues>"""
+    parsed = parse_scan(ScanInput(raw_text=report))
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], parsed.findings
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert parsed.findings[0].source == "burp"
+    assert parsed.findings[0].finding_id == "10410"
+    assert parsed.findings[0].cwe_ids == ["CWE-639"]
+    assert "CWE-639" in package.reason
+    assert "Scanner source(s): burp" in package.reason
+    assert "10410" in package.reason
+    assert "request/response evidence" in " ".join(package.missing_data)
+
+
 def test_generic_scanner_finding_is_preserved_as_unverified_host_lead() -> None:
     from vre.core.models import Finding
 
