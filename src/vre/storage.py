@@ -12,7 +12,12 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from vre.config import settings
-from vre.core.models import EngagementRecord, ProjectRecord, ResearchReport
+from vre.core.models import (
+    EngagementRecommendationRecord,
+    EngagementRecord,
+    ProjectRecord,
+    ResearchReport,
+)
 
 
 def _database_path() -> str:
@@ -117,6 +122,25 @@ def _connect() -> Iterator[sqlite3.Connection]:
             "CREATE INDEX IF NOT EXISTS idx_reports_engagement "
             "ON reports(engagement_id, id)"
         )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS engagement_recommendations (
+                engagement_id TEXT NOT NULL REFERENCES engagements(engagement_id),
+                recommendation_id TEXT NOT NULL,
+                recommendation_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                first_seen TEXT NOT NULL,
+                last_seen TEXT NOT NULL,
+                occurrence_count INTEGER NOT NULL,
+                last_report_id INTEGER NOT NULL REFERENCES reports(id),
+                PRIMARY KEY (engagement_id, recommendation_id)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_engagement_recommendations_last_seen "
+            "ON engagement_recommendations(engagement_id, last_seen)"
+        )
         connection.commit()
         yield connection
         connection.commit()
@@ -171,6 +195,56 @@ def save_report(report: ResearchReport) -> int:
             "UPDATE reports SET report_json = ? WHERE id = ?",
             (json.dumps(report.model_dump(mode="json"), ensure_ascii=False), report_id),
         )
+        if report.engagement_id is not None:
+            unique_recommendations = {
+                item.recommendation_id: item for item in report.recommendations
+            }
+            seen_at = report.generated_at.isoformat()
+            for recommendation in unique_recommendations.values():
+                existing = connection.execute(
+                    """
+                    SELECT status FROM engagement_recommendations
+                    WHERE engagement_id = ? AND recommendation_id = ?
+                    """,
+                    (report.engagement_id, recommendation.recommendation_id),
+                ).fetchone()
+                legacy_status = connection.execute(
+                    """
+                    SELECT status FROM engagement_recommendation_statuses
+                    WHERE engagement_id = ? AND recommendation_id = ?
+                    """,
+                    (report.engagement_id, recommendation.recommendation_id),
+                ).fetchone()
+                status = (
+                    existing["status"] if existing is not None
+                    else legacy_status["status"] if legacy_status is not None
+                    else recommendation.status
+                )
+                recommendation_payload = recommendation.model_dump(mode="json")
+                recommendation_payload["status"] = status
+                connection.execute(
+                    """
+                    INSERT INTO engagement_recommendations (
+                        engagement_id, recommendation_id, recommendation_json,
+                        status, first_seen, last_seen, occurrence_count, last_report_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+                    ON CONFLICT(engagement_id, recommendation_id) DO UPDATE SET
+                        recommendation_json = excluded.recommendation_json,
+                        status = excluded.status,
+                        last_seen = excluded.last_seen,
+                        occurrence_count = engagement_recommendations.occurrence_count + 1,
+                        last_report_id = excluded.last_report_id
+                    """,
+                    (
+                        report.engagement_id,
+                        recommendation.recommendation_id,
+                        json.dumps(recommendation_payload, ensure_ascii=False),
+                        status,
+                        seen_at,
+                        seen_at,
+                        report_id,
+                    ),
+                )
         return report_id
 
 
@@ -239,6 +313,17 @@ def get_recommendation_statuses(
                 f"WHERE engagement_id = ? AND recommendation_id IN ({placeholders})",
                 [engagement_id, *recommendation_ids],
             ).fetchall()
+            registry_rows = connection.execute(
+                "SELECT recommendation_id, status "
+                "FROM engagement_recommendations "
+                f"WHERE engagement_id = ? AND recommendation_id IN ({placeholders})",
+                [engagement_id, *recommendation_ids],
+            ).fetchall()
+            status_map = {row["recommendation_id"]: row["status"] for row in rows}
+            status_map.update(
+                {row["recommendation_id"]: row["status"] for row in registry_rows}
+            )
+            return status_map
     return {row["recommendation_id"]: row["status"] for row in rows}
 
 
@@ -282,6 +367,29 @@ def update_recommendation_status(
                 """,
                 (engagement_id, recommendation_id, status, updated_at),
             )
+            registry_row = connection.execute(
+                """
+                SELECT recommendation_json FROM engagement_recommendations
+                WHERE engagement_id = ? AND recommendation_id = ?
+                """,
+                (engagement_id, recommendation_id),
+            ).fetchone()
+            if registry_row is not None:
+                recommendation_payload = json.loads(registry_row["recommendation_json"])
+                recommendation_payload["status"] = status
+                connection.execute(
+                    """
+                    UPDATE engagement_recommendations
+                    SET status = ?, recommendation_json = ?
+                    WHERE engagement_id = ? AND recommendation_id = ?
+                    """,
+                    (
+                        status,
+                        json.dumps(recommendation_payload, ensure_ascii=False),
+                        engagement_id,
+                        recommendation_id,
+                    ),
+                )
 
 
 def recommendation_exists(
@@ -518,3 +626,37 @@ def set_project_status(project_id: str, status: Literal["active", "archived"]) -
             "UPDATE projects SET status = ?, updated_at = ? WHERE project_id = ?",
             (status, datetime.now(UTC).isoformat(), project_id),
         )
+
+
+
+def get_engagement_recommendations(
+    engagement_id: str,
+) -> list[EngagementRecommendationRecord]:
+    """Return one canonical record per stable recommendation ID in an engagement."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT engagement_id, recommendation_id, recommendation_json, status,
+                   first_seen, last_seen, occurrence_count, last_report_id
+            FROM engagement_recommendations
+            WHERE engagement_id = ?
+            ORDER BY last_seen DESC, recommendation_id
+            """,
+            (engagement_id,),
+        ).fetchall()
+    records: list[EngagementRecommendationRecord] = []
+    for row in rows:
+        recommendation_payload = json.loads(row["recommendation_json"])
+        recommendation_payload["status"] = row["status"]
+        records.append(
+            EngagementRecommendationRecord(
+                engagement_id=row["engagement_id"],
+                recommendation_id=row["recommendation_id"],
+                recommendation=recommendation_payload,
+                first_seen=row["first_seen"],
+                last_seen=row["last_seen"],
+                occurrence_count=row["occurrence_count"],
+                last_report_id=row["last_report_id"],
+            )
+        )
+    return records
