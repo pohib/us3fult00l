@@ -9,10 +9,10 @@ from vre.core.exceptions import ScanParseError
 from vre.core.models import ParseResult
 from vre.input.nmap_xml import parse_nmap_xml
 from vre.tools.adapter import (
-    probe_tool_version,
     ProcessResult,
     ToolAvailability,
     ToolCommand,
+    probe_tool_version,
 )
 from vre.tools.registry import ToolCapability, create_default_tool_registry
 
