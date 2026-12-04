@@ -41,6 +41,10 @@ class RecordingGate:
 
 
 class FakeNmapAdapter:
+    @staticmethod
+    def normalize_target(target):
+        return target.strip()
+
     async def detect(self) -> ToolAvailability:
         return ToolAvailability(
             tool_id="nmap",
