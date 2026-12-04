@@ -667,3 +667,27 @@ def test_gui_asset_details_loads_identity_and_observation_history(monkeypatch) -
     assert not window.details_button.isHidden()
     window.close()
     assert application is not None
+
+
+@pytest.mark.parametrize("page_id", ["assets", "tasks"])
+def test_gui_details_action_fits_compact_window(monkeypatch, page_id: str) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.show()
+    window.resize(800, 600)
+    window.navigate(page_id)
+    application.processEvents()
+
+    assert not window.details_button.isHidden()
+    parent = window.details_button.parentWidget()
+    assert parent is not None
+    assert window.details_button.geometry().left() >= 0
+    assert window.details_button.geometry().right() <= parent.width()
+    assert window.create_button.geometry().right() <= parent.width()
+    window.close()
