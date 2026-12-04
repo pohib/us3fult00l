@@ -2,22 +2,16 @@
 
 ## Scope
 
-Cloud control planes, IAM, network boundaries, storage, workloads. Keep tenant/account/subscription/project/region explicit.
+Google Cloud organization, folder, project, IAM, service accounts, Workload Identity Federation, audit logs, storage, network boundaries, and workloads. Keep organization, project, region, principal, and collection identity explicit.
+
+## Substantive guidance
+
+- [Google Cloud IAM and workload identity security assessment](GCP-IAM-AND-WORKLOAD-IDENTITY-ASSESSMENT.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
+The article is reference/evidence guidance. It does not imply a native GCP execution adapter. Import sanitized IAM policies, service-account inventories, workload identity configuration, and Cloud Audit Logs with source provenance. Planner follow-ups must request missing hierarchy, principal, policy, trust, and audit evidence deterministically.
 
 ## Content status
 
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Initial substantive assessment guide added. Coverage of storage, network, GKE, logging sinks, and service-specific IAM remains to be expanded.

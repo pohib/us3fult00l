@@ -68,6 +68,8 @@ Articles may link to assets, evidence, findings, recommendations, tasks, and rep
 
 ## Cloud, identity, infrastructure, and mobile assessments
 - [AWS IAM least-privilege assessment](Cloud-Security/AWS/IAM-LEAST-PRIVILEGE.md)
+- [Google Cloud IAM and workload identity assessment](Cloud-Security/GCP/GCP-IAM-AND-WORKLOAD-IDENTITY-ASSESSMENT.md)
+- [Linux endpoint security assessment](Endpoint-Security/Linux-Workstations/LINUX-ENDPOINT-SECURITY-ASSESSMENT.md)
 - [Active Directory security assessment](Endpoint-Security/Active-Directory/AD-SECURITY-ASSESSMENT.md)
 - [LDAP signing, TLS, and channel-binding assessment](Identity-Access-Security/LDAP/LDAP-SIGNING-AND-CHANNEL-BINDING.md)
 - [Docker Engine security assessment](Infrastructure-Security/Docker/DOCKER-ENGINE-SECURITY.md)
@@ -80,6 +82,7 @@ Articles may link to assets, evidence, findings, recommendations, tasks, and rep
 - [Software composition and supply-chain security assessment](DevSecOps/SCA/SOFTWARE-SUPPLY-CHAIN-ASSESSMENT.md)
 - [IoT device cybersecurity assessment](Hardware-IoT-Security/IoT/DEVICE-CYBERSECURITY-ASSESSMENT.md)
 - [Wi-Fi security assessment](Wireless-Security/WiFi/WIFI-SECURITY-ASSESSMENT.md)
+- [Bluetooth Low Energy security assessment](Wireless-Security/Bluetooth-BLE/BLUETOOTH-LE-SECURITY-ASSESSMENT.md)
 
 
 ### Frameworks, network, detection, and code analysis

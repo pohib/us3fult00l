@@ -507,6 +507,12 @@ def test_linux_package_inventory_is_marked_as_operator_command_guidance() -> Non
     assert package_item.tool_integration_level == "command_guidance"
     assert package_item.tool_executable is False
     assert "dpkg-query" in package_item.command
+    assert "aptt.endpoint.linux.security-assessment" in package_item.knowledge_base_refs
+    from vre.knowledge_base import KnowledgeBase
+
+    assert KnowledgeBase().show("aptt.endpoint.linux.security-assessment").kb_id == (
+        "aptt.endpoint.linux.security-assessment"
+    )
 
 
 

@@ -2,22 +2,16 @@
 
 ## Scope
 
-Wi-Fi, Bluetooth/BLE, NFC/RFID, wireless protocols. Separate passive observation from active disruption.
+Bluetooth Classic and Low Energy devices, pairing/bonding, GATT services, mobile applications, embedded controllers, privacy, and firmware update paths. Separate passive observation from active or state-changing testing.
+
+## Substantive guidance
+
+- [Bluetooth Low Energy security assessment](BLUETOOTH-LE-SECURITY-ASSESSMENT.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
+Reference-only guidance. No Bluetooth radio execution adapter is implied. Imported captures and GATT inventories should preserve adapter, controller, device, firmware, timestamp, and artifact provenance. Active connections and state-changing operations require distinct impact controls.
 
 ## Content status
 
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Initial BLE assessment guide added. Bluetooth Classic, NFC/RFID, and wireless protocol coverage remain separate work items.

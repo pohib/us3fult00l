@@ -10,6 +10,12 @@ _OBJECTIVE_ARTICLES: dict[str, tuple[str, ...]] = {
     "Identify the operating system and platform family": (
         "aptt.tools.nmap.os-detection",
     ),
+    "Collect Linux distribution and package inventory": (
+        "aptt.endpoint.linux.security-assessment",
+    ),
+    "Collect Windows OS, installed-software, and hotfix inventory": (
+        "aptt.endpoint.windows.security-assessment",
+    ),
     "Collect HTTP response metadata and TLS certificate details": (
         "aptt.owasp.wstg.assessment-workflow",
         "aptt.network.tls.configuration-assessment",
