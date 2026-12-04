@@ -4,16 +4,28 @@ APTT is being developed as a standalone platform for authorized penetration test
 
 ## Install the `aptt` terminal command
 
-Install APTT once, then use `aptt` directly without typing Docker Compose commands:
+The installer prepares the complete local runtime: system dependencies,
+Docker/Compose, generated credentials, PostgreSQL migrations, API and Worker
+services, and a health-checked CLI smoke test. After successful installation,
+use `aptt` directly in the terminal.
 
-- **Windows 10/11:** with Git for Windows and Docker Desktop installed and running, execute `scripts\\install.ps1` from PowerShell.
-- **Kali Linux:** execute `bash scripts/install.sh`; the installer installs missing `git`, `docker.io`, and `docker-compose` packages from Kali APT repositories, then enables/starts Docker when systemd is available.
-- **Other Debian/Ubuntu Linux:** the installer attempts to install missing distribution packages for Docker Engine and Compose v2.
-- **macOS:** install and start Docker Desktop; the installer can install Git through Homebrew if it is missing.
+**Kali Linux:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/pohib/us3fult00l/main/scripts/install.sh | bash
+```
 
-The installer creates a persistent local checkout, generates database/API credentials, installs an `aptt` launcher into the user PATH, and preserves the PostgreSQL data volume across updates. Help commands build/run only the CLI container; the first normal APTT command builds the required images and starts PostgreSQL, API, and Worker in the background. See [CLI installation](docs/cli-installation.md) for details and troubleshooting.
+**Windows 10/11 (PowerShell; Administrator may be required):**
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+irm https://raw.githubusercontent.com/pohib/us3fult00l/main/scripts/install.ps1 | iex
+```
 
-Docker remains the local runtime dependency for PostgreSQL and the Worker, but normal CLI usage is simply `aptt <command>`.
+Debian/Ubuntu and macOS (with Homebrew) are also supported by
+`scripts/install.sh`. See [the installation guide](docs/cli-installation.md)
+for dependency handling, platform notes, troubleshooting, and update behavior.
+
+Docker remains the local runtime for PostgreSQL and the Worker, but routine
+CLI usage is simply `aptt <command>`.
 
 ## Current interfaces
 
