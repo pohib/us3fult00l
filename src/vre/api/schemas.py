@@ -69,10 +69,6 @@ class ScopePolicyCreateRequest(BaseModel):
     permitted_actions: tuple[ScopeAction, ...]
     valid_from: datetime
     valid_until: datetime
-    authorization_reference: str = Field(min_length=1, max_length=2048)
-    authorizing_party: str = Field(min_length=1, max_length=256)
-    responsible_operator: str = Field(min_length=1, max_length=256)
-    confirmed_at: datetime
     unrestricted_reason: str | None = Field(default=None, max_length=2000)
     unrestricted_confirmed_at: datetime | None = None
     created_by: str = Field(min_length=1, max_length=256)
