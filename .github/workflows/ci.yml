@@ -1,5 +1,11 @@
 name: CI
 
+# Keep only the newest CI run for each branch/PR ref. A new push cancels
+# both the currently running run and any pending run in the same group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
