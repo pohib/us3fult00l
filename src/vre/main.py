@@ -130,6 +130,8 @@ def _build_parser() -> argparse.ArgumentParser:
     project_create.add_argument("--name", required=True)
     project_create.add_argument("--description")
     project_sub.add_parser("list", help="List projects.")
+    project_show = project_sub.add_parser("show", help="Show a project.")
+    project_show.add_argument("project_id")
     project_status = project_sub.add_parser(
         "set-status", help="Archive a project after its engagements are closed."
     )
@@ -155,6 +157,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     engagement_list = engagement_sub.add_parser("list", help="List engagements.")
     engagement_list.add_argument("--project-id")
+    engagement_show = engagement_sub.add_parser("show", help="Show an engagement.")
+    engagement_show.add_argument("engagement_id")
     engagement_status = engagement_sub.add_parser(
         "set-status", help="Close, archive, or reopen an engagement."
     )
@@ -534,6 +538,12 @@ def run(argv: Sequence[str] | None = None) -> None:
                 [item.model_dump(mode="json") for item in list_projects()],
                 ensure_ascii=False, indent=2,
             ))
+        elif args.project_action == "show":
+            project = get_project(args.project_id)
+            if project is None:
+                print(f"aptt: project {args.project_id!r} was not found", file=sys.stderr)
+                raise SystemExit(2)
+            print(json.dumps(project.model_dump(mode="json"), ensure_ascii=False, indent=2))
         elif args.project_action == "set-status":
             try:
                 set_project_status(args.project_id, args.status)
@@ -581,6 +591,17 @@ def run(argv: Sequence[str] | None = None) -> None:
                     for item in list_engagements(args.project_id)
                 ],
                 ensure_ascii=False, indent=2,
+            ))
+        elif args.engagement_action == "show":
+            engagement = get_engagement(args.engagement_id)
+            if engagement is None:
+                print(
+                    f"aptt: engagement {args.engagement_id!r} was not found",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2)
+            print(json.dumps(
+                engagement.model_dump(mode="json"), ensure_ascii=False, indent=2
             ))
         elif args.engagement_action == "set-status":
             try:
