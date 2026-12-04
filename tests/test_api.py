@@ -458,3 +458,78 @@ def test_scope_policy_api_persists_versions_and_decisions() -> None:
     assert len(history.json()["history"]) == 1
     assert decisions.status_code == 200
     assert len(decisions.json()["decisions"]) == 1
+
+
+
+def test_task_manager_api_persists_idempotent_tasks_and_transitions() -> None:
+    project = client.post("/v1/projects", json={"name": "Task Manager API"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Unscoped task workflow",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "active",
+        },
+    ).json()
+    payload = {
+        "task_type": "network_discovery",
+        "target": "198.51.100.40",
+        "action": "active_scanning",
+        "tool_id": "nmap",
+        "idempotency_key": "api-task-0001",
+        "created_by": "api-test-operator",
+        "input_data": {"profile": "quick_tcp"},
+        "third_party": None,
+    }
+
+    created = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json=payload,
+    )
+    assert created.status_code == 200
+    task = created.json()
+    assert task["status"] == "awaiting_operator"
+    assert task["scope_decision_id"]
+
+    repeated = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json=payload,
+    )
+    assert repeated.status_code == 200
+    assert repeated.json()["task_id"] == task["task_id"]
+
+    started = client.post(
+        f"/v1/tasks/{task['task_id']}/transition",
+        json={"action": "operator_start", "actor": "api-test-operator"},
+    )
+    assert started.status_code == 200
+    assert started.json()["status"] == "queued"
+
+    running = client.post(
+        f"/v1/tasks/{task['task_id']}/transition",
+        json={"action": "dispatch", "actor": "worker-1"},
+    )
+    assert running.status_code == 200
+    assert running.json()["status"] == "running"
+    assert running.json()["attempt"] == 1
+
+    completed = client.post(
+        f"/v1/tasks/{task['task_id']}/transition",
+        json={
+            "action": "complete",
+            "actor": "worker-1",
+            "result": {"hosts_discovered": 1},
+        },
+    )
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "succeeded"
+
+    events = client.get(f"/v1/tasks/{task['task_id']}/events")
+    assert events.status_code == 200
+    assert [item["event_type"] for item in events.json()["events"]] == [
+        "created",
+        "operator_start",
+        "dispatch",
+        "complete",
+    ]
