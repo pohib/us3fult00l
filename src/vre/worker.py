@@ -375,6 +375,8 @@ class TaskWorker:
 
         report = ResearchReport(
             engagement_id=task.engagement_id,
+            origin_task_id=task.task_id,
+            origin_task_attempt=task.attempt,
             parser=result.parsed.parser,
             source_name=result.parsed.source_name,
             source_sha256=result.parsed.source_sha256,
