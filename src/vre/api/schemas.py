@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from vre.core.assets import AssetConfidence, AssetType
+from vre.core.findings import FindingStatus
 from vre.core.models import ResearchReport, ScanInput
 from vre.core.scope import ScopeAction, ScopeMode, ScopeRule
 from vre.core.tasks import TaskAction
@@ -21,6 +22,12 @@ class AnalyzeRequest(ScanInput):
 
 class AnalyzeResponse(ResearchReport):
     """Normalized research report returned to LLM clients."""
+
+
+class FindingStatusUpdate(BaseModel):
+    """Update an engagement finding lifecycle state."""
+
+    status: FindingStatus
 
 
 class RecommendationStatusUpdate(BaseModel):
