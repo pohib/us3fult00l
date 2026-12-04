@@ -169,6 +169,10 @@ def _render_text(report: ResearchReport) -> str:
             )
             kev_label = " [CISA KEV]" if candidate.kev else ""
             lines.append("[CVE] " + candidate.cve_id + score + kev_label)
+        if candidate.cvss_vector:
+            lines.append("      CVSS vector: " + candidate.cvss_vector)
+            if candidate.cvss_vector:
+                lines.append("      CVSS vector: " + candidate.cvss_vector)
             for reference in candidate.poc_references:
                 lines.append(
                     "      PoC candidate: " + reference.title + " — " + reference.url
