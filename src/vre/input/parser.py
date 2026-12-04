@@ -1,5 +1,6 @@
 """Input format detection and parser dispatch."""
 
+import hashlib
 import json
 import re
 
@@ -90,8 +91,9 @@ def _detect_format(raw: str) -> str:
 
 
 def parse_scan(scan: ScanInput) -> ParseResult:
-    raw = scan.raw_text or ""
-    raw = raw.lstrip("\ufeff")
+    original_raw = scan.raw_text or ""
+    source_sha256 = hashlib.sha256(original_raw.encode("utf-8")).hexdigest()
+    raw = original_raw.lstrip("\ufeff")
     raw = re.sub(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))", "", raw)
     if not raw.strip():
         raise ScanParseError("raw_text must not be empty")
@@ -122,7 +124,10 @@ def parse_scan(scan: ScanInput) -> ParseResult:
     }
     parser = dispatch.get(input_format)
     if parser is not None:
-        return parser(raw)
+        result = parser(raw)
+        result.source_name = scan.source_name
+        result.source_sha256 = source_sha256
+        return result
     if input_format == "json":
         try:
             payload = json.loads(raw)
@@ -151,6 +156,8 @@ def parse_scan(scan: ScanInput) -> ParseResult:
                 warnings.append("JSON was valid, but no services or findings were recognized.")
             return ParseResult(
                 parser="json",
+                source_name=scan.source_name,
+                source_sha256=source_sha256,
                 services=services,
                 hosts=hosts,
                 findings=findings,
