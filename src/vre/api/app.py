@@ -1,6 +1,7 @@
 """FastAPI application."""
 
 import ipaddress
+import hmac
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, HTTPException, Request
@@ -18,6 +19,7 @@ from vre.api.schemas import (
     RecommendationStatusUpdate,
 )
 from vre.comparison import compare_reports
+from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ServiceResearch
 from vre.follow_up import generate_follow_up_recommendations
@@ -64,10 +66,18 @@ async def enforce_loopback_clients(
     except ValueError:
         is_loopback = False
     if not is_loopback:
-        return JSONResponse(
-            status_code=403,
-            content={"detail": "APTT API is loopback-only until authentication is implemented."},
+        expected_token = settings.api_token
+        supplied_token = request.headers.get("authorization", "")
+        valid_token = (
+            bool(expected_token)
+            and supplied_token.startswith("Bearer ")
+            and hmac.compare_digest(supplied_token[7:], expected_token)
         )
+        if not valid_token:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "A valid APTT API bearer token is required."},
+            )
     return await call_next(request)
 
 
