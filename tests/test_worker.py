@@ -1,0 +1,138 @@
+import asyncio
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from vre.core.models import ParseResult
+from vre.core.tasks import TaskAction, TaskStatus
+from vre.storage import (
+    create_engagement,
+    create_project,
+    create_task,
+    get_task,
+    list_task_artifacts,
+    transition_task_record,
+)
+from vre.tools.adapter import ProcessResult
+from vre.tools.execution import NmapExecutionService
+from vre.worker import TaskWorker, WorkerConfig
+
+
+def _queued_nmap_task():
+    project = create_project("Worker integration")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker integration engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.91",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-integration-001",
+        created_by="worker-test",
+        input_data={"profile": "quick_tcp"},
+        third_party=False,
+    )
+    return engagement, task
+
+
+def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+    raw_xml = b"<nmaprun><host /></nmaprun>"
+
+    async def fake_run(self, *, engagement_id, target, third_party, task_id=None):
+        assert engagement_id == engagement.engagement_id
+        assert target == task.target
+        assert third_party is False
+        assert task_id == task.task_id
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=raw_xml,
+                stderr=b"",
+                started_at=datetime.now(UTC),
+                finished_at=datetime.now(UTC) + timedelta(milliseconds=10),
+                duration_seconds=0.01,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml",
+                source_name=f"nmap-{task.task_id}.xml",
+                services=[],
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-integration-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None
+    assert completed.status is TaskStatus.SUCCEEDED
+    assert completed.worker_id is None
+    artifacts = list_task_artifacts(task.task_id)
+    assert {item["name"] for item in artifacts} == {
+        f"nmap-{task.task_id}.xml",
+        f"nmap-{task.task_id}.normalized.json",
+    }
+    assert next(item for item in artifacts if item["name"].endswith(".xml"))["size_bytes"] == len(raw_xml)
+
+
+def test_worker_fails_unsupported_tool_without_claiming_success() -> None:
+    project = create_project("Unsupported worker tool")
+    engagement = create_engagement(
+        project.project_id,
+        "Unsupported worker engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="web_scan",
+        target="https://example.invalid",
+        action="active_scanning",
+        tool_id="nuclei",
+        idempotency_key="worker-unsupported-001",
+        created_by="worker-test",
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-unsupported-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    failed = get_task(task.task_id)
+    assert failed is not None
+    assert failed.status is TaskStatus.FAILED
+    assert "No executable adapter" in (failed.error or "")
+
+
+def test_worker_owned_task_cannot_be_completed_by_another_worker() -> None:
+    engagement, task = _queued_nmap_task()
+    from vre.storage import claim_next_task
+
+    claimed = claim_next_task(
+        worker_id="lease-owner",
+        actor="lease-owner",
+        engagement_id=engagement.engagement_id,
+    )
+    assert claimed is not None
+    with pytest.raises(ValueError, match="does not own"):
+        transition_task_record(
+            task.task_id,
+            TaskAction.COMPLETE,
+            actor="intruder",
+            worker_id="intruder",
+            result={"claimed": True},
+        )
+    still_running = get_task(task.task_id)
+    assert still_running is not None
+    assert still_running.status is TaskStatus.RUNNING
+    assert still_running.worker_id == "lease-owner"
