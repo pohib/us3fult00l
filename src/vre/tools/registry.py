@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -59,7 +58,7 @@ class ToolCapability(BaseModel):
 class ToolCapabilityRegistry:
     """In-memory registry for deterministic tool discovery and planner queries."""
 
-    def __init__(self, capabilities: Iterable[ToolCapability] = ()) -> None:
+    def __init__(self, capabilities: tuple[ToolCapability, ...] = ()) -> None:
         self._capabilities: dict[str, ToolCapability] = {}
         for capability in capabilities:
             self.register(capability)
