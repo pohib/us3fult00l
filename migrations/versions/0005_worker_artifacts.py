@@ -24,6 +24,9 @@ def upgrade() -> None:
     op.add_column(
         "tasks", sa.Column("heartbeat_at", sa.DateTime(timezone=True), nullable=True)
     )
+    op.create_unique_constraint(
+        "uq_tasks_task_engagement", "tasks", ["task_id", "engagement_id"]
+    )
     op.create_index(
         "idx_tasks_status_lease",
         "tasks",
@@ -76,6 +79,7 @@ def downgrade() -> None:
     op.execute("DROP FUNCTION IF EXISTS prevent_task_artifact_mutation()")
     op.drop_table("task_artifacts")
     op.drop_index("idx_tasks_status_lease", table_name="tasks")
+    op.drop_constraint("uq_tasks_task_engagement", "tasks", type_="unique")
     op.drop_column("tasks", "heartbeat_at")
     op.drop_column("tasks", "lease_expires_at")
     op.drop_column("tasks", "worker_id")
