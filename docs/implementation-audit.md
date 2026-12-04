@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-04  
 Audited branch: `main`  
-Baseline commit: `58e40e9e945b87bec8e630f54d855bf36d12a14f`
+Baseline commit: `1f69793c1fbb7d71238ba65362e4613f326bab8d`
 
 ## Scope and interpretation
 
