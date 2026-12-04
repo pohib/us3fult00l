@@ -346,6 +346,50 @@ def test_project_engagement_api_and_report_isolation(tmp_path, monkeypatch) -> N
     assert isinstance(recommendations.json()["recommendations"], list)
 
 
+def test_engagement_findings_api_lists_and_updates_lifecycle() -> None:
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import create_engagement, create_project, save_report
+
+    project = create_project("Finding API workspace")
+    engagement = create_engagement(project.project_id, "Finding campaign")
+    finding = Finding(
+        source="nuclei_json",
+        finding_id="api-finding-001",
+        title="Exposed test endpoint",
+        severity="medium",
+        host="192.0.2.90",
+        matched_at="https://192.0.2.90/test",
+    )
+    save_report(
+        ResearchReport(
+            parser="nuclei_json",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=[finding],
+        )
+    )
+
+    listing = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/findings"
+    )
+    assert listing.status_code == 200
+    record = listing.json()["findings"][0]
+    assert record["status"] == "new"
+
+    updated = client.put(
+        f"/v1/engagements/{engagement.engagement_id}/findings/"
+        f"{record['finding_id']}/status",
+        json={"status": "accepted"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "accepted"
+
+    refreshed = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/findings"
+    )
+    assert refreshed.json()["findings"][0]["status"] == "accepted"
+
+
 def test_engagement_asset_api_preserves_engagement_isolation() -> None:
     project = client.post("/v1/projects", json={"name": "Asset API workspace"}).json()
     first = client.post(
