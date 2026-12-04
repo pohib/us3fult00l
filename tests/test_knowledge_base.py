@@ -58,3 +58,16 @@ def test_configured_kb_path_must_exist(monkeypatch, tmp_path: Path) -> None:
 
     with pytest.raises(KnowledgeBaseError, match="does not exist"):
         KnowledgeBase()
+
+
+def test_validation_rejects_local_links_escaping_kb_root(tmp_path: Path) -> None:
+    root = tmp_path / "knowledge-base"
+    root.mkdir()
+    (root / "README.md").write_text(
+        "# Test KB\\n\\n[escape](../../outside.md)\\n",
+        encoding="utf-8",
+    )
+
+    errors = KnowledgeBase(root).validate()
+
+    assert any("escapes KB root" in item["error"] for item in errors)
