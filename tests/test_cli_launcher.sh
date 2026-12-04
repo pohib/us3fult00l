@@ -80,20 +80,3 @@ grep -q 'compose --progress quiet .* run --no-deps --rm cli tools list' "$APTT_T
 ! grep -q 'migrate' "$APTT_TEST_DOCKER_LOG"
 
 printf 'CLI launcher tests passed.\n'
- <<< "$KB_OUTPUT"
-grep -q 'aptt-kb.py kb search nmap' "$APTT_TEST_PYTHON_LOG"
-! grep -q 'compose' "$APTT_TEST_DOCKER_LOG"
-
-# Routine commands start already-built services quietly, skip migrations,
-# then return the CLI's stdout unchanged.
-: > "$APTT_TEST_DOCKER_LOG"
-NORMAL_OUTPUT="$("$TMP/aptt" tools list 2>&1)"
-grep -q '^CLI_OUTPUT$' <<< "$NORMAL_OUTPUT"
-! grep -q 'COMPOSE_CONTAINER_SUMMARY' <<< "$NORMAL_OUTPUT"
-! grep -q 'COMPOSE_CONTAINER_SUMMARY_STDERR' <<< "$NORMAL_OUTPUT"
-grep -q 'compose .* up -d --no-deps postgres api worker' "$APTT_TEST_DOCKER_LOG"
-grep -q 'compose --progress quiet .* run --no-deps --rm cli tools list' "$APTT_TEST_DOCKER_LOG"
-! grep -q -- '--build' "$APTT_TEST_DOCKER_LOG"
-! grep -q 'migrate' "$APTT_TEST_DOCKER_LOG"
-
-printf 'CLI launcher tests passed.\n'
