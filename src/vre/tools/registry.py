@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Iterable, Literal
+from typing import Literal
+from collections.abc import Iterable
 
 from pydantic import BaseModel, ConfigDict, Field
 
