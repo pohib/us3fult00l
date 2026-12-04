@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from vre.gui.client import ApiClient, ApiClientError
+from vre.gui.client import ApiClient
 
 
 class _WorkerSignals(QObject):
