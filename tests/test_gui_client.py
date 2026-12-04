@@ -53,3 +53,39 @@ def test_gui_api_client_rejects_non_json_success_response() -> None:
             client.get("/health")
     finally:
         client.close()
+
+
+
+def test_gui_recommendation_rows_expose_engagement_lifecycle_fields() -> None:
+    pytest.importorskip("PySide6")
+    from vre.gui.window import MainWindow
+
+    rows = MainWindow._extract_rows(
+        "recommendations",
+        {
+            "recommendations": [
+                {
+                    "recommendation_id": "rec-1",
+                    "status": "completed",
+                    "occurrence_count": 3,
+                    "recommendation": {
+                        "objective": "Identify service version",
+                        "priority": "high",
+                    },
+                }
+            ]
+        },
+    )
+
+    assert rows == [
+        {
+            "objective": "Identify service version",
+            "priority": "high",
+            "recommendation_id": "rec-1",
+            "status": "completed",
+            "occurrence_count": 3,
+        }
+    ]
+    assert ("Recommendation ID", "recommendation_id") in MainWindow._columns(
+        "recommendations", rows
+    )
