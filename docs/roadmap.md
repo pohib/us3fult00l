@@ -715,7 +715,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 
 ## Milestone 7 — Guided follow-up reconnaissance (APTT Core; no LLM dependency)
 - [x] Persist the Project → Engagement workspace foundation with stable identifiers, lifecycle state, assessment profile, operating mode, objective, and a declared scope record; expose create/list/status operations through CLI and local API.
-- [ ] Complete and CI-verify direct project and engagement detail/retrieval operations through CLI and local API.
+- [x] Complete and CI-verify direct project and engagement detail/retrieval operations through CLI and local API.
 - [x] Bind reports and recommendation lifecycle state to an explicit engagement; isolate recommendation status by engagement and retain legacy unassigned report history without silently assigning it to a new workspace.
 - [x] Reject new report writes to unknown, closed, or archived engagements; preserve historical records when an engagement is closed or archived.
 - [x] Keep declared scope metadata distinct from the not-yet-implemented Scope Manager/Enforcement; storing inclusions/exclusions must never be represented as runtime authorization enforcement.
