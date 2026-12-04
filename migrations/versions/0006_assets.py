@@ -27,12 +27,6 @@ def upgrade() -> None:
         sa.Column("asset_type", sa.String(32), nullable=False),
         sa.Column("canonical_value", sa.String(2048), nullable=False),
         sa.Column("display_name", sa.String(256), nullable=True),
-        sa.Column(
-            "attributes_json",
-            postgresql.JSONB(),
-            nullable=False,
-            server_default=sa.text("'{}'::jsonb"),
-        ),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
@@ -48,6 +42,11 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "length(canonical_value) BETWEEN 1 AND 2048",
             name="ck_assets_canonical_value",
+        ),
+        sa.CheckConstraint(
+            "asset_type IN ('ip_address', 'hostname', 'domain', 'network', "
+            "'url', 'application', 'cloud_resource', 'device')",
+            name="ck_assets_type",
         ),
     )
     op.create_index("idx_assets_project_type", "assets", ["project_id", "asset_type"])
