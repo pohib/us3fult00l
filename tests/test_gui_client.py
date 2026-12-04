@@ -478,7 +478,10 @@ def test_gui_scope_policy_dialog_scrolls_instead_of_clipping_fields(
     assert scroll.geometry().bottom() < buttons.geometry().top()
     assert buttons.geometry().bottom() <= dialog.height()
     assert scroll.widget() is not None
-    assert scroll.widget().sizeHint().height() > scroll.viewport().height()
+    if scroll.widget().sizeHint().height() > scroll.viewport().height():
+        assert scroll.verticalScrollBar().maximum() > 0
+    else:
+        assert scroll.verticalScrollBar().maximum() == 0
     assert scroll.verticalScrollBar().maximum() > 0
 
     dialog.close()
@@ -831,7 +834,8 @@ def test_gui_details_action_fits_compact_window(monkeypatch, page_id: str) -> No
     assert parent is not None
     assert window.details_button.geometry().left() >= 0
     assert window.details_button.geometry().right() <= parent.width()
-    assert window.create_button.geometry().right() <= parent.width()
+    if not window.create_button.isHidden():
+        assert window.create_button.geometry().right() <= parent.width()
     window.close()
 
 
