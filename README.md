@@ -91,6 +91,7 @@ aptt tasks list --engagement-id <ENGAGEMENT_ID>
 aptt tasks show <TASK_ID>
 aptt tasks transition <TASK_ID> --action operator_start --actor operator
 aptt tasks events <TASK_ID>
+aptt tasks artifacts <TASK_ID>
 ```
 
 Manual tasks wait for an explicit operator start. Assisted tasks wait for approval. Automated tasks enter the queue only when the independent policy checks pass and no separate approval is required. Worker execution revalidates current Scope/impact policy at dispatch and immediately before process launch. Start a native worker with `aptt worker`; use `--once` to process at most one queued task. The worker currently supports only Nmap `quick_tcp` tasks. Manual and Assisted tasks still require explicit operator start/approval before entering the queue.
@@ -151,6 +152,8 @@ A user pastes raw scanner output into Open WebUI. The model calls APTT with the 
 - Create/list engagement tasks: `POST/GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/tasks`
 - Read task and transition it: `GET http://127.0.0.1:8765/v1/tasks/{task_id}` and `POST http://127.0.0.1:8765/v1/tasks/{task_id}/transition`
 - Read append-only task events: `GET http://127.0.0.1:8765/v1/tasks/{task_id}/events`
+- List task artifact metadata: `GET http://127.0.0.1:8765/v1/tasks/{task_id}/artifacts`
+- Download immutable artifact bytes: `GET http://127.0.0.1:8765/v1/tasks/{task_id}/artifacts/{artifact_id}`
 - Scope decision history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope/decisions`
 - Change engagement status: `PUT http://127.0.0.1:8765/v1/engagements/{engagement_id}/status`
 - Change project status: `PUT http://127.0.0.1:8765/v1/projects/{project_id}/status`
