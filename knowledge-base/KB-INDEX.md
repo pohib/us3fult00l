@@ -45,3 +45,22 @@ Articles may link to assets, evidence, findings, recommendations, tasks, and rep
 - [Nikto](Tools/Nikto/00-INDEX.md) — web server checks, tuning/plugins, authentication, TLS, virtual hosts, output, result triage.
 - [Nuclei](Tools/Nuclei/00-INDEX.md) — templates, target input, filtering, rate limits, workflows, output, troubleshooting.
 - [SQLmap](Tools/SQLmap/00-INDEX.md) — request setup, detection techniques, DBMS fingerprinting, safe evidence, sessions, troubleshooting.
+
+
+### Web application vulnerabilities and frameworks
+- [Authentication](Vulnerabilities/Authentication/AUTHENTICATION-TESTING.md)
+- [Authorization](Vulnerabilities/Authorization/AUTHORIZATION-TESTING.md)
+- [CSRF](Vulnerabilities/CSRF/CSRF-VALIDATION.md)
+- [File upload](Vulnerabilities/File-Upload/FILE-UPLOAD-TESTING.md)
+- [IDOR/BOLA](Vulnerabilities/IDOR-BOLA/IDOR-BOLA-TESTING.md)
+- [Path traversal](Vulnerabilities/Path-Traversal/PATH-TRAVERSAL-TESTING.md)
+- [Session management](Vulnerabilities/Session-Management/SESSION-MANAGEMENT-TESTING.md)
+- [SQL injection](Vulnerabilities/SQL-Injection/SQL-INJECTION-VALIDATION.md)
+- [SSRF](Vulnerabilities/SSRF/SSRF-VALIDATION.md)
+- [SSTI](Vulnerabilities/SSTI/SSTI-VALIDATION.md)
+- [XSS](Vulnerabilities/XSS/XSS-VALIDATION.md)
+- [XXE](Vulnerabilities/XXE/XXE-VALIDATION.md)
+- [Django security assessment](Frameworks/Django/Security/DJANGO-SECURITY-ASSESSMENT.md)
+- [Django REST Framework authentication and permissions](Frameworks/Django/REST-Framework/DRF-AUTHENTICATION-AND-PERMISSIONS.md)
+- [Django deployment security checklist](Frameworks/Django/Documentation/DJANGO-DEPLOYMENT-SECURITY-CHECKLIST.md)
+- [FastAPI security review](Frameworks/FastAPI/FASTAPI-SECURITY-REVIEW.md)
