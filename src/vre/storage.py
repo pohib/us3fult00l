@@ -1155,7 +1155,9 @@ def transition_task_record(
         finished_at = row["finished_at"]
         if transition.current is TaskStatus.RUNNING and started_at is None:
             started_at = now
-        if transition.current in {
+        if action is TaskAction.RETRY:
+            finished_at = None
+        elif transition.current in {
             TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED
         }:
             finished_at = now
