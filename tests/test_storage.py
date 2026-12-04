@@ -277,3 +277,41 @@ def test_scope_policy_history_rejects_mutation() -> None:
                 "WHERE engagement_id = ? AND version = ?",
                 ("tampered", engagement.engagement_id, 1),
             )
+
+
+def test_unscoped_engagement_records_scope_decision_without_policy() -> None:
+    project = create_project("Unscoped engagement")
+    engagement = create_engagement(
+        project.project_id,
+        "Unscoped assessment",
+        scope_mode="unscoped",
+    )
+    request = ScopeRequest(
+        engagement_id=engagement.engagement_id,
+        target="198.51.100.55",
+        action=ScopeAction.ACTIVE_SCANNING,
+        third_party=None,
+    )
+
+    decision = record_scope_decision(request, created_by="operator")
+
+    assert decision.allowed is True
+    assert decision.scope_mode == "unscoped"
+    assert decision.policy_version is None
+    persisted = list_scope_decisions(engagement.engagement_id)
+    assert len(persisted) == 1
+    assert persisted[0]["decision"].scope_mode == "unscoped"
+
+
+def test_scoped_engagement_without_policy_fails_closed() -> None:
+    project = create_project("Missing Scope policy")
+    engagement = create_engagement(project.project_id, "Still scoped")
+    request = ScopeRequest(
+        engagement_id=engagement.engagement_id,
+        target="198.51.100.55",
+        action=ScopeAction.ACTIVE_SCANNING,
+        third_party=False,
+    )
+
+    with pytest.raises(ValueError, match="refusing to fail open"):
+        record_scope_decision(request, created_by="operator")
