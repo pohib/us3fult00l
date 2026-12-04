@@ -48,28 +48,27 @@ def test_running_cancellation_requires_worker_acknowledgement() -> None:
     assert confirmed.current is TaskStatus.CANCELLED
 
 
-def test_failed_task_retry_increments_attempt_and_respects_limit() -> None:
-    retry = transition_task(
-        TaskStatus.FAILED,
-        TaskAction.RETRY,
-        attempt=1,
-        max_attempts=3,
-    )
+def test_failed_task_can_be_retried_indefinitely_and_attempt_is_audit_only() -> None:
+    status = TaskStatus.FAILED
+    attempt = 0
 
-    assert retry.current is TaskStatus.QUEUED
-    assert retry.attempt == 1
-    dispatched = transition_task(
-        retry.current, TaskAction.DISPATCH, attempt=retry.attempt, max_attempts=3
-    )
-    assert dispatched.attempt == 2
+    for expected_attempt in range(1, 8):
+        retry = transition_task(status, TaskAction.RETRY, attempt=attempt)
+        assert retry.current is TaskStatus.QUEUED
+        assert retry.attempt == attempt
 
-    with pytest.raises(ValueError, match="retry limit"):
-        transition_task(
-            TaskStatus.FAILED,
-            TaskAction.RETRY,
-            attempt=3,
-            max_attempts=3,
+        dispatched = transition_task(
+            retry.current, TaskAction.DISPATCH, attempt=retry.attempt
         )
+        assert dispatched.current is TaskStatus.RUNNING
+        assert dispatched.attempt == expected_attempt
+
+        failed = transition_task(
+            dispatched.current, TaskAction.FAIL, attempt=dispatched.attempt
+        )
+        assert failed.current is TaskStatus.FAILED
+        status = failed.current
+        attempt = failed.attempt
 
 
 @pytest.mark.parametrize(

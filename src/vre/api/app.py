@@ -654,7 +654,6 @@ def create_task_endpoint(
             created_by=request.created_by,
             input_data=request.input_data,
             approval_required=request.approval_required,
-            max_attempts=request.max_attempts,
             third_party=request.third_party,
         )
     except ValueError as exc:

@@ -941,3 +941,63 @@ def test_engagement_artifact_inventory_aggregates_task_evidence() -> None:
     assert item["sha256"] == artifact["sha256"]
     assert item["size_bytes"] == len(b'{"hosts": []}')
     assert item["created_by"] == "api-test-worker"
+
+
+def test_task_api_allows_retries_beyond_previous_attempt_limit() -> None:
+    project = client.post("/v1/projects", json={"name": "Unlimited retries"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Retry lifecycle",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "active",
+        },
+    ).json()
+    task = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json={
+            "task_type": "network_discovery",
+            "target": "198.51.100.77",
+            "action": "active_scanning",
+            "tool_id": "nmap",
+            "idempotency_key": "api-unlimited-retry-001",
+            "created_by": "api-test-operator",
+        },
+    ).json()
+    task_id = task["task_id"]
+
+    started = client.post(
+        f"/v1/tasks/{task_id}/transition",
+        json={"action": "operator_start", "actor": "api-test-operator"},
+    )
+    assert started.status_code == 200
+
+    for expected_attempt in range(1, 13):
+        dispatched = client.post(
+            f"/v1/tasks/{task_id}/transition",
+            json={"action": "dispatch", "actor": "worker-test"},
+        )
+        assert dispatched.status_code == 200
+        assert dispatched.json()["attempt"] == expected_attempt
+
+        failed = client.post(
+            f"/v1/tasks/{task_id}/transition",
+            json={
+                "action": "fail",
+                "actor": "worker-test",
+                "error": "simulated failure",
+            },
+        )
+        assert failed.status_code == 200
+        assert failed.json()["status"] == "failed"
+
+        if expected_attempt < 12:
+            retried = client.post(
+                f"/v1/tasks/{task_id}/transition",
+                json={"action": "retry", "actor": "api-test-operator"},
+            )
+            assert retried.status_code == 200
+            assert retried.json()["status"] == "queued"
+
+    assert "max_attempts" not in failed.json()

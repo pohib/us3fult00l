@@ -100,6 +100,7 @@ def generate_follow_up_recommendations(
                         objective=objective,
                         tool="nmap",
                         command=command,
+                        execution_profile="service_detection",
                         expected_evidence=(
                             "Service probe response, product name, version string, and any "
                             "additional service fingerprint reported by Nmap."
@@ -434,12 +435,21 @@ def generate_follow_up_recommendations(
                 preferred_tool_id=recommendation.tool,
             )
         recommendation.tool_integration_level = selection.integration_level
-        recommendation.tool_executable = selection.executable
+        profile_supported = (
+            recommendation.tool == "nmap"
+            and recommendation.execution_profile in {"quick_tcp", "service_detection"}
+        )
+        recommendation.tool_executable = selection.executable and profile_supported
         recommendation.tool_selection_reason = " ".join(selection.reasons)
         recommendation.tool_constraints = list(selection.constraints)
         if selection.selected_tool_id is None:
             recommendation.tool_selection_reason = (
                 f"No registered capability matches tool {recommendation.tool!r} "
-                "for network active_scan."
+                "for the required domain and action."
+            )
+        elif selection.executable and not profile_supported:
+            recommendation.tool_constraints.append(
+                "The Nmap adapter does not implement this specific command profile; "
+                "treat the command as operator guidance only."
             )
     return recommendations

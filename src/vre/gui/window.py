@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -203,8 +204,12 @@ class MainWindow(QMainWindow):
         self.create_button.clicked.connect(self.create_current_item)
         self.status_button = QPushButton("Update status")
         self.status_button.clicked.connect(self.update_selected_item)
+        self.details_button = QPushButton("Details")
+        self.details_button.clicked.connect(self.show_selected_details)
+        self.details_button.setVisible(False)
         self.download_button = QPushButton("Download selected")
         self.download_button.clicked.connect(self.download_selected_evidence)
+        self.action_bar.addWidget(self.details_button)
         self.action_bar.addWidget(self.download_button)
         self.action_bar.addWidget(self.status_button)
         self.action_bar.addWidget(self.create_button)
@@ -232,6 +237,10 @@ class MainWindow(QMainWindow):
                 table.setAlternatingRowColors(True)
                 table.horizontalHeader().setStretchLastSection(True)
                 table.verticalHeader().setVisible(False)
+                if page_id == "tasks":
+                    table.cellDoubleClicked.connect(
+                        lambda _row, _column: self.show_selected_task_details()
+                    )
                 page_layout.addWidget(table)
                 self._tables[page_id] = table
             self._pages[page_id] = page
@@ -414,12 +423,14 @@ class MainWindow(QMainWindow):
             in {"projects", "engagements", "findings", "recommendations", "tasks"}
         )
         self.download_button.setVisible(page_id == "evidence")
+        self.details_button.setVisible(page_id in {"tasks", "assets", "findings"})
         action_labels = {
             "projects": "Archive project",
             "engagements": "Update lifecycle",
             "findings": "Update status",
             "recommendations": "Update status",
             "tasks": "Task action",
+            "assets": "Asset details",
         }
         self.status_button.setText(action_labels.get(page_id, "Update"))
         self.action_label.setText(
@@ -616,7 +627,7 @@ class MainWindow(QMainWindow):
             "assets": [
                 ("Type", "asset_type"), ("Asset", "canonical_value"),
                 ("Display name", "display_name"), ("Observations", "observation_count"),
-                ("Last seen", "last_seen")
+                ("Last seen", "last_seen"), ("Asset ID", "asset_id")
             ],
             "findings": [
                 ("Status", "status"), ("Severity", "severity"), ("Title", "title"),
@@ -1102,6 +1113,383 @@ class MainWindow(QMainWindow):
         worker.signals.finished.connect(completed)
         worker.signals.failed.connect(failed)
         self.pool.start(worker)
+
+
+
+    def show_selected_details(self) -> None:
+        """Open the detail workspace for the selected task or asset."""
+        if self.current_page == "tasks":
+            self.show_selected_task_details()
+        elif self.current_page == "assets":
+            self.show_selected_asset_details()
+        elif self.current_page == "findings":
+            self.show_selected_finding_details()
+
+
+
+    def show_selected_finding_details(self) -> None:
+        """Show one engagement finding and its append-only analyst event history."""
+        if self.current_page != "findings" or not self.engagement_id:
+            return
+        table = self._tables["findings"]
+        row = table.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Finding details", "Select a finding first.")
+            return
+        finding_item = table.item(row, 5)
+        if finding_item is None or not finding_item.text():
+            return
+        finding_id = finding_item.text()
+        active_dialog = getattr(self, "_active_finding_dialog", None)
+        if active_dialog is not None:
+            active_dialog.close()
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Finding details")
+        self._fit_dialog_to_screen(dialog, preferred_width=960, preferred_height=700)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("Finding " + finding_id)
+        heading.setWordWrap(True)
+        heading.setObjectName("pageSubtitle")
+        layout.addWidget(heading)
+
+        tabs = QTabWidget()
+        finding_view = QPlainTextEdit()
+        finding_view.setObjectName("findingRecordView")
+        finding_view.setReadOnly(True)
+        events_table = QTableWidget()
+        events_table.setObjectName("findingEventsTable")
+        events_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        events_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        events_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        tabs.addTab(finding_view, "Finding record")
+        tabs.addTab(events_table, "Analyst history")
+        layout.addWidget(tabs, 1)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        self._active_finding_dialog = dialog
+        dialog.finished.connect(
+            lambda _result: setattr(self, "_active_finding_dialog", None)
+        )
+        dialog.show()
+
+        def show_findings(result: dict[str, Any]) -> None:
+            finding = next(
+                (
+                    item for item in result.get("findings", [])
+                    if item.get("finding_id") == finding_id
+                ),
+                None,
+            )
+            finding_view.setPlainText(
+                json.dumps(finding, ensure_ascii=False, indent=2)
+                if finding is not None else "Finding is no longer present in this engagement."
+            )
+
+        def show_events(result: dict[str, Any]) -> None:
+            events = result.get("events", [])
+            columns = (
+                ("When", "created_at"),
+                ("Status", "to_status"),
+                ("Actor", "actor"),
+                ("Note", "note"),
+            )
+            events_table.setColumnCount(len(columns))
+            events_table.setHorizontalHeaderLabels(
+                [label for label, _key in columns]
+            )
+            events_table.setRowCount(len(events))
+            for event_row, event in enumerate(events):
+                for column, (_label, key) in enumerate(columns):
+                    value = event.get(key)
+                    events_table.setItem(
+                        event_row,
+                        column,
+                        QTableWidgetItem("" if value is None else str(value)),
+                    )
+            events_table.resizeColumnsToContents()
+            events_table.horizontalHeader().setStretchLastSection(True)
+
+        self._request(
+            "GET",
+            f"/v1/engagements/{self.engagement_id}/findings",
+            show_findings,
+        )
+        self._request(
+            "GET",
+            f"/v1/engagements/{self.engagement_id}/findings/{finding_id}/events",
+            show_events,
+        )
+
+    def show_selected_asset_details(self) -> None:
+        """Show one engagement-linked asset and its append-only observation history."""
+        if self.current_page != "assets" or not self.engagement_id:
+            return
+        table = self._tables["assets"]
+        row = table.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Asset details", "Select an asset first.")
+            return
+        asset_item = table.item(row, 5)
+        if asset_item is None or not asset_item.text():
+            return
+        asset_id = asset_item.text()
+        active_dialog = getattr(self, "_active_asset_dialog", None)
+        if active_dialog is not None:
+            active_dialog.close()
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Asset details")
+        self._fit_dialog_to_screen(dialog, preferred_width=960, preferred_height=700)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("Asset " + asset_id)
+        heading.setWordWrap(True)
+        heading.setObjectName("pageSubtitle")
+        layout.addWidget(heading)
+
+        tabs = QTabWidget()
+        identity_view = QPlainTextEdit()
+        identity_view.setObjectName("assetIdentityView")
+        identity_view.setReadOnly(True)
+        observations_table = QTableWidget()
+        observations_table.setObjectName("assetObservationsTable")
+        observations_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        observations_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        observations_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        tabs.addTab(identity_view, "Asset identity")
+        tabs.addTab(observations_table, "Observation history")
+        layout.addWidget(tabs, 1)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        self._active_asset_dialog = dialog
+        dialog.finished.connect(
+            lambda _result: setattr(self, "_active_asset_dialog", None)
+        )
+        dialog.show()
+
+        def show_asset(result: dict[str, Any]) -> None:
+            identity_view.setPlainText(
+                json.dumps(result, ensure_ascii=False, indent=2)
+            )
+
+        def show_observations(result: dict[str, Any]) -> None:
+            observations = result.get("observations", [])
+            columns = (
+                ("Observed at", "observed_at"),
+                ("Source", "source"),
+                ("Source reference", "source_ref"),
+                ("Confidence", "confidence"),
+                ("Details", "details"),
+                ("Created at", "created_at"),
+                ("Created by", "created_by"),
+            )
+            observations_table.setColumnCount(len(columns))
+            observations_table.setHorizontalHeaderLabels(
+                [label for label, _key in columns]
+            )
+            observations_table.setRowCount(len(observations))
+            for observation_row, observation in enumerate(observations):
+                for column, (_label, key) in enumerate(columns):
+                    value = observation.get(key)
+                    if isinstance(value, (dict, list)):
+                        value = json.dumps(value, ensure_ascii=False)
+                    observations_table.setItem(
+                        observation_row,
+                        column,
+                        QTableWidgetItem("" if value is None else str(value)),
+                    )
+            observations_table.resizeColumnsToContents()
+            observations_table.horizontalHeader().setStretchLastSection(True)
+
+        self._request(
+            "GET",
+            f"/v1/engagements/{self.engagement_id}/assets/{asset_id}",
+            show_asset,
+        )
+        self._request(
+            "GET",
+            f"/v1/engagements/{self.engagement_id}/assets/{asset_id}/observations",
+            show_observations,
+        )
+
+    def show_selected_task_details(self) -> None:
+        """Open an asynchronous task detail view with lifecycle and artifact history."""
+        if self.current_page != "tasks":
+            return
+        table = self._tables["tasks"]
+        row = table.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Task details", "Select a task first.")
+            return
+        task_item = table.item(row, 4)
+        if task_item is None or not task_item.text():
+            return
+        task_id = task_item.text()
+
+        active_dialog = getattr(self, "_active_task_dialog", None)
+        if active_dialog is not None:
+            active_dialog.close()
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Task details")
+        self._fit_dialog_to_screen(
+            dialog, preferred_width=960, preferred_height=720
+        )
+        layout = QVBoxLayout(dialog)
+        heading = QLabel(f"Task {task_id}")
+        heading.setWordWrap(True)
+        heading.setObjectName("pageSubtitle")
+        layout.addWidget(heading)
+
+        tabs = QTabWidget()
+        details_view = QPlainTextEdit()
+        details_view.setObjectName("taskDetailsView")
+        details_view.setReadOnly(True)
+        details_view.setPlaceholderText("Loading task state…")
+        events_view = QPlainTextEdit()
+        events_view.setObjectName("taskEventsView")
+        events_view.setReadOnly(True)
+        events_view.setPlaceholderText("Loading lifecycle events…")
+        artifacts_table = QTableWidget()
+        artifacts_table.setObjectName("taskArtifactsTable")
+        artifacts_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        artifacts_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        artifacts_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        tabs.addTab(details_view, "Task state")
+        tabs.addTab(events_view, "Lifecycle events")
+        tabs.addTab(artifacts_table, "Artifacts")
+        layout.addWidget(tabs, 1)
+
+        task_status = QLabel("Loading task status…")
+        task_status.setObjectName("taskStatusLabel")
+        layout.addWidget(task_status)
+        task_actions = QHBoxLayout()
+        action_buttons: dict[str, QPushButton] = {}
+        for action, label in (
+            ("operator_start", "Start"),
+            ("approve", "Approve"),
+            ("retry", "Retry"),
+            ("cancel", "Cancel"),
+        ):
+            action_button = QPushButton(label)
+            action_button.setObjectName(f"taskAction_{action}")
+            action_button.setVisible(False)
+            action_button.clicked.connect(
+                lambda _checked=False, selected_action=action: perform_action(
+                    selected_action
+                )
+            )
+            task_actions.addWidget(action_button)
+            action_buttons[action] = action_button
+        task_actions.addStretch(1)
+        refresh_button = QPushButton("Refresh details")
+        refresh_button.clicked.connect(lambda: load_details())
+        task_actions.addWidget(refresh_button)
+        layout.addLayout(task_actions)
+
+        hint = QLabel(
+            "Artifacts are immutable task evidence. Use the Evidence workspace to "
+            "download and verify their stored SHA-256 hashes."
+        )
+        hint.setWordWrap(True)
+        hint.setObjectName("pageSubtitle")
+        layout.addWidget(hint)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+
+        self._active_task_dialog = dialog
+        dialog.finished.connect(
+            lambda _result: setattr(self, "_active_task_dialog", None)
+        )
+        dialog.show()
+
+        def update_task_actions(task: dict[str, Any]) -> None:
+            status = str(task.get("status", "unknown"))
+            attempt = int(task.get("attempt", 0))
+            task_status.setText(
+                f"Status: {status} · Attempt: {attempt}"
+            )
+            allowed_actions = {
+                "awaiting_operator": {"operator_start", "cancel"},
+                "awaiting_approval": {"approve", "cancel"},
+                "queued": {"cancel"},
+                "running": {"cancel"},
+                "failed": {"retry", "cancel"},
+            }.get(status, set())
+            for action, button in action_buttons.items():
+                button.setVisible(action in allowed_actions)
+
+        def show_task(result: dict[str, Any]) -> None:
+            details_view.setPlainText(
+                json.dumps(result, ensure_ascii=False, indent=2)
+            )
+            update_task_actions(result)
+
+        def load_details() -> None:
+            self._request("GET", f"/v1/tasks/{task_id}", show_task)
+            self._request("GET", f"/v1/tasks/{task_id}/events", show_events)
+            self._request("GET", f"/v1/tasks/{task_id}/artifacts", show_artifacts)
+
+        def perform_action(action: str) -> None:
+            for button in action_buttons.values():
+                button.setEnabled(False)
+            self._request(
+                "POST",
+                f"/v1/tasks/{task_id}/transition",
+                lambda _result: load_details(),
+                payload={"action": action, "actor": "desktop-user"},
+            )
+
+        def show_events(result: dict[str, Any]) -> None:
+            events = result.get("events", [])
+            events_view.setPlainText(
+                "\\n".join(
+                    " | ".join(
+                        str(value)
+                        for value in (
+                            item.get("created_at"),
+                            item.get("event_type"),
+                            item.get("actor"),
+                            json.dumps(item.get("payload", {}), ensure_ascii=False),
+                        )
+                        if value
+                    )
+                    for item in events
+                ) or "No lifecycle events recorded."
+            )
+
+        def show_artifacts(result: dict[str, Any]) -> None:
+            artifacts = result.get("artifacts", [])
+            columns = (
+                ("Artifact ID", "artifact_id"),
+                ("Name", "name"),
+                ("Type", "media_type"),
+                ("Size", "size_bytes"),
+                ("SHA-256", "sha256"),
+                ("Created at", "created_at"),
+            )
+            artifacts_table.setColumnCount(len(columns))
+            artifacts_table.setHorizontalHeaderLabels(
+                [label for label, _key in columns]
+            )
+            artifacts_table.setRowCount(len(artifacts))
+            for artifact_row, artifact in enumerate(artifacts):
+                for column, (_label, key) in enumerate(columns):
+                    value = artifact.get(key)
+                    artifacts_table.setItem(
+                        artifact_row,
+                        column,
+                        QTableWidgetItem("" if value is None else str(value)),
+                    )
+            artifacts_table.resizeColumnsToContents()
+            artifacts_table.horizontalHeader().setStretchLastSection(True)
+
+        load_details()
 
     def download_selected_evidence(self) -> None:
         if self.current_page != "evidence" or not self.engagement_id:

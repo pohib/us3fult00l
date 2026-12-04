@@ -80,3 +80,20 @@ These remain roadmap work, not defects that can be solved by changing labels or 
 ## Audit completion rule
 
 A roadmap checkbox may be marked complete only when the corresponding Core implementation, client/API behavior where applicable, negative and boundary tests, persistence/recovery behavior, documentation, and required CI evidence exist. A passing parser test does not establish that the broader assessment lifecycle is implemented.
+
+
+## 2026-12-04 implementation follow-up
+
+- The uploaded application identity assets are now present under `assets/icons/app/`: SVG source, ICO, and 256/512/1024 PNG variants. The PySide6 desktop entry point resolves the SVG from the installed Python package or from the source checkout. The wheel configuration includes the SVG resource.
+- Added a semantic SVG navigation set under `assets/icons/ui/` for Dashboard, Projects, Engagements, Scope, Scope decisions, Evidence, Assets, Findings, Recommendations, Tasks, Reports, Timeline, and Tools. The desktop sidebar now displays these icons. Resource paths are validated and retained for the lifetime of the window; tests cover asset resolution and path traversal rejection.
+- Follow-up recommendations now carry an explicit `execution_profile`. The current Nmap service-version recommendation is tagged `service_detection`; it is marked executable only because that exact profile is implemented by the Worker. Other Nmap NSE/coverage command templates remain operator guidance even though the Nmap adapter exists. This prevents a generic Nmap adapter flag from incorrectly implying that every Nmap command can be executed.
+- Added a `host-shell` capability at `command_guidance` maturity for Linux package-inventory commands. These commands remain operator-run; APTT does not claim a remote shell or host-shell execution adapter.
+- CLI recommendation output now distinguishes a specific implemented execution profile from command guidance that has no matching APTT adapter. The deterministic follow-up planner and command generation remain Core functionality and do not depend on an LLM.
+
+- The GUI Task Manager now opens a non-blocking task detail dialog from the Details action or a table double-click. It loads the persisted task snapshot, append-only lifecycle events, and immutable artifact metadata from the existing task API endpoints. Artifact bytes continue to be downloaded and SHA-256 verified through the Evidence workspace. Tests cover endpoint requests, event-field mapping, artifact rendering, and dialog screen bounds.
+
+- Task details now expose state-aware lifecycle controls. The GUI only offers transitions valid for the current state: start, approve, retry (only while retry budget remains), and cancel. After a successful transition the detail view reloads the task snapshot, event history, and artifact metadata. The API remains authoritative and rejects invalid transitions; the GUI does not bypass the shared task state machine.
+
+- The Assets workspace now exposes an asset detail view with the engagement-linked asset record and append-only observation history. The UI reads identity and observations through the engagement-scoped API routes, and displays provenance, confidence, observation details, and creator metadata. Asset IDs are included in the table for stable selection; detail access remains constrained to the active engagement.
+
+- The Findings workspace now opens a finding record and its engagement-scoped append-only analyst history. The detail view reads the canonical finding record and lifecycle events through the existing API, including the persisted transition status, actor, note, and timestamp. The shared Details action now covers Tasks, Assets, and Findings; compact-window layout regression coverage includes all three workspaces.

@@ -27,6 +27,7 @@ def test_generates_narrow_version_detection_command_for_open_service() -> None:
     assert item.priority == "high"
     assert item.tool_integration_level == "command_guidance"
     assert item.tool_executable is True
+    assert item.execution_profile == "service_detection"
     assert "implemented APTT execution adapter" in item.tool_selection_reason
 
 
@@ -135,6 +136,9 @@ def test_generates_protocol_specific_nmap_templates() -> None:
         assert len(matching) == 1
         assert f"--script {scripts}" in matching[0].command
         assert f"-p T:{port}" in matching[0].command
+        assert matching[0].execution_profile is None
+        assert matching[0].tool_executable is False
+        assert any("specific command profile" in item for item in matching[0].tool_constraints)
 
 
 def test_protocol_templates_are_not_emitted_for_udp_services() -> None:

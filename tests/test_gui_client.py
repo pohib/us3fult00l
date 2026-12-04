@@ -249,6 +249,9 @@ def test_gui_workspace_constructs_all_initial_navigation_pages(monkeypatch) -> N
     }
     assert expected_pages.issubset(window._pages)
     assert expected_pages - {"dashboard"} <= set(window._tables)
+    for _label, page_id in MainWindow._NAVIGATION:
+        button = getattr(window, f"_nav_{page_id}")
+        assert not button.icon().isNull()
 
     window.navigate("scope_decisions")
     assert window.current_page == "scope_decisions"
@@ -481,3 +484,262 @@ def test_gui_scope_policy_dialog_scrolls_instead_of_clipping_fields(
     dialog.close()
     window.close()
     application.processEvents()
+
+
+def test_gui_task_details_loads_state_events_and_artifacts(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTableWidget
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.navigate("tasks")
+    table = window._tables["tasks"]
+    table.setColumnCount(5)
+    table.setRowCount(1)
+    from PySide6.QtWidgets import QTableWidgetItem
+
+    table.setItem(0, 4, QTableWidgetItem("task-123"))
+    calls = []
+
+    def request(method, path, callback, **_kwargs):
+        calls.append((method, path, callback))
+
+    monkeypatch.setattr(window, "_request", request)
+    window.show_selected_task_details()
+
+    assert [path for _method, path, _callback in calls] == [
+        "/v1/tasks/task-123",
+        "/v1/tasks/task-123/events",
+        "/v1/tasks/task-123/artifacts",
+    ]
+    calls[0][2]({"task_id": "task-123", "status": "succeeded"})
+    calls[1][2]({
+        "events": [{
+            "created_at": "2026-12-04T10:00:00Z",
+            "event_type": "completed",
+            "actor": "worker",
+            "payload": {"summary": "Task completed"},
+        }]
+    })
+    calls[2][2]({
+        "artifacts": [{
+            "artifact_id": "artifact-1",
+            "name": "scan.xml",
+            "media_type": "application/xml",
+            "size_bytes": 100,
+            "sha256": "a" * 64,
+            "created_at": "2026-12-04T10:00:00Z",
+        }]
+    })
+    dialog = window._active_task_dialog
+    assert dialog is not None
+    screen = dialog.screen()
+    if screen is not None:
+        available = screen.availableGeometry()
+        assert dialog.width() <= available.width()
+        assert dialog.height() <= available.height()
+    assert not window.details_button.isHidden()
+    details = dialog.findChild(QPlainTextEdit, "taskDetailsView")
+    events = dialog.findChild(QPlainTextEdit, "taskEventsView")
+    artifacts = dialog.findChild(QTableWidget, "taskArtifactsTable")
+    assert details is not None and '"succeeded"' in details.toPlainText()
+    assert events is not None and "Task completed" in events.toPlainText()
+    assert artifacts is not None and artifacts.rowCount() == 1
+    dialog.close()
+    window.close()
+    assert application is not None
+
+
+def test_task_details_exposes_only_valid_lifecycle_actions(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QPushButton, QTableWidgetItem
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.navigate("tasks")
+    table = window._tables["tasks"]
+    table.setColumnCount(5)
+    table.setRowCount(1)
+    table.setItem(0, 4, QTableWidgetItem("task-approval"))
+    calls = []
+
+    def request(method, path, callback, **kwargs):
+        calls.append((method, path, callback, kwargs))
+
+    monkeypatch.setattr(window, "_request", request)
+    window.show_selected_task_details()
+    calls[0][2]({
+        "task_id": "task-approval",
+        "status": "awaiting_approval",
+        "attempt": 0,
+    })
+
+    dialog = window._active_task_dialog
+    assert dialog is not None
+    approve = dialog.findChild(QPushButton, "taskAction_approve")
+    retry = dialog.findChild(QPushButton, "taskAction_retry")
+    cancel = dialog.findChild(QPushButton, "taskAction_cancel")
+    start = dialog.findChild(QPushButton, "taskAction_operator_start")
+    assert approve is not None and approve.isVisible()
+    assert cancel is not None and cancel.isVisible()
+    assert retry is not None and retry.isHidden()
+    assert start is not None and start.isHidden()
+
+    approve.click()
+    assert calls[-1][0:2] == (
+        "POST",
+        "/v1/tasks/task-approval/transition",
+    )
+    assert calls[-1][3]["payload"] == {
+        "action": "approve",
+        "actor": "desktop-user",
+    }
+    calls[-1][2]({"task_id": "task-approval", "status": "queued"})
+    assert [entry[1] for entry in calls[-3:]] == [
+        "/v1/tasks/task-approval",
+        "/v1/tasks/task-approval/events",
+        "/v1/tasks/task-approval/artifacts",
+    ]
+
+    calls[-3][2]({
+        "task_id": "task-approval",
+        "status": "failed",
+        "attempt": 25,
+    })
+    assert approve.isHidden()
+    assert retry.isVisible()
+    assert cancel.isVisible()
+    dialog.close()
+    window.close()
+    assert application is not None
+
+
+def test_gui_asset_details_loads_identity_and_observation_history(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTableWidget, QTableWidgetItem
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.engagement_id = "engagement-123"
+    window.navigate("assets")
+    table = window._tables["assets"]
+    table.setColumnCount(6)
+    table.setRowCount(1)
+    table.setItem(0, 5, QTableWidgetItem("asset-123"))
+    calls = []
+
+    def request(method, path, callback, **_kwargs):
+        calls.append((method, path, callback))
+
+    monkeypatch.setattr(window, "_request", request)
+    window.show_selected_details()
+
+    assert [path for _method, path, _callback in calls] == [
+        "/v1/engagements/engagement-123/assets/asset-123",
+        "/v1/engagements/engagement-123/assets/asset-123/observations",
+    ]
+    calls[0][2]({
+        "asset": {"asset_id": "asset-123", "canonical_value": "192.0.2.10"},
+        "observation_count": 1,
+    })
+    calls[1][2]({
+        "observations": [{
+            "observed_at": "2026-12-04T10:00:00Z",
+            "source": "nmap",
+            "confidence": "high",
+            "details": {"port": 443},
+            "created_by": "worker",
+        }]
+    })
+    dialog = window._active_asset_dialog
+    assert dialog is not None
+    identity = dialog.findChild(QPlainTextEdit, "assetIdentityView")
+    observations = dialog.findChild(QTableWidget, "assetObservationsTable")
+    assert identity is not None and "192.0.2.10" in identity.toPlainText()
+    assert observations is not None and observations.rowCount() == 1
+    assert not window.details_button.isHidden()
+    dialog.close()
+    window.close()
+    assert application is not None
+
+
+@pytest.mark.parametrize("page_id", ["assets", "tasks", "findings"])
+def test_gui_details_action_fits_compact_window(monkeypatch, page_id: str) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.show()
+    window.resize(800, 600)
+    window.navigate(page_id)
+    application.processEvents()
+
+    assert not window.details_button.isHidden()
+    parent = window.details_button.parentWidget()
+    assert parent is not None
+    assert window.details_button.geometry().left() >= 0
+    assert window.details_button.geometry().right() <= parent.width()
+    assert window.create_button.geometry().right() <= parent.width()
+    window.close()
+
+
+def test_gui_finding_details_loads_record_and_analyst_history(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTableWidget, QTableWidgetItem
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.engagement_id = "engagement-456"
+    window.navigate("findings")
+    table = window._tables["findings"]
+    table.setColumnCount(6)
+    table.setRowCount(1)
+    table.setItem(0, 5, QTableWidgetItem("finding-456"))
+    calls = []
+
+    def request(method, path, callback, **_kwargs):
+        calls.append((method, path, callback))
+
+    monkeypatch.setattr(window, "_request", request)
+    window.show_selected_details()
+    assert [path for _method, path, _callback in calls] == [
+        "/v1/engagements/engagement-456/findings",
+        "/v1/engagements/engagement-456/findings/finding-456/events",
+    ]
+    calls[0][2]({
+        "findings": [{
+            "finding_id": "finding-456",
+            "status": "confirmed",
+            "finding": {"title": "Exposed service", "severity": "medium"},
+        }]
+    })
+    calls[1][2]({
+        "events": [{
+            "created_at": "2026-12-04T10:00:00Z",
+            "to_status": "confirmed",
+            "actor": "analyst",
+            "note": "Validated manually",
+        }]
+    })
+    dialog = window._active_finding_dialog
+    assert dialog is not None
+    record = dialog.findChild(QPlainTextEdit, "findingRecordView")
+    events = dialog.findChild(QTableWidget, "findingEventsTable")
+    assert record is not None and "Exposed service" in record.toPlainText()
+    assert events is not None and events.rowCount() == 1
+    dialog.close()
+    window.close()
+    assert application is not None

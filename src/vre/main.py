@@ -302,7 +302,6 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Require an additional approval beyond the operating-mode workflow.",
     )
-    task_create.add_argument("--max-attempts", type=int, default=1)
     task_create.add_argument("--third-party", choices=("yes", "no", "unknown"), default="unknown")
     task_list = task_sub.add_parser("list", help="List tasks for an engagement.")
     task_list.add_argument("--engagement-id", required=True)
@@ -507,7 +506,11 @@ def _render_text(report: ResearchReport) -> str:
             )
             lines.append(f"      Command: {recommendation.command}")
             integration = recommendation.tool_integration_level or "unregistered"
-            adapter = "available" if recommendation.tool_executable else "not implemented"
+            adapter = (
+                f"available ({recommendation.execution_profile})"
+                if recommendation.tool_executable and recommendation.execution_profile
+                else "not implemented for this command profile"
+            )
             lines.append(
                 f"      Tool integration: {integration}; APTT adapter: {adapter}"
             )
@@ -1085,7 +1088,6 @@ def run(argv: Sequence[str] | None = None) -> None:
                     created_by=args.created_by,
                     input_data=input_data,
                     approval_required=args.approval_required,
-                    max_attempts=args.max_attempts,
                     third_party=(
                         True if args.third_party == "yes"
                         else False if args.third_party == "no"

@@ -83,3 +83,8 @@ With the Compose CLI launcher, `/app/data` is mounted to the host app data direc
 - A graceful shutdown stops new claims and drains active tasks. If a Worker is killed abruptly outside container supervision, an Nmap child process may outlive its parent; expired-lease recovery records uncertainty but does not yet provide cross-platform PID/process-group recovery. Review the target and host before manually retrying.
 
 Worker actor IDs are currently caller-supplied audit labels, not authenticated user identities. Remote API security, authenticated operator identity, distributed priorities/dependencies, and adapters beyond Nmap remain separate implementation work.
+
+
+## Task retries
+
+Failed tasks can be retried without a configured maximum. The attempt counter is retained as audit and artifact lineage metadata; it does not prevent another retry. Each retry still follows the normal task state machine, current Scope and execution-impact checks, worker lease handling, and cancellation rules. A retry does not bypass policy or turn a blocked/cancelled/succeeded task into an executable task.
