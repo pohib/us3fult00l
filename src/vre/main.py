@@ -1,13 +1,13 @@
 """APTT command-line interface and API server launcher."""
 
-from collections.abc import Sequence
-from pathlib import Path
-from typing import TextIO
 import argparse
 import getpass
 import ipaddress
 import json
 import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import TextIO
 
 import uvicorn
 
