@@ -1,0 +1,71 @@
+services:
+  postgres:
+    image: postgres:19.0
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aptt}
+      POSTGRES_USER: ${POSTGRES_USER:-aptt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - aptt-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aptt} -d ${POSTGRES_DB:-aptt}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      APTT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aptt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aptt}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      APTT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aptt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aptt}
+      APTT_HOST: 0.0.0.0
+      APTT_PORT: 8765
+    ports:
+      - "127.0.0.1:${APTT_PORT:-8765}:8765"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  cli:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: ["cli"]
+    environment:
+      APTT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aptt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aptt}
+    volumes:
+      - ./data:/app/data
+      - ./input:/input:ro
+    entrypoint: ["aptt"]
+    command: ["--help"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  aptt-postgres-data:
