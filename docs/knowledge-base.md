@@ -6,6 +6,8 @@ The APTT Knowledge Base is an offline-first Markdown corpus for cybersecurity co
 
 The canonical corpus is in the repository's `knowledge-base/` directory. The root `KB-INDEX.md` is the master navigation index. The seven documents under `00-KB-Core/` define cross-domain operating rules.
 
+The installed Linux/macOS launcher uses host `python3`, and the Windows launcher uses `py -3`, to run the KB-only CLI directly with the Python standard library. This path does not start Docker, PostgreSQL, the API, or the Worker. If host Python is unavailable, the launcher falls back to a one-shot CLI container without starting application services; that fallback requires Docker.
+
 ## CLI
 
 Current commands:
