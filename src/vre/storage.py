@@ -15,6 +15,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
+from vre.core.operating import impact_profile_allows_action
 from vre.core.models import (
     EngagementRecommendationRecord,
     EngagementRecord,
@@ -25,7 +26,6 @@ from vre.core.scope import (
     ScopeDecision,
     ScopePolicy,
     ScopeRequest,
-    ScopeAction,
     evaluate_scope,
     evaluate_unscoped_scope,
 )
@@ -268,22 +268,7 @@ def record_scope_decision(
         if engagement["scope_mode"] == "unscoped":
             decision = evaluate_unscoped_scope(request)
         impact_profile = engagement["execution_impact_profile"]
-        allowed_actions = {
-            "passive": {ScopeAction.PASSIVE_COLLECTION},
-            "low_impact": {
-                ScopeAction.PASSIVE_COLLECTION,
-                ScopeAction.LOW_IMPACT_DISCOVERY,
-            },
-            "active": {
-                ScopeAction.PASSIVE_COLLECTION,
-                ScopeAction.LOW_IMPACT_DISCOVERY,
-                ScopeAction.ACTIVE_SCANNING,
-                ScopeAction.AUTHENTICATED_CHECKS,
-                ScopeAction.DIAGNOSTIC_VALIDATION,
-            },
-            "intrusive": set(ScopeAction),
-        }
-        if request.action not in allowed_actions[impact_profile]:
+        if not impact_profile_allows_action(impact_profile, request.action):
             decision = decision.model_copy(
                 update={
                     "allowed": False,
@@ -293,13 +278,7 @@ def record_scope_decision(
                     ),
                 }
             )
-        else:
-            if policy_row is None:
-                raise ValueError(
-                    "Scoped engagement has no saved Scope policy; refusing to fail open."
-                )
-            policy = ScopePolicy.model_validate(_json_load(policy_row["scope_policy_json"]))
-            decision = evaluate_scope(policy, request)
+
         connection.execute(
             """
             INSERT INTO scope_decisions (
