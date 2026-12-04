@@ -9,8 +9,8 @@ APP="$TMP/app"
 mkdir -p "$APP/bin" "$APP/fake-bin"
 : > "$APP/.env"
 : > "$APP/compose.yaml"
-cp "$REPO_ROOT/scripts/aptt-launcher.sh" "$TMP/aptt"
-ln -s "$TMP/aptt" "$TMP/aptt"
+cp "$REPO_ROOT/scripts/aptt-launcher.sh" "$APP/bin/aptt"
+ln -s "$APP/bin/aptt" "$TMP/aptt"
 
 export APTT_TEST_DOCKER_LOG="$TMP/docker.log"
 cat > "$APP/fake-bin/docker" <<'DOCKER'
