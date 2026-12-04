@@ -196,3 +196,52 @@ def test_cli_analyze_reports_unwritable_output_path(tmp_path: Path, capsys, monk
 
     assert exit_code == 2
     assert "could not write report" in capsys.readouterr().err
+
+
+
+def test_cli_can_update_persisted_recommendation_status(tmp_path, monkeypatch, capsys) -> None:
+    from vre.config import settings
+    from vre.core.models import FollowUpRecommendation, ResearchReport
+    from vre.main import run
+    from vre.storage import get_recommendation_statuses, save_report
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'recommendations.db'}")
+    recommendation_id = "cli-status-test"
+    report = ResearchReport(
+        parser="test",
+        services=[],
+        recommendations=[
+            FollowUpRecommendation(
+                recommendation_id=recommendation_id,
+                reason="Test evidence gap",
+                target="192.0.2.10:22/tcp",
+                objective="Collect service metadata",
+                tool="nmap",
+                command="nmap -sV -p T:22 192.0.2.10",
+                expected_evidence="Service product and version",
+                next_action="Import the resulting scan",
+            )
+        ],
+    )
+    save_report(report)
+
+    run(["recommendations", "set-status", recommendation_id, "executed"])
+
+    assert get_recommendation_statuses([recommendation_id]) == {
+        recommendation_id: "executed"
+    }
+    assert "status updated to executed" in capsys.readouterr().out
+
+
+def test_cli_rejects_unknown_recommendation_status_target(tmp_path, monkeypatch, capsys) -> None:
+    import pytest
+
+    from vre.config import settings
+    from vre.main import run
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'recommendations.db'}")
+    with pytest.raises(SystemExit) as exc_info:
+        run(["recommendations", "set-status", "missing-id", "completed"])
+
+    assert exc_info.value.code == 2
+    assert "was not found" in capsys.readouterr().err
