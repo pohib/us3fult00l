@@ -7,7 +7,7 @@ import json
 import re
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Any, Literal
 from uuid import uuid4
@@ -163,6 +163,7 @@ def verify_database_connection() -> None:
             "scope_decisions",
             "tasks",
             "task_events",
+            "task_artifacts",
             "alembic_version",
         }
         missing = sorted(table for table in required_tables if not inspector.has_table(table))
@@ -1173,6 +1174,9 @@ def get_task(task_id: str) -> TaskRecord | None:
         updated_at=row["updated_at"],
         started_at=row["started_at"],
         finished_at=row["finished_at"],
+        worker_id=row["worker_id"],
+        lease_expires_at=row["lease_expires_at"],
+        heartbeat_at=row["heartbeat_at"],
     )
 
 
@@ -1289,7 +1293,7 @@ def transition_task_record(
             if not current_worker_id or len(current_worker_id) > 128:
                 raise ValueError("Worker ID must contain 1 to 128 characters.")
             heartbeat_at = now
-            lease_expires_at = now + __import__("datetime").timedelta(seconds=lease_seconds)
+            lease_expires_at = now + timedelta(seconds=lease_seconds)
         if action is TaskAction.RETRY:
             finished_at = None
         elif transition.current in {
