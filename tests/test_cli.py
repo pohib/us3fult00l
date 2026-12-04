@@ -51,6 +51,11 @@ def test_cli_analyze_writes_json_report(tmp_path: Path, monkeypatch) -> None:
     report = json.loads(report_file.read_text(encoding="utf-8"))
     assert exit_code == 0
     assert report["services"][0]["fingerprint"]["product"] == "Apache httpd"
+    assert report["source_name"] == str(scan_file)
+    import hashlib
+    assert report["source_sha256"] == hashlib.sha256(
+        scan_file.read_bytes()
+    ).hexdigest()
 
 
 def test_cli_analyze_reports_invalid_file(capsys) -> None:
