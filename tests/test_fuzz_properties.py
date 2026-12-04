@@ -6,7 +6,6 @@ from vre.core.models import ScanInput
 from vre.correlation.cpe import parse_cpe23
 from vre.input.parser import parse_scan
 
-
 SAFE_TEXT = st.text(
     alphabet=st.characters(blacklist_categories=("Cs",)),
     max_size=2048,
