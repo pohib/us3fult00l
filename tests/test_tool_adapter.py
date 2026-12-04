@@ -16,6 +16,7 @@ from vre.tools.adapter import (
     ToolCommand,
     locate_executable,
     parse_version,
+    probe_tool_version,
 )
 
 
@@ -160,3 +161,20 @@ def test_parse_version_compares_numeric_components() -> None:
         "7.9",
         False,
     )
+
+
+
+def test_version_probe_detects_binary_and_checks_minimum_version() -> None:
+    async def run():
+        return await probe_tool_version(
+            sys.executable,
+            tool_id="python-test",
+            version_args=("-c", "print('Nmap version 7.96')"),
+            version_pattern=r"version\\s+([0-9.]+)",
+            minimum_version=(7, 95),
+        )
+
+    result = asyncio.run(run())
+    assert result.available is True
+    assert result.version == "7.96"
+    assert result.version_supported is True
