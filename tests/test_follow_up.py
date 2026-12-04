@@ -26,8 +26,8 @@ def test_generates_narrow_version_detection_command_for_open_service() -> None:
     assert item.status == "suggested"
     assert item.priority == "high"
     assert item.tool_integration_level == "command_guidance"
-    assert item.tool_executable is False
-    assert "no implemented APTT execution adapter" in item.tool_selection_reason
+    assert item.tool_executable is True
+    assert "implemented APTT execution adapter" in item.tool_selection_reason
 
 
 def test_does_not_recommend_active_probe_for_closed_or_filtered_ports() -> None:
