@@ -106,6 +106,49 @@ class NmapAdapter:
             ),
         )
 
+    def build_service_detection_command(
+        self,
+        *,
+        target: str,
+        ports: tuple[int, ...] | list[int],
+        executable_path: str | None = None,
+    ) -> ToolCommand:
+        """Build a bounded TCP version-detection command for authorized open ports."""
+        normalized_target = self.normalize_target(target)
+        try:
+            ipaddress.ip_address(normalized_target)
+        except ValueError as exc:
+            raise ValueError(
+                "Nmap service detection requires a literal IP address."
+            ) from exc
+        if not ports or len(ports) > 100:
+            raise ValueError("Service detection requires between 1 and 100 ports.")
+        if any(
+            isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535
+            for port in ports
+        ):
+            raise ValueError("Service detection ports must be integers from 1 to 65535.")
+        normalized_ports = tuple(sorted(set(ports)))
+        if len(normalized_ports) != len(ports):
+            raise ValueError("Service detection ports must be unique.")
+        port_argument = ",".join(str(port) for port in normalized_ports)
+        return ToolCommand(
+            executable=executable_path or self.binary_name,
+            target=normalized_target,
+            args=(
+                "-sT",
+                "-sV",
+                "--version-light",
+                "-T2",
+                "-p",
+                port_argument,
+                "-oX",
+                "-",
+                "--reason",
+                normalized_target,
+            ),
+        )
+
     @staticmethod
     def parse_output(
         result: ProcessResult, *, source_name: str = "nmap-adapter.xml"
