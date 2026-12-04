@@ -20,8 +20,14 @@ from vre.core.models import (
     EngagementRecord,
     ProjectRecord,
     ResearchReport,
+    TaskRecord,
+    TaskEventRecord,
 )
-from vre.core.operating import impact_profile_allows_action
+from vre.core.operating import (
+    DispatchState,
+    decide_task_dispatch,
+    impact_profile_allows_action,
+)
 from vre.core.scope import (
     ScopeDecision,
     ScopePolicy,
@@ -29,6 +35,7 @@ from vre.core.scope import (
     evaluate_scope,
     evaluate_unscoped_scope,
 )
+from vre.core.tasks import TaskAction, TaskStatus, transition_task
 
 
 @lru_cache(maxsize=4)
@@ -73,6 +80,9 @@ class _ConnectionAdapter:
                     "scope_policy_json",
                     "scope_request_json",
                     "scope_decision_json",
+                    "input_json",
+                    "result_json",
+                    "payload_json",
                 }:
                     values[index] = f"CAST({values[index]} AS JSONB)"
             statement = (
@@ -81,7 +91,7 @@ class _ConnectionAdapter:
                 + statement[insert_match.end(2) :]
             )
         statement = re.sub(
-            r"\b(report_json|recommendation_json|scope_json)\s*=\s*\?",
+            r"\b(report_json|recommendation_json|scope_json|result_json)\s*=\s*\?",
             lambda match: f"{match.group(1)} = CAST(? AS JSONB)",
             statement,
             flags=re.IGNORECASE,
@@ -890,3 +900,327 @@ def get_engagement_recommendations(
             )
         )
     return records
+
+
+def create_task(
+    *,
+    engagement_id: str,
+    task_type: str,
+    target: str,
+    action: ScopeAction,
+    tool_id: str,
+    idempotency_key: str,
+    created_by: str,
+    input_data: dict[str, object] | None = None,
+    approval_required: bool = False,
+    max_attempts: int = 1,
+    third_party: bool | None = None,
+) -> TaskRecord:
+    """Create one idempotent task after a persisted queue-time Scope/impact check."""
+    actor = created_by.strip()
+    key = idempotency_key.strip()
+    if not actor or len(actor) > 256:
+        raise ValueError("Task actor must contain 1 to 256 characters.")
+    if not key or len(key) > 128:
+        raise ValueError("Task idempotency key must contain 1 to 128 characters.")
+    if max_attempts < 1 or max_attempts > 10:
+        raise ValueError("Task max_attempts must be between 1 and 10.")
+    existing_id: str | None = None
+    with _connect() as connection:
+        existing = connection.execute(
+            "SELECT task_id FROM tasks WHERE engagement_id = ? AND idempotency_key = ?",
+            (engagement_id, key),
+        ).fetchone()
+        if existing is not None:
+            existing_id = existing["task_id"]
+    if existing_id is not None:
+        existing_task = get_task(existing_id)
+        if existing_task is None:
+            raise RuntimeError("Idempotent task disappeared during lookup.")
+        return existing_task
+
+    engagement = get_engagement(engagement_id)
+    if engagement is None or engagement.status != "active":
+        raise ValueError("Task creation requires an active engagement.")
+    task_id = str(uuid4())
+    decision = record_scope_decision(
+        ScopeRequest(
+            engagement_id=engagement_id,
+            target=target,
+            action=action,
+            third_party=third_party,
+        ),
+        created_by=actor,
+        task_id=task_id,
+    )
+    dispatch = decide_task_dispatch(
+        operating_mode=engagement.operating_mode,
+        policy_allowed=decision.allowed,
+        impact_allowed=decision.allowed,
+        approval_required=approval_required,
+    )
+    status_map = {
+        DispatchState.BLOCKED_POLICY: TaskStatus.BLOCKED,
+        DispatchState.BLOCKED_IMPACT: TaskStatus.BLOCKED,
+        DispatchState.WAITING_FOR_OPERATOR: TaskStatus.AWAITING_OPERATOR,
+        DispatchState.WAITING_FOR_APPROVAL: TaskStatus.AWAITING_APPROVAL,
+        DispatchState.READY: TaskStatus.QUEUED,
+    }
+    now = datetime.now(UTC)
+    task = TaskRecord(
+        task_id=task_id,
+        engagement_id=engagement_id,
+        task_type=task_type,
+        target=target,
+        action=action.value,
+        tool_id=tool_id,
+        operating_mode=engagement.operating_mode,
+        execution_impact_profile=engagement.execution_impact_profile,
+        status=status_map[dispatch.state],
+        scope_decision_id=decision.decision_id,
+        idempotency_key=key,
+        input=input_data or {},
+        attempt=0,
+        max_attempts=max_attempts,
+        approval_required=approval_required,
+        created_by=actor,
+        created_at=now,
+        updated_at=now,
+    )
+    with _connect() as connection:
+        inserted = connection.execute(
+            """
+            INSERT INTO tasks (
+                task_id, engagement_id, task_type, target, action, tool_id,
+                operating_mode, execution_impact_profile, status, scope_decision_id,
+                idempotency_key, input_json, result_json, error_text, attempt,
+                max_attempts, approval_required, created_by, created_at, updated_at,
+                started_at, finished_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (engagement_id, idempotency_key) DO NOTHING
+            RETURNING task_id
+            """,
+            (
+                task.task_id,
+                task.engagement_id,
+                task.task_type,
+                task.target,
+                task.action,
+                task.tool_id,
+                task.operating_mode,
+                task.execution_impact_profile,
+                task.status.value,
+                task.scope_decision_id,
+                task.idempotency_key,
+                json.dumps(task.input, ensure_ascii=False),
+                None,
+                None,
+                task.attempt,
+                task.max_attempts,
+                task.approval_required,
+                task.created_by,
+                task.created_at.isoformat(),
+                task.updated_at.isoformat(),
+                None,
+                None,
+            ),
+        ).fetchone()
+        if inserted is None:
+            existing = connection.execute(
+                "SELECT task_id FROM tasks WHERE engagement_id = ? AND idempotency_key = ?",
+                (engagement_id, key),
+            ).fetchone()
+            existing_id = existing["task_id"]
+        else:
+            connection.execute(
+                """
+                INSERT INTO task_events (
+                    task_id, event_type, from_status, to_status, actor,
+                    payload_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    task.task_id,
+                    "created",
+                    None,
+                    task.status.value,
+                    actor,
+                    json.dumps(
+                        {
+                            "scope_decision_id": decision.decision_id,
+                            "scope_mode": decision.scope_mode,
+                            "dispatch_reason": dispatch.reason,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    now.isoformat(),
+                ),
+            )
+            existing_id = task.task_id
+    created = get_task(existing_id)
+    if created is None:
+        raise RuntimeError("Created task could not be loaded.")
+    return created
+
+
+def get_task(task_id: str) -> TaskRecord | None:
+    """Load one persistent task snapshot."""
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
+        ).fetchone()
+    if row is None:
+        return None
+    return TaskRecord(
+        task_id=row["task_id"],
+        engagement_id=row["engagement_id"],
+        task_type=row["task_type"],
+        target=row["target"],
+        action=row["action"],
+        tool_id=row["tool_id"],
+        operating_mode=row["operating_mode"],
+        execution_impact_profile=row["execution_impact_profile"],
+        status=row["status"],
+        scope_decision_id=row["scope_decision_id"],
+        idempotency_key=row["idempotency_key"],
+        input=_json_load(row["input_json"]),
+        result=_json_load(row["result_json"]) if row["result_json"] else None,
+        error=row["error_text"],
+        attempt=row["attempt"],
+        max_attempts=row["max_attempts"],
+        approval_required=row["approval_required"],
+        created_by=row["created_by"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+        started_at=row["started_at"],
+        finished_at=row["finished_at"],
+    )
+
+
+def list_tasks(
+    engagement_id: str, *, status: TaskStatus | None = None, limit: int = 100
+) -> list[TaskRecord]:
+    """List recent tasks within one engagement."""
+    bounded_limit = max(1, min(limit, 500))
+    with _connect() as connection:
+        if status is None:
+            rows = connection.execute(
+                "SELECT task_id FROM tasks WHERE engagement_id = ? "
+                "ORDER BY created_at DESC LIMIT ?",
+                (engagement_id, bounded_limit),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT task_id FROM tasks WHERE engagement_id = ? AND status = ? "
+                "ORDER BY created_at DESC LIMIT ?",
+                (engagement_id, status.value, bounded_limit),
+            ).fetchall()
+    return [
+        task for row in rows
+        if (task := get_task(row["task_id"])) is not None
+    ]
+
+
+def transition_task_record(
+    task_id: str,
+    action: TaskAction,
+    *,
+    actor: str,
+    result: dict[str, object] | None = None,
+    error: str | None = None,
+) -> TaskRecord:
+    """Apply one locked task transition and append an immutable event."""
+    normalized_actor = actor.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Task actor must contain 1 to 256 characters.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM tasks WHERE task_id = ? FOR UPDATE", (task_id,)
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"Unknown task: {task_id}")
+        transition = transition_task(
+            row["status"],
+            action,
+            attempt=row["attempt"],
+            max_attempts=row["max_attempts"],
+            approval_required=row["approval_required"],
+        )
+        started_at = row["started_at"]
+        finished_at = row["finished_at"]
+        if transition.current is TaskStatus.RUNNING and started_at is None:
+            started_at = now
+        if transition.current in {
+            TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED
+        }:
+            finished_at = now
+        connection.execute(
+            """
+            UPDATE tasks SET status = ?, attempt = ?, result_json = ?, error_text = ?,
+                updated_at = ?, started_at = ?, finished_at = ?
+            WHERE task_id = ?
+            """,
+            (
+                transition.current.value,
+                transition.attempt,
+                json.dumps(result, ensure_ascii=False) if result is not None else None,
+                error,
+                now.isoformat(),
+                started_at.isoformat() if started_at else None,
+                finished_at.isoformat() if finished_at else None,
+                task_id,
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO task_events (
+                task_id, event_type, from_status, to_status, actor,
+                payload_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                task_id,
+                action.value,
+                row["status"],
+                transition.current.value,
+                normalized_actor,
+                json.dumps(
+                    {"reason": transition.reason, "attempt": transition.attempt},
+                    ensure_ascii=False,
+                ),
+                now.isoformat(),
+            ),
+        )
+    updated = get_task(task_id)
+    if updated is None:
+        raise RuntimeError("Updated task could not be loaded.")
+    return updated
+
+
+def list_task_events(task_id: str, *, limit: int = 200) -> list[TaskEventRecord]:
+    """Return append-only task lifecycle events in chronological order."""
+    bounded_limit = max(1, min(limit, 1000))
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT event_id, task_id, event_type, from_status, to_status,
+                   actor, payload_json, created_at
+            FROM task_events WHERE task_id = ?
+            ORDER BY event_id LIMIT ?
+            """,
+            (task_id, bounded_limit),
+        ).fetchall()
+    return [
+        TaskEventRecord(
+            event_id=row["event_id"],
+            task_id=row["task_id"],
+            event_type=row["event_type"],
+            from_status=row["from_status"],
+            to_status=row["to_status"],
+            actor=row["actor"],
+            payload=_json_load(row["payload_json"]),
+            created_at=row["created_at"],
+        )
+        for row in rows
+    ]
