@@ -234,26 +234,32 @@ def list_scope_policy_history(engagement_id: str) -> list[dict[str, Any]]:
 
 def record_scope_decision(
     request: ScopeRequest,
-    decision: ScopeDecision,
     *,
     created_by: str,
     task_id: str | None = None,
-) -> str:
-    """Append a scope decision only if it was evaluated against the current policy."""
+) -> ScopeDecision:
+    """Re-evaluate against the current policy and append the resulting decision."""
     actor = created_by.strip()
     if not actor:
         raise ValueError("Scope decision actor cannot be empty.")
-    if request.engagement_id != decision.engagement_id:
-        raise ValueError("Scope request and decision engagement IDs do not match.")
     with _connect() as connection:
-        latest = connection.execute(
-            "SELECT MAX(version) AS version FROM scope_policies WHERE engagement_id = ?",
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
             (request.engagement_id,),
         ).fetchone()
-        if latest["version"] is None:
+        if engagement is None or engagement["status"] != "active":
+            raise ValueError("Scope decision requires an active engagement.")
+        policy_row = connection.execute(
+            """
+            SELECT scope_policy_json FROM scope_policies
+            WHERE engagement_id = ? ORDER BY version DESC LIMIT 1
+            """,
+            (request.engagement_id,),
+        ).fetchone()
+        if policy_row is None:
             raise ValueError("Cannot record a scope decision without a saved policy.")
-        if int(latest["version"]) != decision.policy_version:
-            raise ValueError("Scope decision uses a stale policy version.")
+        policy = ScopePolicy.model_validate(_json_load(policy_row["scope_policy_json"]))
+        decision = evaluate_scope(policy, request)
         connection.execute(
             """
             INSERT INTO scope_decisions (
@@ -272,7 +278,7 @@ def record_scope_decision(
                 actor,
             ),
         )
-    return decision.decision_id
+    return decision
 
 
 def list_scope_decisions(
