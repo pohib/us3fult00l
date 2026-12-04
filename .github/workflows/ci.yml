@@ -174,3 +174,113 @@ jobs:
       - name: Validate Windows installer and launcher
         shell: pwsh
         run: ./tests/test_windows_installer.ps1
+
+
+  build-gui-windows:
+    needs: [quality]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install GUI and packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[gui]" "pyinstaller>=6.14,<7"
+      - name: Build Windows desktop GUI
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name APTT-GUI `
+            --collect-all PySide6 --collect-all shiboken6 `
+            --collect-all aptt --collect-all vre `
+            --collect-all httpx --collect-all pydantic --collect-all pydantic_settings `
+            --hidden-import PySide6.QtSvg --hidden-import PySide6.QtNetwork `
+            --add-data "knowledge-base;vre/knowledge_base" `
+            --add-data "assets/icons/app/aptt.svg;aptt/assets/icons/aptt.svg" `
+            --add-data "assets/icons/ui;aptt/assets/icons/ui" `
+            src/vre/gui/app.py
+          New-Item -ItemType Directory -Force release | Out-Null
+          Compress-Archive -Path dist/APTT-GUI -DestinationPath release/APTT-GUI-Windows-x64.zip -Force
+      - name: Upload Windows GUI bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: aptt-gui-windows-x64
+          path: release/APTT-GUI-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  build-gui-kali:
+    needs: [quality]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install GUI and packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[gui]" "pyinstaller>=6.14,<7"
+      - name: Build portable Linux desktop GUI
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name APTT-GUI \
+            --collect-all PySide6 --collect-all shiboken6 \
+            --collect-all aptt --collect-all vre \
+            --collect-all httpx --collect-all pydantic --collect-all pydantic_settings \
+            --hidden-import PySide6.QtSvg --hidden-import PySide6.QtNetwork \
+            --add-data "knowledge-base:vre/knowledge_base" \
+            --add-data "assets/icons/app/aptt.svg:aptt/assets/icons/aptt.svg" \
+            --add-data "assets/icons/ui:aptt/assets/icons/ui" \
+            src/vre/gui/app.py
+          mkdir -p release
+          tar -C dist -czf release/APTT-GUI-Kali-x86_64.tar.gz APTT-GUI
+      - name: Upload Kali GUI bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: aptt-gui-kali-x86_64
+          path: release/APTT-GUI-Kali-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-gui-preview:
+    needs:
+      - quality
+      - postgres-schema
+      - container-build
+      - fuzz-smoke
+      - windows-installer
+      - build-gui-windows
+      - build-gui-kali
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download platform GUI bundles
+        uses: actions/download-artifact@v7
+        with:
+          pattern: aptt-gui-*
+          path: release-assets
+          merge-multiple: true
+      - name: Publish rolling GUI preview release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: gui-preview
+          name: APTT GUI Preview (latest main)
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          draft: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: release-assets/*
+          body: |
+            Automated preview build of the current APTT desktop GUI from the latest successful main-branch CI run.
+
+            These are early, incomplete GUI builds intended for evaluation. The desktop client connects to the local APTT API; it does not include PostgreSQL, the API service, or the Worker. Install and start the APTT backend using the repository installer before launching the GUI.
+
+            See docs/gui-preview.md in the repository for setup instructions, current limitations, and troubleshooting.

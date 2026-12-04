@@ -2,6 +2,9 @@
 
 APTT is being developed as a standalone platform for authorized penetration testing, with a shared Core, CLI, native GUI, local API, persistent engagement workspace, and pluggable tool integrations. The current implementation includes the CLI/API foundation and an early API-backed PySide6 desktop shell; the complete GUI workspace and end-to-end assessment lifecycle remain in development. **No LLM is required to run APTT.**
 
+A preview build of the current desktop GUI for Windows and Kali Linux is published automatically after successful main-branch CI runs. See [GUI preview builds](docs/gui-preview.md) for backend prerequisites and launch instructions. These preview packages contain the desktop client only; the API, PostgreSQL, and Worker are provided by the normal APTT installation.
+
+
 ## Install the `aptt` terminal command
 
 The installer prepares the complete local runtime: system dependencies,
