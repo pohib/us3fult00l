@@ -27,21 +27,51 @@ aptt serve
 
 Running `aptt` without a subcommand displays CLI help. Start the optional local API explicitly with `aptt serve`; it binds to loopback only.
 
+Create and organize persistent workspaces before analyzing a campaign:
+
+```powershell
+# Create a project for one product, organization, or environment
+aptt projects create --name "Example environment"
+
+# Create a separate engagement under the returned project ID
+aptt engagements create --project-id <PROJECT_ID> --name "External assessment" --profile black_box --mode assisted --scope-json '{"include":["example.test"],"exclude":["admin.example.test"]}'
+
+# Attach a report to the active engagement
+aptt analyze .\scan.xml --format nmap_xml --engagement-id <ENGAGEMENT_ID>
+
+# Browse reports for only that engagement
+aptt history list --engagement-id <ENGAGEMENT_ID>
+
+# Close the campaign, then archive the project if desired
+aptt engagements set-status <ENGAGEMENT_ID> closed
+aptt projects set-status <PROJECT_ID> archived
+```
+
+Project and engagement IDs are stable UUIDs. Reports retain their engagement link, and recommendation status is stored separately per engagement. Closing an engagement prevents new reports from being attached while preserving its history. A project can be archived only after its active engagements have been closed or archived.
+
+The current `--scope-json` value is stored as declared scope metadata only. The full Scope Manager, authorization evidence model, and execution-time Scope Enforcement are still roadmap work; do not treat this metadata as a runtime permission check.
+
 Update a saved recommendation state directly from the terminal:
 
 ```powershell
 aptt recommendations set-status <RECOMMENDATION_ID> executed
 ```
 
-Supported states are `suggested`, `executed`, `inconclusive`, and `completed`.
+Supported states are `suggested`, `executed`, `inconclusive`, and `completed`. For an engagement-linked recommendation, add `--engagement-id <ENGAGEMENT_ID>` so its state is changed only in that engagement.
 
 ### 2. Local HTTP API (currently available; optional LLM client)
 
 A user pastes raw scanner output into Open WebUI. The model calls APTT with the original text, receives structured evidence, and explains the report. The API and CLI share the same parsers and report models.
 
 - Health: `GET http://127.0.0.1:8765/health`
-- Analysis: `POST http://127.0.0.1:8765/v1/analyze`
-- Report history: `GET http://127.0.0.1:8765/v1/reports`
+- Projects: `GET/POST http://127.0.0.1:8765/v1/projects`
+- Create an engagement: `POST http://127.0.0.1:8765/v1/projects/{project_id}/engagements`
+- List a project's engagements: `GET http://127.0.0.1:8765/v1/projects/{project_id}/engagements`
+- Read an engagement: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}`
+- Change engagement status: `PUT http://127.0.0.1:8765/v1/engagements/{engagement_id}/status`
+- Change project status: `PUT http://127.0.0.1:8765/v1/projects/{project_id}/status`
+- Analysis: `POST http://127.0.0.1:8765/v1/analyze` (optional `engagement_id` in the JSON body)
+- Report history: `GET http://127.0.0.1:8765/v1/reports` (optional `engagement_id` query parameter)
 - Saved report: `GET http://127.0.0.1:8765/v1/reports/{id}`
 - Compare reports: `GET http://127.0.0.1:8765/v1/reports/{before_id}/compare/{after_id}`
 - Update a recommendation status: `PUT http://127.0.0.1:8765/v1/recommendations/{recommendation_id}/status` with `{"status":"executed"}` (also accepts `suggested`, `inconclusive`, and `completed`)
