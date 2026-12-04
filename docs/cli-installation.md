@@ -115,12 +115,28 @@ To stop services without deleting the database volume:
 docker compose -f "$HOME/.local/share/aptt/app/compose.yaml" --project-directory "$HOME/.local/share/aptt/app" down
 ```
 
-## Updating
+## Updating an existing installation
 
-Rerun the installer. It performs a fast-forward-only Git update and preserves
-the existing `.env` and PostgreSQL volume. If the checkout contains local
-changes or has diverged from the remote branch, the installer stops rather
-than overwriting those changes.
+For an existing Kali/Linux installation, update the checkout and rerun the
+installer so that the launcher, images, and database schema are refreshed:
+
+```bash
+cd ~/.local/share/aptt/app
+git pull --ff-only
+bash scripts/install.sh
+```
+
+If APTT was installed as root, use `/root/.local/share/aptt/app`. The update
+preserves the existing `.env` and PostgreSQL volume. It performs a
+fast-forward-only Git update; local changes or divergent history stop the
+process rather than being overwritten.
+
+The Linux installer checks installed Debian packages through `dpkg-query`.
+When all dependencies are already present, it skips `apt-get update`
+entirely, so an unrelated broken third-party source (for example a ZeroTier
+repository returning HTTP 451) does not block an ordinary APTT application
+update. If a dependency is missing, APT still needs usable package indexes;
+the installer does not silently disable or rewrite third-party repositories.
 
 ## Current implementation boundary
 
