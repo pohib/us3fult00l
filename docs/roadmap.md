@@ -82,7 +82,7 @@ The following sections form the planned application navigation. They are grouped
 
 7. **Terminals & Sessions**
    - Managed local tool terminals with multiple tabs/sessions, readable dark terminal theme, search/copy, timestamps, exit status, and links to originating tasks.
-   - Separate remote authenticated access sessions and Access Contexts from local terminals. Show host, principal, authentication context, privilege level, confirmed capabilities, connection state, and evidence.
+   - Separate remote authenticated access sessions, shell sessions, C2-managed sessions, Access Contexts, and local terminals. Show host, principal, authentication context, privilege level, confirmed capabilities, connection state, transport, originating task/PoC, and evidence.
    - Session actions and sensitive output are auditable; terminal UI must not imply a remote session exists merely because a local process is open.
 
 8. **Attack Paths**
@@ -134,7 +134,7 @@ The following sections form the planned application navigation. They are grouped
 2. External Reconnaissance — asset discovery, DNS, network, TLS, web/API, exposed services, and external attack-surface mapping.
 3. Vulnerability Research — normalize evidence, identify products/versions, correlate CVEs and advisories, assess applicability, confidence, and coverage gaps.
 4. PoC Engineering — discover and review existing PoCs; generate diagnostic PoCs; where technically feasible generate full exploit PoCs; document, validate, diagnose failures, revise, and retest.
-5. Initial Access — distinguish candidate vulnerabilities, diagnostic confirmation, exploit attempts, and actually established access contexts.
+5. Initial Access — distinguish candidate vulnerabilities, diagnostic confirmation, exploit attempts, and actually established access contexts. A reverse/bind shell or other command channel is one possible outcome, not a mandatory success condition; establish it only from independently observed session evidence.
 6. Internal Reconnaissance — collect and normalize scoped host, endpoint, identity, network, service, package, configuration, and trust evidence from confirmed access contexts or supplied artifacts.
 7. Privilege Escalation Research — analyze local privilege boundaries, permissions, services, packages, kernel/build evidence, identities, and applicable vulnerabilities; track hypotheses and confirmed transitions separately.
 8. Persistence Research — assess persistence exposure and defensive visibility using authorized benign/reversible validation; track test artifacts and cleanup state.
@@ -155,6 +155,11 @@ The following sections form the planned application navigation. They are grouped
 - **Retest lifecycle:** track generated → statically reviewed → ready for analyst validation → attempted → validated / failed / inconclusive / incompatible / blocked by missing evidence. A repaired PoC must be retested; a code change alone is not proof of repair.
 - Prevent blind infinite rewrite loops. Bound retries by distinct evidence or meaningful hypotheses, detect repeated failures, and return a clear blocker/alternative research path when progress is not evidence-supported.
 - Apply the same PoC lifecycle to initial-access and privilege-escalation research while explicitly identifying the intended transition and required privilege context.
+- **Shell and session outcome modeling:** PoC specifications must declare whether the intended result is a diagnostic signal, one-shot command execution, a non-interactive command channel, or an interactive shell/session. Treat these as distinct outcomes with explicit prerequisites, expected evidence, limitations, and validation states. A successful command response must never be reported as an established interactive session.
+- **Authorized shell-delivery research:** when technically relevant to a confirmed finding, assess whether the target and engagement conditions support a controlled reverse connection, bind connection, existing authenticated channel, agent-based session, or another documented access mechanism. Record required network direction, listener/callback endpoint, protocol, platform, privilege context, egress/reachability assumptions, and failure conditions. Do not assume reverse connectivity is possible merely because command execution works.
+- Generated PoCs may include a documented, operator-reviewable shell/session integration path for explicitly authorized lab or engagement targets. Keep vulnerability verification, exploit execution, shell establishment, and session interaction as separate stages; require the applicable scope/action permission and approval before any intrusive execution. Provide a harmless diagnostic mode where feasible and preserve a non-shell fallback when interactive access is unsupported or unnecessary.
+- **PoC-to-session handoff:** if a PoC reports a possible callback, APTT must wait for independently observed listener/session evidence before creating an Access Context. Correlate the callback with the engagement, exact target, PoC revision, task, time window, and operator; reject or quarantine unexpected callbacks rather than silently attaching them to an engagement.
+- Generated PoC artifacts and guides must disclose network side effects, ports/protocols, callback/listener requirements, expected telemetry, cleanup obligations, and recovery steps. No generated PoC may silently launch a listener, establish persistence, or execute follow-on commands.
 
 ### Product-level acceptance criteria
 - A clean installation exposes the APTT CLI and GUI entry points with consistent product/version metadata and one shared persistent workspace.
@@ -245,6 +250,10 @@ APTT is intended to coordinate an iterative, evidence-driven assessment from ini
 
 - **Initial access and privilege escalation are distinct access transitions.** A vulnerable service, a successful diagnostic check, an exploit attempt, and an actually obtained interactive/non-interactive access context are separate facts. APTT must never infer that an account was created, a session exists, or elevated privileges were obtained unless evidence confirms it.
 - **Access Context:** record the affected asset, principal/account, access mechanism, authentication context, observed privilege level, confirmed capabilities, collection time, provenance, and unknowns. Support multiple simultaneous contexts per asset and engagement, and preserve their history as access changes.
+- **Command channels, shells, and C2:** model reverse shells, bind shells, authenticated remote shells, agent-based sessions, and other authorized command channels as distinct access mechanisms with explicit transport and capability metadata. C2 is an optional, separately controlled integration layer—not a prerequisite for APTT Core and not synonymous with every shell. Support documented adapters to compatible, operator-controlled C2/session platforms where available, while retaining manual and non-C2 session workflows.
+- A session record must capture its originating engagement/target, callback or connection direction, listener/controller identity, transport/protocol, timestamps, principal, privilege level, host/platform, session state, confirmed capabilities, originating task/PoC revision, and provenance. Distinguish listener started, callback observed, session authenticated/established, command channel responsive, and session closed/expired; none implies the next.
+- The planner may recommend a shell or C2/session path only when the current Access Context, target evidence, network reachability, egress constraints, platform, scope, permitted action category, and engagement approvals support it. If prerequisites are unknown, create focused evidence-gathering tasks instead of guessing.
+- C2/session operations require explicit target/action authorization, operator approval, visible listener and callback configuration, bounded session lifetime, task/session audit linkage, emergency stop, and cleanup/recovery tracking. No covert third-party infrastructure, unauthorized persistence, or unapproved execution.
 - **Persistence Research:** assess whether persistence mechanisms or weaknesses are present and whether authorized, benign, reversible validation can demonstrate detection and response. Track observed mechanism, required privilege, evidence, telemetry/detection outcome, test artifact, cleanup status, and residual uncertainty. Do not equate a persistence hypothesis with established persistence.
 - **Post-Exploitation Research:** organize scoped, evidence-based assessment of the capabilities and exposure available from a confirmed access context: host configuration, identity and privilege boundaries, services, applications, permitted data exposure, network relationships, and security-control visibility. Record what was inspected and its coverage; do not infer that accessible data was collected or transferred.
 - **Lateral Movement and pivot research:** model relationships and potential paths between assets using evidence about network reachability, trust, identity, and permissions. A possible path is not a confirmed transition; each transition requires its own evidence and access context.
@@ -359,6 +368,9 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Distinguish diagnostic/verification PoCs from full exploit PoCs
 - [ ] Generate diagnostic PoCs when existing verification coverage is missing and sufficient evidence exists
 - [ ] Design an Exploit PoC generation workflow for cases where no suitable public PoC exists; use available vulnerability details, affected product/version/platform, and evidence to determine feasibility
+- [ ] Extend PoC outcome planning to distinguish diagnostic response, one-shot command execution, non-interactive channel, and interactive shell/session; support evidence-based assessment of reverse, bind, authenticated, and agent-mediated access options where relevant
+- [ ] Define a PoC-to-session contract: explicit prerequisites and network assumptions, separately approved execution, independently observed callback/session evidence, provenance linking, and no automatic promotion from command execution to an established session
+- [ ] Add tests and fixtures for callback absent/late/unexpected, listener unavailable, egress blocked, wrong target, session established but command channel unresponsive, and clean session closure
 - [ ] Generated exploit PoCs must be accompanied by a clear risk warning describing potential availability, integrity, confidentiality, and data-impact consequences; do not add mandatory sandboxing or extra generation-confirmation gates beyond the warning
 - [ ] Generate a usage guide for each generated PoC: prerequisites, dependencies, configuration, parameters, invocation, expected output, troubleshooting, limitations, and cleanup/recovery notes
 - [ ] Track generated PoC provenance and validation state; distinguish static/code checks from successful runtime validation
@@ -411,6 +423,10 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Background Worker for long-running scans, imports, enrichment, analysis, and reports, with persisted progress across application restarts
 - [ ] Terminal Manager for launching supported local tools, capturing stdout/stderr/exit status, associating output with tasks, and managing interactive local terminals
 - [ ] Separate management of optional authenticated remote-host connections and local tool terminals
+- [ ] Add a Session & C2 Integration Manager for authorized reverse/bind shell, authenticated shell, and agent/C2 session workflows; keep listener/controller configuration, session lifecycle, and local terminals as distinct entities
+- [ ] Add explicit session lifecycle states (listener configured/started, callback observed, session established, channel responsive, disconnected/expired/closed, failed, rejected) with evidence and task/PoC provenance
+- [ ] Require scope/action revalidation and explicit operator approval before listener activation, exploit-triggered callbacks, session commands, or C2 tasking; provide bounded lifetime, emergency stop, and cleanup/recovery records
+- [ ] Add GUI session workspace with active/closed sessions, transport, target, principal, privilege, originating task/PoC, connection state, capabilities, and auditable operator actions
 - [ ] Tool Integration Layer with common adapter contracts for discovery, version/capability checks, invocation, output collection, and raw artifact retention
 - [ ] Watched-directory ingestion for new/changed scanner artifacts, with deduplication and import status
 - [ ] Optional remote result-submission/collector adapters; no mandatory permanent listener or resident agent
@@ -461,6 +477,10 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Connect planner recommendations to Task Manager so analyst-approved or policy-eligible tasks can be queued, tracked, resumed, and linked to resulting evidence
 - [ ] Add domain-specific follow-up workflows for web/API, AD/identity, Linux/Windows, Wi-Fi, mobile, cloud, containers/Kubernetes, databases, IoT, source-code/dependency analysis, persistence assessment, post-exploitation research, lateral-movement research, and cleanup/recovery
 - [ ] Add initial-access and privilege-escalation workflows that consume the current Access Context and distinguish vulnerability confirmation from actual access/elevation
+- [ ] Extend follow-up planning to evaluate whether a confirmed access mechanism can provide a command channel or interactive shell; assess reverse/bind connectivity, authenticated channels, agent/C2 options, target egress/reachability, and platform constraints from evidence rather than assumptions
+- [ ] After a confirmed callback/session, ingest session metadata and scoped internal reconnaissance evidence into the same engagement; create a new Access Context only after the session is independently verified
+- [ ] When shell/C2 prerequisites are missing or a channel fails, generate specific evidence requests and troubleshooting tasks (for example reachability, listener availability, protocol mismatch, target egress, or privilege constraints) and resume planning when results arrive
+- [ ] Keep C2/session workflows optional and adapter-driven; manual shell evidence and non-C2 authenticated sessions remain first-class paths
 - [ ] Add Linux and Windows privilege-escalation evidence analysis; correlate local configuration, identity, services, packages, permissions, and applicable vulnerabilities with explicit evidence and confidence
 - [ ] Extend PoC discovery and generation workflows to privilege-escalation findings, using the same diagnostic-versus-full-exploit lifecycle and usage-guide requirements as initial-access findings
 - [ ] Add Persistence Research workflows to identify relevant persistence exposure, assess required privileges and defensive visibility, and record authorized benign/reversible validation outcomes without treating hypotheses as confirmed persistence
@@ -538,6 +558,8 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - Follow-up commands must be generated by deterministic APTT Core logic, tied to a specific evidence gap and discovered target; no generic command dumps and no LLM dependency.
 - An empty or no-open-ports scan must produce explicit coverage limitations and prioritized next-step guidance.
 - Public PoC metadata is not described as a validated exploit.
+- PoC outcome states distinguish diagnostic response, command execution, callback observed, session established, and responsive interactive shell; no state is inferred from a preceding state.
+- Shell/C2 recommendations and PoC handoffs are evidence-driven, engagement-scoped, explicitly approved, auditable, and do not silently start listeners or execute follow-on actions.
 - Diagnostic PoC success is recorded as evidence for the tested condition, not as proof of every exploit precondition or impact.
 - Provisional CVSS scores include a versioned vector and rationale, disclose unknown metrics, and are not presented as official vendor/CNA scores.
 - Every generated Exploit PoC is accompanied by a risk warning and a usage guide; generation is not represented as runtime validation.
