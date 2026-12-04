@@ -15,6 +15,7 @@ from vre import __version__
 from vre.api.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
+    AssetCreateRequest,
     EngagementCreateRequest,
     EngagementStatusUpdate,
     ProjectCreateRequest,
@@ -28,6 +29,7 @@ from vre.api.schemas import (
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
+from vre.core.assets import AssetRecord, AssetObservationRecord
 from vre.core.models import ServiceResearch
 from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskStatus
@@ -35,9 +37,11 @@ from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
 from vre.storage import (
+    add_asset_observation,
     create_engagement,
     create_project,
     create_task,
+    get_asset,
     get_engagement,
     get_engagement_recommendations,
     get_project,
@@ -46,6 +50,7 @@ from vre.storage import (
     get_scope_policy,
     get_task,
     get_task_artifact,
+    list_assets,
     list_engagements,
     list_projects,
     list_reports,
@@ -332,6 +337,77 @@ def project_status_endpoint(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"project_id": project_id, "status": request.status}
 
+
+
+@app.post("/v1/engagements/{engagement_id}/assets")
+def create_engagement_asset_endpoint(
+    engagement_id: str, request: AssetCreateRequest
+) -> dict[str, object]:
+    """Record an asset identity and an engagement-scoped observation."""
+    try:
+        asset, observation = add_asset_observation(
+            engagement_id,
+            request.asset_type,
+            request.value,
+            display_name=request.display_name,
+            attributes=request.attributes,
+            source=request.source,
+            source_ref=request.source_ref,
+            confidence=request.confidence,
+            details=request.details,
+            observed_at=request.observed_at,
+            created_by=request.created_by,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "asset": asset.model_dump(mode="json"),
+        "observation": observation.model_dump(mode="json"),
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/assets")
+def engagement_assets_endpoint(engagement_id: str) -> dict[str, object]:
+    """List only assets linked to the requested engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return {
+        "assets": [
+            {
+                **item,
+                "asset": item["asset"].model_dump(mode="json"),
+                "first_seen": item["first_seen"].isoformat(),
+                "last_seen": item["last_seen"].isoformat(),
+                "latest_observed_at": (
+                    item["latest_observed_at"].isoformat()
+                    if item["latest_observed_at"] is not None else None
+                ),
+            }
+            for item in list_assets(engagement_id)
+        ]
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/assets/{asset_id}")
+def engagement_asset_endpoint(
+    engagement_id: str, asset_id: str
+) -> dict[str, object]:
+    """Read an asset only when it is linked to the selected engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    item = get_asset(asset_id, engagement_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Asset not found in engagement")
+    return {
+        **item,
+        "asset": item["asset"].model_dump(mode="json"),
+        "first_seen": item["first_seen"].isoformat(),
+        "last_seen": item["last_seen"].isoformat(),
+        "latest_observed_at": (
+            item["latest_observed_at"].isoformat()
+            if item["latest_observed_at"] is not None else None
+        ),
+    }
 
 
 @app.get("/v1/engagements/{engagement_id}/scope")
