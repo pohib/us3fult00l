@@ -57,7 +57,11 @@ def test_failed_task_retry_increments_attempt_and_respects_limit() -> None:
     )
 
     assert retry.current is TaskStatus.QUEUED
-    assert retry.attempt == 2
+    assert retry.attempt == 1
+    dispatched = transition_task(
+        retry.current, TaskAction.DISPATCH, attempt=retry.attempt, max_attempts=3
+    )
+    assert dispatched.attempt == 2
 
     with pytest.raises(ValueError, match="retry limit"):
         transition_task(
