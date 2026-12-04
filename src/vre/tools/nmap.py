@@ -85,6 +85,13 @@ class NmapAdapter:
         if profile != "quick_tcp":
             raise ValueError("Only the bounded quick_tcp profile is currently supported.")
         normalized_target = self.normalize_target(target)
+        try:
+            ipaddress.ip_address(normalized_target)
+        except ValueError as exc:
+            raise ValueError(
+                "Nmap quick_tcp requires a literal IP address; hostname/CIDR "
+                "execution is unavailable until DNS and network ranges are Scope-bound."
+            ) from exc
         return ToolCommand(
             executable=executable_path or self.binary_name,
             target=normalized_target,
