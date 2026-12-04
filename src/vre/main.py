@@ -210,7 +210,9 @@ def _build_parser() -> argparse.ArgumentParser:
     task_create.add_argument("--engagement-id", required=True)
     task_create.add_argument("--type", dest="task_type", required=True)
     task_create.add_argument("--target", required=True)
-    task_create.add_argument("--action", choices=[item.value for item in ScopeAction], required=True)
+    task_create.add_argument(
+        "--action", choices=[item.value for item in ScopeAction], required=True
+    )
     task_create.add_argument("--tool-id", required=True)
     task_create.add_argument("--idempotency-key", required=True)
     task_create.add_argument("--created-by", default=getpass.getuser())
@@ -225,7 +227,9 @@ def _build_parser() -> argparse.ArgumentParser:
     task_show.add_argument("task_id")
     task_transition = task_sub.add_parser("transition", help="Apply a task lifecycle action.")
     task_transition.add_argument("task_id")
-    task_transition.add_argument("--action", choices=[item.value for item in TaskAction], required=True)
+    task_transition.add_argument(
+        "--action", choices=[item.value for item in TaskAction], required=True
+    )
     task_transition.add_argument("--actor", default=getpass.getuser())
     task_transition.add_argument("--result-json")
     task_transition.add_argument("--error")
