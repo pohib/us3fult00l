@@ -317,6 +317,46 @@ def test_cli_creates_workspace_and_attaches_reports_to_engagement(
 
 
 
+def test_cli_asset_inventory_add_list_and_show(capsys) -> None:
+    from vre.main import run
+
+    run(["projects", "create", "--name", "Asset CLI workspace"])
+    project = json.loads(capsys.readouterr().out)
+    run([
+        "engagements", "create",
+        "--project-id", project["project_id"],
+        "--name", "Asset assessment",
+        "--scope-mode", "unscoped",
+    ])
+    engagement = json.loads(capsys.readouterr().out)
+
+    run([
+        "assets", "add",
+        "--engagement-id", engagement["engagement_id"],
+        "--type", "ip_address",
+        "--value", "192.0.2.10",
+        "--source", "manual",
+        "--confidence", "high",
+        "--attributes-json", '{"platform":"windows"}',
+    ])
+    added = json.loads(capsys.readouterr().out)
+    asset_id = added["asset"]["asset_id"]
+    assert added["asset"]["canonical_value"] == "192.0.2.10"
+
+    run(["assets", "list", "--engagement-id", engagement["engagement_id"]])
+    listing = json.loads(capsys.readouterr().out)
+    assert len(listing) == 1
+    assert listing[0]["asset"]["asset_id"] == asset_id
+
+    run([
+        "assets", "show", asset_id,
+        "--engagement-id", engagement["engagement_id"],
+    ])
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["asset"]["asset_id"] == asset_id
+    assert shown["observation_count"] == 1
+
+
 def test_cli_history_list_formats_database_datetime_values(capsys, monkeypatch) -> None:
     from datetime import UTC, datetime
 
