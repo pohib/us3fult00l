@@ -54,6 +54,7 @@ class MainWindow(QMainWindow):
         ("Engagements", "engagements"),
         ("Assets", "assets"),
         ("Findings", "findings"),
+        ("Recommendations", "recommendations"),
         ("Tasks", "tasks"),
         ("Reports", "reports"),
         ("Timeline", "timeline"),
@@ -366,6 +367,9 @@ class MainWindow(QMainWindow):
         paths = {
             "assets": f"/v1/engagements/{self.engagement_id}/assets",
             "findings": f"/v1/engagements/{self.engagement_id}/findings",
+            "recommendations": (
+                f"/v1/engagements/{self.engagement_id}/recommendations"
+            ),
             "tasks": f"/v1/engagements/{self.engagement_id}/tasks",
             "reports": "/v1/reports",
             "timeline": f"/v1/engagements/{self.engagement_id}/timeline",
@@ -394,6 +398,7 @@ class MainWindow(QMainWindow):
         keys = {
             "assets": "assets",
             "findings": "findings",
+            "recommendations": "recommendations",
             "tasks": "tasks",
             "reports": "reports",
             "timeline": "events",
@@ -418,6 +423,17 @@ class MainWindow(QMainWindow):
                     "status": item.get("status"),
                     "occurrence_count": item.get("occurrence_count"),
                     "last_seen": item.get("last_seen"),
+                }
+                for item in rows
+            ]
+        if page_id == "recommendations":
+            return [
+                {
+                    **item.get("recommendation", {}),
+                    "recommendation_id": item.get("recommendation_id"),
+                    "status": item.get("status"),
+                    "occurrence_count": item.get("occurrence_count"),
+                    "priority": item.get("recommendation", {}).get("priority"),
                 }
                 for item in rows
             ]
@@ -471,6 +487,12 @@ class MainWindow(QMainWindow):
                 ("Status", "status"), ("Severity", "severity"), ("Title", "title"),
                 ("Host", "host"), ("Port", "port"), ("Finding ID", "finding_id"),
                 ("Occurrences", "occurrence_count")
+            ],
+            "recommendations": [
+                ("Status", "status"), ("Priority", "priority"),
+                ("Objective", "objective"), ("Target", "target"),
+                ("Occurrences", "occurrence_count"),
+                ("Recommendation ID", "recommendation_id")
             ],
             "tasks": [
                 ("Type", "task_type"), ("Target", "target"), ("Tool", "tool_id"),
