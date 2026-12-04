@@ -227,6 +227,9 @@ def research_services(
     sources: list[str] = []
     candidates_by_service: dict[int, dict[str, VulnerabilityCandidate]] = {}
     unique_candidates: dict[str, VulnerabilityCandidate] = {}
+    completed_indexes: set[int] = set()
+    failed_indexes: set[int] = set()
+    deferred_indexes: set[int] = set()
 
     query_groups = [
         ("cpe", key, indexes) for key, indexes in cpe_groups.items()
@@ -270,8 +273,10 @@ def research_services(
                             )
                     except SourceUnavailableError as exc:
                         warnings.append(str(exc))
+                        failed_indexes.update(indexes)
                         break
 
+                    completed_indexes.update(indexes)
                     for candidate in matches:
                         confidence = "low" if query_type == "keyword" else candidate.confidence
                         enriched_candidate = candidate.model_copy(
@@ -297,22 +302,51 @@ def research_services(
         except SourceUnavailableError as exc:
             warnings.append(str(exc))
 
+    selected_indexes = {
+        index for _, _, indexes in selected_queries for index in indexes
+    }
+    for _, _, indexes in query_groups[query_limit:]:
+        deferred_indexes.update(indexes)
+    deferred_indexes.update(selected_indexes - completed_indexes - failed_indexes)
+    for index in deferred_indexes:
+        service_notes.setdefault(index, []).append(
+            "NVD lookup was deferred by the per-analysis query budget or an earlier "
+            "source failure; no-CVE conclusions are not available for this service."
+        )
+
     all_candidates = list(unique_candidates.values())
     enriched, extra_warnings, extra_sources = _enrich_candidates(all_candidates)
     warnings.extend(extra_warnings)
     sources.extend(extra_sources)
     enriched_by_id = {candidate.cve_id: candidate for candidate in enriched}
 
-    results = [
-        ServiceResearch(
-            fingerprint=service,
-            candidates=[
-                enriched_by_id[cve_id]
-                for cve_id in candidates_by_service.get(index, {})
-                if cve_id in enriched_by_id
-            ],
-            notes=service_notes.get(index, []),
+    results = []
+    for index, service in enumerate(services):
+        completed = index in completed_indexes
+        failed = index in failed_indexes
+        deferred = index in deferred_indexes
+        if failed and (completed or deferred):
+            lookup_status = "partial"
+        elif failed:
+            lookup_status = "failed"
+        elif deferred and completed:
+            lookup_status = "partial"
+        elif deferred:
+            lookup_status = "deferred"
+        elif completed:
+            lookup_status = "completed"
+        else:
+            lookup_status = "not_attempted"
+        results.append(
+            ServiceResearch(
+                fingerprint=service,
+                candidates=[
+                    enriched_by_id[cve_id]
+                    for cve_id in candidates_by_service.get(index, {})
+                    if cve_id in enriched_by_id
+                ],
+                notes=service_notes.get(index, []),
+                lookup_status=lookup_status,
+            )
         )
-        for index, service in enumerate(services)
-    ]
     return results, warnings, list(dict.fromkeys(sources))
