@@ -3,7 +3,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from vre.config import settings
-from vre.core.models import FollowUpRecommendation, ResearchReport
+from vre.core.models import (
+    FollowUpRecommendation,
+    HostFingerprint,
+    ResearchReport,
+    ServiceFingerprint,
+    ServiceResearch,
+)
 from vre.core.scope import (
     ScopeAction,
     ScopePolicy,
@@ -239,6 +245,56 @@ def test_asset_observation_rows_are_append_only() -> None:
                 "UPDATE asset_observations SET source = ? WHERE observation_id = ?",
                 ("changed", observation.observation_id),
             )
+
+
+def test_saved_reports_populate_engagement_asset_inventory() -> None:
+    project = create_project("Report-driven asset inventory")
+    engagement = create_engagement(project.project_id, "Recon campaign")
+    host = HostFingerprint(
+        address="192.0.2.44",
+        hostname="web.example.test",
+        status="up",
+    )
+    service = ServiceResearch(
+        fingerprint=ServiceFingerprint(
+            host="192.0.2.44",
+            port=443,
+            service="https",
+            source="nmap",
+        )
+    )
+
+    first_report_id = save_report(
+        ResearchReport(
+            parser="nmap_xml",
+            engagement_id=engagement.engagement_id,
+            hosts=[host],
+            services=[service],
+        )
+    )
+    second_report_id = save_report(
+        ResearchReport(
+            parser="nmap_xml",
+            engagement_id=engagement.engagement_id,
+            hosts=[host],
+            services=[service],
+        )
+    )
+
+    inventory = list_assets(engagement.engagement_id)
+    assert len(inventory) == 1
+    assert inventory[0]["asset"].canonical_value == "192.0.2.44"
+    assert inventory[0]["asset"].display_name == "web.example.test"
+    assert inventory[0]["observation_count"] == 2
+
+    observations = list_asset_observations(
+        inventory[0]["asset"].asset_id, engagement.engagement_id
+    )
+    assert {item.source_ref for item in observations} == {
+        f"report:{first_report_id}",
+        f"report:{second_report_id}",
+    }
+    assert observations[0].details["services"][0]["port"] == 443
 
 
 def test_asset_observations_reject_closed_engagements() -> None:
