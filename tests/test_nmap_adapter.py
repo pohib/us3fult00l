@@ -1,4 +1,11 @@
-import hashlib\nfrom datetime import UTC, datetime\n\nimport pytest\n\nfrom vre.core.exceptions import ScanParseError\nfrom vre.tools.adapter import ProcessResult\nfrom vre.tools.nmap import NmapAdapter
+import hashlib
+from datetime import UTC, datetime
+
+import pytest
+
+from vre.core.exceptions import ScanParseError
+from vre.tools.adapter import ProcessResult
+from vre.tools.nmap import NmapAdapter
 
 
 def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
@@ -7,7 +14,13 @@ def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
 
     assert command.executable == "nmap"
     assert command.args == (
-        "-sT", "-T2", "-F", "-oX", "-", "--reason", "192.0.2.10"
+        "-sT",
+        "-T2",
+        "-F",
+        "-oX",
+        "-",
+        "--reason",
+        "192.0.2.10",
     )
 
 
@@ -48,7 +61,6 @@ def test_nmap_adapter_rejects_unsupported_profiles() -> None:
         NmapAdapter().build_command(
             target="192.0.2.10", options={"profile": "arbitrary"}
         )
-
 
 
 def test_nmap_adapter_parses_xml_and_preserves_source_hash() -> None:
