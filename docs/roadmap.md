@@ -653,7 +653,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Keep PoC generation separate from PoC execution; never silently execute downloaded or generated code
 
 ## Milestone 4 — Research workspace
-- [ ] Projects, targets, assets, and engagements with per-target assessment profile and explicit authorized scope
+- [ ] Projects, targets, assets, and engagements with per-target assessment profile and optional technical Scope
 - [ ] Implement project/engagement ownership and data-isolation rules; support multiple engagements per project without inheriting scope, credentials, approvals, or task policy
 - [ ] Link targets/assets and evidence across engagements through reviewed correlation while preserving engagement-specific provenance, authorization, and validation state
 - [ ] Keep all lifecycle stages, internal discovery, privilege escalation, and lateral-movement transitions in the same engagement when they belong to the same authorized campaign
@@ -713,8 +713,8 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Watched-directory ingestion for new/changed scanner artifacts, with deduplication and import status
 - [ ] Optional remote result-submission/collector adapters; no mandatory permanent listener or resident agent
 - [ ] Event-driven feedback loop from new evidence through normalization, correlation, coverage and attack-graph refresh, and planner reevaluation
-- [ ] Engagement setup wizard for black-box / gray-box / white-box profiles, authorized scope, exclusions, credentials context, and permitted test categories
-- [ ] Add Scope & Authorization wizard step with target inclusions/exclusions, authorization metadata, time windows, permitted action categories, per-target overrides, and preflight summary
+- [ ] Engagement setup wizard for black-box / gray-box / white-box profiles, optional technical Scope, exclusions, credentials context, and permitted test categories
+- [ ] Add Scope wizard step with target inclusions/exclusions, time windows, permitted action categories, per-target overrides, and preflight summary; do not collect or confirm legal authorization
 - [ ] Add explicit-scope (default) and unrestricted-target-scope (“Без ограничений по Scope”) modes with persistent visibility, exclusions, and clear action/impact limits. Do not add legal authorization confirmation or consent gates; show the legal-responsibility notice in product documentation only.
 - [ ] Add central Scope Manager and mandatory Scope Enforcement checks at queue time and immediately before execution; revalidate DNS, redirects, resolved targets, policy version, action category, and time window
 - [x] Add the reusable PostgreSQL-backed execution-time Scope Gate foundation: require a persisted allowed preflight decision, verify its engagement/target/action/port/protocol/third-party context, re-evaluate the latest immutable policy immediately before process creation, persist the fresh decision, and fail closed. This primitive is injectable into the subprocess executor; it does not complete universal queue-time enforcement, DNS/redirect resolution, approval workflows, or emergency stop.
