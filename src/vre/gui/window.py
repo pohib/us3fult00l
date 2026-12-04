@@ -1185,7 +1185,7 @@ class MainWindow(QMainWindow):
             action_buttons[action] = action_button
         task_actions.addStretch(1)
         refresh_button = QPushButton("Refresh details")
-        refresh_button.clicked.connect(load_details)
+        refresh_button.clicked.connect(lambda: load_details())
         task_actions.addWidget(refresh_button)
         layout.addLayout(task_actions)
 
