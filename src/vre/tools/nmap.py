@@ -30,7 +30,7 @@ class NmapAdapter:
             self.binary_name,
             tool_id=self.capability.tool_id,
             version_args=("--version",),
-            version_pattern=r"Nmap version\\s+([0-9.]+)",
+            version_pattern=r"Nmap version\s+([0-9.]+)",
         )
 
     @staticmethod
