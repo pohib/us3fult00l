@@ -116,6 +116,7 @@ class KnowledgeBase:
         self.root = (root or default_kb_root()).resolve()
         if not self.root.is_dir():
             raise KnowledgeBaseError(f"KB directory does not exist: {self.root}")
+        self._articles_cache: list[KnowledgeArticle] | None = None
 
     def _paths(self) -> list[Path]:
         return sorted(
@@ -126,14 +127,19 @@ class KnowledgeBase:
         )
 
     def articles(self) -> list[KnowledgeArticle]:
-        return [_article(path, self.root) for path in self._paths()]
+        if self._articles_cache is None:
+            self._articles_cache = [
+                _article(path, self.root) for path in self._paths()
+            ]
+        return list(self._articles_cache)
 
     def categories(self) -> list[dict[str, Any]]:
+        articles = self.articles()
         result = []
         for path in sorted(self.root.iterdir()):
             if path.is_dir() and not path.name.startswith("."):
-                articles = [
-                    item for item in self.articles()
+                category_articles = [
+                    item for item in articles
                     if item.path.startswith(path.name + "/")
                     and item.path.rsplit("/", 1)[-1] != "README.md"
                     and item.path.rsplit("/", 1)[-1] != "KB-INDEX.md"
@@ -141,7 +147,7 @@ class KnowledgeBase:
                 result.append({
                     "name": path.name,
                     "path": path.name,
-                    "article_count": len(articles),
+                    "article_count": len(category_articles),
                 })
         return result
 
