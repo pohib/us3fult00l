@@ -113,7 +113,10 @@ BUILTIN_TOOL_CAPABILITIES = (
         import_formats=("nmap_text", "nmap_xml", "nmap_grepable"),
         output_formats=("nmap_text", "nmap_xml", "nmap_grepable"),
         integration_level="command_guidance",
-        notes="APTT can suggest bounded Nmap follow-up commands and import scan output; it does not launch Nmap.",
+        notes=(
+            "APTT can suggest bounded Nmap follow-up commands and import scan output; "
+            "it does not launch Nmap."
+        ),
     ),
     ToolCapability(
         tool_id="nuclei",
