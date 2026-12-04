@@ -369,3 +369,45 @@ def test_worker_retry_preserves_artifacts_from_each_attempt(monkeypatch) -> None
     assert f"nmap-{task.task_id}-attempt-2.xml" in names
     assert f"nmap-{task.task_id}-attempt-2.normalized.json" in names
     assert f"aptt-report-{task.task_id}-attempt-2.json" in names
+
+
+
+def test_worker_saves_scan_report_when_external_enrichment_fails(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun />",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml", source_name="nmap-enrichment-failure.xml", services=[]
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    def fail_enrichment(_services):
+        raise RuntimeError("simulated NVD outage")
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
+    monkeypatch.setattr("vre.worker.research_services", fail_enrichment)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-enrichment-failure"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None
+    assert completed.status is TaskStatus.SUCCEEDED
+    report = get_report(completed.result["report_id"])
+    assert report is not None
+    assert any("Service enrichment failed" in item for item in report.warnings)
