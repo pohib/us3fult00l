@@ -325,7 +325,6 @@ def test_worker_retry_preserves_artifacts_from_each_attempt(monkeypatch) -> None
         idempotency_key="worker-retry-artifacts-001",
         created_by="worker-test",
         input_data={"profile": "quick_tcp"},
-        max_attempts=2,
         third_party=False,
     )
     attempts: list[int] = []
