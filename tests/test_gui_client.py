@@ -320,3 +320,30 @@ def test_gui_api_client_downloads_artifact_bytes_and_hash(tmp_path) -> None:
         "size_bytes": len(content),
         "sha256": digest,
     }
+
+
+def test_gui_api_client_rejects_artifact_hash_mismatch(tmp_path) -> None:
+    from vre.gui.client import ApiClientError
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b"tampered",
+            headers={"X-Content-SHA256": "0" * 64},
+        )
+
+    client = ApiClient(
+        "http://aptt.test",
+        "gui-token",
+        transport=httpx.MockTransport(handler),
+    )
+    destination = tmp_path / "must-not-exist.bin"
+    try:
+        with pytest.raises(ApiClientError, match="SHA-256"):
+            client.download_to_file(
+                "/v1/tasks/task-1/artifacts/artifact-1", str(destination)
+            )
+    finally:
+        client.close()
+
+    assert not destination.exists()
