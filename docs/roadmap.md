@@ -605,9 +605,10 @@ below remain the source of truth for individual acceptance items.
   surfaces.
 - An initial project asset registry is now available: canonical identities are
   reused within a Project, while explicit Engagement links and append-only
-  observation provenance remain isolated per campaign. CLI/API add, list, and
-  show operations are implemented; full target/asset graph correlation remains
-  incomplete.
+  observation provenance remain isolated per campaign. CLI/API add, list, show,
+  and observation-history operations are implemented; saved reports automatically
+  synchronize parsed hosts/services into the selected Engagement's inventory.
+  Full target/asset graph correlation remains incomplete.
 - The Worker currently executes only the bounded Nmap quick_tcp path and
   authorized per-port service detection. The wider tool registry is a
   capability catalog, not a set of runnable adapters.
