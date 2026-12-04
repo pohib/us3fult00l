@@ -139,7 +139,7 @@ aptt tasks artifacts <TASK_ID>
 aptt tasks artifacts <TASK_ID> --download <ARTIFACT_ID> --output /app/data/artifact.xml
 ```
 
-Operating modes control how tasks are scheduled and dispatched; they are not a legal authorization confirmation. Worker execution revalidates the current technical Scope/impact policy at dispatch and immediately before process launch. Start a native worker with `aptt worker`; use `--once` to process at most one eligible task. The worker currently supports only Nmap `quick_tcp` tasks.
+Operating modes control how tasks are scheduled and dispatched; they are not a legal authorization confirmation. Worker execution revalidates the current technical Scope/impact policy at dispatch and immediately before process launch. The Compose deployment starts the Worker automatically. Use `aptt worker --once` only when deliberately running a separate one-shot Worker; avoid running it concurrently with the Compose Worker unless multiple workers are intended. The Worker currently supports only Nmap `quick_tcp` tasks.
 
 Update a saved recommendation state directly from the terminal:
 
@@ -164,7 +164,7 @@ A separate scope policy can be attached to an active engagement. Provide a JSON 
 }
 ```
 
-```bash
+```powershell
 Copy-Item .\\scope.json "$env:LOCALAPPDATA\\APTT\\app\\input\\scope.json"
 aptt scope set --engagement-id <ENGAGEMENT_ID> --policy-json /input/scope.json --created-by operator --reason "Initial technical target/action policy"
 aptt scope show --engagement-id <ENGAGEMENT_ID>
