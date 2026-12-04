@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-04  
 Audited branch: `main`  
-Baseline commit: `8fa121763b853c954c05b42f47dd1af3acb16742`
+Baseline commit: `58e40e9e945b87bec8e630f54d855bf36d12a14f`
 
 ## Scope and interpretation
 
@@ -22,6 +22,7 @@ This audit checks the code that exists today against the product architecture an
 
 - Restricted API startup to loopback addresses and added request-client enforcement so a direct ASGI server bind cannot expose the unauthenticated API to remote clients.
 - Changed bare `aptt` invocation to display help; API startup is explicit through `aptt serve`.
+- Made terminal recommendation output explicit that commands are proposals only and require manual authorization/scope checks before execution.
 - Added CLI recommendation status updates through `aptt recommendations set-status`.
 - Added `enrich` and `store` controls to API analysis requests to match the existing CLI controls.
 - Added persistent report identifiers to saved reports and API responses, including in-memory ID recovery for older report JSON that predates the field.
