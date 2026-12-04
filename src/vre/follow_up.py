@@ -49,6 +49,84 @@ def _recommendation_id(host: str, port: int | None, protocol: str, objective: st
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:16]
 
 
+def _host_research_context(
+    service_research: Sequence[ServiceResearch],
+    host_aliases: set[str],
+    sources: Sequence[str],
+    warnings: Sequence[str],
+) -> tuple[str, list[str], str]:
+    """Summarize service-level CVE research without converting leads into findings."""
+    host_results = [
+        item
+        for item in service_research
+        if _safe_host(item.fingerprint.host) in host_aliases
+    ]
+    if not host_results:
+        return "", [], ""
+
+    candidates = {
+        candidate.cve_id: candidate
+        for item in host_results
+        for candidate in item.candidates
+    }
+    unresolved_ids = sorted(
+        cve_id
+        for cve_id, candidate in candidates.items()
+        if candidate.affected == "unknown"
+    )
+    incomplete_states = sorted(
+        {
+            item.lookup_status
+            for item in host_results
+            if item.lookup_status in {"partial", "failed", "deferred"}
+        }
+    )
+    context: list[str] = []
+    missing: list[str] = []
+    next_steps: list[str] = []
+
+    if unresolved_ids:
+        identifiers = ", ".join(unresolved_ids)
+        context.append(
+            f"Service-level research returned CVE candidates {identifiers}; "
+            "host applicability remains unknown and these candidates are not "
+            "confirmed vulnerabilities on this host."
+        )
+        missing.append(
+            "host-level package/build applicability for candidate CVEs: "
+            + identifiers
+        )
+        next_steps.append(
+            "Compare the exact installed package revisions and vendor security "
+            "advisories with these CVE candidates; verify distribution backports "
+            "before assigning host applicability."
+        )
+
+    if incomplete_states:
+        states = ", ".join(incomplete_states)
+        context.append(
+            "Service-level vulnerability research is incomplete "
+            f"(lookup states: {states}); this is not evidence that the services "
+            "have no vulnerabilities."
+        )
+        missing.append("complete vulnerability-intelligence lookup for affected services")
+        next_steps.append(
+            "Review the report's source warnings and retry enrichment after the "
+            "unavailable or deferred research sources can be reached."
+        )
+        if warnings:
+            context.append(
+                "One or more research-source warnings are recorded in this report."
+            )
+
+    if sources and (unresolved_ids or incomplete_states):
+        context.append(
+            "Research sources queried: " + ", ".join(dict.fromkeys(sources)) + "."
+        )
+
+    return " ".join(context), missing, " ".join(next_steps)
+
+
 def generate_follow_up_recommendations(
     services: Sequence[ServiceFingerprint],
     hosts: Sequence[HostFingerprint] = (),
@@ -263,6 +341,12 @@ def generate_follow_up_recommendations(
         host_services = [
             item for item in services if _safe_host(item.host) in host_aliases
         ]
+        research_context, research_missing, research_next = _host_research_context(
+            service_research,
+            host_aliases,
+            service_research_sources,
+            service_research_warnings,
+        )
 
         # OS identification is a separate evidence gap from port/service discovery.
         # Keep it as operator guidance until a dedicated bounded profile exists.
@@ -277,13 +361,15 @@ def generate_follow_up_recommendations(
                         reason=(
                             "The host is reported up, but the evidence contains no OS "
                             "fingerprint. Service banners alone are insufficient to "
-                            "establish the host platform or select platform-specific checks."
-                        ),
+                            "establish the host platform or select platform-specific checks. "
+                            + research_context
+                        ).strip(),
                         target=target,
                         missing_data=[
                             "operating system family",
                             "OS version/build where fingerprinting permits",
                             "fingerprint confidence and match evidence",
+                            *research_missing,
                         ],
                         objective=os_objective,
                         tool="nmap",
@@ -300,8 +386,9 @@ def generate_follow_up_recommendations(
                         next_action=(
                             "Review whether the host permits OS fingerprint probes, run "
                             "within the engagement's active-scan policy, and import the "
-                            "result to refine platform-specific follow-up planning."
-                        ),
+                            "result to refine platform-specific follow-up planning. "
+                            + research_next
+                        ).strip(),
                     )
                 )
 
@@ -327,8 +414,9 @@ def generate_follow_up_recommendations(
                             "The host has a Linux OS fingerprint, but no distribution "
                             "release or installed package revision inventory is attached. "
                             "Network service banners cannot establish distro backports "
-                            "or the exact package build."
-                        ),
+                            "or the exact package build. "
+                            + research_context
+                        ).strip(),
                         target=target,
                         missing_data=[
                             "distribution and release",
@@ -336,6 +424,7 @@ def generate_follow_up_recommendations(
                             "full package revision",
                             "backport/security patch status",
                             "vendor advisory references",
+                            *research_missing,
                         ],
                         objective=package_objective,
                         tool="host-shell",
@@ -349,8 +438,9 @@ def generate_follow_up_recommendations(
                         next_action=(
                             "Run read-only inventory commands on the assessment host, "
                             "import the output into APTT, and correlate package revisions "
-                            "with distribution vendor advisories and backported fixes."
-                        ),
+                            "with distribution vendor advisories and backported fixes. "
+                            + research_next
+                        ).strip(),
                     )
                 )
 
@@ -368,14 +458,16 @@ def generate_follow_up_recommendations(
                             "The host fingerprint indicates Microsoft Windows, but the "
                             "evidence has no OS build, installed-software, or hotfix inventory. "
                             "These details are needed to distinguish product versions and "
-                            "assess patch applicability."
-                        ),
+                            "assess patch applicability. "
+                            + research_context
+                        ).strip(),
                         target=target,
                         missing_data=[
                             "Windows edition and build",
                             "installed application names and versions",
                             "installed hotfix identifiers and dates",
                             "publisher metadata",
+                            *research_missing,
                         ],
                         objective=windows_objective,
                         tool="windows-shell",
@@ -401,8 +493,9 @@ def generate_follow_up_recommendations(
                         next_action=(
                             "Run in an elevated or otherwise appropriately privileged "
                             "PowerShell session on the assessed host, import the output, "
-                            "and correlate exact builds and hotfixes with vendor advisories."
-                        ),
+                            "and correlate exact builds and hotfixes with vendor advisories. "
+                            + research_next
+                        ).strip(),
                     )
                 )
 

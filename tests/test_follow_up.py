@@ -762,3 +762,76 @@ def test_host_service_correlation_uses_observed_hostname_alias() -> None:
     )
     assert ad.target == "192.0.2.90"
     assert "-p T:389,445 192.0.2.90" in ad.command
+
+
+def test_linux_package_follow_up_uses_unknown_service_cve_candidates() -> None:
+    from vre.core.models import ServiceResearch, VulnerabilityCandidate
+
+    fingerprint = ServiceFingerprint(
+        host="192.0.2.63",
+        port=443,
+        state="open",
+        service="https",
+        product="nginx",
+        version="1.24.0",
+    )
+    research = ServiceResearch(
+        fingerprint=fingerprint,
+        candidates=[
+            VulnerabilityCandidate(
+                cve_id="CVE-2025-12345",
+                affected="unknown",
+                confidence="low",
+            )
+        ],
+        lookup_status="completed",
+    )
+
+    recommendations = generate_follow_up_recommendations(
+        [fingerprint],
+        [HostFingerprint(address="192.0.2.63", status="up", os_matches=["Linux"])],
+        [research],
+        [],
+        ["NVD CPE"],
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CVE-2025-12345" in package.reason
+    assert "applicability remains unknown" in package.reason
+    assert "CVE-2025-12345" in " ".join(package.missing_data)
+    assert "vendor security advisories" in package.next_action
+    assert "NVD CPE" in package.reason
+    assert research.candidates[0].affected == "unknown"
+
+
+def test_incomplete_service_research_is_not_treated_as_no_vulnerabilities() -> None:
+    from vre.core.models import ServiceResearch
+
+    fingerprint = ServiceFingerprint(
+        host="192.0.2.64",
+        port=443,
+        state="open",
+        service="https",
+        product="nginx",
+        version="1.24.0",
+    )
+    research = ServiceResearch(
+        fingerprint=fingerprint,
+        candidates=[],
+        lookup_status="deferred",
+    )
+
+    recommendations = generate_follow_up_recommendations(
+        [fingerprint],
+        [HostFingerprint(address="192.0.2.64", status="up", os_matches=["Linux"])],
+        [research],
+        ["NVD request timed out"],
+        ["NVD CPE"],
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "research is incomplete" in package.reason
+    assert "not evidence" in package.reason
+    assert "complete vulnerability-intelligence lookup" in package.missing_data
+    assert "source warnings" in package.next_action
+    assert "NVD CPE" in package.reason

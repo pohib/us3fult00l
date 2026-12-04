@@ -19,7 +19,7 @@ from vre.api.schemas import AnalyzeRequest
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
-from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
+from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport, ServiceResearch
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskAction, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
@@ -630,8 +630,7 @@ def _analyze(
     else:
         vulnerabilities, research_warnings, cve_sources = [], [], []
         service_results = [
-            {"fingerprint": service, "candidates": [], "notes": []}
-            for service in parsed.services
+            ServiceResearch(fingerprint=service) for service in parsed.services
         ]
         service_warnings, service_sources = [], []
     recommendations = generate_follow_up_recommendations(
