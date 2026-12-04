@@ -22,13 +22,14 @@ if (-not (Test-Command "git")) {
     $env:Path = "$env:ProgramFiles\Git\cmd;$env:Path"
 }
 
-if (-not (Test-Command "docker")) {
+$dockerDesktop = Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe"
+if (-not (Test-Path $dockerDesktop)) {
     Write-Host "[APTT] Installing Docker Desktop..."
     winget install --id Docker.DockerDesktop --exact --silent --accept-package-agreements --accept-source-agreements
     if ($LASTEXITCODE -ne 0) { throw "Docker Desktop installation failed. Rerun PowerShell as Administrator if the installer requests elevation." }
-    $dockerCli = Join-Path $env:ProgramFiles "Docker\Docker\resources\bin"
-    if (Test-Path $dockerCli) { $env:Path = "$dockerCli;$env:Path" }
 }
+$dockerCli = Join-Path $env:ProgramFiles "Docker\Docker\resources\bin"
+if (Test-Path $dockerCli) { $env:Path = "$dockerCli;$env:Path" }
 
 if (-not (Test-Command "docker")) {
     throw "Docker CLI is still unavailable. Restart PowerShell after Docker Desktop installation, then rerun this installer."
@@ -36,10 +37,8 @@ if (-not (Test-Command "docker")) {
 
 docker compose version *> $null
 if ($LASTEXITCODE -ne 0) {
-    throw "Docker Compose v2 is unavailable. Repair or update Docker Desktop and rerun."
+    throw "Docker Compose v2 is unavailable after Docker Desktop installation. Restart PowerShell and rerun."
 }
-
-$dockerDesktop = Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe"
 if (Test-Path $dockerDesktop) {
     $running = Get-Process "Docker Desktop" -ErrorAction SilentlyContinue
     if (-not $running) { Start-Process $dockerDesktop }
