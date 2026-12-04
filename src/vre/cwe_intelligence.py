@@ -218,7 +218,6 @@ _RULES = (
         "aptt.vuln.ssti",
         (
             re.compile(r"\bserver[- ]side template injection\b", re.I),
-            re.compile(r"\btemplate injection\b", re.I),
             re.compile(r"\bssti\b", re.I),
         ),
         (

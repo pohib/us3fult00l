@@ -1559,7 +1559,7 @@ def test_extended_cwe_rules_cover_session_and_credential_weaknesses() -> None:
     assert "aptt.vuln.session-management" in refs
 
 
-def test_extended_cwe_rules_cover_command_injection_error_and_cors() -> None:
+def test_extended_cwe_rules_cover_command_injection_error_and_cross_domain_policy() -> None:
     from vre.core.models import Finding
     from vre.cwe_intelligence import infer_cwe_hypotheses
 
@@ -1607,3 +1607,22 @@ def test_permissive_cors_wording_is_not_misclassified_as_cwe_942() -> None:
     assert "CWE-942" not in {
         item.cwe_id for item in infer_cwe_hypotheses([finding])
     }
+
+
+
+def test_explicit_extended_cwe_ids_resolve_to_existing_kb_articles() -> None:
+    from vre.cwe_intelligence import references_for_cwe_ids
+    from vre.knowledge_base import KnowledgeBase
+
+    references = references_for_cwe_ids(
+        ["CWE-256", "CWE-434", "CWE-611", "CWE-1336", "CWE-942"]
+    )
+    kb = KnowledgeBase()
+
+    assert "aptt.vuln.authentication" in references
+    assert "aptt.vuln.file-upload" in references
+    assert "aptt.vuln.xxe" in references
+    assert "aptt.vuln.ssti" in references
+    assert "aptt.cwe.selection-mapping" in references
+    for reference in references:
+        assert kb.show(reference).kb_id == reference
