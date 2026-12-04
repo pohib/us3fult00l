@@ -404,21 +404,23 @@ _RULES = (
     ),
     _Rule(
         "CWE-942",
-        "Overly permissive cross-domain policy",
+        "Permissive cross-domain security policy with untrusted domains",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\bpermissive cors\b", re.I),
-            re.compile(r"\baccess-control-allow-origin.*\*\b", re.I),
-            re.compile(r"\bcredentialed cross[- ]origin access\b", re.I),
-            re.compile(r"\boverly permissive cross[- ]domain policy\b", re.I),
+            re.compile(r"\bpermissive cross[- ]domain (?:security )?policy\b", re.I),
+            re.compile(r"\bcross[- ]domain policy with untrusted domains\b", re.I),
+            re.compile(r"\b(?:csp|content security policy).*(?:untrusted domains?|wildcards?)\b", re.I),
+            re.compile(r"\bcrossdomain\.xml\b", re.I),
+            re.compile(r"\bclientaccesspolicy\.xml\b", re.I),
         ),
         (
-            "the allowed origins and credential policy",
-            "preflight and actual response headers for relevant endpoints",
-            "browser-context evidence that an untrusted origin can read protected data",
+            "the cross-domain policy mechanism and its intended trust boundary",
+            "the exact domains, wildcard rules, and browser-client capabilities allowed",
+            "evidence that an untrusted domain is included in the effective policy",
         ),
-        "Test with an assessor-controlled origin and browser context; wildcard headers "
-        "alone do not prove credentialed cross-origin data exposure.",
+        "Inspect the effective CSP or cross-domain policy and identify untrusted "
+        "origins explicitly admitted by it; do not infer this weakness from CORS "
+        "headers alone.",
     ),
 
 )

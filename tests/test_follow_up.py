@@ -1556,7 +1556,7 @@ def test_extended_cwe_rules_cover_command_injection_error_and_cors() -> None:
     findings = [
         Finding(source="scanner", finding_id="cmd", title="OS command injection vulnerability"),
         Finding(source="scanner", finding_id="trace", title="Stack trace disclosure on error"),
-        Finding(source="scanner", finding_id="cors", title="Permissive CORS configuration"),
+        Finding(source="scanner", finding_id="policy", title="Content Security Policy allows untrusted domains"),
         Finding(source="scanner", finding_id="data", title="Sensitive data exposure"),
     ]
     hypotheses = infer_cwe_hypotheses(findings)
@@ -1578,3 +1578,19 @@ def test_extended_cwe_rules_do_not_map_generic_security_review_language() -> Non
     )
 
     assert infer_cwe_hypotheses([finding]) == []
+
+
+
+def test_permissive_cors_wording_is_not_misclassified_as_cwe_942() -> None:
+    from vre.core.models import Finding
+    from vre.cwe_intelligence import infer_cwe_hypotheses
+
+    finding = Finding(
+        source="scanner",
+        finding_id="cors-only",
+        title="Permissive CORS configuration with wildcard origin",
+    )
+
+    assert "CWE-942" not in {
+        item.cwe_id for item in infer_cwe_hypotheses([finding])
+    }

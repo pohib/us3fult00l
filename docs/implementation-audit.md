@@ -181,3 +181,6 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Mapped rules only to existing reviewed KB article IDs where a matching article exists; otherwise retained the general CWE mapping reference.
 - Added regression coverage for all added families, provenance retention, low-confidence status, focused evidence gaps, and rejection of generic security-review wording.
 - These are candidate-generation heuristics over scanner finding text, not source-code analysis, configuration parsing, component/version intelligence, or confirmation of a weakness. Do not mark CWE Intelligence complete.
+
+
+- Mapping review correction: CWE-942 now targets permissive cross-domain security policies that include untrusted domains, consistent with the MITRE definition. Generic permissive CORS wording no longer maps to CWE-942; a regression test protects this distinction. See MITRE's [CWE-942 definition](https://cwe.mitre.org/data/definitions/942.html).
