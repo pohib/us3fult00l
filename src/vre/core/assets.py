@@ -25,6 +25,11 @@ AssetConfidence = Literal["high", "medium", "low", "unverified"]
 
 def normalize_asset_value(asset_type: AssetType, value: str) -> str:
     """Return a stable identity key without merging distinct asset classes."""
+    if asset_type not in {
+        "ip_address", "hostname", "domain", "network", "url",
+        "application", "cloud_resource", "device",
+    }:
+        raise ValueError("Unsupported asset type.")
     candidate = value.strip()
     if not candidate:
         raise ValueError("Asset value cannot be empty.")
