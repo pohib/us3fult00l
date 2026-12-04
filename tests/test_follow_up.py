@@ -605,6 +605,18 @@ def test_active_directory_follow_up_links_to_ad_and_ldap_guides() -> None:
         "aptt.identity.ldap.signing-channel-binding"
         in ad_recommendation.knowledge_base_refs
     )
+    assert (
+        "aptt.tools.netexec.ldap-active-directory"
+        in ad_recommendation.knowledge_base_refs
+    )
+    from vre.kb_references import references_for_recommendation
+
+    assert (
+        "aptt.tools.netexec.smb-assessment"
+        in references_for_recommendation(
+            "Identify SMB protocol and security configuration", "nmap"
+        )
+    )
     rdp_recommendation = next(
         item for item in recommendations
         if item.objective == "Identify RDP security and encryption configuration"

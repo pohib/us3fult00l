@@ -22,6 +22,7 @@ _OBJECTIVE_ARTICLES: dict[str, tuple[str, ...]] = {
     ),
     "Identify SMB protocol and security configuration": (
         "aptt.endpoint.active-directory.security-assessment",
+        "aptt.tools.netexec.smb-assessment",
     ),
     "Identify RDP security and encryption configuration": (
         "aptt.endpoint.windows.security-assessment",
@@ -29,6 +30,7 @@ _OBJECTIVE_ARTICLES: dict[str, tuple[str, ...]] = {
     "Collect LDAP RootDSE capability metadata": (
         "aptt.endpoint.active-directory.security-assessment",
         "aptt.identity.ldap.signing-channel-binding",
+        "aptt.tools.netexec.ldap-active-directory",
     ),
     "Collect DNS server identity metadata": (
         "aptt.network.dns.security-assessment",
@@ -37,6 +39,7 @@ _OBJECTIVE_ARTICLES: dict[str, tuple[str, ...]] = {
         "aptt.tools.nmap.nse",
         "aptt.endpoint.active-directory.security-assessment",
         "aptt.identity.ldap.signing-channel-binding",
+        "aptt.tools.netexec.ldap-active-directory",
     ),
     "Establish common TCP service coverage": (
         "aptt.network.discovery-coverage",

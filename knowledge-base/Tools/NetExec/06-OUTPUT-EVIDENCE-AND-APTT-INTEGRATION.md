@@ -20,12 +20,6 @@ sources:
     source_type: primary-documentation
     accessed: 2026-12-04
     reliability: high
-  - title: APTT evidence collection protocol
-    publisher: APTT project
-    url: ../../00-KB-Core/EVIDENCE-COLLECTION.md
-    source_type: internal-guidance
-    accessed: 2026-12-04
-    reliability: high
 ---
 
 # NetExec output interpretation and APTT evidence workflow
@@ -87,3 +81,9 @@ Until those components exist:
 ## Future adapter acceptance requirements
 
 A real integration requires version/capability detection, argv-only invocation, exact target binding, per-target Scope/action checks immediately before launch, credential redaction, cancellation/time/output limits, safe artifact handling, parser fixtures for success/failure/partial outputs, fuzz tests for parsers, and regression tests for ambiguous privilege/authentication states.
+
+## Related APTT guidance
+
+- [Core evidence collection protocol](../../00-KB-Core/EVIDENCE-COLLECTION.md)
+- [Active Directory security assessment](../../Endpoint-Security/Active-Directory/AD-SECURITY-ASSESSMENT.md)
+- [LDAP signing, TLS, and channel binding](../../Identity-Access-Security/LDAP/LDAP-SIGNING-AND-CHANNEL-BINDING.md)
