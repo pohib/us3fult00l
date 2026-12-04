@@ -39,6 +39,7 @@ from vre.storage import (
     get_scope_policy,
     get_task,
     get_task_artifact,
+    list_asset_observations,
     list_assets,
     list_engagements,
     list_projects,
@@ -244,6 +245,11 @@ def _build_parser() -> argparse.ArgumentParser:
     asset_show = asset_sub.add_parser("show", help="Show an asset in an engagement context.")
     asset_show.add_argument("asset_id")
     asset_show.add_argument("--engagement-id", required=True)
+    asset_observations = asset_sub.add_parser(
+        "observations", help="List provenance observations for an asset."
+    )
+    asset_observations.add_argument("asset_id")
+    asset_observations.add_argument("--engagement-id", required=True)
 
     tasks = subparsers.add_parser("tasks", help="Create and manage persistent assessment tasks.")
     task_sub = tasks.add_subparsers(dest="task_action")
@@ -857,6 +863,19 @@ def run(argv: Sequence[str] | None = None) -> None:
                     ensure_ascii=False,
                     indent=2,
                     default=str,
+                ))
+            elif args.asset_action == "observations":
+                if get_asset(args.asset_id, args.engagement_id) is None:
+                    raise ValueError("Asset not found in the selected engagement.")
+                print(json.dumps(
+                    [
+                        item.model_dump(mode="json")
+                        for item in list_asset_observations(
+                            args.asset_id, args.engagement_id
+                        )
+                    ],
+                    ensure_ascii=False,
+                    indent=2,
                 ))
             else:
                 parser.parse_args(["assets", "--help"])
