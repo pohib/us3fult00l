@@ -1,9 +1,16 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from vre.config import settings
 from vre.core.models import FollowUpRecommendation, ResearchReport
+from vre.core.scope import (
+    ScopeAction,
+    ScopePolicy,
+    ScopeRequest,
+    ScopeRule,
+    evaluate_scope,
+)
 from vre.storage import (
     create_engagement,
     create_project,
@@ -12,6 +19,11 @@ from vre.storage import (
     get_project,
     get_recommendation_statuses,
     get_report,
+    get_scope_policy,
+    list_scope_decisions,
+    list_scope_policy_history,
+    record_scope_decision,
+    save_scope_policy,
     list_engagements,
     list_reports,
     recommendation_exists,
@@ -170,3 +182,100 @@ def test_closed_engagements_and_archived_projects_are_read_only() -> None:
     set_project_status(project.project_id, "archived")
     with pytest.raises(ValueError, match="cannot be reopened"):
         set_project_status(project.project_id, "active")
+
+
+
+def test_scope_policy_versions_and_decisions_persist_immutably() -> None:
+    project = create_project("Scope policy persistence")
+    engagement = create_engagement(project.project_id, "Authorized assessment")
+    now = datetime.now(UTC)
+    policy = ScopePolicy(
+        engagement_id=engagement.engagement_id,
+        version=1,
+        inclusions=(ScopeRule(kind="cidr", value="192.0.2.0/24"),),
+        permitted_actions=(ScopeAction.ACTIVE_SCANNING,),
+        valid_from=now - timedelta(minutes=5),
+        valid_until=now + timedelta(minutes=30),
+        authorization_reference="ROE-2026-002",
+        authorizing_party="Assessment Owner",
+        responsible_operator="APTT Operator",
+        confirmed_at=now,
+    )
+
+    save_scope_policy(
+        policy,
+        created_by="operator@example.test",
+        change_reason="Initial signed rules of engagement",
+    )
+    assert get_scope_policy(engagement.engagement_id) == policy
+
+    request = ScopeRequest(
+        engagement_id=engagement.engagement_id,
+        target="192.0.2.10",
+        action=ScopeAction.ACTIVE_SCANNING,
+        requested_at=now,
+    )
+    decision = evaluate_scope(policy, request)
+    assert decision.allowed is True
+    decision_id = record_scope_decision(
+        request,
+        decision,
+        created_by="operator@example.test",
+        task_id="task-0001",
+    )
+    records = list_scope_decisions(engagement.engagement_id, task_id="task-0001")
+    assert len(records) == 1
+    assert records[0]["decision"].decision_id == decision_id
+    assert records[0]["request"] == request
+
+    updated_policy = policy.model_copy(update={"version": 2})
+    save_scope_policy(
+        updated_policy,
+        created_by="operator@example.test",
+        change_reason="Added a separately authorized policy revision",
+    )
+    history = list_scope_policy_history(engagement.engagement_id)
+    assert [item["version"] for item in history] == [1, 2]
+    assert get_scope_policy(engagement.engagement_id) == updated_policy
+
+    with pytest.raises(ValueError, match="stale policy version"):
+        record_scope_decision(
+            request,
+            decision,
+            created_by="operator@example.test",
+        )
+
+
+def test_scope_policy_history_rejects_mutation() -> None:
+    from sqlalchemy.exc import DBAPIError
+
+    from vre.storage import _connect
+
+    project = create_project("Immutable scope history")
+    engagement = create_engagement(project.project_id, "Assessment")
+    now = datetime.now(UTC)
+    policy = ScopePolicy(
+        engagement_id=engagement.engagement_id,
+        version=1,
+        inclusions=(ScopeRule(kind="ip", value="192.0.2.10"),),
+        permitted_actions=(ScopeAction.PASSIVE_COLLECTION,),
+        valid_from=now - timedelta(minutes=1),
+        valid_until=now + timedelta(minutes=10),
+        authorization_reference="ROE-IMMUTABLE",
+        authorizing_party="Owner",
+        responsible_operator="Operator",
+        confirmed_at=now,
+    )
+    save_scope_policy(
+        policy,
+        created_by="operator",
+        change_reason="Initial policy",
+    )
+
+    with pytest.raises(DBAPIError):
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE scope_policies SET change_reason = ? "
+                "WHERE engagement_id = ? AND version = ?",
+                ("tampered", engagement.engagement_id, 1),
+            )
