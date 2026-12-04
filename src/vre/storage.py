@@ -1284,7 +1284,7 @@ def transition_task_record(
         if transition.current is TaskStatus.RUNNING and started_at is None:
             started_at = now
         if row["worker_id"] is not None and action in {
-            TaskAction.COMPLETE, TaskAction.FAIL, TaskAction.CONFIRM_CANCEL
+            TaskAction.COMPLETE, TaskAction.FAIL, TaskAction.BLOCK, TaskAction.CONFIRM_CANCEL
         }:
             if worker_id != row["worker_id"]:
                 raise ValueError("Worker does not own this task lease.")
@@ -1304,7 +1304,7 @@ def transition_task_record(
         if action is TaskAction.RETRY:
             finished_at = None
         elif transition.current in {
-            TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED
+            TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.BLOCKED
         }:
             finished_at = now
             current_worker_id = None
