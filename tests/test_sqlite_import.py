@@ -9,6 +9,8 @@ from sqlalchemy import create_engine, text
 
 from vre.config import settings
 from vre.migrate_sqlite import import_sqlite_database
+from vre.core.models import ResearchReport
+from vre.storage import save_report
 
 
 def _create_legacy_database(path: Path) -> None:
@@ -138,6 +140,9 @@ def test_sqlite_import_preserves_workspace_reports_and_statuses(tmp_path: Path) 
             assert registry == 3
     finally:
         engine.dispose()
+
+    next_id = save_report(ResearchReport(parser="nmap", services=[]))
+    assert next_id == 43
 
 
 def test_sqlite_import_refuses_to_merge_into_nonempty_database(tmp_path: Path) -> None:
