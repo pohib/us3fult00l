@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from contextlib import ExitStack
 from collections.abc import Callable
 from functools import partial
 from typing import Any
 from uuid import uuid4
 
-from PySide6.QtCore import QDateTime, QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtCore import QDateTime, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -36,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from vre.gui.client import ApiClient
+from vre.gui.icons import resolve_ui_icon
 
 
 class _WorkerSignals(QObject):
@@ -77,6 +80,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self, *, base_url: str, token: str) -> None:
         super().__init__()
+        self._icon_resources = ExitStack()
         self.setWindowTitle("APTT — Automated Penetration Testing Toolkit")
         screen = self.screen()
         available = screen.availableGeometry() if screen is not None else None
@@ -127,6 +131,10 @@ class MainWindow(QMainWindow):
             button.setObjectName("navButton")
             button.setCheckable(True)
             button.setMinimumHeight(36)
+            icon_path = resolve_ui_icon(page_id, self._icon_resources)
+            if icon_path:
+                button.setIcon(QIcon(icon_path))
+                button.setIconSize(QSize(18, 18))
             button.clicked.connect(
                 lambda _checked=False, selected=page_id: self.navigate(selected)
             )
@@ -1286,4 +1294,5 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: Any) -> None:
         self.api.close()
+        self._icon_resources.close()
         super().closeEvent(event)
