@@ -131,7 +131,7 @@ EOF
   chmod 600 "$ENV_FILE"
 fi
 
-install -m 755 "$APP/scripts/aptt-launcher.sh" "$LAUNCHER"chmod 755 "$LAUNCHER"
+install -m 755 "$APP/scripts/aptt-launcher.sh" "$LAUNCHER"
 
 if [ "$TARGET_USER" != "root" ]; then
   run_privileged chown -R "$TARGET_USER":"$(id -gn "$TARGET_USER")" "$ROOT"
