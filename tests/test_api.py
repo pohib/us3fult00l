@@ -520,6 +520,7 @@ def test_task_manager_api_persists_idempotent_tasks_and_transitions() -> None:
     assert running.status_code == 200
     assert running.json()["status"] == "running"
     assert running.json()["attempt"] == 1
+    assert running.json()["scope_decision_id"] != task["scope_decision_id"]
 
     completed = client.post(
         f"/v1/tasks/{task['task_id']}/transition",
