@@ -219,6 +219,28 @@ def test_asset_identity_is_project_shared_but_observations_are_engagement_scoped
     assert get_asset(asset.asset_id, other_engagement.engagement_id) is None
 
 
+def test_asset_observation_rows_are_append_only() -> None:
+    from sqlalchemy.exc import DBAPIError
+
+    from vre.storage import _connect
+
+    project = create_project("Immutable asset evidence")
+    engagement = create_engagement(project.project_id, "Asset evidence campaign")
+    _asset, observation = add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.77",
+        source="manual",
+    )
+
+    with pytest.raises(DBAPIError, match="Asset observations are append-only"):
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE asset_observations SET source = ? WHERE observation_id = ?",
+                ("changed", observation.observation_id),
+            )
+
+
 def test_asset_observations_reject_closed_engagements() -> None:
     project = create_project("Closed asset campaign")
     engagement = create_engagement(project.project_id, "Closed campaign")
