@@ -73,6 +73,27 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command")
 
+    kb = subparsers.add_parser(
+        "kb", help="Browse and validate the offline APTT Knowledge Base."
+    )
+    kb_sub = kb.add_subparsers(dest="kb_action")
+    kb_sub.add_parser("categories", help="List knowledge-base categories.")
+    kb_search = kb_sub.add_parser("search", help="Search articles offline.")
+    kb_search.add_argument("query")
+    kb_search.add_argument("--category")
+    kb_search.add_argument("--tag")
+    kb_search.add_argument("--limit", type=int, default=20)
+    kb_search.add_argument("--json", action="store_true")
+    kb_show = kb_sub.add_parser("show", help="Display one article by KB ID or relative path.")
+    kb_show.add_argument("identifier")
+    kb_show.add_argument("--json", action="store_true")
+    kb_sources = kb_sub.add_parser("sources", help="List source records for one article.")
+    kb_sources.add_argument("identifier")
+    kb_sources.add_argument("--json", action="store_true")
+    kb_validate = kb_sub.add_parser("validate", help="Validate article metadata and local links.")
+    kb_validate.add_argument("--json", action="store_true")
+
+
     analyze = subparsers.add_parser(
         "analyze",
         help="Parse scan output and produce a structured report.",
@@ -674,6 +695,67 @@ def _is_loopback_host(host: str) -> bool:
 def run(argv: Sequence[str] | None = None) -> None:
     parser = _build_parser()
     args = parser.parse_args(argv)
+    if args.command == "kb":
+        from vre.knowledge_base import KnowledgeBase, KnowledgeBaseError
+
+        try:
+            knowledge_base = KnowledgeBase()
+            if args.kb_action == "categories":
+                records = knowledge_base.categories()
+                print(json.dumps(records, ensure_ascii=False, indent=2))
+            elif args.kb_action == "search":
+                records = knowledge_base.search(
+                    args.query,
+                    category=args.category,
+                    tag=args.tag,
+                    limit=args.limit,
+                )
+                if args.json:
+                    print(json.dumps(records, ensure_ascii=False, indent=2))
+                else:
+                    for item in records:
+                        print(
+                            f"{item['kb_id'] or item['path']} | {item['title']} "
+                            f"| {item['status']} | {item['path']}"
+                        )
+                        print(f"    {item['snippet']}")
+                    if not records:
+                        print("No matching knowledge-base articles.")
+            elif args.kb_action == "show":
+                article = knowledge_base.show(args.identifier)
+                if args.json:
+                    print(json.dumps({
+                        "kb_id": article.kb_id,
+                        "title": article.title,
+                        "path": article.path,
+                        "category": article.category,
+                        "status": article.status,
+                        "tags": article.tags,
+                        "metadata": article.metadata,
+                        "content": article.content,
+                    }, ensure_ascii=False, indent=2))
+                else:
+                    print(f"# {article.title}")
+                    print(f"KB ID: {article.kb_id or 'index'}")
+                    print(f"Path: {article.path}")
+                    print(f"Status: {article.status}")
+                    print()
+                    print(article.content)
+            elif args.kb_action == "sources":
+                records = knowledge_base.sources(args.identifier)
+                print(json.dumps(records, ensure_ascii=False, indent=2))
+            elif args.kb_action == "validate":
+                errors = knowledge_base.validate()
+                result = {"valid": not errors, "errors": errors, "error_count": len(errors)}
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                if errors:
+                    raise SystemExit(1)
+            else:
+                parser.parse_args(["kb", "--help"])
+        except KnowledgeBaseError as exc:
+            print(f"aptt kb: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        return
     bind_host = args.host if args.command == "serve" else settings.host
     if args.command == "serve" and not _is_loopback_host(bind_host) and not (
         settings.api_token and settings.allow_non_loopback_api
