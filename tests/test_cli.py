@@ -33,6 +33,8 @@ def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys, monkeyp
     assert exit_code == 0
     assert "192.0.2.10:22/tcp" in output
     assert "OpenSSH 9.3p1" in output
+    assert f"Source: {scan_file}" in output
+    assert "Input SHA-256:" in output
     assert "Saved to APTT history as report #1" in output
 
 
