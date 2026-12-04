@@ -12,6 +12,7 @@ migrations while preserving .env and the PostgreSQL volume:
 
 ```bash
 APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/aptt/app"
+git -C "$APP_DIR" pull --ff-only
 bash "$APP_DIR/scripts/install.sh"
 FIXTURE="/app/tests/fixtures/nmap_full_normal.txt"
 ```
