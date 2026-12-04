@@ -50,5 +50,5 @@ done
 # Images and schema are provisioned by the installer/update process. Do not
 # rebuild or rerun the one-shot migration container for every CLI invocation.
 # Keep Compose's lifecycle summary out of normal CLI output, but preserve stderr.
-compose up -d --no-deps postgres api worker >/dev/null
+compose up -d --no-deps postgres api worker >/dev/null 2>&1
 compose run --no-deps --rm cli "$@"
