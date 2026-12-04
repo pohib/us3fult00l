@@ -265,3 +265,46 @@ def test_cli_rejects_input_larger_than_supported_limit(tmp_path: Path, capsys) -
 
     assert exit_code == 2
     assert "character limit" in capsys.readouterr().err
+
+
+
+def test_cli_creates_workspace_and_attaches_reports_to_engagement(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _disable_external_research(monkeypatch, tmp_path)
+    from vre.main import run
+
+    run(["projects", "create", "--name", "CLI workspace"])
+    project = json.loads(capsys.readouterr().out)
+    run([
+        "engagements", "create",
+        "--project-id", project["project_id"],
+        "--name", "External assessment",
+        "--profile", "black_box",
+        "--mode", "assisted",
+        "--scope-json", '{"include":["192.0.2.10"],"exclude":[]}',
+    ])
+    engagement = json.loads(capsys.readouterr().out)
+
+    scan_file = tmp_path / "engagement-scan.txt"
+    scan_file.write_text(
+        "Nmap scan report for 192.0.2.10\n"
+        "PORT STATE SERVICE VERSION\n"
+        "22/tcp open ssh OpenSSH 9.3p1",
+        encoding="utf-8",
+    )
+    try:
+        run([
+            "analyze", str(scan_file), "--no-enrich",
+            "--engagement-id", engagement["engagement_id"],
+        ])
+    except SystemExit as exc:
+        assert exc.code == 0
+
+    history = capsys.readouterr().out
+    assert "Saved to APTT history as report #1" in history
+
+    run(["history", "list", "--engagement-id", engagement["engagement_id"]])
+    listing = capsys.readouterr().out
+    assert "nmap" in listing
+    assert "1" in listing
