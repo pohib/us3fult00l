@@ -49,7 +49,9 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
     engagement, task = _queued_nmap_task()
     raw_xml = b"<nmaprun><host /></nmaprun>"
 
-    async def fake_run(self, *, engagement_id, target, third_party, task_id=None):
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
         assert engagement_id == engagement.engagement_id
         assert target == task.target
         assert third_party is False
@@ -168,7 +170,7 @@ def test_worker_propagates_persisted_cancellation_to_execution(monkeypatch) -> N
     cancelled = asyncio.Event()
 
     async def blocked_run(
-        self, *, engagement_id, target, third_party, task_id=None
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
     ):
         started.set()
         try:
