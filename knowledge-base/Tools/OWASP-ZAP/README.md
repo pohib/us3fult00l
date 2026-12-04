@@ -2,22 +2,23 @@
 
 ## Scope
 
-Installation, platforms, command syntax, profiles, outputs, interpretation, APTT maturity, troubleshooting. Examples are not adapters.
+ZAP desktop/proxy architecture, browser configuration, crawling and passive scanning, active scan policy, contexts/authentication, Automation Framework/API, alerts/reports, APTT XML import, and troubleshooting.
+
+## Chapters
+
+- [00 — Index](00-INDEX.md)
+- [01 — Architecture, installation, and proxy setup](01-ARCHITECTURE-INSTALLATION-AND-PROXY.md)
+- [02 — Crawling and passive scanning](02-CRAWLING-AND-PASSIVE-SCANNING.md)
+- [03 — Active scanning and policy](03-ACTIVE-SCANNING-AND-POLICY.md)
+- [04 — Contexts, authentication, and users](04-CONTEXTS-AUTHENTICATION-AND-USERS.md)
+- [05 — Automation Framework and API](05-AUTOMATION-FRAMEWORK-AND-API.md)
+- [06 — Alerts, reports, and APTT import](06-ALERTS-REPORTS-AND-APTT-IMPORT.md)
+- [07 — Troubleshooting and assessment workflow](07-TROUBLESHOOTING-AND-ASSESSMENT-WORKFLOW.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
+APTT supports importing ZAP XML reports. It does not launch ZAP or execute scans. The capability is `import_only`, not an execution adapter.
 
 ## Content status
 
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Initial substantive chapter set added on 2026-12-04 using official ZAP documentation. Articles remain in `draft` status pending deeper source review and automated corpus validation.

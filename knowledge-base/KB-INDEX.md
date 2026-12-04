@@ -36,6 +36,7 @@ Articles may link to assets, evidence, findings, recommendations, tasks, and rep
 - [Nmap index](Tools/Nmap/00-INDEX.md) — host discovery, TCP scanning, service/version detection, OS fingerprinting, NSE, UDP, firewall states, output, troubleshooting.
 - [NetExec](Tools/NetExec/00-INDEX.md) — installation, protocol/target selection, SMB, LDAP/Active Directory, credential handling, workspaces, evidence, impact, troubleshooting.
 - [BloodHound](Tools/BloodHound/00-INDEX.md) — CE architecture, SharpHound collection planning, ingestion quality, graph/attack-path analysis, AD assessment, APTT integration.
+- [OWASP ZAP](Tools/OWASP-ZAP/00-INDEX.md) — proxy setup, crawling/passive scan, active scan policy, contexts/authentication, automation/API, alerts, reports, XML import.
 
 
 ### Tool chapter sets
