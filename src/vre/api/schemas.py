@@ -1,8 +1,11 @@
 """API request and response schemas."""
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+from vre.core.scope import ScopeAction, ScopeMode, ScopeRule
 
 from vre.core.models import ResearchReport, ScanInput
 
@@ -52,3 +55,36 @@ class ProjectStatusUpdate(BaseModel):
     """Update a project lifecycle state."""
 
     status: Literal["active", "archived"]
+
+
+
+class ScopePolicyCreateRequest(BaseModel):
+    """Submit one new immutable scope policy version."""
+
+    mode: ScopeMode = ScopeMode.EXPLICIT
+    inclusions: tuple[ScopeRule, ...] = ()
+    exclusions: tuple[ScopeRule, ...] = ()
+    permitted_actions: tuple[ScopeAction, ...]
+    valid_from: datetime
+    valid_until: datetime
+    authorization_reference: str = Field(min_length=1, max_length=2048)
+    authorizing_party: str = Field(min_length=1, max_length=256)
+    responsible_operator: str = Field(min_length=1, max_length=256)
+    confirmed_at: datetime
+    unrestricted_reason: str | None = Field(default=None, max_length=2000)
+    unrestricted_confirmed_at: datetime | None = None
+    created_by: str = Field(min_length=1, max_length=256)
+    change_reason: str = Field(min_length=1, max_length=2000)
+
+
+class ScopeEvaluationRequest(BaseModel):
+    """Request a persisted scope decision for one target and action."""
+
+    target: str = Field(min_length=1, max_length=2048)
+    action: ScopeAction
+    port: int | None = Field(default=None, ge=1, le=65535)
+    protocol: str | None = None
+    requested_at: datetime | None = None
+    third_party: bool | None = None
+    created_by: str = Field(min_length=1, max_length=256)
+    task_id: str | None = Field(default=None, max_length=36)
