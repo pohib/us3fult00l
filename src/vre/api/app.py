@@ -23,6 +23,7 @@ from vre.core.models import ServiceResearch
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
+from vre.tools.registry import create_default_tool_registry
 from vre.storage import (
     create_engagement,
     create_project,
@@ -294,4 +295,16 @@ def engagement_recommendations_endpoint(engagement_id: str) -> dict[str, object]
             item.model_dump(mode="json")
             for item in get_engagement_recommendations(engagement_id)
         ]
+    }
+
+
+
+@app.get("/v1/tools/capabilities")
+def tool_capabilities_endpoint(
+    domain: str | None = None, action: str | None = None
+) -> dict[str, object]:
+    """List declared tool capabilities without probing or executing binaries."""
+    capabilities = create_default_tool_registry().list(domain=domain, action=action)
+    return {
+        "tools": [item.model_dump(mode="json") for item in capabilities]
     }
