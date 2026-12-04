@@ -329,7 +329,7 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
             break
 
     # Final pass uses the complete summaries so sink locations are emitted consistently.
-    flow = _FlowAnalyzer(filename, tainted_parameters, tainted_returns)
+    flow = _FlowAnalyzer(filename, tainted_parameters, tainted_returns, aliases)
     flow.visit_block(tree.body)
     findings.extend(flow.findings)
 
@@ -339,7 +339,7 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
                 findings.append(_finding("CWE-352", filename, node.lineno, node.col_offset,
                                          "Django view is decorated with csrf_exempt."))
         if isinstance(node, ast.Call):
-            name = _name(node.func)
+            name = _name(node.func, aliases)
             if name in {"pickle.load", "pickle.loads", "dill.load", "dill.loads"}:
                 findings.append(_finding("CWE-502", filename, node.lineno, node.col_offset,
                                          f"Object deserialization via {name}() detected."))

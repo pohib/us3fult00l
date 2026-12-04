@@ -107,6 +107,15 @@ def test_from_import_alias_resolves_direct_shell_function() -> None:
     assert [item.cwe_ids[0] for item in findings] == ["CWE-78"]
 
 
+def test_import_aliases_are_used_by_deserialization_rules() -> None:
+    findings = analyze_python_source(
+        "from pickle import loads as decode\n"
+        "decode(payload)\n",
+        "loader.py",
+    )
+    assert [item.cwe_ids[0] for item in findings] == ["CWE-502"]
+
+
 def test_tainted_redirect_and_eval_are_reported() -> None:
     findings = analyze_python_source(
         "def view(request):\n"
