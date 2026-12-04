@@ -30,6 +30,7 @@ from vre.core.findings import (
     FindingStatus,
     stable_finding_id,
 )
+from vre.core.timeline import EngagementTimelineEvent
 from vre.core.models import (
     EngagementRecommendationRecord,
     EngagementRecord,
@@ -1268,6 +1269,165 @@ def set_project_status(project_id: str, status: Literal["active", "archived"]) -
             (status, datetime.now(UTC).isoformat(), project_id),
         )
 
+
+
+def get_engagement_timeline(
+    engagement_id: str, *, limit: int = 200
+) -> list[EngagementTimelineEvent]:
+    """Aggregate report, task, scope, asset, and finding events for one engagement."""
+    bounded_limit = max(1, min(limit, 500))
+    events: list[EngagementTimelineEvent] = []
+    with _connect() as connection:
+        reports = connection.execute(
+            """
+            SELECT id, created_at, parser, service_count, finding_count,
+                   vulnerability_count
+            FROM reports WHERE engagement_id = ?
+            """,
+            (engagement_id,),
+        ).fetchall()
+        task_rows = connection.execute(
+            """
+            SELECT te.event_id, te.task_id, te.event_type, te.from_status,
+                   te.to_status, te.actor, te.payload_json, te.created_at,
+                   t.task_type, t.target, t.tool_id
+            FROM task_events te
+            JOIN tasks t ON t.task_id = te.task_id
+            WHERE t.engagement_id = ?
+            """,
+            (engagement_id,),
+        ).fetchall()
+        scope_rows = connection.execute(
+            """
+            SELECT decision_id, scope_request_json, scope_decision_json,
+                   created_at, created_by
+            FROM scope_decisions WHERE engagement_id = ?
+            """,
+            (engagement_id,),
+        ).fetchall()
+        asset_rows = connection.execute(
+            """
+            SELECT observation_id, asset_id, source, source_ref, confidence,
+                   details_json, observed_at, created_at, created_by
+            FROM asset_observations WHERE engagement_id = ?
+            """,
+            (engagement_id,),
+        ).fetchall()
+        finding_rows = connection.execute(
+            """
+            SELECT event_id, finding_id, from_status, to_status,
+                   actor, note, created_at
+            FROM finding_events WHERE engagement_id = ?
+            """,
+            (engagement_id,),
+        ).fetchall()
+
+    for row in reports:
+        events.append(
+            EngagementTimelineEvent(
+                event_id=f"report:{row['id']}",
+                occurred_at=row["created_at"],
+                event_type="report_saved",
+                entity_type="report",
+                entity_id=str(row["id"]),
+                actor="aptt",
+                summary=f"Report saved ({row['parser']})",
+                details={
+                    "parser": row["parser"],
+                    "service_count": row["service_count"],
+                    "finding_count": row["finding_count"],
+                    "vulnerability_count": row["vulnerability_count"],
+                },
+            )
+        )
+    for row in task_rows:
+        events.append(
+            EngagementTimelineEvent(
+                event_id=f"task-event:{row['event_id']}",
+                occurred_at=row["created_at"],
+                event_type="task_event",
+                entity_type="task",
+                entity_id=row["task_id"],
+                actor=row["actor"],
+                summary=(
+                    f"{row['task_type']} on {row['target']}: "
+                    f"{row['from_status'] or 'created'} → {row['to_status']}"
+                ),
+                details={
+                    "event_type": row["event_type"],
+                    "task_type": row["task_type"],
+                    "target": row["target"],
+                    "tool_id": row["tool_id"],
+                    "from_status": row["from_status"],
+                    "to_status": row["to_status"],
+                    "payload": _json_load(row["payload_json"]),
+                },
+            )
+        )
+    for row in scope_rows:
+        decision = _json_load(row["scope_decision_json"])
+        events.append(
+            EngagementTimelineEvent(
+                event_id=f"scope-decision:{row['decision_id']}",
+                occurred_at=row["created_at"],
+                event_type="scope_decision",
+                entity_type="scope_decision",
+                entity_id=row["decision_id"],
+                actor=row["created_by"],
+                summary=(
+                    "Scope decision: "
+                    + ("allowed" if decision.get("allowed") else "denied")
+                ),
+                details={
+                    "request": _json_load(row["scope_request_json"]),
+                    "decision": decision,
+                },
+            )
+        )
+    for row in asset_rows:
+        events.append(
+            EngagementTimelineEvent(
+                event_id=f"asset-observation:{row['observation_id']}",
+                occurred_at=row["created_at"],
+                event_type="asset_observed",
+                entity_type="asset",
+                entity_id=row["asset_id"],
+                actor=row["created_by"],
+                summary=f"Asset observed from {row['source']}",
+                details={
+                    "source": row["source"],
+                    "source_ref": row["source_ref"],
+                    "confidence": row["confidence"],
+                    "observed_at": row["observed_at"].isoformat(),
+                    "observation": _json_load(row["details_json"]),
+                },
+            )
+        )
+    for row in finding_rows:
+        events.append(
+            EngagementTimelineEvent(
+                event_id=f"finding-event:{row['event_id']}",
+                occurred_at=row["created_at"],
+                event_type="finding_lifecycle",
+                entity_type="finding",
+                entity_id=row["finding_id"],
+                actor=row["actor"],
+                summary=(
+                    f"Finding status: {row['from_status'] or 'first observed'} "
+                    f"→ {row['to_status']}"
+                ),
+                details={
+                    "from_status": row["from_status"],
+                    "to_status": row["to_status"],
+                    "note": row["note"],
+                },
+            )
+        )
+    events.sort(
+        key=lambda item: (item.occurred_at, item.event_id),
+        reverse=True,
+    )
+    return events[:bounded_limit]
 
 
 def get_engagement_findings(
