@@ -42,6 +42,7 @@ The Worker only claims `tool_id=nmap` tasks. Other queued tasks remain untouched
 - `action=active_scanning`
 - `tool_id=nmap`
 - `input.profile=quick_tcp` (or omitted, which defaults to `quick_tcp`)
+- `target` must be one literal IPv4 or IPv6 address. Hostnames and CIDR ranges are blocked for this adapter until DNS resolution and network-range matching are bound to persisted Scope decisions.
 
 The adapter performs a bounded TCP connect scan of the Nmap fast-port set. It does not use raw SYN packets or execute NSE scripts.
 
