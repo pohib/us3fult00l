@@ -220,22 +220,62 @@ aptt engagements show "$SCOPED_ENGAGEMENT_ID"
 aptt scope show --engagement-id "$SCOPED_ENGAGEMENT_ID"
 ```
 
-A Scoped Engagement without a configured Scope policy must not silently become Unscoped. A target decision/task should be denied until a policy exists.
-
-Check the explicit Unscoped path:
+A Scoped Engagement without a configured Scope policy must not silently become Unscoped. Verify that a decision is rejected before adding a policy:
 
 ```bash
-aptt scope evaluate \
-  --engagement-id "$ENGAGEMENT_ID" \
+if aptt scope evaluate \
+  --engagement-id "$SCOPED_ENGAGEMENT_ID" \
   --target 127.0.0.1 \
   --action active_scanning \
-  --protocol tcp \
-  --third-party no
-
-aptt scope decisions --engagement-id "$ENGAGEMENT_ID"
+  --protocol tcp; then
+  echo "ERROR: a Scoped Engagement without a policy was unexpectedly allowed" >&2
+  exit 1
+else
+  echo "Scoped-without-policy denial: OK"
+fi
 ```
 
-The Unscoped decision should state that no Scope target allowlist is applied. It must not claim that legal authorization has been established. Scope and impact controls are technical boundaries; legal permission remains the operator's responsibility.
+Create a technical target/action/time policy. No legal authorization reference or confirmation is requested:
+
+```bash
+NOW="$(date --iso-8601=seconds)"
+UNTIL="$(date -d '+2 hours' --iso-8601=seconds)"
+cat > "$APP_DIR/scope-policy.json" <<EOF
+{
+  "inclusions": [{"kind": "ip", "value": "127.0.0.1"}],
+  "exclusions": [{"kind": "ip", "value": "127.0.0.2"}],
+  "permitted_actions": ["active_scanning"],
+  "valid_from": "$NOW",
+  "valid_until": "$UNTIL"
+}
+EOF
+
+aptt scope set \
+  --engagement-id "$SCOPED_ENGAGEMENT_ID" \
+  --policy-json "$APP_DIR/scope-policy.json" \
+  --created-by kali-smoke-test \
+  --reason "Test technical target/action/time policy"
+
+aptt scope show --engagement-id "$SCOPED_ENGAGEMENT_ID"
+aptt scope history --engagement-id "$SCOPED_ENGAGEMENT_ID"
+```
+
+Evaluate an included target, an excluded target, and an action not present in the policy:
+
+```bash
+aptt scope evaluate --engagement-id "$SCOPED_ENGAGEMENT_ID" \
+  --target 127.0.0.1 --action active_scanning --protocol tcp --third-party unknown
+
+aptt scope evaluate --engagement-id "$SCOPED_ENGAGEMENT_ID" \
+  --target 127.0.0.2 --action active_scanning --protocol tcp
+
+aptt scope evaluate --engagement-id "$SCOPED_ENGAGEMENT_ID" \
+  --target 127.0.0.1 --action exploit_execution
+
+aptt scope decisions --engagement-id "$SCOPED_ENGAGEMENT_ID"
+```
+
+The first decision should be allowed because the target, action, and time window match; the excluded target and unpermitted action should be denied. Unknown third-party metadata does not act as a legal authorization gate. The Unscoped decision should state that no Scope target allowlist is applied. Neither mode establishes legal authorization; that remains the operator's responsibility.
 
 ## 7. Execute one bounded Nmap Worker task
 
