@@ -1191,10 +1191,10 @@ class MainWindow(QMainWindow):
                     " | ".join(
                         str(value)
                         for value in (
-                            item.get("occurred_at"),
+                            item.get("created_at"),
                             item.get("event_type"),
                             item.get("actor"),
-                            item.get("summary"),
+                            json.dumps(item.get("payload", {}), ensure_ascii=False),
                         )
                         if value
                     )
