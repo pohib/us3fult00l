@@ -69,6 +69,8 @@ class ExecutionPermit(BaseModel):
 
     scope_decision_id: str = Field(min_length=1, max_length=128)
     expires_at: datetime
+    scope_mode: str | None = None
+    policy_version: int | None = Field(default=None, ge=1)
 
 
 class ProcessResult(BaseModel):
