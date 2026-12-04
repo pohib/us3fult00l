@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 from uuid import uuid4
 
@@ -236,15 +237,13 @@ class MainWindow(QMainWindow):
         payload: dict[str, object] | None = None,
         params: dict[str, object] | None = None,
     ) -> None:
+        operation: Callable[[], Any]
         if method == "GET":
-            def operation() -> Any:
-                return self.api.get(path, params=params)
+            operation = partial(self.api.get, path, params=params)
         elif method == "POST":
-            def operation() -> Any:
-                return self.api.post(path, payload or {})
+            operation = partial(self.api.post, path, payload or {})
         else:
-            def operation() -> Any:
-                return self.api.put(path, payload or {})
+            operation = partial(self.api.put, path, payload or {})
         worker = _ApiWorker(operation)
         self._workers.add(worker)
 
