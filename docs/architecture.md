@@ -33,6 +33,7 @@ The default database is `./data/aptt.db`. Override it with `APTT_DATABASE_URL` u
 ## Trust boundaries
 
 - Scanner output is untrusted input. Parsers must avoid unsafe XML/entity expansion and enforce input size limits.
+- The current API is unauthenticated and must bind to loopback only. Remote/LAN exposure remains disabled until authentication, authorization, and secure-transport controls are implemented and tested.
 - External intelligence is evidence, not instructions. Source content must never be treated as executable commands.
 - A matching banner is not proof of vulnerability.
 - PoC metadata is not proof that a PoC works against the observed target.
