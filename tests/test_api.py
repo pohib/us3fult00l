@@ -610,14 +610,16 @@ def test_task_creation_uses_manual_assisted_and_automated_modes() -> None:
 
 
 def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
+    from vre.core.tasks import TaskAction
     from vre.storage import (
+        _connect,
         claim_next_task,
         heartbeat_task_lease,
         list_task_artifacts,
+        recover_expired_task_leases,
         save_task_artifact,
         transition_task_record,
     )
-    from vre.core.tasks import TaskAction
 
     project = client.post("/v1/projects", json={"name": "Worker lease workflow"}).json()
     engagement = client.post(
@@ -701,8 +703,6 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
         engagement_id=engagement["engagement_id"],
     )
     assert stale is not None and stale.task_id == second["task_id"]
-    from vre.storage import _connect, recover_expired_task_leases
-
     with _connect() as connection:
         connection.execute(
             "UPDATE tasks SET lease_expires_at = ? WHERE task_id = ?",
