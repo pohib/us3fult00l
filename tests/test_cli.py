@@ -276,6 +276,8 @@ def test_cli_creates_workspace_and_attaches_reports_to_engagement(
 
     run(["projects", "create", "--name", "CLI workspace"])
     project = json.loads(capsys.readouterr().out)
+    run(["projects", "show", project["project_id"]])
+    assert json.loads(capsys.readouterr().out)["project_id"] == project["project_id"]
     run([
         "engagements", "create",
         "--project-id", project["project_id"],
@@ -285,6 +287,8 @@ def test_cli_creates_workspace_and_attaches_reports_to_engagement(
         "--scope-json", '{"include":["192.0.2.10"],"exclude":[]}',
     ])
     engagement = json.loads(capsys.readouterr().out)
+    run(["engagements", "show", engagement["engagement_id"]])
+    assert json.loads(capsys.readouterr().out)["engagement_id"] == engagement["engagement_id"]
 
     scan_file = tmp_path / "engagement-scan.txt"
     scan_file.write_text(
