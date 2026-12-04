@@ -331,9 +331,13 @@ class MainWindow(QMainWindow):
         self.create_button.setVisible(
             page_id in {"projects", "engagements", "assets", "tasks"}
         )
-        self.status_button.setVisible(page_id in {"findings", "tasks"})
+        self.status_button.setVisible(
+            page_id in {"findings", "recommendations", "tasks"}
+        )
         self.status_button.setText(
-            "Update status" if page_id == "findings" else "Task action"
+            "Update status"
+            if page_id in {"findings", "recommendations"}
+            else "Task action"
         )
         self.action_label.setText(
             "Assessment overview" if page_id == "dashboard" else self.page_title.text()
@@ -655,6 +659,37 @@ class MainWindow(QMainWindow):
                 f"/v1/engagements/{self.engagement_id}/findings/{finding_id.text()}/status",
                 lambda _result: self.load_current_page(),
                 payload={"status": status, "actor": "desktop-user", "note": note},
+            )
+            return
+        if self.current_page == "recommendations":
+            table = self._tables["recommendations"]
+            row = table.currentRow()
+            if row < 0:
+                QMessageBox.information(
+                    self, "Recommendations", "Select a recommendation first."
+                )
+                return
+            recommendation_id = table.item(row, 5)
+            if recommendation_id is None or not recommendation_id.text():
+                return
+            status, accepted = QInputDialog.getItem(
+                self,
+                "Recommendation status",
+                "New lifecycle state:",
+                ["suggested", "executed", "inconclusive", "completed"],
+                0,
+                False,
+            )
+            if not accepted:
+                return
+            self._request(
+                "PUT",
+                (
+                    f"/v1/recommendations/{recommendation_id.text()}/status"
+                    f"?engagement_id={self.engagement_id}"
+                ),
+                lambda _result: self.load_current_page(),
+                payload={"status": status},
             )
             return
         if self.current_page == "tasks":
