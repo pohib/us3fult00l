@@ -709,6 +709,8 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
             "UPDATE tasks SET lease_expires_at = ? WHERE task_id = ?",
             ("2000-01-01T00:00:00+00:00", stale.task_id),
         )
+    with pytest.raises(ValueError, match="lease has expired"):
+        heartbeat_task_lease(stale.task_id, worker_id="worker-test-2")
     recovered = recover_expired_task_leases(actor="worker-recovery")
     assert stale.task_id in recovered
     recovered_task = client.get(f"/v1/tasks/{stale.task_id}").json()
