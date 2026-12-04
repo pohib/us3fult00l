@@ -54,7 +54,7 @@ def test_cli_analyze_writes_json_report(tmp_path: Path, monkeypatch) -> None:
     assert report["source_name"] == str(scan_file)
     import hashlib
     assert report["source_sha256"] == hashlib.sha256(
-        scan_file.read_bytes()
+        scan_file.read_text(encoding="utf-8").encode("utf-8")
     ).hexdigest()
 
 
