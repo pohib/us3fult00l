@@ -351,10 +351,13 @@ class MainWindow(QMainWindow):
             if self.current_page == "reports" and self.engagement_id
             else None
         )
+        page_id = self.current_page
         self._request(
             "GET",
             path,
-            lambda result: self._render(self.current_page, self._extract_rows(self.current_page, result)),
+            lambda result: self._render(
+                page_id, self._extract_rows(page_id, result)
+            ),
             params=params,
         )
 
@@ -539,13 +542,7 @@ class MainWindow(QMainWindow):
         if row < 0:
             QMessageBox.information(self, "Findings", "Select a finding first.")
             return
-        finding_column = next(
-            (
-                index for index, item in enumerate(self._columns("findings", [{}]))
-                if item[1] == "finding_id"
-            ),
-            5,
-        )
+        finding_column = 5
         finding_id = table.item(row, finding_column)
         if finding_id is None:
             return
