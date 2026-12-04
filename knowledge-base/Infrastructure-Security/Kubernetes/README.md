@@ -1,23 +1,22 @@
-# Kubernetes
+# Kubernetes security assessment
 
 ## Scope
 
-Operating systems, virtualization, containers, orchestration, network services, infrastructure configuration.
+Assess API/control-plane exposure, authentication, RBAC, service accounts, nodes, workload security contexts, admission controls, network policy enforcement, secrets, image provenance, and audit telemetry. Record cluster/provider/version, context, namespace coverage, collection identity, and managed-control-plane limitations.
+
+## Assessment workflow
+
+1. Verify cluster identity and read-only collection context.
+2. Map RBAC subjects, bindings, verbs, resources, and privilege-bearing permissions.
+3. Inventory workloads, service accounts, pod security contexts, mounts, and image digests.
+4. Review admission enforcement, NetworkPolicy/CNI behavior, secrets access, and audit coverage.
+5. Correlate cluster evidence with cloud IAM, node/runtime posture, and supply-chain artifacts.
+6. Separate declared controls from runtime-enforced behavior.
+
+## Articles
+
+- [Kubernetes cluster and workload security assessment](KUBERNETES-SECURITY-ASSESSMENT.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
-
-## Content status
-
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+Current material supports imported manifests, RBAC exports, audit artifacts, and evidence analysis. It does not imply a native Kubernetes execution adapter.

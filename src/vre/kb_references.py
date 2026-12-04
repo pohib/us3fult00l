@@ -12,6 +12,8 @@ _OBJECTIVE_ARTICLES: dict[str, tuple[str, ...]] = {
     ),
     "Identify Active Directory domain-controller indicators": (
         "aptt.tools.nmap.nse",
+        "aptt.endpoint.active-directory.security-assessment",
+        "aptt.identity.ldap.signing-channel-binding",
     ),
     "Establish common TCP service coverage": (
         "aptt.network.discovery-coverage",

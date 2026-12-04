@@ -1,23 +1,22 @@
-# Mobile Application Testing
+# Mobile application security testing
 
 ## Scope
 
-Android/iOS app structure, package analysis, platform controls, storage, transport, authentication, testing.
+Assess Android and iOS application packages, platform integration, local storage, cryptography, authentication, transport, IPC/deep links, code/dependencies, resilience, and privacy. Keep platform, build, signing identity, device trust state, and test-account context explicit.
+
+## Assessment workflow
+
+1. Establish package/build provenance and test environment.
+2. Map controls to the selected MASVS release and use MASTG procedures.
+3. Perform static package/configuration review and dependency analysis.
+4. Perform controlled runtime tests on representative devices/emulators.
+5. Preserve sanitized evidence and map weaknesses to MASWE/CWE; use CVE only for a specific catalogued vulnerability.
+6. Assess backend APIs separately; mobile client controls do not establish server-side authorization.
+
+## Articles
+
+- [Mobile application security assessment using OWASP MASVS and MASTG](MOBILE-APP-TESTING-MASVS.md)
 
 ## APTT integration
 
-Use this material to interpret evidence and support deterministic follow-up planning. Any proposed action must be bound to the active Engagement, target, evidence gap, and a registered capability. This category does not grant permission, override Scope/action policy, or make a tool executable.
-
-## Required article coverage
-
-- Stable article IDs and validated metadata
-- Applicability, versions, prerequisites, and access context
-- Technical explanation and reproducible procedure where appropriate
-- Expected evidence, interpretation, and false-positive/negative limitations
-- Operational impact, safety constraints, and cleanup where relevant
-- APTT maturity: reference-only, command guidance, import-only, or implemented execution profile
-- Primary sources, review date, and related articles
-
-## Content status
-
-Taxonomy entry created. Not complete until substantive articles are written, sources verified, and corpus validation passes.
+The current article supports package metadata, manifests, static-analysis output, MASTG evidence, captures, and findings imports. It does not claim built-in Android/iOS decompilation or device-control adapters.
