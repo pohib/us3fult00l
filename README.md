@@ -56,7 +56,7 @@ aptt projects set-status <PROJECT_ID> archived
 
 Project and engagement IDs are stable UUIDs. Reports retain their engagement link, and recommendation status is stored separately per engagement. Closing an engagement prevents new reports from being attached while preserving its history. A project can be archived only after its active engagements have been closed or archived.
 
-The current `--scope-json` value is stored as declared scope metadata only. The `--profile` and `--mode` values are recorded assessment context; task automation and tool execution are not implemented yet. The full Scope Manager, authorization evidence model, and execution-time Scope Enforcement are still roadmap work; do not treat this metadata as a runtime permission check.
+The current `--scope-json` value is stored as declared engagement metadata only; it is not the runtime policy. A separate versioned Scope Policy workflow is available through `aptt scope` and the API: it records target/action/time rules and append-only policy/decision history. This is a manual policy-management and evaluation foundation only. It is not yet wired into task queueing or scanner execution, and it does not yet resolve DNS/redirects or enforce independent approvals. Do not treat either declared metadata or a manually recorded decision as authorization for a tool launch.
 
 Inspect the current tool capability catalog without launching any external program:
 
@@ -76,6 +76,35 @@ aptt recommendations set-status <RECOMMENDATION_ID> executed
 
 Supported states are `suggested`, `executed`, `inconclusive`, and `completed`. For an engagement-linked recommendation, add `--engagement-id <ENGAGEMENT_ID>` so its state is changed only in that engagement.
 
+
+### Versioned scope policy foundation
+
+A separate scope policy can be attached to an active engagement. Provide a JSON file containing the policy fields below (timestamps must include a timezone):
+
+```json
+{
+  "inclusions": [{"kind": "cidr", "value": "192.0.2.0/24"}],
+  "exclusions": [{"kind": "ip", "value": "192.0.2.25"}],
+  "permitted_actions": ["passive_collection", "low_impact_discovery", "active_scanning"],
+  "valid_from": "2026-12-04T09:00:00+05:00",
+  "valid_until": "2026-12-04T18:00:00+05:00",
+  "authorization_reference": "ROE-2026-001",
+  "authorizing_party": "Assessment Owner",
+  "responsible_operator": "Security Team",
+  "confirmed_at": "2026-12-04T08:30:00+05:00"
+}
+```
+
+```bash
+aptt scope set --engagement-id <ENGAGEMENT_ID> --policy-json scope.json --created-by operator --reason "Initial approved scope"
+aptt scope show --engagement-id <ENGAGEMENT_ID>
+aptt scope evaluate --engagement-id <ENGAGEMENT_ID> --target 192.0.2.10 --action active_scanning --third-party no
+aptt scope history --engagement-id <ENGAGEMENT_ID>
+aptt scope decisions --engagement-id <ENGAGEMENT_ID>
+```
+
+`--third-party` must be explicitly set to `no` for a decision to be allowed; `yes` and `unknown` are denied pending separate authorization review. Policy versions and decision records are append-only in PostgreSQL. The `--created-by` value is currently an operator-supplied audit label, not a verified user identity. Manual scope evaluation does not authorize or launch scans; a mandatory Core Scope Gate at task-queue and execution boundaries remains unimplemented.
+
 ### 2. Local HTTP API (currently available; optional LLM client)
 
 A user pastes raw scanner output into Open WebUI. The model calls APTT with the original text, receives structured evidence, and explains the report. The API and CLI share the same parsers and report models.
@@ -88,6 +117,11 @@ A user pastes raw scanner output into Open WebUI. The model calls APTT with the 
 - List a project's engagements: `GET http://127.0.0.1:8765/v1/projects/{project_id}/engagements`
 - Read an engagement: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}`
 - Aggregated recommendation history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/recommendations`
+- Current scope policy: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope`
+- Append a scope policy version: `POST http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope`
+- Scope policy history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope/history`
+- Evaluate and record a scope decision: `POST http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope/evaluate`
+- Scope decision history: `GET http://127.0.0.1:8765/v1/engagements/{engagement_id}/scope/decisions`
 - Change engagement status: `PUT http://127.0.0.1:8765/v1/engagements/{engagement_id}/status`
 - Change project status: `PUT http://127.0.0.1:8765/v1/projects/{project_id}/status`
 - Analysis: `POST http://127.0.0.1:8765/v1/analyze` (optional `engagement_id` in the JSON body)
