@@ -59,6 +59,7 @@ aptt tasks list --engagement-id <ENGAGEMENT_ID>
 aptt tasks show <TASK_ID>
 aptt tasks events <TASK_ID>
 aptt tasks artifacts <TASK_ID>
+aptt tasks artifacts <TASK_ID> --download <ARTIFACT_ID> --output ./artifact.xml
 ```
 
 Cancel a running task:
