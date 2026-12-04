@@ -1401,3 +1401,59 @@ def test_planner_exposes_cwe_specific_provenance_without_cross_host_leakage() ->
     assert "CWE-79: source=burp; finding_id=burp-xss" in package.reason
     assert "other-host" not in package.reason
     assert "inferred confidence is low" in package.reason
+
+
+def test_authorization_weakness_rules_distinguish_missing_incorrect_and_idor() -> None:
+    from vre.core.models import Finding
+    from vre.cwe_intelligence import infer_cwe_hypotheses, references_for_hypotheses
+
+    findings = [
+        Finding(
+            source="zap",
+            finding_id="missing-auth",
+            title="Missing authorization check on export operation",
+            host="192.0.2.130",
+        ),
+        Finding(
+            source="burp",
+            finding_id="incorrect-auth",
+            title="Incorrect authorization logic for tenant role",
+            host="192.0.2.130",
+        ),
+        Finding(
+            source="nuclei",
+            finding_id="idor",
+            title="Broken object-level authorization",
+            host="192.0.2.130",
+        ),
+    ]
+
+    hypotheses = infer_cwe_hypotheses(findings)
+    by_id = {item.cwe_id: item for item in hypotheses}
+
+    assert set(by_id) == {"CWE-639", "CWE-862", "CWE-863"}
+    assert by_id["CWE-862"].label == "Missing authorization"
+    assert by_id["CWE-863"].label == "Incorrect authorization"
+    assert by_id["CWE-639"].label == "Authorization bypass through user-controlled object key"
+    assert all(item.confidence == "low" for item in hypotheses)
+    assert all(item.missing_evidence for item in hypotheses)
+    assert all(item.validation_guidance for item in hypotheses)
+    assert len(by_id["CWE-862"].evidence_provenance) == 1
+    assert "finding_id=missing-auth" in by_id["CWE-862"].evidence_provenance[0]
+    assert "finding_id=incorrect-auth" in by_id["CWE-863"].evidence_provenance[0]
+    assert "finding_id=idor" in by_id["CWE-639"].evidence_provenance[0]
+    assert references_for_hypotheses(hypotheses).count("aptt.vuln.authorization") == 1
+
+
+def test_generic_authorization_wording_does_not_force_specific_cwe_mapping() -> None:
+    from vre.core.models import Finding
+    from vre.cwe_intelligence import infer_cwe_hypotheses
+
+    finding = Finding(
+        source="manual",
+        title="Authorization review",
+        description="Review authorization behavior for all application roles.",
+        host="192.0.2.131",
+    )
+
+    assert infer_cwe_hypotheses([finding]) == []

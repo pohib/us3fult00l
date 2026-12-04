@@ -69,6 +69,47 @@ _RULES = (
         "changing an identifier alone is not confirmation.",
     ),
     _Rule(
+        "CWE-862",
+        "Missing authorization",
+        "aptt.vuln.authorization",
+        (
+            re.compile(r"\bmissing authorization\b", re.I),
+            re.compile(r"\bno authorization (?:check|control|enforcement)\b", re.I),
+            re.compile(r"\bauthorization (?:check|control) is missing\b", re.I),
+            re.compile(r"\babsence of authorization\b", re.I),
+            re.compile(r"\bwithout authorization checks?\b", re.I),
+            re.compile(r"\bmissing access[- ]control check\b", re.I),
+        ),
+        (
+            "the operation and resource that should require an authorization decision",
+            "the expected policy for the requesting principal and the observed enforcement path",
+            "a controlled request showing the operation succeeds without the required authorization check",
+        ),
+        "Compare the same protected operation using an authorized principal and a "
+        "principal that should be denied; verify the server-side enforcement path and "
+        "resulting data or state, not only the HTTP status.",
+    ),
+    _Rule(
+        "CWE-863",
+        "Incorrect authorization",
+        "aptt.vuln.authorization",
+        (
+            re.compile(r"\bincorrect authorization\b", re.I),
+            re.compile(r"\bimproper authorization\b", re.I),
+            re.compile(r"\bincorrect access[- ]control\b", re.I),
+            re.compile(r"\bflawed authorization (?:logic|check)\b", re.I),
+            re.compile(r"\bauthorization check is incorrectly implemented\b", re.I),
+        ),
+        (
+            "the intended authorization policy for the principal, action, and resource",
+            "the actual policy decision and the code/configuration path producing it",
+            "a repeatable policy mismatch using controlled principals and synthetic resources",
+        ),
+        "Build a principal/action/resource matrix and compare expected policy decisions "
+        "with observed server-side results; distinguish a missing check from a check "
+        "that evaluates the wrong identity, role, relationship, or condition.",
+    ),
+    _Rule(
         "CWE-89",
         "SQL injection",
         "aptt.vuln.sqli",
