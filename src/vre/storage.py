@@ -1346,8 +1346,12 @@ def transition_task_record(
                 transition.current.value,
                 normalized_actor,
                 json.dumps(
-                    {"reason": transition.reason, "attempt": transition.attempt,
-                     "scope_decision_id": fresh_scope_decision_id or row["scope_decision_id"]},
+                    {
+                        "reason": transition.reason,
+                        "attempt": transition.attempt,
+                        "scope_decision_id": fresh_scope_decision_id or row["scope_decision_id"],
+                        "error": error,
+                    },
                     ensure_ascii=False,
                 ),
                 now.isoformat(),
