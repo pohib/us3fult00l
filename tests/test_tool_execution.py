@@ -32,9 +32,11 @@ def _available_nmap() -> ToolAvailability:
 class RecordingGate:
     def __init__(self) -> None:
         self.calls = 0
+        self.contexts = []
 
     async def authorize(self, context):
         self.calls += 1
+        self.contexts.append(context)
         return ExecutionPermit(
             scope_decision_id=context.scope_decision_id,
             expires_at=datetime.now(UTC) + timedelta(seconds=5),
@@ -57,6 +59,15 @@ class FakeNmapAdapter:
         )
 
     def build_command(self, *, target, options, executable_path=None):
+        return ToolCommand(
+            executable=executable_path or sys.executable,
+            args=("-c", "print('<nmaprun/>')"),
+            target=target,
+        )
+
+    def build_service_detection_command(
+        self, *, target, ports, executable_path=None
+    ):
         return ToolCommand(
             executable=executable_path or sys.executable,
             args=("-c", "print('<nmaprun/>')"),
@@ -240,3 +251,75 @@ def test_nmap_adapter_rejects_hostname_even_when_called_without_execution_servic
             options={"profile": "quick_tcp"},
             executable_path="/usr/bin/nmap",
         )
+
+
+
+def test_service_detection_preflights_each_port_and_revalidates_only_allowed_ports(
+    monkeypatch,
+) -> None:
+    engagement_id = str(uuid4())
+    recorded = []
+    gate = RecordingGate()
+
+    def record(request, *, created_by, task_id=None):
+        recorded.append((request, created_by, task_id))
+        return _decision(
+            engagement_id,
+            request.target,
+            allowed=request.port == 443,
+        )
+
+    monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
+    result = asyncio.run(
+        NmapExecutionService(
+            actor="operator",
+            gate=gate,
+            adapter=FakeNmapAdapter(),
+        ).run_service_detection(
+            engagement_id=engagement_id,
+            target="192.0.2.15",
+            ports=(22, 443),
+            third_party=False,
+            task_id=str(uuid4()),
+        )
+    )
+
+    assert [item[0].port for item in recorded] == [22, 443]
+    assert all(item[0].protocol == "tcp" for item in recorded)
+    assert all(item[0].action is ScopeAction.ACTIVE_SCANNING for item in recorded)
+    assert result.authorized_ports == (443,)
+    assert result.denied_ports[0][0] == 22
+    assert result.process is not None and result.process.exit_code == 0
+    assert gate.calls == 1
+    assert gate.contexts[0].port == 443
+    assert result.parsed is not None
+    assert result.parsed.source_name.startswith("nmap-service-detection-")
+
+
+def test_service_detection_does_not_launch_when_every_port_is_denied(monkeypatch) -> None:
+    engagement_id = str(uuid4())
+    gate = RecordingGate()
+
+    def record(request, *, created_by, task_id=None):
+        return _decision(engagement_id, request.target, allowed=False)
+
+    monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
+    result = asyncio.run(
+        NmapExecutionService(
+            actor="operator",
+            gate=gate,
+            adapter=FakeNmapAdapter(),
+        ).run_service_detection(
+            engagement_id=engagement_id,
+            target="192.0.2.15",
+            ports=(22, 443),
+            third_party=False,
+            task_id=str(uuid4()),
+        )
+    )
+
+    assert result.process is None
+    assert result.parsed is None
+    assert result.authorized_ports == ()
+    assert {port for port, _ in result.denied_ports} == {22, 443}
+    assert gate.calls == 0
