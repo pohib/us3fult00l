@@ -67,7 +67,6 @@ class AssetCreateRequest(BaseModel):
     asset_type: AssetType
     value: str = Field(min_length=1, max_length=2048)
     display_name: str | None = Field(default=None, max_length=256)
-    attributes: dict[str, object] = Field(default_factory=dict)
     source: str = Field(default="manual", min_length=1, max_length=128)
     source_ref: str | None = Field(default=None, max_length=512)
     confidence: AssetConfidence = "medium"
