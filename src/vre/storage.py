@@ -187,6 +187,8 @@ def verify_database_connection() -> None:
             "asset_observations",
             "engagement_findings",
             "finding_events",
+            "cwe_hypotheses",
+            "cwe_hypothesis_events",
             "alembic_version",
         }
         missing = sorted(table for table in required_tables if not inspector.has_table(table))
@@ -2310,6 +2312,15 @@ def create_cwe_hypothesis(
         ).fetchone()
         if finding is None:
             raise ValueError("Finding not found in the selected engagement.")
+        duplicate = connection.execute(
+            """
+            SELECT 1 FROM cwe_hypotheses
+            WHERE engagement_id = ? AND finding_id = ? AND cwe_id = ?
+            """,
+            (record.engagement_id, record.finding_id, record.cwe_id),
+        ).fetchone()
+        if duplicate is not None:
+            raise ValueError("This finding already has a hypothesis for the selected CWE.")
         connection.execute(
             """
             INSERT INTO cwe_hypotheses (
@@ -2471,5 +2482,16 @@ def list_cwe_hypothesis_events(
             """,
             (hypothesis_id, hypothesis_id, engagement_id),
         ).fetchall()
-    return [CweHypothesisEventRecord(**dict(row)) for row in rows]
+    return [
+        CweHypothesisEventRecord(
+            event_id=row["event_id"],
+            hypothesis_id=row["hypothesis_id"],
+            from_status=row["from_status"],
+            to_status=row["to_status"],
+            actor=row["actor"],
+            note=row["note"],
+            created_at=row["created_at"],
+        )
+        for row in rows
+    ]
 

@@ -152,3 +152,13 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 
 
 - Authorization CWE refinement: deterministic wording indicators now separate missing authorization (CWE-862), incorrect authorization (CWE-863), and user-controlled object-key authorization bypass (CWE-639). The rules retain per-finding provenance, low confidence, and class-specific evidence requirements. The authorization KB article now documents the distinctions and cites the corresponding MITRE entries. Generic authorization wording intentionally does not create a specific CWE hypothesis. This is still scanner-text triage, not source-code analysis or durable CWE hypothesis storage.
+
+
+## 2026-12-05 Persistent CWE hypothesis foundation
+
+- Added PostgreSQL migration `0008_cwe_hypotheses` with engagement/finding-scoped CWE hypothesis records and append-only lifecycle events.
+- Added API create/list/update/history endpoints and storage operations.
+- Records retain CWE ID/name, optional CWE List version, mapping source, rationale, confidence, evidence references, missing evidence, validation guidance, creator, and timestamps.
+- CWE hypothesis status is independent of Finding status. Validation requires high confidence and at least one evidence reference; the linked Finding is not automatically marked confirmed.
+- This is a persistent manual/API foundation only. Scanner CWE IDs and wording-derived Planner hypotheses are not yet automatically materialized into these records. Evidence references are currently caller-supplied identifiers and are not yet foreign-key validated against task artifacts or other Evidence objects.
+- Remaining work includes automatic hypothesis materialization, evidence-reference resolution, taxonomy version/catalog synchronization, component/technology-aware and multi-domain CWE discovery, alternative-explanation tracking, and stronger validation workflows. Do not mark CWE Intelligence complete.
