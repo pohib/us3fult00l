@@ -8,8 +8,8 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from vre.config import settings
-from vre.migrate_sqlite import import_sqlite_database
 from vre.core.models import ResearchReport
+from vre.migrate_sqlite import import_sqlite_database
 from vre.storage import save_report
 
 
