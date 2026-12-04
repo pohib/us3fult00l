@@ -25,6 +25,9 @@ def test_generates_narrow_version_detection_command_for_open_service() -> None:
     assert item.missing_data == ["product identity", "exact service version"]
     assert item.status == "suggested"
     assert item.priority == "high"
+    assert item.tool_integration_level == "command_guidance"
+    assert item.tool_executable is False
+    assert "no implemented APTT execution adapter" in item.tool_selection_reason
 
 
 def test_does_not_recommend_active_probe_for_closed_or_filtered_ports() -> None:
@@ -233,6 +236,9 @@ def test_no_cve_result_requests_linux_package_revision_evidence() -> None:
     assert "rpm -qa" in item.command
     assert "backport/security patch status" in item.missing_data
     assert item.priority == "high"
+    assert item.tool_integration_level is None
+    assert item.tool_executable is False
+    assert "No registered capability" in item.tool_selection_reason
 
 
 def test_no_cve_package_workflow_is_not_triggered_when_research_failed() -> None:
