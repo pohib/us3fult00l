@@ -102,3 +102,131 @@ def test_get_report_restores_id_for_legacy_report_json(tmp_path, monkeypatch) ->
 
     assert restored is not None
     assert restored.report_id == report_id
+
+
+
+def test_projects_and_engagements_persist_with_isolated_recommendation_states(
+    tmp_path, monkeypatch
+) -> None:
+    from vre.core.models import FollowUpRecommendation
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        get_engagement,
+        get_recommendation_statuses,
+        list_engagements,
+        recommendation_exists,
+        update_recommendation_status,
+    )
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'workspace.db'}")
+    project = create_project("Acme assessment", "Production environment")
+    first = create_engagement(
+        project.project_id,
+        "External assessment",
+        assessment_profile="black_box",
+        operating_mode="assisted",
+        scope={"include": ["example.test"], "exclude": ["admin.example.test"]},
+    )
+    second = create_engagement(project.project_id, "Retest")
+    recommendation_id = "same-recommendation-id"
+    recommendation = FollowUpRecommendation(
+        recommendation_id=recommendation_id,
+        reason="Missing service version",
+        target="192.0.2.10:443/tcp",
+        objective="Identify service version",
+        tool="nmap",
+        command="nmap -sV -p 443 192.0.2.10",
+        expected_evidence="Service version",
+        next_action="Import scan output",
+    )
+    save_report(
+        ResearchReport(
+            parser="nmap",
+            engagement_id=first.engagement_id,
+            services=[],
+            recommendations=[recommendation],
+        )
+    )
+    save_report(
+        ResearchReport(
+            parser="nmap",
+            engagement_id=second.engagement_id,
+            services=[],
+            recommendations=[recommendation],
+        )
+    )
+
+    update_recommendation_status(recommendation_id, "executed", first.engagement_id)
+
+    assert get_engagement(first.engagement_id) == first
+    assert [item.engagement_id for item in list_engagements(project.project_id)] == [
+        first.engagement_id,
+        second.engagement_id,
+    ]
+    assert get_recommendation_statuses([recommendation_id], first.engagement_id) == {
+        recommendation_id: "executed"
+    }
+    assert get_recommendation_statuses([recommendation_id], second.engagement_id) == {}
+    assert recommendation_exists(recommendation_id, first.engagement_id)
+    assert recommendation_exists(recommendation_id, second.engagement_id)
+
+
+def test_reports_are_filtered_by_engagement_and_closed_engagements_are_read_only(
+    tmp_path, monkeypatch
+) -> None:
+    import pytest
+
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        list_reports,
+        set_engagement_status,
+    )
+
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'isolation.db'}")
+    project = create_project("Isolation test")
+    first = create_engagement(project.project_id, "First")
+    second = create_engagement(project.project_id, "Second")
+    first_report_id = save_report(
+        ResearchReport(parser="nmap", engagement_id=first.engagement_id, services=[])
+    )
+    save_report(
+        ResearchReport(parser="nmap", engagement_id=second.engagement_id, services=[])
+    )
+
+    assert [item["id"] for item in list_reports(engagement_id=first.engagement_id)] == [
+        first_report_id
+    ]
+    assert len(list_reports(engagement_id=second.engagement_id)) == 1
+
+    set_engagement_status(first.engagement_id, "closed")
+    with pytest.raises(ValueError, match="non-active"):
+        save_report(
+            ResearchReport(parser="nmap", engagement_id=first.engagement_id, services=[])
+        )
+
+
+def test_workspace_schema_migrates_existing_report_table(tmp_path, monkeypatch) -> None:
+    import sqlite3
+
+    database = tmp_path / "pre-workspace.db"
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{database}")
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """
+            CREATE TABLE reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                parser TEXT NOT NULL,
+                service_count INTEGER NOT NULL,
+                finding_count INTEGER NOT NULL,
+                vulnerability_count INTEGER NOT NULL,
+                report_json TEXT NOT NULL
+            )
+            """
+        )
+    save_report(ResearchReport(parser="legacy", services=[]))
+    with sqlite3.connect(database) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(reports)")}
+    assert "engagement_id" in columns
