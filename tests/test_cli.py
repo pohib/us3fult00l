@@ -336,3 +336,99 @@ def test_cli_lists_tool_capabilities_as_json(capsys) -> None:
     assert "nuclei" in tool_ids
     assert "owasp-zap" in tool_ids
     assert all(item["execution_adapter"] is False for item in capabilities)
+
+
+
+def test_cli_manages_persisted_scope_policies_and_decisions(
+    tmp_path: Path, capsys
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    import pytest
+
+    from vre.main import run
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("Scope CLI workspace")
+    engagement = create_engagement(project.project_id, "Scope CLI campaign")
+    now = datetime.now(UTC)
+    policy_file = tmp_path / "scope.json"
+    policy_file.write_text(
+        json.dumps(
+            {
+                "inclusions": [{"kind": "cidr", "value": "192.0.2.0/24"}],
+                "permitted_actions": ["active_scanning"],
+                "valid_from": (now - timedelta(minutes=5)).isoformat(),
+                "valid_until": (now + timedelta(minutes=30)).isoformat(),
+                "authorization_reference": "ROE-CLI-001",
+                "authorizing_party": "Assessment Owner",
+                "responsible_operator": "CLI Operator",
+                "confirmed_at": now.isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    run(
+        [
+            "scope",
+            "set",
+            "--engagement-id",
+            engagement.engagement_id,
+            "--policy-json",
+            str(policy_file),
+            "--created-by",
+            "cli-test-operator",
+            "--reason",
+            "Initial authorized scope",
+        ]
+    )
+    assert json.loads(capsys.readouterr().out)["version"] == 1
+
+    run(["scope", "show", "--engagement-id", engagement.engagement_id])
+    assert json.loads(capsys.readouterr().out)["engagement_id"] == engagement.engagement_id
+
+    run(
+        [
+            "scope",
+            "evaluate",
+            "--engagement-id",
+            engagement.engagement_id,
+            "--target",
+            "192.0.2.10",
+            "--action",
+            "active_scanning",
+            "--third-party",
+            "no",
+            "--created-by",
+            "cli-test-operator",
+        ]
+    )
+    allowed = json.loads(capsys.readouterr().out)
+    assert allowed["allowed"] is True
+
+    with pytest.raises(SystemExit) as exc_info:
+        run(
+            [
+                "scope",
+                "evaluate",
+                "--engagement-id",
+                engagement.engagement_id,
+                "--target",
+                "198.51.100.10",
+                "--action",
+                "active_scanning",
+                "--third-party",
+                "no",
+                "--created-by",
+                "cli-test-operator",
+            ]
+        )
+    assert exc_info.value.code == 3
+    assert json.loads(capsys.readouterr().out)["allowed"] is False
+
+    run(["scope", "history", "--engagement-id", engagement.engagement_id])
+    assert len(json.loads(capsys.readouterr().out)) == 1
+
+    run(["scope", "decisions", "--engagement-id", engagement.engagement_id])
+    assert len(json.loads(capsys.readouterr().out)) == 2
