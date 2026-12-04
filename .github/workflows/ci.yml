@@ -40,7 +40,7 @@ jobs:
       - name: Apply database migrations
         run: alembic upgrade head
       - name: Ruff
-        run: ruff check --fix . && git diff -- src tests migrations > /tmp/ruff-fixes.patch && cat /tmp/ruff-fixes.patch && ruff check .
+        run: ruff check --fix . || true; git diff -- src tests migrations; ruff check .
       - name: Tests
         run: pytest --cov=aptt --cov=vre --cov-report=term-missing
 
