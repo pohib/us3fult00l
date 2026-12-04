@@ -550,3 +550,70 @@ def test_gui_task_details_loads_state_events_and_artifacts(monkeypatch) -> None:
     assert artifacts is not None and artifacts.rowCount() == 1
     window.close()
     assert application is not None
+
+
+def test_task_details_exposes_only_valid_lifecycle_actions(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QPushButton, QTableWidgetItem
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.navigate("tasks")
+    table = window._tables["tasks"]
+    table.setColumnCount(5)
+    table.setRowCount(1)
+    table.setItem(0, 4, QTableWidgetItem("task-approval"))
+    calls = []
+
+    def request(method, path, callback, **kwargs):
+        calls.append((method, path, callback, kwargs))
+
+    monkeypatch.setattr(window, "_request", request)
+    window.show_selected_task_details()
+    calls[0][2]({
+        "task_id": "task-approval",
+        "status": "awaiting_approval",
+        "attempt": 0,
+        "max_attempts": 2,
+    })
+
+    dialog = window._active_task_dialog
+    assert dialog is not None
+    approve = dialog.findChild(QPushButton, "taskAction_approve")
+    retry = dialog.findChild(QPushButton, "taskAction_retry")
+    cancel = dialog.findChild(QPushButton, "taskAction_cancel")
+    start = dialog.findChild(QPushButton, "taskAction_operator_start")
+    assert approve is not None and approve.isVisible()
+    assert cancel is not None and cancel.isVisible()
+    assert retry is not None and retry.isHidden()
+    assert start is not None and start.isHidden()
+
+    approve.click()
+    assert calls[-1][0:2] == (
+        "POST",
+        "/v1/tasks/task-approval/transition",
+    )
+    assert calls[-1][3]["payload"] == {
+        "action": "approve",
+        "actor": "desktop-user",
+    }
+    calls[-1][2]({"task_id": "task-approval", "status": "queued"})
+    assert [entry[1] for entry in calls[-3:]] == [
+        "/v1/tasks/task-approval",
+        "/v1/tasks/task-approval/events",
+        "/v1/tasks/task-approval/artifacts",
+    ]
+
+    calls[-3][2]({
+        "task_id": "task-approval",
+        "status": "failed",
+        "attempt": 2,
+        "max_attempts": 2,
+    })
+    assert approve.isHidden()
+    assert retry.isHidden()
+    assert cancel.isVisible()
+    window.close()
+    assert application is not None
