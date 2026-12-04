@@ -929,6 +929,31 @@ def test_scanner_cve_findings_feed_host_package_research_gap() -> None:
     assert "unconfirmed" in package.next_action
 
 
+def test_scanner_finding_preserves_cwe_alongside_cve_candidate() -> None:
+    from vre.core.models import Finding
+
+    host = HostFingerprint(
+        address="192.0.2.99",
+        status="up",
+        os_matches=["Linux"],
+    )
+    finding = Finding(
+        source="nuclei",
+        title="Outdated component with authorization weakness",
+        host="192.0.2.99",
+        cve_ids=["CVE-2025-67890"],
+        cwe_ids=["CWE-284"],
+    )
+    recommendations = generate_follow_up_recommendations(
+        [], [host], [], [], [], [finding]
+    )
+    package = next(item for item in recommendations if item.tool == "host-shell")
+
+    assert "CVE-2025-67890" in package.reason
+    assert "CWE-284" in package.reason
+    assert "independently of CVE applicability" in package.reason
+    assert "does not by itself confirm" in package.reason
+
 def test_scanner_finding_without_matching_host_is_not_cross_correlated() -> None:
     from vre.core.models import Finding
 

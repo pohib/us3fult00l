@@ -298,6 +298,13 @@ def _host_finding_context(
         "exploitability; verify the exact installed product/package build and vendor "
         "advisory before confirming applicability."
     )
+    if cwe_ids:
+        context += (
+            " The same scanner evidence also carries CWE weakness classification(s): "
+            + ", ".join(cwe_ids)
+            + ". CWE describes a weakness class independently of CVE applicability "
+            "and does not by itself confirm that the weakness is present or exploitable."
+        )
     if confirmed_not_affected:
         context += (
             " Enrichment currently marks these candidate(s) not affected: "
