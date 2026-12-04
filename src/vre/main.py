@@ -19,11 +19,17 @@ from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_cves, research_services
 from vre.storage import (
+    create_engagement,
+    create_project,
+    get_engagement,
     get_recommendation_statuses,
     get_report,
+    list_engagements,
+    list_projects,
     list_reports,
     recommendation_exists,
     save_report,
+    set_engagement_status,
     update_recommendation_status,
 )
 
@@ -81,10 +87,15 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-store", action="store_true",
         help="Do not save this report in local history.",
     )
+    analyze.add_argument(
+        "--engagement-id",
+        help="Attach the report to an existing active engagement.",
+    )
 
     history = subparsers.add_parser("history", help="Browse locally saved reports.")
     history_sub = history.add_subparsers(dest="history_action")
-    history_sub.add_parser("list", help="List recent reports (default).")
+    history_list = history_sub.add_parser("list", help="List recent reports (default).")
+    history_list.add_argument("--engagement-id", help="Filter reports to one engagement.")
     show = history_sub.add_parser("show", help="Show a saved report.")
     show.add_argument("report_id", type=int)
     show.add_argument("--json", action="store_true", help="Print full JSON.")
@@ -106,6 +117,44 @@ def _build_parser() -> argparse.ArgumentParser:
     set_status.add_argument(
         "status",
         choices=("suggested", "executed", "inconclusive", "completed"),
+    )
+    set_status.add_argument(
+        "--engagement-id",
+        help="Update the status only within this engagement.",
+    )
+
+    projects = subparsers.add_parser("projects", help="Manage project workspaces.")
+    project_sub = projects.add_subparsers(dest="project_action")
+    project_create = project_sub.add_parser("create", help="Create a project.")
+    project_create.add_argument("--name", required=True)
+    project_create.add_argument("--description")
+    project_sub.add_parser("list", help="List projects.")
+
+    engagements = subparsers.add_parser("engagements", help="Manage assessment engagements.")
+    engagement_sub = engagements.add_subparsers(dest="engagement_action")
+    engagement_create = engagement_sub.add_parser("create", help="Create an engagement.")
+    engagement_create.add_argument("--project-id", required=True)
+    engagement_create.add_argument("--name", required=True)
+    engagement_create.add_argument("--objective", default="")
+    engagement_create.add_argument(
+        "--profile", choices=("black_box", "gray_box", "white_box", "mixed"),
+        default="black_box",
+    )
+    engagement_create.add_argument(
+        "--mode", choices=("manual", "assisted", "automated"), default="manual"
+    )
+    engagement_create.add_argument(
+        "--scope-json",
+        help="Optional JSON object describing declared scope inclusions/exclusions.",
+    )
+    engagement_list = engagement_sub.add_parser("list", help="List engagements.")
+    engagement_list.add_argument("--project-id")
+    engagement_status = engagement_sub.add_parser(
+        "set-status", help="Close, archive, or reopen an engagement."
+    )
+    engagement_status.add_argument("engagement_id")
+    engagement_status.add_argument(
+        "status", choices=("active", "closed", "archived")
     )
 
     serve = subparsers.add_parser("serve", help="Start the local HTTP API.")
@@ -266,8 +315,15 @@ def _analyze(
     enrich: bool = True,
     store: bool = True,
     paste: bool = False,
+    engagement_id: str | None = None,
 ) -> int:
     try:
+        if engagement_id is not None:
+            engagement = get_engagement(engagement_id)
+            if engagement is None:
+                raise ValueError(f"unknown engagement: {engagement_id}")
+            if engagement.status != "active":
+                raise ValueError("cannot analyze into a non-active engagement")
         if paste:
             print(
                 "Paste scanner output below. Enter .end on a separate line to analyze.",
@@ -328,13 +384,14 @@ def _analyze(
         service_sources,
     )
     saved_statuses = get_recommendation_statuses(
-        [item.recommendation_id for item in recommendations]
+        [item.recommendation_id for item in recommendations], engagement_id
     )
     for recommendation in recommendations:
         if recommendation.recommendation_id in saved_statuses:
             recommendation.status = saved_statuses[recommendation.recommendation_id]
 
     report = ResearchReport(
+        engagement_id=engagement_id,
         parser=parsed.parser,
         source_name=parsed.source_name,
         source_sha256=parsed.source_sha256,
@@ -392,7 +449,7 @@ def run(argv: Sequence[str] | None = None) -> None:
         raise SystemExit(
             _analyze(
                 args.input, args.format, args.output, args.json,
-                not args.no_enrich, not args.no_store, args.paste,
+                not args.no_enrich, not args.no_store, args.paste, args.engagement_id,
             )
         )
     if args.command == "history":
@@ -424,7 +481,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             else:
                 print(_render_text(report))
         else:
-            reports = list_reports()
+            reports = list_reports(engagement_id=args.engagement_id)
             if not reports:
                 print("No saved reports yet. Run `aptt analyze <file>` first.")
             else:
@@ -438,20 +495,91 @@ def run(argv: Sequence[str] | None = None) -> None:
         return
     if args.command == "recommendations":
         if args.recommendation_action == "set-status":
-            if not recommendation_exists(args.recommendation_id):
+            if not recommendation_exists(args.recommendation_id, args.engagement_id):
                 print(
                     f"aptt: recommendation {args.recommendation_id!r} was not found "
                     "in saved report history",
                     file=sys.stderr,
                 )
                 raise SystemExit(2)
-            update_recommendation_status(args.recommendation_id, args.status)
+            if args.engagement_id is not None:
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None or engagement.status != "active":
+                    print("aptt: engagement was not found or is not active", file=sys.stderr)
+                    raise SystemExit(2)
+            update_recommendation_status(
+                args.recommendation_id, args.status, args.engagement_id
+            )
             print(
                 f"Recommendation {args.recommendation_id} status updated to "
                 f"{args.status}."
             )
         else:
             parser.parse_args(["recommendations", "--help"])
+        return
+    if args.command == "projects":
+        if args.project_action == "create":
+            try:
+                project = create_project(args.name, args.description)
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(json.dumps(project.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        elif args.project_action == "list":
+            print(json.dumps(
+                [item.model_dump(mode="json") for item in list_projects()],
+                ensure_ascii=False, indent=2,
+            ))
+        else:
+            parser.parse_args(["projects", "--help"])
+        return
+    if args.command == "engagements":
+        if args.engagement_action == "create":
+            try:
+                scope = json.loads(args.scope_json) if args.scope_json else None
+                if scope is not None and (
+                    not isinstance(scope, dict)
+                    or any(
+                        not isinstance(key, str)
+                        or not isinstance(value, list)
+                        or any(not isinstance(entry, str) for entry in value)
+                        for key, value in scope.items()
+                    )
+                ):
+                    raise ValueError(
+                        "scope JSON must be an object with string keys and string-list values"
+                    )
+                engagement = create_engagement(
+                    project_id=args.project_id,
+                    name=args.name,
+                    objective=args.objective,
+                    assessment_profile=args.profile,
+                    operating_mode=args.mode,
+                    scope=scope,
+                )
+            except (ValueError, json.JSONDecodeError) as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(json.dumps(
+                engagement.model_dump(mode="json"), ensure_ascii=False, indent=2
+            ))
+        elif args.engagement_action == "list":
+            print(json.dumps(
+                [
+                    item.model_dump(mode="json")
+                    for item in list_engagements(args.project_id)
+                ],
+                ensure_ascii=False, indent=2,
+            ))
+        elif args.engagement_action == "set-status":
+            try:
+                set_engagement_status(args.engagement_id, args.status)
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(f"Engagement {args.engagement_id} status set to {args.status}.")
+        else:
+            parser.parse_args(["engagements", "--help"])
         return
     if args.command == "serve":
         uvicorn.run(
