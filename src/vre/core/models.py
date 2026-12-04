@@ -189,6 +189,8 @@ class EngagementRecord(BaseModel):
 class ResearchReport(BaseModel):
     report_id: int | None = Field(default=None, ge=1)
     engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
+    origin_task_id: str | None = Field(default=None, min_length=36, max_length=36)
+    origin_task_attempt: int | None = Field(default=None, ge=1)
     source_name: str | None = None
     source_sha256: str | None = None
     schema_version: str = "1.0"
