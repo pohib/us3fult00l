@@ -65,7 +65,8 @@ def normalize_asset_value(asset_type: AssetType, value: str) -> str:
         except (UnicodeError, ValueError) as exc:
             raise ValueError("Asset URL authority is invalid.") from exc
         host = f"[{hostname}]" if ":" in hostname else hostname
-        netloc = f"{host}:{port}" if port is not None else host
+        default_port = 443 if parsed.scheme.lower() == "https" else 80
+        netloc = f"{host}:{port}" if port is not None and port != default_port else host
         path = parsed.path or "/"
         return urlunsplit((parsed.scheme.lower(), netloc, path, parsed.query, ""))
 
