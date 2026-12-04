@@ -1,31 +1,31 @@
-# APTT GUI — целевая спецификация интерфейса
+# APTT GUI — Product and Interface Design Specification
 
-Статус: обязательное продуктовое и визуальное требование для последующей реализации. Это спецификация целевого приложения, а не утверждение, что все перечисленные экраны уже реализованы в текущей preview-сборке.
+**Status:** Mandatory product and visual requirements for implementation. This document describes the target application; it does not claim that every listed screen or capability is already implemented in the current preview build.
 
-## 1. Визуальный язык
+## 1. Visual language
 
-- Базовая тема — тёмная графитовая / тёмно-серая, по визуальному направлению близкая к Open WebUI.
-- Не использовать бирюзовый или синий как фирменный, декоративный либо основной акцентный цвет.
-- Фоны строятся на нескольких близких уровнях графита: основной фон окна — самый тёмный; sidebar — немного светлее; рабочие панели и карточки — отдельные, различимые уровни серого.
-- Кнопки, поля, выпадающие списки, вкладки и диалоги — нейтральные серые, с тонкими границами и умеренным скруглением. Ориентир для кнопок — 7–9 px.
-- Не использовать кислотные градиенты, свечение, glassmorphism, декоративные цветные подложки и стандартные белые системные поля.
-- Основной текст — светло-серый/почти белый; вторичный — приглушённый серый. Обычный текст — читаемый sans-serif; команды, IP-адреса, хеши, ID и технические значения — моноширинный.
-- Ориентиры типографики: основной текст 13–14 px, вторичный 11–12 px; заголовки иерархичны, но не чрезмерно крупные.
-- Все интерактивные элементы имеют согласованные hover, pressed, disabled, focus и selected состояния. Использовать собственные стилизованные диалоги, уведомления, таблицы и контролы вместо системных QMessageBox и дефолтных виджетов Qt.
-- Цвета severity/status допустимы только как семантическая индикация конкретного состояния. Они не должны превращаться в постоянную цветную тему продукта. Состояние всегда дублируется текстом или значком, а не передаётся только цветом.
-- Иконки должны быть единообразными, узнаваемыми и присутствовать у основных разделов, действий, инструментов и типов объектов. Не оставлять пустые квадратные заглушки или случайные символы.
+- Use a dark graphite / charcoal foundation, with a calm workspace feel inspired by Open WebUI.
+- Do not use turquoise or blue as brand, decorative, or primary accent colors.
+- Build the interface from several closely related graphite levels: the main window uses the darkest surface; the sidebar is slightly lighter; workspaces, cards, and raised panels use distinct but restrained gray surfaces.
+- Buttons, inputs, dropdowns, tabs, and dialogs use neutral gray styling, subtle borders, and moderate corner rounding. Target approximately 7–9 px for buttons.
+- Do not use neon gradients, glow, glassmorphism, decorative colored surfaces, or default white system fields.
+- Primary text is light gray / near-white; secondary text is muted gray. Use a readable sans-serif for regular content and a monospace font for commands, IP addresses, hashes, IDs, and technical values.
+- Typography guidance: 13–14 px for primary content and 11–12 px for secondary content. Maintain a clear hierarchy without oversized headings.
+- All interactive elements must have consistent hover, pressed, disabled, focus, and selected states. Use custom-styled dialogs, notifications, tables, and controls instead of default QMessageBox and unstyled Qt widgets.
+- Severity and status colors are allowed only as semantic indicators of a specific state. They must not become the product's permanent color theme. Always pair status color with text and/or an icon.
+- Use one consistent, recognizable icon family for navigation, actions, tools, and object types. Do not leave empty square placeholders or use arbitrary symbols.
 
-## 2. Общая компоновка приложения
+## 2. Application layout
 
-Окно состоит из трёх рабочих зон:
+The application window has three primary work areas:
 
-1. **Левая навигационная панель** — основные разделы, дерево проектов и Engagements, быстрый доступ к недавним объектам и инструментам. Панель компактная, с иконками и понятными подписями; допускается сворачивание.
-2. **Центральная рабочая область** — активный экран, таблица/график/редактор/визуализация и основные действия.
-3. **Контекстная панель справа** — подробности выбранного объекта: свойства, связи, история, доказательства, связанные задачи, рекомендации Core и доступные действия. Панель можно скрывать или менять её ширину.
+1. **Left navigation sidebar** — primary sections, project and engagement tree, recent work, and quick access to tools. Keep it compact, icon-supported, clearly labeled, and collapsible.
+2. **Central workspace** — the active page, its tables/charts/editor/visualization, and primary actions.
+3. **Right contextual inspector** — properties, relationships, history, evidence, related tasks, Core recommendations, and available actions for the selected object. It can be hidden or resized.
 
-Верхняя панель показывает выбранные Project и Engagement, режим Manual / Assisted / Automated, состояние Core и Worker, уведомления, глобальный поиск и доступ к настройкам. Контекст Engagement должен быть заметен при переходе между экранами и вкладками.
+The top bar displays the selected Project and Engagement, Manual / Assisted / Automated mode, Core and Worker health, notifications, global search, and settings. The current Engagement context must remain visible while navigating between workspaces.
 
-## 3. Главная навигация
+## 3. Primary navigation
 
 - Dashboard
 - Projects
@@ -52,114 +52,114 @@
 - Session & C2 Integration Manager
 - Settings
 
-Разделы должны быть связаны общими Core-моделями. Навигационная вкладка не считается реализованной только потому, что она отображается в sidebar: экран должен иметь рабочее содержимое, состояния загрузки/ошибки/пустого результата и действия, соответствующие фактически доступным возможностям.
+All sections must use shared Core models. A navigation item is not considered implemented merely because it appears in the sidebar: its page must provide functional content, loading/error/empty states, and actions that match the capabilities actually available.
 
 ## 4. Dashboard
 
-Показывает сводные карточки: активные Engagements, Assets, Findings, Critical/High, queued/running tasks, ошибки, непроверенные рекомендации и состояние компонентов APTT.
+Show summary cards for active Engagements, Assets, Findings, Critical/High findings, queued/running tasks, errors, unreviewed recommendations, and APTT component health.
 
-Графики и панели:
-- активность во времени: задачи, обнаруженные активы и Findings;
-- распределение Findings по severity;
-- состояние задач: queued / running / completed / failed / cancelled / partial;
-- динамика находок и активов;
-- лента событий с фильтрами;
-- последние Engagements, незавершённые задачи и рекомендации Core.
+Charts and panels:
+- Activity over time: tasks, discovered assets, and Findings.
+- Findings distribution by severity.
+- Task states: queued / running / completed / failed / cancelled / partial.
+- Finding and asset trends.
+- Filterable event stream.
+- Recent Engagements, unfinished tasks, and Core recommendations.
 
-Каждая карточка и сегмент графика открывает соответствующий отфильтрованный список. Графики не должны подменять точные числа и таблицы.
+Each card and chart segment must open the corresponding filtered list. Charts supplement, rather than replace, exact values and tables.
 
-## 5. Projects и Engagements
+## 5. Projects and Engagements
 
-**Projects** объединяет связанные Engagements, активы, заметки, историю, отчёты, экспорт и резервное копирование.
+**Projects** group related Engagements, assets, notes, history, reports, exports, and backups.
 
-**Engagement** содержит цель, профиль Black-box / Gray-box / White-box, даты, статус, режим работы, Scope mode, Scope inclusions/exclusions (если заданы), технические ограничения, execution-impact profile, этапы, историю и coverage.
+**Engagements** contain objectives, Black-box / Gray-box / White-box profile, dates, status, operating mode, Scope mode, optional Scope inclusions/exclusions, technical limits, execution-impact profile, lifecycle stages, history, and coverage.
 
-Создание Engagement без Scope поддерживается. Scoped Assessment и Unscoped Assessment — явные технические режимы. Отсутствие Scope само по себе не должно незаметно переключать режим или блокировать Planner.
+Engagement creation without Scope is supported. Scoped Assessment and Unscoped Assessment are explicit technical modes. Missing Scope must not silently switch modes or automatically block the Planner.
 
-## 6. Рабочие пространства этапов пентеста
+## 6. Pentest lifecycle workspaces
 
 ### Reconnaissance
-Подразделы Domain, DNS, Subdomain, Network, Port, Service, TLS, Web, API, Fingerprinting и External Exposure. Центральная таблица показывает активы, адреса, порты, сервисы, версии, источник и уверенность; дополнительные представления — карта активов, графики discovery и исходные/нормализованные результаты.
+Provide Domain, DNS, Subdomain, Network, Port, Service, TLS, Web, API, Fingerprinting, and External Exposure workspaces. The central table shows assets, addresses, ports, services, versions, source, and confidence. Additional views include asset maps, discovery charts, and raw/normalized results.
 
-Основные действия: Add Target, Start Discovery, Scan Ports, Detect Services, Import Results, View Evidence, Add to Scope, Create Finding. Core анализирует результаты, пробелы в доказательствах и формирует следующие конкретные задачи/команды без зависимости от LLM.
+Primary actions: Add Target, Start Discovery, Scan Ports, Detect Services, Import Results, View Evidence, Add to Scope, and Create Finding. Core analyzes results and evidence gaps, then generates concrete follow-up tasks and commands independently of the LLM.
 
 ### Vulnerability Research
-Рабочая область связывает продукт, версию, сборку, ОС, backport-информацию, источники и точность идентификации с CVE, CVSS, CWE, CPE, advisory, KEV, публичными PoC, применимостью, confidence и coverage gaps. Графики: severity, новые CVE во времени, применимость по активам. Наличие CVE у продукта не означает подтверждение уязвимости на цели.
+Correlate products, versions, builds, operating systems, backport information, identification sources, and confidence with CVE, CVSS, CWE, CPE, advisories, KEV, public PoCs, applicability, and coverage gaps. Charts include severity distribution, CVE trends, and applicability by asset. A CVE associated with a product does not by itself confirm a vulnerability on a target.
 
 ### PoC Engineering
-Три зоны: слева — CVE/CWE, продукт, версия, источники и гипотезы; в центре — редактор PoC, параметры, зависимости и версии; справа — статический анализ, диагностика, результаты проверки, вывод, ошибки и доказательства.
+Use a three-pane workspace: CVE/CWE, product, version, sources, and hypotheses on the left; PoC editor, parameters, dependencies, and versions in the center; static analysis, diagnostics, validation results, output, errors, and evidence on the right.
 
-Поддерживаются поиск существующих PoC, генерация диагностических и полноценных PoC, создание/редактирование оператором собственного кода, версии, сравнение изменений, запуск, диагностика неудач, исправление и повторная проверка. PoC, созданный системой, загруженный из источника или написанный оператором, проходит через один и тот же механизм запуска и одни и те же настроенные правила Engagement. Не вводить отдельный запрет или обязательное подтверждение только по признаку происхождения PoC. Различать статический анализ, запуск/попытку, диагностическое подтверждение, успешную эксплуатацию и подтверждённое воздействие.
+Support discovery of existing PoCs, generation of diagnostic and full PoCs, operator-authored code creation/editing, revisions, diffs, execution, failure diagnosis, repair, and retesting. System-generated, externally sourced, and operator-authored PoCs use the same execution mechanism and configured Engagement rules. Do not introduce a separate prohibition or mandatory confirmation based solely on PoC origin. Distinguish static analysis, execution/attempt, diagnostic confirmation, successful exploitation, and confirmed impact.
 
 ### Access & Sessions / Initial Access
-Показывает гипотезы, подтверждённые уязвимости, попытки эксплуатации, фактически полученные Access Contexts и сессии. Не смешивать найденную уязвимость, diagnostic confirmation, exploit attempt и actual access. Shell — не обязательный результат.
+Show hypotheses, confirmed vulnerabilities, exploitation attempts, actually established Access Contexts, and sessions. Never conflate a discovered vulnerability, diagnostic confirmation, exploit attempt, and actual access. A shell is not a mandatory outcome.
 
-### Internal Recon
-Инвентаризация host/user/group/service/package/network/firewall/share/AD/LDAP/Kerberos/trust. Представления: дерево пользователей и групп, таблицы служб и пакетов, карта сетевых интерфейсов, доменная топология и связи.
+### Internal Reconnaissance
+Inventory hosts, users, groups, services, packages, networks, firewalls, shares, AD, LDAP, Kerberos, and trust relationships. Provide user/group trees, service and package tables, network-interface maps, domain topology, and relationship views.
 
 ### Privilege Escalation
-Гипотезы и подтверждённые переходы по User/Group/Sudo/SUID/Service/Task/Kernel/Permissions, Windows services, token privileges, AD ACL и delegation. Граф показывает исходный и целевой контекст привилегий и доказательства перехода.
+Track hypotheses and confirmed transitions involving users, groups, sudo, SUID, services, scheduled tasks, kernels, permissions, Windows services, token privileges, AD ACLs, and delegation. Graphs show source and destination privilege contexts with supporting evidence.
 
 ### Persistence
-Исследование Windows services, scheduled tasks, startup, registry и Linux services, cron, SSH, systemd. Для каждого действия показывать состояние до/после, время, артефакты, проверку и статус очистки/восстановления. Не выдавать попытку удаления за подтверждённое восстановление.
+Research Windows services, scheduled tasks, startup locations, registry, and Linux services, cron, SSH, and systemd. For every action show before/after state, time, artifacts, validation, and cleanup/recovery status. An attempted deletion must not be reported as verified restoration.
 
 ### Post-Exploitation
-Показывает доступные ресурсы, файлы, сетевые ресурсы, учётные записи, trust relationships, защитные механизмы и данные. Явно различать «доступно», «просмотрено», «собрано» и «передано».
+Show accessible resources, files, network shares, accounts, trust relationships, defensive controls, and data. Explicitly distinguish accessible, inspected, collected, and transferred.
 
 ### Lateral Movement
-Граф сетевых/доверительных/учётных связей, удалённых сервисов, pivot, достижимости и переходов. Состояния: candidate, confirmed, blocked, unknown. Сетевая связность не доказывает возможность аутентификации или перехода.
+Visualize network, trust, and identity relationships, remote services, pivots, reachability, and transitions. Use candidate, confirmed, blocked, and unknown states. Network connectivity alone does not prove authentication or a successful transition.
 
 ### Cleanup & Recovery
-Реестр созданных артефактов и изменений с состояниями cleanup attempted, cleaned, verified restored, failed и residual artifact. Отдельно показывать ответственного, исходную задачу, доказательства и остаточные риски.
+Maintain a register of assessment-created artifacts and changes with cleanup attempted, cleaned, verified restored, failed, and residual artifact states. Show owner, originating task, evidence, and residual risk.
 
-## 7. Findings, Tasks, Evidence и Attack Graph
+## 7. Findings, Tasks, Evidence, and Attack Graph
 
-**Findings:** таблица ID, название, Asset, CWE, CVE, CVSS, severity, confidence, validation/remediation status, first/last seen. Карточка содержит описание, условия, доказательства, PoC, impact, источники, remediation и историю.
+**Findings:** table with ID, title, Asset, CWE, CVE, CVSS, severity, confidence, validation/remediation status, and first/last seen. Details include description, conditions, evidence, PoC, impact, sources, remediation, and history.
 
-**Tasks:** Task ID, тип, цель, инструмент, профиль, состояние, прогресс, длительность, режим и инициатор. Детали включают команду и параметры, технические ограничения, policy/Scope decision, stdout/stderr, логи, результаты, артефакты, рекомендации, ошибку, retry и cancel.
+**Tasks:** Task ID, type, target, tool, profile, state, progress, duration, mode, and initiator. Details include command and parameters, technical limits, policy/Scope decision, stdout/stderr, logs, results, artifacts, recommendations, errors, retry, and cancel.
 
-**Evidence:** Nmap XML, HTTP-транзакции, скриншоты, логи, JSON/XML/text, PoC и отчёты инструментов. Для каждого объекта: ID, источник, timestamp, Task, Asset, Engagement, SHA-256, размер, тип и чувствительность. Встроенный просмотрщик для текста, JSON, XML, HTML и изображений.
+**Evidence:** Nmap XML, HTTP transactions, screenshots, logs, JSON/XML/text, PoCs, and tool reports. Each item records ID, source, timestamp, Task, Asset, Engagement, SHA-256, size, type, and sensitivity. Provide built-in viewers for text, JSON, XML, HTML, and images.
 
-**Attack Graph:** типы узлов Host, Domain, User, Group, Service, Application, Vulnerability, Finding, Credential Context, Access Session и Network Segment. Связи: runs, belongs to, resolves to, authenticates to, trusts, exposes, vulnerable to, has access to, can transition to. Функции: zoom, drag, фильтры, поиск, confirmed-only/hypothesis, shortest paths и attack paths.
+**Attack Graph:** node types include Host, Domain, User, Group, Service, Application, Vulnerability, Finding, Credential Context, Access Session, and Network Segment. Relationships include runs, belongs to, resolves to, authenticates to, trusts, exposes, vulnerable to, has access to, and can transition to. Support zoom, drag, filters, search, confirmed-only/hypothesis views, shortest paths, and attack paths.
 
 ## 8. Reports
 
-Конструктор отчётов с Executive Summary, Scope/Methodology, Timeline, Asset Inventory, Findings, CVE/CWE/CVSS, Evidence, Exploitation/Validation, Access Contexts, Attack Paths, Privilege Escalation, Post-Exploitation, Cleanup, Limitations/Coverage Gaps и Remediation. Форматы PDF, HTML, DOCX и JSON; редактор разделов, preview и ссылки на исходные Evidence.
+Provide a report builder for Executive Summary, Scope/Methodology, Timeline, Asset Inventory, Findings, CVE/CWE/CVSS, Evidence, Exploitation/Validation, Access Contexts, Attack Paths, Privilege Escalation, Post-Exploitation, Cleanup, Limitations/Coverage Gaps, and Remediation. Support PDF, HTML, DOCX, and JSON, with section editing, preview, and links to source Evidence.
 
 ## 9. Knowledge Base
 
-Полноценная документационная рабочая область, а не узкая таблица. Слева — дерево категорий и поиск; в центре — Markdown-статья с оглавлением, заголовками, кодом, таблицами, ссылками и предупреждениями; справа — источники, дата последней проверки, надёжность, связанные статьи, применимость к Engagement и рекомендации Planner. Чтение KB доступно офлайн. Core может связывать статьи с рекомендациями, но детерминированная логика выбора команд остаётся в Core.
+The Knowledge Base is a full documentation workspace, not a narrow table. The left pane contains category navigation and search; the center displays Markdown articles with table of contents, headings, code, tables, links, and warnings; the right pane shows sources, review date, reliability, related articles, Engagement applicability, and Planner recommendations. KB reading works offline. Core may link articles to recommendations, but deterministic command selection remains in Core.
 
-## 10. Tool Manager, Terminal Manager и Sessions
+## 10. Tool Manager, Terminal Manager, and Sessions
 
-**Tool Manager** показывает инструмент, версию, платформы, области применения, действия, форматы импорта, статус установки/обновления и уровень интеграции: Catalog Only, Command Guidance, Import Only, Executable Integration. Каталог не означает, что бинарный файл установлен или что APTT умеет его запускать. Менеджер управляет зависимостями самого APTT отдельно от внешних pentest-инструментов.
+**Tool Manager** shows tool name, version, platforms, domains, actions, import formats, installation/update state, and integration maturity: Catalog Only, Command Guidance, Import Only, or Executable Integration. A catalog entry does not imply that a binary is installed or that APTT can execute it. Manage APTT dependencies separately from external pentest tools.
 
-**Terminal Manager** предоставляет терминальные вкладки, историю, stdout/stderr, поиск/копирование, привязку к Engagement и сохранение результата в Evidence. Терминал не заменяет GUI.
+**Terminal Manager** provides terminal tabs, history, stdout/stderr, search/copy, Engagement association, and saving results as Evidence. The terminal does not replace the GUI.
 
-**Session & C2 Integration Manager** показывает сессии, host, user, privilege, source, timestamps, status и events; поддерживает отдельные адаптеры и явно показывает доступные возможности.
+**Session & C2 Integration Manager** shows sessions, host, user, privilege, source, timestamps, status, and events. It uses separate adapters and explicitly declares available capabilities.
 
-## 11. Settings и автономность
+## 11. Settings and autonomy
 
-Settings включает Appearance, General, Runtime, Storage, Network, Security, Tools, Knowledge Base, optional LLM, Notifications и Diagnostics. Должны поддерживаться Local Autonomous Mode и Remote Server Mode. В локальном режиме приложение самостоятельно управляет Core, Worker и PostgreSQL; пользователю не требуется вручную поднимать Docker/API/БД. Remote mode подключается к серверу через API.
+Settings includes Appearance, General, Runtime, Storage, Network, Security, Tools, Knowledge Base, optional LLM, Notifications, and Diagnostics. Support Local Autonomous Mode and Remote Server Mode. In local mode, the application manages Core, Worker, and PostgreSQL itself; users must not need to manually start Docker, the API, or the database. Remote mode connects to a server through the API.
 
-## 12. Обязательный формат результатов и статусов
+## 12. Result and status presentation
 
-Каждый завершённый или частично завершённый этап должен давать понятный структурированный результат, а не только сообщение «Scan completed». В результате показывать:
+Every completed or partially completed stage must produce a clear structured result, not merely a “Scan completed” message. Show:
 
-- что именно выполнялось, с какой целью и на каком объекте;
-- какие данные получены и какие метрики измерены;
-- что подтверждено, что является гипотезой, что неизвестно;
-- какие Evidence созданы и как открыть их;
-- ошибки, ограничения, неполные результаты и причины;
-- что Core рекомендует сделать дальше и каких данных не хватает.
+- What was executed, why, and against which object.
+- What data was obtained and which metrics were measured.
+- What is confirmed, what remains a hypothesis, and what is unknown.
+- Which Evidence items were created and how to open them.
+- Errors, limitations, incomplete results, and their causes.
+- What Core recommends next and which information is still missing.
 
-Статус Task (queued/running/completed/failed/cancelled/partial) отделён от технического статуса Finding/validation (discovered/identified/suspected/confirmed/not applicable/needs review/blocked). Результат включает краткую сводку, метрики, наблюдения, известное/неизвестное, рекомендации и Evidence. Цвет никогда не является единственным носителем статуса.
+Task state (queued/running/completed/failed/cancelled/partial) is separate from Finding/validation state (discovered/identified/suspected/confirmed/not applicable/needs review/blocked). Results include a summary, metrics, observations, known/unknown information, recommendations, and Evidence. Color is never the sole carrier of status.
 
-## 13. Критерии визуальной и функциональной приёмки
+## 13. Visual and functional acceptance criteria
 
-- Все основные экраны используют единую графитовую тему и согласованную типографику/контролы.
-- Нет бирюзового/синего декоративного акцента, квадратных заглушек, системных белых полей и несогласованных системных диалогов.
-- Основные действия доступны и имеют понятные состояния; таблицы, графики и панели остаются читаемыми на поддерживаемых размерах окна.
-- Все этапы пентеста представлены связанными рабочими пространствами, используют общие данные Core и сохраняют историю.
-- Выводы, статусы, доказательства и следующие шаги читаемы без обращения к LLM.
-- Спецификация описывает целевой продукт; готовность каждого раздела подтверждается отдельно реализацией и тестами, а не наличием пункта навигации.
+- All primary screens use the same graphite theme, typography, and controls.
+- No decorative turquoise/blue accents, square placeholders, white system fields, or inconsistent default dialogs.
+- Primary actions have clear states; tables, charts, and panels remain readable at supported window sizes.
+- All pentest stages are represented by connected workspaces using shared Core data and preserving history.
+- Findings, statuses, evidence, and next steps remain understandable without an LLM.
+- This document defines the target product. Completion of each area must be demonstrated by implementation and tests, not by the presence of a navigation item.

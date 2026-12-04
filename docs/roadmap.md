@@ -155,141 +155,55 @@ The local API is a stable, versioned first-class interface to shared Core servic
 - Maintain platform-specific CI/release checks for Windows and Kali Linux: clean install, launch, CLI invocation, upgrade, uninstall/data preservation, path handling, subprocess/terminal behavior, localization loading, and representative workflow tests.
 - PySide6/Qt licensing and third-party dependency licenses must be reviewed before distribution. Keep a dependency/license inventory and choose a distribution model compatible with APTT's selected project license; do not assume that packaging removes Qt licensing obligations.
 
-### Russian and English localization (GUI, CLI, API, and reports)
+### Localization policy and language rollout
 
-- Ship complete **Russian (ru) and English (en)** localizations in the first public GUI and CLI releases. English is the canonical fallback language; Russian is a fully supported interface language, not a partial translation.
-- On first launch, detect the operating-system locale when supported; otherwise default to English. Allow explicit language selection in GUI settings and CLI (--lang ru|en), with APTT_LANG=ru|en as an environment override. Define and document precedence between command-line option, environment, saved user preference, OS locale, and fallback.
-- GUI language selection must apply consistently to navigation, dialogs, forms, tooltips, notifications, validation, task descriptions, scope/policy decisions, findings explanations, PoC guides, session states, reports, and error/recovery messages. Apply changes immediately where practical, otherwise prompt for a controlled restart.
-- CLI localization must cover help/usage, command descriptions, progress/status output, warnings, validation, errors, recommendations, and human-readable reports. Provide localized man/help documentation or equivalent generated command reference.
-- Use Qt translation catalogs (QTranslator / Qt Linguist TS and compiled QM) for Qt-owned UI strings, and a consistent translation catalog strategy for Core/CLI messages (for example gettext PO/MO). Establish a single message-key convention and localization workflow so translations remain synchronized.
-- Never translate stable machine identifiers or protocol values: command names and flags, JSON field names/schema keys, database enums, CVE/CWE/CPE identifiers, MITRE ATT&CK IDs, file formats, API routes, and tool executable names remain stable. Localize their human-readable labels and explanations.
-- Machine-readable JSON output must be locale-independent and schema-stable. Where useful, return stable error/message codes plus structured parameters; render localized human-readable text separately. Scripts must not break when the operator switches language.
-- Preserve original tool stdout/stderr and imported evidence verbatim. APTT may provide a translated explanation or normalized summary alongside the original output, but must never silently rewrite source evidence or commands.
-- Reports must support Russian and English output, with the selected language recorded in report metadata. Technical identifiers, raw evidence, commands, paths, and code remain unchanged.
-- Translation catalogs must be versioned and tested for missing keys, malformed placeholders, encoding, pluralization, long strings, and layout overflow. New user-facing strings require both Russian and English entries before release; intentional untranslated external tool output must be clearly distinguished.
-- Acceptance: automated tests verify language selection and precedence on Windows/Kali, complete GUI/CLI coverage, stable JSON across locales, correct report language, fallback behavior, and preservation of original evidence.
-
+- English is the sole documentation and product-interface language throughout product development, including the GUI, CLI, API human-readable messages, Knowledge Base, installer, and reports.
+- Do not add Russian translations, Russian documentation, locale switching, or partial bilingual UI during the implementation phase. Keep identifiers, commands, schemas, API routes, and tool output stable and language-neutral as already defined by their technical contracts.
+- Defer Russian localization and any additional interface languages until the product is functionally complete and the optional LLM integration (Milestone 8) has been implemented and accepted.
+- After that gate, plan localization as a dedicated milestone covering GUI, CLI, API messages, reports, installer, and documentation together. English remains the canonical source language; translations must not alter machine-readable schemas or raw evidence.
+- Acceptance for the current phase: user-facing source strings and maintained product documentation are consistently English. No incomplete Russian translation catalogs or mixed-language screens are shipped.
 ### APTT GUI product and visual design specification
 
-APTT GUI is a first-class application, not an administrative dashboard or a thin wrapper around CLI output. Its interaction model may take inspiration from the workspace/navigation patterns of Open WebUI, but it must have its own APTT information architecture and visual identity.
+The GUI is a first-class desktop application, not an administrative dashboard or a thin wrapper around CLI output. Its information architecture and visual language follow `docs/gui-design-spec.md`, which is the canonical detailed specification.
 
-#### Visual language and theme
-- Use a polished, restrained, dark-first interface inspired by the calm workspace feel of Open WebUI, while retaining APTT's own information architecture. The visual identity is **dark graphite**, not navy and not a saturated blue theme.
-- Establish a neutral graphite palette with distinct but closely related layers: deep graphite application background, slightly lighter sidebar and content surfaces, raised panels/dialogs, subtle neutral borders, high-contrast primary text, muted secondary text, and subdued disabled states. Blue must not dominate the interface; use a restrained turquoise/teal as the primary interactive accent and muted violet only as a secondary accent where it adds meaning. Reserve semantic red/amber/green for status and severity.
-- Keep surfaces clean and mostly solid. Do not use gradients, glassmorphism, blur-based surfaces, glow, neon accents, decorative background effects, oversized rounded cards, or ornamental visual clutter. Avoid effects that reduce information density or readability.
-- **Controls must not look like unstyled square system widgets.** Buttons use a consistent modest radius (approximately 7–9 px), inputs/comboboxes/tabs and compact cards use similarly restrained radii (approximately 6–9 px), and larger panels/dialogs use a slightly larger radius only where supported by the platform. Avoid both sharp zero-radius corners and excessive pill-shaped controls. Hover, pressed, checked, disabled, and keyboard-focus states must be intentionally designed.
-- Use a coherent, readable typography system: prefer a modern UI sans-serif such as Inter where available, with platform-safe fallbacks (Segoe UI on Windows, Noto Sans on Linux); define font sizes, weights, line heights, and hierarchy centrally. Avoid tiny low-contrast labels, inconsistent font sizing, cramped line spacing, and unstyled default text.
-- Prefer restrained accent color for primary actions and state, subtle separators, consistent spacing, clear hierarchy, and predictable alignment. Do not use saturated blue as the default button fill or as the dominant surface tint.
-- Dark theme is the default and must be complete across every screen, dialog, menu, context menu, tooltip, file picker where theming is supported, terminal, chart, empty state, notification, and transient overlay. No visually jarring light/system-default dialogs or controls. Native OS file pickers may remain native only when their appearance is an intentional, documented platform exception.
-- Centralize design tokens for palette, typography, spacing, borders, radii, elevation, focus, and status semantics. Shared widgets must consume the tokens; avoid scattered per-widget stylesheets and hard-coded one-off colors.
-- Use color as a secondary signal, never as the only way to distinguish severity, status, scope decisions, or task state. Pair it with text and/or icons.
-- Provide accessible contrast, keyboard navigation, visible focus, scalable text, readable dense tables, and reduced-motion behavior. Animations must be functional and restrained, never decorative.
-- Keep information density configurable where useful (comfortable/compact); persist user preferences. Do not sacrifice readability to fit everything on one screen.
-- Charts and topology/attack graphs must use the same graphite palette, readable labels, legends, zoom/pan controls where applicable, and clear empty/error/loading states.
+#### Visual language
+- Use a dark graphite / charcoal foundation with several restrained gray surface levels. The main window is darkest, the sidebar is slightly lighter, and workspace panels/cards use distinct graphite shades.
+- Do not use turquoise or blue as brand, decorative, or primary accent colors. Neutral gray controls, subtle borders, near-white primary text, and muted secondary text define the visual identity. Semantic status/severity colors are allowed only to communicate actual states and must be paired with text or icons.
+- Avoid neon gradients, glow, glassmorphism, blur, decorative colored surfaces, oversized cards, and visual clutter.
+- Buttons use moderate 7–9 px corner rounding; inputs, tabs, and compact cards use similarly restrained rounding. Do not mix square default Qt controls with custom widgets or use excessive pill-shaped controls.
+- Use readable sans-serif typography for normal content and monospace typography for commands, IP addresses, hashes, IDs, and technical values. Keep primary content around 13–14 px and secondary content around 11–12 px, with a consistent hierarchy and sufficient contrast.
+- All screens, dialogs, menus, tooltips, notifications, tables, trees, terminal views, and Knowledge Base views must use the same design system. Replace default QMessageBox and unstyled system controls with custom-styled equivalents.
+- Provide consistent hover, pressed, checked, disabled, selected, and keyboard-focus states. Use one coherent icon family; no empty square placeholders or arbitrary symbols.
+- Keep the interface information-dense but readable. Charts and attack graphs use the graphite palette, clear labels and legends, and explicit empty/loading/error states.
 
-#### Component-level visual requirements
-- Apply one shared design system to the main shell and **every** page, reusable widget, dialog, confirmation, input prompt, menu, context menu, tooltip, notification, popover, table, tree, tab bar, splitter, scrollbar, terminal, and knowledge-base view. A polished main window with default-looking child dialogs is not acceptable.
-- Build reusable styled controls for primary/secondary/tertiary/destructive buttons, icon buttons, text inputs, search fields, combo boxes, checkboxes, radio controls, tabs, badges/status chips, tables, trees, empty states, loading states, and inline validation. Controls must share dimensions, typography, padding, radius, border, and state behavior.
-- Use restrained corner rounding consistently: modestly rounded buttons and fields, slightly rounded content panels, and no abrupt mixture of square Qt defaults with custom controls. Keep the UI dense and professional rather than turning every element into a large card.
-- Use a deliberate text hierarchy for page titles, section headings, table headers, row content, helper text, metadata, code, and article prose. Ensure long technical text, command lines, paths, and evidence are readable and selectable.
-- Style all dialogs and message/input prompts through a common dialog layer; ensure modal and non-modal windows inherit the theme, have consistent spacing, button order, sizing, title treatment, and focus behavior.
-- Knowledge Base is a first-class research workspace, not a cheap tree-and-text dump: provide a refined category/navigation pane, search and filter controls, clearly structured article header/metadata, readable Markdown typography, styled code blocks and copy affordances, source/reliability panels, related-article navigation, and useful empty/loading/error states. Preserve long-form reading comfort without wasting the available workspace.
-- Use a consistent icon family and sizing system. Include the APTT application mark in the main window, About/settings surfaces, Windows executable metadata and shortcuts, Linux application icon and desktop entry, installer/package metadata, and release archives. UI navigation icons must remain distinct from the application logo.
-- Do not depend on the current working directory or a developer source tree to locate icons, fonts, Qt plugins, translation catalogs, or other UI resources. Resolve resources from the installed/package location and test the frozen build.
+#### Application shell and workspaces
+- Use a three-zone layout: collapsible left navigation, central workspace, and optional resizable right contextual inspector.
+- The top bar shows the current Project and Engagement, Manual / Assisted / Automated mode, Core and Worker health, notifications, global search, and settings.
+- Primary navigation includes Dashboard, Projects, Engagements, Assets, Reconnaissance, Vulnerability Research, PoC Engineering, Access & Sessions, Internal Recon, Privilege Escalation, Persistence, Post-Exploitation, Lateral Movement, Cleanup & Recovery, Findings, Tasks, Evidence, Attack Graph, Reports, Knowledge Base, Tool Manager, Terminal Manager, Session & C2 Integration Manager, and Settings.
+- Dashboard provides engagement/task/finding/asset summaries, severity and task-state charts, activity history, coverage gaps, recent reports, and actionable Core recommendations. Summaries link to source records and never replace evidence.
+- Projects and Engagements provide create/open/archive workflows, objectives, assessment profiles, optional technical Scope, lifecycle state, activity, coverage, assets, findings, and reports. Scope modes remain explicit; missing Scope does not silently change modes or block Planner.
+- Reconnaissance and domain-specific workspaces cover Network, Web/API, Mobile, Linux, Windows, Wi-Fi, Bluetooth, Cloud, Containers/Kubernetes, Active Directory/Identity, Databases, Network Appliances, IoT/Firmware, and Source Code/Dependencies as capabilities become available.
+- Findings and Vulnerability Research link assets, products/versions, CVE/CWE/CVSS/CPE, applicability, confidence, source provenance, validation state, remediation, evidence, and related tasks.
+- PoC Engineering supports source discovery, diagnostic and full PoC workflows, operator-authored artifacts, editing, version comparison, static checks, execution, diagnosis, repair, and retesting. Generated, sourced, and operator-authored PoCs use the same execution mechanism and configured Engagement rules; do not add origin-based restrictions.
+- Access & Sessions, Internal Recon, Privilege Escalation, Persistence, Post-Exploitation, Lateral Movement, and Cleanup & Recovery expose separate lifecycle workspaces and distinguish hypotheses, attempts, confirmed transitions, and verified outcomes.
+- Tasks shows evidence gaps, concrete commands, tool capability maturity, parameters, policy decisions, execution state, output, artifacts, and resulting recommendations. Core independently determines next steps and generates commands; this does not depend on the LLM.
+- Evidence and Attack Graph preserve provenance, confidence, scope state, and whether relationships are hypothetical, attempted, or confirmed.
+- Reports provide executive and technical views, methodology, coverage, findings, evidence, validation/PoC states, access transitions, attack paths, limitations, cleanup, and remediation.
+- Knowledge Base is a first-class reading/research workspace with category navigation, search, readable Markdown, code blocks, source metadata, reliability, related articles, and Planner references.
+- Tool Manager distinguishes catalog-only, command-guidance, import-only, and executable integrations; it must not imply a tool is installed or executable without detection and a working adapter.
+- Terminal Manager and Session & C2 Integration Manager distinguish local processes, authenticated remote access, shell sessions, and C2-managed sessions. A local terminal must never imply that remote access exists.
+- Settings covers appearance, runtime, storage, network, security, tools, Knowledge Base, optional LLM, notifications, and diagnostics. Local Autonomous Mode must manage Core, Worker, and PostgreSQL without requiring users to manually operate Docker/API/database services; Remote Server Mode uses the API.
 
-#### Global application shell
-- Persistent left navigation sidebar with collapsible groups, active-item indication, project/engagement switcher, and quick access to recent work.
-- Main workspace with a compact top bar containing current project/engagement, breadcrumbs or contextual title, global search/command launcher, task activity, notifications, and account/application controls as applicable.
-- Optional contextual inspector/details panel on the right for selected asset, finding, evidence item, task, or PoC; it must not permanently consume the main workspace.
-- Tabs are contextual to the selected workspace/entity (for example Overview / Assets / Findings / Evidence), not a proliferation of unrelated top-level tabs.
-- Support resizable/collapsible navigation and inspector panels, sensible responsive behavior, deep links to entities, browser/app back-forward navigation where supported, and restoration of the last workspace after restart.
-- Global search must find engagements, targets/assets, findings, CVEs, PoCs, tasks, evidence, and reports with filters and direct navigation.
-- Provide a command palette/quick launcher for common navigation and actions. Destructive or intrusive actions still require their relevant confirmation and policy checks.
-- Every page must have designed loading, empty, partial-data, error, permission-denied, out-of-scope, and unsupported states. Do not leave users with blank panels or raw exceptions.
-
-#### Navigation and workspace sections
-The following sections form the planned application navigation. They are grouped to keep the sidebar understandable; domain-specific pages may appear as contextual tabs within a workspace.
-
-1. **Home / Dashboard**
-   - Engagement overview, recent activity, active tasks, high-priority findings, coverage gaps, recent reports, and actionable next steps.
-   - Dashboard widgets can be rearranged or hidden; summaries link to the underlying records and never replace evidence.
-
-2. **Projects & Engagements**
-   - Project list, recent engagements, create/open/archive workflows, engagement overview, objectives, assessment profile, and activity timeline.
-   - Engagement workspace tabs: Overview, Scope, Targets & Assets, Discovery, Coverage, Activity, and Reports.
-   - Scope editor must make technical inclusions, exclusions, permitted action categories, time limits, unrestricted-target-scope state, and policy decisions understandable before work is queued. It must not request legal authorization attestations.
-
-3. **Attack Surface / Reconnaissance**
-   - Unified asset inventory and topology with filters for entry point, asset type, domain workflow, platform, confidence, scope state, evidence freshness, and discovery status.
-   - Domain workspaces/tabs for Network, Web & API, Mobile, Linux, Windows, Wi-Fi, Bluetooth, Cloud, Containers & Kubernetes, Active Directory & Identity, Databases, Network Appliances, IoT & Firmware, and Source Code & Dependencies.
-   - Domain sections appear when relevant or can be opened explicitly; absence of a domain in the navigation must not imply it is unsupported or safe.
-   - Show discovery history, services, technologies, relationships, raw observations, evidence provenance, and unresolved classification questions.
-
-4. **Findings & Vulnerabilities**
-   - Findings list with filters, severity, confidence, applicability, validation state, asset, source, and lifecycle status.
-   - Finding details with summary, affected assets, evidence, CVE/advisory references, version applicability, CVSS vector and rationale, false-positive/accepted/fixed state, analyst notes, and linked tasks/PoCs.
-   - Separate vulnerability candidate, diagnostic confirmation, exploit attempt, confirmed access, and impact evidence.
-
-5. **PoC Engineering / PoC Lab**
-   - Existing PoC references, review queue, generated diagnostic PoCs, generated exploit PoCs, source/artifacts, dependencies, usage guides, revisions, static checks, runtime validation, failure diagnosis, repair proposals, and retest history.
-   - Side-by-side revision comparison and full provenance; never present an unvalidated PoC as working.
-   - Generation, execution, and repair actions have separate controls and status.
-
-6. **Tasks & Automation**
-   - Unified task queue with suggested/approved/queued/running/awaiting-input/completed/failed/inconclusive/cancelled/blocked states.
-   - Task detail includes objective, evidence gap, target, tool/capability, proposed command, scope decision, approval, execution parameters, stdout/stderr, exit status, artifacts, retries, and resulting evidence.
-   - Manual, Assisted, and Automated mode indicators; pause/resume/cancel/retry where valid; bulk actions must preserve per-task policy checks.
-
-7. **Terminals & Sessions**
-   - Managed local tool terminals with multiple tabs/sessions, readable dark terminal theme, search/copy, timestamps, exit status, and links to originating tasks.
-   - Separate remote authenticated access sessions, shell sessions, C2-managed sessions, Access Contexts, and local terminals. Show host, principal, authentication context, privilege level, confirmed capabilities, connection state, transport, originating task/PoC, and evidence.
-   - Session actions and sensitive output are auditable; terminal UI must not imply a remote session exists merely because a local process is open.
-
-8. **Attack Paths**
-   - Evidence-linked graph of assets, services, findings, identities, trust relationships, access contexts, privilege boundaries, and candidate/confirmed transitions.
-   - Separate views for privilege escalation, persistence assessment, post-exploitation coverage, lateral movement/pivot research, and cleanup/recovery.
-   - Graph nodes/edges expose provenance, confidence, scope status, and whether a path is hypothetical, attempted, or confirmed.
-
-9. **Evidence & Activity**
-   - Raw artifact browser, normalized evidence timeline, imports, tool execution history, analyst decisions, policy decisions, and provenance.
-   - Preserve original files and outputs; allow filtering by asset, source, time, task, domain, and evidence type.
-
-10. **Tools & Integrations**
-    - Installed/detected tools, version and capability status, adapters, supported import formats, execution/planning support, configuration, and diagnostics.
-    - Clearly distinguish unavailable, unsupported version, import-only, execution-capable, and planner-supported integrations.
-
-11. **Reports**
-    - Report builder with executive and technical views, scope statement, methodology, coverage, findings, evidence, CVSS rationale, PoC states, access transitions, attack paths, limitations, cleanup status, and appendices.
-    - Preview, export, compare historical reports, and retain generated report versions in the engagement.
-
-12. **Knowledge & ATT&CK**
-    - Searchable technique/tactic/platform registry, mappings to APTT workflows, relevant evidence, detection opportunities, and versioned references.
-    - ATT&CK mappings are contextual research data, not authorization or proof that a technique applies.
-
-13. **Settings**
-    - General, Appearance, Tool Paths & Integrations, Data & Storage, API & Network, Notifications, Keyboard Shortcuts, Security & Audit, and optional LLM Providers (only when Milestone 8 is implemented).
-    - Appearance controls include dark theme, density, font scaling, sidebar behavior, and chart preferences. Dark theme remains the default.
-    - Sensitive credentials/secrets must use secure storage where supported and never be displayed in plaintext by default.
-
-#### Interaction and consistency rules
-- Lists use consistent sorting, filtering, column visibility, pagination/virtualization, saved views, and bulk selection where appropriate.
-- Detail pages use a predictable layout: summary/status, primary actions, tabs for related data, evidence/provenance, history, and contextual links.
-- Forms provide inline validation, clear required/optional fields, safe defaults, review-before-submit for high-impact settings, and preservation of entered data after recoverable errors.
-- Confirmations explain the target, action, scope decision, expected impact, and rollback/recovery information where relevant. A generic “Are you sure?” is insufficient for high-impact actions.
-- Notifications link to the affected task or entity; transient notifications must not be the only record of an important event.
-- All GUI actions call shared Core services or versioned API contracts; no independent GUI-only security logic, analysis rules, or task state.
-- GUI must remain usable with large engagements: asynchronous loading, pagination/virtualization, background processing, cancellation, and recovery after disconnect/restart.
-
-#### GUI implementation and acceptance gates
-- Implement the GUI shell and design system before building all domain pages; validate the navigation and core workflows with realistic data.
-- Every navigation item must lead to a functional page or an explicitly marked planned/disabled feature; no decorative placeholder tabs presented as implemented functionality.
-- GUI must support creating/opening engagements, configuring scope, importing evidence, inspecting assets/findings, following recommendations, managing PoCs/tasks, viewing terminals/access contexts, and generating reports as the corresponding Core capabilities become available.
-- GUI and CLI must show the same underlying records and state. A change made in one client must appear in the other without divergent business logic.
-- Test keyboard-only navigation, graphite-theme consistency, every dialog/menu/input prompt, empty/error/loading states, large tables, long terminal output, narrow window sizes, restart/reconnect recovery, and high-impact confirmation flows.
-- Add visual regression coverage for shared controls and representative screens at supported sizes and scaling factors. Tests must detect default/system-blue controls, unthemed dialogs, zero-radius square buttons, clipped text, low-contrast labels, and missing packaged fonts/icons/resources.
-- Add explicit Knowledge Base visual acceptance: category navigation, search, article reading, code blocks, source metadata, related links, long articles, and narrow layouts must use the same design system and remain comfortable to read.
-- The GUI is not considered complete while major lifecycle sections are missing, visually inconsistent, non-functional, or disconnected from persistent Core state. A technically working window is not a visual acceptance pass.
-
+#### Interaction, results, and acceptance
+- Lists provide consistent sorting, filtering, column visibility, pagination/virtualization, and saved views where appropriate. Detail pages use predictable summaries, actions, related tabs, evidence/provenance, history, and contextual links.
+- Forms provide inline validation, clear required/optional fields, safe defaults, and preservation of entered data after recoverable errors.
+- Confirmations and policy messages must explain the actual technical action and its configured impact/scope decisions; do not introduce a legal-authorization attestation or an extra PoC-origin gate.
+- Every page has designed loading, empty, partial, error, unsupported, and denied states. Notifications link to affected records; transient notifications are not the only record of important events.
+- All GUI actions call shared Core services or versioned API contracts. GUI must not duplicate business logic, command generation, policy enforcement, or task state.
+- Results clearly state what ran, against which target, what was observed, what is confirmed/hypothetical/unknown, which Evidence was created, what failed or remains incomplete, and what Core recommends next.
+- Test keyboard navigation, theme consistency, all dialogs/menus/inputs, empty/error/loading states, large tables, long terminal output, narrow window sizes, restart/reconnect recovery, and supported scaling factors.
+- Add visual regression tests that detect default/system-blue controls, unthemed dialogs, square controls, clipped text, low-contrast labels, and missing packaged fonts/icons/resources.
+- The GUI is not complete while major lifecycle workspaces are missing, visually inconsistent, non-functional, or disconnected from persistent Core state. A technically working preview window is not a visual acceptance pass.
 ### Full assessment lifecycle
 1. Engagement Setup — objectives, selected targets, optional technical Scope and exclusions, time window, credentials context, permitted action categories, profile selection, and engagement metadata.
 2. External Reconnaissance — asset discovery, DNS, network, TLS, web/API, exposed services, and external attack-surface mapping.
