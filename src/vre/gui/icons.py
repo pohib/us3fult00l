@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from contextlib import ExitStack
 from importlib.resources import as_file, files
 from pathlib import Path
-import re
 
 
 def resolve_application_icon(resources: ExitStack) -> str | None:
