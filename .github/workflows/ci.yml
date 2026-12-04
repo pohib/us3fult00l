@@ -147,3 +147,11 @@ jobs:
             timeout-*
             oom-*
           if-no-files-found: ignore
+
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate Windows installer and launcher
+        shell: pwsh
+        run: ./tests/test_windows_installer.ps1
