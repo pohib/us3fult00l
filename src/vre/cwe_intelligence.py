@@ -200,9 +200,9 @@ _RULES = (
         "Improper neutralization of special elements used in an OS command",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bos command injection\\b", re.I),
-            re.compile(r"\\bshell command injection\\b", re.I),
-            re.compile(r"\\bcommand injection vulnerability\\b", re.I),
+            re.compile(r"\bos command injection\\b", re.I),
+            re.compile(r"\bshell command injection\\b", re.I),
+            re.compile(r"\bcommand injection vulnerability\\b", re.I),
         ),
         (
             "the input source and server-side process invocation path",
@@ -217,9 +217,9 @@ _RULES = (
         "Improper neutralization of special elements used in a template engine",
         "aptt.vuln.ssti",
         (
-            re.compile(r"\\bserver[- ]side template injection\\b", re.I),
-            re.compile(r"\\btemplate injection\\b", re.I),
-            re.compile(r"\\bssti\\b", re.I),
+            re.compile(r"\bserver[- ]side template injection\\b", re.I),
+            re.compile(r"\btemplate injection\\b", re.I),
+            re.compile(r"\bssti\\b", re.I),
         ),
         (
             "the template engine and server-side rendering context",
@@ -234,9 +234,9 @@ _RULES = (
         "Improper restriction of XML external entity reference",
         "aptt.vuln.xxe",
         (
-            re.compile(r"\\bxxe\\b", re.I),
-            re.compile(r"\\bxml external entit(?:y|ies)\\b", re.I),
-            re.compile(r"\\bexternal dtd resolution\\b", re.I),
+            re.compile(r"\bxxe\\b", re.I),
+            re.compile(r"\bxml external entit(?:y|ies)\\b", re.I),
+            re.compile(r"\bexternal dtd resolution\\b", re.I),
         ),
         (
             "the XML parser and content-processing path",
@@ -251,9 +251,9 @@ _RULES = (
         "Unrestricted upload of file with dangerous type",
         "aptt.vuln.file-upload",
         (
-            re.compile(r"\\bunrestricted file upload\\b", re.I),
-            re.compile(r"\\barbitrary file upload\\b", re.I),
-            re.compile(r"\\bdangerous file type upload\\b", re.I),
+            re.compile(r"\bunrestricted file upload\\b", re.I),
+            re.compile(r"\barbitrary file upload\\b", re.I),
+            re.compile(r"\bdangerous file type upload\\b", re.I),
         ),
         (
             "the upload validation policy and accepted file types",
@@ -268,9 +268,9 @@ _RULES = (
         "URL redirection to untrusted site",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bopen redirect(?:ion)?\\b", re.I),
-            re.compile(r"\\bunvalidated redirect\\b", re.I),
-            re.compile(r"\\buntrusted redirect target\\b", re.I),
+            re.compile(r"\bopen redirect(?:ion)?\\b", re.I),
+            re.compile(r"\bunvalidated redirect\\b", re.I),
+            re.compile(r"\buntrusted redirect target\\b", re.I),
         ),
         (
             "the redirect parameter and server-side redirect construction",
@@ -285,9 +285,9 @@ _RULES = (
         "Session fixation",
         "aptt.vuln.session-management",
         (
-            re.compile(r"\\bsession fixation\\b", re.I),
-            re.compile(r"\\bsession identifier not rotated\\b", re.I),
-            re.compile(r"\\bsession id remains unchanged after authentication\\b", re.I),
+            re.compile(r"\bsession fixation\\b", re.I),
+            re.compile(r"\bsession identifier not rotated\\b", re.I),
+            re.compile(r"\bsession id remains unchanged after authentication\\b", re.I),
         ),
         (
             "session identifier before and after authentication",
@@ -302,10 +302,10 @@ _RULES = (
         "Insufficient session expiration",
         "aptt.vuln.session-management",
         (
-            re.compile(r"\\binsufficient session expiration\\b", re.I),
-            re.compile(r"\\bsession does not expire\\b", re.I),
-            re.compile(r"\\bexpired session remains valid\\b", re.I),
-            re.compile(r"\\bsession timeout weakness\\b", re.I),
+            re.compile(r"\binsufficient session expiration\\b", re.I),
+            re.compile(r"\bsession does not expire\\b", re.I),
+            re.compile(r"\bexpired session remains valid\\b", re.I),
+            re.compile(r"\bsession timeout weakness\\b", re.I),
         ),
         (
             "documented idle and absolute session lifetime expectations",
@@ -320,9 +320,9 @@ _RULES = (
         "Exposure of sensitive information to an unauthorized actor",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bsensitive information exposure\\b", re.I),
-            re.compile(r"\\bsensitive data exposure\\b", re.I),
-            re.compile(r"\\bconfidential data disclosure\\b", re.I),
+            re.compile(r"\bsensitive information exposure\\b", re.I),
+            re.compile(r"\bsensitive data exposure\\b", re.I),
+            re.compile(r"\bconfidential data disclosure\\b", re.I),
         ),
         (
             "the data classification and intended access policy",
@@ -337,10 +337,10 @@ _RULES = (
         "Generation of error message containing sensitive information",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bsensitive information in error message\\b", re.I),
-            re.compile(r"\\bverbose error disclosure\\b", re.I),
-            re.compile(r"\\bstack trace disclosure\\b", re.I),
-            re.compile(r"\\bdebug traceback exposed\\b", re.I),
+            re.compile(r"\bsensitive information in error message\\b", re.I),
+            re.compile(r"\bverbose error disclosure\\b", re.I),
+            re.compile(r"\bstack trace disclosure\\b", re.I),
+            re.compile(r"\bdebug traceback exposed\\b", re.I),
         ),
         (
             "the error condition and response visible to an untrusted caller",
@@ -355,9 +355,9 @@ _RULES = (
         "Missing authentication for critical function",
         "aptt.vuln.authentication",
         (
-            re.compile(r"\\bmissing authentication for (?:a )?critical function\\b", re.I),
-            re.compile(r"\\bunauthenticated access to (?:a )?protected operation\\b", re.I),
-            re.compile(r"\\bcritical endpoint without authentication\\b", re.I),
+            re.compile(r"\bmissing authentication for (?:a )?critical function\\b", re.I),
+            re.compile(r"\bunauthenticated access to (?:a )?protected operation\\b", re.I),
+            re.compile(r"\bcritical endpoint without authentication\\b", re.I),
         ),
         (
             "the operation's authentication requirement and intended caller identity",
@@ -372,9 +372,9 @@ _RULES = (
         "Use of hard-coded credentials",
         "aptt.vuln.authentication",
         (
-            re.compile(r"\\bhard[- ]coded (?:passwords?|credentials?|secrets?)\\b", re.I),
-            re.compile(r"\\bembedded default credentials\\b", re.I),
-            re.compile(r"\\bcredentials embedded in (?:source|binary|image)\\b", re.I),
+            re.compile(r"\bhard[- ]coded (?:passwords?|credentials?|secrets?)\\b", re.I),
+            re.compile(r"\bembedded default credentials\\b", re.I),
+            re.compile(r"\bcredentials embedded in (?:source|binary|image)\\b", re.I),
         ),
         (
             "the credential location and affected build or deployment artifact",
@@ -389,10 +389,10 @@ _RULES = (
         "Insufficiently protected credentials",
         "aptt.vuln.authentication",
         (
-            re.compile(r"\\binsufficiently protected credentials\\b", re.I),
-            re.compile(r"\\bcredentials stored in plaintext\\b", re.I),
-            re.compile(r"\\bplaintext password storage\\b", re.I),
-            re.compile(r"\\bweak password hashing\\b", re.I),
+            re.compile(r"\binsufficiently protected credentials\\b", re.I),
+            re.compile(r"\bcredentials stored in plaintext\\b", re.I),
+            re.compile(r"\bplaintext password storage\\b", re.I),
+            re.compile(r"\bweak password hashing\\b", re.I),
         ),
         (
             "the credential storage or transport mechanism",
@@ -407,10 +407,10 @@ _RULES = (
         "Overly permissive cross-domain policy",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bpermissive cors\\b", re.I),
-            re.compile(r"\\baccess-control-allow-origin.*\\*\\b", re.I),
-            re.compile(r"\\bcredentialed cross[- ]origin access\\b", re.I),
-            re.compile(r"\\boverly permissive cross[- ]domain policy\\b", re.I),
+            re.compile(r"\bpermissive cors\\b", re.I),
+            re.compile(r"\baccess-control-allow-origin.*\\*\\b", re.I),
+            re.compile(r"\bcredentialed cross[- ]origin access\\b", re.I),
+            re.compile(r"\boverly permissive cross[- ]domain policy\\b", re.I),
         ),
         (
             "the allowed origins and credential policy",
