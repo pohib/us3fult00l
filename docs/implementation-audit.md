@@ -37,7 +37,10 @@ This audit checks the code that exists today against the product architecture an
 - Bounded CLI file/stdin/paste reads to the same 2,000,000-character limit enforced by the API request model.
 - Preserved NVD CVSS version and vector alongside the score, and included them in terminal reports.
 - Added explicit per-service vulnerability lookup states (`not_attempted`, `completed`, `partial`, `failed`, `deferred`) so deferred or failed NVD requests cannot be mistaken for successful no-CVE research.
-- Removed remaining user-facing legacy VRE branding from parser errors and default source User-Agent strings.\n- Replaced the SQLite runtime storage layer with SQLAlchemy 2.1/Psycopg 3 and PostgreSQL JSONB, made `APTT_DATABASE_URL` explicit, and rejected SQLite URLs.\n- Added PostgreSQL 19.0 CI service coverage for storage tests and migration bootstrap/downgrade/re-upgrade.\n- Added a non-root Docker image and Compose services for PostgreSQL, migrations, API, and CLI; the container API requires a bearer token and is published on host loopback only.
+- Removed remaining user-facing legacy VRE branding from parser errors and default source User-Agent strings.
+- Replaced the SQLite runtime storage layer with SQLAlchemy 2.1/Psycopg 3 and PostgreSQL JSONB, made `APTT_DATABASE_URL` explicit, and rejected SQLite URLs.
+- Added PostgreSQL 19.0 CI service coverage for storage tests and migration bootstrap/downgrade/re-upgrade.
+- Added a non-root Docker image and Compose services for PostgreSQL, migrations, API, and CLI; the container API requires a bearer token and is published on host loopback only.
 
 ## Confirmed gaps — do not mark as implemented
 
