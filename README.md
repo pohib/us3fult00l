@@ -2,6 +2,17 @@
 
 APTT is being developed as a standalone platform for authorized penetration testing, with a shared Core, CLI, GUI, local API, persistent engagement workspace, and pluggable tool integrations. The current implementation is an early CLI/API foundation; the full GUI and end-to-end assessment lifecycle remain planned. **No LLM is required to run APTT.**
 
+## Install the `aptt` terminal command
+
+Install APTT once, then use `aptt` directly without typing Docker Compose commands:
+
+- **Windows 10/11:** with Git for Windows and Docker Desktop installed and running, execute `scripts\\install.ps1` from PowerShell.
+- **Linux/macOS:** with Git and Docker Compose v2 installed and running, execute `bash scripts/install.sh`.
+
+The installer creates a persistent local checkout, generates database/API credentials, installs an `aptt` launcher into the user PATH, and preserves the PostgreSQL data volume across updates. The first `aptt` invocation builds the required images and starts PostgreSQL, API, and Worker in the background. See [CLI installation](docs/cli-installation.md) for details and troubleshooting.
+
+Docker remains the local runtime dependency for PostgreSQL and the Worker, but normal CLI usage is simply `aptt <command>`.
+
 ## Current interfaces
 
 ### 1. CLI (currently available)
