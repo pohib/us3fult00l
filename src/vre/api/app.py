@@ -349,7 +349,6 @@ def create_engagement_asset_endpoint(
             request.asset_type,
             request.value,
             display_name=request.display_name,
-            attributes=request.attributes,
             source=request.source,
             source_ref=request.source_ref,
             confidence=request.confidence,
