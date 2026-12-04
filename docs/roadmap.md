@@ -22,6 +22,113 @@ The product consists of a shared deterministic Core, a graphical application (AP
 - **Background workers and terminal management:** long-running supported tasks run outside interactive request handling; terminal output, exit state, artifacts, and task links are retained. Local tool terminals, remote authenticated sessions, and access contexts are distinct entities.
 - **Functional parity:** every core workflow exposed in GUI must have a documented CLI/API equivalent where practical; client-specific presentation must not change analysis results or finding state.
 
+### APTT GUI product and visual design specification
+
+APTT GUI is a first-class application, not an administrative dashboard or a thin wrapper around CLI output. Its interaction model may take inspiration from the workspace/navigation patterns of Open WebUI, but it must have its own APTT information architecture and visual identity.
+
+#### Visual language and theme
+- Use a polished, restrained, dark-first interface with a consistent neutral dark palette: solid background and surface colors, clear contrast between navigation, content, panels, borders, and overlays.
+- Do not use gradients, glassmorphism, blur-based surfaces, glow, neon accents, decorative background effects, oversized rounded cards, or ornamental visual clutter. Avoid visual effects that reduce information density or readability.
+- Prefer flat surfaces, subtle separators, restrained accent color for primary actions and state, compact typography, consistent spacing, clear hierarchy, and predictable alignment.
+- Dark theme is the default and must be complete across every screen, dialog, menu, terminal, chart, empty state, tooltip, and notification. No isolated light/system-default components.
+- Centralize design tokens for colors, typography, spacing, borders, radii, elevation, focus, and status semantics. Components must use tokens rather than hard-coded one-off styling.
+- Use color as a secondary signal, never as the only way to distinguish severity, status, scope decisions, or task state. Pair it with text and/or icons.
+- Provide accessible contrast, keyboard navigation, visible focus, scalable text, readable dense tables, and reduced-motion behavior. Animations must be functional and restrained, never decorative.
+- Keep information density configurable where useful (comfortable/compact); persist user preferences. Do not sacrifice readability to fit everything on one screen.
+- Charts and topology/attack graphs must use the same dark palette, readable labels, legends, zoom/pan controls where applicable, and clear empty/error/loading states.
+
+#### Global application shell
+- Persistent left navigation sidebar with collapsible groups, active-item indication, project/engagement switcher, and quick access to recent work.
+- Main workspace with a compact top bar containing current project/engagement, breadcrumbs or contextual title, global search/command launcher, task activity, notifications, and account/application controls as applicable.
+- Optional contextual inspector/details panel on the right for selected asset, finding, evidence item, task, or PoC; it must not permanently consume the main workspace.
+- Tabs are contextual to the selected workspace/entity (for example Overview / Assets / Findings / Evidence), not a proliferation of unrelated top-level tabs.
+- Support resizable/collapsible navigation and inspector panels, sensible responsive behavior, deep links to entities, browser/app back-forward navigation where supported, and restoration of the last workspace after restart.
+- Global search must find engagements, targets/assets, findings, CVEs, PoCs, tasks, evidence, and reports with filters and direct navigation.
+- Provide a command palette/quick launcher for common navigation and actions. Destructive or intrusive actions still require their relevant confirmation and policy checks.
+- Every page must have designed loading, empty, partial-data, error, permission-denied, out-of-scope, and unsupported states. Do not leave users with blank panels or raw exceptions.
+
+#### Navigation and workspace sections
+The following sections form the planned application navigation. They are grouped to keep the sidebar understandable; domain-specific pages may appear as contextual tabs within a workspace.
+
+1. **Home / Dashboard**
+   - Engagement overview, recent activity, active tasks, high-priority findings, coverage gaps, recent reports, and actionable next steps.
+   - Dashboard widgets can be rearranged or hidden; summaries link to the underlying records and never replace evidence.
+
+2. **Projects & Engagements**
+   - Project list, recent engagements, create/open/archive workflows, engagement overview, objectives, assessment profile, authorization metadata, and activity timeline.
+   - Engagement workspace tabs: Overview, Scope & Authorization, Targets & Assets, Discovery, Coverage, Activity, and Reports.
+   - Scope editor must make inclusions, exclusions, permitted action categories, time limits, unrestricted-target-scope state, approvals, and policy decisions understandable before work is queued.
+
+3. **Attack Surface / Reconnaissance**
+   - Unified asset inventory and topology with filters for entry point, asset type, domain workflow, platform, confidence, scope state, evidence freshness, and discovery status.
+   - Domain workspaces/tabs for Network, Web & API, Mobile, Linux, Windows, Wi-Fi, Bluetooth, Cloud, Containers & Kubernetes, Active Directory & Identity, Databases, Network Appliances, IoT & Firmware, and Source Code & Dependencies.
+   - Domain sections appear when relevant or can be opened explicitly; absence of a domain in the navigation must not imply it is unsupported or safe.
+   - Show discovery history, services, technologies, relationships, raw observations, evidence provenance, and unresolved classification questions.
+
+4. **Findings & Vulnerabilities**
+   - Findings list with filters, severity, confidence, applicability, validation state, asset, source, and lifecycle status.
+   - Finding details with summary, affected assets, evidence, CVE/advisory references, version applicability, CVSS vector and rationale, false-positive/accepted/fixed state, analyst notes, and linked tasks/PoCs.
+   - Separate vulnerability candidate, diagnostic confirmation, exploit attempt, confirmed access, and impact evidence.
+
+5. **PoC Engineering / PoC Lab**
+   - Existing PoC references, review queue, generated diagnostic PoCs, generated exploit PoCs, source/artifacts, dependencies, usage guides, revisions, static checks, runtime validation, failure diagnosis, repair proposals, and retest history.
+   - Side-by-side revision comparison and full provenance; never present an unvalidated PoC as working.
+   - Generation, execution, and repair actions have separate controls and status.
+
+6. **Tasks & Automation**
+   - Unified task queue with suggested/approved/queued/running/awaiting-input/completed/failed/inconclusive/cancelled/blocked states.
+   - Task detail includes objective, evidence gap, target, tool/capability, proposed command, scope decision, approval, execution parameters, stdout/stderr, exit status, artifacts, retries, and resulting evidence.
+   - Manual, Assisted, and Automated mode indicators; pause/resume/cancel/retry where valid; bulk actions must preserve per-task policy checks.
+
+7. **Terminals & Sessions**
+   - Managed local tool terminals with multiple tabs/sessions, readable dark terminal theme, search/copy, timestamps, exit status, and links to originating tasks.
+   - Separate remote authenticated access sessions and Access Contexts from local terminals. Show host, principal, authentication context, privilege level, confirmed capabilities, connection state, and evidence.
+   - Session actions and sensitive output are auditable; terminal UI must not imply a remote session exists merely because a local process is open.
+
+8. **Attack Paths**
+   - Evidence-linked graph of assets, services, findings, identities, trust relationships, access contexts, privilege boundaries, and candidate/confirmed transitions.
+   - Separate views for privilege escalation, persistence assessment, post-exploitation coverage, lateral movement/pivot research, and cleanup/recovery.
+   - Graph nodes/edges expose provenance, confidence, scope status, and whether a path is hypothetical, attempted, or confirmed.
+
+9. **Evidence & Activity**
+   - Raw artifact browser, normalized evidence timeline, imports, tool execution history, analyst decisions, policy decisions, and provenance.
+   - Preserve original files and outputs; allow filtering by asset, source, time, task, domain, and evidence type.
+
+10. **Tools & Integrations**
+    - Installed/detected tools, version and capability status, adapters, supported import formats, execution/planning support, configuration, and diagnostics.
+    - Clearly distinguish unavailable, unsupported version, import-only, execution-capable, and planner-supported integrations.
+
+11. **Reports**
+    - Report builder with executive and technical views, scope statement, methodology, coverage, findings, evidence, CVSS rationale, PoC states, access transitions, attack paths, limitations, cleanup status, and appendices.
+    - Preview, export, compare historical reports, and retain generated report versions in the engagement.
+
+12. **Knowledge & ATT&CK**
+    - Searchable technique/tactic/platform registry, mappings to APTT workflows, relevant evidence, detection opportunities, and versioned references.
+    - ATT&CK mappings are contextual research data, not authorization or proof that a technique applies.
+
+13. **Settings**
+    - General, Appearance, Tool Paths & Integrations, Data & Storage, API & Network, Notifications, Keyboard Shortcuts, Security & Audit, and optional LLM Providers (only when Milestone 8 is implemented).
+    - Appearance controls include dark theme, density, font scaling, sidebar behavior, and chart preferences. Dark theme remains the default.
+    - Sensitive credentials/secrets must use secure storage where supported and never be displayed in plaintext by default.
+
+#### Interaction and consistency rules
+- Lists use consistent sorting, filtering, column visibility, pagination/virtualization, saved views, and bulk selection where appropriate.
+- Detail pages use a predictable layout: summary/status, primary actions, tabs for related data, evidence/provenance, history, and contextual links.
+- Forms provide inline validation, clear required/optional fields, safe defaults, review-before-submit for high-impact settings, and preservation of entered data after recoverable errors.
+- Confirmations explain the target, action, scope decision, expected impact, and rollback/recovery information where relevant. A generic “Are you sure?” is insufficient for high-impact actions.
+- Notifications link to the affected task or entity; transient notifications must not be the only record of an important event.
+- All GUI actions call shared Core services or versioned API contracts; no independent GUI-only security logic, analysis rules, or task state.
+- GUI must remain usable with large engagements: asynchronous loading, pagination/virtualization, background processing, cancellation, and recovery after disconnect/restart.
+
+#### GUI implementation and acceptance gates
+- Implement the GUI shell and design system before building all domain pages; validate the navigation and core workflows with realistic data.
+- Every navigation item must lead to a functional page or an explicitly marked planned/disabled feature; no decorative placeholder tabs presented as implemented functionality.
+- GUI must support creating/opening engagements, configuring scope, importing evidence, inspecting assets/findings, following recommendations, managing PoCs/tasks, viewing terminals/access contexts, and generating reports as the corresponding Core capabilities become available.
+- GUI and CLI must show the same underlying records and state. A change made in one client must appear in the other without divergent business logic.
+- Test keyboard-only navigation, dark-theme consistency, empty/error/loading states, large tables, long terminal output, narrow window sizes, restart/reconnect recovery, and high-impact confirmation flows.
+- Automated UI tests cover navigation, primary workflows, policy-denied actions, form validation, and task state updates; visual regression checks cover all shared components and major screens.
+- The GUI is not considered complete while major lifecycle sections are missing, visually inconsistent, non-functional, or disconnected from persistent Core state.
+
 ### Full assessment lifecycle
 1. Engagement Setup — objectives, authorized targets, scope, exclusions, time window, credentials context, permitted action categories, profile selection, and engagement metadata.
 2. External Reconnaissance — asset discovery, DNS, network, TLS, web/API, exposed services, and external attack-surface mapping.
@@ -51,6 +158,10 @@ The product consists of a shared deterministic Core, a graphical application (AP
 
 ### Product-level acceptance criteria
 - A clean installation exposes the APTT CLI and GUI entry points with consistent product/version metadata and one shared persistent workspace.
+- APTT GUI follows the dark-first visual specification: restrained solid surfaces, no gradients/glass/glow/decorative effects, consistent design tokens, accessible contrast, and a complete dark theme across every screen.
+- The GUI provides the defined navigation/workspaces for dashboard, projects/engagements, reconnaissance domains, findings, PoC engineering, tasks, terminals/sessions, attack paths, evidence/activity, tools, reports, ATT&CK knowledge, and settings; unfinished capabilities are never disguised as functional tabs.
+- Core GUI workflows are persistent and connected to shared Core services; GUI and CLI observe the same engagement, scope, task, evidence, finding, PoC, session, and report state.
+- GUI interaction tests cover navigation, scope/authorization, task lifecycle, evidence review, PoC lifecycle, report generation, accessibility, dark-theme consistency, and recovery after restart.
 - A user can complete supported workflows from CLI without launching GUI, and the GUI can reopen and inspect the same engagement, tasks, artifacts, and reports.
 - Importing evidence from multiple tools updates one normalized asset/evidence model and preserves raw source artifacts and provenance.
 - Manual, Assisted, and Automated modes are selectable by engagement/workflow; unsupported integrations degrade to explicit manual evidence requests.
@@ -209,6 +320,7 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Report export to HTML/Markdown
 - [ ] Target/project/engagement grouping, assessment profiles (black-box / gray-box / white-box), scope boundaries, and tags
 - [ ] Configuration wizard and first-run diagnostics
+- [ ] Establish GUI application shell, dark design tokens, sidebar/top-bar/workspace layout, navigation model, global search/command palette, and reusable loading/empty/error states
 - [ ] Unified engagement workspace for scope, assets, scans, findings, PoCs, tasks, access contexts, attack paths, timeline, and reports
 
 ## Milestone 1 — Reliable intelligence collection
@@ -254,6 +366,8 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 
 ## Milestone 4 — Research workspace
 - [ ] Projects, targets, assets, and engagements with per-target assessment profile and explicit authorized scope
+- [ ] Implement persistent GUI workspace foundation: dashboard, project/engagement switcher, engagement overview, contextual tabs, asset/finding/evidence detail layouts, and shared navigation state
+- [ ] Implement GUI views for asset inventory, findings, CVE research, evidence provenance, engagement timeline, and report history using shared Core records
 - [ ] Shared asset/evidence model for external observations, authenticated observations, internal inventories, source-code findings, configuration evidence, access contexts, persistence assessments, post-exploitation observations, and cleanup records
 - [ ] Access Context Manager: track host/asset, principal, access mechanism, authentication context, privilege level, confirmed capabilities, timestamps, provenance, and unknowns; support multiple contexts and transitions
 - [ ] Represent the assessment lifecycle from external reconnaissance through initial access, internal reconnaissance, privilege escalation, persistence assessment, post-exploitation, lateral-movement research, cleanup, and reporting
@@ -313,7 +427,12 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - [ ] Add ATT&CK-mapped Stealth & Indicator Management: technique/sub-technique registry (including T1070 Indicator Removal), platform-aware command/procedure generation, Simulation/Controlled Execution/Analysis modes, explicit per-target approvals, impact disclosure, recovery planning, and immutable external audit
 - [ ] Coverage matrix showing tested / partially tested / not tested / not applicable, without treating missing evidence as proof of safety
 - [ ] HTML/Markdown/PDF report generation, including CVSS estimate/vector/rationale, PoC state, evidence references, access-context history, privilege transitions, persistence assessment, post-exploitation coverage, lateral-movement paths, and cleanup status
-- [ ] Local web UI for projects, findings, and history
+- [ ] Complete APTT GUI navigation and workspace sections defined in the GUI specification; implement each page against available Core capabilities and visibly mark unavailable future capabilities
+- [ ] Implement PoC Lab, task queue, managed terminals, remote access-context/session views, attack-path graph, evidence/activity browser, tool integrations, report builder, ATT&CK knowledge, and settings screens
+- [ ] Implement consistent dark-first design system across all GUI components; no gradients, glassmorphism, glow, decorative backgrounds, or mixed system-default controls
+- [ ] Add responsive/resizable panels, contextual inspector, global search, command palette, saved views, keyboard shortcuts, density preferences, and navigation/workspace restoration
+- [ ] Add GUI accessibility, visual-regression, navigation, policy-denial, lifecycle, large-data, and restart/reconnect tests
+- [ ] Provide a desktop application packaging/distribution path and upgrade behavior; keep any local web interface as an optional access surface rather than a substitute for the integrated GUI
 - [ ] Stable, versioned OpenAPI contract
 - [ ] API authentication and request limits before LAN exposure
 - [ ] Prepare stable API and machine-readable response contracts for later LLM integrations
@@ -430,5 +549,8 @@ Milestone 8 must not become a prerequisite for any core APTT capability.
 - Cleanup records distinguish assessment-created artifacts, attempted cleanup, verified cleanup, residual artifacts, and remediation.
 - PoC generation does not silently execute generated or downloaded code.
 - Reports remain readable and exportable without an LLM.
+- GUI uses a consistent, accessible dark-first design system with solid surfaces and no gradients, glassmorphism, glow, or decorative visual effects; all major lifecycle workspaces are functional and connected to persistent Core state.
+- No GUI navigation item is a misleading placeholder; unavailable capabilities are explicitly identified, and implemented pages expose loading, empty, error, partial, permission-denied, and out-of-scope states.
+- GUI and CLI remain consistent views of the same Core state; GUI-only business logic cannot alter scope, evidence, findings, task status, or validation results.
 - LLM output is advisory; only APTT evidence and explicit analyst decisions can change technical finding states.
 - No model-generated command or downloaded PoC is executed without explicit user approval and scope validation.
