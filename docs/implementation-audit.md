@@ -1,0 +1,50 @@
+# Existing implementation audit
+
+Audit date: 2026-12-04  
+Audited branch: `main`  
+Baseline commit: `7a0ea8ff56e68a15020512bcd1cc2fd19bfcc28c`
+
+## Scope and interpretation
+
+This audit checks the code that exists today against the product architecture and acceptance rules in [the roadmap](roadmap.md). It does not treat roadmap-only features as implemented merely because they are described there. The repository is still an early CLI/API foundation; it is not yet the complete GUI-and-CLI penetration-testing platform.
+
+## Current implemented surface
+
+- Python package and installable `aptt` CLI entry point, with the public `aptt` namespace temporarily delegating to the legacy internal `vre` implementation.
+- Scanner input detection and parser adapters for the formats documented in [scanner compatibility](scanner-formats.md).
+- Normalized host, service, finding, CPE, CVE candidate, source-evidence, and follow-up recommendation models.
+- NVD CVE/CPE and keyword research, CISA KEV enrichment, GitHub repository metadata references, and Exploit-DB metadata references.
+- Conservative product identity/CPE correlation and report comparison.
+- SQLite report history, persisted recommendation states, CLI text/JSON reports, and local FastAPI endpoints.
+- Initial deterministic Nmap follow-up recommendations. They are proposals only; the current product does not launch scanners or execute PoCs.
+
+## Corrections made during this audit
+
+- Restricted API startup to loopback addresses and added request-client enforcement so a direct ASGI server bind cannot expose the unauthenticated API to remote clients.
+- Changed bare `aptt` invocation to display help; API startup is explicit through `aptt serve`.
+- Added CLI recommendation status updates through `aptt recommendations set-status`.
+- Added `enrich` and `store` controls to API analysis requests to match the existing CLI controls.
+- Added persistent report identifiers to saved reports and API responses, including in-memory ID recovery for older report JSON that predates the field.
+- Added scanner input provenance metadata: caller/file source name and SHA-256 of decoded input before parser normalization. This is metadata only; raw scanner files are not yet retained as first-class artifacts.
+- Made service-state handling case-insensitive and improved CLI output-file error handling.
+- Added explicit per-service vulnerability lookup states (`not_attempted`, `completed`, `partial`, `failed`, `deferred`) so deferred or failed NVD requests cannot be mistaken for successful no-CVE research.
+- Removed remaining user-facing legacy VRE branding from parser errors and default source User-Agent strings.
+
+## Confirmed gaps — do not mark as implemented
+
+These remain roadmap work, not defects that can be solved by changing labels or adding placeholder screens:
+
+1. **Workspace and authorization:** workspace/project/engagement hierarchy, target and asset ownership, per-engagement scope, authorization evidence, policy versioning, and execution-time scope enforcement do not yet exist.
+2. **Tool execution layer:** current scanner adapters primarily import and parse outputs. A common capability registry, invocation adapters, task orchestration, managed terminals, background workers, and watched-directory ingestion are not implemented.
+3. **Full assessment lifecycle:** multi-domain discovery, PoC engineering and validation, initial access, access contexts, internal reconnaissance, privilege escalation, sessions/C2, persistence/post-exploitation research, lateral movement, cleanup/recovery, and lifecycle reporting are not implemented.
+4. **Evidence artifacts:** source names and hashes are now recorded, but the original scanner input is not persisted as a retrievable, immutable raw artifact with task/engagement provenance.
+5. **Isolation and state ownership:** recommendation statuses are currently global to the local report database because project/engagement ownership does not exist yet. They must become engagement-scoped before project isolation is considered complete.
+6. **API security:** authentication, authorization, idempotency, and remote/LAN access are not implemented. Remote clients and non-loopback binds are therefore blocked; do not remove that restriction until the required controls exist.
+7. **Packaging and GUI:** the PySide6 desktop GUI, Windows installer, Kali DEB desktop integration, native release artifacts, clean-install/upgrade tests, and Windows/Kali CI matrix are not implemented.
+8. **Localization and operations:** complete Russian/English localization, schema migrations, backup/restore, retention/archive, secure credential storage, secrets redaction, tamper-evident audit, and restart-safe background-task recovery are not implemented.
+9. **Namespace migration:** public package and executable names are APTT, but implementation modules still live under `src/vre`. The compatibility bridge is temporary; the internal migration and its compatibility/removal tests remain open.
+10. **Quality gates:** current CI runs Ruff and pytest on Ubuntu/Python 3.12. It does not yet qualify Windows/Kali artifacts or run the configured strict mypy check.
+
+## Audit completion rule
+
+A roadmap checkbox may be marked complete only when the corresponding Core implementation, client/API behavior where applicable, negative and boundary tests, persistence/recovery behavior, documentation, and required CI evidence exist. A passing parser test does not establish that the broader assessment lifecycle is implemented.
