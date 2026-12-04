@@ -373,6 +373,8 @@ Scope is a first-class Core security boundary configured during Engagement Setup
 - Show the current scope mode and effective policy in every task/command preview. Provide a prominent stop-all-active-tasks control.
 
 ### Scope Manager and Enforcement
+
+**Implemented foundation — not production enforcement:** A deterministic scope-policy evaluator, append-only PostgreSQL policy versions and decision history, and manual API/CLI policy/evaluation workflows are now present. Decisions are recomputed from the current persisted policy under an engagement row lock before being recorded. This does not satisfy the Scope Manager/Enforcement acceptance criteria below. Still missing: inheritance and per-target overrides, URL/path-prefix matching, DNS/address/redirect/alias revalidation, trusted actor identity, independent approval gates, queue-time and execution-time enforcement, stale-task revalidation, and emergency stop.
 - Implement a central **Scope Manager** for policy storage, matching, inheritance, versioning, and change history, plus a mandatory **Scope Enforcement Layer** used when a task is queued and again immediately before execution.
 - Check exact target, resolved address, redirect destination, protocol, port, action category, time window, target-specific restrictions, and policy version. Revalidate DNS changes, redirects, aliases, and target expansion at execution time.
 - Block out-of-scope actions by default. If an asset is ambiguous, shared, third-party, or cannot be confidently matched, pause and create an authorization task rather than guessing.
