@@ -691,3 +691,53 @@ def test_gui_details_action_fits_compact_window(monkeypatch, page_id: str) -> No
     assert window.details_button.geometry().right() <= parent.width()
     assert window.create_button.geometry().right() <= parent.width()
     window.close()
+
+
+def test_gui_finding_details_loads_record_and_analyst_history(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTableWidget, QTableWidgetItem
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window.engagement_id = "engagement-456"
+    window.navigate("findings")
+    table = window._tables["findings"]
+    table.setColumnCount(6)
+    table.setRowCount(1)
+    table.setItem(0, 5, QTableWidgetItem("finding-456"))
+    calls = []
+
+    def request(method, path, callback, **_kwargs):
+        calls.append((method, path, callback))
+
+    monkeypatch.setattr(window, "_request", request)
+    window.show_selected_details()
+    assert [path for _method, path, _callback in calls] == [
+        "/v1/engagements/engagement-456/findings",
+        "/v1/engagements/engagement-456/findings/finding-456/events",
+    ]
+    calls[0][2]({
+        "findings": [{
+            "finding_id": "finding-456",
+            "status": "confirmed",
+            "finding": {"title": "Exposed service", "severity": "medium"},
+        }]
+    })
+    calls[1][2]({
+        "events": [{
+            "created_at": "2026-12-04T10:00:00Z",
+            "status": "confirmed",
+            "actor": "analyst",
+            "note": "Validated manually",
+        }]
+    })
+    dialog = window._active_finding_dialog
+    assert dialog is not None
+    record = dialog.findChild(QPlainTextEdit, "findingRecordView")
+    events = dialog.findChild(QTableWidget, "findingEventsTable")
+    assert record is not None and "Exposed service" in record.toPlainText()
+    assert events is not None and events.rowCount() == 1
+    window.close()
+    assert application is not None
