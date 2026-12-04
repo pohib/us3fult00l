@@ -1,8 +1,8 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-import pytest
 from pydantic import ValidationError
+import pytest
 
 from vre.core.scope import (
     ScopeAction,
