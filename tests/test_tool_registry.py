@@ -111,3 +111,13 @@ def test_catalog_filters_cover_wireless_mobile_cloud_and_packet_capture() -> Non
     assert {"wireshark", "tshark", "tcpdump"} <= {
         item.tool_id for item in registry.list(import_format="pcap")
     }
+
+def test_macos_is_supported_as_a_target_domain_and_platform() -> None:
+    registry = create_default_tool_registry()
+
+    osquery = registry.get("osquery")
+
+    assert osquery is not None
+    assert "macos" in osquery.domains
+    assert "macos" in osquery.supported_platforms
+    assert registry.list(domain="macos")
