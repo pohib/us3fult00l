@@ -402,6 +402,14 @@ def test_engagement_findings_api_lists_and_updates_lifecycle() -> None:
     )
     assert refreshed.json()["findings"][0]["status"] == "accepted"
 
+    timeline = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/timeline"
+    )
+    assert timeline.status_code == 200
+    event_types = [item["event_type"] for item in timeline.json()["events"]]
+    assert "report_saved" in event_types
+    assert "finding_lifecycle" in event_types
+
 
 def test_engagement_asset_api_preserves_engagement_isolation() -> None:
     project = client.post("/v1/projects", json={"name": "Asset API workspace"}).json()
