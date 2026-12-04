@@ -226,3 +226,11 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Added Django-oriented indicators for csrf_exempt and disabled Secure attributes on session/CSRF cookies, while retaining DEBUG, ALLOWED_HOSTS, and credential checks.
 - Added regression tests for request-to-sink traces, parameterized SQL, Django indicators, and secret redaction.
 - Known limits: no interprocedural or whole-program flow, import/alias resolution, full sanitizer model, path-sensitive branch reasoning, route/authentication semantic analysis, or complete YAML/TOML/Docker/Kubernetes/Nginx parsing. Findings remain low-confidence proposals.
+
+
+## 2026-12-05 bounded interprocedural Python source analysis
+
+- Added bounded same-module function summaries for simple positional arguments and returned values. Summary propagation iterates until no new tainted parameter/return facts are discovered or the module-size-derived pass bound is reached.
+- Added regression tests for request-derived values passed to a helper that reaches a shell sink, and for tainted values returned by a helper and consumed by a caller-side shell sink.
+- The analysis remains non-executing and conservative. It does not resolve cross-module calls/import aliases, reliably bind keyword-only or complex argument forms, model recursion/path conditions precisely, or understand framework-specific sanitizers and authorization semantics.
+- These findings remain low-confidence proposed candidates and require independent validation.
