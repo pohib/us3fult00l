@@ -168,7 +168,7 @@ Supported states are `suggested`, `executed`, `inconclusive`, and `completed`. F
 
 ### Engagement asset inventory
 
-Asset identities are deduplicated only inside their parent Project. An asset becomes visible in an Engagement only after it is explicitly observed/linked there; observation details, source references, confidence, and timestamps remain engagement-scoped and append-only. This prevents one Engagement's collection evidence from appearing in another merely because both reference the same hostname or IP.
+Asset identities are deduplicated only inside their parent Project. An asset becomes visible in an Engagement only after it is explicitly observed/linked there; observation details, source references, confidence, and timestamps remain engagement-scoped and append-only. This prevents one Engagement's collection evidence from appearing in another merely because both reference the same hostname or IP. When a report with parsed hosts/services is saved to an Engagement, APTT automatically creates or updates the corresponding host asset and stores the report-linked observation in the same PostgreSQL transaction.
 
 ```bash
 # Add an asset observation to one engagement
