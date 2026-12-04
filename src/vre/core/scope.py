@@ -263,7 +263,8 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
 
     matching_exclusion = next(
         (
-            rule for rule in policy.exclusions
+            rule
+            for rule in policy.exclusions
             if _rule_matches(rule, target)
             and (not rule.ports or port in rule.ports)
             and (not rule.protocols or protocol in rule.protocols)
@@ -271,19 +272,33 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
         None,
     )
     if matching_exclusion is not None:
-        return decision(\n            False,\n            "Target matches an explicit exclusion.",\n            f"{matching_exclusion.kind}:{matching_exclusion.value}",\n        )
+        return decision(
+            False,
+            "Target matches an explicit exclusion.",
+            f"{matching_exclusion.kind}:{matching_exclusion.value}",
+        )
 
     if request.third_party is True:
-        return decision(\n            False,\n            "Third-party infrastructure requires separate authorization evidence.",\n        )
+        return decision(
+            False,
+            "Third-party infrastructure requires separate authorization evidence.",
+        )
     if request.third_party is None and policy.mode == ScopeMode.UNRESTRICTED_TARGETS:
-        return decision(\n            False,\n            "Third-party/shared-infrastructure status is unknown; analyst review is required.",\n        )
+        return decision(
+            False,
+            "Third-party/shared-infrastructure status is unknown; analyst review is required.",
+        )
 
     if policy.mode == ScopeMode.UNRESTRICTED_TARGETS:
-        return decision(\n            True,\n            "Unrestricted target scope is explicitly enabled; action and time policy matched.",\n        )
+        return decision(
+            True,
+            "Unrestricted target scope is explicitly enabled; action and time policy matched.",
+        )
 
     matching_inclusion = next(
         (
-            rule for rule in policy.inclusions
+            rule
+            for rule in policy.inclusions
             if _rule_matches(rule, target)
             and (not rule.ports or port in rule.ports)
             and (not rule.protocols or protocol in rule.protocols)
@@ -292,4 +307,8 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
     )
     if matching_inclusion is None:
         return decision(False, "Target does not match an inclusion rule.")
-    return decision(\n        True,\n        "Target, action, and time window are permitted.",\n        f"{matching_inclusion.kind}:{matching_inclusion.value}",\n    )
+    return decision(
+        True,
+        "Target, action, and time window are permitted.",
+        f"{matching_inclusion.kind}:{matching_inclusion.value}",
+    )
