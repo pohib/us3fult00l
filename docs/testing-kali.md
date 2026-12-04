@@ -6,25 +6,20 @@ Use only the local test target `127.0.0.1` for the execution test below. The Com
 
 ## 1. Update and verify the installation
 
-If you installed APTT from the repository checkout:
-
-```bash
-cd ~/us3fult00l
-git pull --ff-only
-bash scripts/install.sh
-```
-
-If you installed with the one-line installer, rerunning it updates the checkout and rebuilds the images:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/pohib/us3fult00l/main/scripts/install.sh | bash
-```
-
-Find the installed application directory:
+Find the installed application directory and rerun its installer. It
+updates the checkout, refreshes the launcher, rebuilds images, and applies
+migrations while preserving .env and the PostgreSQL volume:
 
 ```bash
 APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/aptt/app"
+bash "$APP_DIR/scripts/install.sh"
 FIXTURE="/app/tests/fixtures/nmap_full_normal.txt"
+```
+
+If the installation directory is not present yet, use the one-line installer:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/pohib/us3fult00l/main/scripts/install.sh | bash
 ```
 
 Verify that help does not start application services and that normal commands do not print Compose container summaries:
