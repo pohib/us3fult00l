@@ -145,7 +145,7 @@ def save_report(report: ResearchReport) -> int:
             INSERT INTO reports (
                 created_at, parser, service_count, finding_count,
                 vulnerability_count, report_json, engagement_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
             """,
             (
                 report.generated_at.isoformat(),
