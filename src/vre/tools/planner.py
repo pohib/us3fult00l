@@ -101,12 +101,14 @@ def select_tools(
     else:
         reasons.append("Candidates are ordered by integration maturity, then name.")
     constraints = [
-        "Registry metadata does not prove that the external binary is installed or its version is compatible.",
-        "A candidate is not an authorization decision; scope and action policy must be checked separately.",
+        "Registry metadata does not prove the external binary is installed or its version is compatible.",
+        "A candidate is not authorization; scope and action policy must be checked separately.",
         "Catalog-only and import-only entries must not be launched by the planner.",
     ]
     if not executable:
-        constraints.append("Return command guidance or import instructions only; do not start a process.")
+        constraints.append(
+            "Return command guidance or import instructions only; do not start a process."
+        )
     return ToolSelection(
         status="candidate",
         domain=domain,
