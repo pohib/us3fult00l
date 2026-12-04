@@ -968,6 +968,42 @@ below remain the source of truth for individual acceptance items.
 - No model-generated command or downloaded PoC is executed without explicit user approval and scope validation.
 
 
+## Autonomous Desktop Deployment (APTT GUI)
+
+The APTT GUI must be a fully usable, independently installable desktop application in **Local Autonomous Mode**. It must not be merely a thin window over a manually provisioned Docker/API stack. A separate **Remote Server Mode** remains available for shared and multi-user deployments. Both modes use the same deterministic Core, domain services, policy enforcement, and data model.
+
+### Local Autonomous Mode
+
+- [ ] Deliver one guided native installation experience per supported desktop platform (Windows x64, Kali Linux x64, Debian/Ubuntu x64, and macOS Apple Silicon/Intel where supported). The user must not need to clone the repository, create a Python environment, or manually assemble dependencies.
+- [ ] On first launch, run an environment preflight and explain missing prerequisites in actionable language. Provide guided installation, initialization, upgrade, repair, and uninstall flows.
+- [ ] Provision and manage the local PostgreSQL runtime as an application-managed component or a clearly guided bundled dependency. Start, stop, health-check, upgrade, back up, and recover it without requiring the user to operate Docker Compose or PostgreSQL administration manually.
+- [ ] Initialize and migrate the local database automatically, preserve user data across application upgrades, and never silently reset or replace an existing workspace.
+- [ ] Run the deterministic Core and local Worker in-process or as supervised local child services. GUI startup must start only the components required for Local Autonomous Mode and must manage their lifecycle, logs, health, crash recovery, graceful shutdown, and restart.
+- [ ] Normal local GUI workflows must call shared Core services directly and must not require an HTTP listener. The optional local API may be started explicitly for integrations, automation, or other clients; its availability must not be a prerequisite for the GUI.
+- [ ] Provide local workspace selection, creation, backup/restore, data-directory configuration, disk-space checks, and safe migration between application versions. Keep projects, engagements, credentials references, evidence, artifacts, and reports on the local machine by default.
+- [ ] Work offline for all local functions that do not inherently require external intelligence, downloads, or target connectivity. Clearly identify features that need internet access and degrade gracefully when unavailable.
+- [ ] Detect and manage external pentest tools independently from APTT itself. Show installation/version/capability status, offer supported installation guidance where practical, and never imply that a catalog entry means a tool is installed or executable.
+- [ ] Package the Knowledge Base and required UI assets with the native application; KB search/read/validation must remain available offline without PostgreSQL, API, Docker, or LLM.
+- [ ] Secure local secrets and credential references using platform-appropriate secure storage (Windows Credential Manager/DPAPI, macOS Keychain, Linux Secret Service or a documented secure fallback). Do not store plaintext credentials in ordinary configuration, logs, crash reports, or exports.
+- [ ] Provide application-level diagnostics, structured logs with secret redaction, service status, support bundle generation with explicit review/redaction, and recovery guidance.
+- [ ] Support clean installation, first launch, offline launch, upgrade, rollback/recovery, restart, uninstall/data-retention choices, and data integrity across supported platforms with automated tests.
+
+### Remote Server Mode
+
+- [ ] Allow the same native GUI to connect to a separately deployed APTT server through a versioned authenticated API profile.
+- [ ] Store multiple named connection profiles with endpoint, TLS verification policy, authentication, server compatibility, timeout, and selected workspace/project context.
+- [ ] Keep remote credentials in the platform secure store. Never connect the GUI directly to a remote PostgreSQL port.
+- [ ] Make Local Autonomous Mode and Remote Server Mode explicit choices; switching modes must never silently copy, merge, or overwrite local and remote project data.
+- [ ] Keep the GUI feature set and domain behavior consistent across local and remote modes, subject to server capabilities and user permissions.
+
+### Acceptance criteria
+
+- A clean supported desktop machine can install APTT, launch the GUI, create a local workspace and project, create an engagement, and use implemented Core workflows without the user manually installing or starting Docker, PostgreSQL, an API server, or a Worker.
+- After the first installation, core local workflows continue to work with the network disconnected.
+- Closing and reopening the GUI restores the local workspace and persisted state; a GUI crash does not corrupt the database or lose committed evidence/tasks.
+- The GUI can also connect to a separately hosted APTT server without exposing or directly connecting to PostgreSQL.
+- The same acceptance scenarios pass on Windows and Kali Linux before those platforms are declared supported; other platforms are added only after equivalent validation.
+
 ## Cross-platform deployment, PostgreSQL, and container architecture
 
 This is a mandatory platform foundation and takes priority over adding further persistence-heavy features.
@@ -985,7 +1021,7 @@ This is a mandatory platform foundation and takes priority over adding further p
 - [ ] Add automated backup/restore and recovery procedures beyond the currently documented manual PostgreSQL operations.
 - [x] Provide a Compose CLI profile for headless CLI execution against the same PostgreSQL instance.
 - [ ] Add dedicated Compose development/test profiles and complete shared Core service orchestration.
-- [ ] Keep GUI and CLI usable outside Docker through native distributions for Windows x64, Kali Linux x64, mainstream Debian/Ubuntu x64, and macOS (Apple Silicon and Intel where supported). Maintain one shared PySide6 GUI codebase and one CLI/Core codebase; native packaging is platform-specific. Native clients connect to a configured APTT API endpoint for shared/containerized deployments; local single-machine deployments may run the Core service locally against PostgreSQL.
+- [ ] Ship native GUI and CLI distributions for Windows x64, Kali Linux x64, mainstream Debian/Ubuntu x64, and macOS (Apple Silicon and Intel where supported). The GUI must satisfy the Autonomous Desktop Deployment requirements above: Local Autonomous Mode is a first-class, self-managed desktop experience; Remote Server Mode is an additional option. Maintain one shared PySide6 GUI codebase and one CLI/Core codebase; packaging and local service supervision are platform-specific.
 - [ ] Provide container images for server/API, worker, and CLI. GUI remains a native desktop application for reliable cross-platform window-system integration; do not claim that a headless container itself provides a portable desktop GUI.
 - [ ] Define a stable remote connection profile for GUI/CLI: API URL, TLS policy, authentication, user/project authorization, timeout, and server compatibility. In a shared/containerized deployment, GUI and CLI connect to the authenticated API; neither client connects directly to the remote PostgreSQL port. Never expose PostgreSQL directly to untrusted networks. For a local single-user deployment, the Core may connect directly to a local PostgreSQL instance.
 - [x] Add PostgreSQL integration tests to CI using a real PostgreSQL 19.0 service/container. SQLite-based unit-test substitutes are not acceptable for database correctness or migration coverage.
@@ -1017,8 +1053,8 @@ Fuzzing is a required quality discipline, not an optional future enhancement and
 4. Persistent Task Manager and event-driven orchestration on the new database layer.
 5. Integrate the Tool Capability Registry into deterministic planning.
 6. Continue the remaining M7 and M0–M6 implementation in dependency-aware order.
-7. Native Windows/Kali CLI and GUI packaging plus remote API connection profiles.
-8. Optional local LLM integration only after the standalone platform is complete.
+7. Autonomous native GUI deployment on Windows/Kali, followed by Debian/Ubuntu and macOS; implement managed local PostgreSQL/Core/Worker lifecycle, offline local workspaces, secure local storage, and optional remote API profiles.
+8. Optional local LLM integration only after the standalone platform and autonomous desktop experience are complete.
 
 
 ## Project Knowledge Base (KB) — GUI, CLI, and deterministic Core integration
