@@ -400,7 +400,7 @@ The current deterministic rules include:
 - Candidate detection for unsafe pickle/YAML deserialization and XML parser usage that requires entity-resolution review.
 - Literal credential-like assignments, with secret values redacted from generated finding text.
 
-This is an early static-analysis layer, not a complete SAST engine. Its data-flow summaries are bounded to simple same-module function calls and returns; it does not perform whole-program or cross-module taint analysis, robust alias/import resolution, symbolic execution, path-sensitive analysis, or framework-wide authorization analysis. Candidate findings remain low-confidence and proposed until validated with independent evidence. A lack of matches does not establish that the source is secure. Third-party SARIF/SAST imports remain supported separately.
+This is an early static-analysis layer, not a complete SAST engine. Its data-flow summaries are bounded to simple same-module function calls, positional and keyword arguments, positional-only and keyword-only parameters, and returned values; it does not perform whole-program or cross-module taint analysis, robust alias/import resolution, `*args`/`**kwargs` expansion, symbolic execution, path-sensitive analysis, or framework-wide authorization analysis. Candidate findings remain low-confidence and proposed until validated with independent evidence. A lack of matches does not establish that the source is secure. Third-party SARIF/SAST imports remain supported separately.
 
 ## Development
 

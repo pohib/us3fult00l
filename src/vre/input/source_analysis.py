@@ -130,8 +130,9 @@ class _FlowAnalyzer:
             name = _name(node.func)
             if name in {"int", "float", "bool", "str"} and node.args:
                 return self.tainted_expr(node.args[0])
-            if name in self.tainted_returns and any(
-                self.tainted_expr(arg) for arg in node.args
+            if name in self.tainted_returns and (
+                any(self.tainted_expr(arg) for arg in node.args)
+                or any(self.tainted_expr(item.value) for item in node.keywords)
             ):
                 return True
             return any(self.tainted_expr(arg) for arg in node.args) or any(

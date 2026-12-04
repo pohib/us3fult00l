@@ -234,3 +234,12 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Added regression tests for request-derived values passed to a helper that reaches a shell sink, and for tainted values returned by a helper and consumed by a caller-side shell sink.
 - The analysis remains non-executing and conservative. It does not resolve cross-module calls/import aliases, reliably bind keyword-only or complex argument forms, model recursion/path conditions precisely, or understand framework-specific sanitizers and authorization semantics.
 - These findings remain low-confidence proposed candidates and require independent validation.
+
+
+## 2026-12-05 Python interprocedural argument binding refinement
+
+- Fixed the two new regression fixtures so their Python source strings contain actual newline escapes rather than literal backslash sequences; the previous CI failure was a test-fixture syntax error, not a production parser failure.
+- Extended bounded same-module summaries to map positional-only, regular positional, and keyword-only parameters. Call-site keyword arguments now contribute parameter taint facts, and returned-value summaries consider keyword arguments as well.
+- Added regression coverage for keyword-only and positional-only helper sinks.
+- Remaining: `*args`/`**kwargs` expansion, robust symbol identity for nested or shadowed functions, import/alias resolution, cross-module flow, path-sensitive analysis, and context-aware sanitizers.
+- CI for the new commit must complete before this refinement is considered validated.
