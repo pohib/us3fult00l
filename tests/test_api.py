@@ -892,3 +892,54 @@ def test_task_artifact_api_lists_metadata_and_downloads_immutable_bytes() -> Non
     assert downloaded.content == raw
     assert downloaded.headers["x-content-sha256"] == artifact["sha256"]
     assert "attachment" in downloaded.headers["content-disposition"]
+
+
+def test_engagement_artifact_inventory_aggregates_task_evidence() -> None:
+    from vre.storage import save_task_artifact
+
+    project = client.post("/v1/projects", json={"name": "Evidence inventory"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Evidence workspace",
+            "operating_mode": "automated",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "active",
+        },
+    ).json()
+    task = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json={
+            "task_type": "network_discovery",
+            "target": "198.51.100.111",
+            "action": "active_scanning",
+            "tool_id": "nmap",
+            "idempotency_key": "evidence-inventory-001",
+            "created_by": "api-test-operator",
+        },
+    ).json()
+    artifact = save_task_artifact(
+        task["task_id"],
+        name="normalized-result.json",
+        media_type="application/json",
+        content=b'{"hosts": []}',
+        actor="api-test-worker",
+    )
+
+    response = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}/artifacts"
+    )
+    assert response.status_code == 200
+    assert response.json()["artifacts"] == [
+        {
+            **response.json()["artifacts"][0],
+            "artifact_id": artifact["artifact_id"],
+            "task_id": task["task_id"],
+            "engagement_id": engagement["engagement_id"],
+            "name": "normalized-result.json",
+            "media_type": "application/json",
+            "sha256": artifact["sha256"],
+            "size_bytes": len(b'{"hosts": []}'),
+            "created_by": "api-test-worker",
+        }
+    ]
