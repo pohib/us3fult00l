@@ -243,16 +243,23 @@ def test_analyze_endpoint_supports_no_enrichment_and_no_store(monkeypatch) -> No
 
 
 
-def test_api_rejects_non_loopback_clients() -> None:
+def test_api_requires_bearer_token_for_non_loopback_clients(monkeypatch) -> None:
     from fastapi.testclient import TestClient
 
     from vre.api.app import app
+    from vre.config import settings
 
+    monkeypatch.setattr(settings, "api_token", "unit-test-token")
     remote_client = TestClient(app, client=("192.0.2.55", 50000))
     response = remote_client.get("/health")
 
     assert response.status_code == 403
-    assert "loopback-only" in response.json()["detail"]
+    assert "bearer token" in response.json()["detail"]
+
+    authorized = remote_client.get(
+        "/health", headers={"Authorization": "Bearer unit-test-token"}
+    )
+    assert authorized.status_code == 200
 
 
 
