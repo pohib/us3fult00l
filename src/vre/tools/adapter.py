@@ -170,15 +170,31 @@ async def probe_tool_version(
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
     )
-    try:
-        output, _ = await asyncio.wait_for(process.communicate(), timeout=timeout_seconds)
-    except TimeoutError:
-        process.kill()
+    assert process.stdout is not None
+
+    async def read_version_output() -> bytes:
+        chunks: list[bytes] = []
+        total = 0
+        while chunk := await process.stdout.read(min(4096, max_output_bytes + 1 - total)):
+            total += len(chunk)
+            if total > max_output_bytes:
+                process.kill()
+                await process.wait()
+                raise OutputLimitExceeded("Version probe output exceeded its size limit.")
+            chunks.append(chunk)
         await process.wait()
+        return b"".join(chunks)
+
+    try:
+        output = await asyncio.wait_for(read_version_output(), timeout=timeout_seconds)
+    except TimeoutError:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
         return resolved.model_copy(
             update={"reason": "Version probe timed out; compatibility is unknown."}
         )
-    if len(output) > max_output_bytes:
+    except OutputLimitExceeded:
         return resolved.model_copy(
             update={"reason": "Version probe output exceeded its size limit."}
         )
