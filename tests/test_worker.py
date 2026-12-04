@@ -11,6 +11,7 @@ from vre.storage import (
     create_engagement,
     create_project,
     create_task,
+    get_report,
     get_task,
     list_task_artifacts,
     list_task_events,
@@ -84,10 +85,15 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
     assert completed is not None
     assert completed.status is TaskStatus.SUCCEEDED
     assert completed.worker_id is None
+    report_id = completed.result["report_id"]
+    report = get_report(report_id)
+    assert report is not None
+    assert report.engagement_id == engagement.engagement_id
     artifacts = list_task_artifacts(task.task_id)
     assert {item["name"] for item in artifacts} == {
         f"nmap-{task.task_id}-attempt-1.xml",
         f"nmap-{task.task_id}-attempt-1.normalized.json",
+        f"aptt-report-{task.task_id}-attempt-1.json",
     }
     raw_artifact = next(item for item in artifacts if item["name"].endswith(".xml"))
     assert raw_artifact["size_bytes"] == len(raw_xml)
@@ -263,7 +269,7 @@ def test_worker_poll_loop_drains_active_task_after_stop_signal(monkeypatch) -> N
     completed = get_task(task.task_id)
     assert completed is not None
     assert completed.status is TaskStatus.SUCCEEDED
-    assert len(list_task_artifacts(task.task_id)) == 2
+    assert len(list_task_artifacts(task.task_id)) == 3
 
 
 
@@ -362,3 +368,4 @@ def test_worker_retry_preserves_artifacts_from_each_attempt(monkeypatch) -> None
     assert f"nmap-{task.task_id}-attempt-1.stderr.txt" in names
     assert f"nmap-{task.task_id}-attempt-2.xml" in names
     assert f"nmap-{task.task_id}-attempt-2.normalized.json" in names
+    assert f"aptt-report-{task.task_id}-attempt-2.json" in names
