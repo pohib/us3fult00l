@@ -652,6 +652,7 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
         create_task,
         get_engagement_cwe_hypotheses,
         list_cwe_hypothesis_events,
+        save_task_artifact,
         update_cwe_hypothesis,
     )
 
