@@ -558,3 +558,143 @@ def test_research_components_respects_nvd_query_budget(monkeypatch) -> None:
         "completed", "completed", "completed", "completed", "completed", "deferred"
     ]
     assert any("lookup budget reached" in item for item in warnings)
+
+
+
+def test_research_components_uses_osv_for_purl_only_inventory_and_deduplicates(
+    monkeypatch,
+) -> None:
+    from vre.core.models import ComponentFingerprint, ComponentAdvisory
+    from vre.research import research_components
+
+    calls: list[tuple[str, str | None]] = []
+
+    class FakeOSVClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_purl(self, purl, version=None):
+            calls.append((purl, version))
+            return [
+                ComponentAdvisory(
+                    advisory_id="GHSA-example-1234",
+                    aliases=["CVE-2025-12345"],
+                    summary="Example issue",
+                    queried_version=version or "1.2.3",
+                )
+            ]
+
+    monkeypatch.setattr("vre.research.OSVClient", FakeOSVClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    components = [
+        ComponentFingerprint(
+            name="example",
+            version="1.2.3",
+            purl="pkg:pypi/example@1.2.3",
+            source_format="cyclonedx",
+        ),
+        ComponentFingerprint(
+            name="example",
+            version="1.2.3",
+            purl="pkg:pypi/example@1.2.3",
+            source_format="spdx",
+        ),
+    ]
+
+    results, warnings, sources = research_components(components)
+
+    assert calls == [("pkg:pypi/example@1.2.3", None)]
+    assert results[0].osv_lookup_status == "completed"
+    assert results[1].osv_lookup_status == "completed"
+    assert results[0].advisories[0].advisory_id == "GHSA-example-1234"
+    assert results[1].advisories[0].aliases == ["CVE-2025-12345"]
+    assert results[0].candidates == []
+    assert warnings == []
+    assert sources == ["OSV"]
+
+
+def test_research_components_skips_distro_purls_and_requires_exact_versions(
+    monkeypatch,
+) -> None:
+    from vre.core.models import ComponentFingerprint
+    from vre.research import research_components
+
+    class UnexpectedOSVClient:
+        def __init__(self, **kwargs):
+            raise AssertionError("OSV must not query distro PURLs or unversioned packages")
+
+    monkeypatch.setattr("vre.research.OSVClient", UnexpectedOSVClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    results, warnings, sources = research_components(
+        [
+            ComponentFingerprint(
+                name="openssl",
+                version="3.0.2",
+                purl="pkg:deb/debian/openssl@3.0.2?distro=debian-12",
+                source_format="cyclonedx",
+            ),
+            ComponentFingerprint(
+                name="example",
+                purl="pkg:pypi/example",
+                source_format="cyclonedx",
+            ),
+        ]
+    )
+
+    assert all(item.osv_lookup_status == "not_attempted" for item in results)
+    assert any("distro package PURL" in note for note in results[0].notes)
+    assert any("no exact version" in note for note in results[1].notes)
+    assert warnings == []
+    assert sources == []
+
+
+def test_research_components_records_osv_source_failure(monkeypatch) -> None:
+    from vre.core.exceptions import SourceUnavailableError
+    from vre.core.models import ComponentFingerprint
+    from vre.research import research_components
+
+    class UnavailableOSVClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_purl(self, purl, version=None):
+            raise SourceUnavailableError("OSV unavailable")
+
+    monkeypatch.setattr("vre.research.OSVClient", UnavailableOSVClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    results, warnings, sources = research_components(
+        [
+            ComponentFingerprint(
+                name="example",
+                version="1.2.3",
+                purl="pkg:pypi/example@1.2.3",
+                source_format="spdx",
+            )
+        ]
+    )
+
+    assert results[0].osv_lookup_status == "failed"
+    assert results[0].advisories == []
+    assert any("OSV unavailable" in warning for warning in warnings)
+    assert sources == ["OSV"]
