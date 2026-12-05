@@ -1685,3 +1685,120 @@ def test_planner_consumes_persisted_cwe_hypotheses_and_component_gaps() -> None:
     assert "django version 5.1.4 (python)" in host_recommendation.reason
     assert "Verify the actual browser output encoding path." in host_recommendation.missing_data
     assert "Trace input to the rendered browser sink." in host_recommendation.next_action
+
+
+
+def test_planner_creates_component_review_for_osv_advisory_without_host_guess() -> None:
+    from vre.core.models import (
+        ComponentAdvisory,
+        ComponentFingerprint,
+        ComponentResearch,
+    )
+
+    component = ComponentFingerprint(
+        name="django",
+        version="5.1.4",
+        purl="pkg:pypi/django@5.1.4",
+        ecosystem="PyPI",
+        source_format="cyclonedx",
+    )
+    research = ComponentResearch(
+        component=component,
+        advisories=[
+            ComponentAdvisory(
+                advisory_id="GHSA-example",
+                aliases=["CVE-2099-11111"],
+                queried_version="5.1.4",
+            )
+        ],
+        lookup_status="completed",
+        osv_lookup_status="completed",
+    )
+
+    recommendations = generate_follow_up_recommendations(
+        [], component_research=[research]
+    )
+
+    assert len(recommendations) == 1
+    item = recommendations[0]
+    assert item.tool == "component-review"
+    assert item.target == "component:django@5.1.4"
+    assert "GHSA-example" in item.reason
+    assert "CVE-2099-11111" in item.reason
+    assert "not proof" in item.reason
+    assert "runtime/deployment asset" in " ".join(item.missing_data)
+    assert "vendor build/revision" in " ".join(item.missing_data)
+    assert item.tool_executable is False
+    assert item.status == "suggested"
+    assert "Do not infer host association" in item.next_action
+
+
+def test_planner_preserves_missing_version_and_failed_osv_as_evidence_gaps() -> None:
+    from vre.core.models import ComponentFingerprint, ComponentResearch
+
+    research = ComponentResearch(
+        component=ComponentFingerprint(
+            name="legacy-lib",
+            ecosystem="PyPI",
+            source_format="spdx",
+        ),
+        lookup_status="not_attempted",
+        osv_lookup_status="failed",
+    )
+
+    recommendations = generate_follow_up_recommendations(
+        [], component_research=[research]
+    )
+    item = recommendations[0]
+
+    assert "exact installed component version" in item.missing_data
+    assert any("OSV package lookup (status: failed)" in gap for gap in item.missing_data)
+    assert any("NVD/CPE component lookup" in gap for gap in item.missing_data)
+    assert "not a negative applicability decision" in item.reason
+
+
+def test_completed_empty_component_lookups_do_not_claim_no_vulnerabilities() -> None:
+    from vre.core.models import ComponentFingerprint, ComponentResearch
+
+    research = ComponentResearch(
+        component=ComponentFingerprint(
+            name="clean-looking-lib",
+            version="1.2.3",
+            purl="pkg:npm/clean-looking-lib@1.2.3",
+            ecosystem="npm",
+            source_format="cyclonedx",
+        ),
+        lookup_status="completed",
+        osv_lookup_status="completed",
+    )
+
+    recommendations = generate_follow_up_recommendations(
+        [], component_research=[research]
+    )
+    item = recommendations[0]
+
+    assert "does not establish" in item.reason
+    assert "vendor security advisory coverage" in item.missing_data
+    assert "runtime/deployment asset" in " ".join(item.missing_data)
+    assert item.priority == "medium"
+
+
+def test_planner_deduplicates_same_component_identity_across_research_records() -> None:
+    from vre.core.models import ComponentFingerprint, ComponentResearch
+
+    component = ComponentFingerprint(
+        name="shared-lib",
+        version="2.0",
+        purl="pkg:pypi/shared-lib@2.0",
+        ecosystem="PyPI",
+        source_format="cyclonedx",
+    )
+    recommendations = generate_follow_up_recommendations(
+        [],
+        component_research=[
+            ComponentResearch(component=component),
+            ComponentResearch(component=component),
+        ],
+    )
+
+    assert len(recommendations) == 1
