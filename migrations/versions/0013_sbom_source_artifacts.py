@@ -7,7 +7,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "0013_sbom_source_artifacts"
-revises = "0012_asset_relationships"
+down_revision = "0012_asset_relationships"
 branch_labels = None
 depends_on = None
 
