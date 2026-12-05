@@ -275,11 +275,11 @@ def _literal_string(node: ast.AST) -> str | None:
     return None
 
 
-def _django_view_reference(node: ast.AST) -> str:
-    if isinstance(node, ast.Call) and _name(node.func).endswith(".as_view"):
-        return _name(node.func.value)
+def _django_view_reference(node: ast.AST, aliases: dict[str, str]) -> str:
+    if isinstance(node, ast.Call) and _name(node.func, aliases).endswith(".as_view"):
+        return _name(node.func.value, aliases)
     if isinstance(node, (ast.Name, ast.Attribute)):
-        return _name(node)
+        return _name(node, aliases)
     return ""
 
 
@@ -317,7 +317,9 @@ def _django_route_map(tree: ast.Module, aliases: dict[str, str]) -> tuple[dict[s
         view_expr = node.args[1]
         if isinstance(view_expr, ast.Call) and _name(view_expr.func, aliases).endswith("include"):
             include_arg = view_expr.args[0] if view_expr.args else None
-            if isinstance(include_arg, (ast.List, ast.Tuple)):
+            if isinstance(include_arg, (ast.List, ast.Tuple)) or (
+                isinstance(include_arg, ast.Name) and include_arg.id in assignments
+            ):
                 visit_patterns(include_arg, full_route, depth + 1)
             else:
                 unresolved_includes.append(full_route)
