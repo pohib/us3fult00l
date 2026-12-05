@@ -486,6 +486,10 @@ class TaskWorker:
             parser=result.parsed.parser,
             source_name=result.parsed.source_name,
             source_sha256=result.parsed.source_sha256,
+            source_content=(
+                result.parsed.source_content
+                if result.parsed.sbom_document is not None else None
+            ),
             services=service_results,
             hosts=result.parsed.hosts,
             findings=result.parsed.findings,
