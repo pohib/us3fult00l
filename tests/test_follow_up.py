@@ -1781,7 +1781,7 @@ def test_completed_empty_component_lookups_do_not_claim_no_vulnerabilities() -> 
     item = recommendations[0]
 
     assert "does not establish" in item.reason
-    assert "vendor security advisory coverage" in item.missing_data
+    assert "vendor security advisory coverage for this exact component build" in item.missing_data
     assert "runtime/deployment asset" in " ".join(item.missing_data)
     assert item.priority == "medium"
 
