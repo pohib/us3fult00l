@@ -6,6 +6,7 @@ import re
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import Finding, HostFingerprint, ParseResult, ScanInput, ServiceFingerprint
+from vre.input.sbom import parse_cyclonedx_json, parse_spdx_json
 from vre.input.burp import parse_burp_xml
 from vre.input.grype import parse_grype_json
 from vre.input.masscan import parse_masscan_json
@@ -55,6 +56,10 @@ def _detect_format(raw: str) -> str:
             except json.JSONDecodeError:
                 payload = None
         first_item = payload[0] if isinstance(payload, list) and payload else payload
+        if isinstance(first_item, dict) and first_item.get("bomFormat") == "CycloneDX":
+            return "cyclonedx_json"
+        if isinstance(first_item, dict) and isinstance(first_item.get("spdxVersion"), str):
+            return "spdx_json"
         if isinstance(first_item, dict) and isinstance(first_item.get("matches"), list):
             return "grype_json"
         if isinstance(first_item, dict) and isinstance(first_item.get("results"), list):
@@ -111,6 +116,8 @@ def parse_scan(scan: ScanInput) -> ParseResult:
 
     dispatch = {
         "sarif": parse_sarif,
+        "cyclonedx_json": parse_cyclonedx_json,
+        "spdx_json": parse_spdx_json,
         "trivy_json": parse_trivy_json,
         "nessus_xml": parse_nessus_xml,
         "zap_xml": parse_zap_xml,
