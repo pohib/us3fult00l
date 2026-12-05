@@ -1217,3 +1217,67 @@ def test_api_returns_and_persists_component_cve_research(monkeypatch) -> None:
     assert restored.json()["component_research"][0]["advisories"][0]["aliases"] == [
         "CVE-2025-12345"
     ]
+
+
+def test_asset_relationship_api_persists_provenance_and_enforces_engagement_boundary() -> None:
+    from vre.storage import add_asset_observation, create_engagement, create_project
+
+    project = create_project("Asset relationship API")
+    engagement = create_engagement(project.project_id, "Relationship campaign")
+    first, _ = add_asset_observation(
+        engagement.engagement_id, "application", "payments-api",
+        source="deployment-inventory", source_ref="deployment:payments",
+    )
+    second, _ = add_asset_observation(
+        engagement.engagement_id, "software_component", "sha256:abc123",
+        source="image-inventory", source_ref="image:sha256:abc123",
+    )
+
+    created = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/asset-relationships",
+        json={
+            "source_asset_id": first.asset_id,
+            "target_asset_id": second.asset_id,
+            "relationship_type": "contains_component",
+            "source": "cyclonedx",
+            "source_ref": "report:42",
+            "confidence": "high",
+            "evidence": {"image_digest": "sha256:abc123", "bom_ref": "pkg:generic/openssl"},
+        },
+    )
+    assert created.status_code == 200
+    relationship = created.json()
+    assert relationship["relationship_type"] == "contains_component"
+    assert relationship["evidence"]["image_digest"] == "sha256:abc123"
+    assert relationship["source_ref"] == "report:42"
+
+    listed = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/asset-relationships"
+    )
+    assert listed.status_code == 200
+    assert [item["relationship_id"] for item in listed.json()["relationships"]] == [
+        relationship["relationship_id"]
+    ]
+
+    filtered = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/asset-relationships",
+        params={"asset_id": first.asset_id},
+    )
+    assert len(filtered.json()["relationships"]) == 1
+
+    other_project = create_project("Separate relationship API project")
+    other_engagement = create_engagement(other_project.project_id, "Isolated campaign")
+    foreign, _ = add_asset_observation(
+        other_engagement.engagement_id, "software_component", "sha256:foreign",
+    )
+    rejected = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/asset-relationships",
+        json={
+            "source_asset_id": first.asset_id,
+            "target_asset_id": foreign.asset_id,
+            "relationship_type": "contains_component",
+            "source": "manual",
+            "source_ref": "operator:note",
+        },
+    )
+    assert rejected.status_code == 409
