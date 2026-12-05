@@ -502,7 +502,9 @@ def _attach_django_route_context(
                     finding.raw["drf_security_context"] = normalized_drf
             object_access: dict[str, list[str]] = {
                 "queryset_methods": [],
+                "queryset_filter_fields": [],
                 "object_lookup_methods": [],
+                "object_lookup_fields": [],
                 "ownership_filter_fields": [],
             }
             scan_root = (
@@ -510,19 +512,29 @@ def _attach_django_route_context(
                 if isinstance(view_definition, ast.ClassDef)
                 else definition
             )
+            ownership_names = {
+                "user", "owner", "created_by", "account", "tenant", "organization"
+            }
+            identifier_suffixes = ("_id", "_uuid", "_key", "_slug")
             for call in (
                 node for node in ast.walk(scan_root) if isinstance(node, ast.Call)
             ):
                 call_name = _name(call.func, aliases)
                 short_call = call_name.rsplit(".", 1)[-1]
+                keyword_fields = [
+                    keyword.arg.split("__", 1)[0]
+                    for keyword in call.keywords
+                    if keyword.arg
+                ]
                 if short_call in {"filter", "exclude"}:
                     object_access["queryset_methods"].append(short_call)
+                    object_access["queryset_filter_fields"].extend(keyword_fields)
                 is_object_lookup = (
                     short_call == "get"
                     and isinstance(call.func, ast.Attribute)
                     and (
                         _name(call.func.value, aliases).endswith(
-                            (".objects", "._default_manager")
+                            (".objects", "._default_manager", "._base_manager")
                         )
                         or (
                             isinstance(call.func.value, ast.Call)
@@ -539,13 +551,17 @@ def _attach_django_route_context(
                 }
                 if is_object_lookup:
                     object_access["object_lookup_methods"].append(call_name)
-                for keyword in call.keywords:
-                    if keyword.arg and keyword.arg.split("__", 1)[0].lower() in {
-                        "user", "owner", "created_by", "account", "tenant", "organization"
-                    }:
-                        object_access["ownership_filter_fields"].append(
-                            keyword.arg.split("__", 1)[0]
-                        )
+                    for field in keyword_fields:
+                        normalized_field = field.lower()
+                        if (
+                            normalized_field in {"pk", "id", "slug", "uuid"}
+                            or normalized_field.endswith(identifier_suffixes)
+                        ):
+                            object_access["object_lookup_fields"].append(field)
+                if short_call in {"filter", "exclude", "get"} or is_object_lookup:
+                    for field in keyword_fields:
+                        if field.lower() in ownership_names:
+                            object_access["ownership_filter_fields"].append(field)
             normalized_object_access = {
                 key: sorted(set(values))
                 for key, values in object_access.items()

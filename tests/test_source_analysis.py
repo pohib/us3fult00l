@@ -434,5 +434,25 @@ def test_django_object_access_ignores_unrelated_get_and_tracks_shortcuts() -> No
         "object_lookup_methods": [
             "Invoice.objects.get",
             "django.shortcuts.get_object_or_404",
-        ]
+        ],
+        "object_lookup_fields": ["slug"],
     }
+
+def test_django_object_access_records_identifier_and_filter_field_context() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "class InvoiceView:\\n"
+        "    def get_queryset(self):\\n"
+        "        return Invoice.objects.filter(owner=self.request.user, account_id=self.request.account_id)\\n"
+        "    @csrf_exempt\\n"
+        "    def get(self, request, invoice_id):\\n"
+        "        return Invoice.objects.get(id=invoice_id)\\n"
+        "urlpatterns = [path('invoices/<int:invoice_id>/', InvoiceView.as_view())]\\n",
+        "views.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    context = csrf.raw["django_object_access_context"]
+    assert context["object_lookup_fields"] == ["id"]
+    assert context["queryset_filter_fields"] == ["account_id", "owner"]
+    assert context["ownership_filter_fields"] == ["owner"]
