@@ -400,14 +400,17 @@ def test_django_object_access_context_records_owner_scoped_queryset() -> None:
         "        return Invoice.objects.filter(owner=self.request.user)\n"
         "    @csrf_exempt\n"
         "    def post(self, request, pk):\n"
-        "        return Invoice.objects.get(pk=pk)\n"
+        "        queryset = self.get_queryset()\n"
+        "        return queryset.get(pk=pk)\n"
         "urlpatterns = [path('invoices/<int:pk>/', InvoiceView.as_view())]\n",
         "views.py",
     )
     csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
     assert csrf.raw["django_object_access_context"] == {
         "queryset_methods": ["filter"],
-        "object_lookup_methods": ["Invoice.objects.get"],
+        "queryset_filter_fields": ["owner"],
+        "object_lookup_methods": ["get"],
+        "object_lookup_fields": ["pk"],
         "ownership_filter_fields": ["owner"],
     }
 
