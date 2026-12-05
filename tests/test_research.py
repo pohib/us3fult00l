@@ -578,7 +578,7 @@ def test_research_components_respects_nvd_query_budget(monkeypatch) -> None:
 def test_research_components_uses_osv_for_purl_only_inventory_and_deduplicates(
     monkeypatch,
 ) -> None:
-    from vre.core.models import ComponentFingerprint, ComponentAdvisory
+    from vre.core.models import ComponentAdvisory, ComponentFingerprint
     from vre.research import research_components
 
     calls: list[tuple[str, str | None]] = []
