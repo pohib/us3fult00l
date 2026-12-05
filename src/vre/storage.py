@@ -513,6 +513,8 @@ def save_report(report: ResearchReport) -> int:
         report.report_id = report_id
         if report.sbom_document is not None and report.source_content is not None:
             source_bytes = report.source_content.encode("utf-8")
+            if len(source_bytes) > 64_000_000:
+                raise ValueError("SBOM source content exceeds the 64 MB artifact limit.")
             digest = hashlib.sha256(source_bytes).hexdigest()
             if report.source_sha256 != digest:
                 raise ValueError("SBOM source content does not match the report SHA-256.")
@@ -530,7 +532,11 @@ def save_report(report: ResearchReport) -> int:
                 "SELECT media_type, size_bytes FROM sbom_artifacts WHERE sha256 = ?",
                 (digest,),
             ).fetchone()
-            if stored is None or stored["size_bytes"] != len(source_bytes):
+            if (
+                stored is None
+                or stored["size_bytes"] != len(source_bytes)
+                or stored["media_type"] != media_type
+            ):
                 raise RuntimeError("SBOM content-addressed artifact integrity check failed.")
             connection.execute(
                 "INSERT INTO sbom_report_artifacts "
