@@ -31,7 +31,8 @@ def normalize_asset_value(asset_type: AssetType, value: str) -> str:
     """Return a stable identity key without merging distinct asset classes."""
     if asset_type not in {
         "ip_address", "hostname", "domain", "network", "url",
-        "application", "cloud_resource", "device", "software_component",
+        "application", "cloud_resource", "device", "software_component", "host",
+        "container_instance", "container_image",
     }:
         raise ValueError("Unsupported asset type.")
     candidate = value.strip()
