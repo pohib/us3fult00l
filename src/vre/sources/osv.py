@@ -67,6 +67,21 @@ def _affected_ranges(value: Any) -> list[str]:
     return results
 
 
+def _affected_versions(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    versions: list[str] = []
+    for affected in value[:20]:
+        if not isinstance(affected, dict):
+            continue
+        versions.extend(
+            _bounded_strings(affected.get("versions"), limit=200, length=256)
+        )
+        if len(versions) >= 500:
+            break
+    return list(dict.fromkeys(versions))[:500]
+
+
 def _to_advisory(value: Any, queried_version: str) -> ComponentAdvisory | None:
     if not isinstance(value, dict):
         return None
@@ -108,6 +123,7 @@ def _to_advisory(value: Any, queried_version: str) -> ComponentAdvisory | None:
         ),
         references=list(dict.fromkeys(references))[:30],
         affected_ranges=_affected_ranges(value.get("affected")),
+        affected_versions=_affected_versions(value.get("affected")),
         queried_version=queried_version[:256],
     )
 
