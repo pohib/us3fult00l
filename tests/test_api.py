@@ -1140,6 +1140,7 @@ def test_api_returns_and_persists_component_cve_research(monkeypatch) -> None:
     import json
 
     from vre.core.models import (
+        ComponentAdvisory,
         ComponentResearch,
         VulnerabilityCandidate,
     )
@@ -1156,6 +1157,15 @@ def test_api_returns_and_persists_component_cve_research(monkeypatch) -> None:
                             confidence="unverified",
                         )
                     ],
+                    advisories=[
+                        ComponentAdvisory(
+                            advisory_id="GHSA-example-1234",
+                            aliases=["CVE-2025-12345"],
+                            summary="Example ecosystem advisory",
+                            queried_version="3.0.2",
+                        )
+                    ],
+                    osv_lookup_status="completed",
                     lookup_status="completed",
                 )
                 for item in components
@@ -1184,6 +1194,8 @@ def test_api_returns_and_persists_component_cve_research(monkeypatch) -> None:
     body = response.json()
     assert body["component_research"][0]["candidates"][0]["cve_id"] == "CVE-2025-12345"
     assert body["component_research"][0]["candidates"][0]["affected"] == "unknown"
+    assert body["component_research"][0]["advisories"][0]["advisory_id"] == "GHSA-example-1234"
+    assert body["component_research"][0]["osv_lookup_status"] == "completed"
     assert body["components"][0]["cpe"] == [
         "cpe:2.3:a:openssl:openssl:3.0.2:*:*:*:*:*:*:*"
     ]
@@ -1192,3 +1204,6 @@ def test_api_returns_and_persists_component_cve_research(monkeypatch) -> None:
     restored = client.get(f"/v1/reports/{body['report_id']}")
     assert restored.status_code == 200
     assert restored.json()["component_research"][0]["lookup_status"] == "completed"
+    assert restored.json()["component_research"][0]["advisories"][0]["aliases"] == [
+        "CVE-2025-12345"
+    ]
