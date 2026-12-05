@@ -954,3 +954,64 @@ def test_sbom_component_assets_are_engagement_isolated() -> None:
         item for item in list_assets(second.engagement_id)
         if item["asset"].asset_type == "software_component"
     ]
+
+
+def test_sbom_component_identity_keeps_ecosystems_separate() -> None:
+    project = create_project("SBOM ecosystem identity")
+    engagement = create_engagement(project.project_id, "Mixed ecosystem inventory")
+    python_package = ComponentFingerprint(
+        name="common-lib",
+        version="1.0",
+        ecosystem="PyPI",
+        source_format="cyclonedx",
+    )
+    npm_package = ComponentFingerprint(
+        name="common-lib",
+        version="1.0",
+        ecosystem="npm",
+        source_format="cyclonedx",
+    )
+    save_report(
+        ResearchReport(
+            parser="cyclonedx_json",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            components=[python_package, npm_package],
+        )
+    )
+    identities = {
+        item["asset"].canonical_value
+        for item in list_assets(engagement.engagement_id)
+        if item["asset"].asset_type == "software_component"
+    }
+    assert identities == {
+        "sbom:PyPI:common-lib@1.0",
+        "sbom:npm:common-lib@1.0",
+    }
+
+
+def test_sbom_component_identity_is_bounded_for_long_purls() -> None:
+    project = create_project("Bounded SBOM identity")
+    engagement = create_engagement(project.project_id, "Long PURL inventory")
+    component = ComponentFingerprint(
+        name="large-package",
+        version="1.0",
+        purl="pkg:generic/" + "x" * 3000,
+        ecosystem="generic",
+        source_format="spdx",
+    )
+    save_report(
+        ResearchReport(
+            parser="spdx_json",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            components=[component],
+        )
+    )
+    assets = [
+        item for item in list_assets(engagement.engagement_id)
+        if item["asset"].asset_type == "software_component"
+    ]
+    assert len(assets) == 1
+    assert len(assets[0]["asset"].canonical_value) <= 2048
+    assert assets[0]["asset"].canonical_value.startswith("sbom:sha256:")
