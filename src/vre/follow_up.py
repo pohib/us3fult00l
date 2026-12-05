@@ -994,25 +994,26 @@ def generate_follow_up_recommendations(
         component = item.component
         component_name = component.name.strip() or "unnamed component"
         component_version = component.version.strip() if component.version else ""
+        purl = component.purl.strip() if component.purl else ""
+        ecosystem = component.ecosystem or component.source_format
         package_identity = (
-            component.purl.strip() if component.purl
-            else f"{component.ecosystem or component.source_format}:"
+            purl
+            or f"{ecosystem}:"
             f"{component.group + '/' if component.group else ''}{component_name}"
         )
         target = (
-            f"component:{component_name[:160]}"
+            f"component:{ecosystem}/{component_name[:140]}"
             + (f"@{component_version[:96]}" if component_version else "")
         )
         objective = "Validate SBOM component identity and vendor patch applicability"
         recommendation_id = _recommendation_id(
-            package_identity[:1800], None, "component", objective
+            package_identity, None, "component", objective
         )
         if recommendation_id in seen:
             continue
 
         missing: list[str] = []
         context: list[str] = []
-        next_steps: list[str] = []
         advisory_ids = sorted({
             advisory.advisory_id for advisory in item.advisories
             if advisory.advisory_id
