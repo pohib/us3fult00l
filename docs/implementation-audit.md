@@ -303,3 +303,12 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Context is collected from the routed view definition, including class-based view methods, and attached to existing findings as `django_object_access_context`.
 - Added regression coverage for a class-based view with an owner-filtered queryset and a direct object lookup.
 - This is not IDOR detection and does not infer CWE-639 from a lookup or infer safety from an ownership-looking filter. It does not yet resolve positional lookup values, chained/queryset aliases, related-object ownership, nested serializers, manager/queryset overrides, cross-module model behavior, or compare the authenticated principal with the requested object owner.
+
+
+
+## 2026-12-05 Django object lookup precision refinement
+
+- Narrowed object-lookup context to recognized Django ORM manager/default-manager `.get()` calls, `get_queryset().get()`, Django `get_object_or_404()`, and generic-view `get_object()` methods.
+- Unrelated mapping, request-data, and dictionary `.get()` calls are no longer recorded as object lookups. Direct-import aliases for `get_object_or_404` retain their canonical Django identity.
+- Corrected the existing regression expectation to preserve the qualified ORM call name and added coverage for aliased shortcuts and unrelated `.get()` calls.
+- This remains coarse view-level context. It does not yet resolve positional lookup values, queryset aliases/chains, the exact request-to-object identifier flow, or whether the authenticated principal is compared with the object's owner. No CWE-639 verdict is inferred.

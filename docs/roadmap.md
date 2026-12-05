@@ -1187,3 +1187,11 @@ The supplied tree is the minimum taxonomy, not a claim that every article alread
 - Context is collected from the routed view definition, including class-based view methods, and attached to existing findings as `django_object_access_context`.
 - Added regression coverage for a class-based view with an owner-filtered queryset and a direct object lookup.
 - This is not IDOR detection and does not infer CWE-639 from a lookup or infer safety from an ownership-looking filter. It does not yet resolve positional lookup values, chained/queryset aliases, related-object ownership, nested serializers, manager/queryset overrides, cross-module model behavior, or compare the authenticated principal with the requested object owner.
+
+
+
+### Django object-lookup precision (in progress)
+
+- Distinguish recognized Django ORM object retrieval from unrelated `.get()` calls before using lookup context in CWE-639 reasoning.
+- Current static indicators cover ORM manager/default-manager `.get()`, `get_queryset().get()`, `get_object_or_404()`, and generic-view `get_object()`; they preserve canonical call names and avoid classifying ordinary mapping/request-data lookups as object retrieval.
+- Next: trace identifier sources and queryset aliases/chains, connect object retrieval to DRF serializer and permission context, and compare the requested object with the authenticated principal only when the source provides sufficient evidence. A lookup alone or an ownership-looking filter must never be treated as proof of IDOR or proof of safety.

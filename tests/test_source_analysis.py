@@ -407,6 +407,32 @@ def test_django_object_access_context_records_owner_scoped_queryset() -> None:
     csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
     assert csrf.raw["django_object_access_context"] == {
         "queryset_methods": ["filter"],
-        "object_lookup_methods": ["get"],
+        "object_lookup_methods": ["Invoice.objects.get"],
         "ownership_filter_fields": ["owner"],
+    }
+
+
+
+def test_django_object_access_ignores_unrelated_get_and_tracks_shortcuts() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from django.shortcuts import get_object_or_404 as fetch_or_404\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "class InvoiceView:\\n"
+        "    @csrf_exempt\\n"
+        "    def post(self, request, slug):\\n"
+        "        label = request.POST.get('label')\\n"
+        "        payload = {'slug': slug}\\n"
+        "        payload.get('slug')\\n"
+        "        Invoice.objects.get(slug=slug)\\n"
+        "        return fetch_or_404(Invoice, slug=slug)\\n"
+        "urlpatterns = [path('invoices/<slug:slug>/', InvoiceView.as_view())]\\n",
+        "views.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    assert csrf.raw["django_object_access_context"] == {
+        "object_lookup_methods": [
+            "Invoice.objects.get",
+            "django.shortcuts.get_object_or_404",
+        ]
     }

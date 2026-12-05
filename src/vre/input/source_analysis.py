@@ -517,7 +517,27 @@ def _attach_django_route_context(
                 short_call = call_name.rsplit(".", 1)[-1]
                 if short_call in {"filter", "exclude"}:
                     object_access["queryset_methods"].append(short_call)
-                if short_call in {"get", "get_object_or_404"}:
+                is_object_lookup = (
+                    short_call == "get"
+                    and isinstance(call.func, ast.Attribute)
+                    and (
+                        _name(call.func.value, aliases).endswith(
+                            (".objects", "._default_manager")
+                        )
+                        or (
+                            isinstance(call.func.value, ast.Call)
+                            and _name(call.func.value.func, aliases).endswith(
+                                "get_queryset"
+                            )
+                        )
+                    )
+                ) or call_name in {
+                    "get_object",
+                    "self.get_object",
+                    "django.shortcuts.get_object_or_404",
+                    "get_object_or_404",
+                }
+                if is_object_lookup:
                     object_access["object_lookup_methods"].append(call_name)
                 for keyword in call.keywords:
                     if keyword.arg and keyword.arg.split("__", 1)[0].lower() in {
