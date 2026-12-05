@@ -162,8 +162,19 @@ def research_components(
                 if purl.startswith("pkg:")
                 else ""
             )
-            purl_versioned = "@" in purl_path.rsplit("/", 1)[-1]
-            if purl_type in {"deb", "apk", "rpm"}:
+            purl_segment = purl_path.rsplit("/", 1)[-1]
+            purl_versioned = "@" in purl_segment
+            purl_version = purl_segment.rsplit("@", 1)[1] if purl_versioned else None
+            if (
+                purl_versioned
+                and component.version
+                and purl_version != component.version
+            ):
+                notes_by_component.setdefault(index, []).append(
+                    "OSV lookup skipped: PURL version conflicts with the SBOM component "
+                    "version; reconcile the component identity before advisory lookup."
+                )
+            elif purl_type in {"deb", "apk", "rpm"}:
                 notes_by_component.setdefault(index, []).append(
                     "OSV lookup skipped for distro package PURL. OSV package-URL queries "
                     "may ignore distro qualifiers; use distro-aware SCA/vendor advisory "
