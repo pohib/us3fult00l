@@ -467,7 +467,7 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 
 ### SBOM-to-OSV ecosystem advisory correlation
 
-- Added an OSV.dev query adapter using the documented POST `/v1/query` package-PURL/version contract, shared retry handling, bounded response parsing, and persistent source-response caching.
+- Added an OSV.dev query adapter using the documented POST `/v1/query` package-PURL/version contract, shared retry handling, bounded response parsing, and the existing source-cache interface.
 - PURL-backed components with exact versions are queried independently of NVD CPE lookups. Identical PURL/version queries are deduplicated and bounded by a configurable per-analysis limit.
 - OSV records are preserved as `ComponentAdvisory` objects with OSV ID, aliases (including CVE/GHSA identifiers), summary/details, timestamps, references, affected-range event summaries, and the queried version. They are not silently converted into CVE findings; CVE Intelligence and OSV advisory identity remain distinct.
 - Component research records separate NVD CPE and OSV lookup states. API/report persistence, comparison, and CLI text output carry the advisory results.
