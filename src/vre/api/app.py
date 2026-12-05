@@ -251,6 +251,8 @@ def report_sbom_endpoint(report_id: int) -> Response:
             "Content-Disposition": 'attachment; filename="source-sbom.json"',
         },
     )
+
+
 @app.get("/v1/reports/{before_id}/compare/{after_id}")
 def compare_reports_endpoint(before_id: int, after_id: int) -> dict[str, object]:
     """Compare two saved reports and return added, removed, and changed records."""
