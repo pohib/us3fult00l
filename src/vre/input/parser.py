@@ -6,7 +6,6 @@ import re
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import Finding, HostFingerprint, ParseResult, ScanInput, ServiceFingerprint
-from vre.input.sbom import parse_cyclonedx_json, parse_spdx_json
 from vre.input.burp import parse_burp_xml
 from vre.input.grype import parse_grype_json
 from vre.input.masscan import parse_masscan_json
@@ -19,6 +18,7 @@ from vre.input.nuclei import parse_nuclei_json, parse_nuclei_text
 from vre.input.openvas import parse_openvas_xml
 from vre.input.osv_scanner import parse_osv_scanner_json
 from vre.input.sarif import parse_sarif
+from vre.input.sbom import parse_cyclonedx_json, parse_spdx_json
 from vre.input.source_analysis import parse_source_code
 from vre.input.sqlmap import parse_sqlmap_text
 from vre.input.trivy import parse_trivy_json
