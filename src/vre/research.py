@@ -132,7 +132,7 @@ def _enrich_candidates(
 def research_components(
     components: Sequence[ComponentFingerprint],
 ) -> tuple[list[ComponentResearch], list[str], list[str]]:
-    """Research SBOM components by exact CPE; package presence never proves applicability."""
+    """Correlate SBOM components with NVD CPE candidates and OSV ecosystem advisories."""
     notes_by_component: dict[int, list[str]] = {}
     cpe_groups: dict[str, list[int]] = {}
     osv_groups: dict[str, tuple[str, str | None, list[int]]] = {}
