@@ -495,4 +495,4 @@ def test_django_object_access_records_identifier_and_filter_field_context() -> N
     context = csrf.raw["django_object_access_context"]
     assert context["object_lookup_fields"] == ["id"]
     assert context["queryset_filter_fields"] == ["account_id", "owner"]
-    assert context["ownership_filter_fields"] == ["owner"]
+    assert context["ownership_filter_fields"] == ["account_id", "owner"]
