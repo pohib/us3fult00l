@@ -704,7 +704,7 @@ def _attach_django_route_context(
                                 )
                             )
                     permission_context.append({
-                        "permission_class": permission_name,
+                        "permission_class": short_permission,
                         "resolution": "static_same_module",
                         "has_object_permission": True,
                         "comparison_expressions": sorted(set(comparisons)),
