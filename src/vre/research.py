@@ -157,7 +157,11 @@ def research_components(
                 if purl.startswith("pkg:") and "/" in purl[4:]
                 else ""
             )
-            purl_path = purl[4:].split("?", 1)[0].split("#", 1)[0] if purl.startswith("pkg:") else ""
+            purl_path = (
+                purl[4:].split("?", 1)[0].split("#", 1)[0]
+                if purl.startswith("pkg:")
+                else ""
+            )
             purl_versioned = "@" in purl_path.rsplit("/", 1)[-1]
             if purl_type in {"deb", "apk", "rpm"}:
                 notes_by_component.setdefault(index, []).append(
@@ -167,7 +171,8 @@ def research_components(
                 )
             elif purl_type not in osv_supported_types:
                 notes_by_component.setdefault(index, []).append(
-                    f"OSV lookup skipped: unsupported or unrecognized PURL type '{purl_type or 'unknown'}'."
+                    "OSV lookup skipped: unsupported or unrecognized PURL type "
+                    f"'{purl_type or 'unknown'}'."
                 )
             elif not purl_versioned and not component.version:
                 notes_by_component.setdefault(index, []).append(
@@ -253,7 +258,7 @@ def research_components(
     osv_failed: set[int] = set()
     osv_deferred: set[int] = set()
     osv_queries = list(osv_groups.items())
-    osv_limit = max(settings.osv_component_query_limit, 1)
+    osv_limit = min(max(settings.osv_component_query_limit, 1), 500)
     selected_osv_queries = osv_queries[:osv_limit]
     if len(osv_queries) > osv_limit:
         warnings.append(
