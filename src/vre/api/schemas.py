@@ -84,6 +84,23 @@ class AssetCreateRequest(BaseModel):
     created_by: str = Field(default="operator", min_length=1, max_length=256)
 
 
+class AssetRelationshipCreateRequest(BaseModel):
+    """Create an evidence-backed relationship between two engagement assets."""
+
+    source_asset_id: str = Field(min_length=36, max_length=36)
+    target_asset_id: str = Field(min_length=36, max_length=36)
+    relationship_type: Literal[
+        "contains_component", "runs_component", "serves_application",
+        "hosts_service", "depends_on",
+    ]
+    source: str = Field(min_length=1, max_length=128)
+    source_ref: str = Field(min_length=1, max_length=512)
+    confidence: AssetConfidence = "medium"
+    evidence: dict[str, object] = Field(default_factory=dict)
+    observed_at: datetime | None = None
+    created_by: str = Field(default="operator", min_length=1, max_length=256)
+
+
 class ScopePolicyCreateRequest(BaseModel):
     """Submit one new immutable scope policy version."""
 
