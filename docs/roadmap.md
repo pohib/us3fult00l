@@ -323,6 +323,8 @@ APTT is intended for authorized black-box, gray-box, and white-box security asse
 
 - **Black-box:** analyze externally observable attack surface and evidence supplied by network, web, API, DNS, TLS, and other external assessment tools. Do not assume internal host, package, source-code, or identity visibility.
 - **Gray-box:** correlate external observations with explicitly supplied credentials, limited authenticated results, partial inventories, architecture notes, and scoped internal access.
+**Hybrid is a product-wide mixed-evidence assessment profile**, not a CWE-specific feature: it combines externally observable Black-box evidence with whatever internal/privileged White-box evidence is available, while retaining each source's provenance, confidence, and contradictions. Black-box, Gray-box, White-box, and Hybrid describe evidence availability; they do not imply permissions or execution impact.
+
 - **White-box:** additionally consume source-code and configuration findings (primarily from integrated specialist scanners), dependency and SBOM data, endpoint inventories, cloud/container configuration, identity-system exports, and other internal artifacts. White-box is an evidence-availability profile, not a requirement for an APTT-owned SAST engine.
 - A single engagement may combine profiles by target or asset. The selected profile controls expected evidence, coverage gaps, and recommendation eligibility; it must never be used to infer that inaccessible evidence is absent.
 - All recommendations must be tied to an explicitly authorized engagement scope, a concrete asset/evidence gap, a tool capability, expected output, and a risk category. APTT proposes commands and workflows; it does not silently execute scanners, exploit code, or model-generated commands.
@@ -645,7 +647,8 @@ below remain the source of truth for individual acceptance items.
 - [x] NVD request pacing (5 requests/30s without API key; 50 requests/30s with API key)
 - [ ] Rate limits and quotas for GitHub, Exploit-DB and additional sources
 - [ ] Deterministic recorded fixtures for all source clients
-- [ ] OSV API and GitHub Security Advisories enrichment
+- [x] OSV.dev exact-version PURL advisory lookup and normalized advisory evidence
+- [ ] GitHub Security Advisories dedicated source enrichment
 - [ ] Vendor advisory source adapters
 
 ## Milestone 2 — Evidence-based correlation
@@ -713,7 +716,7 @@ below remain the source of truth for individual acceptance items.
 - [x] SARIF, Trivy, Nessus, ZAP, SQLmap, WhatWeb, Masscan
 - [x] Nikto, Burp Suite XML, Greenbone/OpenVAS XML
 - [x] Grype and OSV-Scanner JSON
-- [ ] CycloneDX and SPDX SBOM
+- [x] CycloneDX JSON and SPDX 2.2/2.3 SBOM import, component asset persistence, and report-linked advisory provenance
 - [ ] Dependency-Check and additional SCA formats
 - [ ] Windows/Linux endpoint inventory and assessment exports, including users/groups, privileges, services/processes, packages, scheduled tasks, file permissions, network configuration, and security-control telemetry where available
 - [ ] Linux/Windows internal reconnaissance and privilege-assessment result imports (including structured/manual exports from tools such as LinPEAS, WinPEAS, and osquery); preserve raw source output and collection context
