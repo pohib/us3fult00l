@@ -416,6 +416,17 @@ def _render_text(report: ResearchReport) -> str:
         f"| components: {len(report.components)}",
         "",
     ]
+    if report.components:
+        lines.append("")
+        lines.append(f"Software components ({len(report.components)}):")
+        for component in report.components:
+            identity = component.purl or component.spdx_id or component.bom_ref or component.name
+            version = f"@{component.version}" if component.version else ""
+            lines.append(f"[COMPONENT] {component.name}{version} — {identity}")
+            if component.cpe:
+                lines.append("    CPE: " + ", ".join(component.cpe))
+            if component.dependencies:
+                lines.append("    Dependencies: " + ", ".join(component.dependencies))
     if report.source_name:
         lines.append(f"Source: {report.source_name}")
     if report.source_sha256:
