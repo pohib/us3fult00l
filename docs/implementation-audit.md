@@ -278,3 +278,11 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Corrected class-based view context propagation so findings located inside methods inherit the enclosing routed class's URL patterns.
 - Added regression tests for variable-backed nested include patterns, aliased path/CSRF decorators, and method-level CSRF route context.
 - Dynamic patterns, cross-module resolution, DRF router/action mapping, and proof of deployed reachability remain unsupported.
+
+
+## 2026-12-05 Django authentication and authorization context
+
+- Static route-mapped findings now retain recognized Django authentication decorators (login_required), authorization decorators (permission_required and user_passes_test), and class-based view mixins (LoginRequiredMixin, PermissionRequiredMixin, UserPassesTestMixin).
+- Import aliases and method-level decorators are normalized using the existing AST alias and route context logic. No assessed application code is imported or executed.
+- This is contextual metadata, not a vulnerability verdict: a recognized decorator/mixin does not prove effective enforcement, and absence of one does not prove missing authorization. Object-level authorization, queryset scoping, DRF permission/authentication declarations, custom decorators/mixins, and cross-module resolution remain open.
+- Added regression tests for function-view decorators and class-based view mixins.
