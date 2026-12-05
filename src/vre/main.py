@@ -417,6 +417,10 @@ def _render_text(report: ResearchReport) -> str:
         "",
     ]
     if report.components:
+        component_research_by_identity = {
+            item.component.model_dump_json(): item
+            for item in report.component_research
+        }
         lines.append("")
         lines.append(f"Software components ({len(report.components)}):")
         for component in report.components:
@@ -427,12 +431,8 @@ def _render_text(report: ResearchReport) -> str:
                 lines.append("    CPE: " + ", ".join(component.cpe))
             if component.dependencies:
                 lines.append("    Dependencies: " + ", ".join(component.dependencies))
-            research = next(
-                (
-                    item for item in report.component_research
-                    if item.component == component
-                ),
-                None,
+            research = component_research_by_identity.get(
+                component.model_dump_json()
             )
             if research is not None:
                 lines.append("    CVE lookup: " + research.lookup_status)
