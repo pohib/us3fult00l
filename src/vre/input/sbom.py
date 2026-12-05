@@ -228,12 +228,12 @@ def _spdx_licenses(package: dict[str, Any]) -> list[str]:
         value = _text(package.get(key))
         if value and value not in {"NOASSERTION", "NONE"}:
             values.append(value)
-    for value in package.get("licenseInfoInFiles", [])[:100] if isinstance(
-        package.get("licenseInfoInFiles"), list
-    ) else []:
-        license_value = _text(value)
-        if license_value and license_value not in {"NOASSERTION", "NONE"}:
-            values.append(license_value)
+    file_licenses = package.get("licenseInfoInFiles")
+    if isinstance(file_licenses, list):
+        for value in file_licenses[:100]:
+            license_value = _text(value)
+            if license_value and license_value not in {"NOASSERTION", "NONE"}:
+                values.append(license_value)
     return list(dict.fromkeys(values))
 
 
