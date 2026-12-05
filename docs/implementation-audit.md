@@ -460,14 +460,14 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Added `ComponentResearch` records to reports, keeping CVE candidates linked to the exact imported component rather than attaching package vulnerabilities to unrelated network services.
 - `research_components` deduplicates CPE lookups across components, uses the existing NVD CPE client and query budget, and records completed/partial/failed/deferred/not-attempted states per component.
 - CPE-derived NVD candidates retain unknown applicability unless the available evidence actually supports a stronger conclusion. A CPE lookup hit is a research candidate, not confirmation that the deployed package is vulnerable.
-- PURL-only components are preserved and explicitly report that NVD CPE lookup was not attempted. Direct PURL/ecosystem advisory lookup (e.g. OSV API) remains open; this is a data-source integration, not an APTT-owned SCA scanner.
+- PURL-only components are preserved and queried through OSV.dev when their PURL type and exact version are supported. OSV advisories remain distinct from NVD CVE candidates; distro-specific package PURLs are deferred for vendor/backport-aware correlation. This is a data-source integration, not an APTT-owned SCA scanner.
 - API, CLI, Worker report construction, report persistence, and report comparison now carry component research results. CLI text output shows candidate CVEs with applicability/confidence rather than presenting them as confirmed vulnerabilities.
 - Regression tests cover deduplicated CPE queries, PURL-only evidence gaps, NVD source failure, and preservation of unknown applicability.
 
 
 ### SBOM-to-OSV ecosystem advisory correlation
 
-- Added an OSV.dev query adapter using the documented POST `/v1/query` package-PURL/version contract, shared retry handling, bounded response parsing, and the existing source-cache interface.
+- Added an OSV.dev query adapter using the documented POST `/v1/query` package-PURL/version contract, shared retry handling, bounded response parsing, and the existing source-cache interface. Normalization preserves both version-range events and explicit affected-version lists.
 - PURL-backed components with exact versions are queried independently of NVD CPE lookups. Identical PURL/version queries are deduplicated and bounded by a configurable per-analysis limit.
 - OSV records are preserved as `ComponentAdvisory` objects with OSV ID, aliases (including CVE/GHSA identifiers), summary/details, timestamps, references, affected-range event summaries, and the queried version. They are not silently converted into CVE findings; CVE Intelligence and OSV advisory identity remain distinct.
 - Component research records separate NVD CPE and OSV lookup states. API/report persistence, comparison, and CLI text output carry the advisory results.
