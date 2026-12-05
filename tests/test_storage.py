@@ -1,13 +1,10 @@
-from datetime import UTC, datetime, timedelta
-
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from vre.config import settings
-from vre.input.parser import parse_scan
 from vre.core.models import (
-    ScanInput,
     ComponentAdvisory,
     ComponentFingerprint,
     ComponentResearch,
@@ -15,6 +12,7 @@ from vre.core.models import (
     FollowUpRecommendation,
     HostFingerprint,
     ResearchReport,
+    ScanInput,
     ServiceFingerprint,
     ServiceResearch,
 )
@@ -24,6 +22,7 @@ from vre.core.scope import (
     ScopeRequest,
     ScopeRule,
 )
+from vre.input.parser import parse_scan
 from vre.storage import (
     add_asset_observation,
     add_asset_relationship,
@@ -37,6 +36,7 @@ from vre.storage import (
     get_project,
     get_recommendation_statuses,
     get_report,
+    get_sbom_document,
     get_scope_policy,
     list_asset_observations,
     list_asset_relationships,
@@ -49,7 +49,6 @@ from vre.storage import (
     recommendation_exists,
     record_scope_decision,
     save_report,
-    get_sbom_document,
     save_scope_policy,
     set_engagement_status,
     set_project_status,
