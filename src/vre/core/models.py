@@ -103,17 +103,6 @@ class ParseResult(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
-class ComponentResearch(BaseModel):
-    """CVE research results tied to one SBOM component identity."""
-
-    component: ComponentFingerprint
-    candidates: list[VulnerabilityCandidate] = Field(default_factory=list)
-    notes: list[str] = Field(default_factory=list)
-    lookup_status: Literal[
-        "not_attempted", "completed", "partial", "failed", "deferred"
-    ] = "not_attempted"
-
-
 class SourceEvidence(BaseModel):
     source: str
     url: str
@@ -147,6 +136,17 @@ class VulnerabilityCandidate(BaseModel):
     exploitation_status: Literal["known_exploited", "not_listed", "unknown"] = "unknown"
     confidence: Literal["high", "medium", "low", "unverified"] = "unverified"
     evidence: list[SourceEvidence] = Field(default_factory=list)
+
+
+class ComponentResearch(BaseModel):
+    """CVE research results tied to one SBOM component identity."""
+
+    component: ComponentFingerprint
+    candidates: list[VulnerabilityCandidate] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    lookup_status: Literal[
+        "not_attempted", "completed", "partial", "failed", "deferred"
+    ] = "not_attempted"
 
 
 class ServiceResearch(BaseModel):
