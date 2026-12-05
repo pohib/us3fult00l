@@ -1,6 +1,6 @@
 # Automated Penetration Testing Toolkit (APTT)
 
-APTT is being developed as a standalone platform for authorized penetration testing, with a shared Core, CLI, native GUI, local API, persistent engagement workspace, and pluggable tool integrations. The current implementation includes the CLI/API foundation and an early API-backed PySide6 desktop shell; the complete GUI workspace and end-to-end assessment lifecycle remain in development. **No LLM is required to run APTT.**
+APTT is being developed as a standalone platform for authorized penetration testing, with a shared Core, CLI, native GUI, local API, persistent engagement workspace, and pluggable tool integrations. The current implementation includes the CLI/API foundation and an early API-backed PySide6 desktop shell that is now transitional; the selected target GUI is Tauri 2 + React + TypeScript with the Python Core retained; the complete GUI workspace and end-to-end assessment lifecycle remain in development. **No LLM is required to run APTT.**
 
 A preview build of the current desktop GUI for Windows and Kali Linux is published automatically after successful main-branch CI runs. See [GUI preview builds](docs/gui-preview.md) for backend prerequisites and launch instructions. These preview packages contain the desktop client only; the API, PostgreSQL, and Worker are provided by the normal APTT installation.
 
@@ -236,7 +236,7 @@ aptt scope decisions --engagement-id <ENGAGEMENT_ID>
 
 ### 2. Native GUI (early development)
 
-The native PySide6 desktop shell uses the HTTP API and never connects directly to PostgreSQL. It currently provides project/engagement selectors and API-backed views for assets, findings, recommendations, tasks, reports, timeline, and tool capabilities, with initial create/update actions.
+The current transitional PySide6 desktop shell uses the HTTP API and never connects directly to PostgreSQL. The target desktop client is Tauri 2 + React + TypeScript; migration is planned and has not yet been implemented. It currently provides project/engagement selectors and API-backed views for assets, findings, recommendations, tasks, reports, timeline, and tool capabilities, with initial create/update actions.
 
 Install the optional GUI extra in a native Python environment from the repository checkout:
 

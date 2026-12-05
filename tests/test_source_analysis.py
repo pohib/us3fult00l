@@ -496,3 +496,84 @@ def test_django_object_access_records_identifier_and_filter_field_context() -> N
     assert context["object_lookup_fields"] == ["id"]
     assert context["queryset_filter_fields"] == ["account_id", "owner"]
     assert context["ownership_filter_fields"] == ["account_id", "owner"]
+
+
+def test_django_object_access_keeps_queryset_and_lookup_methods_separate() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "class InvoiceView:\n"
+        "    def get_queryset(self):\n"
+        "        return Invoice.objects.filter(owner=self.request.user)\n"
+        "    @csrf_exempt\n"
+        "    def get(self, request, invoice_id):\n"
+        "        return Invoice.objects.get(id=invoice_id)\n"
+        "urlpatterns = [path('invoices/<int:invoice_id>/', InvoiceView.as_view())]\n",
+        "views.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    methods = {
+        item["method"]: item
+        for item in csrf.raw["django_object_access_methods"]
+    }
+    assert methods["get_queryset"]["ownership_filter_expressions"] == [
+        "owner=self.request.user"
+    ]
+    assert methods["get_queryset"]["returns_queryset"] is True
+    assert methods["get"]["object_lookup_fields"] == ["id"]
+    assert methods["get"]["object_lookup_expressions"] == ["id=invoice_id"]
+    assert methods["get"]["matched_route_parameters"] == ["invoice_id"]
+    assert "ownership_filter_fields" not in methods["get"]
+
+
+def test_django_custom_get_object_records_queryset_source_and_permission_check() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "class InvoiceView:\n"
+        "    def get_queryset(self):\n"
+        "        return Invoice.objects.filter(owner=self.request.user)\n"
+        "    def get_object(self):\n"
+        "        queryset = self.get_queryset()\n"
+        "        instance = queryset.get(pk=self.kwargs['pk'])\n"
+        "        self.check_object_permissions(self.request, instance)\n"
+        "        return instance\n"
+        "    @csrf_exempt\n"
+        "    def retrieve(self, request, pk):\n"
+        "        return self.get_object()\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceView.as_view())]\n",
+        "views.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    methods = {
+        item["method"]: item
+        for item in csrf.raw["django_object_access_methods"]
+    }
+    assert methods["get_queryset"]["returns_queryset"] is True
+    assert methods["get_object"]["queryset_sources"] == ["self.get_queryset"]
+    assert methods["get_object"]["object_lookup_methods"] == ["queryset.get"]
+    assert methods["get_object"]["object_lookup_fields"] == ["pk"]
+    assert methods["get_object"]["permission_checks"] == [
+        "self.check_object_permissions"
+    ]
+    assert "object_lookup_expressions" not in methods["get_object"]
+
+
+def test_django_direct_lookup_maps_simple_value_to_route_parameter() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "class InvoiceView:\n"
+        "    @csrf_exempt\n"
+        "    def get(self, request, invoice_id):\n"
+        "        return Invoice.objects.get(public_id=invoice_id)\n"
+        "urlpatterns = [path('invoices/<slug:invoice_id>/', InvoiceView.as_view())]\n",
+        "views.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    method = next(
+        item for item in csrf.raw["django_object_access_methods"]
+        if item["method"] == "get"
+    )
+    assert method["object_lookup_expressions"] == ["public_id=invoice_id"]
+    assert method["matched_route_parameters"] == ["invoice_id"]

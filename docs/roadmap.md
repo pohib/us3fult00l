@@ -95,6 +95,22 @@ The local API is a stable, versioned first-class interface to shared Core servic
 - API input is untrusted. Revalidate exact target, scope, action category, approvals, credentials references, and policy version at the Core execution boundary.
 - Acceptance: contract tests cover every supported operation, schema compatibility, authentication/authorization, cross-project isolation, idempotency, task recovery, and parity of resulting state with CLI/GUI workflows.
 
+## Tool Integration Layer — execution and evidence contract
+
+The Tool Integration Layer is the shared boundary between deterministic APTT Core planning and external pentest/scanning/research tools. It is an architecture requirement, not a claim that the catalogued tools are executable integrations.
+
+- **Tool Registry:** versioned capability manifests describe domain, action, platform, supported versions/options, installation/probe method, prerequisites, authentication, input/output formats, evidence produced, impact category, import-only/planning/execution maturity, and compatibility constraints. A catalog entry must never imply that a binary is installed or an adapter is executable.
+- **Tool Adapters:** independently testable adapters translate validated Core task specifications into tool-specific argv/API requests and normalize tool-specific failures. Adapters must not implement independent scope, approval, or engagement policy.
+- **Dispatcher / execution boundary:** validate the selected adapter, exact target, arguments, version constraints, prerequisites, resource/time/output limits, cancellation, redirection, and effective action policy immediately before execution. Preserve Manual/Assisted/Automated semantics and the configured impact ceiling. No adapter may bypass Core policy.
+- **Result normalization:** convert raw output into canonical assets, services, observations, findings, CWE hypotheses, CVE candidates, task artifacts, and evidence references while retaining the original raw artifact and parser/version provenance. Parsing failure must remain visible and must not silently discard raw output.
+- **Evidence provenance:** retain tool and adapter identity/version, exact redacted invocation, target and engagement, start/end timestamps, exit status, cancellation/timeout state, raw artifact hash, parser version, normalized records, and links to originating task and policy decision.
+- **CWE mapping:** derive CWE candidates independently from CVE research using tool-provided identifiers, structured rule metadata, reviewed deterministic mappings, or evidence-based analysis. Store mapping source, rationale, confidence, evidence, alternative explanations, and missing validation data. A tool does not need to emit CWE IDs for APTT to classify evidence; no CWE label alone proves exploitability.
+- **CVE correlation:** correlate component identity, product/version/build, CPE/PURL, vendor advisories, patch/backport status, NVD/CISA KEV and exploit references. Preserve applicability confidence and distinguish a CVE candidate from a confirmed affected deployment.
+- **PoC integration:** support discovery/import, provenance retention, static review, target/context binding, generation, execution, runtime validation, repair and retest through the shared PoC lifecycle. CVE-driven and CWE-driven PoCs remain independent generation paths; all PoC origins use the same execution policy boundary.
+- **Planner feedback:** after each result, update engagement evidence and coverage, recompute missing prerequisites, deduplicate follow-up tasks, and request only the next useful evidence. The deterministic Core Planner—not the LLM or GUI—chooses commands and parameters.
+- Initial integration candidates include Nmap, Nuclei, Metasploit Framework, sqlmap, OWASP ZAP, Burp Suite, and domain-specific platform tools. CVE research sources include NVD, CISA KEV, vendor advisories, Exploit-DB, GitHub metadata, Metasploit modules, and Nuclei templates. Availability, licensing, version compatibility, and execution maturity must be validated per adapter/source.
+- Acceptance requires contract tests for supported versions/options, malformed output, timeout/cancellation, redaction, policy-denied targets, provenance/hash integrity, parser failures, CWE/CVE separation, and planner feedback. Unsupported adapters must remain explicit no-match states rather than fabricated commands or assumed capability.
+
 ## Plugin, Tool Adapter, and Protocol Extensibility
 
 - Define versioned adapter interfaces and capability manifests for scanners, evidence sources, execution tools, protocol/domain workflows, authenticated collection, terminal/session providers, and optional C2 integrations.
@@ -739,13 +755,13 @@ below remain the source of truth for individual acceptance items.
 - [ ] Add responsive/resizable panels, contextual inspector, global search, command palette, saved views, keyboard shortcuts, density preferences, and navigation/workspace restoration
 - [ ] Add GUI accessibility, visual-regression, navigation, policy-denial, lifecycle, large-data, and restart/reconnect tests
 - [x] Provide the initial Windows PowerShell installer/updater for the Docker Compose runtime, preserving .env and the PostgreSQL volume
-- [ ] Provide production Windows x64 native desktop/CLI packages with signed installer, upgrade/uninstall, logs, and user-data preservation
+- [ ] Provide production Windows x64 Tauri desktop and CLI packages with signed installer, upgrade/uninstall, logs, managed local PostgreSQL/Worker runtime, and user-data preservation
 - [x] Provide the initial Kali/Linux Compose-based CLI installation and update path
-- [ ] Provide Kali Linux x64 GUI DEB package and native CLI distribution; evaluate optional AppImage distribution
+- [ ] Provide Kali Linux x64 Tauri GUI DEB package and native CLI distribution; evaluate optional AppImage distribution
 - [ ] Add platform adapters and runtime capability detection for paths, process execution, terminals, secure storage, and external tools
-- [ ] Provide a desktop application packaging/distribution path and upgrade behavior; keep any local web interface as an optional access surface rather than a substitute for the integrated GUI
-- [ ] Add Windows/Kali CI and release qualification for clean install, launch, CLI, upgrade, localization, and representative workflows
-- [ ] Complete Qt/PySide6 and third-party dependency license review and publish dependency/license inventory
+- [ ] Deliver the Tauri 2 desktop packaging/distribution path and managed local runtime lifecycle defined in the GUI Technology Decision; keep any local web interface as an optional access surface rather than a substitute for the integrated GUI
+- [ ] Add Windows/Kali/macOS CI and release qualification for Tauri clean install, launch, CLI, managed runtime, upgrade, localization, and representative workflows
+- [ ] Complete Tauri/Rust crate, React/TypeScript/npm dependency, WebView, and third-party license review; publish an SBOM/dependency-license inventory
 - [ ] Complete Russian and English localization of GUI, CLI, Core messages, and report templates; test translation completeness and stable machine-readable output
 - [ ] Stable, versioned OpenAPI contract
 - [x] Require a bearer token for the current local API surface
@@ -936,6 +952,39 @@ below remain the source of truth for individual acceptance items.
 - LLM output is advisory; only APTT evidence and explicit analyst decisions can change technical finding states.
 - Generated, downloaded, and operator-authored PoCs use the same execution path and policy. Do not impose an additional confirmation gate, execution restriction, or approval solely because a PoC was generated by APTT, downloaded, or written by the operator. Apply the engagement's existing operating mode, configured action/impact policy, Scope mode (when configured), and approval rules uniformly: Manual requires the operator to initiate the task; Assisted follows its configured approval workflow; Automated may execute eligible tasks without per-task confirmation. Existing policy denials, technical target boundaries, and safety/resource limits remain effective regardless of PoC origin.
 
+
+## GUI Technology Decision — Tauri 2 + React + TypeScript (2026-12-06)
+
+**Selected target architecture:** replace the current PySide6/Qt desktop presentation layer with a native desktop application built on **Tauri 2 (Rust host) + React + TypeScript**. Python remains the authoritative APTT Core implementation; this is a GUI technology change, not a Core rewrite. The existing PySide6 shell is a transitional implementation and must remain usable until the Tauri client reaches the agreed functional parity and migration acceptance criteria. Do not remove the existing GUI prematurely.
+
+### Frontend and desktop stack
+- Tauri 2 provides the native desktop shell, window lifecycle, OS integration, installer generation, and a least-privilege command/capability boundary. The bundled frontend runs locally in the platform WebView; the desktop app must not depend on a hosted website or remote JavaScript assets.
+- React + TypeScript provide the application UI and typed client contracts. Use CSS variables/design tokens with Tailwind CSS for layout and styling; Motion for restrained transitions; Zustand for transient UI state; TanStack Query for asynchronous Core/API state; TanStack Table for data grids; xterm.js for managed terminal presentation; React Flow for attack-path and relationship graphs; and Lucide icons. These are preferred building blocks, not permission to introduce duplicated business logic in the frontend.
+- Keep the approved graphite/charcoal design language and all existing GUI Design Specification requirements: no decorative cyan/turquoise/blue, gradients, glassmorphism, glow, or blur; neutral controls; semantic-only status colors; custom dialogs/menus/tables; accessible keyboard/focus behavior; monospace technical values. Sliver GUI remains an operational UX reference only. Do not copy its branding, assets, source code, GPL code, or product-specific command model.
+- The frontend owns presentation, navigation, local view state, and user interaction. It must not implement vulnerability analysis, CWE/CVE reasoning, planning, policy decisions, task eligibility, or tool command generation.
+
+### Python Core bridge and process model
+- Python remains the canonical owner of domain models, deterministic Planner, CWE/CVE intelligence, evidence, persistence, task orchestration, policy enforcement, tool adapters, PoC lifecycle, and report generation. Do not port these capabilities to Rust or TypeScript.
+- The desktop host starts and supervises the packaged Python Core runtime as a managed sidecar, performs protocol/version negotiation and health checks, forwards structured requests, streams task events/output, and handles graceful shutdown/restart. The preferred local bridge is a versioned, authenticated, schema-validated IPC channel (stdio JSON-RPC or an equivalent OS-local IPC transport); do not require a loopback HTTP listener for ordinary local GUI operation.
+- Keep the existing versioned local API as an optional interface for external integrations and remote clients. It must not become a hidden prerequisite for the desktop application or CLI. GUI, CLI, API and Worker must call the same Core services and produce identical persisted outcomes.
+- The desktop application must not connect directly to PostgreSQL. All persistence and policy-sensitive operations remain behind Python Core services. IPC requests are untrusted and must be validated at the Core boundary; Tauri capabilities must be narrowly scoped, and arbitrary shell execution must not be exposed to frontend JavaScript.
+- Use the existing PostgreSQL-only runtime contract. The native desktop installer must provision, configure, start, monitor, migrate, back up, and recover the local PostgreSQL runtime and Worker automatically. A user must not have to install, configure, or manually operate Docker to use the standalone desktop app. Docker Compose remains supported for development, server/container deployment, and managed environments.
+- Bundle or provision a compatible Python runtime and all required APTT Core dependencies. The installed application must launch without a separately installed Python interpreter, Node.js, Rust toolchain, browser, or manual terminal setup. Never use SQLite as a runtime fallback; the existing SQLite importer remains migration-only.
+
+### Native distribution and lifecycle
+- Windows: signed x64 installer (.msi and/or .exe) with upgrade/uninstall, shortcuts, managed local services, logs, and user-data preservation.
+- Kali/Debian/Ubuntu: signed/repository-ready .deb package; evaluate AppImage as a secondary portable format. Detect supported desktop/WebView dependencies and provide actionable diagnostics.
+- macOS: signed and notarized .app/.dmg for supported Apple Silicon and Intel targets, subject to runtime/tool compatibility.
+- Provide clean install, first-run initialization, upgrade, rollback/recovery, uninstall-with-data-choice, backup/restore, crash recovery, and application/runtime version diagnostics. Updates must preserve project, engagement, PostgreSQL, credentials, and evidence data.
+- The app must remain useful offline for local workflows after installation; network access is used only when a selected assessment workflow or configured external source requires it.
+
+### Migration gates and acceptance
+1. Freeze new feature work in the PySide6 presentation layer except critical fixes; continue developing shared Core services independently of GUI framework.
+2. Build the Tauri shell and typed IPC/Core client; prove startup, health negotiation, event streaming, cancellation, graceful shutdown, and restart without starting the optional HTTP API.
+3. Recreate the design system and application shell, then migrate workspace navigation, projects/engagements, Scope, assets, findings, tasks, Evidence, terminals, attack paths, and reports incrementally.
+4. Maintain GUI/Core contract tests and visual/accessibility tests. For each migrated workflow, compare resulting database records and policy decisions against the existing PySide6 client and CLI.
+5. Keep PySide6 available as a fallback until Tauri achieves feature parity for every currently implemented GUI workflow, passes Windows/Kali/macOS packaging and lifecycle tests, and preserves all user data. Remove PySide6 only after an explicit migration acceptance review.
+6. Do not trigger GUI builds while they are disabled by the operator. GUI migration is not complete merely because the frontend compiles.
 
 ## GUI Design Specification
 

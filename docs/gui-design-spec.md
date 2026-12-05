@@ -27,7 +27,7 @@ Use [Sliver GUI](https://github.com/sliverarmory/sliver-gui) as a secondary refe
 - Configurable terminal font, cursor, scrollback, and color presentation. Inter is a useful sans-serif reference for application text, while Fira Code is a useful monospace reference for commands and terminal output; retain platform fallbacks and verify readability at APTT's target sizes. Terminal appearance must not override APTT's graphite application theme. Do not adopt Sliver's translucent/glass surfaces, blur, or decorative accent gradients because they conflict with APTT's approved opaque graphite visual direction.
 - Separate windows or detachable workspaces may be considered for operationally intensive views, but must preserve shared Core state and visible engagement context.
 
-Open WebUI remains the reference for APTT's graphite/charcoal visual language. Sliver GUI is a reference for operational information architecture and interaction patterns. Do not copy its branding, assets, GPL-licensed source, color choices, Electron/React implementation, or product-specific Sliver command model. APTT remains a PySide6/Qt application with its own Core-driven workflows.
+Open WebUI remains the reference for APTT's graphite/charcoal visual language. Sliver GUI is a reference for operational information architecture and interaction patterns. Do not copy its branding, assets, GPL-licensed source, color choices, Electron/React implementation, or product-specific Sliver command model. APTT targets a Tauri 2 + React + TypeScript desktop application with Python Core-driven workflows.
 
 ## 2. Application layout
 

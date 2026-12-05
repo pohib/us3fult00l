@@ -344,3 +344,22 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Only simple AST name/attribute paths are serialized (for example, owner=self.request.user and account_id=self.request.account_id). Calls, subscripts, computed expressions, and literal values are intentionally excluded so source literals and potentially sensitive values are not copied into metadata.
 - Ownership field names and expression paths remain indicators, not authorization proofs. The analyzer does not establish that the referenced principal is authenticated, that the filter is applied to the exact object returned, or that custom managers/permissions preserve the restriction.
 - Updated regression coverage to check owner and account_id paths and to ensure a literal tenant value is not serialized. CI validation is pending.
+
+
+## 2026-12-06 Tauri desktop architecture decision
+
+- The selected target GUI stack is Tauri 2 + React + TypeScript. Python remains the authoritative APTT Core; no Core rewrite to Rust/TypeScript is planned.
+- The existing PySide6 shell is still the only implemented desktop GUI and is explicitly transitional. It must remain available until Tauri reaches workflow parity and migration acceptance; no GUI build was triggered as part of this decision.
+- The target design specifies a managed Python sidecar over versioned local IPC, with no mandatory loopback HTTP listener for local GUI operation. The existing local API remains optional for external/remote clients.
+- The target desktop installer must manage the PostgreSQL-only local runtime and Worker automatically, bundle/provision Python dependencies, and avoid requiring users to install or manually operate Docker, Python, Node.js, or a browser.
+- Windows signed installer, Kali/Debian packages, macOS signed/notarized distribution, secure Tauri capabilities, update/rollback, data preservation, and full lifecycle tests are roadmap requirements only. None are implemented by this architecture decision.
+- The GUI design specification now names Tauri 2 + React + TypeScript as the target presentation stack while retaining the approved graphite design system and Sliver GUI as a UX reference only.
+
+
+## 2026-12-06 Django object-access method separation
+
+- Added per-method django_object_access_methods metadata alongside the existing aggregate django_object_access_context. Each method record separates queryset filters, ownership expressions, object lookup fields/expressions, calls to get_queryset(), object-permission checks, and whether a method returns a queryset.
+- Literal route parameters from same-file Django path() patterns are retained per method. Simple lookup value paths are compared with those route parameters (for example, id=invoice_id); computed/subscript expressions are deliberately not serialized.
+- This prevents consumers from treating an owner filter found in one class method as if it necessarily constrained a direct lookup in another method. A custom get_object() record can show that it calls get_queryset() and check_object_permissions(), but this is still static context, not proof that the returned object is correctly authorized.
+- Added regression coverage for unrelated get_queryset() and direct get() methods, custom get_object() with queryset and permission-check calls, and route-parameter mapping.
+- No CWE-639 verdict is inferred. Serializer relation traversal, inherited/dynamic queryset semantics, custom permission internals, cross-module resolution, and complete request-to-object/principal-to-owner dataflow remain open. CI validation is pending.

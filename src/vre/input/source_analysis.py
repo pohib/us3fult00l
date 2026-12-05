@@ -610,6 +610,15 @@ def _attach_django_route_context(
             ]
             if isinstance(scan_root, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 function_scopes = [scan_root]
+            method_contexts: list[dict[str, object]] = []
+            route_parameters = sorted({
+                parameter
+                for route in matched_routes
+                for parameter in (
+                    re.findall(r"<(?:[A-Za-z_][\w]*:)?([A-Za-z_]\w*)>", route)
+                    + re.findall(r"\(\?P<([A-Za-z_]\w*)>", route)
+                )
+            })
             for function_scope in function_scopes:
                 assignments = [
                     node for node in ast.walk(function_scope)
@@ -649,28 +658,47 @@ def _attach_django_route_context(
                                 queryset_aliases.add(target.id)
                                 changed = True
 
-                for call in (
-                    node for node in ast.walk(function_scope)
-                    if isinstance(node, ast.Call)
-                ):
-                    call_name = _name(call.func, aliases)
+                method_context: dict[str, object] = {
+                    "method": function_scope.name,
+                    "route_parameters": route_parameters,
+                    "queryset_methods": [],
+                    "queryset_filter_fields": [],
+                    "ownership_filter_fields": [],
+                    "ownership_filter_expressions": [],
+                    "object_lookup_methods": [],
+                    "object_lookup_fields": [],
+                    "object_lookup_expressions": [],
+                    "matched_route_parameters": [],
+                    "queryset_sources": [],
+                    "permission_checks": [],
+                    "returns_queryset": False,
+                }
+                for statement in ast.walk(function_scope):
+                    if isinstance(statement, ast.Return) and statement.value is not None:
+                        if is_queryset_expression(statement.value, queryset_aliases):
+                            method_context["returns_queryset"] = True
+                    if not isinstance(statement, ast.Call):
+                        continue
+                    call_name = _name(statement.func, aliases)
                     short_call = call_name.rsplit(".", 1)[-1]
+                    if short_call == "get_queryset":
+                        method_context["queryset_sources"].append(call_name)
+                    if short_call == "check_object_permissions":
+                        method_context["permission_checks"].append(call_name)
                     keyword_fields = [
                         keyword.arg.split("__", 1)[0]
-                        for keyword in call.keywords
+                        for keyword in statement.keywords
                         if keyword.arg
                     ]
                     queryset_receiver = (
-                        isinstance(call.func, ast.Attribute)
+                        isinstance(statement.func, ast.Attribute)
                         and is_queryset_expression(
-                            call.func.value, queryset_aliases
+                            statement.func.value, queryset_aliases
                         )
                     )
                     if queryset_receiver and short_call in {"filter", "exclude"}:
-                        object_access["queryset_methods"].append(short_call)
-                        object_access["queryset_filter_fields"].extend(
-                            keyword_fields
-                        )
+                        method_context["queryset_methods"].append(short_call)
+                        method_context["queryset_filter_fields"].extend(keyword_fields)
                     is_object_lookup = (
                         queryset_receiver and short_call == "get"
                     ) or call_name in {
@@ -680,27 +708,71 @@ def _attach_django_route_context(
                         "get_object_or_404",
                     }
                     if is_object_lookup:
-                        object_access["object_lookup_methods"].append(call_name)
-                        for field in keyword_fields:
+                        method_context["object_lookup_methods"].append(call_name)
+                        for keyword in statement.keywords:
+                            if not keyword.arg:
+                                continue
+                            field = keyword.arg.split("__", 1)[0]
                             normalized_field = field.lower()
                             if (
                                 normalized_field in {"pk", "id", "slug", "uuid"}
                                 or normalized_field.endswith(identifier_suffixes)
                             ):
-                                object_access["object_lookup_fields"].append(field)
+                                method_context["object_lookup_fields"].append(field)
+                                value_path = safe_expression_path(keyword.value)
+                                if value_path:
+                                    method_context["object_lookup_expressions"].append(
+                                        f"{field}={value_path}"
+                                    )
+                                    value_name = value_path.rsplit(".", 1)[-1]
+                                    if value_name in route_parameters:
+                                        method_context["matched_route_parameters"].append(
+                                            value_name
+                                        )
                     if is_object_lookup or (
                         queryset_receiver and short_call in {"filter", "exclude"}
                     ):
-                        for keyword in call.keywords:
+                        for keyword in statement.keywords:
                             field = keyword.arg.split("__", 1)[0] if keyword.arg else ""
                             normalized_field = field.lower()
                             if normalized_field in ownership_field_names:
-                                object_access["ownership_filter_fields"].append(field)
+                                method_context["ownership_filter_fields"].append(field)
                                 expression_path = safe_expression_path(keyword.value)
                                 if expression_path:
-                                    object_access["ownership_filter_expressions"].append(
+                                    method_context["ownership_filter_expressions"].append(
                                         f"{field}={expression_path}"
                                     )
+                if (
+                    function_scope.name in {"get_object", "get_queryset"}
+                    or method_context["queryset_methods"]
+                    or method_context["object_lookup_methods"]
+                    or method_context["queryset_sources"]
+                    or method_context["permission_checks"]
+                    or method_context["returns_queryset"]
+                ):
+                    method_contexts.append({
+                        key: (
+                            sorted(set(value))
+                            if isinstance(value, list)
+                            else value
+                        )
+                        for key, value in method_context.items()
+                        if value not in ([], False)
+                    })
+
+                # Preserve the legacy aggregate for existing consumers while the
+                # method-level records prevent unrelated methods being conflated.
+                for key in (
+                    "queryset_methods",
+                    "queryset_filter_fields",
+                    "object_lookup_methods",
+                    "object_lookup_fields",
+                    "ownership_filter_fields",
+                    "ownership_filter_expressions",
+                ):
+                    object_access[key].extend(method_context[key])
+            if method_contexts:
+                finding.raw["django_object_access_methods"] = method_contexts
             normalized_object_access = {
                 key: sorted(set(values))
                 for key, values in object_access.items()
