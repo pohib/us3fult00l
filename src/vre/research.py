@@ -6,6 +6,7 @@ from typing import Any, Literal
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
 from vre.core.models import (
+    ComponentAdvisory,
     ComponentFingerprint,
     ComponentResearch,
     PoCReference,
@@ -185,7 +186,9 @@ def research_components(
                     "OSV lookup skipped: unsupported or unrecognized PURL type "
                     f"'{purl_type or 'unknown'}'."
                 )
-            elif not purl_versioned and not component.version:
+            elif (purl_versioned and not purl_version) or (
+                not purl_versioned and not component.version
+            ):
                 notes_by_component.setdefault(index, []).append(
                     "OSV lookup not attempted: PURL and component record contain no exact version."
                 )
@@ -264,7 +267,7 @@ def research_components(
     sources.extend(extra_sources)
     enriched_by_id = {candidate.cve_id: candidate for candidate in enriched}
 
-    advisories_by_component: dict[int, dict[str, Any]] = {}
+    advisories_by_component: dict[int, dict[str, ComponentAdvisory]] = {}
     osv_completed: set[int] = set()
     osv_failed: set[int] = set()
     osv_deferred: set[int] = set()
