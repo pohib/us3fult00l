@@ -393,15 +393,15 @@ def test_drf_action_decorator_permission_overrides_are_recorded() -> None:
 
 def test_django_object_access_context_records_owner_scoped_queryset() -> None:
     findings = analyze_python_source(
-        "from django.urls import path\\n"
-        "from django.views.decorators.csrf import csrf_exempt\\n"
-        "class InvoiceView:\\n"
-        "    def get_queryset(self):\\n"
-        "        return Invoice.objects.filter(owner=self.request.user)\\n"
-        "    @csrf_exempt\\n"
-        "    def post(self, request, pk):\\n"
-        "        return Invoice.objects.get(pk=pk)\\n"
-        "urlpatterns = [path('invoices/<int:pk>/', InvoiceView.as_view())]\\n",
+        "from django.urls import path\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "class InvoiceView:\n"
+        "    def get_queryset(self):\n"
+        "        return Invoice.objects.filter(owner=self.request.user)\n"
+        "    @csrf_exempt\n"
+        "    def post(self, request, pk):\n"
+        "        return Invoice.objects.get(pk=pk)\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceView.as_view())]\n",
         "views.py",
     )
     csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
