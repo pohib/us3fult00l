@@ -128,3 +128,92 @@ def test_sarif_merges_rule_and_result_tags_without_duplicates() -> None:
 def test_auto_detect_sarif() -> None:
     raw = json.dumps({"version": "2.1.0", "runs": []})
     assert parse_scan(ScanInput(raw_text=raw)).parser == "sarif"
+
+
+
+def test_sarif_preserves_bounded_code_flow_locations_and_roles() -> None:
+    document = {
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {"name": "CodeQL", "rules": [{"id": "py/path-injection"}]}},
+            "results": [{
+                "ruleId": "py/path-injection",
+                "message": {"text": "Untrusted input reaches a command sink."},
+                "codeFlows": [{
+                    "message": {"text": "Request-to-sink path"},
+                    "threadFlows": [{
+                        "locations": [
+                            {
+                                "location": {
+                                    "physicalLocation": {
+                                        "artifactLocation": {"uri": "src/views.py"},
+                                        "region": {"startLine": 12, "startColumn": 8},
+                                    }
+                                },
+                                "message": {"text": "Source: request parameter"},
+                                "executionOrder": 0,
+                                "kinds": ["source"],
+                            },
+                            {
+                                "location": {
+                                    "physicalLocation": {
+                                        "artifactLocation": {"uri": "src/commands.py"},
+                                        "region": {"startLine": 48, "startColumn": 5},
+                                    }
+                                },
+                                "message": {"text": "Sink: subprocess call"},
+                                "executionOrder": 1,
+                                "importance": "essential",
+                                "kinds": ["sink"],
+                            },
+                        ]
+                    }]
+                }],
+            }],
+        }],
+    }
+
+    finding = parse_sarif(json.dumps(document)).findings[0]
+    assert finding.raw["sarif_code_flows"] == [{
+        "message": "Request-to-sink path",
+        "thread_flows": [{
+            "locations": [
+                {
+                    "location": {
+                        "uri": "src/views.py",
+                        "startLine": 12,
+                        "startColumn": 8,
+                    },
+                    "message": "Source: request parameter",
+                    "executionOrder": 0,
+                    "kinds": ["source"],
+                },
+                {
+                    "location": {
+                        "uri": "src/commands.py",
+                        "startLine": 48,
+                        "startColumn": 5,
+                    },
+                    "message": "Sink: subprocess call",
+                    "executionOrder": 1,
+                    "importance": "essential",
+                    "kinds": ["sink"],
+                },
+            ]
+        }],
+    }]
+
+
+def test_sarif_ignores_malformed_code_flow_entries() -> None:
+    document = {
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {"name": "Semgrep", "rules": [{"id": "rule-1"}]}},
+            "results": [{
+                "ruleId": "rule-1",
+                "codeFlows": [None, "invalid", {"threadFlows": [None, {"locations": [None]}]}],
+            }],
+        }],
+    }
+    finding = parse_sarif(json.dumps(document)).findings[0]
+    assert "sarif_code_flows" not in finding.raw
