@@ -432,3 +432,14 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Added strict collection bounds (10 code flows, 10 thread flows per code flow, 100 locations per thread flow), bounded text fields, and defensive handling of malformed entries. Arbitrary SARIF `state` payloads are intentionally not copied into normalized findings.
 - Added regression coverage for source-to-sink path preservation, malformed code-flow entries, and collection limits. This enriches evidence imported from tools such as CodeQL; it does not add a first-party SAST engine or infer a vulnerability independently of the scanner's finding.
 - Next scanner-integration priority is component inventory/SBOM ingestion (CycloneDX and SPDX) to strengthen CVE applicability and cross-source correlation.
+
+
+## 2026-12-06 CycloneDX and SPDX component inventory import
+
+- Added a normalized `ComponentFingerprint` distinct from `Finding`, and carried component inventories in both `ParseResult` and `ResearchReport` models. This keeps SBOM package records from being misrepresented as vulnerabilities.
+- Added explicit and automatic parser dispatch for CycloneDX JSON and SPDX 2.2/2.3 JSON.
+- CycloneDX import handles BOM metadata root component, nested components, PURL/CPE, supplier, group, scope, licenses, hashes, external references, and top-level dependency edges. It accepts known 1.3–1.7 shapes and reports best-effort parsing for other declared versions.
+- SPDX import handles package IDs, version, supplier, PURL/CPE external references, declared/concluded licenses, checksums, download references, and `DEPENDS_ON` relationships. Unknown SPDX versions produce a best-effort warning rather than fabricated compatibility.
+- Traversal is bounded (10,000 package/component records; CycloneDX nesting depth 20; bounded relationship, reference, license, and hash collections). Unsupported or malformed documents are rejected; empty inventories are explicit warnings.
+- Regression tests cover both formats, automatic detection, normalized package identity and dependency edges, distinction from vulnerability findings, source artifact provenance, report-model serialization, and invalid input.
+- This is component inventory ingestion, not an SCA scanner and not CVE confirmation. Next work is to connect imported components to persistent asset/evidence records and CVE applicability correlation without treating package presence alone as proof of affected status.
