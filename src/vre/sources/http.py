@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from threading import Lock
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -36,13 +36,15 @@ def request_json(
     source: str,
     params: dict[str, str] | None = None,
     min_interval_seconds: float = 0.0,
+    method: Literal["GET", "POST"] = "GET",
+    json_body: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Fetch a JSON object, retrying transient transport and rate-limit failures."""
     attempts = max(settings.source_retry_attempts, 1)
     for attempt in range(attempts):
         try:
             _wait_for_rate_limit(source, min_interval_seconds)
-            response = client.get(url, params=params)
+            response = client.request(method, url, params=params, json=json_body)
             if response.status_code == 429 or response.status_code >= 500:
                 if attempt + 1 < attempts:
                     retry_after = response.headers.get("Retry-After")
