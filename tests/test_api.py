@@ -1334,6 +1334,31 @@ def test_docker_container_inventory_api_rejects_malformed_and_closed_engagement(
 
 
 
+
+def test_docker_image_inventory_api_imports_exact_manifest_digest_evidence() -> None:
+    from vre.storage import create_engagement, create_project, list_asset_relationships
+
+    project = create_project("Docker image inventory API")
+    engagement = create_engagement(project.project_id, "Image assessment")
+    raw = json.dumps([{
+        "Id": "sha256:" + "f" * 64,
+        "RepoTags": ["registry.example.test/service:current"],
+        "RepoDigests": ["registry.example.test/service@sha256:" + "e" * 64],
+        "Os": "linux",
+        "Architecture": "amd64",
+    }])
+    response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/docker-image-inventory",
+        json={"raw_text": raw, "source_name": "images.json"},
+    )
+    assert response.status_code == 200
+    assert response.json()["relationships_created"] == 1
+    assert response.json()["source_sha256"] == hashlib.sha256(raw.encode()).hexdigest()
+    relationships = list_asset_relationships(engagement.engagement_id)
+    assert [item.relationship_type for item in relationships] == ["has_manifest"]
+
+
+
 def test_report_sbom_endpoint_returns_original_bytes_and_digest_headers(monkeypatch) -> None:
     content = b'{"bomFormat":"CycloneDX"}'
     digest = hashlib.sha256(content).hexdigest()

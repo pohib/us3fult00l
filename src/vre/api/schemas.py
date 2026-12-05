@@ -99,7 +99,7 @@ class AssetRelationshipCreateRequest(BaseModel):
     target_asset_id: str = Field(min_length=36, max_length=36)
     relationship_type: Literal[
         "contains_component", "runs_component", "serves_application",
-        "hosts_service", "depends_on", "runs_image", "runs_on_host",
+        "hosts_service", "depends_on", "runs_image", "runs_on_host", "has_manifest",
     ]
     source: str = Field(min_length=1, max_length=128)
     source_ref: str = Field(min_length=1, max_length=512)

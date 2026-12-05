@@ -24,6 +24,7 @@ from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskAction, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
+from vre.input.docker_image import parse_docker_image_inspect_json
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
@@ -43,6 +44,7 @@ from vre.storage import (
     get_scope_policy,
     get_task,
     get_task_artifact,
+    import_docker_image_inventory,
     import_docker_inventory,
     list_asset_observations,
     list_asset_relationships,
@@ -306,6 +308,13 @@ def _build_parser() -> argparse.ArgumentParser:
     asset_import_docker.add_argument("input", nargs="?", default="-")
     asset_import_docker.add_argument("--source-name")
     asset_import_docker.add_argument("--created-by", default="operator")
+    asset_import_docker_images = asset_sub.add_parser(
+        "import-docker-images", help="Import Docker image inspect JSON into an engagement."
+    )
+    asset_import_docker_images.add_argument("--engagement-id", required=True)
+    asset_import_docker_images.add_argument("input", nargs="?", default="-")
+    asset_import_docker_images.add_argument("--source-name")
+    asset_import_docker_images.add_argument("--created-by", default="operator")
     asset_list = asset_sub.add_parser("list", help="List assets linked to an engagement.")
     asset_list.add_argument("--engagement-id", required=True)
     asset_show = asset_sub.add_parser("show", help="Show an asset in an engagement context.")
@@ -326,7 +335,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--type", dest="relationship_type",
         choices=(
             "contains_component", "runs_component", "serves_application",
-            "hosts_service", "depends_on", "runs_image", "runs_on_host",
+            "hosts_service", "depends_on", "runs_image", "runs_on_host", "has_manifest",
         ),
         required=True,
     )
@@ -1067,6 +1076,24 @@ def run(argv: Sequence[str] | None = None) -> None:
                     source_name = args.source_name or args.input
                 inventory = parse_docker_inspect_json(raw_inventory)
                 imported = import_docker_inventory(
+                    args.engagement_id,
+                    inventory,
+                    source_name=source_name,
+                    created_by=args.created_by,
+                )
+                print(json.dumps(imported, ensure_ascii=False, indent=2))
+            elif args.asset_action == "import-docker-images":
+                if args.input == "-":
+                    raw_inventory = _read_bounded_input(sys.stdin)
+                    source_name = args.source_name or "stdin"
+                else:
+                    with Path(args.input).open(
+                        "r", encoding="utf-8", newline=""
+                    ) as inventory_stream:
+                        raw_inventory = _read_bounded_input(inventory_stream)
+                    source_name = args.source_name or args.input
+                inventory = parse_docker_image_inspect_json(raw_inventory)
+                imported = import_docker_image_inventory(
                     args.engagement_id,
                     inventory,
                     source_name=source_name,

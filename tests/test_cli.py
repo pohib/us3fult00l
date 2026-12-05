@@ -765,3 +765,7 @@ def test_assets_import_docker_cli_accepts_stdin_and_file_input() -> None:
     assert stdin_args.input == "-"
     assert file_args.input == "inspect.json"
     assert file_args.source_name == "nightly-inspect.json"
+    image_args = parser.parse_args([
+        "assets", "import-docker-images", "--engagement-id", "x",
+    ])
+    assert image_args.asset_action == "import-docker-images"

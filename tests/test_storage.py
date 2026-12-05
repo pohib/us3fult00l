@@ -325,6 +325,46 @@ def test_docker_inventory_import_persists_content_addressed_evidence_and_explici
     assert image_edge.evidence["inference"] is False
 
 
+
+def test_docker_image_inventory_import_links_config_id_to_exact_manifest_digest() -> None:
+    from vre.input.docker_image import parse_docker_image_inspect_json
+    from vre.storage import import_docker_image_inventory
+
+    raw = json.dumps([{
+        "Id": "sha256:" + "a" * 64,
+        "RepoTags": ["registry.example.test/api:latest"],
+        "RepoDigests": ["registry.example.test/api@sha256:" + "b" * 64],
+        "Os": "linux",
+        "Architecture": "amd64",
+        "RootFS": {"Layers": ["sha256:" + "c" * 64]},
+        "Config": {"Labels": {"org.opencontainers.image.version": "1.4"}},
+    }])
+    project = create_project("Docker image inventory")
+    engagement = create_engagement(project.project_id, "Image assessment")
+    imported = import_docker_image_inventory(
+        engagement.engagement_id,
+        parse_docker_image_inspect_json(raw),
+        source_name="docker-image-inspect.json",
+    )
+    assert imported["image_count"] == 1
+    assert imported["asset_observations"] == 2
+    assert imported["relationships_created"] == 1
+    assets = {
+        item["asset"].asset_type: item["asset"]
+        for item in list_assets(engagement.engagement_id)
+    }
+    assert assets["container_image"].canonical_value == (
+        "docker-image-config:sha256:" + "a" * 64
+    )
+    assert assets["oci_image"].canonical_value == (
+        "oci:registry.example.test/api@sha256:" + "b" * 64
+    )
+    edge = list_asset_relationships(engagement.engagement_id)[0]
+    assert edge.relationship_type == "has_manifest"
+    assert edge.evidence["inference"] is False
+    assert edge.evidence["identity_mapping"] == "explicit_same_image_inspect_record"
+
+
 def test_finding_events_are_append_only() -> None:
     from sqlalchemy.exc import DBAPIError
 

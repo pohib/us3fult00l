@@ -23,6 +23,7 @@ AssetType = Literal[
     "host",
     "container_instance",
     "container_image",
+    "oci_image",
 ]
 AssetConfidence = Literal["high", "medium", "low", "unverified"]
 
@@ -32,7 +33,7 @@ def normalize_asset_value(asset_type: AssetType, value: str) -> str:
     if asset_type not in {
         "ip_address", "hostname", "domain", "network", "url",
         "application", "cloud_resource", "device", "software_component", "host",
-        "container_instance", "container_image",
+        "container_instance", "container_image", "oci_image",
     }:
         raise ValueError("Unsupported asset type.")
     candidate = value.strip()
@@ -120,6 +121,7 @@ AssetRelationshipType = Literal[
     "depends_on",
     "runs_image",
     "runs_on_host",
+    "has_manifest",
 ]
 
 

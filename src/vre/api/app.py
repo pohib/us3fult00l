@@ -39,6 +39,7 @@ from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
+from vre.input.docker_image import parse_docker_image_inspect_json
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
@@ -61,6 +62,7 @@ from vre.storage import (
     get_scope_policy,
     get_task,
     get_task_artifact,
+    import_docker_image_inventory,
     import_docker_inventory,
     list_asset_observations,
     list_asset_relationships,
@@ -430,6 +432,27 @@ def import_engagement_container_inventory_endpoint(
     try:
         inventory = parse_docker_inspect_json(request.raw_text)
         return import_docker_inventory(
+            engagement_id,
+            inventory,
+            source_name=request.source_name,
+            created_by=request.created_by,
+        )
+    except ScanParseError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/v1/engagements/{engagement_id}/docker-image-inventory")
+def import_engagement_docker_image_inventory_endpoint(
+    engagement_id: str, request: DockerInventoryImportRequest
+) -> dict[str, object]:
+    """Import Docker image inspect output and exact OCI manifest digest mappings."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    try:
+        inventory = parse_docker_image_inspect_json(request.raw_text)
+        return import_docker_image_inventory(
             engagement_id,
             inventory,
             source_name=request.source_name,

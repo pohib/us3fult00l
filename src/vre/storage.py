@@ -71,6 +71,7 @@ from vre.cwe_intelligence import (
     normalize_cwe_id,
 )
 from vre.input.docker import DockerInventory
+from vre.input.docker_image import DockerImageInventory
 
 
 @lru_cache(maxsize=4)
@@ -1193,7 +1194,7 @@ def add_asset_relationship(
         raise ValueError("Unsupported relationship confidence.")
     allowed_types = {
         "contains_component", "runs_component", "serves_application",
-        "hosts_service", "depends_on", "runs_image", "runs_on_host",
+        "hosts_service", "depends_on", "runs_image", "runs_on_host", "has_manifest",
     }
     if relationship_type not in allowed_types:
         raise ValueError("Unsupported asset relationship type.")
@@ -1578,6 +1579,164 @@ def import_docker_inventory(
         "asset_observations": asset_count,
         "relationships_created": relationship_count,
         "containers": imported_containers,
+        "warnings": inventory.warnings,
+        "imported_at": imported_at.isoformat(),
+    }
+
+
+
+def import_docker_image_inventory(
+    engagement_id: str,
+    inventory: DockerImageInventory,
+    *,
+    source_name: str | None = None,
+    created_by: str = "operator",
+) -> dict[str, object]:
+    """Persist Docker image config IDs and exact OCI RepoDigest mappings."""
+    source_content = inventory.source_content.encode("utf-8")
+    source_sha256 = hashlib.sha256(source_content).hexdigest()
+    if source_sha256 != inventory.source_sha256:
+        raise ValueError("Docker image inventory source SHA-256 does not match its original content.")
+    actor = created_by.strip()
+    normalized_source = source_name.strip() if source_name is not None else None
+    if not actor or len(actor) > 256:
+        raise ValueError("Inventory actor must contain 1 to 256 characters.")
+    if normalized_source == "" or (normalized_source is not None and len(normalized_source) > 256):
+        raise ValueError("Inventory source name must contain 1 to 256 characters.")
+    artifact_content = inventory.model_dump_json().encode("utf-8")
+    artifact_sha256 = hashlib.sha256(artifact_content).hexdigest()
+    imported_at = datetime.now(UTC)
+    import_id = str(uuid4())
+    asset_count = 0
+    relationship_count = 0
+    imported_images: list[dict[str, object]] = []
+
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT project_id, status FROM engagements WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError(f"Unknown engagement: {engagement_id}")
+        if engagement["status"] != "active":
+            raise ValueError("Cannot import Docker image inventory into a non-active engagement.")
+        connection.execute(
+            """
+            INSERT INTO container_inventory_artifacts (
+                sha256, media_type, content, size_bytes, created_at
+            ) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (sha256) DO NOTHING
+            """,
+            (
+                artifact_sha256, "application/vnd.aptt.docker-image-inventory+json",
+                artifact_content, len(artifact_content), imported_at,
+            ),
+        )
+        artifact = connection.execute(
+            "SELECT media_type, size_bytes, content FROM container_inventory_artifacts "
+            "WHERE sha256 = ?",
+            (artifact_sha256,),
+        ).fetchone()
+        if (
+            artifact is None
+            or artifact["media_type"] != "application/vnd.aptt.docker-image-inventory+json"
+            or artifact["size_bytes"] != len(artifact_content)
+            or bytes(artifact["content"]) != artifact_content
+        ):
+            raise ValueError("Existing Docker image artifact failed content integrity checks.")
+        connection.execute(
+            """
+            INSERT INTO docker_image_inventory_imports (
+                import_id, engagement_id, sha256, source_sha256, source_name, image_count,
+                created_by, imported_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                import_id, engagement_id, artifact_sha256, source_sha256, normalized_source,
+                len(inventory.images), actor, imported_at,
+            ),
+        )
+        for item in inventory.images:
+            source_ref = f"docker-image-inventory:{import_id}:{item.image_config_digest}"
+            config_asset, _ = _persist_asset_observation(
+                connection,
+                engagement_id=engagement_id,
+                project_id=engagement["project_id"],
+                asset_type="container_image",
+                canonical_value=f"docker-image-config:{item.image_config_digest}",
+                display_name=item.repo_tags[0] if item.repo_tags else item.image_config_digest,
+                source="docker_image_inspect",
+                source_ref=source_ref,
+                confidence="high",
+                details=item.model_dump(mode="json"),
+                observed_at=imported_at,
+                created_by=actor,
+                created_at=imported_at,
+            )
+            asset_count += 1
+            manifest_ids: list[str] = []
+            for repo_digest in item.repo_digests:
+                manifest_asset, _ = _persist_asset_observation(
+                    connection,
+                    engagement_id=engagement_id,
+                    project_id=engagement["project_id"],
+                    asset_type="oci_image",
+                    canonical_value=f"oci:{repo_digest}",
+                    display_name=repo_digest,
+                    source="docker_image_inspect",
+                    source_ref=source_ref,
+                    confidence="high",
+                    details={
+                        "manifest_digest_reference": repo_digest,
+                        "digest_kind": "oci_manifest_digest",
+                        "repo_tags": item.repo_tags,
+                        "image_config_digest": item.image_config_digest,
+                    },
+                    observed_at=imported_at,
+                    created_by=actor,
+                    created_at=imported_at,
+                )
+                asset_count += 1
+                evidence = {
+                    "docker_image_inspect_fields": ["Id", "RepoDigests"],
+                    "image_config_digest": item.image_config_digest,
+                    "manifest_digest_reference": repo_digest,
+                    "identity_mapping": "explicit_same_image_inspect_record",
+                    "inference": False,
+                }
+                connection.execute(
+                    """
+                    INSERT INTO asset_relationships (
+                        relationship_id, engagement_id, source_asset_id, target_asset_id,
+                        relationship_type, source, source_ref, confidence, evidence_json,
+                        observed_at, created_at, created_by
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(uuid4()), engagement_id, config_asset.asset_id,
+                        manifest_asset.asset_id, "has_manifest", "docker_image_inspect",
+                        source_ref, "high", json.dumps(evidence, ensure_ascii=False),
+                        imported_at, imported_at, actor,
+                    ),
+                )
+                relationship_count += 1
+                manifest_ids.append(manifest_asset.asset_id)
+            imported_images.append({
+                "image_config_digest": item.image_config_digest,
+                "config_asset_id": config_asset.asset_id,
+                "manifest_asset_ids": manifest_ids,
+            })
+
+    return {
+        "import_id": import_id,
+        "engagement_id": engagement_id,
+        "source_sha256": source_sha256,
+        "artifact_sha256": artifact_sha256,
+        "source_name": normalized_source,
+        "image_count": len(inventory.images),
+        "asset_observations": asset_count,
+        "relationships_created": relationship_count,
+        "images": imported_images,
         "warnings": inventory.warnings,
         "imported_at": imported_at.isoformat(),
     }
