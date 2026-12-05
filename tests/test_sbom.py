@@ -284,3 +284,11 @@ def test_cli_text_report_renders_osv_advisories() -> None:
 
     assert "OSV package lookup: completed" in rendered
     assert "[OSV] GHSA-example-1234 | aliases: CVE-2025-12345" in rendered
+
+
+def test_parse_scan_preserves_exact_sbom_source_text_for_evidence() -> None:
+    source = '{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}\r\n'
+    result = parse_scan(ScanInput(raw_text=source, format="cyclonedx_json"))
+    assert result.source_content == source
+    assert result.source_sha256 is not None
+    assert "source_content" not in result.model_dump()
