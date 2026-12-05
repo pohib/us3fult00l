@@ -1162,3 +1162,11 @@ The supplied tree is the minimum taxonomy, not a claim that every article alread
 - Propagate class-based view route context to findings inside class methods, not only findings attached to the class declaration.
 - Added regression coverage for variable-backed nested includes, aliased route helpers, and method-level CSRF findings.
 - Still limited to statically assigned same-module patterns and view definitions; imported modules, dynamic mutation, DRF routers/ViewSets and deployment reachability remain unresolved.
+
+
+## 2026-12-05 Django authentication and authorization context
+
+- Static route-mapped findings now retain recognized Django authentication decorators (login_required), authorization decorators (permission_required and user_passes_test), and class-based view mixins (LoginRequiredMixin, PermissionRequiredMixin, UserPassesTestMixin).
+- Import aliases and method-level decorators are normalized using the existing AST alias and route context logic. No assessed application code is imported or executed.
+- This is contextual metadata, not a vulnerability verdict: a recognized decorator/mixin does not prove effective enforcement, and absence of one does not prove missing authorization. Object-level authorization, queryset scoping, DRF permission/authentication declarations, custom decorators/mixins, and cross-module resolution remain open.
+- Added regression tests for function-view decorators and class-based view mixins.
