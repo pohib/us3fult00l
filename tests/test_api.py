@@ -1196,6 +1196,16 @@ def test_api_returns_and_persists_component_cve_research(monkeypatch) -> None:
     assert body["component_research"][0]["candidates"][0]["affected"] == "unknown"
     assert body["component_research"][0]["advisories"][0]["advisory_id"] == "GHSA-example-1234"
     assert body["component_research"][0]["osv_lookup_status"] == "completed"
+    component_recommendations = [
+        item for item in body["recommendations"]
+        if item["tool"] == "component-review"
+    ]
+    assert len(component_recommendations) == 1
+    assert "GHSA-example-1234" in component_recommendations[0]["reason"]
+    assert component_recommendations[0]["tool_executable"] is False
+    assert "runtime/deployment asset" in " ".join(
+        component_recommendations[0]["missing_data"]
+    )
     assert body["components"][0]["cpe"] == [
         "cpe:2.3:a:openssl:openssl:3.0.2:*:*:*:*:*:*:*"
     ]
