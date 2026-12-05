@@ -39,13 +39,34 @@ class HostFingerprint(BaseModel):
     raw: dict[str, object] = Field(default_factory=dict)
 
 
+class ComponentFingerprint(BaseModel):
+    """Normalized software component imported from an SBOM, not a vulnerability finding."""
+
+    bom_ref: str | None = None
+    spdx_id: str | None = None
+    name: str
+    version: str | None = None
+    purl: str | None = None
+    cpe: list[str] = Field(default_factory=list)
+    supplier: str | None = None
+    group: str | None = None
+    ecosystem: str | None = None
+    scope: str | None = None
+    licenses: list[str] = Field(default_factory=list)
+    hashes: dict[str, str] = Field(default_factory=dict)
+    external_references: list[str] = Field(default_factory=list)
+    dependencies: list[str] = Field(default_factory=list)
+    source_format: Literal["cyclonedx", "spdx"]
+    raw: dict[str, object] = Field(default_factory=dict)
+
+
 class ScanInput(BaseModel):
     raw_text: str | None = Field(default=None, max_length=MAX_SCAN_INPUT_CHARS)
     format: Literal[
         "auto", "source_code", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml", "zap_xml",
         "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif", "trivy_json",
         "sqlmap_text", "whatweb_json", "masscan_json", "openvas_xml", "nikto_text",
-        "burp_xml", "grype_json", "osv_scanner_json", "json",
+        "burp_xml", "grype_json", "osv_scanner_json", "cyclonedx_json", "spdx_json", "json",
     ] = "auto"
     source_name: str | None = Field(default=None, max_length=256)
 
@@ -78,6 +99,7 @@ class ParseResult(BaseModel):
     services: list[ServiceFingerprint]
     hosts: list[HostFingerprint] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
+    components: list[ComponentFingerprint] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -201,6 +223,7 @@ class ResearchReport(BaseModel):
     services: list[ServiceResearch]
     hosts: list[HostFingerprint] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
+    components: list[ComponentFingerprint] = Field(default_factory=list)
     vulnerabilities: list[VulnerabilityCandidate] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     sources_queried: list[str] = Field(default_factory=list)
