@@ -336,3 +336,54 @@ def test_django_route_context_records_class_based_authentication_mixins() -> Non
             "django.contrib.auth.mixins.PermissionRequiredMixin"
         ],
     }
+
+
+def test_drf_route_context_records_viewset_permissions_and_authentication() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from rest_framework.views import APIView\\n"
+        "from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions\\n"
+        "from rest_framework.authentication import SessionAuthentication\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "class InvoiceView(APIView):\\n"
+        "    permission_classes = [IsAuthenticated, DjangoModelPermissions]\\n"
+        "    authentication_classes = [SessionAuthentication]\\n"
+        "    @csrf_exempt\\n"
+        "    def post(self, request):\\n"
+        "        return None\\n"
+        "urlpatterns = [path('api/invoices/', InvoiceView.as_view())]\\n",
+        "api.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    assert csrf.raw["drf_security_context"] == {
+        "permission_classes": [
+            "rest_framework.permissions.DjangoModelPermissions",
+            "rest_framework.permissions.IsAuthenticated",
+        ],
+        "authentication_classes": [
+            "rest_framework.authentication.SessionAuthentication"
+        ],
+    }
+
+
+def test_drf_action_decorator_permission_overrides_are_recorded() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from rest_framework.viewsets import ViewSet\\n"
+        "from rest_framework.decorators import action\\n"
+        "from rest_framework.permissions import IsAdminUser\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "class InvoiceViewSet(ViewSet):\\n"
+        "    @action(detail=True, methods=['post'], permission_classes=[IsAdminUser])\\n"
+        "    @csrf_exempt\\n"
+        "    def approve(self, request, pk=None):\\n"
+        "        return None\\n"
+        "urlpatterns = [path('api/invoices/', InvoiceViewSet.as_view({'post': 'approve'}))]\\n",
+        "api.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    assert csrf.raw["drf_security_context"] == {
+        "action_permission_classes": [
+            "rest_framework.permissions.IsAdminUser"
+        ]
+    }
