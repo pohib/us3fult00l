@@ -16,6 +16,7 @@ from vre.core.models import (
     HostFingerprint,
     ServiceFingerprint,
     ServiceResearch,
+    ComponentResearch,
     VulnerabilityCandidate,
 )
 from vre.cwe_intelligence import (
@@ -451,6 +452,7 @@ def generate_follow_up_recommendations(
     findings: Sequence[Finding] = (),
     vulnerabilities: Sequence[VulnerabilityCandidate] = (),
     persisted_cwe_hypotheses: Sequence[CweHypothesisRecord] = (),
+    component_research: Sequence[ComponentResearch] = (),
 ) -> list[FollowUpRecommendation]:
     """Build deterministic, narrowly scoped commands from observed evidence gaps.
 
@@ -986,6 +988,165 @@ def generate_follow_up_recommendations(
                 )
             )
 
+    # Component evidence is planned independently from host/service fingerprints:
+    # an SBOM component must not be assigned to a host without explicit correlation.
+    for item in component_research:
+        component = item.component
+        component_name = component.name.strip() or "unnamed component"
+        component_version = component.version.strip() if component.version else ""
+        package_identity = (
+            component.purl.strip() if component.purl
+            else f"{component.ecosystem or component.source_format}:"
+            f"{component.group + '/' if component.group else ''}{component_name}"
+        )
+        target = (
+            f"component:{component_name[:160]}"
+            + (f"@{component_version[:96]}" if component_version else "")
+        )
+        objective = "Validate SBOM component identity and vendor patch applicability"
+        recommendation_id = _recommendation_id(
+            package_identity[:1800], None, "component", objective
+        )
+        if recommendation_id in seen:
+            continue
+
+        missing: list[str] = []
+        context: list[str] = []
+        next_steps: list[str] = []
+        advisory_ids = sorted({
+            advisory.advisory_id for advisory in item.advisories
+            if advisory.advisory_id
+        })
+        cve_ids = sorted({
+            candidate.cve_id for candidate in item.candidates
+        })
+        unresolved_cves = sorted({
+            candidate.cve_id for candidate in item.candidates
+            if candidate.affected == "unknown"
+        })
+        not_affected_cves = sorted({
+            candidate.cve_id for candidate in item.candidates
+            if candidate.affected == "not_affected"
+        })
+
+        if not component_version:
+            missing.append("exact installed component version")
+            context.append("The SBOM component has no exact version.")
+        if not component.purl and not component.cpe:
+            missing.append("canonical package identity (PURL or CPE)")
+            context.append(
+                "The component has no PURL or CPE, limiting reliable advisory correlation."
+            )
+        if item.lookup_status != "completed":
+            missing.append(
+                f"completed NVD/CPE component lookup (status: {item.lookup_status})"
+            )
+            context.append(
+                f"NVD/CPE component research status is {item.lookup_status}; "
+                "a missing result is not a negative applicability decision."
+            )
+        if item.osv_lookup_status != "completed":
+            missing.append(
+                f"completed OSV package lookup (status: {item.osv_lookup_status})"
+            )
+            context.append(
+                f"OSV package research status is {item.osv_lookup_status}; "
+                "unsupported package types, missing versions, and source failures "
+                "must remain visible as evidence gaps."
+            )
+        if advisory_ids:
+            aliases = sorted({
+                alias for advisory in item.advisories for alias in advisory.aliases
+            })
+            context.append(
+                "OSV returned advisory record(s) for the queried package identity/version: "
+                + ", ".join(advisory_ids)
+                + (
+                    " (aliases: " + ", ".join(aliases[:12]) + ")"
+                    if aliases else ""
+                )
+                + ". This is a package-level advisory match, not proof that the "
+                "component is deployed on a particular runtime asset or exploitable."
+            )
+            missing.extend([
+                "runtime/deployment asset associated with this SBOM component",
+                "exact vendor build/revision and distribution backport status",
+                "vendor advisory or patch evidence for the installed build",
+            ])
+        elif item.osv_lookup_status == "completed":
+            context.append(
+                "OSV lookup completed without returning an advisory for this package "
+                "identity/version; this does not establish that the component is free "
+                "of vulnerabilities or vendor-specific advisories."
+            )
+            missing.extend([
+                "vendor security advisory coverage for this exact component build",
+                "runtime/deployment asset associated with this SBOM component",
+            ])
+        if unresolved_cves:
+            context.append(
+                "NVD CPE research produced CVE candidate(s) with unknown applicability: "
+                + ", ".join(unresolved_cves)
+                + ". A CPE match is a research lead, not confirmation."
+            )
+            missing.extend([
+                "vendor build and patch/backport applicability for CVE candidates: "
+                + ", ".join(unresolved_cves)
+            ])
+        if not_affected_cves:
+            context.append(
+                "Research currently labels these CVE candidate(s) not affected: "
+                + ", ".join(not_affected_cves)
+                + "; preserve and review the underlying applicability evidence."
+            )
+        if cve_ids and not unresolved_cves and not not_affected_cves:
+            context.append(
+                "CVE candidate records are present; review their individual applicability "
+                "evidence before treating any as relevant to this component."
+            )
+        if not missing:
+            # Even completed lookups do not establish deployment or vendor-build truth.
+            missing.extend([
+                "runtime/deployment asset associated with this SBOM component",
+                "vendor build/revision and backport evidence",
+            ])
+        missing = list(dict.fromkeys(missing))
+        if not context:
+            context.append(
+                "Component inventory was imported, but no correlated advisory result "
+                "establishes runtime deployment or vendor patch applicability."
+            )
+        seen.add(recommendation_id)
+        recommendations.append(
+            FollowUpRecommendation(
+                recommendation_id=recommendation_id,
+                reason=" ".join(context),
+                target=target,
+                missing_data=missing,
+                objective=objective,
+                tool="component-review",
+                command=(
+                    "No command generated: obtain or verify the package manifest, "
+                    "runtime deployment mapping, exact vendor build, and patch/backport "
+                    "evidence from an approved inventory or vendor source."
+                ),
+                expected_evidence=(
+                    "Validated package identity and version, SBOM source/hash, runtime "
+                    "asset mapping where available, vendor build/revision, and advisory/"
+                    "backport evidence with source provenance."
+                ),
+                priority="high" if advisory_ids or unresolved_cves else "medium",
+                status="suggested",
+                next_action=(
+                    "Review the original SBOM provenance, confirm that this component "
+                    "belongs to the assessed deployment, collect the exact vendor build "
+                    "and distribution revision, then reconcile vendor security advisories "
+                    "and backported fixes. Do not infer host association or exploitability "
+                    "from package presence alone."
+                ),
+            )
+        )
+
     # Attach explainable capability metadata to each recommendation. This is
     # advisory only: it neither checks local installation nor authorizes scope.
     for recommendation in recommendations:
@@ -994,6 +1155,12 @@ def generate_follow_up_recommendations(
             selection = select_tools(
                 domain=shell_domain,
                 action="authenticated_check",
+                preferred_tool_id=recommendation.tool,
+            )
+        elif recommendation.tool == "component-review":
+            selection = select_tools(
+                domain="software_supply_chain",
+                action="inventory_review",
                 preferred_tool_id=recommendation.tool,
             )
         else:
