@@ -130,7 +130,6 @@ def test_auto_detect_sarif() -> None:
     assert parse_scan(ScanInput(raw_text=raw)).parser == "sarif"
 
 
-
 def test_sarif_preserves_bounded_code_flow_locations_and_roles() -> None:
     document = {
         "version": "2.1.0",
@@ -217,3 +216,32 @@ def test_sarif_ignores_malformed_code_flow_entries() -> None:
     }
     finding = parse_sarif(json.dumps(document)).findings[0]
     assert "sarif_code_flows" not in finding.raw
+
+
+
+def test_sarif_code_flow_extraction_enforces_collection_limits() -> None:
+    physical_location = {
+        "physicalLocation": {
+            "artifactLocation": {"uri": "src/app.py"},
+            "region": {"startLine": 1},
+        }
+    }
+    location = {"location": physical_location}
+    thread_flow = {"locations": [location for _ in range(101)]}
+    code_flow = {"threadFlows": [thread_flow for _ in range(11)]}
+    document = {
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {"name": "CodeQL", "rules": [{"id": "rule-1"}]}},
+            "results": [{
+                "ruleId": "rule-1",
+                "codeFlows": [code_flow for _ in range(11)],
+            }],
+        }],
+    }
+
+    finding = parse_sarif(json.dumps(document)).findings[0]
+    flows = finding.raw["sarif_code_flows"]
+    assert len(flows) == 10
+    assert len(flows[0]["thread_flows"]) == 10
+    assert len(flows[0]["thread_flows"][0]["locations"]) == 100
