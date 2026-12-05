@@ -52,6 +52,8 @@ def test_cyclonedx_imports_root_nested_components_and_dependency_edges() -> None
     assert result.sbom_document is not None
     assert result.sbom_document.serial_number == "urn:uuid:example"
     assert result.sbom_document.subject_refs == ["app"]
+    assert result.source_content == json.dumps(document)
+    assert "source_content" not in result.model_dump()
     assert [(item.name, item.version) for item in result.components] == [
         ("payments-api", "2.4.0"),
         ("lodash", "4.17.20"),
@@ -124,6 +126,7 @@ def test_spdx_imports_package_identifiers_licenses_hashes_and_relationships() ->
     assert result.sbom_document is not None
     assert result.sbom_document.document_namespace == "https://example.test/spdx/unique-document"
     assert result.sbom_document.subject_refs == ["SPDXRef-openssl"]
+    assert result.source_content == json.dumps(document)
     assert result.sbom_document.created == "2026-12-06T00:00:00Z"
     assert len(result.components) == 2
     openssl = result.components[0]
