@@ -65,12 +65,12 @@ from vre.core.tasks import (
     transition_task,
 )
 from vre.core.timeline import EngagementTimelineEvent
-from vre.input.docker import DockerInventory
 from vre.cwe_intelligence import (
     extract_component_context,
     infer_cwe_hypotheses,
     normalize_cwe_id,
 )
+from vre.input.docker import DockerInventory
 
 
 @lru_cache(maxsize=4)
