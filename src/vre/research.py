@@ -20,6 +20,7 @@ from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.exploitdb import ExploitDBClient
 from vre.sources.github_poc import GitHubPoCClient
 from vre.sources.nvd import NVDClient
+from vre.sources.osv import OSVClient
 
 
 def _enrich_candidates(
@@ -134,6 +135,11 @@ def research_components(
     """Research SBOM components by exact CPE; package presence never proves applicability."""
     notes_by_component: dict[int, list[str]] = {}
     cpe_groups: dict[str, list[int]] = {}
+    osv_groups: dict[str, tuple[str, str | None, list[int]]] = {}
+    osv_supported_types = {
+        "pypi", "npm", "maven", "cargo", "golang", "nuget", "gem",
+        "hex", "pub", "swift", "cocoapods", "composer", "cran", "hackage",
+    }
 
     for index, component in enumerate(components):
         valid_cpes: list[str] = []
@@ -146,17 +152,42 @@ def research_components(
                 continue
             valid_cpes.append(normalized)
             cpe_groups.setdefault(normalized, []).append(index)
-        if not valid_cpes:
-            if component.purl:
+        if component.purl:
+            purl = component.purl.strip()
+            purl_type = (
+                purl[4:].split("/", 1)[0].casefold()
+                if purl.startswith("pkg:") and "/" in purl[4:]
+                else ""
+            )
+            purl_path = purl[4:].split("?", 1)[0].split("#", 1)[0] if purl.startswith("pkg:") else ""
+            purl_versioned = "@" in purl_path.rsplit("/", 1)[-1]
+            if purl_type in {"deb", "apk", "rpm"}:
                 notes_by_component.setdefault(index, []).append(
-                    "PURL is available, but no CPE was supplied. NVD CPE lookup was "
-                    "not attempted; package/ecosystem advisory lookup is not yet wired "
-                    "for this importer. Import SCA scanner results for this component."
+                    "OSV lookup skipped for distro package PURL. OSV package-URL queries "
+                    "may ignore distro qualifiers; use distro-aware SCA/vendor advisory "
+                    "evidence to account for backports and distribution revisions."
                 )
-            elif not component.cpe:
+            elif purl_type not in osv_supported_types:
                 notes_by_component.setdefault(index, []).append(
-                    "No CPE or PURL identifier is available; CVE lookup was not attempted."
+                    f"OSV lookup skipped: unsupported or unrecognized PURL type '{purl_type or 'unknown'}'."
                 )
+            elif not purl_versioned and not component.version:
+                notes_by_component.setdefault(index, []).append(
+                    "OSV lookup not attempted: PURL and component record contain no exact version."
+                )
+            else:
+                query_key = purl if purl_versioned else f"{purl}@{component.version}"
+                if query_key not in osv_groups:
+                    osv_groups[query_key] = (
+                        purl,
+                        None if purl_versioned else component.version,
+                        [],
+                    )
+                osv_groups[query_key][2].append(index)
+        elif not component.cpe:
+            notes_by_component.setdefault(index, []).append(
+                "No CPE or PURL identifier is available; CVE lookup was not attempted."
+            )
 
     warnings: list[str] = []
     sources: list[str] = []
@@ -219,6 +250,59 @@ def research_components(
     sources.extend(extra_sources)
     enriched_by_id = {candidate.cve_id: candidate for candidate in enriched}
 
+    advisories_by_component: dict[int, dict[str, Any]] = {}
+    osv_completed: set[int] = set()
+    osv_failed: set[int] = set()
+    osv_deferred: set[int] = set()
+    osv_queries = list(osv_groups.items())
+    osv_limit = max(settings.osv_component_query_limit, 1)
+    selected_osv_queries = osv_queries[:osv_limit]
+    if len(osv_queries) > osv_limit:
+        warnings.append(
+            f"OSV component lookup budget reached ({osv_limit} unique PURL/version queries); "
+            f"{len(osv_queries) - osv_limit} component queries were deferred."
+        )
+    if selected_osv_queries:
+        sources.append("OSV")
+        try:
+            with OSVClient(
+                timeout=settings.http_timeout_seconds,
+                user_agent=settings.http_user_agent,
+            ) as client:
+                for query_position, (query_key, (purl, version, indexes)) in enumerate(
+                    selected_osv_queries
+                ):
+                    try:
+                        advisories = client.fetch_by_purl(purl, version)
+                    except (SourceUnavailableError, ValueError) as exc:
+                        warnings.append(f"OSV lookup failed for {query_key}: {exc}")
+                        osv_failed.update(indexes)
+                        for _, (_, _, remaining_indexes) in selected_osv_queries[
+                            query_position + 1:
+                        ]:
+                            osv_deferred.update(remaining_indexes)
+                        break
+                    osv_completed.update(indexes)
+                    for index in indexes:
+                        target = advisories_by_component.setdefault(index, {})
+                        for advisory in advisories:
+                            target.setdefault(advisory.advisory_id, advisory)
+        except SourceUnavailableError as exc:
+            warnings.append(str(exc))
+            osv_failed.update(
+                index
+                for _, (_, _, indexes) in selected_osv_queries
+                for index in indexes
+            )
+    for _, (_, _, indexes) in osv_queries[osv_limit:]:
+        osv_deferred.update(indexes)
+    selected_osv_indexes = {
+        index
+        for _, (_, _, indexes) in selected_osv_queries
+        for index in indexes
+    }
+    osv_deferred.update(selected_osv_indexes - osv_completed - osv_failed)
+
     results: list[ComponentResearch] = []
     for index, component in enumerate(components):
         component_completed = index in completed
@@ -246,7 +330,21 @@ def research_components(
                     for cve_id in candidates_by_component.get(index, {})
                     if cve_id in enriched_by_id
                 ],
+                advisories=list(advisories_by_component.get(index, {}).values()),
                 notes=notes_by_component.get(index, []),
+                osv_lookup_status=(
+                    "partial"
+                    if index in osv_failed and (index in osv_completed or index in osv_deferred)
+                    else "failed"
+                    if index in osv_failed
+                    else "partial"
+                    if index in osv_deferred and index in osv_completed
+                    else "deferred"
+                    if index in osv_deferred
+                    else "completed"
+                    if index in osv_completed
+                    else "not_attempted"
+                ),
                 lookup_status=status,
             )
         )
