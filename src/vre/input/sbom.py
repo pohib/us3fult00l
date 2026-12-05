@@ -23,12 +23,20 @@ def _text(value: Any) -> str | None:
 
 
 def _strings(value: Any, *, limit: int = 100) -> list[str]:
+    if isinstance(value, str):
+        return [value[:_MAX_TEXT]] if value.strip() else []
     if not isinstance(value, list):
         return []
     return list(dict.fromkeys(
         item[:_MAX_TEXT] for item in value
         if isinstance(item, str) and item.strip()
     ))[:limit]
+
+
+def _purl_ecosystem(value: str | None) -> str | None:
+    if not value or not value.startswith("pkg:"):
+        return None
+    return value[4:].split("/", 1)[0].split("@", 1)[0] or None
 
 
 def _supplier(value: Any) -> str | None:
@@ -90,7 +98,7 @@ def _cyclonedx_component(
         cpe=_strings(value.get("cpe")),
         supplier=_supplier(value.get("supplier")),
         group=_text(value.get("group")),
-        ecosystem=_text(value.get("type")),
+        ecosystem=_purl_ecosystem(_text(value.get("purl"))),
         scope=_text(value.get("scope")),
         licenses=_cyclonedx_licenses(value.get("licenses")),
         hashes=_cyclonedx_hashes(value.get("hashes")),
@@ -250,7 +258,6 @@ def parse_spdx_json(text: str) -> ParseResult:
         raise ScanParseError("SPDX JSON must contain a 'packages' array")
 
     dependencies: dict[str, list[str]] = {}
-    reverse_dependencies: dict[str, list[str]] = {}
     relationships = payload.get("relationships")
     if isinstance(relationships, list):
         for relationship in relationships[:_MAX_COMPONENTS * 4]:
@@ -262,10 +269,8 @@ def parse_spdx_json(text: str) -> ParseResult:
             if not source or not target or kind != "DEPENDS_ON":
                 continue
             dependencies.setdefault(source, []).append(target)
-            reverse_dependencies.setdefault(target, []).append(source)
 
     components: list[ComponentFingerprint] = []
-    package_ids: set[str] = set()
     truncated = False
     for package in raw_packages[:_MAX_COMPONENTS]:
         if not isinstance(package, dict):
@@ -300,6 +305,7 @@ def parse_spdx_json(text: str) -> ParseResult:
             version=_text(package.get("versionInfo")),
             purl=purl,
             cpe=cpes,
+            ecosystem=_purl_ecosystem(purl),
             supplier=supplier,
             scope=_text(package.get("primaryPackagePurpose")),
             licenses=_spdx_licenses(package),
@@ -313,18 +319,10 @@ def parse_spdx_json(text: str) -> ParseResult:
                 if isinstance(package.get(key), (str, bool))
             },
         ))
-        if spdx_id:
-            package_ids.add(spdx_id)
-
     if len(raw_packages) > _MAX_COMPONENTS:
         truncated = True
     if truncated:
         warnings.append(f"SPDX package inventory was truncated at {_MAX_COMPONENTS} packages.")
-    for component in components:
-        if component.spdx_id:
-            component.dependencies = list(dict.fromkeys(
-                component.dependencies + reverse_dependencies.get(component.spdx_id, [])
-            ))
     if not components:
         warnings.append("SPDX document contains no recognizable package records.")
     return ParseResult(
