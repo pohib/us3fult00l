@@ -174,3 +174,51 @@ def test_invalid_sbom_documents_are_rejected() -> None:
         parse_cyclonedx_json('{"components": []}')
     with pytest.raises(ScanParseError, match="SPDX"):
         parse_spdx_json('{"packages": []}')
+
+
+
+@pytest.mark.parametrize("input_format", ["cyclonedx_json", "spdx_json"])
+def test_cli_accepts_explicit_sbom_formats(input_format: str) -> None:
+    from vre.main import _build_parser
+
+    args = _build_parser().parse_args(["analyze", "--format", input_format, "-"])
+    assert args.format == input_format
+
+
+def test_cli_text_report_renders_component_cve_candidates() -> None:
+    from vre.core.models import (
+        ComponentResearch,
+        ResearchReport,
+        VulnerabilityCandidate,
+    )
+    from vre.main import _render_text
+
+    component = ComponentFingerprint(
+        name="openssl",
+        version="3.0.2",
+        purl="pkg:generic/openssl@3.0.2",
+        source_format="cyclonedx",
+    )
+    report = ResearchReport(
+        parser="cyclonedx_json",
+        services=[],
+        components=[component],
+        component_research=[
+            ComponentResearch(
+                component=component,
+                candidates=[
+                    VulnerabilityCandidate(
+                        cve_id="CVE-2025-12345",
+                        affected="unknown",
+                        confidence="unverified",
+                    )
+                ],
+                lookup_status="completed",
+            )
+        ],
+    )
+
+    rendered = _render_text(report)
+
+    assert "[COMPONENT] openssl@3.0.2" in rendered
+    assert "[CVE] CVE-2025-12345 | applicability: unknown" in rendered
