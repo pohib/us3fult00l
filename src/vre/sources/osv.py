@@ -204,7 +204,7 @@ class OSVClient:
     def close(self) -> None:
         self._client.close()
 
-    def __enter__(self) -> "OSVClient":
+    def __enter__(self) -> OSVClient:
         return self
 
     def __exit__(self, *_: object) -> None:
