@@ -22,6 +22,8 @@ from vre.core.scope import (
 )
 from vre.storage import (
     add_asset_observation,
+    add_asset_relationship,
+    list_asset_relationships,
     create_engagement,
     create_project,
     get_asset,
@@ -1015,3 +1017,82 @@ def test_sbom_component_identity_is_bounded_for_long_purls() -> None:
     assert len(assets) == 1
     assert len(assets[0]["asset"].canonical_value) <= 2048
     assert assets[0]["asset"].canonical_value.startswith("sbom:sha256:")
+
+
+def test_asset_relationships_require_same_engagement_and_preserve_evidence() -> None:
+    project = create_project("Runtime component attribution")
+    engagement = create_engagement(project.project_id, "Container assessment")
+    other_engagement = create_engagement(project.project_id, "Separate campaign")
+    container, _ = add_asset_observation(
+        engagement.engagement_id, "device", "container:sha256:abc123",
+        source="container-inventory", source_ref="artifact:container-scan:1",
+        confidence="high", details={"image_digest": "sha256:abc123"},
+    )
+    component, _ = add_asset_observation(
+        engagement.engagement_id, "software_component", "pkg:pypi/django@5.1.4",
+        source="cyclonedx_json", source_ref="report:77",
+        confidence="high", details={"purl": "pkg:pypi/django@5.1.4"},
+    )
+    other_asset, _ = add_asset_observation(
+        other_engagement.engagement_id, "software_component",
+        "pkg:pypi/requests@2.32.0",
+        source="cyclonedx_json", source_ref="report:88",
+    )
+
+    relationship = add_asset_relationship(
+        engagement.engagement_id,
+        container.asset_id,
+        component.asset_id,
+        "contains_component",
+        source="container-sbom-correlation",
+        source_ref="artifact:container-scan:1",
+        confidence="high",
+        evidence={
+            "container_image_digest": "sha256:abc123",
+            "sbom_component_purl": "pkg:pypi/django@5.1.4",
+            "correlation_method": "image-digest-bound-sbom",
+        },
+    )
+    assert relationship.source_asset_id == container.asset_id
+    assert relationship.target_asset_id == component.asset_id
+    assert relationship.confidence == "high"
+    assert relationship.evidence["correlation_method"] == "image-digest-bound-sbom"
+    assert list_asset_relationships(engagement.engagement_id) == [relationship]
+    assert list_asset_relationships(engagement.engagement_id, asset_id=component.asset_id) == [
+        relationship
+    ]
+    assert list_asset_relationships(other_engagement.engagement_id) == []
+
+    with pytest.raises(ValueError, match="linked to this engagement"):
+        add_asset_relationship(
+            engagement.engagement_id,
+            container.asset_id,
+            other_asset.asset_id,
+            "contains_component",
+            source="test",
+            source_ref="artifact:test:1",
+        )
+
+
+def test_asset_relationship_rejects_self_links_and_unknown_types() -> None:
+    project = create_project("Relationship validation")
+    engagement = create_engagement(project.project_id, "Validation")
+    asset, _ = add_asset_observation(
+        engagement.engagement_id, "hostname", "app.example.test",
+        source="manual", source_ref="note:1",
+    )
+    with pytest.raises(ValueError, match="distinct assets"):
+        add_asset_relationship(
+            engagement.engagement_id, asset.asset_id, asset.asset_id,
+            "hosts_service", source="manual", source_ref="note:2",
+        )
+    other, _ = add_asset_observation(
+        engagement.engagement_id, "hostname", "api.example.test",
+        source="manual", source_ref="note:3",
+    )
+    with pytest.raises(ValueError, match="Unsupported asset relationship type"):
+        add_asset_relationship(
+            engagement.engagement_id, asset.asset_id, other.asset_id,
+            "remediates", source="manual", source_ref="note:4",
+        )
+
