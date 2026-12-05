@@ -379,3 +379,10 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - The first CI run for the serializer/object-permission metadata slice exposed two regression-test expectation mismatches: Python comparison operators were serialized as AST class names, and imported serializer/permission references were shortened before unresolved reporting.
 - Comparison metadata now uses readable operator tokens (for example == and !=). Unresolved imported references retain their fully qualified module path so consumers can identify the dependency that could not be inspected.
 - This is a correctness/metadata fix, not a change to the security interpretation. Same-module resolution remains bounded to the current source file.
+
+
+## 2026-12-06 DRF action-specific metadata
+
+- Added drf_action_context records keyed by the actual ViewSet action method. The static record preserves detail, HTTP methods, URL path/name, and method-specific permission, authentication, and serializer overrides when expressed as literal decorator arguments.
+- Action serializer declarations are also included in the existing serializer-resolution pass; action permission/authentication declarations remain available in the existing aggregate compatibility metadata.
+- This remains syntax-level metadata. It does not resolve router-generated URL patterns, dynamic decorator arguments, inherited action definitions, runtime settings defaults, or prove that an override is effective at runtime.

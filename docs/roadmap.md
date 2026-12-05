@@ -1261,3 +1261,6 @@ The supplied tree is the minimum taxonomy, not a claim that every article alread
 The non-executing Python AST analyzer now retains route-mapped Django/DRF context for queryset filters, recognized object lookups and identifier fields, common ownership-related filter fields, and safe ownership expression paths (simple names/attributes only). DRF metadata includes statically declared lookup_field, lookup_url_kwarg, serializer_class, and @action(detail=True) names. Same-method single-assignment queryset aliases and common queryset chains are followed conservatively.
 
 This metadata supports later CWE-639 hypothesis generation; it is not an IDOR verdict and does not prove authorization. The analyzer still needs to inspect custom get_object()/get_queryset() semantics, bind the ownership expression to the authenticated principal and exact retrieved object, resolve serializer relation graphs and object-level permission implementations, and model cross-method/cross-module/dynamic behavior. Do not mark CWE-639 or Django Security Intelligence complete.
+
+
+- DRF ViewSet action metadata is now recorded per method in drf_action_context, including literal detail, HTTP methods, URL naming, and action-level serializer/permission/authentication overrides. This is static context only; router resolution and runtime enforcement remain open.

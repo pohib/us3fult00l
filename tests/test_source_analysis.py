@@ -673,3 +673,59 @@ def test_drf_external_serializer_and_permission_remain_unresolved() -> None:
             "resolution": "external_or_unresolved",
         }
     ]
+
+
+def test_drf_action_context_keeps_method_specific_overrides() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "from rest_framework.decorators import action\n"
+        "from rest_framework.viewsets import ViewSet\n"
+        "class InvoiceSerializer: pass\n"
+        "class InvoiceDetailSerializer: pass\n"
+        "class IsInvoiceOwner: pass\n"
+        "class IsInvoiceAuditor: pass\n"
+        "class InvoiceViewSet(ViewSet):\n"
+        "    serializer_class = InvoiceSerializer\n"
+        "    @action(detail=True, methods=['get'], permission_classes=[IsInvoiceOwner], "
+        "serializer_class=InvoiceDetailSerializer, url_path='export-invoice')\n"
+        "    @csrf_exempt\n"
+        "    def export(self, request, pk=None):\n"
+        "        return self.get_object()\n"
+        "    @action(detail=False, methods=['post'], permission_classes=[IsInvoiceAuditor], "
+        "url_name='bulk-export')\n"
+        "    def bulk_export(self, request):\n"
+        "        return Response()\n"
+        "urlpatterns = [path('invoices/', InvoiceViewSet.as_view())]\n",
+        "views.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    actions = {
+        item["action"]: item for item in csrf.raw["drf_action_context"]
+    }
+    assert actions["export"] == {
+        "action": "export",
+        "detail": True,
+        "methods": ["get"],
+        "permission_classes": ["IsInvoiceOwner"],
+        "serializer_class": "InvoiceDetailSerializer",
+        "url_path": "export-invoice",
+    }
+    assert actions["bulk_export"] == {
+        "action": "bulk_export",
+        "detail": False,
+        "methods": ["post"],
+        "permission_classes": ["IsInvoiceAuditor"],
+        "url_name": "bulk-export",
+    }
+    assert csrf.raw["drf_object_access_context"]["detail_actions"] == ["export"]
+    assert "IsInvoiceOwner" in csrf.raw["drf_security_context"][
+        "action_permission_classes"
+    ]
+    assert "IsInvoiceAuditor" in csrf.raw["drf_security_context"][
+        "action_permission_classes"
+    ]
+    serializer_names = {
+        item["serializer"] for item in csrf.raw["drf_serializer_context"]
+    }
+    assert {"InvoiceSerializer", "InvoiceDetailSerializer"} <= serializer_names

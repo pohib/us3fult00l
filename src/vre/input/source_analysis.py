@@ -484,6 +484,7 @@ def _attach_django_route_context(
                                 if isinstance(item, (ast.Name, ast.Attribute))
                             })
                         )
+                drf_action_context: list[dict[str, object]] = []
                 for method in view_definition.body:
                     if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
                         continue
@@ -493,6 +494,7 @@ def _attach_django_route_context(
                         decorator_name = _name(decorator.func, aliases).rsplit(".", 1)[-1]
                         if decorator_name != "action":
                             continue
+                        action_record: dict[str, object] = {"action": method.name}
                         detail_keyword = next(
                             (
                                 keyword.value
@@ -501,30 +503,56 @@ def _attach_django_route_context(
                             ),
                             None,
                         )
-                        if isinstance(detail_keyword, ast.Constant) and (
-                            detail_keyword.value is True
+                        if isinstance(detail_keyword, ast.Constant) and isinstance(
+                            detail_keyword.value, bool
                         ):
-                            drf_object_access["detail_actions"].append(method.name)
+                            action_record["detail"] = detail_keyword.value
+                            if detail_keyword.value:
+                                drf_object_access["detail_actions"].append(method.name)
                         for keyword in decorator.keywords:
-                            if keyword.arg not in {"permission_classes", "authentication_classes"}:
-                                continue
-                            values = (
-                                keyword.value.elts
-                                if isinstance(keyword.value, (ast.List, ast.Tuple))
-                                else [keyword.value]
-                            )
-                            key = (
-                                "action_permission_classes"
-                                if keyword.arg == "permission_classes"
-                                else "action_authentication_classes"
-                            )
-                            drf_controls[key].extend(
-                                sorted({
+                            if keyword.arg in {"permission_classes", "authentication_classes"}:
+                                values = (
+                                    keyword.value.elts
+                                    if isinstance(keyword.value, (ast.List, ast.Tuple))
+                                    else [keyword.value]
+                                )
+                                references = sorted({
                                     _name(item, aliases)
                                     for item in values
                                     if isinstance(item, (ast.Name, ast.Attribute))
                                 })
-                            )
+                                action_record[keyword.arg] = references
+                                key = (
+                                    "action_permission_classes"
+                                    if keyword.arg == "permission_classes"
+                                    else "action_authentication_classes"
+                                )
+                                drf_controls[key].extend(references)
+                            elif keyword.arg == "serializer_class" and isinstance(
+                                keyword.value, (ast.Name, ast.Attribute)
+                            ):
+                                action_record["serializer_class"] = _name(
+                                    keyword.value, aliases
+                                )
+                                drf_object_access["serializer_class"].append(
+                                    action_record["serializer_class"]
+                                )
+                            elif keyword.arg in {"url_path", "url_name"} and isinstance(
+                                keyword.value, ast.Constant
+                            ) and isinstance(keyword.value.value, str):
+                                action_record[keyword.arg] = keyword.value.value
+                            elif keyword.arg == "methods" and isinstance(
+                                keyword.value, (ast.List, ast.Tuple)
+                            ):
+                                action_record["methods"] = sorted({
+                                    item.value.lower()
+                                    for item in keyword.value.elts
+                                    if isinstance(item, ast.Constant)
+                                    and isinstance(item.value, str)
+                                })
+                        drf_action_context.append(action_record)
+                if drf_action_context:
+                    finding.raw["drf_action_context"] = drf_action_context
                 normalized_drf = {
                     key: sorted(set(values))
                     for key, values in drf_controls.items()
