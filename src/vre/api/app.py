@@ -37,7 +37,7 @@ from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
-from vre.research import research_cves, research_services
+from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
     create_cwe_hypothesis,
@@ -162,12 +162,16 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         service_results, service_warnings, service_sources = research_services(
             parsed.services
         )
+        component_research, component_warnings, component_sources = research_components(
+            parsed.components
+        )
     else:
         vulnerabilities, research_warnings, cve_sources = [], [], []
         service_results = [
             ServiceResearch(fingerprint=item) for item in parsed.services
         ]
         service_warnings, service_sources = [], []
+        component_research, component_warnings, component_sources = [], [], []
     persisted_cwe_hypotheses = (
         get_engagement_cwe_hypotheses(request.engagement_id)
         if request.engagement_id is not None else []
@@ -199,9 +203,14 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         hosts=parsed.hosts,
         findings=parsed.findings,
         components=parsed.components,
+        component_research=component_research,
         vulnerabilities=vulnerabilities,
-        warnings=[*parsed.warnings, *research_warnings, *service_warnings],
-        sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
+        warnings=[
+            *parsed.warnings, *research_warnings, *service_warnings, *component_warnings
+        ],
+        sources_queried=list(dict.fromkeys(
+            [*cve_sources, *service_sources, *component_sources]
+        )),
         recommendations=recommendations,
     )
     if request.store:
