@@ -435,12 +435,23 @@ def _render_text(report: ResearchReport) -> str:
                 component.model_dump_json()
             )
             if research is not None:
-                lines.append("    CVE lookup: " + research.lookup_status)
+                lines.append("    NVD CPE lookup: " + research.lookup_status)
+                lines.append("    OSV package lookup: " + research.osv_lookup_status)
                 for candidate in research.candidates:
                     lines.append(
                         "    [CVE] " + candidate.cve_id
                         + " | applicability: " + candidate.affected
                         + " | confidence: " + candidate.confidence
+                    )
+                for advisory in research.advisories:
+                    aliases = (
+                        " | aliases: " + ", ".join(advisory.aliases)
+                        if advisory.aliases else ""
+                    )
+                    lines.append(
+                        "    [OSV] " + advisory.advisory_id
+                        + aliases
+                        + " | " + (advisory.summary or "No summary")
                     )
                 for note in research.notes:
                     lines.append("    Note: " + note)
