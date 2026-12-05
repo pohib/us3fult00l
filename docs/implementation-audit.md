@@ -397,3 +397,17 @@ The chain distinguishes `static_context_linked` from `insufficient_evidence`; it
 Regression coverage includes a detail action linked to a route parameter, writable versus read-only serializer relations, unresolved imported permissions, permission classes without local object-permission methods, and lookups whose values do not match route parameters.
 
 This is a bounded same-file static correlation step, not completion of CWE-639 across Django/DRF. Cross-module and inherited declarations, router-generated routes, dynamic serializer/permission selection, runtime queryset semantics, indirect identifier flows, and proof of authorization behavior remain open.
+
+
+## 2026-12-06 CWE-639 channel coverage decision
+
+The accepted CWE-639 scope is explicitly **Whitebox + Blackbox + Hybrid**, not source analysis alone. The roadmap now defines the acceptance criteria for all three channels and their common CWE Intelligence evidence lifecycle.
+
+Implementation status at this audit point:
+
+- **Whitebox:** partial. The Python AST analyzer records Django/DRF route, object lookup, serializer relation, action, and permission context. The latest `drf_object_access_chain` is same-file/static and reports evidence gaps; it does not prove effective authorization or complete CWE-639 coverage.
+- **Blackbox:** not implemented as a CWE-639 capability. Existing scanner parsers and the initial Nmap execution service do not constitute an object-level authorization tester for arbitrary running web applications/APIs. No framework-neutral endpoint/object model, paired-identity comparison workflow, or protected-object side-effect verification has been established.
+- **Hybrid:** not implemented. No service currently correlates dynamic object-access evidence with source-level Django/DRF chains while preserving each channel's provenance.
+- **CWE Intelligence integration:** the repository has a partial persistent CWE hypothesis lifecycle and scanner-report materialization, but the new source-analysis chain and future dynamic authorization observations are not yet integrated as a complete, validated CWE-639 workflow.
+
+Do not mark CWE-639 complete until regression coverage includes secure and vulnerable read/update/delete/link/bulk/nested/tenant scenarios, multiple identities or an explicit missing-ground-truth state, response and side-effect verification, framework-independent Blackbox targets, static-only and dynamic-only engagements, and Hybrid corroboration/conflict cases. HTTP status codes or response differences alone must not validate an IDOR hypothesis.
