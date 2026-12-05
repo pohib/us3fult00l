@@ -23,7 +23,6 @@ from vre.core.scope import (
 from vre.storage import (
     add_asset_observation,
     add_asset_relationship,
-    list_asset_relationships,
     create_engagement,
     create_project,
     get_asset,
@@ -36,6 +35,7 @@ from vre.storage import (
     get_report,
     get_scope_policy,
     list_asset_observations,
+    list_asset_relationships,
     list_assets,
     list_engagements,
     list_finding_events,
