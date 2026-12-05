@@ -380,7 +380,7 @@ Early development. The parser layer currently supports Nmap normal/XML/grepable 
 
 ## SBOM component inventory imports
 
-APTT imports CycloneDX JSON and SPDX 2.2/2.3 JSON as normalized component inventory, separate from vulnerability findings. The importers preserve package identity (PURL/CPE), version, supplier, licenses, hashes, external references, and dependency relationships where supplied. Component inventory is carried by the normalized parse/report models so CVE Intelligence can correlate installed components with advisory and affected-version evidence. An SBOM component by itself is not a vulnerability finding and does not prove that a CVE affects the deployed asset. Scanner provenance and the original uploaded artifact hash remain attached to the parse result.
+APTT imports CycloneDX JSON and SPDX 2.2/2.3 JSON as normalized component inventory, separate from vulnerability findings. The importers preserve package identity (PURL/CPE), version, supplier, licenses, hashes, external references, and dependency relationships where supplied. Component inventory is carried by the normalized parse/report models. Components with CPE identifiers can be correlated with NVD CVE candidates; PURL-only ecosystem lookups (including direct OSV API queries) remain planned. An SBOM component or NVD CPE lookup hit by itself is not a vulnerability finding and does not prove that a CVE affects the deployed asset. Scanner provenance and the original uploaded artifact hash remain attached to the parse result.
 
 ## Optional source/configuration context helper (not a SAST engine)
 
