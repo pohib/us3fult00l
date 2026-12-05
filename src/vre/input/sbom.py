@@ -112,7 +112,7 @@ def _cyclonedx_component(
         dependencies=dependencies.get(bom_ref or "", []),
         source_format="cyclonedx",
         raw={
-            key: value[key]
+            key: value[key][:_MAX_TEXT]
             for key in ("type", "author", "description", "publisher")
             if isinstance(value.get(key), str)
         },
@@ -314,7 +314,11 @@ def parse_spdx_json(text: str) -> ParseResult:
             dependencies=list(dict.fromkeys(dependencies.get(spdx_id or "", []))),
             source_format="spdx",
             raw={
-                key: package[key]
+                key: (
+                    package[key][:_MAX_TEXT]
+                    if isinstance(package[key], str)
+                    else package[key]
+                )
                 for key in ("filesAnalyzed", "packageFileName", "sourceInfo")
                 if isinstance(package.get(key), (str, bool))
             },
