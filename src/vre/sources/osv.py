@@ -39,10 +39,15 @@ def _affected_ranges(value: Any) -> list[str]:
             if isinstance(package, dict)
             else ""
         )
-        for version_range in affected.get("ranges", [])[:10]:
+        ranges = affected.get("ranges", [])
+        if not isinstance(ranges, list):
+            continue
+        for version_range in ranges[:10]:
             if not isinstance(version_range, dict):
                 continue
             events = version_range.get("events", [])
+            if not isinstance(events, list):
+                continue
             event_text = []
             for event in events[:30]:
                 if not isinstance(event, dict):
@@ -69,7 +74,10 @@ def _to_advisory(value: Any, queried_version: str) -> ComponentAdvisory | None:
     if not isinstance(advisory_id, str) or not advisory_id.strip():
         return None
     references = []
-    for reference in value.get("references", [])[:30]:
+    raw_references = value.get("references", [])
+    if not isinstance(raw_references, list):
+        raw_references = []
+    for reference in raw_references[:30]:
         if not isinstance(reference, dict):
             continue
         url = reference.get("url")
@@ -92,8 +100,12 @@ def _to_advisory(value: Any, queried_version: str) -> ComponentAdvisory | None:
             if isinstance(value.get("details"), str)
             else ""
         ),
-        published=value.get("published") if isinstance(value.get("published"), str) else None,
-        modified=value.get("modified") if isinstance(value.get("modified"), str) else None,
+        published=(
+            value["published"][:128] if isinstance(value.get("published"), str) else None
+        ),
+        modified=(
+            value["modified"][:128] if isinstance(value.get("modified"), str) else None
+        ),
         references=list(dict.fromkeys(references))[:30],
         affected_ranges=_affected_ranges(value.get("affected")),
         queried_version=queried_version[:256],
