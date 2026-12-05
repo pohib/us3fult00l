@@ -414,7 +414,7 @@ def test_drf_viewset_lookup_and_serializer_context_are_recorded() -> None:
         "detail_actions": ["export"],
         "lookup_field": ["public_id"],
         "lookup_url_kwarg": ["invoice_id"],
-        "serializer_class": [".serializers.InvoiceSerializer"],
+        "serializer_class": ["serializers.InvoiceSerializer"],
     }
     assert csrf.raw["django_object_access_context"]["object_lookup_methods"] == [
         "self.get_object"
@@ -427,7 +427,8 @@ def test_django_object_access_context_records_owner_scoped_queryset() -> None:
         "from django.views.decorators.csrf import csrf_exempt\n"
         "class InvoiceView:\n"
         "    def get_queryset(self):\n"
-        "        return Invoice.objects.filter(owner=self.request.user)\n"
+        "        return Invoice.objects.filter(owner=self.request.user, "
+        "account_id=self.request.account_id, tenant='sensitive-literal')\n"
         "    @csrf_exempt\n"
         "    def post(self, request, pk):\n"
         "        queryset = self.get_queryset()\n"
@@ -439,9 +440,13 @@ def test_django_object_access_context_records_owner_scoped_queryset() -> None:
     assert csrf.raw["django_object_access_context"] == {
         "queryset_methods": ["filter"],
         "queryset_filter_fields": ["owner"],
-        "object_lookup_methods": ["get"],
+        "object_lookup_methods": ["queryset.get"],
         "object_lookup_fields": ["pk"],
-        "ownership_filter_fields": ["owner"],
+        "ownership_filter_fields": ["account_id", "owner", "tenant"],
+        "ownership_filter_expressions": [
+            "account_id=self.request.account_id",
+            "owner=self.request.user",
+        ],
     }
 
 

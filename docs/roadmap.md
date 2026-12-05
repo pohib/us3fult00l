@@ -1205,3 +1205,10 @@ The supplied tree is the minimum taxonomy, not a claim that every article alread
 - Distinguish recognized Django ORM object retrieval from unrelated `.get()` calls before using lookup context in CWE-639 reasoning.
 - Current static indicators cover ORM manager/default-manager `.get()`, `get_queryset().get()`, `get_object_or_404()`, and generic-view `get_object()`; they preserve canonical call names and avoid classifying ordinary mapping/request-data lookups as object retrieval.
 - Next: trace identifier sources and queryset aliases/chains, connect object retrieval to DRF serializer and permission context, and compare the requested object with the authenticated principal only when the source provides sufficient evidence. A lookup alone or an ownership-looking filter must never be treated as proof of IDOR or proof of safety.
+
+
+## Django object-access analysis — current implementation slice (2026-12-06)
+
+The non-executing Python AST analyzer now retains route-mapped Django/DRF context for queryset filters, recognized object lookups and identifier fields, common ownership-related filter fields, and safe ownership expression paths (simple names/attributes only). DRF metadata includes statically declared lookup_field, lookup_url_kwarg, serializer_class, and @action(detail=True) names. Same-method single-assignment queryset aliases and common queryset chains are followed conservatively.
+
+This metadata supports later CWE-639 hypothesis generation; it is not an IDOR verdict and does not prove authorization. The analyzer still needs to inspect custom get_object()/get_queryset() semantics, bind the ownership expression to the authenticated principal and exact retrieved object, resolve serializer relation graphs and object-level permission implementations, and model cross-method/cross-module/dynamic behavior. Do not mark CWE-639 or Django Security Intelligence complete.

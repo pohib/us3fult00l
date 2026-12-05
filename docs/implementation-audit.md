@@ -336,3 +336,11 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Route-mapped DRF class views now expose statically declared lookup_field, lookup_url_kwarg, and serializer_class in a separate drf_object_access_context metadata block. @action(detail=True) methods are also retained as detail_actions; calls to self.get_object() remain visible in the general Django object-access context.
 - This is metadata extraction only. It does not resolve router-generated routes, inherited/dynamic settings, serializer field relation graphs, custom get_object() semantics, or prove object-level authorization. It must not be used alone to claim or dismiss CWE-639.
 - Added regression coverage for custom lookup key/URL kwarg, serializer class, detail action and get_object() context. CI is required to validate this slice.
+
+
+## 2026-12-06 Django ownership-filter expression metadata
+
+- Extended route-mapped Django object-access context to retain safe ownership-filter expression paths for recognized ownership fields, including common *_id variants.
+- Only simple AST name/attribute paths are serialized (for example, owner=self.request.user and account_id=self.request.account_id). Calls, subscripts, computed expressions, and literal values are intentionally excluded so source literals and potentially sensitive values are not copied into metadata.
+- Ownership field names and expression paths remain indicators, not authorization proofs. The analyzer does not establish that the referenced principal is authenticated, that the filter is applied to the exact object returned, or that custom managers/permissions preserve the restriction.
+- Updated regression coverage to check owner and account_id paths and to ensure a literal tenant value is not serialized. CI validation is pending.

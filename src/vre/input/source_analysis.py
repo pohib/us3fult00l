@@ -547,6 +547,7 @@ def _attach_django_route_context(
                 "object_lookup_methods": [],
                 "object_lookup_fields": [],
                 "ownership_filter_fields": [],
+                "ownership_filter_expressions": [],
             }
             scan_root = (
                 view_definition
@@ -556,7 +557,18 @@ def _attach_django_route_context(
             ownership_names = {
                 "user", "owner", "created_by", "account", "tenant", "organization"
             }
+            ownership_field_names = ownership_names | {
+                f"{name}_id" for name in ownership_names
+            }
             identifier_suffixes = ("_id", "_uuid", "_key", "_slug")
+
+            def safe_expression_path(node: ast.AST) -> str | None:
+                if isinstance(node, ast.Name):
+                    return node.id
+                if isinstance(node, ast.Attribute):
+                    parent = safe_expression_path(node.value)
+                    return f"{parent}.{node.attr}" if parent else None
+                return None
             queryset_chain_methods = {
                 "all", "filter", "exclude", "select_related", "prefetch_related",
                 "order_by", "annotate", "alias", "distinct", "using", "none",
@@ -679,11 +691,16 @@ def _attach_django_route_context(
                     if is_object_lookup or (
                         queryset_receiver and short_call in {"filter", "exclude"}
                     ):
-                        for field in keyword_fields:
-                            if field.lower() in ownership_names:
-                                object_access["ownership_filter_fields"].append(
-                                    field
-                                )
+                        for keyword in call.keywords:
+                            field = keyword.arg.split("__", 1)[0] if keyword.arg else ""
+                            normalized_field = field.lower()
+                            if normalized_field in ownership_field_names:
+                                object_access["ownership_filter_fields"].append(field)
+                                expression_path = safe_expression_path(keyword.value)
+                                if expression_path:
+                                    object_access["ownership_filter_expressions"].append(
+                                        f"{field}={expression_path}"
+                                    )
             normalized_object_access = {
                 key: sorted(set(values))
                 for key, values in object_access.items()
