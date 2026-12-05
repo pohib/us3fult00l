@@ -1,0 +1,183 @@
+"""OSV.dev package-version advisory lookup adapter."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+
+from vre.cache import get_cached_payload, set_cached_payload
+from vre.config import settings
+from vre.core.exceptions import SourceUnavailableError
+from vre.core.models import ComponentAdvisory
+from vre.sources.http import request_json
+
+OSV_QUERY_URL = "https://api.osv.dev/v1/query"
+OSV_WEB_URL = "https://osv.dev/vulnerability"
+
+
+def _bounded_strings(values: Any, *, limit: int, length: int) -> list[str]:
+    if not isinstance(values, list):
+        return []
+    return [
+        item[:length]
+        for item in values[:limit]
+        if isinstance(item, str) and item.strip()
+    ]
+
+
+def _affected_ranges(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    results: list[str] = []
+    for affected in value[:20]:
+        if not isinstance(affected, dict):
+            continue
+        package = affected.get("package")
+        package_name = (
+            package.get("name", "")
+            if isinstance(package, dict)
+            else ""
+        )
+        for version_range in affected.get("ranges", [])[:10]:
+            if not isinstance(version_range, dict):
+                continue
+            events = version_range.get("events", [])
+            event_text = []
+            for event in events[:30]:
+                if not isinstance(event, dict):
+                    continue
+                for key in ("introduced", "fixed", "last_affected", "limit"):
+                    item = event.get(key)
+                    if isinstance(item, str):
+                        event_text.append(f"{key}={item[:128]}")
+            if event_text:
+                prefix = f"{package_name}: " if package_name else ""
+                results.append(
+                    prefix + str(version_range.get("type", "UNKNOWN"))[:32]
+                    + " [" + ", ".join(event_text) + "]"
+                )
+            if len(results) >= 50:
+                return results
+    return results
+
+
+def _to_advisory(value: Any, queried_version: str) -> ComponentAdvisory | None:
+    if not isinstance(value, dict):
+        return None
+    advisory_id = value.get("id")
+    if not isinstance(advisory_id, str) or not advisory_id.strip():
+        return None
+    references = []
+    for reference in value.get("references", [])[:30]:
+        if not isinstance(reference, dict):
+            continue
+        url = reference.get("url")
+        if isinstance(url, str) and url.startswith(("https://", "http://")):
+            references.append(url[:2048])
+    canonical_url = f"{OSV_WEB_URL}/{advisory_id}"
+    if canonical_url not in references:
+        references.insert(0, canonical_url)
+    aliases = _bounded_strings(value.get("aliases"), limit=50, length=128)
+    return ComponentAdvisory(
+        advisory_id=advisory_id[:128],
+        aliases=aliases,
+        summary=(
+            value.get("summary", "")[:1000]
+            if isinstance(value.get("summary"), str)
+            else ""
+        ),
+        details=(
+            value.get("details", "")[:8000]
+            if isinstance(value.get("details"), str)
+            else ""
+        ),
+        published=value.get("published") if isinstance(value.get("published"), str) else None,
+        modified=value.get("modified") if isinstance(value.get("modified"), str) else None,
+        references=list(dict.fromkeys(references))[:30],
+        affected_ranges=_affected_ranges(value.get("affected")),
+        queried_version=queried_version[:256],
+    )
+
+
+class OSVClient:
+    """Query OSV.dev for advisories affecting a specific package URL/version."""
+
+    def __init__(
+        self,
+        timeout: float = 20.0,
+        user_agent: str = "AutomatedPenetrationTestingToolkit/0.1",
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self._client = httpx.Client(
+            headers={
+                "User-Agent": user_agent,
+                "Content-Type": "application/json",
+            },
+            timeout=timeout,
+            transport=transport,
+        )
+
+    def fetch_by_purl(
+        self,
+        purl: str,
+        version: str | None = None,
+    ) -> list[ComponentAdvisory]:
+        """Query a versioned PURL without duplicating version in the request."""
+        normalized = purl.strip()
+        if not normalized.startswith("pkg:") or len(normalized) > 2048:
+            raise ValueError("OSV lookup requires a valid bounded package URL.")
+        path_and_suffix = normalized[4:]
+        path = path_and_suffix.split("?", 1)[0].split("#", 1)[0]
+        final_segment = path.rsplit("/", 1)[-1]
+        purl_has_version = "@" in final_segment
+        if purl_has_version and version:
+            raise ValueError("Do not provide a separate version with a versioned PURL.")
+        queried_version = (
+            final_segment.rsplit("@", 1)[1]
+            if purl_has_version
+            else (version or "")
+        )
+        if not queried_version:
+            raise ValueError("OSV lookup requires an exact component version.")
+
+        payload: dict[str, Any] = {"package": {"purl": normalized}}
+        if not purl_has_version:
+            payload["version"] = version
+        cache_key = "osv:purl:" + normalized
+        if not purl_has_version:
+            cache_key += "@" + str(version)
+        cached = get_cached_payload(cache_key)
+        if isinstance(cached, dict):
+            response_payload = cached
+        else:
+            response_payload = request_json(
+                self._client,
+                OSV_QUERY_URL,
+                source="OSV",
+                method="POST",
+                json_body=payload,
+            )
+            set_cached_payload(
+                cache_key,
+                response_payload,
+                settings.osv_cache_ttl_seconds,
+            )
+        vulnerabilities = response_payload.get("vulns", [])
+        if not isinstance(vulnerabilities, list):
+            raise SourceUnavailableError("OSV returned an invalid vulnerabilities list.")
+        advisories = [
+            advisory
+            for item in vulnerabilities[:1000]
+            if (advisory := _to_advisory(item, queried_version)) is not None
+        ]
+        return advisories
+
+    def close(self) -> None:
+        self._client.close()
+
+    def __enter__(self) -> "OSVClient":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
