@@ -6,6 +6,8 @@ from typing import Any, Literal
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
 from vre.core.models import (
+    ComponentFingerprint,
+    ComponentResearch,
     PoCReference,
     ServiceFingerprint,
     ServiceResearch,
@@ -124,6 +126,131 @@ def _enrich_candidates(
             )
         enriched.append(updated)
     return enriched, warnings, sources
+
+
+def research_components(
+    components: Sequence[ComponentFingerprint],
+) -> tuple[list[ComponentResearch], list[str], list[str]]:
+    """Research SBOM components by exact CPE; package presence never proves applicability."""
+    notes_by_component: dict[int, list[str]] = {}
+    cpe_groups: dict[str, list[int]] = {}
+
+    for index, component in enumerate(components):
+        valid_cpes: list[str] = []
+        for raw_cpe in component.cpe:
+            normalized = to_cpe23(raw_cpe)
+            if normalized is None:
+                notes_by_component.setdefault(index, []).append(
+                    f"Skipped unsupported or ambiguous SBOM CPE value: {raw_cpe}"
+                )
+                continue
+            valid_cpes.append(normalized)
+            cpe_groups.setdefault(normalized, []).append(index)
+        if not valid_cpes:
+            if component.purl:
+                notes_by_component.setdefault(index, []).append(
+                    "PURL is available, but no CPE was supplied. NVD CPE lookup was "
+                    "not attempted; package/ecosystem advisory lookup is not yet wired "
+                    "for this importer. Import SCA scanner results for this component."
+                )
+            elif not component.cpe:
+                notes_by_component.setdefault(index, []).append(
+                    "No CPE or PURL identifier is available; CVE lookup was not attempted."
+                )
+
+    warnings: list[str] = []
+    sources: list[str] = []
+    candidates_by_component: dict[int, dict[str, VulnerabilityCandidate]] = {}
+    unique_candidates: dict[str, VulnerabilityCandidate] = {}
+    completed: set[int] = set()
+    failed: set[int] = set()
+    deferred: set[int] = set()
+
+    query_groups = list(cpe_groups.items())
+    query_limit = 50 if settings.nvd_api_key else 5
+    selected_queries = query_groups[:query_limit]
+    if len(query_groups) > query_limit:
+        warnings.append(
+            f"NVD component lookup budget reached ({query_limit} unique CPE queries); "
+            f"{len(query_groups) - query_limit} component CPE queries were deferred."
+        )
+
+    if selected_queries:
+        sources.append("NVD CPE")
+        try:
+            with NVDClient(
+                api_key=settings.nvd_api_key,
+                timeout=settings.http_timeout_seconds,
+                user_agent=settings.http_user_agent,
+            ) as client:
+                for query_position, (cpe, indexes) in enumerate(selected_queries):
+                    try:
+                        matches = client.fetch_by_cpe(cpe)
+                    except SourceUnavailableError as exc:
+                        warnings.append(str(exc))
+                        failed.update(indexes)
+                        for _, remaining_indexes in selected_queries[query_position + 1:]:
+                            deferred.update(remaining_indexes)
+                        break
+                    completed.update(indexes)
+                    for candidate in matches:
+                        unique_candidates.setdefault(candidate.cve_id, candidate)
+                        for index in indexes:
+                            candidates_by_component.setdefault(index, {}).setdefault(
+                                candidate.cve_id, candidate
+                            )
+        except SourceUnavailableError as exc:
+            warnings.append(str(exc))
+            failed.update(
+                index for _, indexes in selected_queries for index in indexes
+            )
+
+    selected_indexes = {
+        index for _, indexes in selected_queries for index in indexes
+    }
+    for _, indexes in query_groups[query_limit:]:
+        deferred.update(indexes)
+    deferred.update(selected_indexes - completed - failed)
+
+    enriched, extra_warnings, extra_sources = _enrich_candidates(
+        list(unique_candidates.values())
+    )
+    warnings.extend(extra_warnings)
+    sources.extend(extra_sources)
+    enriched_by_id = {candidate.cve_id: candidate for candidate in enriched}
+
+    results: list[ComponentResearch] = []
+    for index, component in enumerate(components):
+        component_completed = index in completed
+        component_failed = index in failed
+        component_deferred = index in deferred
+        if component_failed and (component_completed or component_deferred):
+            status: Literal[
+                "not_attempted", "completed", "partial", "failed", "deferred"
+            ] = "partial"
+        elif component_failed:
+            status = "failed"
+        elif component_deferred and component_completed:
+            status = "partial"
+        elif component_deferred:
+            status = "deferred"
+        elif component_completed:
+            status = "completed"
+        else:
+            status = "not_attempted"
+        results.append(
+            ComponentResearch(
+                component=component,
+                candidates=[
+                    enriched_by_id[cve_id]
+                    for cve_id in candidates_by_component.get(index, {})
+                    if cve_id in enriched_by_id
+                ],
+                notes=notes_by_component.get(index, []),
+                lookup_status=status,
+            )
+        )
+    return results, warnings, list(dict.fromkeys(sources))
 
 
 def research_cves(
