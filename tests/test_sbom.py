@@ -1,0 +1,176 @@
+import json
+
+import pytest
+
+from vre.core.exceptions import ScanParseError
+from vre.core.models import ComponentFingerprint, ResearchReport, ScanInput
+from vre.input.parser import parse_scan
+from vre.input.sbom import parse_cyclonedx_json, parse_spdx_json
+
+
+def test_cyclonedx_imports_root_nested_components_and_dependency_edges() -> None:
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "serialNumber": "urn:uuid:example",
+        "metadata": {
+            "component": {
+                "type": "application",
+                "bom-ref": "app",
+                "name": "payments-api",
+                "version": "2.4.0",
+            }
+        },
+        "components": [{
+            "type": "library",
+            "bom-ref": "pkg:npm/lodash@4.17.20",
+            "group": "lodash",
+            "name": "lodash",
+            "version": "4.17.20",
+            "purl": "pkg:npm/lodash@4.17.20",
+            "cpe": ["cpe:2.3:a:lodash:lodash:4.17.20:*:*:*:*:*:*:*"],
+            "supplier": {"name": "OpenJS Foundation"},
+            "scope": "required",
+            "licenses": [{"license": {"id": "MIT"}}],
+            "hashes": [{"alg": "SHA-256", "content": "abc123"}],
+            "externalReferences": [{"type": "website", "url": "https://lodash.com"}],
+            "components": [{
+                "type": "library",
+                "bom-ref": "pkg:npm/nested@1.2.3",
+                "name": "nested",
+                "version": "1.2.3",
+            }],
+        }],
+        "dependencies": [
+            {"ref": "app", "dependsOn": ["pkg:npm/lodash@4.17.20"]},
+            {"ref": "pkg:npm/lodash@4.17.20", "dependsOn": ["pkg:npm/nested@1.2.3"]},
+        ],
+    }
+
+    result = parse_cyclonedx_json(json.dumps(document))
+    assert result.parser == "cyclonedx_json"
+    assert [(item.name, item.version) for item in result.components] == [
+        ("payments-api", "2.4.0"),
+        ("lodash", "4.17.20"),
+        ("nested", "1.2.3"),
+    ]
+    lodash = result.components[1]
+    assert lodash.purl == "pkg:npm/lodash@4.17.20"
+    assert lodash.cpe == ["cpe:2.3:a:lodash:lodash:4.17.20:*:*:*:*:*:*:*"]
+    assert lodash.supplier == "OpenJS Foundation"
+    assert lodash.licenses == ["MIT"]
+    assert lodash.hashes == {"SHA-256": "abc123"}
+    assert lodash.dependencies == ["pkg:npm/nested@1.2.3"]
+    assert lodash.external_references == ["https://lodash.com"]
+
+
+def test_spdx_imports_package_identifiers_licenses_hashes_and_relationships() -> None:
+    document = {
+        "spdxVersion": "SPDX-2.3",
+        "dataLicense": "CC0-1.0",
+        "SPDXID": "SPDXRef-DOCUMENT",
+        "name": "sample-image",
+        "packages": [
+            {
+                "name": "openssl",
+                "SPDXID": "SPDXRef-openssl",
+                "versionInfo": "3.0.2",
+                "supplier": "Organization: OpenSSL Foundation",
+                "primaryPackagePurpose": "LIBRARY",
+                "licenseDeclared": "Apache-2.0",
+                "licenseConcluded": "Apache-2.0",
+                "checksums": [{"algorithm": "SHA256", "checksumValue": "deadbeef"}],
+                "externalRefs": [
+                    {
+                        "referenceCategory": "PACKAGE-MANAGER",
+                        "referenceType": "purl",
+                        "referenceLocator": "pkg:generic/openssl@3.0.2",
+                    },
+                    {
+                        "referenceCategory": "SECURITY",
+                        "referenceType": "cpe23Type",
+                        "referenceLocator": "cpe:2.3:a:openssl:openssl:3.0.2:*:*:*:*:*:*:*",
+                    },
+                ],
+                "downloadLocation": "https://example.test/openssl.tar.gz",
+            },
+            {
+                "name": "zlib",
+                "SPDXID": "SPDXRef-zlib",
+                "versionInfo": "1.2.13",
+            },
+        ],
+        "relationships": [
+            {
+                "spdxElementId": "SPDXRef-openssl",
+                "relationshipType": "DEPENDS_ON",
+                "relatedSpdxElement": "SPDXRef-zlib",
+            }
+        ],
+    }
+
+    result = parse_spdx_json(json.dumps(document))
+    assert result.parser == "spdx_json"
+    assert len(result.components) == 2
+    openssl = result.components[0]
+    assert openssl.spdx_id == "SPDXRef-openssl"
+    assert openssl.version == "3.0.2"
+    assert openssl.purl == "pkg:generic/openssl@3.0.2"
+    assert openssl.cpe == ["cpe:2.3:a:openssl:openssl:3.0.2:*:*:*:*:*:*:*"]
+    assert openssl.supplier == "OpenSSL Foundation"
+    assert openssl.licenses == ["Apache-2.0"]
+    assert openssl.hashes == {"SHA256": "deadbeef"}
+    assert openssl.dependencies == ["SPDXRef-zlib"]
+    assert openssl.external_references == ["https://example.test/openssl.tar.gz"]
+
+
+@pytest.mark.parametrize(
+    ("document", "expected_parser"),
+    [
+        ({"bomFormat": "CycloneDX", "specVersion": "1.6", "components": []}, "cyclonedx_json"),
+        ({"spdxVersion": "SPDX-2.3", "packages": []}, "spdx_json"),
+    ],
+)
+def test_auto_detects_sbom_formats(document: dict[str, object], expected_parser: str) -> None:
+    result = parse_scan(ScanInput(raw_text=json.dumps(document), source_name="inventory.json"))
+    assert result.parser == expected_parser
+    assert result.source_name == "inventory.json"
+    assert result.source_sha256
+
+
+def test_sbom_components_are_distinct_from_vulnerability_findings() -> None:
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.5",
+        "components": [{
+            "type": "library",
+            "name": "example",
+            "version": "1.0.0",
+        }],
+    }
+    result = parse_scan(ScanInput(raw_text=json.dumps(document)))
+    assert len(result.components) == 1
+    assert result.findings == []
+
+
+def test_component_inventory_survives_research_report_model_serialization() -> None:
+    component = ComponentFingerprint(
+        name="openssl",
+        version="3.0.2",
+        purl="pkg:generic/openssl@3.0.2",
+        source_format="spdx",
+    )
+    report = ResearchReport(
+        parser="spdx_json",
+        services=[],
+        components=[component],
+    )
+    restored = ResearchReport.model_validate_json(report.model_dump_json())
+    assert restored.components[0].purl == "pkg:generic/openssl@3.0.2"
+
+
+def test_invalid_sbom_documents_are_rejected() -> None:
+    with pytest.raises(ScanParseError, match="CycloneDX"):
+        parse_cyclonedx_json('{"components": []}')
+    with pytest.raises(ScanParseError, match="SPDX"):
+        parse_spdx_json('{"packages": []}')
