@@ -1722,7 +1722,7 @@ def test_planner_creates_component_review_for_osv_advisory_without_host_guess() 
     assert len(recommendations) == 1
     item = recommendations[0]
     assert item.tool == "component-review"
-    assert item.target == "component:django@5.1.4"
+    assert item.target == "component:PyPI/django@5.1.4"
     assert "GHSA-example" in item.reason
     assert "CVE-2099-11111" in item.reason
     assert "not proof" in item.reason
