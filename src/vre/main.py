@@ -288,7 +288,7 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=(
             "ip_address", "hostname", "domain", "network", "url",
             "application", "cloud_resource", "device", "software_component",
-            "host", "container_instance", "container_image",
+            "host", "container_instance", "container_image", "oci_image",
         ),
     )
     asset_add.add_argument("--value", required=True)

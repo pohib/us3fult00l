@@ -769,3 +769,8 @@ def test_assets_import_docker_cli_accepts_stdin_and_file_input() -> None:
         "assets", "import-docker-images", "--engagement-id", "x",
     ])
     assert image_args.asset_action == "import-docker-images"
+    oci_args = parser.parse_args([
+        "assets", "add", "--engagement-id", "x", "--type", "oci_image",
+        "--value", "oci:registry.example.test/api@sha256:" + "a" * 64,
+    ])
+    assert oci_args.asset_type == "oci_image"
