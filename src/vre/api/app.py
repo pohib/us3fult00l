@@ -16,6 +16,7 @@ from vre.api.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
     AssetCreateRequest,
+    AssetRelationshipCreateRequest,
     CweHypothesisCreateRequest,
     CweHypothesisUpdateRequest,
     EngagementCreateRequest,
@@ -40,6 +41,7 @@ from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
+    add_asset_relationship,
     create_cwe_hypothesis,
     create_engagement,
     create_project,
@@ -57,6 +59,7 @@ from vre.storage import (
     get_task,
     get_task_artifact,
     list_asset_observations,
+    list_asset_relationships,
     list_assets,
     list_cwe_hypothesis_events,
     list_engagements,
@@ -454,6 +457,48 @@ def engagement_asset_observations_endpoint(
         "observations": [
             item.model_dump(mode="json")
             for item in list_asset_observations(asset_id, engagement_id)
+        ]
+    }
+
+
+@app.post("/v1/engagements/{engagement_id}/asset-relationships")
+def create_engagement_asset_relationship_endpoint(
+    engagement_id: str, request: AssetRelationshipCreateRequest
+) -> dict[str, object]:
+    """Record a provenance-backed relationship between two engagement assets."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    try:
+        relationship = add_asset_relationship(
+            engagement_id,
+            request.source_asset_id,
+            request.target_asset_id,
+            request.relationship_type,
+            source=request.source,
+            source_ref=request.source_ref,
+            confidence=request.confidence,
+            evidence=request.evidence,
+            observed_at=request.observed_at,
+            created_by=request.created_by,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return relationship.model_dump(mode="json")
+
+
+@app.get("/v1/engagements/{engagement_id}/asset-relationships")
+def engagement_asset_relationships_endpoint(
+    engagement_id: str, asset_id: str | None = None
+) -> dict[str, object]:
+    """List evidence-backed relationships in one engagement, optionally by asset."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if asset_id is not None and get_asset(asset_id, engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Asset not found in engagement")
+    return {
+        "relationships": [
+            item.model_dump(mode="json")
+            for item in list_asset_relationships(engagement_id, asset_id=asset_id)
         ]
     }
 
