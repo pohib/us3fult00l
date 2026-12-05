@@ -65,6 +65,7 @@ from vre.core.tasks import (
     transition_task,
 )
 from vre.core.timeline import EngagementTimelineEvent
+from vre.input.docker import DockerInventory
 from vre.cwe_intelligence import (
     extract_component_context,
     infer_cwe_hypotheses,
@@ -196,6 +197,8 @@ def verify_database_connection() -> None:
             "task_artifacts",
             "sbom_artifacts",
             "sbom_report_artifacts",
+            "container_inventory_artifacts",
+            "container_inventory_imports",
             "assets",
             "engagement_assets",
             "asset_observations",
@@ -1190,7 +1193,7 @@ def add_asset_relationship(
         raise ValueError("Unsupported relationship confidence.")
     allowed_types = {
         "contains_component", "runs_component", "serves_application",
-        "hosts_service", "depends_on",
+        "hosts_service", "depends_on", "runs_image", "runs_on_host",
     }
     if relationship_type not in allowed_types:
         raise ValueError("Unsupported asset relationship type.")
@@ -1359,6 +1362,221 @@ def add_asset_observation(
             created_by=normalized_actor,
             created_at=now,
         )
+
+
+
+def import_docker_inventory(
+    engagement_id: str,
+    inventory: DockerInventory,
+    *,
+    source_name: str | None = None,
+    created_by: str = "operator",
+) -> dict[str, object]:
+    """Persist Docker inspect provenance, container/image identities, and explicit links."""
+    raw_content = inventory.source_content.encode("utf-8")
+    actual_sha256 = hashlib.sha256(raw_content).hexdigest()
+    if actual_sha256 != inventory.source_sha256:
+        raise ValueError("Docker inventory source SHA-256 does not match its original content.")
+    normalized_actor = created_by.strip()
+    normalized_source_name = source_name.strip() if source_name is not None else None
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Inventory actor must contain 1 to 256 characters.")
+    if normalized_source_name == "":
+        raise ValueError("Inventory source name cannot be empty.")
+    if normalized_source_name is not None and len(normalized_source_name) > 256:
+        raise ValueError("Inventory source name cannot exceed 256 characters.")
+
+    imported_at = datetime.now(UTC)
+    import_id = str(uuid4())
+    asset_count = 0
+    relationship_count = 0
+    imported_containers: list[dict[str, object]] = []
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT project_id, status FROM engagements WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError(f"Unknown engagement: {engagement_id}")
+        if engagement["status"] != "active":
+            raise ValueError("Cannot import Docker inventory into a non-active engagement.")
+
+        connection.execute(
+            """
+            INSERT INTO container_inventory_artifacts (
+                sha256, media_type, content, size_bytes, created_at
+            ) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (sha256) DO NOTHING
+            """,
+            (
+                actual_sha256,
+                "application/vnd.docker.container-inspect+json",
+                raw_content,
+                len(raw_content),
+                imported_at,
+            ),
+        )
+        artifact = connection.execute(
+            "SELECT media_type, size_bytes, content FROM container_inventory_artifacts "
+            "WHERE sha256 = ?",
+            (actual_sha256,),
+        ).fetchone()
+        if (
+            artifact is None
+            or artifact["media_type"] != "application/vnd.docker.container-inspect+json"
+            or artifact["size_bytes"] != len(raw_content)
+            or bytes(artifact["content"]) != raw_content
+        ):
+            raise ValueError("Existing Docker inventory artifact failed content integrity checks.")
+        connection.execute(
+            """
+            INSERT INTO container_inventory_imports (
+                import_id, engagement_id, sha256, source_name, container_count,
+                created_by, imported_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                import_id, engagement_id, actual_sha256, normalized_source_name,
+                len(inventory.containers), normalized_actor, imported_at,
+            ),
+        )
+
+        def persist_edge(
+            source_asset: AssetRecord,
+            target_asset: AssetRecord,
+            relationship_type: str,
+            source_ref: str,
+            evidence: dict[str, object],
+        ) -> None:
+            nonlocal relationship_count
+            connection.execute(
+                """
+                INSERT INTO asset_relationships (
+                    relationship_id, engagement_id, source_asset_id, target_asset_id,
+                    relationship_type, source, source_ref, confidence, evidence_json,
+                    observed_at, created_at, created_by
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid4()), engagement_id, source_asset.asset_id, target_asset.asset_id,
+                    relationship_type, "docker_inspect", source_ref, "high",
+                    json.dumps(evidence, ensure_ascii=False), imported_at, imported_at,
+                    normalized_actor,
+                ),
+            )
+            relationship_count += 1
+
+        for item in inventory.containers:
+            source_ref = f"container-inventory:{import_id}:{item.container_id}"
+            details = item.model_dump(mode="json")
+            container_asset, _ = _persist_asset_observation(
+                connection,
+                engagement_id=engagement_id,
+                project_id=engagement["project_id"],
+                asset_type="container_instance",
+                canonical_value=item.container_id,
+                display_name=item.name,
+                source="docker_inspect",
+                source_ref=source_ref,
+                confidence="high",
+                details=details,
+                observed_at=imported_at,
+                created_by=normalized_actor,
+                created_at=imported_at,
+            )
+            asset_count += 1
+            container_result: dict[str, object] = {
+                "container_id": item.container_id,
+                "container_asset_id": container_asset.asset_id,
+                "image_asset_id": None,
+                "host_asset_id": None,
+            }
+
+            if item.image_config_digest is not None:
+                image_identity = f"docker-image-config:{item.image_config_digest}"
+                image_asset, _ = _persist_asset_observation(
+                    connection,
+                    engagement_id=engagement_id,
+                    project_id=engagement["project_id"],
+                    asset_type="container_image",
+                    canonical_value=image_identity,
+                    display_name=item.requested_image_reference or item.image_config_digest,
+                    source="docker_inspect",
+                    source_ref=source_ref,
+                    confidence="high",
+                    details={
+                        "digest": item.image_config_digest,
+                        "digest_kind": "docker_image_config_id",
+                        "requested_image_reference": item.requested_image_reference,
+                        "platform": item.platform,
+                    },
+                    observed_at=imported_at,
+                    created_by=normalized_actor,
+                    created_at=imported_at,
+                )
+                asset_count += 1
+                persist_edge(
+                    container_asset,
+                    image_asset,
+                    "runs_image",
+                    source_ref,
+                    {
+                        "docker_inspect_field": "Image",
+                        "image_id_kind": "docker_image_config_id",
+                        "image_config_digest": item.image_config_digest,
+                        "requested_image_reference": item.requested_image_reference,
+                        "inference": False,
+                    },
+                )
+                container_result["image_asset_id"] = image_asset.asset_id
+
+            if item.explicit_host_id is not None:
+                host_identity = f"docker-host:{item.explicit_host_id}"
+                host_asset, _ = _persist_asset_observation(
+                    connection,
+                    engagement_id=engagement_id,
+                    project_id=engagement["project_id"],
+                    asset_type="host",
+                    canonical_value=host_identity,
+                    display_name=item.explicit_host_id,
+                    source="docker_inspect_label",
+                    source_ref=source_ref,
+                    confidence="high",
+                    details={
+                        "identity_source": "explicit_label",
+                        "label": "aptt.host.id",
+                    },
+                    observed_at=imported_at,
+                    created_by=normalized_actor,
+                    created_at=imported_at,
+                )
+                asset_count += 1
+                persist_edge(
+                    container_asset,
+                    host_asset,
+                    "runs_on_host",
+                    source_ref,
+                    {
+                        "docker_inspect_label": "aptt.host.id",
+                        "explicit_host_id": item.explicit_host_id,
+                        "inference": False,
+                    },
+                )
+                container_result["host_asset_id"] = host_asset.asset_id
+            imported_containers.append(container_result)
+
+    return {
+        "import_id": import_id,
+        "engagement_id": engagement_id,
+        "source_sha256": actual_sha256,
+        "source_name": normalized_source_name,
+        "container_count": len(inventory.containers),
+        "asset_observations": asset_count,
+        "relationships_created": relationship_count,
+        "containers": imported_containers,
+        "warnings": inventory.warnings,
+        "imported_at": imported_at.isoformat(),
+    }
 
 
 def list_assets(engagement_id: str) -> list[dict[str, Any]]:

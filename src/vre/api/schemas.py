@@ -70,6 +70,14 @@ class ProjectStatusUpdate(BaseModel):
 
 
 
+class DockerInventoryImportRequest(BaseModel):
+    """Import raw Docker Engine inspect output into an engagement."""
+
+    raw_text: str = Field(min_length=1, max_length=2_000_000)
+    source_name: str | None = Field(default=None, max_length=256)
+    created_by: str = Field(default="operator", min_length=1, max_length=256)
+
+
 class AssetCreateRequest(BaseModel):
     """Add an asset observation to one engagement."""
 

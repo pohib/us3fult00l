@@ -1283,6 +1283,56 @@ def test_asset_relationship_api_persists_provenance_and_enforces_engagement_boun
     assert rejected.status_code == 409
 
 
+
+def test_docker_container_inventory_api_imports_inspect_evidence() -> None:
+    from vre.storage import create_engagement, create_project, list_asset_relationships
+
+    project = create_project("Docker inventory API")
+    engagement = create_engagement(project.project_id, "Container assessment")
+    raw = json.dumps([{
+        "Id": "c" * 64,
+        "Name": "/worker",
+        "Image": "sha256:" + "d" * 64,
+        "Config": {
+            "Image": "registry.example.test/worker:stable",
+            "Labels": {},
+        },
+        "State": {"Status": "running"},
+    }])
+    response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/container-inventory",
+        json={"raw_text": raw, "source_name": "inspect.json"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["container_count"] == 1
+    assert payload["relationships_created"] == 1
+    assert payload["source_sha256"] == hashlib.sha256(raw.encode()).hexdigest()
+    links = list_asset_relationships(engagement.engagement_id)
+    assert len(links) == 1
+    assert links[0].relationship_type == "runs_image"
+
+
+def test_docker_container_inventory_api_rejects_malformed_and_closed_engagement() -> None:
+    from vre.storage import create_engagement, create_project, set_engagement_status
+
+    project = create_project("Invalid Docker inventory API")
+    engagement = create_engagement(project.project_id, "Container assessment")
+    invalid = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/container-inventory",
+        json={"raw_text": "{not-json"},
+    )
+    assert invalid.status_code == 422
+
+    set_engagement_status(engagement.engagement_id, "closed")
+    closed = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/container-inventory",
+        json={"raw_text": json.dumps({"Id": "e" * 64})},
+    )
+    assert closed.status_code == 409
+
+
+
 def test_report_sbom_endpoint_returns_original_bytes_and_digest_headers(monkeypatch) -> None:
     content = b'{"bomFormat":"CycloneDX"}'
     digest = hashlib.sha256(content).hexdigest()

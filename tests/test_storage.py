@@ -261,6 +261,50 @@ def test_asset_identity_is_project_shared_but_observations_are_engagement_scoped
             )
 
 
+
+def test_docker_inventory_import_persists_content_addressed_evidence_and_explicit_edges() -> None:
+    from vre.input.docker import parse_docker_inspect_json
+    from vre.storage import import_docker_inventory
+
+    raw = json.dumps([{
+        "Id": "a" * 64,
+        "Name": "/api",
+        "Image": "sha256:" + "b" * 64,
+        "Config": {
+            "Image": "registry.example.test/api:latest",
+            "Labels": {"aptt.host.id": "docker-host-01"},
+        },
+        "State": {"Status": "running"},
+        "NetworkSettings": {"Networks": {"bridge": {"IPAddress": "172.18.0.5"}}},
+    }])
+    project = create_project("Docker inventory")
+    engagement = create_engagement(project.project_id, "Container assessment")
+    inventory = parse_docker_inspect_json(raw)
+
+    imported = import_docker_inventory(
+        engagement.engagement_id, inventory, source_name="docker-inspect.json"
+    )
+
+    assert imported["container_count"] == 1
+    assert imported["asset_observations"] == 3
+    assert imported["relationships_created"] == 2
+    assert imported["source_sha256"] == inventory.source_sha256
+    assets = list_assets(engagement.engagement_id)
+    by_type = {item["asset"].asset_type: item["asset"] for item in assets}
+    assert by_type["container_instance"].canonical_value == "a" * 64
+    assert by_type["container_image"].canonical_value == (
+        "docker-image-config:sha256:" + "b" * 64
+    )
+    assert by_type["host"].canonical_value == "docker-host:docker-host-01"
+    relationships = list_asset_relationships(engagement.engagement_id)
+    assert {item.relationship_type for item in relationships} == {
+        "runs_image", "runs_on_host"
+    }
+    image_edge = next(item for item in relationships if item.relationship_type == "runs_image")
+    assert image_edge.evidence["image_id_kind"] == "docker_image_config_id"
+    assert image_edge.evidence["inference"] is False
+
+
 def test_finding_events_are_append_only() -> None:
     from sqlalchemy.exc import DBAPIError
 

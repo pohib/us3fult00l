@@ -19,6 +19,7 @@ from vre.api.schemas import (
     AssetRelationshipCreateRequest,
     CweHypothesisCreateRequest,
     CweHypothesisUpdateRequest,
+    DockerInventoryImportRequest,
     EngagementCreateRequest,
     EngagementStatusUpdate,
     FindingStatusUpdate,
@@ -37,6 +38,7 @@ from vre.core.models import ServiceResearch
 from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
+from vre.input.docker import parse_docker_inspect_json
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
@@ -47,6 +49,7 @@ from vre.storage import (
     create_project,
     create_task,
     get_asset,
+    import_docker_inventory,
     get_engagement,
     get_engagement_cwe_hypotheses,
     get_engagement_findings,
@@ -415,6 +418,27 @@ def create_engagement_asset_endpoint(
         "asset": asset.model_dump(mode="json"),
         "observation": observation.model_dump(mode="json"),
     }
+
+
+@app.post("/v1/engagements/{engagement_id}/container-inventory")
+def import_engagement_container_inventory_endpoint(
+    engagement_id: str, request: DockerInventoryImportRequest
+) -> dict[str, object]:
+    """Import Docker inspect evidence and persist explicit container relationships."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    try:
+        inventory = parse_docker_inspect_json(request.raw_text)
+        return import_docker_inventory(
+            engagement_id,
+            inventory,
+            source_name=request.source_name,
+            created_by=request.created_by,
+        )
+    except ScanParseError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/v1/engagements/{engagement_id}/assets")

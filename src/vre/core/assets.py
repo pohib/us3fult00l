@@ -20,6 +20,9 @@ AssetType = Literal[
     "cloud_resource",
     "device",
     "software_component",
+    "host",
+    "container_instance",
+    "container_image",
 ]
 AssetConfidence = Literal["high", "medium", "low", "unverified"]
 
@@ -114,6 +117,8 @@ AssetRelationshipType = Literal[
     "serves_application",
     "hosts_service",
     "depends_on",
+    "runs_image",
+    "runs_on_host",
 ]
 
 
