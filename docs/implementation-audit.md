@@ -453,3 +453,13 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Report comparison now includes component inventory and treats PURL version changes as a changed component under the stable package identity.
 - No separate database migration is needed for report persistence because complete report bodies are stored as versioned JSON; legacy reports deserialize with an empty component collection.
 - Regression tests cover API return/history round-trip, worker report persistence, CLI parse model/report serialization, and before/after component version comparison.
+
+
+### SBOM-to-CVE Intelligence correlation (initial CPE path)
+
+- Added `ComponentResearch` records to reports, keeping CVE candidates linked to the exact imported component rather than attaching package vulnerabilities to unrelated network services.
+- `research_components` deduplicates CPE lookups across components, uses the existing NVD CPE client and query budget, and records completed/partial/failed/deferred/not-attempted states per component.
+- CPE-derived NVD candidates retain unknown applicability unless the available evidence actually supports a stronger conclusion. A CPE lookup hit is a research candidate, not confirmation that the deployed package is vulnerable.
+- PURL-only components are preserved and explicitly report that NVD CPE lookup was not attempted. Direct PURL/ecosystem advisory lookup (e.g. OSV API) remains open; this is a data-source integration, not an APTT-owned SCA scanner.
+- API, CLI, Worker report construction, report persistence, and report comparison now carry component research results. CLI text output shows candidate CVEs with applicability/confidence rather than presenting them as confirmed vulnerabilities.
+- Regression tests cover deduplicated CPE queries, PURL-only evidence gaps, NVD source failure, and preservation of unknown applicability.
