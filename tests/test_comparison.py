@@ -121,3 +121,48 @@ def test_compare_reports_tracks_component_version_changes_by_purl() -> None:
     assert len(result["components"]["changed"]) == 1
     assert result["components"]["changed"][0]["before"]["version"] == "2.31.0"
     assert result["components"]["changed"][0]["after"]["version"] == "2.32.0"
+
+
+
+def test_compare_reports_tracks_component_research_changes() -> None:
+    from vre.core.models import (
+        ComponentFingerprint,
+        ComponentResearch,
+        VulnerabilityCandidate,
+    )
+
+    component = ComponentFingerprint(
+        name="openssl",
+        version="3.0.2",
+        purl="pkg:generic/openssl",
+        source_format="cyclonedx",
+    )
+    before = ResearchReport(
+        parser="cyclonedx_json",
+        services=[],
+        component_research=[
+            ComponentResearch(
+                component=component,
+                lookup_status="completed",
+                candidates=[],
+            )
+        ],
+    )
+    after = ResearchReport(
+        parser="cyclonedx_json",
+        services=[],
+        component_research=[
+            ComponentResearch(
+                component=component,
+                lookup_status="completed",
+                candidates=[VulnerabilityCandidate(cve_id="CVE-2025-12345")],
+            )
+        ],
+    )
+
+    result = compare_reports(before, after)
+
+    assert len(result["component_research"]["changed"]) == 1
+    assert result["component_research"]["changed"][0]["after"]["candidates"][0]["cve_id"] == (
+        "CVE-2025-12345"
+    )
