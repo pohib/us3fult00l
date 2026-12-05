@@ -47,6 +47,61 @@ def _location_context(location: Any) -> dict[str, Any] | None:
     return context or None
 
 
+def _code_flow_contexts(value: Any) -> list[dict[str, Any]]:
+    """Extract bounded SARIF code-flow paths without copying arbitrary state."""
+    if not isinstance(value, list):
+        return []
+
+    flows: list[dict[str, Any]] = []
+    for code_flow in value[:10]:
+        if not isinstance(code_flow, dict):
+            continue
+        flow: dict[str, Any] = {}
+        flow_message = _as_text(code_flow.get("message"))
+        if flow_message:
+            flow["message"] = flow_message[:1000]
+
+        thread_flows: list[dict[str, Any]] = []
+        raw_thread_flows = code_flow.get("threadFlows")
+        if isinstance(raw_thread_flows, list):
+            for thread_flow in raw_thread_flows[:10]:
+                if not isinstance(thread_flow, dict):
+                    continue
+                locations: list[dict[str, Any]] = []
+                raw_locations = thread_flow.get("locations")
+                if isinstance(raw_locations, list):
+                    for item in raw_locations[:100]:
+                        if not isinstance(item, dict):
+                            continue
+                        location = item.get("location")
+                        location_context = _location_context(location)
+                        if location_context is None:
+                            continue
+
+                        record: dict[str, Any] = {"location": location_context}
+                        message = _as_text(item.get("message"))
+                        if message:
+                            record["message"] = message[:1000]
+                        for key in ("executionOrder", "nestingLevel"):
+                            number = item.get(key)
+                            if isinstance(number, int) and number >= 0:
+                                record[key] = number
+                        importance = item.get("importance")
+                        if isinstance(importance, str):
+                            record["importance"] = importance[:64]
+                        kinds = _strings(item.get("kinds"))
+                        if kinds:
+                            record["kinds"] = kinds[:20]
+                        locations.append(record)
+                if locations:
+                    thread_flows.append({"locations": locations})
+        if thread_flows:
+            flow["thread_flows"] = thread_flows
+        if flow:
+            flows.append(flow)
+    return flows
+
+
 def parse_sarif(text: str) -> ParseResult:
     """Parse SARIF 2.1.0 while retaining rule and source-location provenance."""
     import json
@@ -133,6 +188,9 @@ def parse_sarif(text: str) -> ParseResult:
                     context for item in related
                     if (context := _location_context(item)) is not None
                 ][:20]
+            code_flows = _code_flow_contexts(result.get("codeFlows"))
+            if code_flows:
+                raw["sarif_code_flows"] = code_flows
 
             findings.append(
                 Finding(
