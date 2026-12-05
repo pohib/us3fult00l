@@ -1145,18 +1145,31 @@ def list_asset_relationships(
 ) -> list[AssetRelationshipRecord]:
     """List only relationships belonging to the selected engagement."""
     with _connect() as connection:
-        rows = connection.execute(
-            """
-            SELECT relationship_id, engagement_id, source_asset_id, target_asset_id,
-                   relationship_type, source, source_ref, confidence, evidence_json,
-                   observed_at, created_at, created_by
-            FROM asset_relationships
-            WHERE engagement_id = ?
-              AND (? IS NULL OR source_asset_id = ? OR target_asset_id = ?)
-            ORDER BY observed_at DESC, created_at DESC
-            """,
-            (engagement_id, asset_id, asset_id, asset_id),
-        ).fetchall()
+        if asset_id is None:
+            rows = connection.execute(
+                """
+                SELECT relationship_id, engagement_id, source_asset_id, target_asset_id,
+                       relationship_type, source, source_ref, confidence, evidence_json,
+                       observed_at, created_at, created_by
+                FROM asset_relationships
+                WHERE engagement_id = ?
+                ORDER BY observed_at DESC, created_at DESC
+                """,
+                (engagement_id,),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT relationship_id, engagement_id, source_asset_id, target_asset_id,
+                       relationship_type, source, source_ref, confidence, evidence_json,
+                       observed_at, created_at, created_by
+                FROM asset_relationships
+                WHERE engagement_id = ?
+                  AND (source_asset_id = ? OR target_asset_id = ?)
+                ORDER BY observed_at DESC, created_at DESC
+                """,
+                (engagement_id, asset_id, asset_id),
+            ).fetchall()
     return [
         AssetRelationshipRecord(
             relationship_id=row["relationship_id"],
