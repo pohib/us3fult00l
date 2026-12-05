@@ -724,3 +724,29 @@ def test_cli_format_choices_include_source_code() -> None:
         ["analyze", "source.py", "--format", "source_code"]
     )
     assert args.format == "source_code"
+
+
+def test_assets_cli_exposes_evidence_backed_relationship_commands() -> None:
+    from vre.main import _build_parser
+
+    parser = _build_parser()
+    link = parser.parse_args([
+        "assets", "link",
+        "--engagement-id", "00000000-0000-0000-0000-000000000001",
+        "--source-asset-id", "00000000-0000-0000-0000-000000000002",
+        "--target-asset-id", "00000000-0000-0000-0000-000000000003",
+        "--type", "contains_component",
+        "--source", "cyclonedx",
+        "--source-ref", "report:12",
+        "--evidence-json", '{"image_digest":"sha256:abc"}',
+    ])
+    assert link.asset_action == "link"
+    assert link.relationship_type == "contains_component"
+
+    listing = parser.parse_args([
+        "assets", "links",
+        "--engagement-id", "00000000-0000-0000-0000-000000000001",
+        "--asset-id", "00000000-0000-0000-0000-000000000002",
+    ])
+    assert listing.asset_action == "links"
+    assert listing.asset_id.endswith("0002")
