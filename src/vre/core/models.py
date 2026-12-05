@@ -150,6 +150,7 @@ class ComponentAdvisory(BaseModel):
     modified: str | None = None
     references: list[str] = Field(default_factory=list)
     affected_ranges: list[str] = Field(default_factory=list)
+    affected_versions: list[str] = Field(default_factory=list)
     queried_version: str
 
 
