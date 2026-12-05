@@ -443,3 +443,13 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Traversal is bounded (10,000 package/component records; CycloneDX nesting depth 20; bounded relationship, reference, license, and hash collections). Unsupported or malformed documents are rejected; empty inventories are explicit warnings.
 - Regression tests cover both formats, automatic detection, normalized package identity and dependency edges, distinction from vulnerability findings, source artifact provenance, report-model serialization, and invalid input.
 - This is component inventory ingestion, not an SCA scanner and not CVE confirmation. Next work is to connect imported components to persistent asset/evidence records and CVE applicability correlation without treating package presence alone as proof of affected status.
+
+
+### SBOM report-path integration follow-up
+
+- API `/v1/analyze` now returns normalized components and stores them in report history through the existing JSON report payload; `GET /v1/reports/{id}` restores them through `ResearchReport`.
+- CLI `aptt analyze` accepts explicit CycloneDX/SPDX formats, auto-detects both, includes the original input SHA-256, emits components in JSON, and renders a readable component inventory in text output.
+- The Worker report constructor also preserves the component collection, so normalized tool output is not silently discarded when a future execution adapter returns SBOM data.
+- Report comparison now includes component inventory and treats PURL version changes as a changed component under the stable package identity.
+- No separate database migration is needed for report persistence because complete report bodies are stored as versioned JSON; legacy reports deserialize with an empty component collection.
+- Regression tests cover API return/history round-trip, worker report persistence, CLI parse model/report serialization, and before/after component version comparison.
