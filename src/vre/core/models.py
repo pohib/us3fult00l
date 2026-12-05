@@ -138,12 +138,31 @@ class VulnerabilityCandidate(BaseModel):
     evidence: list[SourceEvidence] = Field(default_factory=list)
 
 
+class ComponentAdvisory(BaseModel):
+    """Ecosystem advisory returned for an exact package URL and version query."""
+
+    source: Literal["OSV"] = "OSV"
+    advisory_id: str
+    aliases: list[str] = Field(default_factory=list)
+    summary: str = ""
+    details: str = ""
+    published: str | None = None
+    modified: str | None = None
+    references: list[str] = Field(default_factory=list)
+    affected_ranges: list[str] = Field(default_factory=list)
+    queried_version: str
+
+
 class ComponentResearch(BaseModel):
     """CVE research results tied to one SBOM component identity."""
 
     component: ComponentFingerprint
     candidates: list[VulnerabilityCandidate] = Field(default_factory=list)
+    advisories: list[ComponentAdvisory] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    osv_lookup_status: Literal[
+        "not_attempted", "completed", "partial", "failed", "deferred"
+    ] = "not_attempted"
     lookup_status: Literal[
         "not_attempted", "completed", "partial", "failed", "deferred"
     ] = "not_attempted"
