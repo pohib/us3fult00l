@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+
+from vre.core.exceptions import SourceUnavailableError
+from vre.sources.osv import OSVClient
+
+
+def test_osv_client_queries_versioned_purl_and_normalizes_advisory() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "vulns": [
+                    {
+                        "id": "GHSA-abcd-1234-efgh",
+                        "aliases": ["CVE-2025-12345"],
+                        "summary": "Example advisory",
+                        "details": "Longer explanation",
+                        "published": "2025-01-01T00:00:00Z",
+                        "modified": "2025-02-01T00:00:00Z",
+                        "references": [{"type": "WEB", "url": "https://example.test/advisory"}],
+                        "affected": [
+                            {
+                                "package": {"name": "example", "ecosystem": "PyPI"},
+                                "ranges": [
+                                    {
+                                        "type": "ECOSYSTEM",
+                                        "events": [
+                                            {"introduced": "0"},
+                                            {"fixed": "2.0.0"},
+                                        ],
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            },
+        )
+
+    with OSVClient(transport=httpx.MockTransport(handler)) as client:
+        advisories = client.fetch_by_purl("pkg:pypi/example@1.2.3")
+
+    assert len(requests) == 1
+    assert requests[0].method == "POST"
+    assert requests[0].url == "https://api.osv.dev/v1/query"
+    assert json.loads(requests[0].content) == {
+        "package": {"purl": "pkg:pypi/example@1.2.3"}
+    }
+    assert len(advisories) == 1
+    assert advisories[0].advisory_id == "GHSA-abcd-1234-efgh"
+    assert advisories[0].aliases == ["CVE-2025-12345"]
+    assert advisories[0].queried_version == "1.2.3"
+    assert advisories[0].references[0] == (
+        "https://osv.dev/vulnerability/GHSA-abcd-1234-efgh"
+    )
+    assert "fixed=2.0.0" in advisories[0].affected_ranges[0]
+
+
+def test_osv_client_uses_component_version_for_versionless_purl() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"vulns": []})
+
+    with OSVClient(transport=httpx.MockTransport(handler)) as client:
+        assert client.fetch_by_purl("pkg:npm/example", "4.5.6") == []
+
+    assert json.loads(requests[0].content) == {
+        "package": {"purl": "pkg:npm/example"},
+        "version": "4.5.6",
+    }
+
+
+def test_osv_client_rejects_duplicate_or_missing_version() -> None:
+    with OSVClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={}))) as client:
+        with pytest.raises(ValueError, match="separate version"):
+            client.fetch_by_purl("pkg:pypi/example@1.2.3", "1.2.3")
+        with pytest.raises(ValueError, match="exact component version"):
+            client.fetch_by_purl("pkg:pypi/example")
+
+
+def test_osv_client_rejects_malformed_vulnerability_collection() -> None:
+    with OSVClient(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"vulns": {}}))
+    ) as client:
+        with pytest.raises(SourceUnavailableError, match="invalid vulnerabilities list"):
+            client.fetch_by_purl("pkg:pypi/example@1.2.3")
