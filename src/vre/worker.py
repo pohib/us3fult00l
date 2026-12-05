@@ -490,6 +490,7 @@ class TaskWorker:
             hosts=result.parsed.hosts,
             findings=result.parsed.findings,
             components=result.parsed.components,
+            sbom_document=result.parsed.sbom_document,
             component_research=component_research,
             vulnerabilities=vulnerabilities,
             warnings=[
