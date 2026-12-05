@@ -1094,3 +1094,42 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
         "proposed", "validated"
     ]
     assert get_engagement_findings(engagement.engagement_id)[0].status == "new"
+
+
+
+def test_sbom_components_are_returned_and_persisted_in_api_report() -> None:
+    import json
+
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [{
+            "type": "library",
+            "bom-ref": "pkg:pypi/requests@2.31.0",
+            "name": "requests",
+            "version": "2.31.0",
+            "purl": "pkg:pypi/requests@2.31.0",
+        }],
+    }
+    response = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": json.dumps(document),
+            "format": "auto",
+            "source_name": "requirements.cdx.json",
+            "enrich": False,
+            "store": True,
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["parser"] == "cyclonedx_json"
+    assert body["findings"] == []
+    assert body["components"][0]["purl"] == "pkg:pypi/requests@2.31.0"
+    assert body["source_name"] == "requirements.cdx.json"
+    assert len(body["source_sha256"]) == 64
+    assert isinstance(body["report_id"], int)
+
+    restored = client.get(f"/v1/reports/{body['report_id']}")
+    assert restored.status_code == 200
+    assert restored.json()["components"][0]["version"] == "2.31.0"
