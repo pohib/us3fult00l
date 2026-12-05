@@ -49,6 +49,9 @@ def test_cyclonedx_imports_root_nested_components_and_dependency_edges() -> None
 
     result = parse_cyclonedx_json(json.dumps(document))
     assert result.parser == "cyclonedx_json"
+    assert result.sbom_document is not None
+    assert result.sbom_document.serial_number == "urn:uuid:example"
+    assert result.sbom_document.subject_refs == ["app"]
     assert [(item.name, item.version) for item in result.components] == [
         ("payments-api", "2.4.0"),
         ("lodash", "4.17.20"),
@@ -69,10 +72,9 @@ def test_spdx_imports_package_identifiers_licenses_hashes_and_relationships() ->
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
-        "name": "example-document",
+        "name": "sample-image",
         "documentNamespace": "https://example.test/spdx/unique-document",
         "creationInfo": {"created": "2026-12-06T00:00:00Z", "creators": ["Tool: test-generator"]},
-        "name": "sample-image",
         "packages": [
             {
                 "name": "openssl",
@@ -105,6 +107,11 @@ def test_spdx_imports_package_identifiers_licenses_hashes_and_relationships() ->
         ],
         "relationships": [
             {
+                "spdxElementId": "SPDXRef-DOCUMENT",
+                "relationshipType": "DESCRIBES",
+                "relatedSpdxElement": "SPDXRef-openssl",
+            },
+            {
                 "spdxElementId": "SPDXRef-openssl",
                 "relationshipType": "DEPENDS_ON",
                 "relatedSpdxElement": "SPDXRef-zlib",
@@ -114,6 +121,10 @@ def test_spdx_imports_package_identifiers_licenses_hashes_and_relationships() ->
 
     result = parse_spdx_json(json.dumps(document))
     assert result.parser == "spdx_json"
+    assert result.sbom_document is not None
+    assert result.sbom_document.document_namespace == "https://example.test/spdx/unique-document"
+    assert result.sbom_document.subject_refs == ["SPDXRef-openssl"]
+    assert result.sbom_document.created == "2026-12-06T00:00:00Z"
     assert len(result.components) == 2
     openssl = result.components[0]
     assert openssl.spdx_id == "SPDXRef-openssl"
@@ -163,13 +174,22 @@ def test_component_inventory_survives_research_report_model_serialization() -> N
         purl="pkg:generic/openssl@3.0.2",
         source_format="spdx",
     )
+    from vre.core.models import SBOMDocumentMetadata
+
+    document = SBOMDocumentMetadata(
+        format="spdx", document_namespace="https://example.test/document",
+        subject_refs=["SPDXRef-openssl"],
+    )
     report = ResearchReport(
         parser="spdx_json",
         services=[],
         components=[component],
+        sbom_document=document,
     )
     restored = ResearchReport.model_validate_json(report.model_dump_json())
     assert restored.components[0].purl == "pkg:generic/openssl@3.0.2"
+    assert restored.sbom_document is not None
+    assert restored.sbom_document.subject_refs == ["SPDXRef-openssl"]
 
 
 def test_invalid_sbom_documents_are_rejected() -> None:
