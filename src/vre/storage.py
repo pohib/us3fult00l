@@ -443,6 +443,21 @@ def list_scope_decisions(
     ]
 
 
+def _component_asset_identity(component: Any) -> str:
+    """Build a project-scoped identity without conflating package ecosystems or versions."""
+    purl = component.purl.strip() if isinstance(component.purl, str) else ""
+    version = component.version.strip() if isinstance(component.version, str) else ""
+    if purl:
+        final_segment = purl.split("?", 1)[0].split("#", 1)[0].rsplit("/", 1)[-1]
+        purl_version = final_segment.rsplit("@", 1)[1] if "@" in final_segment else None
+        if version and purl_version != version:
+            return f"{purl}|sbom-version={version}"
+        return purl
+    namespace = component.ecosystem or component.source_format
+    name = f"{component.group}/{component.name}" if component.group else component.name
+    return f"sbom:{namespace}:{name}@{version or 'unknown'}"
+
+
 def save_report(report: ResearchReport) -> int:
     """Persist a complete report and return its stable local history ID."""
     payload = report.model_dump(mode="json")
@@ -516,6 +531,39 @@ def save_report(report: ResearchReport) -> int:
                     asset_type=asset_type,
                     canonical_value=canonical_value,
                     display_name=display_name,
+                    source=report.parser,
+                    source_ref=f"report:{report_id}",
+                    confidence="medium",
+                    details=details,
+                    observed_at=report.generated_at,
+                    created_by="aptt",
+                    created_at=datetime.now(UTC),
+                )
+            component_research_by_identity: dict[str, list[dict[str, Any]]] = {}
+            for research_item in report.component_research:
+                identity = _component_asset_identity(research_item.component)
+                component_research_by_identity.setdefault(identity, []).append(
+                    research_item.model_dump(mode="json")
+                )
+            component_observations: dict[str, dict[str, Any]] = {}
+            for component in report.components:
+                identity = _component_asset_identity(component)
+                component_observations.setdefault(
+                    identity,
+                    {
+                        "component": component.model_dump(mode="json"),
+                        "component_research": component_research_by_identity.get(identity, []),
+                    },
+                )
+            for identity, details in component_observations.items():
+                component = details["component"]
+                _persist_asset_observation(
+                    connection,
+                    engagement_id=report.engagement_id,
+                    project_id=engagement["project_id"],
+                    asset_type="software_component",
+                    canonical_value=identity,
+                    display_name=str(component.get("name") or identity)[:256],
                     source=report.parser,
                     source_ref=f"report:{report_id}",
                     confidence="medium",
