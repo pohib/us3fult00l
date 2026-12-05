@@ -405,6 +405,45 @@ def _attach_django_route_context(
                 "patterns": sorted(set(matched_routes)),
                 "resolution": "static_same_module",
             }
+            security_controls: dict[str, list[str]] = {
+                "authentication_decorators": [],
+                "authorization_decorators": [],
+                "authentication_mixins": [],
+                "authorization_mixins": [],
+            }
+            view_nodes = [view_definition]
+            if isinstance(definition, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                view_nodes.append(definition)
+            for view_node in view_nodes:
+                for decorator in getattr(view_node, "decorator_list", []):
+                    names = {
+                        _name(child, aliases)
+                        for child in ast.walk(decorator)
+                        if isinstance(child, (ast.Name, ast.Attribute))
+                    }
+                    for name in names:
+                        short_name = name.rsplit(".", 1)[-1]
+                        if short_name in {"login_required"}:
+                            security_controls["authentication_decorators"].append(name)
+                        elif short_name in {"permission_required", "user_passes_test"}:
+                            security_controls["authorization_decorators"].append(name)
+            if isinstance(view_definition, ast.ClassDef):
+                for base in view_definition.bases:
+                    base_name = _name(base, aliases)
+                    short_name = base_name.rsplit(".", 1)[-1]
+                    if short_name == "LoginRequiredMixin":
+                        security_controls["authentication_mixins"].append(base_name)
+                    elif short_name in {
+                        "PermissionRequiredMixin", "UserPassesTestMixin"
+                    }:
+                        security_controls["authorization_mixins"].append(base_name)
+            normalized_controls = {
+                key: sorted(set(values))
+                for key, values in security_controls.items()
+                if values
+            }
+            if normalized_controls:
+                finding.raw["django_security_context"] = normalized_controls
     if unresolved_includes:
         for finding in findings:
             finding.raw.setdefault(
