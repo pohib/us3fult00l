@@ -427,6 +427,23 @@ def _render_text(report: ResearchReport) -> str:
                 lines.append("    CPE: " + ", ".join(component.cpe))
             if component.dependencies:
                 lines.append("    Dependencies: " + ", ".join(component.dependencies))
+            research = next(
+                (
+                    item for item in report.component_research
+                    if item.component == component
+                ),
+                None,
+            )
+            if research is not None:
+                lines.append("    CVE lookup: " + research.lookup_status)
+                for candidate in research.candidates:
+                    lines.append(
+                        "    [CVE] " + candidate.cve_id
+                        + " | applicability: " + candidate.affected
+                        + " | confidence: " + candidate.confidence
+                    )
+                for note in research.notes:
+                    lines.append("    Note: " + note)
     if report.source_name:
         lines.append(f"Source: {report.source_name}")
     if report.source_sha256:
