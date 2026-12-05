@@ -92,6 +92,22 @@ class Finding(BaseModel):
     raw: dict[str, object] = Field(default_factory=dict)
 
 
+class SBOMDocumentMetadata(BaseModel):
+    """Document-level SBOM identity and declared subject references."""
+
+    format: Literal["cyclonedx", "spdx"]
+    spec_version: str | None = None
+    document_id: str | None = None
+    document_namespace: str | None = None
+    serial_number: str | None = None
+    version: int | None = Field(default=None, ge=1)
+    name: str | None = None
+    created: str | None = None
+    creators: list[str] = Field(default_factory=list)
+    subject_refs: list[str] = Field(default_factory=list)
+    raw: dict[str, object] = Field(default_factory=dict)
+
+
 class ParseResult(BaseModel):
     parser: str
     source_name: str | None = None
@@ -100,6 +116,7 @@ class ParseResult(BaseModel):
     hosts: list[HostFingerprint] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     components: list[ComponentFingerprint] = Field(default_factory=list)
+    sbom_document: SBOMDocumentMetadata | None = None
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -255,6 +272,7 @@ class ResearchReport(BaseModel):
     hosts: list[HostFingerprint] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     components: list[ComponentFingerprint] = Field(default_factory=list)
+    sbom_document: SBOMDocumentMetadata | None = None
     component_research: list[ComponentResearch] = Field(default_factory=list)
     vulnerabilities: list[VulnerabilityCandidate] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
