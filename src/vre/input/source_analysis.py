@@ -283,7 +283,9 @@ def _django_view_reference(node: ast.AST, aliases: dict[str, str]) -> str:
     return ""
 
 
-def _django_route_map(tree: ast.Module, aliases: dict[str, str]) -> tuple[dict[str, list[str]], list[str]]:
+def _django_route_map(
+    tree: ast.Module, aliases: dict[str, str]
+) -> tuple[dict[str, list[str]], list[str]]:
     """Resolve literal Django URL patterns without importing or executing URLconfs."""
     routes: dict[str, list[str]] = {}
     unresolved_includes: list[str] = []
@@ -333,7 +335,11 @@ def _django_route_map(tree: ast.Module, aliases: dict[str, str]) -> tuple[dict[s
             for target in statement.targets:
                 if isinstance(target, ast.Name):
                     assignments[target.id] = statement.value
-        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name) and statement.value is not None:
+        elif (
+            isinstance(statement, ast.AnnAssign)
+            and isinstance(statement.target, ast.Name)
+            and statement.value is not None
+        ):
             assignments[statement.target.id] = statement.value
 
     for statement in tree.body:
