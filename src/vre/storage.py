@@ -197,6 +197,7 @@ def verify_database_connection() -> None:
             "assets",
             "engagement_assets",
             "asset_observations",
+            "asset_relationships",
             "engagement_findings",
             "finding_events",
             "cwe_hypotheses",
