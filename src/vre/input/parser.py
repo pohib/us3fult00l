@@ -112,6 +112,7 @@ def parse_scan(scan: ScanInput) -> ParseResult:
         result = parse_source_code(raw, scan.source_name or "source.py")
         result.source_name = scan.source_name
         result.source_sha256 = source_sha256
+        result.source_content = original_raw
         return result
 
     dispatch = {
@@ -141,6 +142,7 @@ def parse_scan(scan: ScanInput) -> ParseResult:
         result = parser(raw)
         result.source_name = scan.source_name
         result.source_sha256 = source_sha256
+        result.source_content = original_raw
         return result
     if input_format == "json":
         try:
