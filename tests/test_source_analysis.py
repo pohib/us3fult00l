@@ -768,7 +768,7 @@ def test_drf_access_chain_links_route_lookup_action_serializer_and_permissions()
         "owner"
     ]
     assert [field["field"] for field in chain["serializer"]["relation_fields"]] == [
-        "display_owner", "owner"
+        "owner", "display_owner"
     ]
     assert chain["permissions"][0]["has_object_permission"] is True
     assert "no_local_object_permission_implementation_detected" not in chain[
