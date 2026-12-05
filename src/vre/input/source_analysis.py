@@ -541,6 +541,166 @@ def _attach_django_route_context(
                     finding.raw["drf_object_access_context"] = (
                         normalized_drf_object_access
                     )
+
+                def safe_drf_path(node: ast.AST) -> str | None:
+                    if isinstance(node, ast.Name):
+                        return node.id
+                    if isinstance(node, ast.Attribute):
+                        parent = safe_drf_path(node.value)
+                        return f"{parent}.{node.attr}" if parent else None
+                    return None
+
+                module_classes = {
+                    node.name: node
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.ClassDef)
+                }
+                serializer_context: list[dict[str, object]] = []
+                declared_serializers = sorted(set(
+                    value.rsplit(".", 1)[-1]
+                    for value in drf_object_access["serializer_class"]
+                ))
+                relation_field_names = {
+                    "PrimaryKeyRelatedField",
+                    "SlugRelatedField",
+                    "HyperlinkedRelatedField",
+                    "HyperlinkedIdentityField",
+                    "ManyRelatedField",
+                    "StringRelatedField",
+                    "RelatedField",
+                }
+                for serializer_name in declared_serializers:
+                    serializer_definition = module_classes.get(serializer_name)
+                    if serializer_definition is None:
+                        serializer_context.append({
+                            "serializer": serializer_name,
+                            "resolution": "external_or_unresolved",
+                        })
+                        continue
+                    fields: list[dict[str, object]] = []
+                    for field_statement in serializer_definition.body:
+                        if not isinstance(
+                            field_statement, (ast.Assign, ast.AnnAssign)
+                        ):
+                            continue
+                        targets = (
+                            field_statement.targets
+                            if isinstance(field_statement, ast.Assign)
+                            else [field_statement.target]
+                        )
+                        value = field_statement.value
+                        if not isinstance(value, ast.Call):
+                            continue
+                        field_class = _name(value.func, aliases).rsplit(".", 1)[-1]
+                        for target in targets:
+                            if not isinstance(target, ast.Name):
+                                continue
+                            field_record: dict[str, object] = {
+                                "field": target.id,
+                                "field_class": field_class,
+                            }
+                            if field_class in relation_field_names:
+                                field_record["relation_field"] = True
+                            elif field_class in module_classes:
+                                field_record["nested_serializer"] = field_class
+                            elif field_class.endswith("Serializer"):
+                                field_record["nested_serializer"] = field_class
+                                field_record["nested_serializer_resolution"] = (
+                                    "external_or_unresolved"
+                                )
+                            for keyword in value.keywords:
+                                if keyword.arg in {
+                                    "source", "slug_field", "to_field"
+                                } and isinstance(keyword.value, ast.Constant) and (
+                                    isinstance(keyword.value.value, str)
+                                ):
+                                    field_record[keyword.arg] = keyword.value.value
+                                elif keyword.arg in {
+                                    "many", "read_only", "write_only"
+                                } and isinstance(keyword.value, ast.Constant) and (
+                                    isinstance(keyword.value.value, bool)
+                                ):
+                                    field_record[keyword.arg] = keyword.value.value
+                                elif keyword.arg == "queryset":
+                                    field_record["queryset_declared"] = True
+                            fields.append(field_record)
+                    serializer_context.append({
+                        "serializer": serializer_name,
+                        "resolution": "static_same_module",
+                        "fields": fields,
+                    })
+                if serializer_context:
+                    finding.raw["drf_serializer_context"] = serializer_context
+
+                permission_context: list[dict[str, object]] = []
+                declared_permissions = sorted(set(
+                    permission
+                    for permission in (
+                        drf_controls["permission_classes"]
+                        + drf_controls["action_permission_classes"]
+                    )
+                ))
+                for permission_name in declared_permissions:
+                    short_permission = permission_name.rsplit(".", 1)[-1]
+                    permission_definition = module_classes.get(short_permission)
+                    if permission_definition is None:
+                        permission_context.append({
+                            "permission_class": permission_name,
+                            "resolution": "external_or_unresolved",
+                        })
+                        continue
+                    object_method = next(
+                        (
+                            method for method in permission_definition.body
+                            if isinstance(
+                                method, (ast.FunctionDef, ast.AsyncFunctionDef)
+                            )
+                            and method.name == "has_object_permission"
+                        ),
+                        None,
+                    )
+                    if object_method is None:
+                        permission_context.append({
+                            "permission_class": permission_name,
+                            "resolution": "static_same_module",
+                            "has_object_permission": False,
+                        })
+                        continue
+                    comparisons: list[str] = []
+                    for expression in ast.walk(object_method):
+                        if not isinstance(expression, ast.Compare):
+                            continue
+                        operands = [expression.left, *expression.comparators]
+                        paths = [safe_drf_path(item) for item in operands]
+                        if any(paths) and all(paths):
+                            operators = [
+                                type(operator).__name__
+                                for operator in expression.ops
+                            ]
+                            comparisons.append(
+                                " ".join(
+                                    part
+                                    for pair_index, path in enumerate(paths)
+                                    for part in (
+                                        ([path] if path else [])
+                                        + (
+                                            [operators[pair_index]]
+                                            if pair_index < len(operators)
+                                            else []
+                                        )
+                                    )
+                                )
+                            )
+                    permission_context.append({
+                        "permission_class": permission_name,
+                        "resolution": "static_same_module",
+                        "has_object_permission": True,
+                        "comparison_expressions": sorted(set(comparisons)),
+                    })
+                if permission_context:
+                    finding.raw["drf_object_permission_context"] = (
+                        permission_context
+                    )
             object_access: dict[str, list[str]] = {
                 "queryset_methods": [],
                 "queryset_filter_fields": [],

@@ -577,3 +577,99 @@ def test_django_direct_lookup_maps_simple_value_to_route_parameter() -> None:
     )
     assert method["object_lookup_expressions"] == ["public_id=invoice_id"]
     assert method["matched_route_parameters"] == ["invoice_id"]
+
+
+def test_drf_serializer_relation_fields_and_nested_serializer_are_recorded() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "from rest_framework import serializers\n"
+        "from rest_framework.viewsets import ViewSet\n"
+        "class OwnerSerializer(serializers.ModelSerializer):\n"
+        "    email = serializers.EmailField(read_only=True)\n"
+        "class InvoiceSerializer(serializers.ModelSerializer):\n"
+        "    owner = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())\n"
+        "    account = serializers.SlugRelatedField(slug_field='public_id', source='account')\n"
+        "    owner_details = OwnerSerializer(read_only=True, source='owner')\n"
+        "class InvoiceViewSet(ViewSet):\n"
+        "    serializer_class = InvoiceSerializer\n"
+        "    permission_classes = [IsAuthenticated]\n"
+        "    @csrf_exempt\n"
+        "    def retrieve(self, request, pk=None):\n"
+        "        return self.get_object()\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceViewSet.as_view())]\n",
+        "views.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    serializer = csrf.raw["drf_serializer_context"][0]
+    assert serializer["serializer"] == "InvoiceSerializer"
+    fields = {field["field"]: field for field in serializer["fields"]}
+    assert fields["owner"]["field_class"] == "PrimaryKeyRelatedField"
+    assert fields["owner"]["relation_field"] is True
+    assert fields["owner"]["queryset_declared"] is True
+    assert fields["account"]["field_class"] == "SlugRelatedField"
+    assert fields["account"]["slug_field"] == "public_id"
+    assert fields["account"]["source"] == "account"
+    assert fields["owner_details"]["nested_serializer"] == "OwnerSerializer"
+    assert fields["owner_details"]["read_only"] is True
+
+
+def test_drf_custom_object_permission_records_comparison_without_claiming_safety() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "from rest_framework import serializers\n"
+        "from rest_framework.viewsets import ViewSet\n"
+        "class InvoiceSerializer(serializers.ModelSerializer):\n"
+        "    owner = serializers.PrimaryKeyRelatedField(read_only=True)\n"
+        "class IsInvoiceOwner:\n"
+        "    def has_object_permission(self, request, view, obj):\n"
+        "        return obj.owner_id == request.user.id\n"
+        "class InvoiceViewSet(ViewSet):\n"
+        "    serializer_class = InvoiceSerializer\n"
+        "    permission_classes = [IsInvoiceOwner]\n"
+        "    @csrf_exempt\n"
+        "    def retrieve(self, request, pk=None):\n"
+        "        return self.get_object()\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceViewSet.as_view())]\n",
+        "views.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    permission = csrf.raw["drf_object_permission_context"][0]
+    assert permission["permission_class"] == "IsInvoiceOwner"
+    assert permission["has_object_permission"] is True
+    assert "obj.owner_id == request.user.id" in permission["comparison_expressions"]
+    assert csrf.raw["drf_object_access_context"]["serializer_class"] == [
+        "InvoiceSerializer"
+    ]
+
+
+def test_drf_external_serializer_and_permission_remain_unresolved() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "from rest_framework.viewsets import ViewSet\n"
+        "from app.serializers import ExternalInvoiceSerializer\n"
+        "from app.permissions import ExternalInvoicePermission\n"
+        "class InvoiceViewSet(ViewSet):\n"
+        "    serializer_class = ExternalInvoiceSerializer\n"
+        "    permission_classes = [ExternalInvoicePermission]\n"
+        "    @csrf_exempt\n"
+        "    def retrieve(self, request, pk=None):\n"
+        "        return self.get_object()\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceViewSet.as_view())]\n",
+        "views.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    assert csrf.raw["drf_serializer_context"] == [
+        {
+            "serializer": "app.serializers.ExternalInvoiceSerializer",
+            "resolution": "external_or_unresolved",
+        }
+    ]
+    assert csrf.raw["drf_object_permission_context"] == [
+        {
+            "permission_class": "app.permissions.ExternalInvoicePermission",
+            "resolution": "external_or_unresolved",
+        }
+    ]
