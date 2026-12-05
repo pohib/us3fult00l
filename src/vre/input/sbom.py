@@ -8,7 +8,7 @@ import json
 from typing import Any
 
 from vre.core.exceptions import ScanParseError
-from vre.core.models import ComponentFingerprint, ParseResult
+from vre.core.models import ComponentFingerprint, ParseResult, SBOMDocumentMetadata
 
 _MAX_COMPONENTS = 10_000
 _MAX_NESTING = 20
@@ -194,10 +194,44 @@ def parse_cyclonedx_json(text: str) -> ParseResult:
         )
     if not components:
         warnings.append("CycloneDX BOM contains no recognizable component records.")
+    root_component = metadata.get("component") if isinstance(metadata, dict) else None
+    subject_refs = []
+    if isinstance(root_component, dict):
+        root_ref = _text(root_component.get("bom-ref"))
+        if root_ref:
+            subject_refs.append(root_ref)
+    metadata_tools = metadata.get("tools") if isinstance(metadata, dict) else None
+    creators = []
+    if isinstance(metadata_tools, dict):
+        raw_tools = metadata_tools.get("components")
+        if isinstance(raw_tools, list):
+            for tool in raw_tools[:100]:
+                if isinstance(tool, dict):
+                    creator = _text(tool.get("name"))
+                    if creator:
+                        creators.append(creator)
+    sbom_document = SBOMDocumentMetadata(
+        format="cyclonedx",
+        spec_version=spec_version,
+        document_id=_text(payload.get("bom-ref")),
+        serial_number=_text(payload.get("serialNumber")),
+        version=payload.get("version") if isinstance(payload.get("version"), int) and not isinstance(payload.get("version"), bool) and payload.get("version") > 0 else None,
+        name=_text(root_component.get("name")) if isinstance(root_component, dict) else None,
+        created=_text(metadata.get("timestamp")) if isinstance(metadata, dict) else None,
+        creators=list(dict.fromkeys(creators))[:100],
+        subject_refs=subject_refs,
+        raw={
+            key: value for key, value in {
+                "bomFormat": payload.get("bomFormat"),
+                "schema": payload.get("$schema"),
+            }.items() if isinstance(value, str)
+        },
+    )
     return ParseResult(
         parser="cyclonedx_json",
         services=[],
         components=components,
+        sbom_document=sbom_document,
         warnings=warnings,
     )
 
@@ -329,9 +363,40 @@ def parse_spdx_json(text: str) -> ParseResult:
         warnings.append(f"SPDX package inventory was truncated at {_MAX_COMPONENTS} packages.")
     if not components:
         warnings.append("SPDX document contains no recognizable package records.")
+    creation_info = payload.get("creationInfo")
+    creation_info = creation_info if isinstance(creation_info, dict) else {}
+    creators = _strings(creation_info.get("creators"))
+    subject_refs = []
+    for relationship in relationships[:_MAX_COMPONENTS * 4] if isinstance(relationships, list) else []:
+        if not isinstance(relationship, dict):
+            continue
+        if (
+            _text(relationship.get("spdxElementId")) == "SPDXRef-DOCUMENT"
+            and _text(relationship.get("relationshipType")) == "DESCRIBES"
+        ):
+            target = _text(relationship.get("relatedSpdxElement"))
+            if target:
+                subject_refs.append(target)
+    sbom_document = SBOMDocumentMetadata(
+        format="spdx",
+        spec_version=spdx_version,
+        document_id=_text(payload.get("SPDXID")),
+        document_namespace=_text(payload.get("documentNamespace")),
+        name=_text(payload.get("name")),
+        created=_text(creation_info.get("created")),
+        creators=creators,
+        subject_refs=list(dict.fromkeys(subject_refs))[:_MAX_COMPONENTS],
+        raw={
+            key: value for key, value in {
+                "dataLicense": payload.get("dataLicense"),
+                "licenseListVersion": creation_info.get("licenseListVersion"),
+            }.items() if isinstance(value, str)
+        },
+    )
     return ParseResult(
         parser="spdx_json",
         services=[],
         components=components,
+        sbom_document=sbom_document,
         warnings=warnings,
     )
