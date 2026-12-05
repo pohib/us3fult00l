@@ -1320,3 +1320,7 @@ The Engagement asset graph now receives depends_on relationships from explicit d
 The CycloneDX/SPDX ingestion path now retains document-level identity separately from package/component inventory. CycloneDX metadata includes specification version, BOM reference/serial number, BOM version, metadata timestamp, tool creators, and the declared metadata component subject reference. SPDX metadata includes specification version, document SPDX identifier, unique document namespace, document name, creation timestamp, creators, and package subjects declared by document-level `DESCRIBES` relationships.
 
 The metadata is carried through direct analysis and Worker-generated ResearchReports and survives report JSON persistence/serialization. Subject references remain format-native identifiers; they are not silently converted into image/host relationships. Exact OCI digest correlation and raw SBOM artifact retention remain separate follow-up work. No package-name, PURL, version, or document-name heuristic is used to infer an OCI image identity.
+
+## Immutable raw SBOM evidence
+
+Original CycloneDX/SPDX source bytes are retained separately from normalized reports. SBOM content is content-addressed by SHA-256 and deduplicated across report references; each report keeps its own source name and parsed document metadata. Retrieval verifies byte length and SHA-256 before returning the original bytes. The report API exposes the original artifact through `GET /v1/reports/{report_id}/sbom`. Transient source text is excluded from report JSON serialization.
