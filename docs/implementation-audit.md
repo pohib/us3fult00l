@@ -329,3 +329,10 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - The recognizer includes Django _base_manager in addition to .objects, ._default_manager, and direct get_queryset().get() forms. The data remains coarse view-level context and is not an IDOR/CWE-639 verdict.
 - Same-method, single-assignment queryset aliases and common queryset method chains are now followed conservatively; cross-method aliases, reassignment, and dynamic queryset construction remain unresolved. Other gaps include positional/dynamic lookup arguments, get_object() implementation inspection, DRF lookup_field/lookup_url_kwarg, serializer relation traversal, custom object-permission semantics, and proving that a queryset ownership predicate is bound to the authenticated principal and applied to the exact retrieved object.
 - Regression tests cover identifier-key extraction, queryset filter fields, ownership-field precision, and the existing unrelated .get() exclusions. This slice requires its own CI run before it is considered verified.
+
+
+## 2026-12-05 DRF object lookup metadata
+
+- Route-mapped DRF class views now expose statically declared lookup_field, lookup_url_kwarg, and serializer_class in a separate drf_object_access_context metadata block. @action(detail=True) methods are also retained as detail_actions; calls to self.get_object() remain visible in the general Django object-access context.
+- This is metadata extraction only. It does not resolve router-generated routes, inherited/dynamic settings, serializer field relation graphs, custom get_object() semantics, or prove object-level authorization. It must not be used alone to claim or dismiss CWE-639.
+- Added regression coverage for custom lookup key/URL kwarg, serializer class, detail action and get_object() context. CI is required to validate this slice.

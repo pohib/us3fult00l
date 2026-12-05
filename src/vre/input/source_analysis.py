@@ -443,6 +443,12 @@ def _attach_django_route_context(
                     "action_permission_classes": [],
                     "action_authentication_classes": [],
                 }
+                drf_object_access: dict[str, list[str]] = {
+                    "lookup_field": [],
+                    "lookup_url_kwarg": [],
+                    "serializer_class": [],
+                    "detail_actions": [],
+                }
                 for statement in view_definition.body:
                     if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
                         continue
@@ -454,7 +460,21 @@ def _attach_django_route_context(
                     for target in targets:
                         if not isinstance(target, ast.Name):
                             continue
-                        if target.id not in {"permission_classes", "authentication_classes"}:
+                        if target.id in {"lookup_field", "lookup_url_kwarg"}:
+                            if isinstance(value, ast.Constant) and isinstance(
+                                value.value, str
+                            ):
+                                drf_object_access[target.id].append(value.value)
+                            continue
+                        if target.id == "serializer_class":
+                            if isinstance(value, (ast.Name, ast.Attribute)):
+                                drf_object_access[target.id].append(
+                                    _name(value, aliases)
+                                )
+                            continue
+                        if target.id not in {
+                            "permission_classes", "authentication_classes"
+                        }:
                             continue
                         values = value.elts if isinstance(value, (ast.List, ast.Tuple)) else [value]
                         drf_controls[target.id].extend(
@@ -473,6 +493,18 @@ def _attach_django_route_context(
                         decorator_name = _name(decorator.func, aliases).rsplit(".", 1)[-1]
                         if decorator_name != "action":
                             continue
+                        detail_keyword = next(
+                            (
+                                keyword.value
+                                for keyword in decorator.keywords
+                                if keyword.arg == "detail"
+                            ),
+                            None,
+                        )
+                        if isinstance(detail_keyword, ast.Constant) and (
+                            detail_keyword.value is True
+                        ):
+                            drf_object_access["detail_actions"].append(method.name)
                         for keyword in decorator.keywords:
                             if keyword.arg not in {"permission_classes", "authentication_classes"}:
                                 continue
@@ -500,6 +532,15 @@ def _attach_django_route_context(
                 }
                 if normalized_drf:
                     finding.raw["drf_security_context"] = normalized_drf
+                normalized_drf_object_access = {
+                    key: sorted(set(values))
+                    for key, values in drf_object_access.items()
+                    if values
+                }
+                if normalized_drf_object_access:
+                    finding.raw["drf_object_access_context"] = (
+                        normalized_drf_object_access
+                    )
             object_access: dict[str, list[str]] = {
                 "queryset_methods": [],
                 "queryset_filter_fields": [],

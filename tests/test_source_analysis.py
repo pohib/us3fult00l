@@ -391,6 +391,36 @@ def test_drf_action_decorator_permission_overrides_are_recorded() -> None:
     }
 
 
+def test_drf_viewset_lookup_and_serializer_context_are_recorded() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "from rest_framework.viewsets import ModelViewSet\\n"
+        "from rest_framework.decorators import action\\n"
+        "from .serializers import InvoiceSerializer\\n"
+        "class InvoiceViewSet(ModelViewSet):\\n"
+        "    lookup_field = 'public_id'\\n"
+        "    lookup_url_kwarg = 'invoice_id'\\n"
+        "    serializer_class = InvoiceSerializer\\n"
+        "    @action(detail=True, methods=['get'])\\n"
+        "    @csrf_exempt\\n"
+        "    def export(self, request, pk=None):\\n"
+        "        return self.get_object()\\n"
+        "urlpatterns = [path('api/invoices/', InvoiceViewSet.as_view({'get': 'export'}))]\\n",
+        "api.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    assert csrf.raw["drf_object_access_context"] == {
+        "detail_actions": ["export"],
+        "lookup_field": ["public_id"],
+        "lookup_url_kwarg": ["invoice_id"],
+        "serializer_class": ["serializers.InvoiceSerializer"],
+    }
+    assert csrf.raw["django_object_access_context"]["object_lookup_methods"] == [
+        "self.get_object"
+    ]
+
+
 def test_django_object_access_context_records_owner_scoped_queryset() -> None:
     findings = analyze_python_source(
         "from django.urls import path\n"
@@ -413,7 +443,6 @@ def test_django_object_access_context_records_owner_scoped_queryset() -> None:
         "object_lookup_fields": ["pk"],
         "ownership_filter_fields": ["owner"],
     }
-
 
 
 def test_django_object_access_ignores_unrelated_get_and_tracks_shortcuts() -> None:
