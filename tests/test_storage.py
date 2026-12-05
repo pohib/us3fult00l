@@ -842,6 +842,69 @@ def test_report_import_materializes_deduplicated_cwe_hypotheses() -> None:
 
 
 
+def test_sbom_declared_dependencies_persist_as_asset_relationships() -> None:
+    project = create_project("SBOM dependency graph")
+    engagement = create_engagement(project.project_id, "Dependency graph assessment")
+    application = ComponentFingerprint(
+        bom_ref="app-root",
+        name="payments-api",
+        version="2.4.0",
+        source_format="cyclonedx",
+        dependencies=["pkg-requests", "missing-ref"],
+    )
+    requests = ComponentFingerprint(
+        bom_ref="pkg-requests",
+        name="requests",
+        version="2.31.0",
+        purl="pkg:pypi/requests@2.31.0",
+        source_format="cyclonedx",
+        dependencies=["pkg-urllib3"],
+    )
+    urllib3 = ComponentFingerprint(
+        bom_ref="pkg-urllib3",
+        name="urllib3",
+        version="2.2.0",
+        purl="pkg:pypi/urllib3@2.2.0",
+        source_format="cyclonedx",
+    )
+
+    report_id = save_report(
+        ResearchReport(
+            parser="cyclonedx_json",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            components=[application, requests, urllib3],
+        )
+    )
+
+    assets = [
+        item["asset"] for item in list_assets(engagement.engagement_id)
+        if item["asset"].asset_type == "software_component"
+    ]
+    by_name = {asset.display_name: asset for asset in assets}
+    relationships = list_asset_relationships(engagement.engagement_id)
+
+    assert len(relationships) == 2
+    edges = {
+        (edge.source_asset_id, edge.target_asset_id): edge
+        for edge in relationships
+    }
+    app_to_requests = edges[(by_name["payments-api"].asset_id, by_name["requests"].asset_id)]
+    requests_to_urllib3 = edges[(by_name["requests"].asset_id, by_name["urllib3"].asset_id)]
+    assert app_to_requests.relationship_type == "depends_on"
+    assert requests_to_urllib3.relationship_type == "depends_on"
+    assert app_to_requests.source_ref == f"report:{report_id}"
+    assert app_to_requests.evidence == {
+        "sbom_format": "cyclonedx",
+        "source_component_ref": "app-root",
+        "target_component_ref": "pkg-requests",
+        "relationship_semantics": "declared_dependency",
+        "inference": False,
+    }
+    assert all(edge.confidence == "medium" for edge in relationships)
+    assert all(edge.relationship_type != "contains_component" for edge in relationships)
+
+
 def test_sbom_components_and_advisories_persist_as_engagement_assets() -> None:
     project = create_project("SBOM component inventory")
     engagement = create_engagement(project.project_id, "Dependency assessment")
