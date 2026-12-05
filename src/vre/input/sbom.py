@@ -232,6 +232,7 @@ def parse_cyclonedx_json(text: str) -> ParseResult:
     )
     return ParseResult(
         parser="cyclonedx_json",
+        source_content=text,
         services=[],
         components=components,
         sbom_document=sbom_document,
@@ -399,6 +400,7 @@ def parse_spdx_json(text: str) -> ParseResult:
     )
     return ParseResult(
         parser="spdx_json",
+        source_content=text,
         services=[],
         components=components,
         sbom_document=sbom_document,
