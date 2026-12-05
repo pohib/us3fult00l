@@ -439,7 +439,7 @@ def test_django_object_access_context_records_owner_scoped_queryset() -> None:
     csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
     assert csrf.raw["django_object_access_context"] == {
         "queryset_methods": ["filter"],
-        "queryset_filter_fields": ["owner"],
+        "queryset_filter_fields": ["account_id", "owner", "tenant"],
         "object_lookup_methods": ["queryset.get"],
         "object_lookup_fields": ["pk"],
         "ownership_filter_fields": ["account_id", "owner", "tenant"],
