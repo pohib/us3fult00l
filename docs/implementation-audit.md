@@ -424,3 +424,11 @@ The product direction is scanner-first and intelligence-centric. APTT is **not**
 - White-box assessments consume available source/configuration/SBOM/scanner artifacts; Black-box assessments can operate entirely from external observations and DAST/network evidence; Hybrid correlates independently sourced evidence. None of these profiles implies an APTT-owned SAST/DAST engine.
 
 Next implementation focus: improve external scanner ingestion and evidence normalization (starting with richer SARIF code-flow provenance), then strengthen SCA/SBOM component inventory ingestion and cross-source CWE/CVE correlation. Do not add a new source-analysis rule family as a substitute for these integrations.
+
+
+## 2026-12-06 SARIF code-flow provenance import
+
+- Extended the existing SARIF 2.1.0 importer to preserve bounded `codeFlows` / `threadFlows` evidence, including ordered physical locations, per-step messages, execution order, nesting level, importance, and source/sink kinds.
+- Added strict collection bounds (10 code flows, 10 thread flows per code flow, 100 locations per thread flow), bounded text fields, and defensive handling of malformed entries. Arbitrary SARIF `state` payloads are intentionally not copied into normalized findings.
+- Added regression coverage for source-to-sink path preservation, malformed code-flow entries, and collection limits. This enriches evidence imported from tools such as CodeQL; it does not add a first-party SAST engine or infer a vulnerability independently of the scanner's finding.
+- Next scanner-integration priority is component inventory/SBOM ingestion (CycloneDX and SPDX) to strengthen CVE applicability and cross-source correlation.
