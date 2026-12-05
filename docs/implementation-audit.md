@@ -485,3 +485,15 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Existing engagement-scoped Asset API list/detail/observation endpoints expose these component assets without introducing a second inventory API. Project isolation and Engagement association constraints remain enforced by the existing composite foreign keys.
 - Regression tests cover component/advisory persistence, report provenance, repeated-import history, version changes, cross-Engagement visibility, ecosystem separation, and bounded identity handling. PostgreSQL migration upgrade/downgrade/re-upgrade is covered by the schema CI job.
 - This is persistent inventory/evidence integration, not an SCA scanner. Remaining work includes richer component-to-runtime/service/host correlation, reviewed cross-Engagement component matching, vendor backport/build applicability evidence, raw SBOM artifact retention/retrieval, and Planner actions driven by component evidence gaps.
+
+
+
+## 2026-12-06 SBOM evidence-gap planning
+
+- The deterministic follow-up planner now consumes normalized `ComponentResearch` records from API analysis and emits a separate component-review recommendation for each distinct package identity.
+- Recommendations distinguish missing exact versions/PURL/CPE identity, incomplete NVD CPE lookup, incomplete/deferred OSV lookup, OSV advisory matches and aliases, unresolved CVE applicability, and completed lookups with no returned advisory.
+- A completed lookup with no candidates is explicitly not treated as proof of absence. Advisory matches trigger follow-up for runtime/deployment mapping, exact vendor build/revision, and distribution backport/patch evidence.
+- Component recommendations are keyed by PURL (or ecosystem/name/version fallback), deduplicated within the analysis, and include ecosystem in the display target. They remain non-executable operator guidance; no host command is fabricated and no component is assigned to a host without explicit correlation.
+- API analysis passes component research to the Planner. Existing report persistence retains the recommendations through the report model and normal recommendation lifecycle.
+- Regression tests cover advisory-driven review, aliases, missing version and failed OSV lookup, completed empty lookup semantics, deduplication, and absence of guessed host association.
+- Still open: runtime component-to-host/container/application correlation, historical component delta and remediation/retest lifecycle, vendor-specific backport evidence ingestion, and Planner task materialization from recommendations. This work does not implement an SCA scanner.
