@@ -675,7 +675,7 @@ def _analyze(
         elif input_name == "-":
             raw = _read_bounded_input(sys.stdin)
         else:
-            with Path(input_name).open("r", encoding="utf-8") as input_stream:
+            with Path(input_name).open("r", encoding="utf-8", newline="") as input_stream:
                 raw = _read_bounded_input(input_stream)
         source_name = (
             "interactive paste" if paste
