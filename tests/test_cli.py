@@ -750,3 +750,18 @@ def test_assets_cli_exposes_evidence_backed_relationship_commands() -> None:
     ])
     assert listing.asset_action == "links"
     assert listing.asset_id.endswith("0002")
+
+
+def test_assets_import_docker_cli_accepts_stdin_and_file_input() -> None:
+    from vre.main import _build_parser
+
+    parser = _build_parser()
+    stdin_args = parser.parse_args(["assets", "import-docker", "--engagement-id", "x"])
+    file_args = parser.parse_args([
+        "assets", "import-docker", "inspect.json", "--engagement-id", "x",
+        "--source-name", "nightly-inspect.json",
+    ])
+    assert stdin_args.asset_action == "import-docker"
+    assert stdin_args.input == "-"
+    assert file_args.input == "inspect.json"
+    assert file_args.source_name == "nightly-inspect.json"

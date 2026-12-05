@@ -136,10 +136,12 @@ def _mounts(value: Any) -> list[dict[str, object]]:
 
 def parse_docker_inspect_json(text: str) -> DockerInventory:
     """Parse one or more Docker container inspect records without host inference."""
-    if not isinstance(text, str) or not text.strip():
-        raise ScanParseError("Docker inspect input must not be empty.")
+    if not isinstance(text, str):
+        raise ScanParseError("Docker inspect input must be text.")
     if len(text) > _MAX_INPUT_CHARS:
         raise ScanParseError("Docker inspect input exceeds the 2,000,000-character limit.")
+    if not text.strip():
+        raise ScanParseError("Docker inspect input must not be empty.")
     try:
         payload: Any = json.loads(text)
     except json.JSONDecodeError as exc:
