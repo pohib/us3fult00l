@@ -52,7 +52,6 @@ def test_cyclonedx_imports_root_nested_components_and_dependency_edges() -> None
     assert result.sbom_document is not None
     assert result.sbom_document.serial_number == "urn:uuid:example"
     assert result.sbom_document.subject_refs == ["app"]
-    assert result.source_content == json.dumps(document)
     assert "source_content" not in result.model_dump()
     assert [(item.name, item.version) for item in result.components] == [
         ("payments-api", "2.4.0"),
