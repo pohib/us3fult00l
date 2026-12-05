@@ -486,7 +486,7 @@ def test_research_components_queries_exact_cpe_and_keeps_applicability_unknown(m
     assert results[2].lookup_status == "not_attempted"
     assert results[2].osv_lookup_status == "completed"
     assert warnings == []
-    assert sources == ["NVD CPE"]
+    assert sources == ["NVD CPE", "OSV"]
 
 
 def test_research_components_marks_unavailable_cpe_as_unverified(monkeypatch) -> None:
