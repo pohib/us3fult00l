@@ -1305,3 +1305,9 @@ def test_report_sbom_endpoint_returns_404_when_artifact_is_missing(monkeypatch) 
     monkeypatch.setattr("vre.api.app.get_sbom_document", lambda report_id: None)
     response = client.get("/v1/reports/404/sbom")
     assert response.status_code == 404
+
+
+def test_report_sbom_endpoint_returns_404_when_artifact_is_missing(monkeypatch) -> None:
+    monkeypatch.setattr("vre.api.app.get_sbom_document", lambda report_id: None)
+    response = client.get("/v1/reports/404/sbom")
+    assert response.status_code == 404
