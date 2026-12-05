@@ -1160,8 +1160,8 @@ def generate_follow_up_recommendations(
             )
         elif recommendation.tool == "component-review":
             selection = select_tools(
-                domain="software_supply_chain",
-                action="inventory_review",
+                domain="dependency",
+                action="passive_collection",
                 preferred_tool_id=recommendation.tool,
             )
         else:
