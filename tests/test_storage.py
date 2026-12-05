@@ -4,6 +4,9 @@ import pytest
 
 from vre.config import settings
 from vre.core.models import (
+    ComponentAdvisory,
+    ComponentFingerprint,
+    ComponentResearch,
     Finding,
     FollowUpRecommendation,
     HostFingerprint,
@@ -834,3 +837,120 @@ def test_report_import_materializes_deduplicated_cwe_hypotheses() -> None:
     assert all(item.status == "new" for item in get_engagement_findings(
         engagement.engagement_id
     ))
+
+
+
+def test_sbom_components_and_advisories_persist_as_engagement_assets() -> None:
+    project = create_project("SBOM component inventory")
+    engagement = create_engagement(project.project_id, "Dependency assessment")
+    component = ComponentFingerprint(
+        name="requests",
+        version="2.31.0",
+        purl="pkg:pypi/requests",
+        ecosystem="PyPI",
+        supplier="Python Software Foundation",
+        hashes={"SHA-256": "a" * 64},
+        dependencies=["pkg:pypi/urllib3"],
+        source_format="cyclonedx",
+    )
+    advisory = ComponentAdvisory(
+        advisory_id="GHSA-test-1234",
+        aliases=["CVE-2099-12345"],
+        summary="Test advisory",
+        queried_version="2.31.0",
+        references=["https://osv.dev/vulnerability/GHSA-test-1234"],
+    )
+    report = ResearchReport(
+        parser="cyclonedx_json",
+        engagement_id=engagement.engagement_id,
+        services=[],
+        components=[component],
+        component_research=[
+            ComponentResearch(
+                component=component,
+                advisories=[advisory],
+                osv_lookup_status="completed",
+            )
+        ],
+    )
+
+    first_report_id = save_report(report)
+    assets = list_assets(engagement.engagement_id)
+    component_assets = [
+        item for item in assets if item["asset"].asset_type == "software_component"
+    ]
+    assert len(component_assets) == 1
+    asset_id = component_assets[0]["asset"].asset_id
+    assert component_assets[0]["asset"].canonical_value == (
+        "pkg:pypi/requests|sbom-version=2.31.0"
+    )
+    observations = list_asset_observations(asset_id, engagement.engagement_id)
+    assert len(observations) == 1
+    assert observations[0].source == "cyclonedx_json"
+    assert observations[0].source_ref == f"report:{first_report_id}"
+    assert observations[0].details["component"]["version"] == "2.31.0"
+    persisted_research = observations[0].details["component_research"]
+    assert persisted_research[0]["osv_lookup_status"] == "completed"
+    assert persisted_research[0]["advisories"][0]["advisory_id"] == (
+        "GHSA-test-1234"
+    )
+    assert persisted_research[0]["advisories"][0]["aliases"] == [
+        "CVE-2099-12345"
+    ]
+
+    second_report_id = save_report(report.model_copy(deep=True))
+    refreshed = list_assets(engagement.engagement_id)
+    same_asset = [
+        item for item in refreshed if item["asset"].asset_id == asset_id
+    ][0]
+    assert same_asset["observation_count"] == 2
+    assert len(list_asset_observations(asset_id, engagement.engagement_id)) == 2
+    assert second_report_id > first_report_id
+
+    upgraded = component.model_copy(update={"version": "2.32.0"})
+    save_report(
+        ResearchReport(
+            parser="cyclonedx_json",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            components=[upgraded],
+        )
+    )
+    component_assets = [
+        item for item in list_assets(engagement.engagement_id)
+        if item["asset"].asset_type == "software_component"
+    ]
+    assert len(component_assets) == 2
+    assert {item["asset"].canonical_value for item in component_assets} == {
+        "pkg:pypi/requests|sbom-version=2.31.0",
+        "pkg:pypi/requests|sbom-version=2.32.0",
+    }
+
+
+def test_sbom_component_assets_are_engagement_isolated() -> None:
+    project = create_project("SBOM isolation")
+    first = create_engagement(project.project_id, "First SBOM")
+    second = create_engagement(project.project_id, "Second SBOM")
+    component = ComponentFingerprint(
+        name="django",
+        version="5.1.0",
+        purl="pkg:pypi/django@5.1.0",
+        ecosystem="PyPI",
+        source_format="spdx",
+    )
+    save_report(
+        ResearchReport(
+            parser="spdx_json",
+            engagement_id=first.engagement_id,
+            services=[],
+            components=[component],
+        )
+    )
+    assert len([
+        item for item in list_assets(first.engagement_id)
+        if item["asset"].asset_type == "software_component"
+    ]) == 1
+    assert not [
+        item for item in list_assets(second.engagement_id)
+        if item["asset"].asset_type == "software_component"
+    ]
