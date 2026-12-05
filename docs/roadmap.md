@@ -1324,3 +1324,7 @@ The metadata is carried through direct analysis and Worker-generated ResearchRep
 ## Immutable raw SBOM evidence
 
 Original CycloneDX/SPDX source bytes are retained separately from normalized reports. SBOM content is content-addressed by SHA-256 and deduplicated across report references; each report keeps its own source name and parsed document metadata. Retrieval verifies byte length and SHA-256 before returning the original bytes. The report API exposes the original artifact through `GET /v1/reports/{report_id}/sbom`. Transient source text is excluded from report JSON serialization.
+
+## OCI image identity parsing
+
+A strict OCI reference parser separates registry, repository, mutable tag, and digest. Only an explicit validated SHA-256 digest yields immutable identity; tag-only references remain non-immutable. The parser rejects malformed digests, invalid repository casing/components, malformed registry authorities, and out-of-range ports. It does not resolve tags, contact registries, or infer SBOM relationships. Exact digest-bound image/SBOM correlation and runtime container inventory remain future implementation work.
