@@ -463,3 +463,13 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - PURL-only components are preserved and explicitly report that NVD CPE lookup was not attempted. Direct PURL/ecosystem advisory lookup (e.g. OSV API) remains open; this is a data-source integration, not an APTT-owned SCA scanner.
 - API, CLI, Worker report construction, report persistence, and report comparison now carry component research results. CLI text output shows candidate CVEs with applicability/confidence rather than presenting them as confirmed vulnerabilities.
 - Regression tests cover deduplicated CPE queries, PURL-only evidence gaps, NVD source failure, and preservation of unknown applicability.
+
+
+### SBOM-to-OSV ecosystem advisory correlation
+
+- Added an OSV.dev query adapter using the documented POST `/v1/query` package-PURL/version contract, shared retry handling, bounded response parsing, and persistent source-response caching.
+- PURL-backed components with exact versions are queried independently of NVD CPE lookups. Identical PURL/version queries are deduplicated and bounded by a configurable per-analysis limit.
+- OSV records are preserved as `ComponentAdvisory` objects with OSV ID, aliases (including CVE/GHSA identifiers), summary/details, timestamps, references, affected-range event summaries, and the queried version. They are not silently converted into CVE findings; CVE Intelligence and OSV advisory identity remain distinct.
+- Component research records separate NVD CPE and OSV lookup states. API/report persistence, comparison, and CLI text output carry the advisory results.
+- Distro package PURLs (`deb`, `apk`, `rpm`) are deliberately skipped by this generic PURL path because OSV package-URL lookups may ignore distro qualifiers; distro backports/revisions require distro-aware evidence. Unsupported PURL types and missing exact versions remain explicit evidence gaps.
+- Regression tests cover POST request shape, versioned and versionless PURLs, malformed responses, duplicate component identities, unsupported distro packages, source failure, and report rendering. This remains advisory-data integration, not an APTT-owned SCA scanner.
