@@ -386,3 +386,14 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Added drf_action_context records keyed by the actual ViewSet action method. The static record preserves detail, HTTP methods, URL path/name, and method-specific permission, authentication, and serializer overrides when expressed as literal decorator arguments.
 - Action serializer declarations are also included in the existing serializer-resolution pass; action permission/authentication declarations remain available in the existing aggregate compatibility metadata.
 - This remains syntax-level metadata. It does not resolve router-generated URL patterns, dynamic decorator arguments, inherited action definitions, runtime settings defaults, or prove that an override is effective at runtime.
+
+
+## 2026-12-06 DRF object-access evidence chain
+
+Added `drf_object_access_chain` as a method/action-specific correlation layer over the existing same-module Django route, object lookup, DRF action, serializer, and permission metadata. Each chain records route patterns and parameters, object lookup methods/expressions, route-parameter matches, effective statically declared action/class serializer, relation fields, writable relation candidates (read-only relations are excluded), and action/class permission declarations with their local-resolution state.
+
+The chain distinguishes `static_context_linked` from `insufficient_evidence`; it does not label a chain vulnerable or secure. It records coverage gaps for missing lookup-to-route binding, absent serializer or permission declarations, unresolved external dependencies, and a locally declared permission class without a local `has_object_permission()` method. A detected comparison in `has_object_permission()` remains source context only and is not interpreted as a complete or correctly enforced authorization check.
+
+Regression coverage includes a detail action linked to a route parameter, writable versus read-only serializer relations, unresolved imported permissions, permission classes without local object-permission methods, and lookups whose values do not match route parameters.
+
+This is a bounded same-file static correlation step, not completion of CWE-639 across Django/DRF. Cross-module and inherited declarations, router-generated routes, dynamic serializer/permission selection, runtime queryset semantics, indirect identifier flows, and proof of authorization behavior remain open.

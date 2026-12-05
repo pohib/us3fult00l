@@ -973,6 +973,147 @@ def _attach_django_route_context(
                     object_access[key].extend(method_context[key])
             if method_contexts:
                 finding.raw["django_object_access_methods"] = method_contexts
+
+            # Correlate method-level lookup evidence with DRF action,
+            # serializer and object-permission declarations. This is static
+            # evidence, never an authorization verdict.
+            if isinstance(view_definition, ast.ClassDef):
+                action_by_name = {
+                    str(item["action"]): item
+                    for item in drf_action_context
+                    if isinstance(item.get("action"), str)
+                }
+                serializer_by_name = {
+                    str(item["serializer"]).rsplit(".", 1)[-1]: item
+                    for item in serializer_context
+                    if isinstance(item.get("serializer"), str)
+                }
+                permission_by_name = {
+                    str(item["permission_class"]).rsplit(".", 1)[-1]: item
+                    for item in permission_context
+                    if isinstance(item.get("permission_class"), str)
+                }
+                class_serializer = (
+                    drf_object_access["serializer_class"][0]
+                    if drf_object_access["serializer_class"] else None
+                )
+                class_permissions = drf_controls["permission_classes"]
+                access_chains: list[dict[str, object]] = []
+                for method_record in method_contexts:
+                    method_name = str(method_record["method"])
+                    action_record = action_by_name.get(method_name)
+                    serializer_reference = (
+                        action_record.get("serializer_class")
+                        if action_record and action_record.get("serializer_class")
+                        else class_serializer
+                    )
+                    permission_references = (
+                        action_record.get("permission_classes")
+                        if action_record and isinstance(
+                            action_record.get("permission_classes"), list
+                        )
+                        else class_permissions
+                    )
+                    serializer_record = (
+                        serializer_by_name.get(str(serializer_reference).rsplit(".", 1)[-1])
+                        if serializer_reference else None
+                    )
+                    serializer_fields = (
+                        serializer_record.get("fields", [])
+                        if serializer_record else []
+                    )
+                    relation_fields = [
+                        field for field in serializer_fields
+                        if isinstance(field, dict) and field.get("relation_field") is True
+                    ]
+                    writable_relation_fields = [
+                        field for field in relation_fields
+                        if field.get("read_only") is not True
+                    ]
+                    permission_records = [
+                        permission_by_name.get(str(reference).rsplit(".", 1)[-1], {
+                            "permission_class": reference,
+                            "resolution": "external_or_unresolved",
+                        })
+                        for reference in permission_references
+                    ]
+                    unresolved = (
+                        serializer_reference is not None and serializer_record is None
+                    ) or any(
+                        record.get("resolution") == "external_or_unresolved"
+                        for record in permission_records
+                    )
+                    has_lookup = bool(method_record.get("object_lookup_methods"))
+                    matched_parameters = method_record.get(
+                        "matched_route_parameters", []
+                    )
+                    chain: dict[str, object] = {
+                        "method": method_name,
+                        "action": action_record,
+                        "route_patterns": sorted(set(matched_routes)),
+                        "route_parameters": method_record.get("route_parameters", []),
+                        "object_lookup_methods": method_record.get(
+                            "object_lookup_methods", []
+                        ),
+                        "object_lookup_expressions": method_record.get(
+                            "object_lookup_expressions", []
+                        ),
+                        "matched_route_parameters": matched_parameters,
+                        "serializer": {
+                            "reference": serializer_reference,
+                            "resolution": (
+                                serializer_record.get("resolution")
+                                if serializer_record else (
+                                    "not_declared" if serializer_reference is None
+                                    else "external_or_unresolved"
+                                )
+                            ),
+                            "relation_fields": relation_fields,
+                            "writable_relation_fields": writable_relation_fields,
+                        },
+                        "permissions": permission_records,
+                        "resolution": (
+                            "static_context_linked"
+                            if has_lookup and matched_parameters
+                            else "insufficient_evidence"
+                        ),
+                        "coverage_gaps": [],
+                    }
+                    if not has_lookup:
+                        chain["coverage_gaps"].append("no_object_lookup_detected")
+                    if not matched_parameters:
+                        chain["coverage_gaps"].append(
+                            "lookup_not_statically_linked_to_route_parameter"
+                        )
+                    if serializer_reference is None:
+                        chain["coverage_gaps"].append("serializer_not_declared")
+                    elif serializer_record is None:
+                        chain["coverage_gaps"].append(
+                            "serializer_definition_external_or_unresolved"
+                        )
+                    if not permission_records:
+                        chain["coverage_gaps"].append("permission_classes_not_declared")
+                    if unresolved:
+                        chain["coverage_gaps"].append(
+                            "one_or_more_security_dependencies_unresolved"
+                        )
+                    if any(
+                        record.get("has_object_permission") is False
+                        for record in permission_records
+                    ):
+                        chain["coverage_gaps"].append(
+                            "declared_permission_has_no_local_object_permission_method"
+                        )
+                    if not any(
+                        record.get("has_object_permission") is True
+                        for record in permission_records
+                    ):
+                        chain["coverage_gaps"].append(
+                            "no_local_object_permission_implementation_detected"
+                        )
+                    access_chains.append(chain)
+                if access_chains:
+                    finding.raw["drf_object_access_chain"] = access_chains
             normalized_object_access = {
                 key: sorted(set(values))
                 for key, values in object_access.items()

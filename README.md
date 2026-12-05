@@ -425,3 +425,6 @@ aptt kb validate
 ```
 
 See the [Knowledge Base guide](docs/knowledge-base.md) for metadata rules, source review, APTT integration boundaries, and current corpus coverage. The taxonomy is broader than the currently populated article set; empty/planned categories are not presented as complete.
+
+
+DRF source analysis now includes a method/action-specific object-access evidence chain for same-file route parameters, object lookups, serializers, relation writability, and permission declarations. It reports coverage gaps rather than a CWE-639 verdict; cross-module, inherited, dynamic, router-generated and runtime authorization analysis remain unsupported.

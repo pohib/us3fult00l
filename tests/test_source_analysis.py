@@ -729,3 +729,150 @@ def test_drf_action_context_keeps_method_specific_overrides() -> None:
         item["serializer"] for item in csrf.raw["drf_serializer_context"]
     }
     assert {"InvoiceSerializer", "InvoiceDetailSerializer"} <= serializer_names
+
+
+def test_drf_access_chain_links_route_lookup_action_serializer_and_permissions() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "from rest_framework import serializers\\n"
+        "from rest_framework.decorators import action\\n"
+        "from rest_framework.viewsets import ViewSet\\n"
+        "class InvoiceSerializer(serializers.ModelSerializer):\\n"
+        "    owner = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())\\n"
+        "    display_owner = serializers.PrimaryKeyRelatedField(read_only=True)\\n"
+        "class IsInvoiceOwner:\\n"
+        "    def has_object_permission(self, request, view, obj):\\n"
+        "        return obj.owner_id == request.user.id\\n"
+        "class InvoiceViewSet(ViewSet):\\n"
+        "    serializer_class = InvoiceSerializer\\n"
+        "    permission_classes = [IsInvoiceOwner]\\n"
+        "    @action(detail=True, methods=['patch'])\\n"
+        "    @csrf_exempt\\n"
+        "    def update_invoice(self, request, pk=None):\\n"
+        "        invoice = Invoice.objects.get(pk=pk)\\n"
+        "        return self.get_serializer(invoice).save()\\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceViewSet.as_view())]\\n",
+        "views.py",
+    )
+    finding = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    chain = next(
+        item for item in finding.raw["drf_object_access_chain"]
+        if item["method"] == "update_invoice"
+    )
+    assert chain["resolution"] == "static_context_linked"
+    assert chain["matched_route_parameters"] == ["pk"]
+    assert chain["action"]["methods"] == ["patch"]
+    assert chain["serializer"]["resolution"] == "static_same_module"
+    assert [field["field"] for field in chain["serializer"]["writable_relation_fields"]] == [
+        "owner"
+    ]
+    assert [field["field"] for field in chain["serializer"]["relation_fields"]] == [
+        "display_owner", "owner"
+    ]
+    assert chain["permissions"][0]["has_object_permission"] is True
+    assert "no_local_object_permission_implementation_detected" not in chain[
+        "coverage_gaps"
+    ]
+
+
+def test_drf_access_chain_does_not_treat_read_only_relation_as_writable() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "from rest_framework import serializers\\n"
+        "from rest_framework.viewsets import ViewSet\\n"
+        "class InvoiceSerializer(serializers.ModelSerializer):\\n"
+        "    owner = serializers.PrimaryKeyRelatedField(read_only=True)\\n"
+        "class InvoiceViewSet(ViewSet):\\n"
+        "    serializer_class = InvoiceSerializer\\n"
+        "    @csrf_exempt\\n"
+        "    def retrieve(self, request, pk=None):\\n"
+        "        return self.get_object()\\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceViewSet.as_view())]\\n",
+        "views.py",
+    )
+    finding = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    chain = next(
+        item for item in finding.raw["drf_object_access_chain"]
+        if item["method"] == "retrieve"
+    )
+    assert chain["serializer"]["relation_fields"][0]["field"] == "owner"
+    assert chain["serializer"]["writable_relation_fields"] == []
+
+
+def test_drf_access_chain_keeps_external_permission_unresolved() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "from rest_framework.viewsets import ViewSet\\n"
+        "from app.permissions import ExternalPermission\\n"
+        "class InvoiceViewSet(ViewSet):\\n"
+        "    permission_classes = [ExternalPermission]\\n"
+        "    @csrf_exempt\\n"
+        "    def retrieve(self, request, pk=None):\\n"
+        "        return self.get_object()\\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceViewSet.as_view())]\\n",
+        "views.py",
+    )
+    finding = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    chain = next(
+        item for item in finding.raw["drf_object_access_chain"]
+        if item["method"] == "retrieve"
+    )
+    assert chain["permissions"][0]["resolution"] == "external_or_unresolved"
+    assert "one_or_more_security_dependencies_unresolved" in chain["coverage_gaps"]
+
+
+def test_drf_access_chain_reports_missing_object_permission_without_verdict() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "from rest_framework.viewsets import ViewSet\\n"
+        "class IsAuthenticatedOnly:\\n"
+        "    def has_permission(self, request, view):\\n"
+        "        return request.user.is_authenticated\\n"
+        "class InvoiceViewSet(ViewSet):\\n"
+        "    permission_classes = [IsAuthenticatedOnly]\\n"
+        "    @csrf_exempt\\n"
+        "    def retrieve(self, request, pk=None):\\n"
+        "        unrelated = Invoice.objects.filter(owner=request.user)\\n"
+        "        return Invoice.objects.get(pk=pk)\\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceViewSet.as_view())]\\n",
+        "views.py",
+    )
+    finding = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    chain = next(
+        item for item in finding.raw["drf_object_access_chain"]
+        if item["method"] == "retrieve"
+    )
+    assert chain["resolution"] == "static_context_linked"
+    assert chain["permissions"][0]["has_object_permission"] is False
+    assert "declared_permission_has_no_local_object_permission_method" in chain[
+        "coverage_gaps"
+    ]
+    assert "no_local_object_permission_implementation_detected" in chain[
+        "coverage_gaps"
+    ]
+    assert "vulnerable" not in str(chain).lower()
+
+
+def test_drf_access_chain_marks_lookup_without_route_binding_insufficient() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "from rest_framework.viewsets import ViewSet\\n"
+        "class InvoiceViewSet(ViewSet):\\n"
+        "    @csrf_exempt\\n"
+        "    def retrieve(self, request, pk=None):\\n"
+        "        return Invoice.objects.get(public_id='fixed')\\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceViewSet.as_view())]\\n",
+        "views.py",
+    )
+    finding = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    chain = next(
+        item for item in finding.raw["drf_object_access_chain"]
+        if item["method"] == "retrieve"
+    )
+    assert chain["resolution"] == "insufficient_evidence"
+    assert "lookup_not_statically_linked_to_route_parameter" in chain["coverage_gaps"]

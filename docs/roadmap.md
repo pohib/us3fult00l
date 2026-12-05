@@ -1264,3 +1264,9 @@ This metadata supports later CWE-639 hypothesis generation; it is not an IDOR ve
 
 
 - DRF ViewSet action metadata is now recorded per method in drf_action_context, including literal detail, HTTP methods, URL naming, and action-level serializer/permission/authentication overrides. This is static context only; router resolution and runtime enforcement remain open.
+
+
+### CWE-639 static analysis progress (2026-12-06)
+
+
+Current source-analysis implementation also emits a method/action-specific `drf_object_access_chain` correlating same-file route parameters, object lookup expressions, effective static action/class serializer declarations, writable/read-only relation fields, and permission-class resolution. It reports evidence gaps rather than a vulnerability verdict. This is partial static coverage; cross-module/inherited/dynamic resolution, router-generated routes, broader identifier dataflow, and runtime authorization proof remain acceptance gaps for CWE-639.
