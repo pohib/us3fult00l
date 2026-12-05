@@ -500,6 +500,39 @@ def _attach_django_route_context(
                 }
                 if normalized_drf:
                     finding.raw["drf_security_context"] = normalized_drf
+            object_access: dict[str, list[str]] = {
+                "queryset_methods": [],
+                "object_lookup_methods": [],
+                "ownership_filter_fields": [],
+            }
+            scan_root = (
+                view_definition
+                if isinstance(view_definition, ast.ClassDef)
+                else definition
+            )
+            for call in (
+                node for node in ast.walk(scan_root) if isinstance(node, ast.Call)
+            ):
+                call_name = _name(call.func, aliases)
+                short_call = call_name.rsplit(".", 1)[-1]
+                if short_call in {"filter", "exclude"}:
+                    object_access["queryset_methods"].append(short_call)
+                if short_call in {"get", "get_object_or_404"}:
+                    object_access["object_lookup_methods"].append(call_name)
+                for keyword in call.keywords:
+                    if keyword.arg and keyword.arg.split("__", 1)[0].lower() in {
+                        "user", "owner", "created_by", "account", "tenant", "organization"
+                    }:
+                        object_access["ownership_filter_fields"].append(
+                            keyword.arg.split("__", 1)[0]
+                        )
+            normalized_object_access = {
+                key: sorted(set(values))
+                for key, values in object_access.items()
+                if values
+            }
+            if normalized_object_access:
+                finding.raw["django_object_access_context"] = normalized_object_access
             normalized_controls = {
                 key: sorted(set(values))
                 for key, values in security_controls.items()
