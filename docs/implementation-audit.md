@@ -510,3 +510,11 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - API analysis passes component research to the Planner. Existing report persistence retains the recommendations through the report model and normal recommendation lifecycle.
 - Regression tests cover advisory-driven review, aliases, missing version and failed OSV lookup, completed empty lookup semantics, deduplication, and absence of guessed host association.
 - Still open: evidence-backed component-to-host/container/application correlation, assessment-to-assessment component delta analysis, vendor-specific backport evidence ingestion, and Planner task materialization from recommendations. Component history is retained to reconstruct and compare the assessed attack surface; it is not a patch-management or remediation-tracking workflow. This work does not implement an SCA scanner.
+
+## 2026-12-06 SBOM dependency edge persistence
+
+- save_report now resolves explicit ComponentFingerprint.dependencies references against component bom_ref/spdx_id values in the same report and persists matching edges as engagement-scoped depends_on asset relationships.
+- Each edge records the parser, report reference, source and target SBOM references, declared-dependency semantics, confidence, and inference=false. Missing references and self-links are skipped rather than guessed. Duplicate edges within one report are collapsed.
+- The relationship does not claim that a component is deployed in a container, installed on a host, loaded at runtime, or exposed to an attacker. It represents only the dependency relation stated by the SBOM.
+- Regression coverage validates a three-node CycloneDX dependency chain, evidence provenance, unresolved-reference handling, and the absence of fabricated contains_component edges.
+- This is the first automated graph materialization from imported SBOM data. OCI image identity/digest retention, raw SBOM artifact retrieval, exact image-to-component containment, runtime container-to-host correlation, Attack Graph consumption, and Planner integration remain open. No first-party SCA scanner is introduced.
