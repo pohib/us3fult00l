@@ -732,6 +732,7 @@ def _analyze(
         hosts=parsed.hosts,
         findings=parsed.findings,
         components=parsed.components,
+        sbom_document=parsed.sbom_document,
         component_research=component_research,
         vulnerabilities=vulnerabilities,
         warnings=[
