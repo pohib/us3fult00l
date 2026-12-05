@@ -433,7 +433,21 @@ def test_research_components_queries_exact_cpe_and_keeps_applicability_unknown(m
                 )
             ]
 
+    class FakeOSVClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_purl(self, purl, version=None):
+            return []
+
     monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr("vre.research.OSVClient", FakeOSVClient)
     monkeypatch.setattr(
         "vre.research._enrich_candidates",
         lambda candidates: (candidates, [], []),
@@ -470,7 +484,7 @@ def test_research_components_queries_exact_cpe_and_keeps_applicability_unknown(m
     assert results[0].candidates[0].affected == "unknown"
     assert results[0].lookup_status == "completed"
     assert results[2].lookup_status == "not_attempted"
-    assert any("PURL is available" in note for note in results[2].notes)
+    assert results[2].osv_lookup_status == "completed"
     assert warnings == []
     assert sources == ["NVD CPE"]
 
