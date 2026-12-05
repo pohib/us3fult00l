@@ -207,3 +207,49 @@ def test_invalid_python_source_is_rejected() -> None:
 def test_configuration_placeholders_are_not_reported_as_hard_coded_secrets() -> None:
     config = "SECRET_KEY=" + "$" + "{secret}\nAPI_KEY=" + "$" + "{vault}\nPASSWORD=replace_me\n"
     assert analyze_configuration(config, ".env") == []
+
+
+def test_csrf_exempt_function_finding_includes_resolved_django_route() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "@csrf_exempt\n"
+        "def update(request):\n"
+        "    return None\n"
+        "urlpatterns = [path('account/update/', update, name='update')]\n",
+        "urls.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    assert csrf.raw["django_route_context"] == {
+        "view": "update",
+        "patterns": ["account/update/"],
+        "resolution": "static_same_module",
+    }
+
+
+def test_django_route_resolves_class_based_view_as_view() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\n"
+        "from django.utils.decorators import method_decorator\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "@method_decorator(csrf_exempt, name='dispatch')\n"
+        "class UpdateView:\n"
+        "    def post(self, request):\n"
+        "        return None\n"
+        "urlpatterns = [path('account/update/', UpdateView.as_view())]\n",
+        "urls.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    assert csrf.raw["django_route_context"]["view"] == "UpdateView"
+    assert csrf.raw["django_route_context"]["patterns"] == ["account/update/"]
+
+
+def test_django_inline_include_patterns_are_joined_without_execution() -> None:
+    findings = analyze_python_source(
+        "from django.urls import include, path\n"
+        "def item_list(request):\n"
+        "    return None\n"
+        "urlpatterns = [path('api/', include([path('items/', item_list)]))]\n",
+        "urls.py",
+    )
+    assert findings == []

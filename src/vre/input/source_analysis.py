@@ -268,6 +268,117 @@ class _FlowAnalyzer:
                 if isinstance(child, ast.expr):
                     self.visit_expr(child)
 
+
+def _literal_string(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
+def _django_view_reference(node: ast.AST) -> str:
+    if isinstance(node, ast.Call) and _name(node.func).endswith(".as_view"):
+        return _name(node.func.value)
+    if isinstance(node, (ast.Name, ast.Attribute)):
+        return _name(node)
+    return ""
+
+
+def _django_route_map(tree: ast.Module) -> tuple[dict[str, list[str]], list[str]]:
+    """Resolve literal Django URL patterns without importing or executing URLconfs."""
+    routes: dict[str, list[str]] = {}
+    unresolved_includes: list[str] = []
+
+    def visit_patterns(node: ast.AST, prefix: str = "", depth: int = 0) -> None:
+        if depth > 12:
+            return
+        if isinstance(node, (ast.List, ast.Tuple)):
+            for item in node.elts:
+                visit_patterns(item, prefix, depth + 1)
+            return
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            visit_patterns(node.left, prefix, depth + 1)
+            visit_patterns(node.right, prefix, depth + 1)
+            return
+        if not isinstance(node, ast.Call):
+            return
+        call_name = _name(node.func)
+        if call_name not in {"path", "re_path"} and not call_name.endswith((".path", ".re_path")):
+            return
+        if len(node.args) < 2:
+            return
+        route = _literal_string(node.args[0])
+        if route is None:
+            return
+        full_route = prefix + route
+        view_expr = node.args[1]
+        if isinstance(view_expr, ast.Call) and _name(view_expr.func).endswith("include"):
+            include_arg = view_expr.args[0] if view_expr.args else None
+            if isinstance(include_arg, (ast.List, ast.Tuple)):
+                visit_patterns(include_arg, full_route, depth + 1)
+            else:
+                unresolved_includes.append(full_route)
+            return
+        view_name = _django_view_reference(view_expr)
+        if view_name:
+            routes.setdefault(view_name, []).append(full_route)
+
+    for statement in tree.body:
+        if isinstance(statement, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "urlpatterns"
+            for target in statement.targets
+        ):
+            visit_patterns(statement.value)
+        elif isinstance(statement, ast.AnnAssign) and isinstance(
+            statement.target, ast.Name
+        ) and statement.target.id == "urlpatterns" and statement.value is not None:
+            visit_patterns(statement.value)
+        elif isinstance(statement, ast.AugAssign) and isinstance(
+            statement.target, ast.Name
+        ) and statement.target.id == "urlpatterns":
+            visit_patterns(statement.value)
+
+    return routes, unresolved_includes
+
+
+def _attach_django_route_context(
+    findings: list[Finding], tree: ast.Module
+) -> None:
+    routes, unresolved_includes = _django_route_map(tree)
+    if not routes and not unresolved_includes:
+        return
+    definitions = [
+        node for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    ]
+    for finding in findings:
+        location = finding.raw.get("location", {})
+        line = location.get("line") if isinstance(location, dict) else None
+        if not isinstance(line, int):
+            continue
+        enclosing = [
+            node for node in definitions
+            if node.lineno <= line <= getattr(node, "end_lineno", node.lineno)
+        ]
+        if not enclosing:
+            continue
+        definition = min(
+            enclosing,
+            key=lambda node: getattr(node, "end_lineno", node.lineno) - node.lineno,
+        )
+        matched_routes = routes.get(definition.name, [])
+        if matched_routes:
+            finding.raw["django_route_context"] = {
+                "view": definition.name,
+                "patterns": sorted(set(matched_routes)),
+                "resolution": "static_same_module",
+            }
+    if unresolved_includes:
+        for finding in findings:
+            finding.raw.setdefault(
+                "django_unresolved_include_prefixes", sorted(set(unresolved_includes))
+            )
+
+
 def _dedupe(items: list[Finding]) -> list[Finding]:
     unique: dict[str, Finding] = {}
     for item in items:
@@ -334,14 +445,25 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
     findings.extend(flow.findings)
 
     for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            has_csrf_exempt = any(
-                _name(decorator, aliases).endswith("csrf_exempt")
-                for decorator in node.decorator_list
-            )
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            has_csrf_exempt = False
+            for decorator in node.decorator_list:
+                direct = _name(decorator, aliases).endswith("csrf_exempt")
+                wrapped = (
+                    isinstance(decorator, ast.Call)
+                    and _name(decorator.func, aliases).endswith("method_decorator")
+                    and any(
+                        _name(child, aliases).endswith("csrf_exempt")
+                        for child in ast.walk(decorator)
+                        if isinstance(child, (ast.Name, ast.Attribute))
+                    )
+                )
+                has_csrf_exempt = has_csrf_exempt or direct or wrapped
             if has_csrf_exempt:
-                findings.append(_finding("CWE-352", filename, node.lineno, node.col_offset,
-                                         "Django view is decorated with csrf_exempt."))
+                findings.append(_finding(
+                    "CWE-352", filename, node.lineno, node.col_offset,
+                    "Django view or class-based view disables CSRF protection.",
+                ))
         if isinstance(node, ast.Call):
             name = _name(node.func, aliases)
             if name in {"pickle.load", "pickle.loads", "dill.load", "dill.loads"}:
@@ -387,6 +509,7 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
                     findings.append(_finding("CWE-16", filename, node.lineno, node.col_offset,
                                              "ALLOWED_HOSTS contains a wildcard."))
 
+    _attach_django_route_context(findings, tree)
     return _dedupe(findings)
 
 

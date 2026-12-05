@@ -260,3 +260,12 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Added regression coverage for aliased `subprocess.run` flowing through a same-module helper and an aliased Django redirect receiving a locally assigned request-derived destination.
 - Fixed the Ruff E501 violation in the `csrf_exempt` decorator check without changing its candidate semantics.
 - Direct imports only remain supported; reassignment-based aliases, wildcard imports, re-exports, nested-scope identity, and cross-module dataflow remain limitations. Findings remain low-confidence proposals.
+
+
+## 2026-12-05 Django URL routing context foundation
+
+- Added a static AST route index for literal urlpatterns assignments, path()/re_path(), direct function views, class-based as_view() references, and inline list/tuple include() patterns.
+- Resolved route patterns are attached to findings within the corresponding same-file view definition as django_route_context provenance metadata. Module/string includes are retained as unresolved prefixes; the analyzer does not import URLconfs or execute application code.
+- Expanded CWE-352 review candidates to recognize class-based views wrapped with method_decorator(csrf_exempt, name="dispatch").
+- Added regression coverage for function-based views, class-based views, and nested inline includes.
+- Limitations: no cross-module URL/view resolution, imported URLconf expansion, dynamic route evaluation, DRF router/ViewSet action mapping, namespace/app_name resolution, or proof that a route is reachable in the deployed application. Findings remain low-confidence proposals.
