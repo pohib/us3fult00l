@@ -106,3 +106,29 @@ class AssetObservationRecord(BaseModel):
     observed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     created_by: str = Field(default="operator", min_length=1, max_length=256)
+
+
+AssetRelationshipType = Literal[
+    "contains_component",
+    "runs_component",
+    "serves_application",
+    "hosts_service",
+    "depends_on",
+]
+
+
+class AssetRelationshipRecord(BaseModel):
+    """Engagement-scoped, evidence-backed relationship between two asset identities."""
+
+    relationship_id: str = Field(default_factory=lambda: str(uuid4()), min_length=36, max_length=36)
+    engagement_id: str = Field(min_length=36, max_length=36)
+    source_asset_id: str = Field(min_length=36, max_length=36)
+    target_asset_id: str = Field(min_length=36, max_length=36)
+    relationship_type: AssetRelationshipType
+    source: str = Field(min_length=1, max_length=128)
+    source_ref: str = Field(min_length=1, max_length=512)
+    confidence: AssetConfidence = "medium"
+    evidence: dict[str, object] = Field(default_factory=dict)
+    observed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_by: str = Field(default="operator", min_length=1, max_length=256)
