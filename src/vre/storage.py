@@ -526,7 +526,10 @@ def save_report(report: ResearchReport) -> int:
             connection.execute(
                 "INSERT INTO sbom_artifacts (sha256, media_type, content, size_bytes, created_at) "
                 "VALUES (?, ?, ?, ?, ?) ON CONFLICT (sha256) DO NOTHING",
-                (digest, media_type, source_bytes, len(source_bytes), datetime.now(UTC).isoformat()),
+                (
+                    digest, media_type, source_bytes, len(source_bytes),
+                    datetime.now(UTC).isoformat(),
+                ),
             )
             stored = connection.execute(
                 "SELECT media_type, size_bytes FROM sbom_artifacts WHERE sha256 = ?",
