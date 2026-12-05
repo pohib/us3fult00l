@@ -511,3 +511,50 @@ def test_research_components_marks_unavailable_cpe_as_unverified(monkeypatch) ->
     assert results[0].candidates == []
     assert warnings == ["NVD is unavailable"]
     assert sources == ["NVD CPE"]
+
+
+
+def test_research_components_respects_nvd_query_budget(monkeypatch) -> None:
+    from vre.config import settings
+    from vre.core.models import ComponentFingerprint
+    from vre.research import research_components
+
+    calls: list[str] = []
+
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_cpe(self, cpe_name):
+            calls.append(cpe_name)
+            return []
+
+    monkeypatch.setattr(settings, "nvd_api_key", "")
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    components = [
+        ComponentFingerprint(
+            name=f"package-{index}",
+            version="1.0",
+            cpe=[f"cpe:/a:vendor:package-{index}:1.0"],
+            source_format="cyclonedx",
+        )
+        for index in range(6)
+    ]
+
+    results, warnings, _ = research_components(components)
+
+    assert len(calls) == 5
+    assert [item.lookup_status for item in results] == [
+        "completed", "completed", "completed", "completed", "completed", "deferred"
+    ]
+    assert any("lookup budget reached" in item for item in warnings)
