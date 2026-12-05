@@ -95,3 +95,27 @@ def test_osv_client_rejects_malformed_vulnerability_collection() -> None:
     ) as client:
         with pytest.raises(SourceUnavailableError, match="invalid vulnerabilities list"):
             client.fetch_by_purl("pkg:pypi/example@1.2.3")
+
+
+
+def test_osv_parser_tolerates_malformed_optional_advisory_fields() -> None:
+    from vre.sources.osv import _to_advisory
+
+    advisory = _to_advisory(
+        {
+            "id": "OSV-2025-123",
+            "references": None,
+            "aliases": ["CVE-2025-12345"],
+            "affected": [
+                {"ranges": None},
+                {"ranges": [{"type": "ECOSYSTEM", "events": None}]},
+            ],
+            "published": "2025-01-01T00:00:00Z",
+        },
+        "1.2.3",
+    )
+
+    assert advisory is not None
+    assert advisory.references == ["https://osv.dev/vulnerability/OSV-2025-123"]
+    assert advisory.affected_ranges == []
+    assert advisory.aliases == ["CVE-2025-12345"]
