@@ -594,7 +594,7 @@ below remain the source of truth for individual acceptance items.
   observation provenance remain isolated per campaign. CLI/API add, list, show,
   and observation-history operations are implemented; saved reports automatically
   synchronize parsed hosts/services into the selected Engagement's inventory.
-  Full target/asset graph correlation remains incomplete.
+  A first evidence-backed asset relationship store is now implemented: typed engagement-scoped edges retain source reference, confidence, structured evidence, and timestamps; both endpoints must already belong to the same active Engagement and Project. Automatic SBOM-to-runtime attribution, relationship API/CLI surfaces, and Attack Graph consumption remain incomplete.
 - A first engagement finding registry is implemented alongside immutable report
   snapshots: stable source-aware IDs, repeated-report aggregation, isolated
   lifecycle states, append-only analyst transition events, and CLI/API
