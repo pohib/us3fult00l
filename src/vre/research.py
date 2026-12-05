@@ -142,7 +142,6 @@ def research_components(
     }
 
     for index, component in enumerate(components):
-        valid_cpes: list[str] = []
         for raw_cpe in component.cpe:
             normalized = to_cpe23(raw_cpe)
             if normalized is None:
@@ -150,7 +149,6 @@ def research_components(
                     f"Skipped unsupported or ambiguous SBOM CPE value: {raw_cpe}"
                 )
                 continue
-            valid_cpes.append(normalized)
             cpe_groups.setdefault(normalized, []).append(index)
         if component.purl:
             purl = component.purl.strip()
