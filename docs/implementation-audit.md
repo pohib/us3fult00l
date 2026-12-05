@@ -3,7 +3,7 @@
 Audit date: 2026-12-06  
 Audited branch: `main`  
 Baseline implementation commit: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb`  
-Latest verified full green CI: [run 47571822820](https://github.com/pohib/us3fult00l/actions/runs/47571822820) for commit `6e1ab7c87d432e44a74dc8e18831921534800d1b` — Linux quality tests, PostgreSQL schema migration/downgrade/re-upgrade, fuzz-smoke, and Windows installer checks passed. The OSV PURL advisory integration and its regression tests are newer than that run; CI run [47572730549](https://github.com/pohib/us3fult00l/actions/runs/47572730549) is pending at this audit update.
+Latest verified full green CI: [run 47571822820](https://github.com/pohib/us3fult00l/actions/runs/47571822820) for commit `6e1ab7c87d432e44a74dc8e18831921534800d1b` — Linux quality tests, PostgreSQL schema migration/downgrade/re-upgrade, fuzz-smoke, and Windows installer checks passed. The OSV PURL advisory integration and its regression tests are newer than that run. CI run [47572730549](https://github.com/pohib/us3fult00l/actions/runs/47572730549) was canceled by subsequent pushes before its jobs produced a result; the latest OSV changes therefore remain CI-unverified.
 
 ## Scope and interpretation
 
