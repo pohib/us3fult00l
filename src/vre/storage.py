@@ -450,12 +450,20 @@ def _component_asset_identity(component: Any) -> str:
     if purl:
         final_segment = purl.split("?", 1)[0].split("#", 1)[0].rsplit("/", 1)[-1]
         purl_version = final_segment.rsplit("@", 1)[1] if "@" in final_segment else None
-        if version and purl_version != version:
-            return f"{purl}|sbom-version={version}"
-        return purl
+        identity = (
+            f"{purl}|sbom-version={version}"
+            if version and purl_version != version
+            else purl
+        )
+        if len(identity) > 2048:
+            return "sbom:sha256:" + hashlib.sha256(identity.encode("utf-8")).hexdigest()
+        return identity
     namespace = component.ecosystem or component.source_format
     name = f"{component.group}/{component.name}" if component.group else component.name
-    return f"sbom:{namespace}:{name}@{version or 'unknown'}"
+    identity = f"sbom:{namespace}:{name}@{version or 'unknown'}"
+    if len(identity) > 2048:
+        return "sbom:sha256:" + hashlib.sha256(identity.encode("utf-8")).hexdigest()
+    return identity
 
 
 def save_report(report: ResearchReport) -> int:
