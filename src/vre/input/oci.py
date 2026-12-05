@@ -41,12 +41,17 @@ def parse_oci_image_reference(value: str, *, require_digest: bool = False) -> OC
         raise ScanParseError("OCI image reference must be 1 to 512 characters without whitespace.")
     if candidate.count("@") > 1:
         raise ScanParseError("OCI image reference contains multiple digest separators.")
-    name_and_tag, raw_digest = (candidate.split("@", 1) + [None])[:2] if "@" in candidate else (candidate, None)
+    if "@" in candidate:
+        name_and_tag, raw_digest = candidate.split("@", 1)
+    else:
+        name_and_tag, raw_digest = candidate, None
     digest = None
     if raw_digest is not None:
         match = _DIGEST.fullmatch(raw_digest)
         if match is None:
-            raise ScanParseError("OCI image digest must use sha256 followed by exactly 64 hexadecimal characters.")
+            raise ScanParseError(
+                "OCI image digest must use sha256 followed by exactly 64 hexadecimal characters."
+            )
         digest = "sha256:" + match.group(1).lower()
     if require_digest and digest is None:
         raise ScanParseError("An immutable OCI image reference requires an explicit sha256 digest.")
