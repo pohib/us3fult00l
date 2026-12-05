@@ -243,7 +243,7 @@ def report_sbom_endpoint(report_id: int) -> Response:
     if artifact is None:
         raise HTTPException(status_code=404, detail="SBOM artifact not found")
     return Response(
-        content=artifact["content"],
+        content=bytes(artifact["content"]),
         media_type=str(artifact["media_type"]),
         headers={
             "ETag": f'"sha256:{artifact["sha256"]}"',
