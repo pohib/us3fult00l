@@ -1373,9 +1373,9 @@ def import_docker_inventory(
     created_by: str = "operator",
 ) -> dict[str, object]:
     """Persist Docker inspect provenance, container/image identities, and explicit links."""
-    raw_content = inventory.source_content.encode("utf-8")
-    actual_sha256 = hashlib.sha256(raw_content).hexdigest()
-    if actual_sha256 != inventory.source_sha256:
+    source_content = inventory.source_content.encode("utf-8")
+    source_sha256 = hashlib.sha256(source_content).hexdigest()
+    if source_sha256 != inventory.source_sha256:
         raise ValueError("Docker inventory source SHA-256 does not match its original content.")
     normalized_actor = created_by.strip()
     normalized_source_name = source_name.strip() if source_name is not None else None
@@ -1386,6 +1386,9 @@ def import_docker_inventory(
     if normalized_source_name is not None and len(normalized_source_name) > 256:
         raise ValueError("Inventory source name cannot exceed 256 characters.")
 
+    # Docker inspect can contain credentials; persist only normalized redacted evidence.
+    artifact_content = inventory.model_dump_json().encode("utf-8")
+    artifact_sha256 = hashlib.sha256(artifact_content).hexdigest()
     imported_at = datetime.now(UTC)
     import_id = str(uuid4())
     asset_count = 0
@@ -1409,35 +1412,35 @@ def import_docker_inventory(
             ON CONFLICT (sha256) DO NOTHING
             """,
             (
-                actual_sha256,
-                "application/vnd.docker.container-inspect+json",
-                raw_content,
-                len(raw_content),
+                artifact_sha256,
+                "application/vnd.aptt.docker-inventory+json",
+                artifact_content,
+                len(artifact_content),
                 imported_at,
             ),
         )
         artifact = connection.execute(
             "SELECT media_type, size_bytes, content FROM container_inventory_artifacts "
             "WHERE sha256 = ?",
-            (actual_sha256,),
+            (artifact_sha256,),
         ).fetchone()
         if (
             artifact is None
-            or artifact["media_type"] != "application/vnd.docker.container-inspect+json"
-            or artifact["size_bytes"] != len(raw_content)
-            or bytes(artifact["content"]) != raw_content
+            or artifact["media_type"] != "application/vnd.apptt.docker-inventory+json"
+            or artifact["size_bytes"] != len(artifact_content)
+            or bytes(artifact["content"]) != artifact_content
         ):
             raise ValueError("Existing Docker inventory artifact failed content integrity checks.")
         connection.execute(
             """
             INSERT INTO container_inventory_imports (
-                import_id, engagement_id, sha256, source_name, container_count,
+                import_id, engagement_id, sha256, source_sha256, source_name, container_count,
                 created_by, imported_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                import_id, engagement_id, actual_sha256, normalized_source_name,
-                len(inventory.containers), normalized_actor, imported_at,
+                import_id, engagement_id, artifact_sha256, source_sha256,
+                normalized_source_name, len(inventory.containers), normalized_actor, imported_at,
             ),
         )
 
@@ -1568,7 +1571,8 @@ def import_docker_inventory(
     return {
         "import_id": import_id,
         "engagement_id": engagement_id,
-        "source_sha256": actual_sha256,
+        "source_sha256": source_sha256,
+        "artifact_sha256": artifact_sha256,
         "source_name": normalized_source_name,
         "container_count": len(inventory.containers),
         "asset_observations": asset_count,

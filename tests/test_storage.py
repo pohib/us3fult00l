@@ -272,8 +272,16 @@ def test_docker_inventory_import_persists_content_addressed_evidence_and_explici
         "Image": "sha256:" + "b" * 64,
         "Config": {
             "Image": "registry.example.test/api:latest",
-            "Labels": {"aptt.host.id": "docker-host-01"},
+            "Env": ["DB_PASSWORD=container-secret-value"],
+            "Labels": {
+                "aptt.host.id": "docker-host-01",
+                "service.api.token": "label-secret-value",
+            },
         },
+        "Mounts": [{
+            "Type": "bind", "Source": "/srv/private/data",
+            "Destination": "/data", "RW": True,
+        }],
         "State": {"Status": "running"},
         "NetworkSettings": {"Networks": {"bridge": {"IPAddress": "172.18.0.5"}}},
     }])
@@ -289,6 +297,18 @@ def test_docker_inventory_import_persists_content_addressed_evidence_and_explici
     assert imported["asset_observations"] == 3
     assert imported["relationships_created"] == 2
     assert imported["source_sha256"] == inventory.source_sha256
+    assert imported["artifact_sha256"] != imported["source_sha256"]
+    from vre.storage import _connect
+
+    with _connect() as connection:
+        artifact = connection.execute(
+            "SELECT content FROM container_inventory_artifacts WHERE sha256 = ?",
+            (imported["artifact_sha256"],),
+        ).fetchone()
+    sanitized = bytes(artifact["content"])
+    assert b"container-secret-value" not in sanitized
+    assert b"label-secret-value" not in sanitized
+    assert b"/srv/private/data" not in sanitized
     assets = list_assets(engagement.engagement_id)
     by_type = {item["asset"].asset_type: item["asset"] for item in assets}
     assert by_type["container_instance"].canonical_value == "a" * 64
