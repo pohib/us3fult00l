@@ -1,0 +1,335 @@
+"""CycloneDX and SPDX SBOM importers.
+
+These adapters normalize component inventory only. They do not infer vulnerabilities;
+CVE applicability is evaluated later from component identifiers and version evidence.
+"""
+
+import json
+from typing import Any
+
+from vre.core.exceptions import ScanParseError
+from vre.core.models import ComponentFingerprint, ParseResult
+
+_MAX_COMPONENTS = 10_000
+_MAX_NESTING = 20
+_MAX_TEXT = 4_096
+
+
+def _text(value: Any) -> str | None:
+    if isinstance(value, str):
+        cleaned = value.strip()
+        return cleaned[:_MAX_TEXT] if cleaned else None
+    return None
+
+
+def _strings(value: Any, *, limit: int = 100) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return list(dict.fromkeys(
+        item[:_MAX_TEXT] for item in value
+        if isinstance(item, str) and item.strip()
+    ))[:limit]
+
+
+def _supplier(value: Any) -> str | None:
+    if isinstance(value, dict):
+        return _text(value.get("name"))
+    return _text(value)
+
+
+def _cyclonedx_licenses(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    licenses: list[str] = []
+    for entry in value[:100]:
+        if not isinstance(entry, dict):
+            continue
+        license_data = entry.get("license")
+        if isinstance(license_data, dict):
+            identifier = _text(license_data.get("id"))
+            name = _text(license_data.get("name"))
+            expression = _text(license_data.get("expression"))
+            selected = identifier or expression or name
+            if selected:
+                licenses.append(selected)
+        elif isinstance(entry.get("expression"), str):
+            licenses.append(entry["expression"][:_MAX_TEXT])
+    return list(dict.fromkeys(licenses))
+
+
+def _cyclonedx_hashes(value: Any) -> dict[str, str]:
+    if not isinstance(value, list):
+        return {}
+    hashes: dict[str, str] = {}
+    for item in value[:100]:
+        if not isinstance(item, dict):
+            continue
+        algorithm = _text(item.get("alg"))
+        digest = _text(item.get("content"))
+        if algorithm and digest:
+            hashes[algorithm] = digest[:512]
+    return hashes
+
+
+def _cyclonedx_component(
+    value: Any,
+    *,
+    dependencies: dict[str, list[str]],
+) -> ComponentFingerprint | None:
+    if not isinstance(value, dict):
+        return None
+    name = _text(value.get("name"))
+    if not name:
+        return None
+    bom_ref = _text(value.get("bom-ref"))
+    return ComponentFingerprint(
+        bom_ref=bom_ref,
+        name=name,
+        version=_text(value.get("version")),
+        purl=_text(value.get("purl")),
+        cpe=_strings(value.get("cpe")),
+        supplier=_supplier(value.get("supplier")),
+        group=_text(value.get("group")),
+        ecosystem=_text(value.get("type")),
+        scope=_text(value.get("scope")),
+        licenses=_cyclonedx_licenses(value.get("licenses")),
+        hashes=_cyclonedx_hashes(value.get("hashes")),
+        external_references=[
+            item["url"][:_MAX_TEXT]
+            for item in (value.get("externalReferences") or [])[:100]
+            if isinstance(item, dict)
+            and isinstance(item.get("url"), str)
+            and item["url"].startswith(("https://", "http://"))
+        ] if isinstance(value.get("externalReferences") or [], list) else [],
+        dependencies=dependencies.get(bom_ref or "", []),
+        source_format="cyclonedx",
+        raw={
+            key: value[key]
+            for key in ("type", "author", "description", "publisher")
+            if isinstance(value.get(key), str)
+        },
+    )
+
+
+def parse_cyclonedx_json(text: str) -> ParseResult:
+    """Parse CycloneDX JSON BOMs, flattening nested components with strict bounds."""
+    try:
+        payload: Any = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ScanParseError(f"Invalid CycloneDX JSON: {exc}") from exc
+    if not isinstance(payload, dict) or payload.get("bomFormat") != "CycloneDX":
+        raise ScanParseError("CycloneDX JSON must declare bomFormat='CycloneDX'")
+
+    spec_version = _text(payload.get("specVersion"))
+    warnings: list[str] = []
+    if spec_version and spec_version not in {"1.3", "1.4", "1.5", "1.6", "1.7"}:
+        warnings.append(
+            f"CycloneDX specVersion {spec_version!r} is not in the tested version set; "
+            "known component fields were imported on a best-effort basis."
+        )
+
+    dependency_map: dict[str, list[str]] = {}
+    raw_dependencies = payload.get("dependencies")
+    if isinstance(raw_dependencies, list):
+        for entry in raw_dependencies[:_MAX_COMPONENTS]:
+            if not isinstance(entry, dict):
+                continue
+            ref = _text(entry.get("ref"))
+            if ref:
+                dependency_map[ref] = _strings(entry.get("dependsOn"))
+
+    components: list[ComponentFingerprint] = []
+    seen: set[str] = set()
+    truncated = False
+
+    def add_component(item: Any, depth: int) -> None:
+        nonlocal truncated
+        if depth > _MAX_NESTING:
+            truncated = True
+            return
+        if len(components) >= _MAX_COMPONENTS:
+            truncated = True
+            return
+        component = _cyclonedx_component(item, dependencies=dependency_map)
+        if component is not None:
+            identity = component.bom_ref or "|".join(
+                (component.name, component.version or "", component.purl or "")
+            )
+            if identity not in seen:
+                seen.add(identity)
+                components.append(component)
+        if isinstance(item, dict):
+            nested = item.get("components")
+            if isinstance(nested, list):
+                for child in nested:
+                    add_component(child, depth + 1)
+
+    metadata = payload.get("metadata")
+    if isinstance(metadata, dict):
+        root_component = metadata.get("component")
+        if isinstance(root_component, dict):
+            root_copy = dict(root_component)
+            root_copy.setdefault("scope", "application")
+            add_component(root_copy, 0)
+
+    raw_components = payload.get("components")
+    if isinstance(raw_components, list):
+        for item in raw_components:
+            add_component(item, 0)
+    elif raw_components is not None:
+        warnings.append("CycloneDX 'components' must be an array; component inventory was partial.")
+
+    if truncated:
+        warnings.append(
+            f"CycloneDX component traversal was truncated at {_MAX_COMPONENTS} components "
+            f"or nesting depth {_MAX_NESTING}."
+        )
+    if not components:
+        warnings.append("CycloneDX BOM contains no recognizable component records.")
+    return ParseResult(
+        parser="cyclonedx_json",
+        services=[],
+        components=components,
+        warnings=warnings,
+    )
+
+
+def _spdx_package_refs(package: dict[str, Any]) -> tuple[str | None, list[str]]:
+    purl = None
+    cpes: list[str] = []
+    refs = package.get("externalRefs")
+    if not isinstance(refs, list):
+        return purl, cpes
+    for item in refs[:100]:
+        if not isinstance(item, dict):
+            continue
+        reference_type = str(item.get("referenceType") or "").lower()
+        locator = _text(item.get("referenceLocator"))
+        if not locator:
+            continue
+        if reference_type == "purl" and purl is None:
+            purl = locator
+        elif reference_type in {"cpe23type", "cpe22type"}:
+            cpes.append(locator)
+    return purl, list(dict.fromkeys(cpes))
+
+
+def _spdx_licenses(package: dict[str, Any]) -> list[str]:
+    values: list[str] = []
+    for key in ("licenseConcluded", "licenseDeclared"):
+        value = _text(package.get(key))
+        if value and value not in {"NOASSERTION", "NONE"}:
+            values.append(value)
+    for value in package.get("licenseInfoInFiles", [])[:100] if isinstance(
+        package.get("licenseInfoInFiles"), list
+    ) else []:
+        license_value = _text(value)
+        if license_value and license_value not in {"NOASSERTION", "NONE"}:
+            values.append(license_value)
+    return list(dict.fromkeys(values))
+
+
+def parse_spdx_json(text: str) -> ParseResult:
+    """Parse SPDX 2.2/2.3 JSON packages and DEPENDS_ON relationships."""
+    try:
+        payload: Any = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ScanParseError(f"Invalid SPDX JSON: {exc}") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("spdxVersion"), str):
+        raise ScanParseError("SPDX JSON must declare a 'spdxVersion' string")
+    spdx_version = payload["spdxVersion"]
+    warnings: list[str] = []
+    if spdx_version not in {"SPDX-2.2", "SPDX-2.3"}:
+        warnings.append(
+            f"SPDX version {spdx_version!r} is not in the tested 2.2/2.3 set; "
+            "known package fields were imported on a best-effort basis."
+        )
+
+    raw_packages = payload.get("packages")
+    if not isinstance(raw_packages, list):
+        raise ScanParseError("SPDX JSON must contain a 'packages' array")
+
+    dependencies: dict[str, list[str]] = {}
+    reverse_dependencies: dict[str, list[str]] = {}
+    relationships = payload.get("relationships")
+    if isinstance(relationships, list):
+        for relationship in relationships[:_MAX_COMPONENTS * 4]:
+            if not isinstance(relationship, dict):
+                continue
+            source = _text(relationship.get("spdxElementId"))
+            target = _text(relationship.get("relatedSpdxElement"))
+            kind = _text(relationship.get("relationshipType"))
+            if not source or not target or kind != "DEPENDS_ON":
+                continue
+            dependencies.setdefault(source, []).append(target)
+            reverse_dependencies.setdefault(target, []).append(source)
+
+    components: list[ComponentFingerprint] = []
+    package_ids: set[str] = set()
+    truncated = False
+    for package in raw_packages[:_MAX_COMPONENTS]:
+        if not isinstance(package, dict):
+            continue
+        name = _text(package.get("name"))
+        if not name:
+            continue
+        spdx_id = _text(package.get("SPDXID"))
+        purl, cpes = _spdx_package_refs(package)
+        checksums: dict[str, str] = {}
+        raw_checksums = package.get("checksums")
+        if isinstance(raw_checksums, list):
+            for checksum in raw_checksums[:100]:
+                if not isinstance(checksum, dict):
+                    continue
+                algorithm = _text(checksum.get("algorithm"))
+                value = _text(checksum.get("checksumValue"))
+                if algorithm and value:
+                    checksums[algorithm] = value[:512]
+        supplier = _text(package.get("supplier"))
+        if supplier and supplier.startswith("Organization: "):
+            supplier = supplier.removeprefix("Organization: ")
+        elif supplier and supplier.startswith("Person: "):
+            supplier = supplier.removeprefix("Person: ")
+        refs = []
+        download_location = _text(package.get("downloadLocation"))
+        if download_location and download_location.startswith(("https://", "http://")):
+            refs.append(download_location)
+        components.append(ComponentFingerprint(
+            spdx_id=spdx_id,
+            name=name,
+            version=_text(package.get("versionInfo")),
+            purl=purl,
+            cpe=cpes,
+            supplier=supplier,
+            scope=_text(package.get("primaryPackagePurpose")),
+            licenses=_spdx_licenses(package),
+            hashes=checksums,
+            external_references=refs,
+            dependencies=list(dict.fromkeys(dependencies.get(spdx_id or "", []))),
+            source_format="spdx",
+            raw={
+                key: package[key]
+                for key in ("filesAnalyzed", "packageFileName", "sourceInfo")
+                if isinstance(package.get(key), (str, bool))
+            },
+        ))
+        if spdx_id:
+            package_ids.add(spdx_id)
+
+    if len(raw_packages) > _MAX_COMPONENTS:
+        truncated = True
+    if truncated:
+        warnings.append(f"SPDX package inventory was truncated at {_MAX_COMPONENTS} packages.")
+    for component in components:
+        if component.spdx_id:
+            component.dependencies = list(dict.fromkeys(
+                component.dependencies + reverse_dependencies.get(component.spdx_id, [])
+            ))
+    if not components:
+        warnings.append("SPDX document contains no recognizable package records.")
+    return ParseResult(
+        parser="spdx_json",
+        services=[],
+        components=components,
+        warnings=warnings,
+    )
