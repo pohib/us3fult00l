@@ -389,3 +389,24 @@ def test_drf_action_decorator_permission_overrides_are_recorded() -> None:
             "rest_framework.permissions.IsAdminUser"
         ]
     }
+
+
+def test_django_object_access_context_records_owner_scoped_queryset() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "class InvoiceView:\\n"
+        "    def get_queryset(self):\\n"
+        "        return Invoice.objects.filter(owner=self.request.user)\\n"
+        "    @csrf_exempt\\n"
+        "    def post(self, request, pk):\\n"
+        "        return Invoice.objects.get(pk=pk)\\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceView.as_view())]\\n",
+        "views.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    assert csrf.raw["django_object_access_context"] == {
+        "queryset_methods": ["filter"],
+        "object_lookup_methods": ["get"],
+        "ownership_filter_fields": ["owner"],
+    }
