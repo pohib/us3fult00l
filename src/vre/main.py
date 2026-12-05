@@ -110,7 +110,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "auto", "source_code", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml", "zap_xml",
             "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif", "trivy_json",
             "sqlmap_text", "whatweb_json", "masscan_json", "openvas_xml", "nikto_text",
-            "burp_xml", "grype_json", "osv_scanner_json", "json",
+            "burp_xml", "grype_json", "osv_scanner_json", "cyclonedx_json", "spdx_json", "json",
         ),
         default="auto",
         help="Input format (default: auto-detect).",
@@ -412,7 +412,8 @@ def _build_parser() -> argparse.ArgumentParser:
 def _render_text(report: ResearchReport) -> str:
     lines = [
         f"APTT report | parser: {report.parser} | services: {len(report.services)} "
-        f"| findings: {len(report.findings)}",
+        f"| findings: {len(report.findings)} "
+        f"| components: {len(report.components)}",
         "",
     ]
     if report.source_name:
@@ -657,6 +658,7 @@ def _analyze(
         services=service_results,
         hosts=parsed.hosts,
         findings=parsed.findings,
+        components=parsed.components,
         vulnerabilities=vulnerabilities,
         warnings=[*parsed.warnings, *research_warnings, *service_warnings],
         sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
