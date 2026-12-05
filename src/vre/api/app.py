@@ -55,6 +55,7 @@ from vre.storage import (
     get_project,
     get_recommendation_statuses,
     get_report,
+    get_sbom_document,
     get_scope_policy,
     get_task,
     get_task_artifact,
@@ -203,6 +204,7 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         parser=parsed.parser,
         source_name=parsed.source_name,
         source_sha256=parsed.source_sha256,
+        source_content=parsed.source_content if parsed.sbom_document is not None else None,
         services=service_results,
         hosts=parsed.hosts,
         findings=parsed.findings,
@@ -234,6 +236,21 @@ def reports_endpoint(
     return {"reports": list_reports(limit, engagement_id)}
 
 
+@app.get("/v1/reports/{report_id}/sbom")
+def report_sbom_endpoint(report_id: int) -> Response:
+    """Return the immutable original SBOM bytes associated with a report."""
+    artifact = get_sbom_document(report_id)
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="SBOM artifact not found")
+    return Response(
+        content=artifact["content"],
+        media_type=str(artifact["media_type"]),
+        headers={
+            "ETag": f'"sha256:{artifact["sha256"]}"',
+            "X-Content-SHA256": str(artifact["sha256"]),
+            "Content-Disposition": 'attachment; filename="source-sbom.json"',
+        },
+    )
 @app.get("/v1/reports/{before_id}/compare/{after_id}")
 def compare_reports_endpoint(before_id: int, after_id: int) -> dict[str, object]:
     """Compare two saved reports and return added, removed, and changed records."""
