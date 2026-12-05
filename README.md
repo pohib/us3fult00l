@@ -428,3 +428,6 @@ See the [Knowledge Base guide](docs/knowledge-base.md) for metadata rules, sourc
 
 
 DRF source analysis now includes a method/action-specific object-access evidence chain for same-file route parameters, object lookups, serializers, relation writability, and permission declarations. It reports coverage gaps rather than a CWE-639 verdict; cross-module, inherited, dynamic, router-generated and runtime authorization analysis remain unsupported.
+
+
+CWE-639 coverage is planned across **Whitebox**, **Blackbox**, and **Hybrid** assessments. The current Django/DRF source analyzer is a partial Whitebox evidence collector only; framework-independent Blackbox object-level authorization testing and Hybrid correlation are not implemented yet. See the [roadmap](docs/roadmap.md) and [implementation audit](docs/implementation-audit.md) for acceptance criteria and current gaps. A CWE-639 result must be based on reproducible cross-principal object access/impact evidence, not an HTTP status or identifier substitution alone.
