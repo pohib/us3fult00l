@@ -664,12 +664,19 @@ def test_research_components_skips_distro_purls_and_requires_exact_versions(
                 purl="pkg:pypi/example",
                 source_format="cyclonedx",
             ),
+            ComponentFingerprint(
+                name="example",
+                version="2.0.0",
+                purl="pkg:pypi/example@1.2.3",
+                source_format="cyclonedx",
+            ),
         ]
     )
 
     assert all(item.osv_lookup_status == "not_attempted" for item in results)
     assert any("distro package PURL" in note for note in results[0].notes)
     assert any("no exact version" in note for note in results[1].notes)
+    assert any("conflicts with the SBOM component version" in note for note in results[2].notes)
     assert warnings == []
     assert sources == []
 
