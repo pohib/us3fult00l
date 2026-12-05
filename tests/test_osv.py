@@ -38,6 +38,7 @@ def test_osv_client_queries_versioned_purl_and_normalizes_advisory() -> None:
                                         ],
                                     }
                                 ],
+                                "versions": ["1.2.3", "1.2.4"],
                             }
                         ],
                     }
@@ -62,6 +63,7 @@ def test_osv_client_queries_versioned_purl_and_normalizes_advisory() -> None:
         "https://osv.dev/vulnerability/GHSA-abcd-1234-efgh"
     )
     assert "fixed=2.0.0" in advisories[0].affected_ranges[0]
+    assert advisories[0].affected_versions == ["1.2.3", "1.2.4"]
 
 
 def test_osv_client_uses_component_version_for_versionless_purl() -> None:
