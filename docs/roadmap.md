@@ -1170,3 +1170,12 @@ The supplied tree is the minimum taxonomy, not a claim that every article alread
 - Import aliases and method-level decorators are normalized using the existing AST alias and route context logic. No assessed application code is imported or executed.
 - This is contextual metadata, not a vulnerability verdict: a recognized decorator/mixin does not prove effective enforcement, and absence of one does not prove missing authorization. Object-level authorization, queryset scoping, DRF permission/authentication declarations, custom decorators/mixins, and cross-module resolution remain open.
 - Added regression tests for function-view decorators and class-based view mixins.
+
+
+## 2026-12-05 Django REST Framework security context
+
+- Added static extraction of route-mapped APIView/ViewSet class attributes `permission_classes` and `authentication_classes`.
+- Extracts `@action`-level permission/authentication overrides for ViewSet methods, preserving them separately from class defaults.
+- Names are canonicalized through the existing direct-import alias map. Analysis remains AST-only and does not import or execute the assessed application.
+- Added regression tests for APIView class-level declarations and ViewSet action-level permission overrides.
+- This is contextual metadata, not proof that permissions execute, are correctly configured, or enforce object-level access. Router-generated routes, inherited/dynamic declarations, settings defaults, custom permission internals, cross-module resolution, and route-to-action mapping beyond explicit as_view() remain open. No CWE-862/CWE-863 finding is inferred from absence of recognized declarations.
