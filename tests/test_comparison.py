@@ -83,3 +83,40 @@ def test_compare_reports_detects_host_metadata_changes() -> None:
 
     assert result["hosts"]["changed"][0]["before"]["mac_vendor"] == "Vendor A"
     assert result["hosts"]["changed"][0]["after"]["mac_vendor"] == "Vendor B"
+
+
+
+def test_compare_reports_tracks_component_version_changes_by_purl() -> None:
+    from vre.core.models import ComponentFingerprint
+
+    before = ResearchReport(
+        parser="cyclonedx_json",
+        services=[],
+        components=[
+            ComponentFingerprint(
+                name="requests",
+                version="2.31.0",
+                purl="pkg:pypi/requests@2.31.0",
+                source_format="cyclonedx",
+            )
+        ],
+    )
+    after = ResearchReport(
+        parser="cyclonedx_json",
+        services=[],
+        components=[
+            ComponentFingerprint(
+                name="requests",
+                version="2.32.0",
+                purl="pkg:pypi/requests@2.32.0",
+                source_format="cyclonedx",
+            )
+        ],
+    )
+
+    result = compare_reports(before, after)
+
+    assert len(result["components"]["added"]) == 1
+    assert result["components"]["added"][0]["version"] == "2.32.0"
+    assert len(result["components"]["removed"]) == 1
+    assert result["components"]["removed"][0]["version"] == "2.31.0"
