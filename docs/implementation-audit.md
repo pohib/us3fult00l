@@ -473,3 +473,15 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Component research records separate NVD CPE and OSV lookup states. API/report persistence, comparison, and CLI text output carry the advisory results.
 - Distro package PURLs (`deb`, `apk`, `rpm`) are deliberately skipped by this generic PURL path because OSV package-URL lookups may ignore distro qualifiers; distro backports/revisions require distro-aware evidence. Unsupported PURL types and missing exact versions remain explicit evidence gaps.
 - Regression tests cover POST request shape, versioned and versionless PURLs, malformed responses, duplicate component identities, unsupported distro packages, source failure, and report rendering. This remains advisory-data integration, not an APTT-owned SCA scanner.
+
+
+
+## 2026-12-06 persistent SBOM component assets and advisory evidence
+
+- Added `software_component` to the shared Asset Registry with a PostgreSQL check-constraint migration. Existing host/service asset types and their canonicalization remain unchanged.
+- Saving an Engagement-linked CycloneDX/SPDX report now upserts each normalized component into the Project asset identity registry and links it to the Engagement. The observation is append-only and records parser identity, report reference, timestamp, normalized component metadata, and the correlated `ComponentResearch` snapshot.
+- Component observations retain PURL/CPE, ecosystem, package version, supplier, hashes, licenses, dependency references, and the component-specific NVD/OSV research status. OSV advisory IDs and aliases remain advisory metadata and are not rewritten as confirmed CVE findings.
+- Repeated reports for the same package identity append observations to the same component asset; version changes produce distinct identities. PURL-less identities include ecosystem (or source format) and version to avoid merging same-name packages from different ecosystems. Oversized identity strings are reduced to a SHA-256 identity key while the original component data remains in the observation.
+- Existing engagement-scoped Asset API list/detail/observation endpoints expose these component assets without introducing a second inventory API. Project isolation and Engagement association constraints remain enforced by the existing composite foreign keys.
+- Regression tests cover component/advisory persistence, report provenance, repeated-import history, version changes, cross-Engagement visibility, ecosystem separation, and bounded identity handling. PostgreSQL migration upgrade/downgrade/re-upgrade is covered by the schema CI job.
+- This is persistent inventory/evidence integration, not an SCA scanner. Remaining work includes richer component-to-runtime/service/host correlation, reviewed cross-Engagement component matching, vendor backport/build applicability evidence, raw SBOM artifact retention/retrieval, and Planner actions driven by component evidence gaps.
