@@ -1133,3 +1133,60 @@ def test_sbom_components_are_returned_and_persisted_in_api_report() -> None:
     restored = client.get(f"/v1/reports/{body['report_id']}")
     assert restored.status_code == 200
     assert restored.json()["components"][0]["version"] == "2.31.0"
+
+
+
+def test_api_returns_and_persists_component_cve_research(monkeypatch) -> None:
+    import json
+
+    from vre.core.models import (
+        ComponentFingerprint,
+        ComponentResearch,
+        VulnerabilityCandidate,
+    )
+
+    def fake_component_research(components):
+        return (
+            [
+                ComponentResearch(
+                    component=item,
+                    candidates=[
+                        VulnerabilityCandidate(
+                            cve_id="CVE-2025-12345",
+                            affected="unknown",
+                            confidence="unverified",
+                        )
+                    ],
+                    lookup_status="completed",
+                )
+                for item in components
+            ],
+            [],
+            ["NVD CPE"],
+        )
+
+    monkeypatch.setattr("vre.api.app.research_components", fake_component_research)
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [{
+            "type": "library",
+            "name": "openssl",
+            "version": "3.0.2",
+            "cpe": "cpe:2.3:a:openssl:openssl:3.0.2:*:*:*:*:*:*:*",
+        }],
+    }
+    response = client.post(
+        "/v1/analyze",
+        json={"raw_text": json.dumps(document), "enrich": True, "store": True},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["component_research"][0]["candidates"][0]["cve_id"] == "CVE-2025-12345"
+    assert body["component_research"][0]["candidates"][0]["affected"] == "unknown"
+    assert "NVD CPE" in body["sources_queried"]
+
+    restored = client.get(f"/v1/reports/{body['report_id']}")
+    assert restored.status_code == 200
+    assert restored.json()["component_research"][0]["lookup_status"] == "completed"
