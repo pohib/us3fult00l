@@ -81,7 +81,8 @@ def test_osv_client_uses_component_version_for_versionless_purl() -> None:
 
 
 def test_osv_client_rejects_duplicate_or_missing_version() -> None:
-    with OSVClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={}))) as client:
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={}))
+    with OSVClient(transport=transport) as client:
         with pytest.raises(ValueError, match="separate version"):
             client.fetch_by_purl("pkg:pypi/example@1.2.3", "1.2.3")
         with pytest.raises(ValueError, match="exact component version"):
