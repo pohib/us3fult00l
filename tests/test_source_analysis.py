@@ -292,15 +292,15 @@ def test_django_route_map_resolves_import_aliases_for_path_and_view() -> None:
 
 def test_django_route_context_records_authentication_and_permission_decorators() -> None:
     findings = analyze_python_source(
-        "from django.urls import path\\n"
-        "from django.contrib.auth.decorators import login_required, permission_required\\n"
-        "from django.views.decorators.csrf import csrf_exempt\\n"
-        "@login_required\\n"
-        "@permission_required('billing.change_invoice')\\n"
-        "@csrf_exempt\\n"
-        "def update_invoice(request):\\n"
-        "    return None\\n"
-        "urlpatterns = [path('invoice/update/', update_invoice)]\\n",
+        "from django.urls import path\n"
+        "from django.contrib.auth.decorators import login_required, permission_required\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "@login_required\n"
+        "@permission_required('billing.change_invoice')\n"
+        "@csrf_exempt\n"
+        "def update_invoice(request):\n"
+        "    return None\n"
+        "urlpatterns = [path('invoice/update/', update_invoice)]\n",
         "urls.py",
     )
     csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
@@ -316,14 +316,15 @@ def test_django_route_context_records_authentication_and_permission_decorators()
 
 def test_django_route_context_records_class_based_authentication_mixins() -> None:
     findings = analyze_python_source(
-        "from django.urls import path\\n"
-        "from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin\\n"
-        "from django.views.decorators.csrf import csrf_exempt\\n"
-        "class InvoiceView(LoginRequiredMixin, PermissionRequiredMixin):\\n"
-        "    @csrf_exempt\\n"
-        "    def post(self, request):\\n"
-        "        return None\\n"
-        "urlpatterns = [path('invoice/update/', InvoiceView.as_view())]\\n",
+        "from django.urls import path\n"
+        "from django.contrib.auth.mixins import "
+        "LoginRequiredMixin, PermissionRequiredMixin\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "class InvoiceView(LoginRequiredMixin, PermissionRequiredMixin):\n"
+        "    @csrf_exempt\n"
+        "    def post(self, request):\n"
+        "        return None\n"
+        "urlpatterns = [path('invoice/update/', InvoiceView.as_view())]\n",
         "urls.py",
     )
     csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
