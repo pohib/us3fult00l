@@ -210,12 +210,15 @@ def parse_cyclonedx_json(text: str) -> ParseResult:
                     creator = _text(tool.get("name"))
                     if creator:
                         creators.append(creator)
+    bom_version = payload.get("version")
+    if not isinstance(bom_version, int) or isinstance(bom_version, bool) or bom_version < 1:
+        bom_version = None
     sbom_document = SBOMDocumentMetadata(
         format="cyclonedx",
         spec_version=spec_version,
         document_id=_text(payload.get("bom-ref")),
         serial_number=_text(payload.get("serialNumber")),
-        version=payload.get("version") if isinstance(payload.get("version"), int) and not isinstance(payload.get("version"), bool) and payload.get("version") > 0 else None,
+        version=bom_version,
         name=_text(root_component.get("name")) if isinstance(root_component, dict) else None,
         created=_text(metadata.get("timestamp")) if isinstance(metadata, dict) else None,
         creators=list(dict.fromkeys(creators))[:100],
@@ -367,7 +370,8 @@ def parse_spdx_json(text: str) -> ParseResult:
     creation_info = creation_info if isinstance(creation_info, dict) else {}
     creators = _strings(creation_info.get("creators"))
     subject_refs = []
-    for relationship in relationships[:_MAX_COMPONENTS * 4] if isinstance(relationships, list) else []:
+    raw_relationships = relationships if isinstance(relationships, list) else []
+    for relationship in raw_relationships[:_MAX_COMPONENTS * 4]:
         if not isinstance(relationship, dict):
             continue
         if (
