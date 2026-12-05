@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+import json
+
 import pytest
 
 from vre.config import settings
@@ -45,6 +47,7 @@ from vre.storage import (
     recommendation_exists,
     record_scope_decision,
     save_report,
+    get_sbom_document,
     save_scope_policy,
     set_engagement_status,
     set_project_status,
@@ -1202,3 +1205,39 @@ def test_asset_relationship_rejects_self_links_and_unknown_types() -> None:
             "remediates", source="manual", source_ref="note:4",
         )
 
+
+
+def test_sbom_raw_artifact_is_content_addressed_and_retrievable() -> None:
+    import hashlib
+
+    project = create_project("SBOM raw artifact")
+    engagement = create_engagement(project.project_id, "SBOM provenance")
+    source = json.dumps({
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "serialNumber": "urn:uuid:raw-artifact",
+        "metadata": {"component": {"type": "application", "bom-ref": "app", "name": "demo"}},
+        "components": [],
+    })
+    parsed = parse_scan(ScanInput(raw_text=source, format="cyclonedx_json"))
+    report = ResearchReport(
+        parser=parsed.parser,
+        engagement_id=engagement.engagement_id,
+        source_name="demo.cdx.json",
+        source_sha256=parsed.source_sha256,
+        source_content=parsed.source_content,
+        services=[],
+        components=parsed.components,
+        sbom_document=parsed.sbom_document,
+    )
+    first_id = save_report(report)
+    stored = get_sbom_document(first_id)
+    assert stored is not None
+    assert stored["content"] == source.encode("utf-8")
+    assert stored["sha256"] == hashlib.sha256(source.encode("utf-8")).hexdigest()
+    assert stored["media_type"] == "application/vnd.cyclonedx+json"
+    assert stored["document"]["serial_number"] == "urn:uuid:raw-artifact"
+    second_id = save_report(report.model_copy(deep=True))
+    second = get_sbom_document(second_id)
+    assert second is not None
+    assert second["sha256"] == stored["sha256"]
