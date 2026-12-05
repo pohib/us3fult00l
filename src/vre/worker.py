@@ -9,7 +9,7 @@ from typing import Any
 from vre.core.models import ResearchReport
 from vre.core.tasks import TaskAction, TaskRecord, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
-from vre.research import research_cves, research_services
+from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     claim_next_task,
     get_recommendation_statuses,
@@ -442,6 +442,18 @@ class TaskWorker:
                     for service in result.parsed.services
                 ]
                 service_warnings, service_sources = [warning], []
+            try:
+                (
+                    component_research,
+                    component_warnings,
+                    component_sources,
+                ) = await asyncio.to_thread(
+                    research_components, result.parsed.components
+                )
+            except Exception as exc:
+                warning = f"Component CVE enrichment failed: {type(exc).__name__}: {exc}"
+                component_research, component_sources = [], []
+                component_warnings = [warning]
         else:
             vulnerabilities, research_warnings, cve_sources = [], [], []
             service_results = [
@@ -449,6 +461,7 @@ class TaskWorker:
                 for service in result.parsed.services
             ]
             service_warnings, service_sources = [], []
+            component_research, component_warnings, component_sources = [], [], []
 
         recommendations = generate_follow_up_recommendations(
             result.parsed.services,
@@ -477,13 +490,17 @@ class TaskWorker:
             hosts=result.parsed.hosts,
             findings=result.parsed.findings,
             components=result.parsed.components,
+            component_research=component_research,
             vulnerabilities=vulnerabilities,
             warnings=[
                 *result.parsed.warnings,
                 *research_warnings,
                 *service_warnings,
+                *component_warnings,
             ],
-            sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
+            sources_queried=list(dict.fromkeys(
+                [*cve_sources, *service_sources, *component_sources]
+            )),
             recommendations=recommendations,
         )
         report_id = await asyncio.to_thread(save_report, report)
