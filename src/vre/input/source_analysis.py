@@ -437,6 +437,69 @@ def _attach_django_route_context(
                         "PermissionRequiredMixin", "UserPassesTestMixin"
                     }:
                         security_controls["authorization_mixins"].append(base_name)
+                drf_controls: dict[str, list[str]] = {
+                    "permission_classes": [],
+                    "authentication_classes": [],
+                    "action_permission_classes": [],
+                    "action_authentication_classes": [],
+                }
+                for statement in view_definition.body:
+                    if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
+                        continue
+                    value = statement.value
+                    targets = (
+                        statement.targets if isinstance(statement, ast.Assign)
+                        else [statement.target]
+                    )
+                    for target in targets:
+                        if not isinstance(target, ast.Name):
+                            continue
+                        if target.id not in {"permission_classes", "authentication_classes"}:
+                            continue
+                        values = value.elts if isinstance(value, (ast.List, ast.Tuple)) else [value]
+                        drf_controls[target.id].extend(
+                            sorted({
+                                _name(item, aliases)
+                                for item in values
+                                if isinstance(item, (ast.Name, ast.Attribute))
+                            })
+                        )
+                for method in view_definition.body:
+                    if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        continue
+                    for decorator in method.decorator_list:
+                        if not isinstance(decorator, ast.Call):
+                            continue
+                        decorator_name = _name(decorator.func, aliases).rsplit(".", 1)[-1]
+                        if decorator_name != "action":
+                            continue
+                        for keyword in decorator.keywords:
+                            if keyword.arg not in {"permission_classes", "authentication_classes"}:
+                                continue
+                            values = (
+                                keyword.value.elts
+                                if isinstance(keyword.value, (ast.List, ast.Tuple))
+                                else [keyword.value]
+                            )
+                            key = (
+                                "action_permission_classes"
+                                if keyword.arg == "permission_classes"
+                                else "action_authentication_classes"
+                            )
+                            drf_controls[key].extend(
+                                sorted({
+                                    _name(item, aliases)
+                                    for item in values
+                                    if isinstance(item, (ast.Name, ast.Attribute))
+                                })
+                            )
+                normalized_drf = {
+                    key: sorted(set(values))
+                    for key, values in drf_controls.items()
+                    if values
+                }
+                if normalized_drf:
+                    finding.raw["drf_security_context"] = normalized_drf
             normalized_controls = {
                 key: sorted(set(values))
                 for key, values in security_controls.items()
