@@ -518,3 +518,11 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - The relationship does not claim that a component is deployed in a container, installed on a host, loaded at runtime, or exposed to an attacker. It represents only the dependency relation stated by the SBOM.
 - Regression coverage validates a three-node CycloneDX dependency chain, evidence provenance, unresolved-reference handling, and the absence of fabricated contains_component edges.
 - This is the first automated graph materialization from imported SBOM data. OCI image identity/digest retention, raw SBOM artifact retrieval, exact image-to-component containment, runtime container-to-host correlation, Attack Graph consumption, and Planner integration remain open. No first-party SCA scanner is introduced.
+
+## 2026-12-06 SBOM document identity and subject metadata
+
+- Added a typed `SBOMDocumentMetadata` model distinct from `ComponentFingerprint`. CycloneDX parsing retains spec version, BOM reference, serial number, positive BOM version, metadata component name/subject reference, timestamp, and bounded tool creator names. SPDX parsing retains spec version, document SPDXID, document namespace, document name, creation timestamp, creator list, and document-level `DESCRIBES` package references.
+- Subject references are preserved as native CycloneDX `bom-ref` or SPDX element IDs. They are not treated as proof that a package is contained in an image, deployed on a host, or present at runtime.
+- Both CLI/API analysis report construction and Worker report construction carry the document metadata; ResearchReport model serialization preserves it. Existing reports remain compatible because the field is optional.
+- Regression tests cover CycloneDX and SPDX document identity, subject extraction, SPDX creation provenance, and report round-trip serialization.
+- Next: preserve the original SBOM artifact with verified SHA-256 and retrieval provenance, then parse OCI image identity/digest only from explicit supported evidence. Link a document subject to an image only when an exact immutable digest is present and validated. Never infer image identity from package names, PURLs, versions, tags alone, or document labels.
