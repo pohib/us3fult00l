@@ -11,11 +11,11 @@ from urllib.parse import urlsplit
 from vre.core.cwe_records import CweHypothesisRecord
 from vre.core.findings import stable_finding_id
 from vre.core.models import (
+    ComponentResearch,
     Finding,
     FollowUpRecommendation,
     HostFingerprint,
     ServiceFingerprint,
-    ComponentResearch,
     ServiceResearch,
     VulnerabilityCandidate,
 )
