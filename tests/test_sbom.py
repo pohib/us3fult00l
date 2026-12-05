@@ -69,6 +69,9 @@ def test_spdx_imports_package_identifiers_licenses_hashes_and_relationships() ->
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
+        "name": "example-document",
+        "documentNamespace": "https://example.test/spdx/unique-document",
+        "creationInfo": {"created": "2026-12-06T00:00:00Z", "creators": ["Tool: test-generator"]},
         "name": "sample-image",
         "packages": [
             {
