@@ -116,7 +116,8 @@ def test_compare_reports_tracks_component_version_changes_by_purl() -> None:
 
     result = compare_reports(before, after)
 
-    assert len(result["components"]["added"]) == 1
-    assert result["components"]["added"][0]["version"] == "2.32.0"
-    assert len(result["components"]["removed"]) == 1
-    assert result["components"]["removed"][0]["version"] == "2.31.0"
+    assert result["components"]["added"] == []
+    assert result["components"]["removed"] == []
+    assert len(result["components"]["changed"]) == 1
+    assert result["components"]["changed"][0]["before"]["version"] == "2.31.0"
+    assert result["components"]["changed"][0]["after"]["version"] == "2.32.0"
