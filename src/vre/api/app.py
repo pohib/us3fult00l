@@ -185,6 +185,7 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         parsed.findings,
         vulnerabilities,
         persisted_cwe_hypotheses,
+        component_research=component_research,
     )
     saved_statuses = get_recommendation_statuses(
         [item.recommendation_id for item in recommendations],
