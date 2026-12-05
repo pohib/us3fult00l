@@ -1242,3 +1242,20 @@ def test_sbom_raw_artifact_is_content_addressed_and_retrievable() -> None:
     second = get_sbom_document(second_id)
     assert second is not None
     assert second["sha256"] == stored["sha256"]
+
+
+def test_sbom_artifact_rejects_mismatched_source_hash() -> None:
+    from vre.core.models import SBOMDocumentMetadata
+
+    project = create_project("SBOM hash mismatch")
+    engagement = create_engagement(project.project_id, "Reject altered source")
+    report = ResearchReport(
+        parser="cyclonedx_json",
+        engagement_id=engagement.engagement_id,
+        source_sha256="0" * 64,
+        source_content='{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}',
+        services=[],
+        sbom_document=SBOMDocumentMetadata(format="cyclonedx"),
+    )
+    with pytest.raises(ValueError, match="does not match the report SHA-256"):
+        save_report(report)
