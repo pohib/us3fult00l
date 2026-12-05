@@ -5,7 +5,9 @@ import json
 import pytest
 
 from vre.config import settings
+from vre.input.parser import parse_scan
 from vre.core.models import (
+    ScanInput,
     ComponentAdvisory,
     ComponentFingerprint,
     ComponentResearch,
