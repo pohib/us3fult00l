@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     http_timeout_seconds: float = 20.0
     http_user_agent: str = "AutomatedPenetrationTestingToolkit/0.1"
     nvd_cache_ttl_seconds: int = 21600
+    osv_cache_ttl_seconds: int = 21600
+    osv_component_query_limit: int = 100
     kev_cache_ttl_seconds: int = 86400
     source_retry_attempts: int = 3
     source_retry_backoff_seconds: float = 1.0
