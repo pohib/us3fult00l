@@ -27,6 +27,7 @@ from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
+    add_asset_relationship,
     create_engagement,
     create_project,
     create_task,
@@ -42,6 +43,7 @@ from vre.storage import (
     get_task,
     get_task_artifact,
     list_asset_observations,
+    list_asset_relationships,
     list_assets,
     list_engagements,
     list_finding_events,
@@ -281,7 +283,7 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         choices=(
             "ip_address", "hostname", "domain", "network", "url",
-            "application", "cloud_resource", "device",
+            "application", "cloud_resource", "device", "software_component",
         ),
     )
     asset_add.add_argument("--value", required=True)
@@ -304,6 +306,34 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     asset_observations.add_argument("asset_id")
     asset_observations.add_argument("--engagement-id", required=True)
+    asset_relationship_add = asset_sub.add_parser(
+        "link", help="Link two engagement assets with explicit evidence."
+    )
+    asset_relationship_add.add_argument("--engagement-id", required=True)
+    asset_relationship_add.add_argument("--source-asset-id", required=True)
+    asset_relationship_add.add_argument("--target-asset-id", required=True)
+    asset_relationship_add.add_argument(
+        "--type", dest="relationship_type",
+        choices=(
+            "contains_component", "runs_component", "serves_application",
+            "hosts_service", "depends_on",
+        ),
+        required=True,
+    )
+    asset_relationship_add.add_argument("--source", required=True)
+    asset_relationship_add.add_argument("--source-ref", required=True)
+    asset_relationship_add.add_argument(
+        "--confidence", choices=("high", "medium", "low", "unverified"),
+        default="medium",
+    )
+    asset_relationship_add.add_argument("--evidence-json", default="{}")
+    asset_relationship_add.add_argument("--observed-at")
+    asset_relationship_add.add_argument("--created-by", default="operator")
+    asset_relationship_list = asset_sub.add_parser(
+        "links", help="List evidence-backed relationships in an engagement."
+    )
+    asset_relationship_list.add_argument("--engagement-id", required=True)
+    asset_relationship_list.add_argument("--asset-id")
 
     tasks = subparsers.add_parser("tasks", help="Create and manage persistent assessment tasks.")
     task_sub = tasks.add_subparsers(dest="task_action")
@@ -1051,6 +1081,47 @@ def run(argv: Sequence[str] | None = None) -> None:
                         item.model_dump(mode="json")
                         for item in list_asset_observations(
                             args.asset_id, args.engagement_id
+                        )
+                    ],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif args.asset_action == "link":
+                evidence = json.loads(args.evidence_json)
+                if not isinstance(evidence, dict):
+                    raise ValueError("Relationship evidence must be a JSON object.")
+                observed_at = (
+                    datetime.fromisoformat(args.observed_at.replace("Z", "+00:00"))
+                    if args.observed_at else None
+                )
+                relationship = add_asset_relationship(
+                    args.engagement_id,
+                    args.source_asset_id,
+                    args.target_asset_id,
+                    args.relationship_type,
+                    source=args.source,
+                    source_ref=args.source_ref,
+                    confidence=args.confidence,
+                    evidence=evidence,
+                    observed_at=observed_at,
+                    created_by=args.created_by,
+                )
+                print(json.dumps(
+                    relationship.model_dump(mode="json"),
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif args.asset_action == "links":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                if args.asset_id and get_asset(args.asset_id, args.engagement_id) is None:
+                    raise ValueError("Asset not found in the selected engagement.")
+                print(json.dumps(
+                    [
+                        item.model_dump(mode="json")
+                        for item in list_asset_relationships(
+                            args.engagement_id, asset_id=args.asset_id
                         )
                     ],
                     ensure_ascii=False,
