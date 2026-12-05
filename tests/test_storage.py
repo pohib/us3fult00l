@@ -905,6 +905,49 @@ def test_sbom_declared_dependencies_persist_as_asset_relationships() -> None:
     assert all(edge.relationship_type != "contains_component" for edge in relationships)
 
 
+def test_spdx_declared_dependencies_persist_as_asset_relationships() -> None:
+    project = create_project("SPDX dependency graph")
+    engagement = create_engagement(project.project_id, "SPDX dependency assessment")
+    library = ComponentFingerprint(
+        spdx_id="SPDXRef-library",
+        name="libalpha",
+        version="1.0",
+        source_format="spdx",
+        dependencies=["SPDXRef-runtime"],
+    )
+    runtime = ComponentFingerprint(
+        spdx_id="SPDXRef-runtime",
+        name="runtime",
+        version="2.0",
+        source_format="spdx",
+    )
+
+    save_report(
+        ResearchReport(
+            parser="spdx_json",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            components=[library, runtime],
+        )
+    )
+
+    assets = [
+        item["asset"] for item in list_assets(engagement.engagement_id)
+        if item["asset"].asset_type == "software_component"
+    ]
+    by_name = {asset.display_name: asset for asset in assets}
+    relationships = list_asset_relationships(engagement.engagement_id)
+
+    assert len(relationships) == 1
+    edge = relationships[0]
+    assert edge.source_asset_id == by_name["libalpha"].asset_id
+    assert edge.target_asset_id == by_name["runtime"].asset_id
+    assert edge.relationship_type == "depends_on"
+    assert edge.evidence["sbom_format"] == "spdx"
+    assert edge.evidence["source_component_ref"] == "SPDXRef-library"
+    assert edge.evidence["target_component_ref"] == "SPDXRef-runtime"
+
+
 def test_sbom_components_and_advisories_persist_as_engagement_assets() -> None:
     project = create_project("SBOM component inventory")
     engagement = create_engagement(project.project_id, "Dependency assessment")
