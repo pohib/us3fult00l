@@ -154,7 +154,9 @@ def parse_docker_image_inspect_json(text: str) -> DockerImageInventory:
             for value in raw_layers[:2048]:
                 layer_match = _LAYER_ID.fullmatch(value) if isinstance(value, str) else None
                 if layer_match is None:
-                    warnings.append(f"Image {config_id} has an invalid root filesystem layer digest.")
+                    warnings.append(
+                        f"Image {config_id} has an invalid root filesystem layer digest."
+                    )
                     continue
                 layer_id = "sha256:" + layer_match.group(1).lower()
                 if layer_id not in layer_digests:

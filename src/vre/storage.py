@@ -1596,7 +1596,9 @@ def import_docker_image_inventory(
     source_content = inventory.source_content.encode("utf-8")
     source_sha256 = hashlib.sha256(source_content).hexdigest()
     if source_sha256 != inventory.source_sha256:
-        raise ValueError("Docker image inventory source SHA-256 does not match its original content.")
+        raise ValueError(
+            "Docker image inventory source SHA-256 does not match its original content."
+        )
     actor = created_by.strip()
     normalized_source = source_name.strip() if source_name is not None else None
     if not actor or len(actor) > 256:
