@@ -533,3 +533,10 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Raw source content is transient in parser/report models and excluded from JSON report serialization. It is persisted only when a recognized CycloneDX/SPDX document is attached to a saved report.
 - Added integrity-checked retrieval and `GET /v1/reports/{report_id}/sbom`, including ETag and SHA-256 response header.
 - Storage verifies raw source hash against the parser-computed report hash; retrieval rechecks byte length and digest.
+
+## 2026-12-06 OCI reference validation
+
+- Added strict OCI/Docker reference parsing with registry, repository, tag, and optional SHA-256 digest kept as separate values.
+- Digest-only canonical identity excludes mutable tags. A tag-only reference is explicitly marked non-immutable; callers can require an explicit digest before using a reference for correlation.
+- Rejects malformed/unsupported digest algorithms, non-hex or incorrect-length SHA-256 values, uppercase repository components, invalid registry authorities/ports, malformed paths, and invalid tags.
+- This is a parser primitive only: no registry lookups, tag resolution, image asset persistence, or inferred SBOM-to-image links have been implemented.
