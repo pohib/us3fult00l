@@ -565,9 +565,11 @@ def save_report(report: ResearchReport) -> int:
                         "component_research": component_research_by_identity.get(identity, []),
                     },
                 )
+            component_asset_ids: dict[str, str] = {}
+            component_ref_to_asset_id: dict[str, str] = {}
             for identity, details in component_observations.items():
                 component = details["component"]
-                _persist_asset_observation(
+                asset, _ = _persist_asset_observation(
                     connection,
                     engagement_id=report.engagement_id,
                     project_id=engagement["project_id"],
@@ -582,6 +584,76 @@ def save_report(report: ResearchReport) -> int:
                     created_by="aptt",
                     created_at=datetime.now(UTC),
                 )
+                component_asset_ids[identity] = asset.asset_id
+            for component in report.components:
+                identity = _component_asset_identity(component)
+                asset_id = component_asset_ids.get(identity)
+                if asset_id is None:
+                    continue
+                for reference in (component.bom_ref, component.spdx_id):
+                    if isinstance(reference, str) and reference.strip():
+                        component_ref_to_asset_id[reference.strip()] = asset_id
+
+            # Persist only dependency edges explicitly declared by the imported SBOM.
+            # Unresolved references are retained on the component observation, not guessed.
+            persisted_dependency_edges: set[tuple[str, str, str]] = set()
+            for component in report.components:
+                source_asset_id = component_asset_ids.get(
+                    _component_asset_identity(component)
+                )
+                if source_asset_id is None:
+                    continue
+                source_reference = component.bom_ref or component.spdx_id
+                for dependency_reference in component.dependencies:
+                    target_asset_id = component_ref_to_asset_id.get(dependency_reference)
+                    if target_asset_id is None or target_asset_id == source_asset_id:
+                        continue
+                    edge = (source_asset_id, target_asset_id, dependency_reference)
+                    if edge in persisted_dependency_edges:
+                        continue
+                    persisted_dependency_edges.add(edge)
+                    relationship = AssetRelationshipRecord(
+                        engagement_id=report.engagement_id,
+                        source_asset_id=source_asset_id,
+                        target_asset_id=target_asset_id,
+                        relationship_type="depends_on",
+                        source=report.parser,
+                        source_ref=f"report:{report_id}",
+                        confidence="medium",
+                        evidence={
+                            "sbom_format": component.source_format,
+                            "source_component_ref": source_reference,
+                            "target_component_ref": dependency_reference,
+                            "relationship_semantics": "declared_dependency",
+                            "inference": False,
+                        },
+                        observed_at=report.generated_at,
+                        created_at=datetime.now(UTC),
+                        created_by="aptt",
+                    )
+                    connection.execute(
+                        """
+                        INSERT INTO asset_relationships (
+                            relationship_id, engagement_id, source_asset_id,
+                            target_asset_id, relationship_type, source, source_ref,
+                            confidence, evidence_json, observed_at, created_at, created_by
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            relationship.relationship_id,
+                            relationship.engagement_id,
+                            relationship.source_asset_id,
+                            relationship.target_asset_id,
+                            relationship.relationship_type,
+                            relationship.source,
+                            relationship.source_ref,
+                            relationship.confidence,
+                            json.dumps(relationship.evidence, ensure_ascii=False),
+                            relationship.observed_at,
+                            relationship.created_at,
+                            relationship.created_by,
+                        ),
+                    )
             unique_findings = {
                 stable_finding_id(item): item for item in report.findings
             }
