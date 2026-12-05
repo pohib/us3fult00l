@@ -1185,6 +1185,9 @@ def test_api_returns_and_persists_component_cve_research(monkeypatch) -> None:
     body = response.json()
     assert body["component_research"][0]["candidates"][0]["cve_id"] == "CVE-2025-12345"
     assert body["component_research"][0]["candidates"][0]["affected"] == "unknown"
+    assert body["components"][0]["cpe"] == [
+        "cpe:2.3:a:openssl:openssl:3.0.2:*:*:*:*:*:*:*"
+    ]
     assert "NVD CPE" in body["sources_queried"]
 
     restored = client.get(f"/v1/reports/{body['report_id']}")
