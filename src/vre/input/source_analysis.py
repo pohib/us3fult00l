@@ -522,7 +522,10 @@ def _attach_django_route_context(
             }
 
             def is_queryset_expression(
-                node: ast.AST, aliases_in_scope: set[str], depth: int = 0
+                node: ast.AST,
+                aliases_in_scope: set[str],
+                depth: int = 0,
+                chain_methods: set[str] = queryset_chain_methods,
             ) -> bool:
                 if depth > 12:
                     return False
@@ -541,7 +544,7 @@ def _attach_django_route_context(
                         return True
                     if (
                         isinstance(node.func, ast.Attribute)
-                        and node.func.attr in queryset_chain_methods
+                        and node.func.attr in chain_methods
                     ):
                         return is_queryset_expression(
                             node.func.value, aliases_in_scope, depth + 1

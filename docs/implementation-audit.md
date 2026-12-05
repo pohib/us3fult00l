@@ -311,7 +311,7 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Narrowed object-lookup context to recognized Django ORM manager/default-manager `.get()` calls, `get_queryset().get()`, Django `get_object_or_404()`, and generic-view `get_object()` methods.
 - Unrelated mapping, request-data, and dictionary `.get()` calls are no longer recorded as object lookups. Direct-import aliases for `get_object_or_404` retain their canonical Django identity.
 - Corrected the existing regression expectation to preserve the qualified ORM call name and added coverage for aliased shortcuts and unrelated `.get()` calls.
-- This remains coarse view-level context. It does not yet resolve positional lookup values, queryset aliases/chains, the exact request-to-object identifier flow, or whether the authenticated principal is compared with the object's owner. No CWE-639 verdict is inferred.
+- This remains coarse view-level context. Same-method, single-assignment queryset aliases and common queryset chains are followed, but positional lookup values, cross-method/reassigned/dynamic aliases, exact request-to-object identifier flow, and whether the authenticated principal is compared with the object's owner remain unresolved. No CWE-639 verdict is inferred.
 
 ## 2026-12-05 PoC generation architecture clarification
 

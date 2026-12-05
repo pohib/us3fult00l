@@ -1196,7 +1196,7 @@ The supplied tree is the minimum taxonomy, not a claim that every article alread
 - Route-mapped Django views now retain static indicators for queryset `filter()/exclude()` calls, object lookup calls such as `get()`, and common ownership-related keyword fields (`user`, `owner`, `created_by`, `account`, `tenant`, `organization`).
 - Context is collected from the routed view definition, including class-based view methods, and attached to existing findings as `django_object_access_context`.
 - Added regression coverage for a class-based view with an owner-filtered queryset and a direct object lookup.
-- This is not IDOR detection and does not infer CWE-639 from a lookup or infer safety from an ownership-looking filter. It does not yet resolve positional lookup values, chained/queryset aliases, related-object ownership, nested serializers, manager/queryset overrides, cross-module model behavior, or compare the authenticated principal with the requested object owner.
+- This is not IDOR detection and does not infer CWE-639 from a lookup or infer safety from an ownership-looking filter. Same-method, single-assignment queryset aliases and common queryset method chains are now followed conservatively. It does not yet resolve positional lookup values, cross-method/reassigned/dynamic queryset aliases, related-object ownership, nested serializers, manager/queryset overrides, cross-module model behavior, or compare the authenticated principal with the requested object owner.
 
 
 
