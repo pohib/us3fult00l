@@ -1731,6 +1731,9 @@ def test_planner_creates_component_review_for_osv_advisory_without_host_guess() 
     assert item.tool_executable is False
     assert item.status == "suggested"
     assert "Do not infer host association" in item.next_action
+    assert "assessed deployment" in item.objective
+    assert "exposed entry point" in item.next_action
+    assert "patch" not in item.objective.casefold()
 
 
 def test_planner_preserves_missing_version_and_failed_osv_as_evidence_gaps() -> None:
