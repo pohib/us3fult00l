@@ -526,3 +526,10 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Both CLI/API analysis report construction and Worker report construction carry the document metadata; ResearchReport model serialization preserves it. Existing reports remain compatible because the field is optional.
 - Regression tests cover CycloneDX and SPDX document identity, subject extraction, SPDX creation provenance, and report round-trip serialization.
 - Next: preserve the original SBOM artifact with verified SHA-256 and retrieval provenance, then parse OCI image identity/digest only from explicit supported evidence. Link a document subject to an image only when an exact immutable digest is present and validated. Never infer image identity from package names, PURLs, versions, tags alone, or document labels.
+
+## 2026-12-06 immutable SBOM artifact persistence
+
+- Added content-addressed original SBOM artifact persistence with SHA-256, byte length, media type, and separate report-to-artifact provenance. Identical source bytes are stored once and referenced by multiple reports.
+- Raw source content is transient in parser/report models and excluded from JSON report serialization. It is persisted only when a recognized CycloneDX/SPDX document is attached to a saved report.
+- Added integrity-checked retrieval and `GET /v1/reports/{report_id}/sbom`, including ETag and SHA-256 response header.
+- Storage verifies raw source hash against the parser-computed report hash; retrieval rechecks byte length and digest.
