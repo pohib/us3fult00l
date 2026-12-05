@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from vre.core.models import ParseResult, ServiceFingerprint, ServiceResearch
+from vre.core.models import ComponentFingerprint, ParseResult, ServiceFingerprint, ServiceResearch
 from vre.core.tasks import TaskAction, TaskStatus
 from vre.storage import (
     claim_next_task,
@@ -70,6 +70,14 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
                 parser="nmap_xml",
                 source_name=f"nmap-{task.task_id}.xml",
                 services=[],
+                components=[
+                    ComponentFingerprint(
+                        name="openssl",
+                        version="3.0.2",
+                        purl="pkg:generic/openssl@3.0.2",
+                        source_format="cyclonedx",
+                    )
+                ],
             ),
             parse_error=None,
             preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
@@ -91,6 +99,7 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
     assert report.engagement_id == engagement.engagement_id
     assert report.origin_task_id == task.task_id
     assert report.origin_task_attempt == 1
+    assert report.components[0].purl == "pkg:generic/openssl@3.0.2"
     artifacts = list_task_artifacts(task.task_id)
     assert {item["name"] for item in artifacts} == {
         f"nmap-{task.task_id}-attempt-1.xml",
