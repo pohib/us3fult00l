@@ -476,6 +476,7 @@ class TaskWorker:
             services=service_results,
             hosts=result.parsed.hosts,
             findings=result.parsed.findings,
+            components=result.parsed.components,
             vulnerabilities=vulnerabilities,
             warnings=[
                 *result.parsed.warnings,
