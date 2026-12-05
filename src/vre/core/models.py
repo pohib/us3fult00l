@@ -154,7 +154,7 @@ class ComponentAdvisory(BaseModel):
 
 
 class ComponentResearch(BaseModel):
-    """CVE research results tied to one SBOM component identity."""
+    """CVE candidates and ecosystem advisories tied to one SBOM component."""
 
     component: ComponentFingerprint
     candidates: list[VulnerabilityCandidate] = Field(default_factory=list)
