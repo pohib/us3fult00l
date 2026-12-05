@@ -198,6 +198,7 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         services=service_results,
         hosts=parsed.hosts,
         findings=parsed.findings,
+        components=parsed.components,
         vulnerabilities=vulnerabilities,
         warnings=[*parsed.warnings, *research_warnings, *service_warnings],
         sources_queried=list(dict.fromkeys([*cve_sources, *service_sources])),
