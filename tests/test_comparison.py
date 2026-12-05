@@ -126,6 +126,7 @@ def test_compare_reports_tracks_component_version_changes_by_purl() -> None:
 
 def test_compare_reports_tracks_component_research_changes() -> None:
     from vre.core.models import (
+        ComponentAdvisory,
         ComponentFingerprint,
         ComponentResearch,
         VulnerabilityCandidate,
@@ -156,6 +157,14 @@ def test_compare_reports_tracks_component_research_changes() -> None:
                 component=component,
                 lookup_status="completed",
                 candidates=[VulnerabilityCandidate(cve_id="CVE-2025-12345")],
+                advisories=[
+                    ComponentAdvisory(
+                        advisory_id="GHSA-example-1234",
+                        aliases=["CVE-2025-12345"],
+                        queried_version="3.0.2",
+                    )
+                ],
+                osv_lookup_status="completed",
             )
         ],
     )
@@ -163,6 +172,7 @@ def test_compare_reports_tracks_component_research_changes() -> None:
     result = compare_reports(before, after)
 
     assert len(result["component_research"]["changed"]) == 1
-    assert result["component_research"]["changed"][0]["after"]["candidates"][0]["cve_id"] == (
-        "CVE-2025-12345"
-    )
+    changed = result["component_research"]["changed"][0]["after"]
+    assert changed["candidates"][0]["cve_id"] == "CVE-2025-12345"
+    assert changed["advisories"][0]["advisory_id"] == "GHSA-example-1234"
+    assert changed["osv_lookup_status"] == "completed"
