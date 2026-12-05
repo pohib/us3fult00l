@@ -33,7 +33,8 @@ def _host_key(item: HostFingerprint) -> str:
 def _component_key(item: ComponentFingerprint) -> str:
     """Prefer ecosystem-native identifiers when comparing SBOM inventory."""
     if item.purl:
-        return "purl:" + item.purl.casefold()
+        package_url = item.purl.split("@", 1)[0]
+        return "purl:" + package_url.casefold()
     if item.cpe:
         return "cpe:" + "|".join(sorted(value.casefold() for value in item.cpe))
     if item.spdx_id:
