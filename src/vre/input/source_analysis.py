@@ -516,52 +516,130 @@ def _attach_django_route_context(
                 "user", "owner", "created_by", "account", "tenant", "organization"
             }
             identifier_suffixes = ("_id", "_uuid", "_key", "_slug")
-            for call in (
-                node for node in ast.walk(scan_root) if isinstance(node, ast.Call)
-            ):
-                call_name = _name(call.func, aliases)
-                short_call = call_name.rsplit(".", 1)[-1]
-                keyword_fields = [
-                    keyword.arg.split("__", 1)[0]
-                    for keyword in call.keywords
-                    if keyword.arg
-                ]
-                if short_call in {"filter", "exclude"}:
-                    object_access["queryset_methods"].append(short_call)
-                    object_access["queryset_filter_fields"].extend(keyword_fields)
-                is_object_lookup = (
-                    short_call == "get"
-                    and isinstance(call.func, ast.Attribute)
-                    and (
-                        _name(call.func.value, aliases).endswith(
-                            (".objects", "._default_manager", "._base_manager")
+            queryset_chain_methods = {
+                "all", "filter", "exclude", "select_related", "prefetch_related",
+                "order_by", "annotate", "alias", "distinct", "using", "none",
+            }
+
+            def is_queryset_expression(
+                node: ast.AST, aliases_in_scope: set[str], depth: int = 0
+            ) -> bool:
+                if depth > 12:
+                    return False
+                if isinstance(node, ast.Name):
+                    return node.id in aliases_in_scope
+                if isinstance(node, ast.Attribute):
+                    qualified = _name(node, aliases)
+                    return qualified.endswith(
+                        (".objects", "._default_manager", "._base_manager")
+                    ) or is_queryset_expression(
+                        node.value, aliases_in_scope, depth + 1
+                    )
+                if isinstance(node, ast.Call):
+                    function_name = _name(node.func, aliases)
+                    if function_name.endswith("get_queryset"):
+                        return True
+                    if (
+                        isinstance(node.func, ast.Attribute)
+                        and node.func.attr in queryset_chain_methods
+                    ):
+                        return is_queryset_expression(
+                            node.func.value, aliases_in_scope, depth + 1
                         )
-                        or (
-                            isinstance(call.func.value, ast.Call)
-                            and _name(call.func.value.func, aliases).endswith(
-                                "get_queryset"
+                return False
+
+            function_scopes = [
+                node for node in ast.walk(scan_root)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            ]
+            if isinstance(scan_root, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                function_scopes = [scan_root]
+            for function_scope in function_scopes:
+                assignments = [
+                    node for node in ast.walk(function_scope)
+                    if isinstance(node, (ast.Assign, ast.AnnAssign))
+                ]
+                assignment_counts: dict[str, int] = {}
+                for assignment in assignments:
+                    targets = (
+                        assignment.targets
+                        if isinstance(assignment, ast.Assign)
+                        else [assignment.target]
+                    )
+                    for target in targets:
+                        if isinstance(target, ast.Name):
+                            assignment_counts[target.id] = (
+                                assignment_counts.get(target.id, 0) + 1
                             )
+                queryset_aliases: set[str] = set()
+                changed = True
+                while changed:
+                    changed = False
+                    for assignment in assignments:
+                        value = assignment.value
+                        targets = (
+                            assignment.targets
+                            if isinstance(assignment, ast.Assign)
+                            else [assignment.target]
+                        )
+                        if not is_queryset_expression(value, queryset_aliases):
+                            continue
+                        for target in targets:
+                            if (
+                                isinstance(target, ast.Name)
+                                and assignment_counts.get(target.id) == 1
+                                and target.id not in queryset_aliases
+                            ):
+                                queryset_aliases.add(target.id)
+                                changed = True
+
+                for call in (
+                    node for node in ast.walk(function_scope)
+                    if isinstance(node, ast.Call)
+                ):
+                    call_name = _name(call.func, aliases)
+                    short_call = call_name.rsplit(".", 1)[-1]
+                    keyword_fields = [
+                        keyword.arg.split("__", 1)[0]
+                        for keyword in call.keywords
+                        if keyword.arg
+                    ]
+                    queryset_receiver = (
+                        isinstance(call.func, ast.Attribute)
+                        and is_queryset_expression(
+                            call.func.value, queryset_aliases
                         )
                     )
-                ) or call_name in {
-                    "get_object",
-                    "self.get_object",
-                    "django.shortcuts.get_object_or_404",
-                    "get_object_or_404",
-                }
-                if is_object_lookup:
-                    object_access["object_lookup_methods"].append(call_name)
-                    for field in keyword_fields:
-                        normalized_field = field.lower()
-                        if (
-                            normalized_field in {"pk", "id", "slug", "uuid"}
-                            or normalized_field.endswith(identifier_suffixes)
-                        ):
-                            object_access["object_lookup_fields"].append(field)
-                if short_call in {"filter", "exclude", "get"} or is_object_lookup:
-                    for field in keyword_fields:
-                        if field.lower() in ownership_names:
-                            object_access["ownership_filter_fields"].append(field)
+                    if queryset_receiver and short_call in {"filter", "exclude"}:
+                        object_access["queryset_methods"].append(short_call)
+                        object_access["queryset_filter_fields"].extend(
+                            keyword_fields
+                        )
+                    is_object_lookup = (
+                        queryset_receiver and short_call == "get"
+                    ) or call_name in {
+                        "get_object",
+                        "self.get_object",
+                        "django.shortcuts.get_object_or_404",
+                        "get_object_or_404",
+                    }
+                    if is_object_lookup:
+                        object_access["object_lookup_methods"].append(call_name)
+                        for field in keyword_fields:
+                            normalized_field = field.lower()
+                            if (
+                                normalized_field in {"pk", "id", "slug", "uuid"}
+                                or normalized_field.endswith(identifier_suffixes)
+                            ):
+                                object_access["object_lookup_fields"].append(field)
+                    if is_object_lookup or (
+                        queryset_receiver and short_call in {"filter", "exclude"}
+                    ):
+                        for field in keyword_fields:
+                            if field.lower() in ownership_names:
+                                object_access["ownership_filter_fields"].append(
+                                    field
+                                )
             normalized_object_access = {
                 key: sorted(set(values))
                 for key, values in object_access.items()
