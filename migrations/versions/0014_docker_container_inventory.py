@@ -57,7 +57,10 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["sha256"], ["container_inventory_artifacts.sha256"], ondelete="RESTRICT"
         ),
-        sa.CheckConstraint("source_sha256 ~ '^[a-f0-9]{64}
+        sa.CheckConstraint(
+            "length(source_sha256) = 64",
+            name="ck_container_inventory_source_sha256",
+        ),
     )
     op.create_index(
         "ix_container_inventory_imports_engagement",

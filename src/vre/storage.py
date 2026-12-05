@@ -1426,7 +1426,7 @@ def import_docker_inventory(
         ).fetchone()
         if (
             artifact is None
-            or artifact["media_type"] != "application/vnd.apptt.docker-inventory+json"
+            or artifact["media_type"] != "application/vnd.aptt.docker-inventory+json"
             or artifact["size_bytes"] != len(artifact_content)
             or bytes(artifact["content"]) != artifact_content
         ):
