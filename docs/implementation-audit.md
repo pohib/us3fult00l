@@ -1,9 +1,9 @@
 # Existing implementation audit
 
-Audit date: 2026-12-04  
+Audit date: 2026-12-06  
 Audited branch: `main`  
 Baseline implementation commit: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb`  
-Latest verified full green CI at this audit refresh: [run 47338944654](https://github.com/pohib/us3fult00l/actions/runs/47338944654) for commit `dc1dfdb0f1fead88524bf4fe6877ec22ee6c0ffd` — Linux quality tests (including CLI launcher and installer contract checks), PostgreSQL schema migration/downgrade/re-upgrade, Hypothesis/Atheris fuzz-smoke, Windows PowerShell installer/launcher validation, and Python 3.15 container builds passed. Subsequent commits in this refresh are documentation-only.
+Latest verified full green CI: [run 47571822820](https://github.com/pohib/us3fult00l/actions/runs/47571822820) for commit `6e1ab7c87d432e44a74dc8e18831921534800d1b` — Linux quality tests, PostgreSQL schema migration/downgrade/re-upgrade, fuzz-smoke, and Windows installer checks passed. The OSV PURL advisory integration and its regression tests are newer than that run; CI run [47572730549](https://github.com/pohib/us3fult00l/actions/runs/47572730549) is pending at this audit update.
 
 ## Scope and interpretation
 
@@ -431,7 +431,7 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Extended the existing SARIF 2.1.0 importer to preserve bounded `codeFlows` / `threadFlows` evidence, including ordered physical locations, per-step messages, execution order, nesting level, importance, and source/sink kinds.
 - Added strict collection bounds (10 code flows, 10 thread flows per code flow, 100 locations per thread flow), bounded text fields, and defensive handling of malformed entries. Arbitrary SARIF `state` payloads are intentionally not copied into normalized findings.
 - Added regression coverage for source-to-sink path preservation, malformed code-flow entries, and collection limits. This enriches evidence imported from tools such as CodeQL; it does not add a first-party SAST engine or infer a vulnerability independently of the scanner's finding.
-- Next scanner-integration priority is component inventory/SBOM ingestion (CycloneDX and SPDX) to strengthen CVE applicability and cross-source correlation.
+- Next priority is to attach imported component/advisory records to persistent Engagement assets and evidence, then let Core Planner schedule missing component identity, version, backport, and runtime-validation evidence. This is orchestration/correlation work, not a first-party SCA scanner.
 
 
 ## 2026-12-06 CycloneDX and SPDX component inventory import
