@@ -372,3 +372,10 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - For permission classes declared in class-level or @action-level permission_classes, the analyzer resolves same-module class definitions and records whether has_object_permission() is present plus simple path-only comparison expressions (for example obj.owner_id == request.user.id). Imported/external classes remain unresolved. It does not evaluate conditions or prove the permission is invoked, complete, correctly inherited, or effective.
 - Added regression coverage for PrimaryKeyRelatedField, SlugRelatedField, nested serializers, local object-permission comparison metadata, and explicit unresolved external serializer/permission references.
 - This remains contextual evidence, not CWE-639 detection or a security verdict. Cross-module/inherited/dynamic serializer graphs, serializer field mutation/metaclasses, permission inheritance and control-flow semantics, get_object()/serializer write-path binding, and principal-to-object authorization proof remain open. CI validation is pending.
+
+
+## 2026-12-06 DRF metadata resolution regression correction
+
+- The first CI run for the serializer/object-permission metadata slice exposed two regression-test expectation mismatches: Python comparison operators were serialized as AST class names, and imported serializer/permission references were shortened before unresolved reporting.
+- Comparison metadata now uses readable operator tokens (for example == and !=). Unresolved imported references retain their fully qualified module path so consumers can identify the dependency that could not be inspected.
+- This is a correctness/metadata fix, not a change to the security interpretation. Same-module resolution remains bounded to the current source file.

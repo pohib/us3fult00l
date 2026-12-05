@@ -557,8 +557,7 @@ def _attach_django_route_context(
                 }
                 serializer_context: list[dict[str, object]] = []
                 declared_serializers = sorted(set(
-                    value.rsplit(".", 1)[-1]
-                    for value in drf_object_access["serializer_class"]
+                    drf_object_access["serializer_class"]
                 ))
                 relation_field_names = {
                     "PrimaryKeyRelatedField",
@@ -569,11 +568,12 @@ def _attach_django_route_context(
                     "StringRelatedField",
                     "RelatedField",
                 }
-                for serializer_name in declared_serializers:
+                for serializer_reference in declared_serializers:
+                    serializer_name = serializer_reference.rsplit(".", 1)[-1]
                     serializer_definition = module_classes.get(serializer_name)
                     if serializer_definition is None:
                         serializer_context.append({
-                            "serializer": serializer_name,
+                            "serializer": serializer_reference,
                             "resolution": "external_or_unresolved",
                         })
                         continue
@@ -640,12 +640,12 @@ def _attach_django_route_context(
                         + drf_controls["action_permission_classes"]
                     )
                 ))
-                for permission_name in declared_permissions:
-                    short_permission = permission_name.rsplit(".", 1)[-1]
+                for permission_reference in declared_permissions:
+                    short_permission = permission_reference.rsplit(".", 1)[-1]
                     permission_definition = module_classes.get(short_permission)
                     if permission_definition is None:
                         permission_context.append({
-                            "permission_class": permission_name,
+                            "permission_class": permission_reference,
                             "resolution": "external_or_unresolved",
                         })
                         continue
@@ -661,7 +661,7 @@ def _attach_django_route_context(
                     )
                     if object_method is None:
                         permission_context.append({
-                            "permission_class": permission_name,
+                            "permission_class": short_permission,
                             "resolution": "static_same_module",
                             "has_object_permission": False,
                         })
@@ -673,8 +673,20 @@ def _attach_django_route_context(
                         operands = [expression.left, *expression.comparators]
                         paths = [safe_drf_path(item) for item in operands]
                         if any(paths) and all(paths):
+                            operator_names = {
+                                ast.Eq: "==",
+                                ast.NotEq: "!=",
+                                ast.Lt: "<",
+                                ast.LtE: "<=",
+                                ast.Gt: ">",
+                                ast.GtE: ">=",
+                                ast.Is: "is",
+                                ast.IsNot: "is not",
+                                ast.In: "in",
+                                ast.NotIn: "not in",
+                            }
                             operators = [
-                                type(operator).__name__
+                                operator_names.get(type(operator), type(operator).__name__)
                                 for operator in expression.ops
                             ]
                             comparisons.append(
