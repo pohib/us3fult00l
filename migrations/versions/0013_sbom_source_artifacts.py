@@ -22,7 +22,9 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint("sha256 ~ '^[a-f0-9]{64}$'", name="ck_sbom_artifact_sha256"),
         sa.CheckConstraint("size_bytes >= 0", name="ck_sbom_artifact_size"),
-        sa.CheckConstraint("octet_length(content) = size_bytes", name="ck_sbom_artifact_content_size"),
+        sa.CheckConstraint(
+            "octet_length(content) = size_bytes", name="ck_sbom_artifact_content_size"
+        ),
     )
     op.create_table(
         "sbom_report_artifacts",
