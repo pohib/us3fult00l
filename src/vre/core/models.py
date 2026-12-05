@@ -110,6 +110,7 @@ class SBOMDocumentMetadata(BaseModel):
 
 class ParseResult(BaseModel):
     parser: str
+    source_content: str | None = Field(default=None, exclude=True, repr=False)
     source_name: str | None = None
     source_sha256: str | None = None
     services: list[ServiceFingerprint]
@@ -259,6 +260,7 @@ class EngagementRecord(BaseModel):
 
 
 class ResearchReport(BaseModel):
+    source_content: str | None = Field(default=None, exclude=True, repr=False)
     report_id: int | None = Field(default=None, ge=1)
     engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
     origin_task_id: str | None = Field(default=None, min_length=36, max_length=36)
