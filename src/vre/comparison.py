@@ -8,6 +8,7 @@ from typing import Any
 
 from vre.core.models import (
     ComponentFingerprint,
+    ComponentResearch,
     Finding,
     HostFingerprint,
     ResearchReport,
@@ -42,6 +43,10 @@ def _component_key(item: ComponentFingerprint) -> str:
     if item.bom_ref:
         return "bom-ref:" + item.bom_ref
     return "|".join((item.name.casefold(), item.version or "", item.supplier or ""))
+
+
+def _component_research_key(item: ComponentResearch) -> str:
+    return _component_key(item.component)
 
 
 def _finding_key(item: Finding) -> str:
@@ -117,6 +122,11 @@ def compare_reports(before: ResearchReport, after: ResearchReport) -> dict[str, 
         "findings": _compare_collection(before.findings, after.findings, _finding_key),
         "components": _compare_collection(
             before.components, after.components, _component_key
+        ),
+        "component_research": _compare_collection(
+            before.component_research,
+            after.component_research,
+            _component_research_key,
         ),
         "vulnerabilities": _compare_collection(
             _candidate_records(before),
