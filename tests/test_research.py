@@ -404,3 +404,110 @@ def test_research_marks_deferred_service_queries_explicitly(monkeypatch) -> None
     ]
     assert any("lookup budget reached" in item for item in warnings)
     assert "NVD keyword search" in sources
+
+
+
+def test_research_components_queries_exact_cpe_and_keeps_applicability_unknown(monkeypatch) -> None:
+    from vre.core.models import ComponentFingerprint
+    from vre.research import research_components
+
+    calls: list[str] = []
+
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_cpe(self, cpe_name):
+            calls.append(cpe_name)
+            return [
+                VulnerabilityCandidate(
+                    cve_id="CVE-2025-12345",
+                    affected="unknown",
+                    confidence="unverified",
+                )
+            ]
+
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    components = [
+        ComponentFingerprint(
+            name="openssl",
+            version="3.0.2",
+            purl="pkg:generic/openssl@3.0.2",
+            cpe=["cpe:/a:openssl:openssl:3.0.2"],
+            source_format="cyclonedx",
+        ),
+        ComponentFingerprint(
+            name="openssl",
+            version="3.0.2",
+            purl="pkg:generic/openssl@3.0.2",
+            cpe=["cpe:/a:openssl:openssl:3.0.2"],
+            source_format="spdx",
+        ),
+        ComponentFingerprint(
+            name="requests",
+            version="2.31.0",
+            purl="pkg:pypi/requests@2.31.0",
+            source_format="cyclonedx",
+        ),
+    ]
+
+    results, warnings, sources = research_components(components)
+
+    assert len(calls) == 1
+    assert calls[0] == "cpe:2.3:a:openssl:openssl:3.0.2:*:*:*:*:*:*:*"
+    assert results[0].candidates[0].cve_id == "CVE-2025-12345"
+    assert results[1].candidates[0].cve_id == "CVE-2025-12345"
+    assert results[0].candidates[0].affected == "unknown"
+    assert results[0].lookup_status == "completed"
+    assert results[2].lookup_status == "not_attempted"
+    assert any("PURL is available" in note for note in results[2].notes)
+    assert warnings == []
+    assert sources == ["NVD CPE"]
+
+
+def test_research_components_marks_unavailable_cpe_as_unverified(monkeypatch) -> None:
+    from vre.core.exceptions import SourceUnavailableError
+    from vre.core.models import ComponentFingerprint
+    from vre.research import research_components
+
+    class UnavailableNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_cpe(self, cpe_name):
+            raise SourceUnavailableError("NVD is unavailable")
+
+    monkeypatch.setattr("vre.research.NVDClient", UnavailableNVDClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    results, warnings, sources = research_components([
+        ComponentFingerprint(
+            name="openssl",
+            version="3.0.2",
+            cpe=["cpe:/a:openssl:openssl:3.0.2"],
+            source_format="spdx",
+        )
+    ])
+
+    assert results[0].lookup_status == "failed"
+    assert results[0].candidates == []
+    assert warnings == ["NVD is unavailable"]
+    assert sources == ["NVD CPE"]
