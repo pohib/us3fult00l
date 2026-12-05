@@ -222,3 +222,40 @@ def test_cli_text_report_renders_component_cve_candidates() -> None:
 
     assert "[COMPONENT] openssl@3.0.2" in rendered
     assert "[CVE] CVE-2025-12345 | applicability: unknown" in rendered
+
+
+
+def test_cli_text_report_renders_osv_advisories() -> None:
+    from vre.core.models import ComponentAdvisory, ComponentResearch, ResearchReport
+    from vre.main import _render_text
+
+    component = ComponentFingerprint(
+        name="requests",
+        version="2.31.0",
+        purl="pkg:pypi/requests@2.31.0",
+        source_format="cyclonedx",
+    )
+    report = ResearchReport(
+        parser="cyclonedx_json",
+        services=[],
+        components=[component],
+        component_research=[
+            ComponentResearch(
+                component=component,
+                advisories=[
+                    ComponentAdvisory(
+                        advisory_id="GHSA-example-1234",
+                        aliases=["CVE-2025-12345"],
+                        summary="Example package advisory",
+                        queried_version="2.31.0",
+                    )
+                ],
+                osv_lookup_status="completed",
+            )
+        ],
+    )
+
+    rendered = _render_text(report)
+
+    assert "OSV package lookup: completed" in rendered
+    assert "[OSV] GHSA-example-1234 | aliases: CVE-2025-12345" in rendered
