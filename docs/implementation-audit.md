@@ -62,6 +62,17 @@ This audit checks the code that exists today against the product architecture an
 - Added PostgreSQL backup/restore runbook documentation, weekly Dependabot checks, and current stable GitHub Actions releases.
 - Updated the container runtime to Python 3.15 and validated the non-root image build in CI.
 
+## 2026-12-06 product-scope clarification
+
+- APTT is a penetration-testing platform, not a Vulnerability Management or remediation-tracking product.
+- SBOM/component history exists to support target/asset attribution, attack-surface reconstruction, version/applicability research, comparison of assessment observations, and attack-path analysis.
+- Do not add patch-management queues, remediation ownership/SLA/status tracking, application-fix workflows, or remediation verification as product capabilities.
+- Findings and reports may contain analyst-facing defensive recommendations as part of normal pentest deliverables; APTT does not track whether an organization implements them.
+- PoC diagnosis and revision are part of exploit engineering. Repeated assessment of an environment after changes is a new pentest activity, not a remediation/retest workflow.
+- Cleanup/recovery remains in scope only for artifacts or changes introduced by the assessment itself.
+- The next component work must prioritize evidence-backed runtime mapping (component ↔ container/host/application/service), assessment-snapshot comparison, vulnerability applicability, and attack-graph/Planner integration. No host association may be inferred from package identity alone.
+
+
 ## Confirmed gaps — do not mark as implemented
 
 These remain roadmap work, not defects that can be solved by changing labels or adding placeholder screens:
@@ -496,4 +507,4 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Component recommendations are keyed by PURL (or ecosystem/name/version fallback), deduplicated within the analysis, and include ecosystem in the display target. They remain non-executable operator guidance; no host command is fabricated and no component is assigned to a host without explicit correlation.
 - API analysis passes component research to the Planner. Existing report persistence retains the recommendations through the report model and normal recommendation lifecycle.
 - Regression tests cover advisory-driven review, aliases, missing version and failed OSV lookup, completed empty lookup semantics, deduplication, and absence of guessed host association.
-- Still open: runtime component-to-host/container/application correlation, historical component delta and remediation/retest lifecycle, vendor-specific backport evidence ingestion, and Planner task materialization from recommendations. This work does not implement an SCA scanner.
+- Still open: evidence-backed component-to-host/container/application correlation, assessment-to-assessment component delta analysis, vendor-specific backport evidence ingestion, and Planner task materialization from recommendations. Component history is retained to reconstruct and compare the assessed attack surface; it is not a patch-management or remediation-tracking workflow. This work does not implement an SCA scanner.
