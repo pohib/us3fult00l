@@ -423,7 +423,7 @@ The product direction is scanner-first and intelligence-centric. APTT is **not**
 - CVE Intelligence primarily relies on SBOM/SCA and component/version evidence plus vendor/NVD/KEV/advisory correlation. Scanner-provided CVE IDs are leads to validate, not proof of affected deployment. CVE and CWE lifecycles remain separate.
 - White-box assessments consume available source/configuration/SBOM/scanner artifacts; Black-box assessments can operate entirely from external observations and DAST/network evidence; Hybrid correlates independently sourced evidence. None of these profiles implies an APTT-owned SAST/DAST engine.
 
-Next implementation focus: improve external scanner ingestion and evidence normalization (starting with richer SARIF code-flow provenance), then strengthen SCA/SBOM component inventory ingestion and cross-source CWE/CVE correlation. Do not add a new source-analysis rule family as a substitute for these integrations.
+Next implementation focus: strengthen SCA/SBOM component inventory ingestion (CycloneDX and SPDX) and cross-source CWE/CVE correlation. SARIF code-flow provenance import is now implemented. Do not add a new source-analysis rule family as a substitute for these integrations.
 
 
 ## 2026-12-06 SARIF code-flow provenance import
