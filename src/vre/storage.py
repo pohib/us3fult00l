@@ -194,6 +194,8 @@ def verify_database_connection() -> None:
             "tasks",
             "task_events",
             "task_artifacts",
+            "sbom_artifacts",
+            "sbom_report_artifacts",
             "assets",
             "engagement_assets",
             "asset_observations",
