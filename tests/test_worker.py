@@ -100,6 +100,8 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
     assert report.origin_task_id == task.task_id
     assert report.origin_task_attempt == 1
     assert report.components[0].purl == "pkg:generic/openssl@3.0.2"
+    assert report.component_research[0].component.purl == "pkg:generic/openssl@3.0.2"
+    assert report.component_research[0].lookup_status == "not_attempted"
     artifacts = list_task_artifacts(task.task_id)
     assert {item["name"] for item in artifacts} == {
         f"nmap-{task.task_id}-attempt-1.xml",
