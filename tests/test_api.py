@@ -1140,7 +1140,6 @@ def test_api_returns_and_persists_component_cve_research(monkeypatch) -> None:
     import json
 
     from vre.core.models import (
-        ComponentFingerprint,
         ComponentResearch,
         VulnerabilityCandidate,
     )
