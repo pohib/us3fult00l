@@ -1281,3 +1281,27 @@ def test_asset_relationship_api_persists_provenance_and_enforces_engagement_boun
         },
     )
     assert rejected.status_code == 409
+
+
+def test_report_sbom_endpoint_returns_original_bytes_and_digest_headers(monkeypatch) -> None:
+    content = b'{"bomFormat":"CycloneDX"}'
+    digest = hashlib.sha256(content).hexdigest()
+    monkeypatch.setattr(
+        "vre.api.app.get_sbom_document",
+        lambda report_id: {
+            "content": content,
+            "media_type": "application/vnd.cyclonedx+json",
+            "sha256": digest,
+        },
+    )
+    response = client.get("/v1/reports/42/sbom")
+    assert response.status_code == 200
+    assert response.content == content
+    assert response.headers["x-content-sha256"] == digest
+    assert response.headers["etag"] == f'"sha256:{digest}"'
+
+
+def test_report_sbom_endpoint_returns_404_when_artifact_is_missing(monkeypatch) -> None:
+    monkeypatch.setattr("vre.api.app.get_sbom_document", lambda report_id: None)
+    response = client.get("/v1/reports/404/sbom")
+    assert response.status_code == 404
