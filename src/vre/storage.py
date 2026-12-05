@@ -21,6 +21,7 @@ from vre.config import settings
 from vre.core.assets import (
     AssetObservationRecord,
     AssetRecord,
+    AssetRelationshipRecord,
     AssetType,
     normalize_asset_value,
 )
@@ -1044,6 +1045,134 @@ def _persist_asset_observation(
         ),
     )
     return asset, observation
+
+
+
+def add_asset_relationship(
+    engagement_id: str,
+    source_asset_id: str,
+    target_asset_id: str,
+    relationship_type: str,
+    *,
+    source: str,
+    source_ref: str,
+    confidence: str = "medium",
+    evidence: dict[str, object] | None = None,
+    observed_at: datetime | None = None,
+    created_by: str = "operator",
+) -> AssetRelationshipRecord:
+    """Append a relationship only when both assets are linked to this engagement."""
+    normalized_source = source.strip()
+    normalized_ref = source_ref.strip()
+    normalized_actor = created_by.strip()
+    if not normalized_source or len(normalized_source) > 128:
+        raise ValueError("Relationship source must contain 1 to 128 characters.")
+    if not normalized_ref or len(normalized_ref) > 512:
+        raise ValueError("Relationship source reference must contain 1 to 512 characters.")
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Relationship actor must contain 1 to 256 characters.")
+    if confidence not in {"high", "medium", "low", "unverified"}:
+        raise ValueError("Unsupported relationship confidence.")
+    allowed_types = {
+        "contains_component", "runs_component", "serves_application",
+        "hosts_service", "depends_on",
+    }
+    if relationship_type not in allowed_types:
+        raise ValueError("Unsupported asset relationship type.")
+    if source_asset_id == target_asset_id:
+        raise ValueError("An asset relationship must connect two distinct assets.")
+    timestamp = observed_at or datetime.now(UTC)
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise ValueError("Relationship timestamp must be timezone-aware.")
+    relationship = AssetRelationshipRecord(
+        engagement_id=engagement_id,
+        source_asset_id=source_asset_id,
+        target_asset_id=target_asset_id,
+        relationship_type=relationship_type,
+        source=normalized_source,
+        source_ref=normalized_ref,
+        confidence=confidence,
+        evidence=evidence or {},
+        observed_at=timestamp,
+        created_at=datetime.now(UTC),
+        created_by=normalized_actor,
+    )
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status, project_id FROM engagements WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None or engagement["status"] != "active":
+            raise ValueError("Asset relationships require an active engagement.")
+        rows = connection.execute(
+            """
+            SELECT a.asset_id, a.project_id
+            FROM assets a
+            JOIN engagement_assets ea ON ea.asset_id = a.asset_id
+            WHERE ea.engagement_id = ? AND a.asset_id IN (?, ?)
+            """,
+            (engagement_id, source_asset_id, target_asset_id),
+        ).fetchall()
+        linked = {row["asset_id"]: row["project_id"] for row in rows}
+        if set(linked) != {source_asset_id, target_asset_id}:
+            raise ValueError("Both relationship assets must be linked to this engagement.")
+        if any(project_id != engagement["project_id"] for project_id in linked.values()):
+            raise ValueError("Relationship assets must belong to the engagement project.")
+        connection.execute(
+            """
+            INSERT INTO asset_relationships (
+                relationship_id, engagement_id, source_asset_id, target_asset_id,
+                relationship_type, source, source_ref, confidence, evidence_json,
+                observed_at, created_at, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                relationship.relationship_id, relationship.engagement_id,
+                relationship.source_asset_id, relationship.target_asset_id,
+                relationship.relationship_type, relationship.source,
+                relationship.source_ref, relationship.confidence,
+                json.dumps(relationship.evidence, ensure_ascii=False),
+                relationship.observed_at, relationship.created_at,
+                relationship.created_by,
+            ),
+        )
+    return relationship
+
+
+def list_asset_relationships(
+    engagement_id: str, *, asset_id: str | None = None
+) -> list[AssetRelationshipRecord]:
+    """List only relationships belonging to the selected engagement."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT relationship_id, engagement_id, source_asset_id, target_asset_id,
+                   relationship_type, source, source_ref, confidence, evidence_json,
+                   observed_at, created_at, created_by
+            FROM asset_relationships
+            WHERE engagement_id = ?
+              AND (? IS NULL OR source_asset_id = ? OR target_asset_id = ?)
+            ORDER BY observed_at DESC, created_at DESC
+            """,
+            (engagement_id, asset_id, asset_id, asset_id),
+        ).fetchall()
+    return [
+        AssetRelationshipRecord(
+            relationship_id=row["relationship_id"],
+            engagement_id=row["engagement_id"],
+            source_asset_id=row["source_asset_id"],
+            target_asset_id=row["target_asset_id"],
+            relationship_type=row["relationship_type"],
+            source=row["source"],
+            source_ref=row["source_ref"],
+            confidence=row["confidence"],
+            evidence=_json_load(row["evidence_json"]),
+            observed_at=row["observed_at"],
+            created_at=row["created_at"],
+            created_by=row["created_by"],
+        )
+        for row in rows
+    ]
 
 
 def add_asset_observation(
