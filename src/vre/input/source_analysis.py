@@ -283,10 +283,11 @@ def _django_view_reference(node: ast.AST) -> str:
     return ""
 
 
-def _django_route_map(tree: ast.Module) -> tuple[dict[str, list[str]], list[str]]:
+def _django_route_map(tree: ast.Module, aliases: dict[str, str]) -> tuple[dict[str, list[str]], list[str]]:
     """Resolve literal Django URL patterns without importing or executing URLconfs."""
     routes: dict[str, list[str]] = {}
     unresolved_includes: list[str] = []
+    assignments: dict[str, ast.AST] = {}
 
     def visit_patterns(node: ast.AST, prefix: str = "", depth: int = 0) -> None:
         if depth > 12:
@@ -299,9 +300,12 @@ def _django_route_map(tree: ast.Module) -> tuple[dict[str, list[str]], list[str]
             visit_patterns(node.left, prefix, depth + 1)
             visit_patterns(node.right, prefix, depth + 1)
             return
+        if isinstance(node, ast.Name) and node.id in assignments:
+            visit_patterns(assignments[node.id], prefix, depth + 1)
+            return
         if not isinstance(node, ast.Call):
             return
-        call_name = _name(node.func)
+        call_name = _name(node.func, aliases)
         if call_name not in {"path", "re_path"} and not call_name.endswith((".path", ".re_path")):
             return
         if len(node.args) < 2:
@@ -311,16 +315,24 @@ def _django_route_map(tree: ast.Module) -> tuple[dict[str, list[str]], list[str]
             return
         full_route = prefix + route
         view_expr = node.args[1]
-        if isinstance(view_expr, ast.Call) and _name(view_expr.func).endswith("include"):
+        if isinstance(view_expr, ast.Call) and _name(view_expr.func, aliases).endswith("include"):
             include_arg = view_expr.args[0] if view_expr.args else None
             if isinstance(include_arg, (ast.List, ast.Tuple)):
                 visit_patterns(include_arg, full_route, depth + 1)
             else:
                 unresolved_includes.append(full_route)
             return
-        view_name = _django_view_reference(view_expr)
+        view_name = _django_view_reference(view_expr, aliases)
         if view_name:
             routes.setdefault(view_name, []).append(full_route)
+
+    for statement in tree.body:
+        if isinstance(statement, ast.Assign):
+            for target in statement.targets:
+                if isinstance(target, ast.Name):
+                    assignments[target.id] = statement.value
+        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name) and statement.value is not None:
+            assignments[statement.target.id] = statement.value
 
     for statement in tree.body:
         if isinstance(statement, ast.Assign) and any(
@@ -341,9 +353,9 @@ def _django_route_map(tree: ast.Module) -> tuple[dict[str, list[str]], list[str]
 
 
 def _attach_django_route_context(
-    findings: list[Finding], tree: ast.Module
+    findings: list[Finding], tree: ast.Module, aliases: dict[str, str]
 ) -> None:
-    routes, unresolved_includes = _django_route_map(tree)
+    routes, unresolved_includes = _django_route_map(tree, aliases)
     if not routes and not unresolved_includes:
         return
     definitions = [
@@ -365,10 +377,23 @@ def _attach_django_route_context(
             enclosing,
             key=lambda node: getattr(node, "end_lineno", node.lineno) - node.lineno,
         )
-        matched_routes = routes.get(definition.name, [])
+        view_definition = definition
+        if isinstance(definition, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            parent_classes = [
+                node for node in enclosing
+                if isinstance(node, ast.ClassDef)
+                and node.lineno <= definition.lineno
+                and getattr(node, "end_lineno", node.lineno) >= definition.lineno
+            ]
+            if parent_classes:
+                view_definition = min(
+                    parent_classes,
+                    key=lambda node: getattr(node, "end_lineno", node.lineno) - node.lineno,
+                )
+        matched_routes = routes.get(view_definition.name, [])
         if matched_routes:
             finding.raw["django_route_context"] = {
-                "view": definition.name,
+                "view": view_definition.name,
                 "patterns": sorted(set(matched_routes)),
                 "resolution": "static_same_module",
             }
@@ -509,7 +534,7 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
                     findings.append(_finding("CWE-16", filename, node.lineno, node.col_offset,
                                              "ALLOWED_HOSTS contains a wildcard."))
 
-    _attach_django_route_context(findings, tree)
+    _attach_django_route_context(findings, tree, aliases)
     return _dedupe(findings)
 
 

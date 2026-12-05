@@ -247,9 +247,43 @@ def test_django_route_resolves_class_based_view_as_view() -> None:
 def test_django_inline_include_patterns_are_joined_without_execution() -> None:
     findings = analyze_python_source(
         "from django.urls import include, path\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "@csrf_exempt\n"
         "def item_list(request):\n"
         "    return None\n"
-        "urlpatterns = [path('api/', include([path('items/', item_list)]))]\n",
+        "api_patterns = [path('items/', item_list)]\n"
+        "urlpatterns = [path('api/', include(api_patterns))]\n",
         "urls.py",
     )
-    assert findings == []
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    assert csrf.raw["django_route_context"]["patterns"] == ["api/items/"]
+
+
+def test_class_based_view_method_findings_inherit_class_route_context() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\n"
+        "from django.views.decorators.csrf import csrf_exempt\n"
+        "class UpdateView:\n"
+        "    @csrf_exempt\n"
+        "    def post(self, request):\n"
+        "        return None\n"
+        "urlpatterns = [path('account/update/', UpdateView.as_view())]\n",
+        "urls.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    assert csrf.raw["django_route_context"]["view"] == "UpdateView"
+    assert csrf.raw["django_route_context"]["patterns"] == ["account/update/"]
+
+
+def test_django_route_map_resolves_import_aliases_for_path_and_view() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path as route\n"
+        "from django.views.decorators.csrf import csrf_exempt as no_csrf\n"
+        "@no_csrf\n"
+        "def update(request):\n"
+        "    return None\n"
+        "urlpatterns = [route('account/update/', update)]\n",
+        "urls.py",
+    )
+    csrf = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    assert csrf.raw["django_route_context"]["patterns"] == ["account/update/"]

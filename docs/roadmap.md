@@ -1153,3 +1153,12 @@ The supplied tree is the minimum taxonomy, not a claim that every article alread
 - Attach route patterns and the resolved view symbol to applicable source findings as provenance metadata. Extend CSRF review detection to class-based views decorated with method_decorator(csrf_exempt, name="dispatch").
 - Regression tests cover function-based route mapping, class-based as_view() mapping, and nested inline includes.
 - This is a same-file routing foundation, not complete Django URL resolution. Imported URLconfs/views, dynamic route expressions, string-based include expansion, DRF routers/ViewSets, namespace/app_name resolution, and cross-module route-to-view linking remain open. No target code is imported or executed; route context does not validate reachability or exploitability.
+
+
+## 2026-12-05 Django routing context hardening
+
+- Route extraction now canonicalizes imported aliases for path/re_path/include and view references.
+- Resolve URL pattern variables assigned in the same module, allowing common include(patterns_variable) structures to be flattened safely.
+- Propagate class-based view route context to findings inside class methods, not only findings attached to the class declaration.
+- Added regression coverage for variable-backed nested includes, aliased route helpers, and method-level CSRF findings.
+- Still limited to statically assigned same-module patterns and view definitions; imported modules, dynamic mutation, DRF routers/ViewSets and deployment reachability remain unresolved.

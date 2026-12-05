@@ -397,7 +397,7 @@ aptt analyze /input/.env --format source_code --json
 The current deterministic rules include:
 - Bounded same-module interprocedural request-input tracing through simple function arguments and return values into selected shell execution, dynamic evaluation, SQL execution, and redirect sinks.
 - Django-oriented review indicators for `csrf_exempt` (including `method_decorator` on class-based views), `DEBUG`, `ALLOWED_HOSTS`, and cookie Secure settings.
-- Static same-module URL-route context for literal urlpatterns entries using path()/re_path(), function-based views, class-based as_view() references, and inline include([...]) patterns. Resolved route patterns are attached to applicable view findings as provenance metadata.
+- Static same-module URL-route context for literal urlpatterns entries using path()/re_path(), function-based views, class-based as_view() references, and inline or same-file variable-backed include([...]) patterns. Route metadata also propagates from class-based views to findings inside their methods. Resolved route patterns are attached to applicable view findings as provenance metadata.
 - Candidate detection for unsafe pickle/YAML deserialization and XML parser usage that requires entity-resolution review.
 - Literal credential-like assignments, with secret values redacted from generated finding text.
 

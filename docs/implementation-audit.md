@@ -269,3 +269,12 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Expanded CWE-352 review candidates to recognize class-based views wrapped with method_decorator(csrf_exempt, name="dispatch").
 - Added regression coverage for function-based views, class-based views, and nested inline includes.
 - Limitations: no cross-module URL/view resolution, imported URLconf expansion, dynamic route evaluation, DRF router/ViewSet action mapping, namespace/app_name resolution, or proof that a route is reachable in the deployed application. Findings remain low-confidence proposals.
+
+
+## 2026-12-05 Django routing context hardening
+
+- Canonicalized direct import aliases for Django URL helpers and view references.
+- Added bounded resolution of same-module URL-pattern variables used by include(), while avoiding imports and execution.
+- Corrected class-based view context propagation so findings located inside methods inherit the enclosing routed class's URL patterns.
+- Added regression tests for variable-backed nested include patterns, aliased path/CSRF decorators, and method-level CSRF route context.
+- Dynamic patterns, cross-module resolution, DRF router/action mapping, and proof of deployed reachability remain unsupported.
