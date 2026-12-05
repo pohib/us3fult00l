@@ -509,6 +509,37 @@ def save_report(report: ResearchReport) -> int:
         )
         report_id = int(cursor.fetchone()["id"])
         report.report_id = report_id
+        if report.sbom_document is not None and report.source_content is not None:
+            source_bytes = report.source_content.encode("utf-8")
+            digest = hashlib.sha256(source_bytes).hexdigest()
+            if report.source_sha256 != digest:
+                raise ValueError("SBOM source content does not match the report SHA-256.")
+            media_type = (
+                "application/vnd.cyclonedx+json"
+                if report.sbom_document.format == "cyclonedx"
+                else "application/spdx+json"
+            )
+            connection.execute(
+                "INSERT INTO sbom_artifacts (sha256, media_type, content, size_bytes, created_at) "
+                "VALUES (?, ?, ?, ?, ?) ON CONFLICT (sha256) DO NOTHING",
+                (digest, media_type, source_bytes, len(source_bytes), datetime.now(UTC).isoformat()),
+            )
+            stored = connection.execute(
+                "SELECT media_type, size_bytes FROM sbom_artifacts WHERE sha256 = ?",
+                (digest,),
+            ).fetchone()
+            if stored is None or stored["size_bytes"] != len(source_bytes):
+                raise RuntimeError("SBOM content-addressed artifact integrity check failed.")
+            connection.execute(
+                "INSERT INTO sbom_report_artifacts "
+                "(report_id, sha256, source_name, document_json, created_at) "
+                "VALUES (?, ?, ?, CAST(? AS JSONB), ?)",
+                (
+                    report_id, digest, report.source_name,
+                    json.dumps(report.sbom_document.model_dump(mode="json"), ensure_ascii=False),
+                    datetime.now(UTC).isoformat(),
+                ),
+            )
         connection.execute(
             "UPDATE reports SET report_json = ? WHERE id = ?",
             (json.dumps(report.model_dump(mode="json"), ensure_ascii=False), report_id),
@@ -2926,3 +2957,34 @@ def list_cwe_hypothesis_events(
         for row in rows
     ]
 
+
+def get_sbom_document(report_id: int) -> dict[str, object] | None:
+    """Retrieve original SBOM bytes and verify their content-addressed integrity."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT artifact.sha256, artifact.media_type, artifact.content,
+                   artifact.size_bytes, link.source_name, link.document_json
+            FROM sbom_report_artifacts AS link
+            JOIN sbom_artifacts AS artifact ON artifact.sha256 = link.sha256
+            WHERE link.report_id = ?
+            """,
+            (report_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    content = row["content"]
+    if (
+        not isinstance(content, (bytes, bytearray, memoryview))
+        or len(content) != row["size_bytes"]
+        or hashlib.sha256(bytes(content)).hexdigest() != row["sha256"]
+    ):
+        raise RuntimeError("Stored SBOM artifact failed its SHA-256 integrity check.")
+    return {
+        "sha256": row["sha256"],
+        "media_type": row["media_type"],
+        "content": bytes(content),
+        "size_bytes": row["size_bytes"],
+        "source_name": row["source_name"],
+        "document": _json_load(row["document_json"]),
+    }
