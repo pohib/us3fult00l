@@ -295,3 +295,11 @@ A roadmap checkbox may be marked complete only when the corresponding Core imple
 - Names are canonicalized through the existing direct-import alias map. Analysis remains AST-only and does not import or execute the assessed application.
 - Added regression tests for APIView class-level declarations and ViewSet action-level permission overrides.
 - This is contextual metadata, not proof that permissions execute, are correctly configured, or enforce object-level access. Router-generated routes, inherited/dynamic declarations, settings defaults, custom permission internals, cross-module resolution, and route-to-action mapping beyond explicit as_view() remain open. No CWE-862/CWE-863 finding is inferred from absence of recognized declarations.
+
+
+## 2026-12-05 Django object-access context foundation
+
+- Route-mapped Django views now retain static indicators for queryset `filter()/exclude()` calls, object lookup calls such as `get()`, and common ownership-related keyword fields (`user`, `owner`, `created_by`, `account`, `tenant`, `organization`).
+- Context is collected from the routed view definition, including class-based view methods, and attached to existing findings as `django_object_access_context`.
+- Added regression coverage for a class-based view with an owner-filtered queryset and a direct object lookup.
+- This is not IDOR detection and does not infer CWE-639 from a lookup or infer safety from an ownership-looking filter. It does not yet resolve positional lookup values, chained/queryset aliases, related-object ownership, nested serializers, manager/queryset overrides, cross-module model behavior, or compare the authenticated principal with the requested object owner.
