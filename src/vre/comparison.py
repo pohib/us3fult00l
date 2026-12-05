@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from vre.core.models import (
+    ComponentFingerprint,
     Finding,
     HostFingerprint,
     ResearchReport,
@@ -27,6 +28,19 @@ def _service_key(item: ServiceFingerprint) -> str:
 
 def _host_key(item: HostFingerprint) -> str:
     return item.address
+
+
+def _component_key(item: ComponentFingerprint) -> str:
+    """Prefer ecosystem-native identifiers when comparing SBOM inventory."""
+    if item.purl:
+        return "purl:" + item.purl.casefold()
+    if item.cpe:
+        return "cpe:" + "|".join(sorted(value.casefold() for value in item.cpe))
+    if item.spdx_id:
+        return "spdx:" + item.spdx_id
+    if item.bom_ref:
+        return "bom-ref:" + item.bom_ref
+    return "|".join((item.name.casefold(), item.version or "", item.supplier or ""))
 
 
 def _finding_key(item: Finding) -> str:
@@ -100,6 +114,9 @@ def compare_reports(before: ResearchReport, after: ResearchReport) -> dict[str, 
         "hosts": _compare_collection(before.hosts, after.hosts, _host_key),
         "services": _compare_collection(old_services, new_services, _service_key),
         "findings": _compare_collection(before.findings, after.findings, _finding_key),
+        "components": _compare_collection(
+            before.components, after.components, _component_key
+        ),
         "vulnerabilities": _compare_collection(
             _candidate_records(before),
             _candidate_records(after),
