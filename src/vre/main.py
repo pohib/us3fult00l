@@ -302,6 +302,7 @@ def _build_parser() -> argparse.ArgumentParser:
     asset_import_docker = asset_sub.add_parser(
         "import-docker", help="Import Docker Engine inspect JSON into an engagement."
     )
+    asset_import_docker.add_argument("--engagement-id", required=True)
     asset_import_docker.add_argument("input", nargs="?", default="-")
     asset_import_docker.add_argument("--source-name")
     asset_import_docker.add_argument("--created-by", default="operator")
