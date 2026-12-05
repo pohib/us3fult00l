@@ -555,6 +555,83 @@ def save_report(report: ResearchReport) -> int:
                     datetime.now(UTC).isoformat(),
                 ),
             )
+
+        if (
+            report.engagement_id is not None
+            and report.sbom_document is not None
+            and report.sbom_document.image_digests
+            and report.source_sha256 is not None
+        ):
+            sbom_asset, _ = _persist_asset_observation(
+                connection,
+                engagement_id=report.engagement_id,
+                project_id=engagement["project_id"],
+                asset_type="sbom_document",
+                canonical_value=f"sbom:sha256:{report.source_sha256}",
+                display_name=(
+                    report.sbom_document.name or report.source_name or report.source_sha256
+                ),
+                source="sbom_import",
+                source_ref=f"report:{report_id}",
+                confidence="high",
+                details={
+                    "format": report.sbom_document.format,
+                    "document_id": report.sbom_document.document_id,
+                    "document_namespace": report.sbom_document.document_namespace,
+                    "subject_refs": report.sbom_document.subject_refs,
+                    "declared_image_digests": report.sbom_document.image_digests,
+                    "source_sha256": report.source_sha256,
+                },
+                observed_at=report.generated_at,
+                created_by="sbom_import",
+                created_at=report.generated_at,
+            )
+            image_rows = connection.execute(
+                """
+                SELECT a.asset_id, a.canonical_value
+                FROM assets AS a
+                JOIN engagement_assets AS ea ON ea.asset_id = a.asset_id
+                WHERE ea.engagement_id = ? AND a.asset_type = 'oci_image'
+                """,
+                (report.engagement_id,),
+            ).fetchall()
+            for declared_digest in report.sbom_document.image_digests:
+                if declared_digest.startswith("sha256:"):
+                    matching_rows = [
+                        row for row in image_rows
+                        if row["canonical_value"].endswith("@" + declared_digest)
+                    ]
+                    match_method = "exact_manifest_digest"
+                else:
+                    expected_identity = f"oci:{declared_digest}"
+                    matching_rows = [
+                        row for row in image_rows
+                        if row["canonical_value"] == expected_identity
+                    ]
+                    match_method = "exact_manifest_reference"
+                for image_row in matching_rows:
+                    connection.execute(
+                        """
+                        INSERT INTO asset_relationships (
+                            relationship_id, engagement_id, source_asset_id, target_asset_id,
+                            relationship_type, source, source_ref, confidence, evidence_json,
+                            observed_at, created_at, created_by
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            str(uuid4()), report.engagement_id, sbom_asset.asset_id,
+                            image_row["asset_id"], "describes_image", "sbom_import",
+                            f"report:{report_id}", "high",
+                            json.dumps({
+                                "sbom_source_sha256": report.source_sha256,
+                                "declared_image_digest": declared_digest,
+                                "matched_oci_asset": image_row["canonical_value"],
+                                "match_method": match_method,
+                                "inference": False,
+                            }, ensure_ascii=False),
+                            report.generated_at, report.generated_at, "sbom_import",
+                        ),
+                    )
         connection.execute(
             "UPDATE reports SET report_json = ? WHERE id = ?",
             (json.dumps(report.model_dump(mode="json"), ensure_ascii=False), report_id),
@@ -1195,6 +1272,7 @@ def add_asset_relationship(
     allowed_types = {
         "contains_component", "runs_component", "serves_application",
         "hosts_service", "depends_on", "runs_image", "runs_on_host", "has_manifest",
+        "describes_image",
     }
     if relationship_type not in allowed_types:
         raise ValueError("Unsupported asset relationship type.")

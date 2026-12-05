@@ -292,3 +292,67 @@ def test_parse_scan_preserves_exact_sbom_source_text_for_evidence() -> None:
     assert result.source_content == source
     assert result.source_sha256 is not None
     assert "source_content" not in result.model_dump()
+
+
+def test_cyclonedx_extracts_only_explicit_immutable_image_digest_properties() -> None:
+    digest = "sha256:" + "a" * 64
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "metadata": {
+            "component": {
+                "type": "container",
+                "name": "payments-api",
+                "properties": [
+                    {"name": "org.opencontainers.image.digest", "value": digest},
+                    {"name": "oci.image.digest", "value": "registry.example.test/api@sha256:" + "b" * 64},
+                    {"name": "docker.image.digest", "value": "registry.example.test/api:latest"},
+                ],
+            }
+        },
+        "components": [],
+    }
+    result = parse_cyclonedx_json(json.dumps(document))
+    assert result.sbom_document is not None
+    assert result.sbom_document.image_digests == [
+        digest, "registry.example.test/api@sha256:" + "b" * 64
+    ]
+    assert any("not immutable SHA-256" in warning for warning in result.warnings)
+
+
+def test_spdx_extracts_image_digest_only_from_described_subject_package() -> None:
+    digest = "registry.example.test/api@sha256:" + "c" * 64
+    document = {
+        "spdxVersion": "SPDX-2.3",
+        "SPDXID": "SPDXRef-DOCUMENT",
+        "name": "api-image",
+        "packages": [
+            {
+                "name": "api-image",
+                "SPDXID": "SPDXRef-IMAGE",
+                "externalRefs": [{
+                    "referenceCategory": "OTHER",
+                    "referenceType": "oci-image-digest",
+                    "referenceLocator": digest,
+                }],
+            },
+            {
+                "name": "unrelated",
+                "SPDXID": "SPDXRef-OTHER",
+                "externalRefs": [{
+                    "referenceCategory": "OTHER",
+                    "referenceType": "oci-image-digest",
+                    "referenceLocator": "registry.example.test/other@sha256:" + "d" * 64,
+                }],
+            },
+        ],
+        "relationships": [{
+            "spdxElementId": "SPDXRef-DOCUMENT",
+            "relationshipType": "DESCRIBES",
+            "relatedSpdxElement": "SPDXRef-IMAGE",
+        }],
+    }
+    result = parse_spdx_json(json.dumps(document))
+    assert result.sbom_document is not None
+    assert result.sbom_document.image_digests == [digest]
+

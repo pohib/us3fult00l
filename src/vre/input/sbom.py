@@ -5,10 +5,12 @@ CVE applicability is evaluated later from component identifiers and version evid
 """
 
 import json
+import re
 from typing import Any
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ComponentFingerprint, ParseResult, SBOMDocumentMetadata
+from vre.input.oci import parse_oci_image_reference
 
 _MAX_COMPONENTS = 10_000
 _MAX_NESTING = 20
@@ -31,6 +33,86 @@ def _strings(value: Any, *, limit: int = 100) -> list[str]:
         item[:_MAX_TEXT] for item in value
         if isinstance(item, str) and item.strip()
     ))[:limit]
+
+
+
+_IMAGE_DIGEST_PROPERTIES = {
+    "org.opencontainers.image.digest",
+    "oci.image.digest",
+    "docker.image.digest",
+    "container.image.digest",
+    "image.digest",
+}
+_SHA256_DIGEST = re.compile(r"^sha256:([a-fA-F0-9]{64})$")
+
+
+def _image_digest(value: Any) -> str | None:
+    candidate = _text(value)
+    if candidate is None:
+        return None
+    match = _SHA256_DIGEST.fullmatch(candidate)
+    if match is not None:
+        return "sha256:" + match.group(1).lower()
+    try:
+        reference = parse_oci_image_reference(candidate, require_digest=True)
+    except ScanParseError:
+        return None
+    if reference.tag is not None:
+        return None
+    return reference.canonical_digest_reference
+
+
+def _cyclonedx_image_digests(
+    metadata: dict[str, Any], root_component: dict[str, Any] | None, warnings: list[str]
+) -> list[str]:
+    digests: list[str] = []
+    sources = [metadata.get("properties")]
+    if root_component is not None:
+        sources.append(root_component.get("properties"))
+    for source in sources:
+        if not isinstance(source, list):
+            continue
+        for item in source[:256]:
+            if not isinstance(item, dict):
+                continue
+            name = (_text(item.get("name")) or "").lower()
+            if name not in _IMAGE_DIGEST_PROPERTIES:
+                continue
+            digest = _image_digest(item.get("value"))
+            if digest is None:
+                warnings.append(f"CycloneDX image digest property {name!r} is not immutable SHA-256.")
+                continue
+            if digest not in digests:
+                digests.append(digest)
+    return digests
+
+
+def _spdx_image_digests(
+    packages: list[Any], subject_refs: list[str], warnings: list[str]
+) -> list[str]:
+    subjects = set(subject_refs)
+    digests: list[str] = []
+    for package in packages[:_MAX_COMPONENTS]:
+        if not isinstance(package, dict) or _text(package.get("SPDXID")) not in subjects:
+            continue
+        refs = package.get("externalRefs")
+        if not isinstance(refs, list):
+            continue
+        for item in refs[:256]:
+            if not isinstance(item, dict):
+                continue
+            reference_type = (_text(item.get("referenceType")) or "").lower()
+            if reference_type not in {
+                "oci-image-digest", "image-digest", "container-image-digest"
+            }:
+                continue
+            digest = _image_digest(item.get("referenceLocator"))
+            if digest is None:
+                warnings.append("SPDX subject package declares a non-immutable image digest.")
+                continue
+            if digest not in digests:
+                digests.append(digest)
+    return digests
 
 
 def _purl_ecosystem(value: str | None) -> str | None:
@@ -223,6 +305,11 @@ def parse_cyclonedx_json(text: str) -> ParseResult:
         created=_text(metadata.get("timestamp")) if isinstance(metadata, dict) else None,
         creators=list(dict.fromkeys(creators))[:100],
         subject_refs=subject_refs,
+        image_digests=_cyclonedx_image_digests(
+            metadata if isinstance(metadata, dict) else {},
+            root_component if isinstance(root_component, dict) else None,
+            warnings,
+        ),
         raw={
             key: value for key, value in {
                 "bomFormat": payload.get("bomFormat"),
@@ -391,6 +478,7 @@ def parse_spdx_json(text: str) -> ParseResult:
         created=_text(creation_info.get("created")),
         creators=creators,
         subject_refs=list(dict.fromkeys(subject_refs))[:_MAX_COMPONENTS],
+        image_digests=_spdx_image_digests(raw_packages, subject_refs, warnings),
         raw={
             key: value for key, value in {
                 "dataLicense": payload.get("dataLicense"),

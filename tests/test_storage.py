@@ -365,6 +365,64 @@ def test_docker_image_inventory_import_links_config_id_to_exact_manifest_digest(
     assert edge.evidence["identity_mapping"] == "explicit_same_image_inspect_record"
 
 
+
+def test_sbom_subject_links_to_oci_image_only_by_exact_digest() -> None:
+    import hashlib
+
+    from vre.core.models import SBOMDocumentMetadata
+    from vre.input.docker_image import parse_docker_image_inspect_json
+    from vre.storage import import_docker_image_inventory
+
+    project = create_project("SBOM image digest correlation")
+    engagement = create_engagement(project.project_id, "Image evidence")
+    image_raw = json.dumps([{
+        "Id": "sha256:" + "a" * 64,
+        "RepoTags": ["registry.example.test/api:latest"],
+        "RepoDigests": ["registry.example.test/api@sha256:" + "b" * 64],
+        "Config": {"Labels": {}},
+    }])
+    import_docker_image_inventory(
+        engagement.engagement_id,
+        parse_docker_image_inspect_json(image_raw),
+        source_name="images.json",
+    )
+
+    sbom_raw = json.dumps({
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "metadata": {"component": {"name": "api"}},
+        "components": [],
+    })
+    report = ResearchReport(
+        parser="cyclonedx_json",
+        engagement_id=engagement.engagement_id,
+        services=[],
+        sbom_document=SBOMDocumentMetadata(
+            format="cyclonedx",
+            name="api",
+            image_digests=[
+                "registry.example.test/api@sha256:" + "b" * 64,
+                "registry.example.test/api@sha256:" + "c" * 64,
+                "sha256:" + "b" * 64,
+            ],
+        ),
+        source_content=sbom_raw,
+        source_sha256=hashlib.sha256(sbom_raw.encode()).hexdigest(),
+        source_name="api.cdx.json",
+    )
+    save_report(report)
+
+    relationships = list_asset_relationships(engagement.engagement_id)
+    sbom_links = [item for item in relationships if item.relationship_type == "describes_image"]
+    assert len(sbom_links) == 2
+    assert all(item.evidence["inference"] is False for item in sbom_links)
+    assert {item.evidence["match_method"] for item in sbom_links} == {
+        "exact_manifest_reference", "exact_manifest_digest"
+    }
+    assets = list_assets(engagement.engagement_id)
+    assert any(item["asset"].asset_type == "sbom_document" for item in assets)
+
+
 def test_finding_events_are_append_only() -> None:
     from sqlalchemy.exc import DBAPIError
 

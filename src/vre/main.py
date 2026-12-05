@@ -288,7 +288,7 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=(
             "ip_address", "hostname", "domain", "network", "url",
             "application", "cloud_resource", "device", "software_component",
-            "host", "container_instance", "container_image", "oci_image",
+            "host", "container_instance", "container_image", "oci_image", "sbom_document",
         ),
     )
     asset_add.add_argument("--value", required=True)
@@ -335,7 +335,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--type", dest="relationship_type",
         choices=(
             "contains_component", "runs_component", "serves_application",
-            "hosts_service", "depends_on", "runs_image", "runs_on_host", "has_manifest",
+            "hosts_service", "depends_on", "runs_image", "runs_on_host", "has_manifest", "describes_image",
         ),
         required=True,
     )

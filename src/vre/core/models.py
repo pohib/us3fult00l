@@ -105,6 +105,7 @@ class SBOMDocumentMetadata(BaseModel):
     created: str | None = None
     creators: list[str] = Field(default_factory=list)
     subject_refs: list[str] = Field(default_factory=list)
+    image_digests: list[str] = Field(default_factory=list)
     raw: dict[str, object] = Field(default_factory=dict)
 
 

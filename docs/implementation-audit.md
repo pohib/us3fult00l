@@ -540,3 +540,10 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Digest-only canonical identity excludes mutable tags. A tag-only reference is explicitly marked non-immutable; callers can require an explicit digest before using a reference for correlation.
 - Rejects malformed/unsupported digest algorithms, non-hex or incorrect-length SHA-256 values, uppercase repository components, invalid registry authorities/ports, malformed paths, and invalid tags.
 - This is a parser primitive only: no registry lookups, tag resolution, image asset persistence, or inferred SBOM-to-image links have been implemented.
+
+
+### SBOM-to-OCI image digest correlation
+- CycloneDX explicit image-digest properties and SPDX subject-package image-digest external references are normalized as immutable digest evidence.
+- SBOM documents become engagement assets only when an image digest is explicitly declared.
+- `describes_image` links are created only for exact OCI manifest reference or exact SHA-256 digest matches against imported OCI image assets.
+- Tags, PURLs, package checksums, and descriptive text do not establish image identity; unmatched declarations remain unlinked.
