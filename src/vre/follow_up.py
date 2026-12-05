@@ -1005,7 +1005,7 @@ def generate_follow_up_recommendations(
             f"component:{ecosystem}/{component_name[:140]}"
             + (f"@{component_version[:96]}" if component_version else "")
         )
-        objective = "Validate SBOM component identity and vendor patch applicability"
+        objective = "Attribute the component to the assessed deployment and validate vulnerability applicability"
         recommendation_id = _recommendation_id(
             package_identity, None, "component", objective
         )
@@ -1071,8 +1071,8 @@ def generate_follow_up_recommendations(
             )
             missing.extend([
                 "runtime/deployment asset associated with this SBOM component",
-                "exact vendor build/revision and distribution backport status",
-                "vendor advisory or patch evidence for the installed build",
+                "exact vendor build/revision and distribution-specific affected-version evidence",
+                "vendor advisory evidence needed to determine applicability to the installed build",
             ])
         elif item.osv_lookup_status == "completed":
             context.append(
@@ -1127,23 +1127,24 @@ def generate_follow_up_recommendations(
                 objective=objective,
                 tool="component-review",
                 command=(
-                    "No command generated: obtain or verify the package manifest, "
-                    "runtime deployment mapping, exact vendor build, and patch/backport "
-                    "evidence from an approved inventory or vendor source."
+                    "No command generated: obtain deployment-attribution evidence, the exact installed "
+                    "build/revision, and authoritative affected-version evidence from the "
+                    "relevant runtime inventory or vendor source."
                 ),
                 expected_evidence=(
-                    "Validated package identity and version, SBOM source/hash, runtime "
-                    "asset mapping where available, vendor build/revision, and advisory/"
-                    "backport evidence with source provenance."
+                    "Validated package identity/version and SBOM provenance, evidence-backed runtime "
+                    "asset mapping, exact vendor build/revision, and affected-version "
+                    "evidence with source provenance."
                 ),
                 priority="high" if advisory_ids or unresolved_cves else "medium",
                 status="suggested",
                 next_action=(
-                    "Review the original SBOM provenance, confirm that this component "
-                    "belongs to the assessed deployment, collect the exact vendor build "
-                    "and distribution revision, then reconcile vendor security advisories "
-                    "and backported fixes. Do not infer host association or exploitability "
-                    "from package presence alone."
+                    "Establish whether the component belongs to the assessed deployment using direct "
+                    "container/image, package-inventory, process, or application-mapping "
+                    "evidence. Correlate it with a host or service only when that evidence "
+                    "identifies the runtime asset; then determine whether the exact vendor "
+                    "build is affected and identify an exposed entry point for validation. "
+                    "Do not infer host association or exploitability from package presence alone."
                 ),
             )
         )
