@@ -46,7 +46,12 @@ def test_cli_core_operation_registry_and_selected_operation_plan(capsys) -> None
         '["kubernetes.inventory","kubernetes.rbac_bindings","kubernetes.audit_events"]',
     ])
     plan = json.loads(capsys.readouterr().out)
-    assert plan["status"] == "ready_for_analysis"
+    assert plan["status"] == "needs_prerequisites"
+    assert {item["key"] for item in plan["unverified_evidence_claims"]} == {
+        "kubernetes.inventory",
+        "kubernetes.rbac_bindings",
+        "kubernetes.audit_events",
+    }
     assert plan["selected_operation"] == "kubernetes.rbac_path_review"
     assert plan["execution_gate"]["automatic_execution"] is False
 

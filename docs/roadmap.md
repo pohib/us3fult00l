@@ -1533,3 +1533,13 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - Every proposal remains read-only. No task is created or dispatched; the ordinary task lifecycle must recheck exact target, Scope, impact, operating mode, approvals, and audit before execution.
 - Regression tests cover registry identity, arbitrary entry-point selection, missing prerequisites, parallel backward branches, forward candidates, incompatible entry points, impact-profile denial, and API/CLI behavior. The same Core builder is called directly by both interfaces.
 - Still open: evidence-backed operation state/resume, full result-to-replanning feedback, broader domain operations, richer profile-specific capability constraints, and GUI/CLI parity. This is an initial registry/planner slice, not completion of Milestone 7.
+
+
+### Core Planner evidence trust boundary — 2026-12-06
+
+- Caller-provided evidence labels are now unverified claims, not proof that an operation prerequisite exists.
+- The pure Core planner accepts a separate trusted `verified_evidence` mapping intended only for server-side canonical resolvers. Satisfied evidence prerequisites are returned with provenance metadata; raw caller labels are reported separately as `unverified_evidence_claims`.
+- API and CLI compatibility inputs continue to accept evidence labels but cannot promote them to ready status. This deliberately tightens readiness until canonical resolvers are connected.
+- Backward provider branches disclose accepted entry points and the provider operation's own missing input/evidence prerequisites.
+- Added regression coverage for caller-asserted evidence, trusted evidence, and provider prerequisite disclosure.
+- Remaining: implement canonical resolver adapters for task artifacts, Kubernetes inventory/analysis, saved reports and SBOM records; persist plans and connect Task → Result → Evidence → Replanning.

@@ -964,7 +964,10 @@ def core_operations_endpoint(domain: str | None = None) -> dict[str, object]:
 def engagement_operation_plan_endpoint(
     engagement_id: str, request: CoreOperationPlanRequest
 ) -> dict[str, object]:
-    """Evaluate one operator-selected operation without requiring earlier phases."""
+    """Evaluate one operator-selected operation without requiring earlier phases.
+
+    Caller-supplied evidence labels remain unverified until resolved from storage.
+    """
     engagement = get_engagement(engagement_id)
     if engagement is None:
         raise HTTPException(status_code=404, detail="Engagement not found")

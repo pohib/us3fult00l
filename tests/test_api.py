@@ -2039,7 +2039,12 @@ def test_core_operation_registry_and_arbitrary_entry_point_api() -> None:
         },
     )
     assert plan.status_code == 200
-    assert plan.json()["status"] == "ready_for_analysis"
+    assert plan.json()["status"] == "needs_prerequisites"
+    assert {item["key"] for item in plan.json()["unverified_evidence_claims"]} == {
+        "kubernetes.inventory",
+        "kubernetes.rbac_bindings",
+        "kubernetes.audit_events",
+    }
     assert plan.json()["selected_phase"] == "internal_reconnaissance"
     assert plan.json()["execution_gate"]["automatic_task_creation"] is False
 

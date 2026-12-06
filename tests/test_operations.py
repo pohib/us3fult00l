@@ -33,11 +33,11 @@ def test_arbitrary_entry_point_does_not_require_earlier_lifecycle_phases() -> No
         operation_id="kubernetes.rbac_path_review",
         entry_point="kubernetes_inventory",
         inputs={"cluster_id": "cluster-a"},
-        evidence=[
-            "kubernetes.inventory",
-            "kubernetes.rbac_bindings",
-            "kubernetes.audit_events",
-        ],
+        verified_evidence={
+            "kubernetes.inventory": {"source_type": "test_fixture", "integrity_verified": True},
+            "kubernetes.rbac_bindings": {"source_type": "test_fixture", "integrity_verified": True},
+            "kubernetes.audit_events": {"source_type": "test_fixture", "integrity_verified": True},
+        },
     )
     assert plan["status"] == "ready_for_analysis"
     assert plan["missing_prerequisites"] == []
@@ -155,13 +155,60 @@ def test_kubernetes_rbac_review_respects_assessment_profile_and_mode_context() -
         operation_id="kubernetes.rbac_path_review",
         entry_point="kubernetes_cluster",
         inputs={"cluster_id": "cluster-d"},
+        verified_evidence={
+            "kubernetes.inventory": {"source_type": "test_fixture", "integrity_verified": True},
+            "kubernetes.rbac_bindings": {"source_type": "test_fixture", "integrity_verified": True},
+            "kubernetes.audit_events": {"source_type": "test_fixture", "integrity_verified": True},
+        },
+    )
+    assert plan["status"] == "profile_incompatible"
+    assert plan["assessment_profile_compatible"] is False
+    assert plan["orchestration_context"]["operator_start_required"] is True
+    assert plan["execution_gate"]["scope_mode"] == "scoped"
+
+
+def test_caller_evidence_labels_do_not_satisfy_prerequisites() -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-untrusted",
+            "assessment_profile": "gray_box",
+            "execution_impact_profile": "passive",
+        },
+        operation_id="kubernetes.rbac_path_review",
+        entry_point="kubernetes_cluster",
+        inputs={"cluster_id": "cluster-untrusted"},
         evidence=[
             "kubernetes.inventory",
             "kubernetes.rbac_bindings",
             "kubernetes.audit_events",
         ],
     )
-    assert plan["status"] == "profile_incompatible"
-    assert plan["assessment_profile_compatible"] is False
-    assert plan["orchestration_context"]["operator_start_required"] is True
-    assert plan["execution_gate"]["scope_mode"] == "scoped"
+    assert plan["status"] == "needs_prerequisites"
+    assert {item["key"] for item in plan["missing_prerequisites"]} == {
+        "kubernetes.inventory",
+        "kubernetes.rbac_bindings",
+        "kubernetes.audit_events",
+    }
+    assert {item["key"] for item in plan["unverified_evidence_claims"]} == {
+        "kubernetes.inventory",
+        "kubernetes.rbac_bindings",
+        "kubernetes.audit_events",
+    }
+
+
+def test_backward_branch_discloses_provider_entry_points_and_own_prerequisites() -> None:
+    plan = build_operation_plan(
+        engagement={"assessment_profile": "gray_box", "execution_impact_profile": "passive"},
+        operation_id="kubernetes.rbac_path_review",
+        entry_point="kubernetes_cluster",
+        inputs={"cluster_id": "cluster-branch"},
+    )
+    providers = {
+        item["operation"]["operation_id"]: item["operation"]
+        for item in plan["suggested_branches"]
+    }
+    inventory = providers["kubernetes.inventory_import"]
+    assert "kubernetes_cluster" in inventory["entry_points"]
+    assert inventory["provider_missing_inputs"] == ["inventory_source"]
+    audit = providers["kubernetes.audit_import"]
+    assert audit["provider_missing_inputs"] == ["audit_source"]

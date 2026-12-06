@@ -259,14 +259,22 @@ def build_operation_plan(
     entry_point: str,
     inputs: Mapping[str, Any] | None = None,
     evidence: Sequence[str] = (),
+    verified_evidence: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, object]:
-    """Evaluate one explicitly selected operation without imposing phase order."""
+    """Evaluate one explicitly selected operation without imposing phase order.
+
+    ``evidence`` contains caller claims only. A prerequisite is satisfied only
+    by evidence supplied through the trusted resolver input.
+    """
     operation = _OPERATION_INDEX.get(operation_id)
     if operation is None:
         raise ValueError(f"Unknown Core operation: {operation_id}")
 
     supplied_inputs = inputs or {}
     supplied_evidence = set(evidence)
+    verified_records = dict(verified_evidence or {})
+    verified_keys = set(verified_records)
+    unverified_claims = sorted(supplied_evidence - verified_keys)
     missing: list[dict[str, str]] = []
     branch_candidates: dict[str, dict[str, object]] = {}
     for requirement in operation.prerequisites:
@@ -274,7 +282,7 @@ def build_operation_plan(
             value = supplied_inputs.get(requirement.key)
             present = value is not None and value != "" and value != []
         else:
-            present = requirement.key in supplied_evidence
+            present = requirement.key in verified_keys
         if present:
             continue
         missing.append({
@@ -284,11 +292,27 @@ def build_operation_plan(
         })
         for provider_id in requirement.providers:
             provider = _OPERATION_INDEX[provider_id]
+            provider_missing_inputs = [
+                item.key for item in provider.prerequisites
+                if item.kind == "input"
+                and (
+                    supplied_inputs.get(item.key) is None
+                    or supplied_inputs.get(item.key) == ""
+                    or supplied_inputs.get(item.key) == []
+                )
+            ]
+            provider_missing_evidence = [
+                item.key for item in provider.prerequisites
+                if item.kind == "evidence" and item.key not in verified_keys
+            ]
             branch_candidates.setdefault(provider_id, {
                 "operation_id": provider_id,
                 "title": provider.title,
                 "domain": provider.domain,
                 "phase": provider.phase,
+                "entry_points": list(provider.entry_points),
+                "provider_missing_inputs": provider_missing_inputs,
+                "provider_missing_evidence": provider_missing_evidence,
                 "triggered_by": [],
             })["triggered_by"].append(requirement.key)
 
@@ -339,7 +363,7 @@ def build_operation_plan(
 
     forward_candidates: list[dict[str, object]] = []
     if status == "ready_for_analysis":
-        available_after_selected = supplied_evidence | set(operation.expected_evidence)
+        available_after_selected = verified_keys | set(operation.expected_evidence)
         for candidate in _OPERATIONS:
             if candidate.operation_id == operation.operation_id:
                 continue
@@ -395,6 +419,21 @@ def build_operation_plan(
         "assessment_profile_compatible": profile_compatible,
         "impact_profile_allows_action": impact_allowed,
         "missing_prerequisites": missing,
+        "unverified_evidence_claims": [
+            {
+                "key": key,
+                "status": "unverified",
+                "reason": (
+                    "A caller-supplied evidence label is not a canonical artifact "
+                    "reference and cannot satisfy an operation prerequisite."
+                ),
+            }
+            for key in unverified_claims
+        ],
+        "verified_evidence": [
+            {"key": key, **dict(verified_records[key])}
+            for key in sorted(verified_keys)
+        ],
         "operator_input_requests": operator_requests,
         "suggested_branches": branches,
         "forward_candidates": sorted(
@@ -419,7 +458,9 @@ def build_operation_plan(
             "The selected operation was evaluated directly; earlier lifecycle "
             "phases are not prerequisites unless explicitly listed above. "
             "Suggested branches are evidence/input dependencies, not completed "
-            "work. Scope, impact, operating-mode, approval, and audit checks "
+            "work. Caller-supplied evidence labels remain unverified until a trusted "
+            "resolver validates engagement ownership, integrity, and provenance. "
+            "Scope, impact, operating-mode, approval, and audit checks "
             "remain mandatory in the normal task lifecycle."
         ),
     }
