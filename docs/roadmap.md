@@ -1730,7 +1730,7 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Distinguish confirmed HTTP 404 (no record), persistent HTTP 429 rate limiting, transport failures, malformed/oversized JSON, and other HTTP/server unavailability through typed source exceptions.
 - [ ] Connect vendor status to package applicability without promoting `under_investigation` to affected/fixed or inferring fixed status from upstream versions.
 
-The parser currently computes a canonical JSON SHA-256 for the validated payload. This is a stable content identity, not a detached vendor signature or a hash of the original wire bytes. The isolated source adapter is not yet a claim that Red Hat vendor status is integrated into the end-to-end component research pipeline.
+The parser computes a canonical JSON SHA-256 for the validated payload. This is a stable content identity, not a detached vendor signature or a hash of the original wire bytes. The adapter is now connected to Core component research and report serialization, but vendor assertions remain evidence only: package applicability and host-level conclusions are deliberately not inferred from VEX status alone.
 
 ### Debian/Ubuntu vendor advisory enrichment — 2026-12-06
 
