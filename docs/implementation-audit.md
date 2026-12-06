@@ -585,3 +585,15 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Pod token-mount evaluation honors the Pod-level override before ServiceAccount configuration. Unknown effective state is explicit; Pod exec is never equated with token access.
 - No graph edge is persisted because a static candidate is a hypothesis, not a verified relationship or runtime path. No Core Planner task or confirmed finding is emitted.
 - Tests cover namespace isolation, exact resourceNames, evidence provenance, Pod token-mount override/unknown behavior, Pod exec boundaries, and sensitive Secret access semantics.
+
+
+## Kubernetes RBAC analysis interface (2026-12-06)
+
+- The Kubernetes inventory import API and aptt assets import-kubernetes now return a deterministic rbac_analysis section alongside persisted inventory results.
+- The analysis exposes normalized binding-to-role grants and candidate privilege paths with actor, target, binding UID, role UID, rule index, required permissions, conditions, and missing evidence.
+- Candidate paths remain potential; this output does not claim successful authorization, token issuance, execution, or privilege escalation.
+- Static candidates are computed before inventory persistence and are not passed to storage. The Attack Graph continues to receive only explicitly evidenced inventory relationships (for example, binding-to-role and binding-to-subject references); no candidate privilege path is persisted as a confirmed graph edge.
+- Sensitive Secret access includes get, list, and watch, but only for the core API group. Workload and ServiceAccount-token candidates are likewise restricted to the core API group; RBAC mutation candidates require rbac.authorization.k8s.io or wildcard API-group grants.
+- Binding mutation candidates require create, update, or patch; delete-only permissions do not create privilege-increasing candidates. Role rule mutation candidates explicitly retain Kubernetes privilege-escalation prevention caveats.
+- Analysis is bounded at 100,000 normalized grants and 50,000 candidate paths; exceeding either bound raises an explicit error rather than silently truncating output.
+- API and CLI regression tests verify candidate visibility and ensure static hypotheses do not increase Attack Graph relationship counts.
