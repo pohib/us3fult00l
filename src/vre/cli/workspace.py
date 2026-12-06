@@ -40,7 +40,7 @@ def run_interactive_workspace(
     output_fn: Output | None = None,
 ) -> None:
     """Run the portable operator workspace backed by shared APTT services."""
-    from vre.cli.context import WorkspaceContext, WorkspaceContextStore
+    from vre.application.context import WorkspaceContext, WorkspaceContextService
     from vre.storage import (
         create_engagement,
         create_project,
@@ -55,7 +55,7 @@ def run_interactive_workspace(
     write = output_fn or print
     active_project: Any | None = None
     active_engagement: Any | None = None
-    context_store = WorkspaceContextStore()
+    context_service = WorkspaceContextService()
     registry = create_default_tool_registry()
 
     def persist_context() -> None:
@@ -69,24 +69,11 @@ def run_interactive_workspace(
         )
 
     try:
-        saved_context = context_store.load()
-        if saved_context.project_id:
-            active_project = get_project(saved_context.project_id)
-            if active_project is None:
-                write("Saved Project no longer exists; clearing stale workspace context.")
-                context_store.clear()
-            elif saved_context.engagement_id:
-                active_engagement = get_engagement(saved_context.engagement_id)
-                if (
-                    active_engagement is None
-                    or active_engagement.project_id != active_project.project_id
-                ):
-                    write(
-                        "Saved Engagement is unavailable or belongs to another Project; "
-                        "restoring Project only."
-                    )
-                    active_engagement = None
-                    persist_context()
+        restored = context_service.restore()
+        active_project = restored.project
+        active_engagement = restored.engagement
+        if restored.notice:
+            write(restored.notice)
     except ValueError as exc:
         write(f"Workspace context could not be restored: {exc}")
         context_store.clear()
@@ -275,7 +262,7 @@ def run_interactive_workspace(
         elif choice == "4":
             active_project = None
             active_engagement = None
-            context_store.clear()
+            context_service.clear()
             write("Active context cleared.")
         else:
             write("Choose one of the displayed actions.")

@@ -1761,60 +1761,45 @@ def run(argv: Sequence[str] | None = None) -> None:
             raise SystemExit(2) from exc
         return
     if args.command == "context":
-        from vre.cli.context import WorkspaceContext, WorkspaceContextStore
+        from vre.application.context import WorkspaceContextService
 
-        store = WorkspaceContextStore()
+        service = WorkspaceContextService(
+            get_project=get_project,
+            get_engagement=get_engagement,
+        )
         if args.context_action == "clear":
-            store.clear()
+            service.clear()
             print("Active workspace context cleared.")
         elif args.context_action == "use":
-            project = get_project(args.project_id)
-            if project is None:
-                print("aptt: project was not found", file=sys.stderr)
-                raise SystemExit(2)
-            engagement = None
-            if args.engagement_id:
-                engagement = get_engagement(args.engagement_id)
-                if engagement is None or engagement.project_id != project.project_id:
-                    print(
-                        "aptt: engagement was not found in the selected project",
-                        file=sys.stderr,
-                    )
-                    raise SystemExit(2)
-            store.save(
-                WorkspaceContext(
-                    project_id=project.project_id,
-                    engagement_id=engagement.engagement_id if engagement else None,
+            try:
+                selected = service.select(args.project_id, args.engagement_id)
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(
+                f"Active Project: {selected.project.name}"
+                + (
+                    f" | Engagement: {selected.engagement.name}"
+                    if selected.engagement else ""
                 )
             )
-            print(
-                f"Active Project: {project.name}"
-                + (f" | Engagement: {engagement.name}" if engagement else "")
-            )
         elif args.context_action == "show":
-            selected = store.load()
-            project = get_project(selected.project_id) if selected.project_id else None
-            engagement = (
-                get_engagement(selected.engagement_id) if selected.engagement_id else None
-            )
-            if project is None and selected.project_id:
-                store.clear()
-                selected = WorkspaceContext()
-            elif engagement is None or (
-                project is not None and engagement.project_id != project.project_id
-            ):
-                if selected.engagement_id:
-                    restored_project_id = project.project_id if project else None
-                    selected = WorkspaceContext(project_id=restored_project_id)
-                    store.save(selected)
-                engagement = None
+            try:
+                selected = service.restore()
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            if selected.notice:
+                print(selected.notice)
             print(
-                f"Project: {project.name if project else 'Not selected'}"
-                f" | Engagement: {engagement.name if engagement else 'Not selected'}"
+                f"Project: {selected.project.name if selected.project else 'Not selected'}"
+                f" | Engagement: "
+                f"{selected.engagement.name if selected.engagement else 'Not selected'}"
             )
         else:
             parser.parse_args(["context", "--help"])
         return
+
     if args.command == "projects":
         if args.project_action == "create":
             try:
