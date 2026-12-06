@@ -785,3 +785,14 @@ The expanded regression set also verifies that a child event with the right UID 
 - Stable identities distinguish a record's binding, subject, role/rule and (for paths) actor, target and action-grant provenance. Permission/rule changes under the same identity are reported as `modified`; new and disappeared records as `added` / `removed`; unchanged records remain visible.
 - Each delta reports previous/current counts and per-status counts, with normalized previous/current records. Duplicate identities and cross-cluster comparisons are rejected rather than silently merged.
 - These are configuration deltas, not proof of effective authorization, credential availability, exploitation or privilege escalation. No findings or Attack Graph edges are created.
+
+
+## Kubernetes workload ServiceAccount ↔ RBAC delta correlation — 2026-12-06
+
+- The unified assessment now joins desired workload-template ServiceAccount references, observed Pod ServiceAccount identities, and added/removed/modified RBAC grant records.
+- Workload-to-Pod association requires explicit ownerReference UID chains, bounded to 16 hops and same-namespace ownership. Names or labels alone are not used to associate Pods with workloads.
+- Missing serviceAccountName is normalized to Kubernetes' default ServiceAccount identity for both workload templates and Pods.
+- RBAC grant matching uses ServiceAccount subject name plus explicit subject namespace, or RoleBinding namespace where Kubernetes binding scope supplies it. A ClusterRoleBinding subject with no namespace remains unresolved and is not guessed.
+- The result distinguishes desired template identity from runtime Pod identity and reports matching RBAC delta records separately. It does not infer that a workload used a permission, possessed a token, authenticated as that ServiceAccount, or caused an RBAC change.
+- The correlation is exposed as workload_service_account_analysis in the unified CLI/API result. It remains read-only analysis evidence: no findings or Attack Graph edges are created.
+- Regression coverage verifies a workload ServiceAccount transition, exact Pod owner UID linkage, runtime identity snapshots, and corresponding RBAC grant removal/addition.
