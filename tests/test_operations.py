@@ -34,9 +34,21 @@ def test_arbitrary_entry_point_does_not_require_earlier_lifecycle_phases() -> No
         entry_point="kubernetes_inventory",
         inputs={"cluster_id": "cluster-a"},
         verified_evidence={
-            "kubernetes.inventory": {"source_type": "test_fixture", "integrity_verified": True},
-            "kubernetes.rbac_bindings": {"source_type": "test_fixture", "integrity_verified": True},
-            "kubernetes.audit_events": {"source_type": "test_fixture", "integrity_verified": True},
+            "kubernetes.inventory": {
+                "source_type": "test_fixture",
+                "integrity_verified": True,
+                "sources": [{"cluster_id": "cluster-a"}],
+            },
+            "kubernetes.rbac_bindings": {
+                "source_type": "test_fixture",
+                "integrity_verified": True,
+                "sources": [{"cluster_id": "cluster-a"}],
+            },
+            "kubernetes.audit_events": {
+                "source_type": "test_fixture",
+                "integrity_verified": True,
+                "sources": [{"cluster_id": "cluster-a"}],
+            },
         },
     )
     assert plan["status"] == "ready_for_analysis"

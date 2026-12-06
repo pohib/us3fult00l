@@ -40,13 +40,16 @@ def test_cli_core_operation_registry_and_selected_operation_plan(capsys, monkeyp
         "vre.main.resolve_core_evidence_sources",
         lambda engagement_id, sources, load_kubernetes_analysis: {
             "kubernetes.inventory": {
-                "resolver": "test", "sources": [{"source_id": "analysis-cli"}]
+                "resolver": "test",
+                "sources": [{"source_id": "analysis-cli", "cluster_id": "cluster-cli"}],
             },
             "kubernetes.rbac_bindings": {
-                "resolver": "test", "sources": [{"source_id": "analysis-cli"}]
+                "resolver": "test",
+                "sources": [{"source_id": "analysis-cli", "cluster_id": "cluster-cli"}],
             },
             "kubernetes.audit_events": {
-                "resolver": "test", "sources": [{"source_id": "analysis-cli"}]
+                "resolver": "test",
+                "sources": [{"source_id": "analysis-cli", "cluster_id": "cluster-cli"}]
             },
         },
     )
