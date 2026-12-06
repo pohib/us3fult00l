@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from threading import Lock
 from typing import Any, Literal
@@ -47,24 +48,45 @@ def request_json(
     for attempt in range(attempts):
         try:
             _wait_for_rate_limit(source, min_interval_seconds)
-            response = client.request(method, url, params=params, json=json_body)
-            if response.status_code == 429 or response.status_code >= 500:
-                if attempt + 1 < attempts:
-                    retry_after = response.headers.get("Retry-After")
-                    try:
-                        delay = float(retry_after) if retry_after else 0.0
-                    except ValueError:
-                        delay = 0.0
-                    if delay <= 0:
-                        delay = settings.source_retry_backoff_seconds * (2**attempt)
-                    time.sleep(min(max(delay, 0.0), 30.0))
-                    continue
-            response.raise_for_status()
-            if max_response_bytes is not None and len(response.content) > max_response_bytes:
-                raise SourceUnavailableError(
-                    f"{source} response exceeded the {max_response_bytes}-byte limit."
-                )
-            payload = response.json()
+            if max_response_bytes is None:
+                response = client.request(method, url, params=params, json=json_body)
+                if response.status_code == 429 or response.status_code >= 500:
+                    if attempt + 1 < attempts:
+                        retry_after = response.headers.get("Retry-After")
+                        try:
+                            delay = float(retry_after) if retry_after else 0.0
+                        except ValueError:
+                            delay = 0.0
+                        if delay <= 0:
+                            delay = settings.source_retry_backoff_seconds * (2**attempt)
+                        time.sleep(min(max(delay, 0.0), 30.0))
+                        continue
+                response.raise_for_status()
+                payload = response.json()
+            else:
+                with client.stream(
+                    method, url, params=params, json=json_body
+                ) as response:
+                    if response.status_code == 429 or response.status_code >= 500:
+                        if attempt + 1 < attempts:
+                            retry_after = response.headers.get("Retry-After")
+                            try:
+                                delay = float(retry_after) if retry_after else 0.0
+                            except ValueError:
+                                delay = 0.0
+                            if delay <= 0:
+                                delay = settings.source_retry_backoff_seconds * (2**attempt)
+                            time.sleep(min(max(delay, 0.0), 30.0))
+                            continue
+                    response.raise_for_status()
+                    body = bytearray()
+                    for chunk in response.iter_bytes():
+                        if len(body) + len(chunk) > max_response_bytes:
+                            raise SourceUnavailableError(
+                                f"{source} response exceeded the {max_response_bytes}-byte limit."
+                            )
+                        body.extend(chunk)
+                    payload = json.loads(body)
             if isinstance(payload, dict):
                 return payload
             raise SourceUnavailableError(f"{source} returned an unexpected JSON response.")
