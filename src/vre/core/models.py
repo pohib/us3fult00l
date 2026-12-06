@@ -210,7 +210,7 @@ class VendorVexEvidence(BaseModel):
 
 
 class ComponentResearch(BaseModel):
-    """CVE candidates, ecosystem advisories, and exact vendor VEX evidence for one SBOM component."""
+    """CVE candidates, ecosystem advisories, and vendor VEX evidence for one SBOM component."""
 
     component: ComponentFingerprint
     candidates: list[VulnerabilityCandidate] = Field(default_factory=list)
