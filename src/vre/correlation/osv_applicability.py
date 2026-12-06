@@ -747,7 +747,20 @@ def evaluate_osv_advisory(
 
     package_results: list[bool | None] = []
     for package in matching_packages:
-        if version in package.versions:
+        rpm_ecosystem = package.ecosystem.split(":", 1)[0].casefold() in {
+            value.casefold() for value in _RPM_NAMESPACE_ECOSYSTEMS.values()
+        }
+        if rpm_ecosystem and package.versions:
+            explicit_matches = [
+                _rpm_evr_compare(version, candidate) for candidate in package.versions
+            ]
+            if any(result == 0 for result in explicit_matches):
+                package_results.append(True)
+                continue
+            if any(result is None for result in explicit_matches):
+                package_results.append(None)
+                continue
+        elif version in package.versions:
             package_results.append(True)
             continue
         if package.ranges:
