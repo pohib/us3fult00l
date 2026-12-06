@@ -193,6 +193,12 @@ def test_parse_redhat_vex_keeps_srpm_and_binary_rpm_statuses_separate() -> None:
             ),
             "unknown product",
         ),
+        (
+            lambda value: value["vulnerabilities"][0]["product_status"].update(
+                {"known_affected": ["rhel_9:kernel-0:5.14.0-1.el9.x86_64"]}
+            ),
+            "duplicate status",
+        ),
     ],
 )
 def test_parse_redhat_vex_rejects_untrusted_or_ambiguous_documents(mutate, message) -> None:
