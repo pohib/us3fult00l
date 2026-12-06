@@ -160,7 +160,7 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(chain, dict):
             continue
         missing = sorted({
-            value for value in chain.get("missing_evidence", [])
+            value for value in chain.get("missing_audit_objects", [])
             if isinstance(value, str) and value.strip()
         })
         if not missing:
