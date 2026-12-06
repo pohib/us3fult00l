@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from vre.core.scope import ScopeAction
 
@@ -24,6 +24,117 @@ class ExecutionImpactProfile(StrEnum):
     LOW_IMPACT = "low_impact"
     ACTIVE = "active"
     INTRUSIVE = "intrusive"
+
+
+class StealthStrategy(BaseModel):
+    """Campaign-wide visibility and detection-assessment strategy.
+
+    This configuration shapes planning and evidence expectations. It does not
+    grant permissions, bypass policy, or promise that activity is undetectable.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    profile: str = Field(
+        default="standard",
+        pattern=r"^(standard|low_observability|controlled_detection_validation)$",
+    )
+    execution_mode: str = Field(
+        default="analysis",
+        pattern=r"^(simulation|controlled_validation|analysis)$",
+    )
+    request_rate_per_second: int = Field(default=5, ge=1, le=100)
+    max_concurrency: int = Field(default=1, ge=1, le=32)
+    collection_depth: str = Field(
+        default="standard", pattern=r"^(minimal|standard|comprehensive)$"
+    )
+    retry_budget: int = Field(default=2, ge=0, le=10)
+    scheduling_windows: list[str] = Field(default_factory=list, max_length=20)
+    defenders_informed: bool | None = None
+    expected_telemetry: list[str] = Field(default_factory=list, max_length=50)
+    detection_objectives: list[str] = Field(default_factory=list, max_length=20)
+    stop_conditions: list[str] = Field(default_factory=list, max_length=20)
+    recovery_plan: str = Field(default="", max_length=4000)
+    operator_pause_between_phases: bool = False
+
+
+_PHASE_OBJECTIVES: dict[str, str] = {
+    "campaign_planning": "Set visibility objectives, approved windows, expected telemetry, and recovery criteria.",
+    "external_reconnaissance": "Collect the minimum evidence needed to characterize the external attack surface.",
+    "enumeration": "Keep enumeration depth and collection volume aligned with the selected campaign posture.",
+    "vulnerability_assessment": "Correlate candidate weaknesses with evidence while tracking observable test activity.",
+    "exploit_research": "Research exploitability and preconditions without treating research as target execution.",
+    "exploit_poc": "Separate PoC generation from execution and preserve an explicit execution-risk review.",
+    "initial_access": "Distinguish attempted validation from confirmed access and record resulting telemetry.",
+    "internal_reconnaissance": "Keep internal evidence collection tied to the active access context and campaign objectives.",
+    "privilege_escalation": "Track privilege hypotheses, validation outcomes, and corresponding security telemetry.",
+    "persistence_assessment": "Assess persistence exposure through simulation or explicitly controlled validation and track recovery.",
+    "lateral_movement": "Assess candidate paths and trust relationships without inferring a successful transition.",
+    "post_exploitation": "Record the exact permitted observation objective, evidence collected, and residual impact.",
+    "cleanup_recovery": "Verify restoration and account for assessment-created artifacts without altering the audit record.",
+    "reporting": "Report tested coverage, observed telemetry, unknowns, and recovery status.",
+}
+
+
+def build_stealth_phase_context(
+    phase: str,
+    strategy: StealthStrategy | dict[str, object] | None = None,
+) -> dict[str, object]:
+    """Build phase-specific visibility guidance without imposing lifecycle order."""
+    selected = (
+        strategy
+        if isinstance(strategy, StealthStrategy)
+        else StealthStrategy.model_validate(strategy or {})
+    )
+    objective = _PHASE_OBJECTIVES.get(
+        phase,
+        "Apply the campaign visibility objectives to the selected operation and retain attributable evidence.",
+    )
+    if selected.profile == "low_observability":
+        posture = (
+            "Prefer passive or low-impact evidence collection; honor the configured "
+            "rate, concurrency, collection-depth, retry, and scheduling parameters. "
+            "Do not interpret low-observability as invisibility."
+        )
+    elif selected.profile == "controlled_detection_validation":
+        posture = (
+            "Plan a bounded detection-validation exercise around the declared "
+            "objective, expected telemetry, approved window, stop conditions, and "
+            "recovery plan. Compare observed telemetry with expected coverage."
+        )
+    else:
+        posture = (
+            "Use the normal campaign collection posture and preserve complete "
+            "operator-visible activity and evidence provenance."
+        )
+    return {
+        "profile": selected.profile,
+        "execution_mode": selected.execution_mode,
+        "phase": phase,
+        "phase_objective": objective,
+        "collection_posture": posture,
+        "operational_parameters": {
+            "request_rate_per_second": selected.request_rate_per_second,
+            "max_concurrency": selected.max_concurrency,
+            "collection_depth": selected.collection_depth,
+            "retry_budget": selected.retry_budget,
+            "scheduling_windows": list(selected.scheduling_windows),
+        },
+        "expected_telemetry": list(selected.expected_telemetry),
+        "detection_objectives": list(selected.detection_objectives),
+        "defenders_informed": selected.defenders_informed,
+        "stop_conditions": list(selected.stop_conditions),
+        "recovery_plan": selected.recovery_plan,
+        "operator_pause_between_phases": selected.operator_pause_between_phases,
+        "execution_semantics": {
+            "simulation": "Use a harmless simulation or lab harness; do not imply target execution.",
+            "controlled_validation": "Any execution remains subject to independent target/action policy and task lifecycle checks.",
+            "analysis": "Analyze visibility and telemetry without executing a technique.",
+        }[selected.execution_mode],
+        "changes_tool_availability": False,
+        "changes_scope_or_action_permissions": False,
+        "audit_visibility": "All APTT activity remains visible in its operator audit trail.",
+    }
 
 
 class DispatchState(StrEnum):
