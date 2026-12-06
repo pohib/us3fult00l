@@ -2,7 +2,20 @@
 
 from __future__ import annotations
 
+import pytest
+
 from vre.cli.workspace import run_interactive_workspace
+
+
+@pytest.fixture(autouse=True)
+def isolate_workspace_context_file(tmp_path, monkeypatch):
+    from vre.cli.context import WorkspaceContextStore
+
+    monkeypatch.setattr(
+        WorkspaceContextStore,
+        "default_path",
+        staticmethod(lambda: tmp_path / "workspace-context.json"),
+    )
 
 
 def test_workspace_exits_cleanly() -> None:
@@ -154,8 +167,7 @@ def test_workspace_restores_saved_context_and_clear_removes_it(tmp_path, monkeyp
     from vre.cli.context import WorkspaceContext, WorkspaceContextStore
     from vre.storage import create_engagement, create_project
 
-    store = WorkspaceContextStore(tmp_path / "context.json")
-    monkeypatch.setattr("vre.cli.workspace.WorkspaceContextStore", lambda: store)
+    store = WorkspaceContextStore()
     project = create_project("Persistent CLI context project")
     engagement = create_engagement(project.project_id, "Persistent CLI context engagement")
     store.save(WorkspaceContext(project.project_id, engagement.engagement_id))
