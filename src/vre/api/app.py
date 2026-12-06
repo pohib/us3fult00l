@@ -53,6 +53,7 @@ from vre.input.kubernetes_analysis import (
 )
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
+from vre.network_evidence import build_network_evidence_summary
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
@@ -212,6 +213,15 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         persisted_cwe_hypotheses,
         component_research=component_research,
     )
+    evidence_gaps, coverage = build_network_evidence_summary(
+        engagement_id=request.engagement_id,
+        parser=parsed.parser,
+        source_sha256=parsed.source_sha256,
+        services=parsed.services,
+        hosts=parsed.hosts,
+        findings=parsed.findings,
+        recommendations=recommendations,
+    )
     saved_statuses = get_recommendation_statuses(
         [item.recommendation_id for item in recommendations],
         request.engagement_id,
@@ -239,6 +249,8 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
             [*cve_sources, *service_sources, *component_sources]
         )),
         recommendations=recommendations,
+        evidence_gaps=evidence_gaps,
+        coverage=coverage,
     )
     if request.store:
         save_report(report)

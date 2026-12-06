@@ -43,6 +43,17 @@ def test_parse_endpoint_accepts_pasted_nmap_output(monkeypatch) -> None:
     body = response.json()
     assert body["services"][0]["fingerprint"]["product"] == "OpenSSH"
     assert body["hosts"][0]["latency_ms"] == 0.37
+    assert body["evidence_gaps"]
+    gap = body["evidence_gaps"][0]
+    assert gap["domain"] == "network"
+    assert gap["confirmation_status"] == "not_confirmed"
+    assert gap["source_type"] == "normalized_scan_report"
+    assert gap["required_evidence"]
+    assert body["coverage"]["overall_status"] in {"assessed_with_gaps", "assessed"}
+    assert body["coverage"]["dimensions"][0]["domain"] == "network"
+    assert body["recommendations"][0]["evidence_gap_id"] in {
+        item["gap_id"] for item in body["evidence_gaps"]
+    }
 
 
 def test_analyze_endpoint_returns_nuclei_findings() -> None:

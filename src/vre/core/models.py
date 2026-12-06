@@ -321,4 +321,6 @@ class ResearchReport(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     sources_queried: list[str] = Field(default_factory=list)
     recommendations: list[FollowUpRecommendation] = Field(default_factory=list)
+    evidence_gaps: list[EvidenceGapRecord] = Field(default_factory=list)
+    coverage: CoverageSummary | None = None
 
