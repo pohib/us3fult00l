@@ -659,7 +659,9 @@ def engagement_evidence_gaps_endpoint(
     return {
         "engagement_id": engagement_id,
         "cluster_count": len(records),
-        "gap_count": len(gaps[:limit]),
+        "gap_count": len(gaps),
+        "returned_count": min(len(gaps), limit),
+        "truncated_count": max(0, len(gaps) - limit),
         "gaps": gaps[:limit],
         "interpretation": (
             "Only the latest immutable assessment per cluster is represented. "
