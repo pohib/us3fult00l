@@ -1673,3 +1673,13 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Require every normalized component to carry a non-empty package name and a source-format marker matching its CycloneDX/SPDX document.
 - [x] Cover empty, malformed, and valid normalized inventories with resolver unit tests.
 - [ ] Add evidence-backed runtime attribution and package/advisory applicability correlation; inventory presence alone must not create a confirmed finding.
+
+
+
+### OSV PURL identity and version consistency — 2026-12-06
+
+- [x] Correct package-type parsing for normalized PURL identities.
+- [x] Preserve qualifiers and subpaths while excluding only the version from package identity matching.
+- [x] Reject explicit SBOM version values that conflict with the version embedded in the PURL.
+- [x] Cover matching/mismatching architecture qualifiers, package subpaths, and conflicting versions with regression tests.
+- [ ] Add vendor advisory/backport evaluation for distribution packages; unsupported vendor revision semantics must remain unknown.

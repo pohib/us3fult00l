@@ -90,3 +90,62 @@ def test_osv_without_version_is_unknown() -> None:
     status, reason = evaluate_osv_advisory(_advisory(versions=["1.5.0"]), component)
     assert status == "unknown"
     assert "no exact version" in reason
+
+
+
+@pytest.mark.parametrize(
+    ("component_purl", "affected_purl", "expected"),
+    [
+        (
+            "pkg:deb/debian/openssl@3.0.2?arch=amd64",
+            "pkg:deb/debian/openssl?arch=amd64",
+            "affected",
+        ),
+        (
+            "pkg:deb/debian/openssl@3.0.2?arch=amd64",
+            "pkg:deb/debian/openssl?arch=arm64",
+            "unknown",
+        ),
+        (
+            "pkg:generic/library@1.2.3#src/core",
+            "pkg:generic/library#src/core",
+            "affected",
+        ),
+        (
+            "pkg:generic/library@1.2.3#src/core",
+            "pkg:generic/library#src/cli",
+            "unknown",
+        ),
+    ],
+)
+def test_osv_purl_identity_preserves_qualifiers_and_subpath(
+    component_purl: str, affected_purl: str, expected: str
+) -> None:
+    component = ComponentFingerprint(
+        name="library",
+        version="1.2.3" if "generic" in component_purl else "3.0.2",
+        purl=component_purl,
+        ecosystem="Debian" if "deb" in component_purl else "generic",
+        source_format="cyclonedx",
+    )
+    advisory = _advisory(
+        versions=[component.version],
+        package_purl=affected_purl,
+        ecosystem=component.ecosystem or "generic",
+    )
+    assert evaluate_osv_advisory(advisory, component)[0] == expected
+
+
+def test_osv_explicit_component_version_must_match_versioned_purl() -> None:
+    component = ComponentFingerprint(
+        name="example",
+        version="1.5.1",
+        purl="pkg:npm/example@1.5.0",
+        ecosystem="npm",
+        source_format="cyclonedx",
+    )
+    status, reason = evaluate_osv_advisory(
+        _advisory(versions=["1.5.1"]), component
+    )
+    assert status == "unknown"
+    assert "no exact version" in reason

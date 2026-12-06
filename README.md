@@ -440,3 +440,7 @@ DRF source analysis now includes a method/action-specific object-access evidence
 
 
 CWE-639 coverage is planned across **Whitebox**, **Blackbox**, and **Hybrid** assessments. The current Django/DRF source analyzer is a partial Whitebox evidence collector only; framework-independent Blackbox object-level authorization testing and Hybrid correlation are not implemented yet. See the [roadmap](docs/roadmap.md) and [implementation audit](docs/implementation-audit.md) for acceptance criteria and current gaps. A CWE-639 result must be based on reproducible cross-principal object access/impact evidence, not an HTTP status or identifier substitution alone.
+
+
+
+OSV component applicability is evaluated conservatively: package identity retains PURL qualifiers/subpaths, explicit SBOM versions must agree with versioned PURLs, and unsupported/vendor-specific version semantics remain unknown rather than being inferred.

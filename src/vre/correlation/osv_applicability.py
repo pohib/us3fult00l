@@ -98,21 +98,34 @@ def _range_contains(
 def _purl_identity(value: str | None) -> str | None:
     if not isinstance(value, str) or not value.startswith("pkg:"):
         return None
-    path = value[4:].split("?", 1)[0].split("#", 1)[0]
+    path_and_suffix = value[4:]
+    path_and_subpath = path_and_suffix.split("#", 1)
+    path_and_qualifiers = path_and_subpath[0].split("?", 1)
+    path = path_and_qualifiers[0]
+    qualifiers = path_and_qualifiers[1] if len(path_and_qualifiers) == 2 else None
+    subpath = path_and_subpath[1] if len(path_and_subpath) == 2 else None
     if not path or "/" not in path:
         return None
     prefix, final = path.rsplit("/", 1)
     if "@" in final:
         final = final.rsplit("@", 1)[0]
-    return f"{prefix}/{final}" if final else None
+    if not final:
+        return None
+    identity = f"{prefix}/{final}"
+    if qualifiers is not None:
+        identity += f"?{qualifiers}"
+    if subpath is not None:
+        identity += f"#{subpath}"
+    return identity
 
 
 def _purl_parts(value: str | None) -> tuple[str | None, str | None]:
     identity = _purl_identity(value)
     if identity is None:
         return None, None
-    package_type, package_path = identity[4:].split("/", 1)
-    return package_type.casefold(), package_path.rsplit("/", 1)[-1]
+    package_path = identity.split("?", 1)[0].split("#", 1)[0]
+    package_type, package_name = package_path.split("/", 1)
+    return package_type.casefold(), package_name.rsplit("/", 1)[-1]
 
 
 def _package_matches(affected: ComponentAffectedPackage, component: ComponentFingerprint) -> bool:
@@ -135,17 +148,17 @@ def _package_matches(affected: ComponentAffectedPackage, component: ComponentFin
 
 
 def _component_version(component: ComponentFingerprint) -> str | None:
-    if component.version:
-        return component.version.strip() or None
+    purl_version: str | None = None
     purl = component.purl
-    if not isinstance(purl, str) or not purl.startswith("pkg:"):
+    if isinstance(purl, str) and purl.startswith("pkg:"):
+        path = purl[4:].split("?", 1)[0].split("#", 1)[0]
+        final = path.rsplit("/", 1)[-1]
+        if "@" in final:
+            purl_version = final.rsplit("@", 1)[1] or None
+    explicit_version = component.version.strip() if component.version else None
+    if explicit_version and purl_version and explicit_version != purl_version:
         return None
-    path = purl[4:].split("?", 1)[0].split("#", 1)[0]
-    final = path.rsplit("/", 1)[-1]
-    if "@" not in final:
-        return None
-    version = final.rsplit("@", 1)[1]
-    return version or None
+    return explicit_version or purl_version
 
 
 def evaluate_osv_advisory(

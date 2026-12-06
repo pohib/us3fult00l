@@ -1122,3 +1122,12 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Component research now annotates each OSV advisory with a component-specific `affected` / `not_affected` / `unknown` assessment and an explanation. This does not change NVD CVE candidates or claim that an SBOM component is installed on a runtime asset.
 - Added regression coverage for exact package binding, explicit versions, exclusive fixed/limit boundaries, inclusive last-affected boundaries, disjoint intervals, unsupported version syntax, and missing versions.
 - Debian/Alpine/RPM vendor backports and runtime asset attribution remain open work; this evaluator is not a substitute for vendor security tracker evidence.
+
+
+
+## 2026-12-06 — Tighten OSV PURL identity and version consistency
+
+- Fixed PURL parsing for package types with a short type segment; the prior parser sliced the normalized identity as though it still contained the `pkg:` prefix and raised a runtime unpacking error for ordinary records such as `pkg:npm/example`.
+- Package identity comparison now removes only the PURL version while retaining qualifiers and subpath. Different architecture qualifiers or package subpaths therefore cannot collapse into one advisory identity.
+- The evaluator now rejects a component when its explicit SBOM version conflicts with the version embedded in its PURL, including direct evaluator calls outside the research pre-filter.
+- Added regression coverage for exact qualifier/subpath matches, mismatches, and explicit-version/PURL conflicts. This remains conservative advisory applicability—not proof of runtime installation or exploitability.
