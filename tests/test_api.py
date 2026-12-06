@@ -3076,9 +3076,9 @@ def test_core_planner_resolves_network_report_only_for_matching_engagement_and_t
         },
     ).json()
     raw_report = (
-        "Nmap scan report for 192.0.2.44\\n"
-        "Host is up.\\n"
-        "PORT   STATE SERVICE VERSION\\n"
+        "Nmap scan report for 192.0.2.44\n"
+        "Host is up.\n"
+        "PORT   STATE SERVICE VERSION\n"
         "443/tcp open https nginx 1.24.0"
     )
     imported = client.post(
