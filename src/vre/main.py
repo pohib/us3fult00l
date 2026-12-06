@@ -1258,6 +1258,30 @@ def run(argv: Sequence[str] | None = None) -> None:
                         "runtime access. Request/response bodies and source IPs are not "
                         "retained. No findings or Attack Graph edges are created."
                     )
+                if args.audit_events:
+                    runtime_with_audit = correlate_kubernetes_workload_changes(
+                        snapshots[0],
+                        snapshots[1],
+                        changes,
+                        previous_captured_at=datetime.fromisoformat(
+                            args.previous_captured_at.replace("Z", "+00:00")
+                        ),
+                        current_captured_at=datetime.fromisoformat(
+                            args.current_captured_at.replace("Z", "+00:00")
+                        ),
+                        audit_correlations=audit_correlations,
+                    )
+                    result["runtime_correlations"] = [
+                        item.__dict__ for item in runtime_with_audit
+                    ]
+                    result["runtime_audit_correlation_interpretation"] = (
+                        "Only exact workload UID matches with an in-window "
+                        "ResponseComplete 2xx audit response are used for Pod sequence "
+                        "comparison. A preceding response and later Pod creation are "
+                        "temporally compatible, not proof of controller causation, webhook "
+                        "effect on a particular field, or runtime access. No findings or "
+                        "Attack Graph edges are created."
+                    )
                 print(json.dumps(result, ensure_ascii=False, indent=2))
             elif args.asset_action == "list":
                 engagement = get_engagement(args.engagement_id)
