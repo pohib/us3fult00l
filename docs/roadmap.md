@@ -625,30 +625,30 @@ below remain the source of truth for individual acceptance items.
 
 ## Project readiness snapshot — 2026-12-07
 
-**Общая оценка: 33%**. Это взвешенная оценка готовности продукта к целевому состоянию, а не процент написанного кода. Веса фиксированы и в сумме составляют 100%; проценты этапов округляются до целых. Оценка учитывает только работающую функциональность, интеграцию, негативные/граничные тесты, документацию и подтверждение CI. Каталоги возможностей, roadmap-only пункты и UI-заглушки не засчитываются как реализация.
+**Overall readiness: 33%.** This is a weighted estimate of product readiness against the target state, not the percentage of code written. Stage weights are fixed and sum to 100%; stage percentages are rounded to whole numbers. Only working functionality, integration, positive and negative/boundary tests, documentation, and CI evidence count. Capability catalogs, roadmap-only items, and UI placeholders do not count as implementation.
 
-| Этап | Вес | Готовность | Обоснование текущей оценки |
+| Stage | Weight | Readiness | Current assessment |
 |---|---:|---:|---|
-| Самостоятельная основа и архитектура | 8% | 60% | CLI, PostgreSQL, миграции, API, Worker и базовая установка работают; остаются внутренняя миграция namespace, эксплуатационная устойчивость, восстановление и полная platform/release qualification. |
-| Разведка и vulnerability intelligence | 8% | 65% | Работают NVD, CISA KEV, OSV, metadata-источники PoC, кэш и часть vendor-aware SBOM research; не завершены дополнительные официальные источники и полнота доменных исследований. |
-| Нормализация, корреляция и evidence | 10% | 55% | Реализованы нормализованные модели, CPE/OSV applicability, finding registry, provenance, SBOM graph и точная OCI/Docker runtime attribution; остаются универсальная asset correlation, vendor applicability и Attack Graph. |
-| Project/Engagement и исследовательское workspace | 12% | 35% | Есть проекты, engagements, активы/наблюдения, findings, рекомендации, timeline, часть Scope и task/evidence views; нет полного workspace и полной изоляции/управления всеми сущностями. |
-| Сканеры и предметные области | 10% | 35% | Поддержан импорт множества форматов и каталог более 60 инструментов; исполняемый Worker пока ограничен Nmap, дополнительные адаптеры и доменные workflows не завершены. |
-| Task Manager, execution и integrations | 12% | 25% | Реализованы задачи, события, leases, отмена, immutable artifacts и Scope revalidation в Nmap path; остаются полноценные очереди, универсальные gates, дополнительные адаптеры, terminal/session management и recovery. |
-| Детерминированный Core, Discovery и Planner | 20% | 30% | Есть capability registry, evidence-gap follow-up, persistent Core plans, Task handoff и часть Kubernetes/SBOM planning; остаются универсальные Discovery/Classification, Attack Surface Mapper, генерация следующих задач/команд из evidence gaps, Attack Graph и coverage loop. |
-| PoC Engine и exploit engineering | 12% | 10% | Есть поиск и ссылки на публичные PoC; полноценные review, applicability ranking, generation/adaptation, lab validation, diagnostics, revisioning и подтверждение результата отсутствуют. |
-| Post-access lifecycle | 5% | 0% | Access Context, sessions/shells, privilege escalation, internal reconnaissance, persistence, post-exploitation, lateral movement, cleanup/recovery как интегрированный lifecycle ещё не реализованы. |
-| GUI и optional LLM layer | 3% | 0% | Существует ранняя PySide6-оболочка; целевой Tauri 2 + React + TypeScript GUI и LLM client layer не готовы. GUI expansion остаётся после завершения Core, LLM — необязательный последний слой. |
+| Standalone foundation and architecture | 8% | 60% | CLI, PostgreSQL, migrations, API, Worker, and basic installation work; the internal namespace migration, operational resilience, recovery, and full platform/release qualification remain. |
+| Reconnaissance and vulnerability intelligence | 8% | 65% | NVD, CISA KEV, OSV, public PoC metadata sources, caching, and some vendor-aware SBOM research are available; additional official sources and broader domain research remain. |
+| Normalization, correlation, and evidence | 10% | 55% | Normalized models, CPE/OSV applicability, finding registry, provenance, SBOM graph, and exact OCI/Docker runtime attribution are implemented; universal asset correlation, vendor applicability, and the Attack Graph remain. |
+| Projects, Engagements, and assessment workspace | 12% | 35% | Projects, Engagements, assets/observations, findings, recommendations, timeline, and parts of Scope and task/evidence views exist; the complete workspace and full entity isolation/management remain. |
+| Scanners and assessment domains | 10% | 35% | Many scanner formats can be imported and the catalog contains more than 60 tools; the executable Worker is still limited to Nmap, and additional adapters and domain workflows remain. |
+| Task Manager, execution, and integrations | 12% | 25% | Tasks, events, leases, cancellation, immutable artifacts, and Scope revalidation in the Nmap path are implemented; full queue scheduling, universal gates, more adapters, terminal/session management, and recovery remain. |
+| Deterministic Core, Discovery, and Planner | 20% | 30% | Capability registry, evidence-gap follow-up, persistent Core plans, Task handoff, and parts of Kubernetes/SBOM planning exist; universal Discovery/Classification, Attack Surface Mapper, evidence-gap-driven next-task/command generation, Attack Graph, and coverage loop remain. |
+| PoC Engine and exploit engineering | 12% | 10% | Public PoC discovery and references exist; full review, applicability ranking, generation/adaptation, lab validation, diagnostics, revisioning, and result verification remain. |
+| Post-access lifecycle | 5% | 0% | Access Context, sessions/shells, privilege escalation, internal reconnaissance, persistence, post-exploitation, lateral movement, and integrated cleanup/recovery are not implemented. |
+| GUI and optional LLM layer | 3% | 0% | An early PySide6 shell exists; the target Tauri 2 + React + TypeScript GUI and LLM client layer are not ready. GUI expansion follows Core completion; LLM remains an optional final layer. |
 
-Общий показатель рассчитывается так: сумма `вес этапа × готовность этапа`, делённая на 100. На текущих оценках результат — 33.4%, отображается как **33%**. Проценты пересматриваются только при существенном изменении подтверждённого набора критериев. README содержит пользовательское краткое представление этой же таблицы; этот раздел roadmap является источником истины для оценки и весов.
+The overall score is calculated as the sum of `stage weight × stage readiness`, divided by 100. With the current estimates the result is 33.4%, displayed as **33%**. Percentages are reassessed only when the verified set of criteria changes substantially. README contains the user-facing summary of this same weighted snapshot; this roadmap section is the source of truth for stage weights and scores.
 
-### Правила обновления готовности
+### Readiness update rules
 
-- Не повышать процент из-за одного документационного изменения, добавления каталожной записи, прототипа или теста, который не подтверждает пользовательский сценарий.
-- Для повышения этапа должны быть закрыты согласованные функциональные критерии, включая интеграцию с Core и необходимые негативные/граничные сценарии; при необходимости — persistence/recovery и клиентские интерфейсы.
-- При обнаружении регрессии или снятии ранее подтверждённой реализации процент может снижаться.
-- После каждого существенного пересмотра синхронно обновлять этот раздел и блок «Готовность проекта» в README; дату среза менять только при реальном пересчёте.
-- Milestone checkbox остаётся детализацией критериев и не является автоматическим числителем процента: крупные этапы могут включать связанные реализации, описанные в более поздних implementation slices.
+- Do not increase a percentage for a documentation-only change, catalog entry, prototype, or test that does not verify a user workflow.
+- A stage may increase only when its agreed functional criteria are completed, including Core integration and the required negative/boundary cases; persistence/recovery and client interfaces are included where relevant.
+- A percentage may decrease if a regression is found or previously verified functionality is removed.
+- After a substantial reassessment, update this section and the Project Readiness block in README together; change the snapshot date only when the estimate is actually recalculated.
+- Milestone checkboxes describe individual criteria and are not an automatic numerator for the readiness percentage. A major stage may include related implementation slices documented later in this roadmap.
 
 ## Milestone 0 — Standalone foundation
 - [x] Python package and installable CLI
@@ -1728,6 +1728,8 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Complete the parser/client regression suite in CI (run 47703303344: 772 passed, 3 warnings).
 - [x] Integrate the client into Core component research and report evidence; preserve source URL, document revision, canonical content hash, product IDs, exact PURL/CPE identity, vendor status, and RHSA fix references. Attach evidence only on exact component PURL + product CPE + product-tree relationship matches.
 - [x] Distinguish confirmed HTTP 404 (no record), persistent HTTP 429 rate limiting, transport failures, malformed/oversized JSON, and other HTTP/server unavailability through typed source exceptions.
+- [x] Add conservative PURL canonicalization for vendor evidence matching: normalize package type and qualifier-key case, sort qualifiers, reject duplicate/invalid qualifiers, and preserve namespace, package name, version, qualifier values, and subpath; integration regression covers reordered qualifiers.
+- [ ] Verify the canonical PURL matching change in CI before treating it as fully qualified.
 - [ ] Connect vendor status to package applicability without promoting `under_investigation` to affected/fixed or inferring fixed status from upstream versions.
 
 The parser computes a canonical JSON SHA-256 for the validated payload. This is a stable content identity, not a detached vendor signature or a hash of the original wire bytes. The adapter is now connected to Core component research and report serialization, but vendor assertions remain evidence only: package applicability and host-level conclusions are deliberately not inferred from VEX status alone.
