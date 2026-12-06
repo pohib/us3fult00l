@@ -1645,10 +1645,14 @@ def test_kubernetes_workload_pod_template_mutation_paths_preserve_resource_names
 
     create_paths = [path for path in candidates if "create deployments" in
                     path.required_permissions[0]]
-    update_paths = [path for path in candidates if "update deployments" in
-                    path.required_permissions]
-    patch_paths = [path for path in candidates if "patch deployments" in
-                   path.required_permissions]
+    update_paths = [
+        path for path in candidates
+        if any("update deployments" in permission for permission in path.required_permissions)
+    ]
+    patch_paths = [
+        path for path in candidates
+        if any("patch deployments" in permission for permission in path.required_permissions)
+    ]
 
     assert len(create_paths) == 1
     assert create_paths[0].target_name is None
@@ -1735,3 +1739,209 @@ def test_kubernetes_workload_template_control_respects_api_group_and_namespace()
     ] == [
         ("operator", "workload_pod_template_control", "team-a"),
     ]
+
+
+
+def test_kubernetes_workload_template_service_account_and_runtime_pod_correlation() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    deployment_uid = "00000000-0000-0000-0000-000000000391"
+    replica_uid = "00000000-0000-0000-0000-000000000392"
+    pod_uid = "00000000-0000-0000-0000-000000000393"
+    objects = [
+        {
+            "kind": "Deployment",
+            "metadata": {
+                "uid": deployment_uid,
+                "name": "api",
+                "namespace": "production",
+            },
+            "spec": {
+                "template": {
+                    "spec": {
+                        "serviceAccountName": "desired-runtime",
+                        "containers": [{
+                            "name": "api",
+                            "image": "example/api:1",
+                            "env": [{"name": "TOKEN", "value": "must-not-be-retained"}],
+                        }],
+                    },
+                },
+            },
+        },
+        {
+            "kind": "ReplicaSet",
+            "metadata": {
+                "uid": replica_uid,
+                "name": "api-abc",
+                "namespace": "production",
+                "ownerReferences": [{
+                    "uid": deployment_uid,
+                    "kind": "Deployment",
+                    "name": "api",
+                    "controller": True,
+                }],
+            },
+            "spec": {},
+        },
+        {
+            "kind": "Pod",
+            "metadata": {
+                "uid": pod_uid,
+                "name": "api-abc-xyz",
+                "namespace": "production",
+                "ownerReferences": [{
+                    "uid": replica_uid,
+                    "kind": "ReplicaSet",
+                    "name": "api-abc",
+                    "controller": True,
+                }],
+            },
+            "spec": {
+                "serviceAccountName": "actual-runtime",
+                "containers": [{"name": "api", "image": "example/api:1"}],
+            },
+        },
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000394",
+                "name": "workload-editor",
+                "namespace": "production",
+            },
+            "rules": [{
+                "apiGroups": ["apps"],
+                "resources": ["deployments"],
+                "resourceNames": ["api"],
+                "verbs": ["update"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000395",
+                "name": "workload-editor-binding",
+                "namespace": "production",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "workload-editor",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="workload-runtime-correlation"
+    )
+    serialized = inventory.model_dump_json()
+    assert "must-not-be-retained" not in serialized
+
+    paths = analyze_kubernetes_privilege_paths(
+        inventory, analyze_kubernetes_rbac(inventory)
+    )
+    candidate = next(
+        path for path in paths
+        if path.path_kind == "workload_pod_template_control"
+    )
+    assert candidate.configured_service_account_name == "desired-runtime"
+    assert candidate.observed_pod_uids == (pod_uid,)
+    assert candidate.observed_pod_service_account_refs == ("production/actual-runtime",)
+    assert candidate.status == "potential"
+    assert any("does not prove" in item for item in candidate.conditions)
+
+
+def test_kubernetes_cronjob_template_service_account_is_extracted_from_job_template() -> None:
+    obj = {
+        "kind": "CronJob",
+        "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000396",
+            "name": "nightly",
+            "namespace": "production",
+        },
+        "spec": {
+            "schedule": "0 2 * * *",
+            "jobTemplate": {
+                "spec": {
+                    "template": {
+                        "spec": {
+                            "serviceAccountName": "batch-runtime",
+                            "containers": [{"name": "job", "image": "example/job:1"}],
+                        },
+                    },
+                },
+            },
+        },
+    }
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(obj), cluster_id="cronjob-template"
+    )
+    assert inventory.objects[0].spec["template_service_account_name"] == "batch-runtime"
+
+
+def test_kubernetes_cluster_role_workload_targets_span_namespaces() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000397",
+                "name": "global-workload-editor",
+            },
+            "rules": [{
+                "apiGroups": ["apps"],
+                "resources": ["deployments"],
+                "resourceNames": ["api"],
+                "verbs": ["patch"],
+            }],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000398",
+                "name": "global-workload-editor-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "global-workload-editor",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        *[
+            {
+                "kind": "Deployment",
+                "metadata": {
+                    "uid": uid,
+                    "name": "api",
+                    "namespace": namespace,
+                },
+                "spec": {"template": {"spec": {"serviceAccountName": "runtime"}}},
+            }
+            for uid, namespace in (
+                ("00000000-0000-0000-0000-000000000399", "team-a"),
+                ("00000000-0000-0000-0000-000000000400", "team-b"),
+            )
+        ],
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="cluster-role-workloads"
+    )
+    paths = analyze_kubernetes_privilege_paths(
+        inventory, analyze_kubernetes_rbac(inventory)
+    )
+    candidates = [
+        path for path in paths
+        if path.path_kind == "workload_pod_template_control"
+    ]
+    assert {(path.target_name, path.target_namespace) for path in candidates} == {
+        ("api", "team-a"),
+        ("api", "team-b"),
+    }
