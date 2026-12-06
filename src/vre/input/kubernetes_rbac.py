@@ -60,6 +60,14 @@ class KubernetesPrivilegePath:
     required_permissions: tuple[str, ...]
     conditions: tuple[str, ...]
     missing_evidence: tuple[str, ...]
+    action_binding_uid: str | None = None
+    action_role_uid: str | None = None
+    action_rule_index: int | None = None
+    action_api_group: str | None = None
+    action_resource: str | None = None
+    action_verb: str | None = None
+    action_namespace: str | None = None
+    action_resource_name: str | None = None
 
 def _matches(values: tuple[str, ...], requested: str) -> bool:
     return "*" in values or requested in values
@@ -147,6 +155,8 @@ def _risk_indicators(*, api_groups: tuple[str, ...], resources: tuple[str, ...],
         )
     ):
         risks.append("impersonation")
+    if any(verb.startswith("impersonate-on:") for verb in verbs):
+        risks.append("constrained_impersonation_action")
     return tuple(dict.fromkeys(risks))
 
 def analyze_kubernetes_rbac(inventory: KubernetesInventory) -> list[KubernetesRBACGrant]:
@@ -188,9 +198,10 @@ def analyze_kubernetes_rbac(inventory: KubernetesInventory) -> list[KubernetesRB
                 ))
     return grants
 
-def _pod_token_state(pod: KubernetesInventoryItem,
-                     service_accounts: dict[tuple[str, str], KubernetesInventoryItem]
-                     ) -> tuple[str, tuple[str, ...]]:
+def _pod_token_state(
+    pod: KubernetesInventoryItem,
+    service_accounts: dict[tuple[str, str], KubernetesInventoryItem],
+) -> tuple[str, tuple[str, ...]]:
     name = pod.spec.get("serviceAccountName") or "default"
     account = service_accounts.get((pod.namespace or "", str(name)))
     pod_override = pod.spec.get("automountServiceAccountToken")
@@ -471,16 +482,25 @@ def analyze_kubernetes_privilege_paths(
                     ]
                     if grant.resource_names:
                         target_names = list(grant.resource_names)
-                        target_namespaces = [
-                            grant.binding_namespace if grant.binding_kind == "RoleBinding" else None
-                        ] * len(target_names)
+                        target_namespaces = (
+                            [None] * len(target_names)
+                            if api_group == "authentication.k8s.io"
+                            else [
+                                grant.binding_namespace
+                                if grant.binding_kind == "RoleBinding" else None
+                            ] * len(target_names)
+                        )
                     elif known_accounts:
                         target_names = [account.name for account in known_accounts]
                         target_namespaces = [account.namespace for account in known_accounts]
                     else:
                         target_names = [None]
                         target_namespaces = [
-                            grant.binding_namespace if grant.binding_kind == "RoleBinding" else None
+                            grant.binding_namespace
+                            if target_kind == "ServiceAccount"
+                            and api_group == ""
+                            and grant.binding_kind == "RoleBinding"
+                            else None
                         ]
                 else:
                     target_names = list(grant.resource_names) or [None]
@@ -507,6 +527,109 @@ def analyze_kubernetes_privilege_paths(
                          "impersonate-on action permission; feature-gate state is not imported."),
                         ("successful request using impersonation headers",
                          "effective permissions of the impersonated identity"))
+
+    # Correlate constrained impersonation's identity and action grants by exact subject.
+    identity_modes = (
+        ("users", "impersonate:user-info", "user-info", "User"),
+        ("groups", "impersonate:user-info", "user-info", "Group"),
+        ("serviceaccounts", "impersonate:serviceaccount", "serviceaccount", "ServiceAccount"),
+        ("nodes", "impersonate:arbitrary-node", "arbitrary-node", "Node"),
+        ("nodes", "impersonate:associated-node", "associated-node", "Node"),
+    )
+    for identity_grant in resolved:
+        actor_key = (
+            identity_grant.subject_kind,
+            identity_grant.subject_name,
+            identity_grant.actor_namespace,
+        )
+        for resource, identity_verb, mode, target_kind in identity_modes:
+            if not (
+                _matches(identity_grant.api_groups, "authentication.k8s.io")
+                and _matches(identity_grant.resources, resource)
+                and _matches(identity_grant.verbs, identity_verb)
+            ):
+                continue
+            if target_kind in {"User", "Group", "Node"} and not identity_grant.cluster_scoped:
+                continue
+            identity_names = identity_grant.resource_names or (None,)
+            for action_grant in resolved:
+                if (
+                    action_grant.subject_kind,
+                    action_grant.subject_name,
+                    action_grant.actor_namespace,
+                ) != actor_key:
+                    continue
+                if not action_grant.resources:
+                    continue
+                action_namespace = (
+                    None if action_grant.cluster_scoped else action_grant.binding_namespace
+                )
+                action_verbs = tuple(
+                    value for value in action_grant.verbs
+                    if value.startswith(f"impersonate-on:{mode}:")
+                )
+                for encoded_verb in action_verbs:
+                    action_verb = encoded_verb.removeprefix(f"impersonate-on:{mode}:")
+                    if not action_verb:
+                        continue
+                    for action_resource in action_grant.resources:
+                        for action_api_group in action_grant.api_groups:
+                            action_names = action_grant.resource_names or (None,)
+                            for identity_name in identity_names:
+                                for action_name in action_names:
+                                    if len(paths) >= _MAX_PRIVILEGE_PATHS:
+                                        raise ValueError(
+                                            "Kubernetes privilege-path analysis exceeded "
+                                            "50,000 candidates; split the inventory into "
+                                            "smaller snapshots."
+                                        )
+                                    paths.append(KubernetesPrivilegePath(
+                                        cluster_id=identity_grant.cluster_id,
+                                        path_kind="constrained_impersonation_action",
+                                        status="potential",
+                                        actor_kind=identity_grant.subject_kind,
+                                        actor_name=identity_grant.subject_name,
+                                        actor_namespace=identity_grant.actor_namespace,
+                                        target_kind=target_kind,
+                                        target_name=identity_name,
+                                        # A RoleBinding namespace is not the target SA namespace.
+                                        target_namespace=None,
+                                        binding_uid=identity_grant.binding_uid,
+                                        role_uid=identity_grant.role_uid,
+                                        rule_index=identity_grant.rule_index,
+                                        required_permissions=(
+                                            f"{identity_verb} {resource} "
+                                            "(authentication.k8s.io API group)",
+                                            f"{encoded_verb} {action_resource} "
+                                            f"({action_api_group or 'core'} API group)",
+                                        ),
+                                        conditions=(
+                                            "Identity and action grants belong to the same "
+                                            "authenticated subject.",
+                                            "The action permission is scoped by its own "
+                                            "RoleBinding/ClusterRoleBinding and resource rule.",
+                                            "The action grant is not bound to a particular "
+                                            "target identity by Kubernetes constrained "
+                                            "impersonation.",
+                                            "The ConstrainedImpersonation feature gate and "
+                                            "API-server version/configuration are not "
+                                            "established by this inventory.",
+                                        ),
+                                        missing_evidence=(
+                                            "API-server version and ConstrainedImpersonation "
+                                            "feature-gate state",
+                                            "successful authenticated impersonation request",
+                                            "authorization decision for the requested action",
+                                        ),
+                                        action_binding_uid=action_grant.binding_uid,
+                                        action_role_uid=action_grant.role_uid,
+                                        action_rule_index=action_grant.rule_index,
+                                        action_api_group=action_api_group,
+                                        action_resource=action_resource,
+                                        action_verb=action_verb,
+                                        action_namespace=action_namespace,
+                                        action_resource_name=action_name,
+                                    ))
 
     return paths
 
