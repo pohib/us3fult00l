@@ -119,6 +119,8 @@ def _risk_indicators(*, api_groups: tuple[str, ...], resources: tuple[str, ...],
         risks.append("read_secrets")
     if core_api and _matches(resources, "pods/exec") and _matches(verbs, "create"):
         risks.append("pod_exec")
+    if core_api and _matches(resources, "nodes/proxy") and _matches(verbs, "get"):
+        risks.append("kubelet_api_proxy_access")
     if core_api and _matches(resources, "pods/ephemeralcontainers") and any(
         _matches(verbs, verb) for verb in ("update", "patch")
     ):
@@ -287,6 +289,34 @@ def analyze_kubernetes_privilege_paths(
                      "are not verified."),
                     ("TokenRequest response", "token audience and expiration",
                      "successful authentication with the issued token"))
+
+        if "kubelet_api_proxy_access" in grant.risk_indicators:
+            for target_name in grant.resource_names or (None,):
+                if grant_allows_resource(
+                    grant, verb="get", api_group="", resource="nodes/proxy",
+                    namespace=None, resource_name=target_name,
+                ):
+                    add(
+                        "kubelet_api_proxy_access", "Node", target_name, None,
+                        ("get nodes/proxy (core API group)",),
+                        (
+                            "Kubernetes documents that get on nodes/proxy is not "
+                            "read-only and can authorize kubelet endpoints capable of "
+                            "executing commands in containers on the node.",
+                            "Fine-grained kubelet authorization may authorize selected "
+                            "endpoints separately before falling back to nodes/proxy.",
+                            "The imported RBAC snapshot does not establish kubelet "
+                            "authentication/authorization configuration, endpoint "
+                            "reachability, or a successful request.",
+                        ),
+                        (
+                            "Node identity and current workloads on the node",
+                            "kubelet authentication and authorization configuration",
+                            "KubeletFineGrainedAuthz behavior and endpoint-specific "
+                            "authorization result",
+                            "reachable kubelet endpoint and observed operation",
+                        ),
+                    )
 
         if "pod_exec" in grant.risk_indicators:
             targets = [pod for pod in pods if grant_allows_resource(
