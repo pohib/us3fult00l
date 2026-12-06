@@ -88,7 +88,9 @@ def _walk_product_branches(
             if visited > _MAX_PRODUCTS:
                 raise SourceUnavailableError("Red Hat CSAF product tree exceeds its size limit.")
             if not isinstance(branch, dict):
-                raise SourceUnavailableError("Red Hat CSAF product tree contains an invalid branch.")
+                raise SourceUnavailableError(
+                    "Red Hat CSAF product tree contains an invalid branch."
+                )
             category = _bounded_text(branch.get("category"), limit=64)
             name = _bounded_text(branch.get("name"), limit=1024)
             if category is None or name is None:
@@ -115,7 +117,9 @@ def _walk_product_branches(
                 entry = RedHatProduct(product_id, product_name, purl, cpe, path)
                 previous = products.get(product_id)
                 if previous is not None and previous != entry:
-                    raise SourceUnavailableError("Red Hat CSAF product_id is defined inconsistently.")
+                    raise SourceUnavailableError(
+                        "Red Hat CSAF product_id is defined inconsistently."
+                    )
                 products[product_id] = entry
             children = branch.get("branches", [])
             if children is None:
@@ -154,7 +158,9 @@ def parse_redhat_vex(
         or publisher.get("namespace") != "https://www.redhat.com"
         or publisher.get("category") != "vendor"
     ):
-        raise SourceUnavailableError("CSAF publisher identity does not match Red Hat Product Security.")
+        raise SourceUnavailableError(
+            "CSAF publisher identity does not match Red Hat Product Security."
+        )
 
     tracking = document.get("tracking")
     if not isinstance(tracking, dict):
@@ -202,11 +208,15 @@ def parse_redhat_vex(
             or parent_ref not in products
             or full_id is None
         ):
-            raise SourceUnavailableError("Red Hat CSAF component relationship has dangling references.")
+            raise SourceUnavailableError(
+                "Red Hat CSAF component relationship has dangling references."
+            )
         relationship_value = (component_ref, parent_ref)
         previous = component_relationships.get(full_id)
         if previous is not None and previous != relationship_value:
-            raise SourceUnavailableError("Red Hat CSAF full product ID has conflicting relationships.")
+            raise SourceUnavailableError(
+                "Red Hat CSAF full product ID has conflicting relationships."
+            )
         component_relationships[full_id] = relationship_value
 
     vulnerabilities = payload.get("vulnerabilities")
@@ -219,7 +229,9 @@ def parse_redhat_vex(
         and item["cve"].casefold() == normalized_cve.casefold()
     ]
     if len(matching) != 1:
-        raise SourceUnavailableError("Red Hat CSAF document does not contain exactly the requested CVE.")
+        raise SourceUnavailableError(
+            "Red Hat CSAF document does not contain exactly the requested CVE."
+        )
     vulnerability = matching[0]
     product_status = vulnerability.get("product_status")
     if not isinstance(product_status, dict):
@@ -265,7 +277,11 @@ def parse_redhat_vex(
                 )
             seen_status_product_ids.add(product_id)
             relation = component_relationships.get(product_id)
-            component_id = relation[0] if relation else product_id if product_id in products else None
+            component_id = (
+                relation[0]
+                if relation
+                else product_id if product_id in products else None
+            )
             parent_id = relation[1] if relation else None
             component = products.get(component_id) if component_id else None
             parent = products.get(parent_id) if parent_id else None
@@ -285,7 +301,12 @@ def parse_redhat_vex(
     source = _safe_reference(source_url)
     if source is None:
         raise ValueError("A canonical HTTPS source URL is required.")
-    canonical_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    canonical_bytes = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode()
     return RedHatVexDocument(
         cve_id=normalized_cve,
         document_version=version,
