@@ -1118,7 +1118,11 @@ def core_operation_plan_task_results_endpoint(
         "engagement_id": engagement_id,
         "plan_id": plan_id,
         "task_results": results,
-    @app.post(
+        "evidence_promotion": "requires_semantic_review",
+    }
+
+
+@app.post(
     "/v1/engagements/{engagement_id}/operation-plans/{plan_id}/tasks"
 )
 def core_operation_plan_task_handoff_endpoint(
@@ -1147,10 +1151,6 @@ def core_operation_plan_task_handoff_endpoint(
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-e,
-            "automatic_execution": False,
-        },
-    }
 
 
 @app.get("/v1/engagements/{engagement_id}/coverage")
