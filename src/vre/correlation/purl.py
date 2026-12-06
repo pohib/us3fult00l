@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import quote, unquote
 
 
 def canonicalize_purl(value: str | None) -> str | None:
@@ -28,17 +28,21 @@ def canonicalize_purl(value: str | None) -> str | None:
 
     qualifiers: list[tuple[str, str]] = []
     if query_separator and query:
-        try:
-            pairs = parse_qsl(
-                query,
-                keep_blank_values=True,
-                strict_parsing=True,
-                max_num_fields=64,
-            )
-        except ValueError:
+        raw_pairs = query.split("&")
+        if len(raw_pairs) > 64:
             return None
         seen: set[str] = set()
-        for key, item in pairs:
+        for raw_pair in raw_pairs:
+            raw_key, separator, raw_value = raw_pair.partition("=")
+            if not separator:
+                return None
+            if re.search(r"%(?![0-9a-fA-F]{2})", raw_key + raw_value):
+                return None
+            try:
+                key = unquote(raw_key, errors="strict")
+                item = unquote(raw_value, errors="strict")
+            except UnicodeDecodeError:
+                return None
             normalized_key = key.casefold()
             if (
                 re.fullmatch(r"[a-z0-9._-]+", normalized_key) is None
@@ -50,7 +54,11 @@ def canonicalize_purl(value: str | None) -> str | None:
 
     canonical = f"pkg:{package_type}/{path}"
     if qualifiers:
-        canonical += "?" + urlencode(sorted(qualifiers))
+        encoded = "&".join(
+            f"{quote(key, safe='-._~')}={quote(item, safe='-._~')}"
+            for key, item in sorted(qualifiers)
+        )
+        canonical += "?" + encoded
     if fragment_separator:
         canonical += f"#{fragment}"
     return canonical
