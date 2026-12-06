@@ -2210,12 +2210,12 @@ def test_kubernetes_workload_runtime_correlation_uses_owner_uids_and_capture_win
         f"{new_pod_uid}=created_within_observation_window",
     )
     assert deployment.current_pod_service_account_refs == (
-        f"{new_pod_uid}=production/api-admin",
         f"{old_pod_uid}=production/api-readonly",
+        f"{new_pod_uid}=production/api-admin",
     )
     assert deployment.runtime_service_account_comparisons == (
-        f"{new_pod_uid}=matches",
         f"{old_pod_uid}=differs",
+        f"{new_pod_uid}=matches",
     )
     assert deployment.temporal_assessment == "created_within_window_order_ambiguous"
     assert deployment.causal_link_established is False
