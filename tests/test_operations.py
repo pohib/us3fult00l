@@ -232,6 +232,7 @@ def test_backward_branch_discloses_provider_entry_points_and_own_prerequisites()
         "entry_point",
         "inputs",
         "evidence_key",
+        "source_context_key",
         "impact_profile",
         "source_target",
         "expected_present",
@@ -242,6 +243,7 @@ def test_backward_branch_discloses_provider_entry_points_and_own_prerequisites()
             "ip",
             {"target": "192.0.2.11"},
             "network.hosts",
+            "target",
             "passive",
             "192.0.2.10",
             False,
@@ -260,6 +262,7 @@ def test_backward_branch_discloses_provider_entry_points_and_own_prerequisites()
             "web_url",
             {"base_url": "https://app.example.test"},
             "web.endpoints",
+            "base_url",
             "low_impact",
             "https://other.example.test",
             False,
@@ -278,6 +281,7 @@ def test_backward_branch_discloses_provider_entry_points_and_own_prerequisites()
             "sbom",
             {"source_ref": "sbom:sha256:abc"},
             "source.components",
+            "source_ref",
             "passive",
             "sbom:sha256:other",
             False,
@@ -298,6 +302,7 @@ def test_reviewed_evidence_is_bound_to_the_selected_operation_context(
     entry_point: str,
     inputs: dict[str, str],
     evidence_key: str,
+    source_context_key: str,
     impact_profile: str,
     source_target: str,
     expected_present: bool,
@@ -315,7 +320,7 @@ def test_reviewed_evidence_is_bound_to_the_selected_operation_context(
         verified_evidence={
             evidence_key: {
                 "resolver": "operator_reviewed_core_task_artifact",
-                "sources": [{"target": source_target, "integrity_verified": True}],
+                "sources": [{source_context_key: source_target, "integrity_verified": True}],
             },
         },
     )
