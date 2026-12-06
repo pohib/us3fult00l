@@ -375,7 +375,8 @@ def analyze_kubernetes_privilege_paths(
                             tuple(f"{verb} {resource}" for verb in allowed_verbs),
                             ("Additional bind authorization may be required to grant permissions "
                              "beyond current rights.",
-                             "RoleBinding is namespace-scoped; ClusterRoleBinding is cluster-scoped."),
+                             ("RoleBinding is namespace-scoped; "
+                              "ClusterRoleBinding is cluster-scoped.")),
                             ("target roleRef and subjects",
                              "bind authorization and admission result"))
 
@@ -429,7 +430,7 @@ def analyze_kubernetes_privilege_paths(
                     target_names = list(grant.resource_names) or [None]
                     target_namespaces = [None] * len(target_names)
 
-                for target_name, target_namespace in zip(target_names, target_namespaces):
+                for target_name, target_namespace in zip(target_names, target_namespaces, strict=True):
                     if target_kind == "ServiceAccount" and grant.resource_names and (
                         target_namespace is None and grant.binding_kind == "RoleBinding"
                     ):
