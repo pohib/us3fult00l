@@ -918,11 +918,35 @@ def test_cli_diff_kubernetes_workload_templates(tmp_path: Path, capsys) -> None:
         include_new_pod=True,
     )
 
+    audit = tmp_path / "audit.json"
+    audit.write_text(json.dumps([{
+        "apiVersion": "audit.k8s.io/v1",
+        "kind": "Event",
+        "auditID": "cli-audit-event",
+        "stage": "ResponseComplete",
+        "stageTimestamp": "2026-12-06T05:30:00Z",
+        "verb": "patch",
+        "user": {"username": "system:serviceaccount:ops:deployer"},
+        "objectRef": {
+            "apiGroup": "apps",
+            "apiVersion": "v1",
+            "resource": "deployments",
+            "namespace": "production",
+            "name": "api",
+            "uid": uid,
+        },
+        "responseStatus": {"code": 200},
+        "requestObject": {"spec": {"template": {"spec": {
+            "containers": [{"env": [{"name": "TOKEN", "value": "do-not-export"}]}],
+        }}}},
+    }]), encoding="utf-8")
+
     run([
         "assets", "diff-kubernetes-templates", "--cluster-id", "cluster-cli",
         str(before), str(after),
         "--previous-captured-at", "2026-12-06T05:00:00Z",
         "--current-captured-at", "2026-12-06T06:00:00Z",
+        "--audit-events", str(audit),
     ])
 
     output = json.loads(capsys.readouterr().out)
@@ -945,3 +969,12 @@ def test_cli_diff_kubernetes_workload_templates(tmp_path: Path, capsys) -> None:
     assert "resourceVersion is not a timestamp" in (
         output["runtime_correlation_interpretation"]
     )
+    assert output["audit_event_count"] == 1
+    assert output["audit_correlation_count"] == 1
+    audit_correlation = output["audit_correlations"][0]
+    assert audit_correlation["audit_id"] == "cli-audit-event"
+    assert audit_correlation["identity_match"] == "uid"
+    assert audit_correlation["event_outcome"] == "successful_api_response"
+    assert audit_correlation["temporal_match"] is True
+    assert audit_correlation["causal_link_established"] is False
+    assert "do-not-export" not in json.dumps(output)
