@@ -566,3 +566,12 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Added distinct asset identities for RBAC roles, bindings, ServiceAccounts, and external principals, plus evidence-backed grants_role, binds_subject, and uses_service_account relationships. RoleBinding subject references are not treated as proof of authentication, token possession, effective authorization, or compromise.
 - Added PostgreSQL migration 0018 and parser regression tests for cluster-scoped resources, invalid role references/subjects, and secret minimization.
 - Remaining work: validate migration and full CI, add RBAC persistence/API/CLI integration tests, and derive permission/effective-access analysis only after explicit subject, namespace, resource, and verb correlation. Do not equate a Role rule or binding with a reachable privilege-escalation path.
+
+
+## 2026-12-06 Kubernetes RBAC analysis
+
+- Added deterministic grant resolution from imported Role/ClusterRole and RoleBinding/ClusterRoleBinding records to explicit User, Group, and ServiceAccount subjects.
+- Added resource authorization evaluation across verb, API group, resource, resourceNames, and namespace. A RoleBinding referencing a ClusterRole remains namespace-scoped; only ClusterRoleBinding grants cluster scope. resourceNames are matched literally, not treated as wildcards.
+- Added non-resource URL matching and bounded risk indicators for wildcard authorization, Secret reads, Pod creation/exec, RBAC mutation, service-account token creation, and impersonation.
+- Results are analytical grant records, not confirmed vulnerabilities. The analyzer does not infer token possession, authentication, effective runtime identity, admission behavior, reachable network paths, or successful privilege escalation. Missing role objects yield no resolved grant rather than guessed access.
+- Parser and storage tests cover RBAC resource normalization, secret minimization, persisted graph edges, and deterministic permission checks. CI validation is pending after lint corrections.
