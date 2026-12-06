@@ -1595,3 +1595,62 @@ def test_kubernetes_rbac_inventory_persists_role_bindings_and_pod_identity_edges
         and item.evidence["subject"]["kind"] == "User"
     )
     assert principal_edge.evidence["subject"]["name"] == "operator@example.test"
+
+
+def test_kubernetes_assessment_history_is_immutable_and_engagement_scoped() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        get_kubernetes_assessment_analysis,
+        list_kubernetes_assessment_analyses,
+        save_kubernetes_assessment_analysis,
+    )
+
+    project = create_project("Kubernetes assessment history")
+    engagement = create_engagement(project.project_id, "History retention")
+    start = datetime(2026, 12, 6, 5, tzinfo=UTC)
+    analysis = {
+        "analysis_type": "kubernetes_inventory_rbac_temporal",
+        "cluster_id": "history-cluster",
+        "findings_created": False,
+        "attack_graph_edges_created": False,
+        "confirmation_status": "not_confirmed",
+        "marker": "original-snapshot",
+    }
+    digest_a = "a" * 64
+    digest_b = "b" * 64
+    digest_c = "c" * 64
+    saved = save_kubernetes_assessment_analysis(
+        engagement.engagement_id,
+        cluster_id="history-cluster",
+        previous_source_sha256=digest_a,
+        current_source_sha256=digest_b,
+        audit_source_sha256=digest_c,
+        previous_source_size_bytes=100,
+        current_source_size_bytes=120,
+        audit_source_size_bytes=80,
+        previous_captured_at=start,
+        current_captured_at=start + timedelta(hours=1),
+        analyzer_version="1.0",
+        analysis=analysis,
+        created_by="analyst",
+    )
+
+    listed = list_kubernetes_assessment_analyses(engagement.engagement_id)
+    assert len(listed) == 1
+    assert listed[0]["analysis_id"] == saved["analysis_id"]
+    assert "analysis" not in listed[0]
+    assert listed[0]["previous_source_sha256"] == digest_a
+
+    loaded = get_kubernetes_assessment_analysis(
+        engagement.engagement_id, saved["analysis_id"]
+    )
+    assert loaded is not None
+    assert loaded["analysis"] == analysis
+    assert loaded["created_by"] == "analyst"
+    assert get_kubernetes_assessment_analysis(
+        str(uuid4()), saved["analysis_id"]
+    ) is None
+
