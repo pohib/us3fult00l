@@ -185,6 +185,8 @@ class ComponentAdvisory(BaseModel):
     affected_packages: list[ComponentAffectedPackage] = Field(default_factory=list)
     queried_purl: str | None = None
     queried_version: str
+    applicability_subject: Literal["component", "source_package"] = "component"
+    source_component_ref: str | None = None
     component_applicability: Literal["affected", "not_affected", "unknown"] = "unknown"
     component_applicability_reason: str = ""
 
