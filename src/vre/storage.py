@@ -3998,6 +3998,10 @@ def save_kubernetes_assessment_analysis(
     ) is not False:
         raise ValueError("Kubernetes analysis persistence cannot accept promoted hypotheses.")
 
+    analysis_payload = json.dumps(
+        analysis, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    analysis_sha256 = hashlib.sha256(analysis_payload.encode("utf-8")).hexdigest()
     analysis_id = str(uuid4())
     created_at = datetime.now(UTC)
     with _connect() as connection:
@@ -4012,17 +4016,18 @@ def save_kubernetes_assessment_analysis(
             INSERT INTO kubernetes_assessment_analyses (
                 analysis_id, engagement_id, cluster_id,
                 previous_source_sha256, current_source_sha256, audit_source_sha256,
-                previous_source_size_bytes, current_source_size_bytes, audit_source_size_bytes,
+                analysis_sha256, previous_source_size_bytes, current_source_size_bytes,
+                audit_source_size_bytes,
                 previous_captured_at, current_captured_at, analyzer_version,
                 analysis_json, created_by, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 analysis_id, engagement_id, cluster_id,
                 previous_source_sha256, current_source_sha256, audit_source_sha256,
-                previous_source_size_bytes, current_source_size_bytes, audit_source_size_bytes,
-                previous_captured_at, current_captured_at, analyzer_version,
-                json.dumps(analysis, ensure_ascii=False), actor, created_at,
+                analysis_sha256, previous_source_size_bytes, current_source_size_bytes,
+                audit_source_size_bytes, previous_captured_at, current_captured_at,
+                analyzer_version, analysis_payload, actor, created_at,
             ),
         )
     return {
@@ -4032,6 +4037,7 @@ def save_kubernetes_assessment_analysis(
         "previous_source_sha256": previous_source_sha256,
         "current_source_sha256": current_source_sha256,
         "audit_source_sha256": audit_source_sha256,
+        "analysis_sha256": analysis_sha256,
         "previous_source_size_bytes": previous_source_size_bytes,
         "current_source_size_bytes": current_source_size_bytes,
         "audit_source_size_bytes": audit_source_size_bytes,
@@ -4052,6 +4058,7 @@ def _kubernetes_analysis_record(row: Any, *, include_analysis: bool) -> dict[str
         "previous_source_sha256": row["previous_source_sha256"],
         "current_source_sha256": row["current_source_sha256"],
         "audit_source_sha256": row["audit_source_sha256"],
+        "analysis_sha256": row["analysis_sha256"],
         "previous_source_size_bytes": row["previous_source_size_bytes"],
         "current_source_size_bytes": row["current_source_size_bytes"],
         "audit_source_size_bytes": row["audit_source_size_bytes"],
@@ -4062,7 +4069,13 @@ def _kubernetes_analysis_record(row: Any, *, include_analysis: bool) -> dict[str
         "created_at": row["created_at"],
     }
     if include_analysis:
-        record["analysis"] = _json_load(row["analysis_json"])
+        analysis = _json_load(row["analysis_json"])
+        payload = json.dumps(
+            analysis, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        if hashlib.sha256(payload).hexdigest() != row["analysis_sha256"]:
+            raise RuntimeError("Stored Kubernetes assessment result failed SHA-256 integrity.")
+        record["analysis"] = analysis
     return record
 
 
