@@ -462,6 +462,10 @@ def summarize_kubernetes_privilege_analysis(
         "grants": [asdict(grant) for grant in grants],
         "privilege_path_count": len(paths),
         "privilege_paths": [asdict(path) for path in paths],
+        "analysis_kind": "static_inventory_rbac",
+        "evidence_level": "configuration_derived",
+        "confirmation_status": "not_confirmed",
+        "planner_integration": "not_connected",
         "graph_persistence": "inventory_relationships_only",
         "hypotheses_persisted_as_attack_graph_edges": False,
     }
