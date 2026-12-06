@@ -215,3 +215,4 @@ class KubernetesAssessmentAnalysisRequest(BaseModel):
     cluster_name: str | None = Field(default=None, max_length=256)
     previous_captured_at: datetime
     current_captured_at: datetime
+    created_by: str = Field(default="operator", min_length=1, max_length=256)
