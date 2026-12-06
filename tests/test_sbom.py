@@ -305,7 +305,10 @@ def test_cyclonedx_extracts_only_explicit_immutable_image_digest_properties() ->
                 "name": "payments-api",
                 "properties": [
                     {"name": "org.opencontainers.image.digest", "value": digest},
-                    {"name": "oci.image.digest", "value": "registry.example.test/api@sha256:" + "b" * 64},
+                    {
+                        "name": "oci.image.digest",
+                        "value": "registry.example.test/api@sha256:" + "b" * 64,
+                    },
                     {"name": "docker.image.digest", "value": "registry.example.test/api:latest"},
                 ],
             }

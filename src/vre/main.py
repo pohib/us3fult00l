@@ -335,7 +335,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--type", dest="relationship_type",
         choices=(
             "contains_component", "runs_component", "serves_application",
-            "hosts_service", "depends_on", "runs_image", "runs_on_host", "has_manifest", "describes_image",
+            "hosts_service", "depends_on", "runs_image", "runs_on_host",
+            "has_manifest", "describes_image",
         ),
         required=True,
     )

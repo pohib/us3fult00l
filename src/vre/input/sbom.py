@@ -80,7 +80,9 @@ def _cyclonedx_image_digests(
                 continue
             digest = _image_digest(item.get("value"))
             if digest is None:
-                warnings.append(f"CycloneDX image digest property {name!r} is not immutable SHA-256.")
+                warnings.append(
+                    f"CycloneDX image digest property {name!r} is not immutable SHA-256."
+                )
                 continue
             if digest not in digests:
                 digests.append(digest)
