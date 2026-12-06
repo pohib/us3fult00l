@@ -360,7 +360,7 @@ def test_rocky_linux_osv_ranges_use_release_bound_rpm_evr(
         version=version,
         purl=(
             f"pkg:rpm/rocky-linux/openssl@{version}"
-            f"?arch=x86_64&epoch={epoch}&distro=rocky-linux-9"
+            f"?arch=x86_64&epoch={epoch}&distro=rocky-9"
         ),
         ecosystem="Rocky Linux:9",
         source_format="cyclonedx",
@@ -389,7 +389,7 @@ def test_rpm_release_mismatch_and_red_hat_product_stream_require_explicit_scope(
         version="1.2.3-4.el9",
         purl=(
             "pkg:rpm/rocky-linux/openssl@1.2.3-4.el9"
-            "?arch=x86_64&distro=rocky-linux-8"
+            "?arch=x86_64&distro=rocky-8"
         ),
         ecosystem="Rocky Linux:9",
         source_format="cyclonedx",
