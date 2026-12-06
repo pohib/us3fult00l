@@ -544,7 +544,9 @@ def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, in
                 or len(raw_content) != row["size_bytes"]
                 or hashlib.sha256(bytes(raw_content)).hexdigest() != row["sbom_sha256"]
             ):
-                raise RuntimeError("Stored SBOM artifact failed runtime attribution integrity checks.")
+                raise RuntimeError(
+                    "Stored SBOM artifact failed runtime attribution integrity checks."
+                )
             # Legacy SBOM rows created before normalized metadata integrity
             # hashes were introduced remain readable but cannot be used for joins.
             if (
@@ -563,7 +565,9 @@ def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, in
                 != row["normalized_report_sha256"]
                 or _json_text_sha256(row["document_json_text"]) != row["document_sha256"]
             ):
-                raise RuntimeError("Stored SBOM normalized metadata failed runtime attribution integrity checks.")
+                raise RuntimeError(
+                    "Stored SBOM normalized metadata failed runtime attribution integrity checks."
+                )
             report_payload = _json_load(row["report_json"])
             document_payload = _json_load(row["document_json"])
             if (
@@ -572,7 +576,9 @@ def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, in
                 or report_payload.get("engagement_id") != engagement_id
                 or report_payload.get("source_sha256") != row["sbom_sha256"]
             ):
-                raise RuntimeError("Stored SBOM report is not bound to its engagement and source artifact.")
+                raise RuntimeError(
+                    "Stored SBOM report is not bound to its engagement and source artifact."
+                )
             document = SBOMDocumentMetadata.model_validate(document_payload)
             report_document = report_payload.get("sbom_document")
             if (
@@ -580,7 +586,9 @@ def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, in
                 or SBOMDocumentMetadata.model_validate(report_document).model_dump(mode="json")
                 != document.model_dump(mode="json")
             ):
-                raise RuntimeError("Stored SBOM document metadata does not match its report snapshot.")
+                raise RuntimeError(
+                    "Stored SBOM document metadata does not match its report snapshot."
+                )
             components_payload = report_payload.get("components")
             if not isinstance(components_payload, list):
                 raise RuntimeError("Stored SBOM component inventory is malformed.")
@@ -647,14 +655,27 @@ def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, in
                     or not isinstance(row["artifact_sha256"], str)
                     or not digest_pattern.fullmatch(row["artifact_sha256"])
                 ):
-                    raise RuntimeError("Stored Docker inventory import has an invalid source digest.")
+                    raise RuntimeError(
+                        "Stored Docker inventory import has an invalid source digest."
+                    )
                 payload = _json_load(bytes(artifact_content))
-                if not isinstance(payload, dict) or payload.get("source_sha256") != row["source_sha256"]:
-                    raise RuntimeError("Docker inventory artifact is not bound to its import source digest.")
+                if (
+                    not isinstance(payload, dict)
+                    or payload.get("source_sha256") != row["source_sha256"]
+                ):
+                    raise RuntimeError(
+                        "Docker inventory artifact is not bound to its import source digest."
+                    )
                 inventory = model_type.model_validate({**payload, "source_content": ""})
-                items = inventory.containers if isinstance(inventory, DockerInventory) else inventory.images
+                items = (
+                    inventory.containers
+                    if isinstance(inventory, DockerInventory)
+                    else inventory.images
+                )
                 if len(items) != row["item_count"]:
-                    raise RuntimeError("Docker inventory item count does not match its import record.")
+                    raise RuntimeError(
+                        "Docker inventory item count does not match its import record."
+                    )
                 identity = (row["source_sha256"], row["artifact_sha256"])
                 if identity in seen:
                     continue
