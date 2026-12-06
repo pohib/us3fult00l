@@ -2879,3 +2879,91 @@ def test_core_operation_plan_history_is_engagement_scoped() -> None:
         f"/v1/engagements/{second['engagement_id']}/operation-plans/{plan['plan_id']}"
     )
     assert foreign.status_code == 404
+
+
+def test_core_network_artifact_evidence_rejects_task_target_tampering() -> None:
+    import json
+
+    from vre.storage import _connect, resolve_core_task_artifact_evidence, save_task_artifact
+
+    project = client.post("/v1/projects", json={"name": "Network evidence target binding"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Network target binding",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    base = f"/v1/engagements/{engagement['engagement_id']}"
+    planned = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "network.service_inventory",
+            "entry_point": "network_target",
+            "inputs": {"target": "198.51.100.59"},
+        },
+    )
+    assert planned.status_code == 200
+    plan = planned.json()
+    assert plan["status"] == "ready_for_analysis"
+
+    handoff = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/tasks",
+        json={
+            "target": "198.51.100.59",
+            "tool_id": "nmap",
+            "idempotency_key": "network-target-evidence-001",
+            "created_by": "network-reviewer",
+        },
+    )
+    assert handoff.status_code == 200
+    task_id = handoff.json()["task"]["task_id"]
+    for action in ("operator_start", "dispatch"):
+        transitioned = client.post(
+            f"/v1/tasks/{task_id}/transition",
+            json={"action": action, "actor": "network-worker"},
+        )
+        assert transitioned.status_code == 200
+    completed = client.post(
+        f"/v1/tasks/{task_id}/transition",
+        json={
+            "action": "complete",
+            "actor": "network-worker",
+            "result": {"hosts": 1, "services": 1},
+        },
+    )
+    assert completed.status_code == 200
+
+    artifact = save_task_artifact(
+        task_id,
+        name="network-inventory.json",
+        media_type="application/json",
+        content=b'{"hosts":[{"address":"198.51.100.59"}]}',
+        actor="network-worker",
+    )
+    accepted = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/artifacts/{artifact['artifact_id']}/review",
+        json={
+            "decision": "accepted",
+            "evidence_category": "network.services",
+            "actor": "network-reviewer",
+            "rationale": "The inventory artifact was checked against the requested target.",
+        },
+    )
+    assert accepted.status_code == 200
+    resolved = resolve_core_task_artifact_evidence(engagement["engagement_id"])
+    assert resolved["network.services"]["sources"][0]["target"] == "198.51.100.59"
+
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET target = ? WHERE task_id = ?",
+            ("198.51.100.60", task_id),
+        )
+    assert resolve_core_task_artifact_evidence(engagement["engagement_id"]) == {}
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET target = ? WHERE task_id = ?",
+            ("198.51.100.59", task_id),
+        )
+    assert resolve_core_task_artifact_evidence(engagement["engagement_id"]) == resolved
