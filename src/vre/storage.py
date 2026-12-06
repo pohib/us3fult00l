@@ -205,6 +205,8 @@ def verify_database_connection() -> None:
             "container_inventory_imports",
             "kubernetes_inventory_imports",
             "kubernetes_assessment_analyses",
+            "engagement_evidence_gaps",
+            "evidence_gap_events",
             "assets",
             "engagement_assets",
             "asset_observations",
@@ -3916,6 +3918,303 @@ def list_cwe_hypothesis_events(
         )
         for row in rows
     ]
+
+
+def sync_engagement_evidence_gaps(
+    engagement_id: str,
+    gaps: list[dict[str, object]],
+    *,
+    source_record_type: str,
+    source_record_id: str,
+    source_record_sha256: str,
+    actor: str = "evidence_ingestion",
+) -> list[dict[str, object]]:
+    """Upsert observed gap snapshots without overwriting analyst lifecycle decisions."""
+    normalized_actor = actor.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Evidence gap actor must contain 1 to 256 characters.")
+    if source_record_type not in {"scan_report", "kubernetes_assessment_analysis"}:
+        raise ValueError("Unsupported evidence gap source record type.")
+    if not source_record_id.strip() or len(source_record_id) > 128:
+        raise ValueError("Evidence gap source record ID must contain 1 to 128 characters.")
+    if (
+        len(source_record_sha256) != 64
+        or any(char not in "0123456789abcdef" for char in source_record_sha256)
+    ):
+        raise ValueError("Evidence gap source digest must be lowercase SHA-256.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError("Evidence gaps require an existing engagement.")
+        for gap in gaps:
+            gap_id = str(gap.get("gap_id") or "")
+            domain = str(gap.get("domain") or "")
+            source_type = str(gap.get("source_type") or "")
+            source_ref = str(gap.get("source_ref") or "")
+            gap_type = str(gap.get("gap_type") or "")
+            status = str(gap.get("status") or "unresolved")
+            if (
+                not gap_id or len(gap_id) > 64
+                or not domain or len(domain) > 64
+                or not source_type or len(source_type) > 64
+                or not source_ref or len(source_ref) > 512
+                or not gap_type or len(gap_type) > 128
+            ):
+                raise ValueError("Evidence gap identity fields are invalid.")
+            if status not in {"unresolved", "in_progress", "resolved", "inconclusive"}:
+                raise ValueError("Evidence gap status is invalid.")
+            if gap.get("confirmation_status", "not_confirmed") != "not_confirmed":
+                raise ValueError("Evidence gap ingestion cannot confirm vulnerabilities.")
+            payloads = {
+                "subject_refs_json": gap.get("subject_refs", []),
+                "required_evidence_json": gap.get("required_evidence", []),
+                "conditions_json": gap.get("conditions", []),
+                "provenance_json": gap.get("provenance", {}),
+            }
+            encoded = {
+                key: json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+                for key, value in payloads.items()
+            }
+            existing = connection.execute(
+                "SELECT status FROM engagement_evidence_gaps "
+                "WHERE engagement_id = ? AND gap_id = ? FOR UPDATE",
+                (engagement_id, gap_id),
+            ).fetchone()
+            if existing is None:
+                connection.execute(
+                    """
+                    INSERT INTO engagement_evidence_gaps (
+                        engagement_id, gap_id, domain, source_type, source_ref, gap_type,
+                        subject_refs_json, status, required_evidence_json, conditions_json,
+                        provenance_json, confirmation_status, latest_source_record_type,
+                        latest_source_record_id, latest_source_record_sha256, first_seen_at,
+                        last_seen_at, occurrence_count, created_by, updated_by, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, CAST(? AS JSONB), ?, CAST(? AS JSONB),
+                              CAST(? AS JSONB), CAST(? AS JSONB), 'not_confirmed', ?, ?, ?,
+                              ?, ?, 1, ?, ?, ?)
+                    """,
+                    (
+                        engagement_id, gap_id, domain, source_type, source_ref, gap_type,
+                        encoded["subject_refs_json"], status,
+                        encoded["required_evidence_json"], encoded["conditions_json"],
+                        encoded["provenance_json"], source_record_type, source_record_id,
+                        source_record_sha256, now, now, normalized_actor, normalized_actor, now,
+                    ),
+                )
+                event_type = "observed"
+                from_status = None
+                to_status = status
+                note = "Evidence gap first observed from an immutable source record."
+            else:
+                previous_status = str(existing["status"])
+                next_status = (
+                    "unresolved"
+                    if previous_status in {"resolved", "inconclusive"}
+                    else previous_status
+                )
+                connection.execute(
+                    """
+                    UPDATE engagement_evidence_gaps
+                    SET domain = ?, source_type = ?, source_ref = ?, gap_type = ?,
+                        subject_refs_json = CAST(? AS JSONB), status = ?,
+                        required_evidence_json = CAST(? AS JSONB),
+                        conditions_json = CAST(? AS JSONB),
+                        provenance_json = CAST(? AS JSONB),
+                        latest_source_record_type = ?, latest_source_record_id = ?,
+                        latest_source_record_sha256 = ?, last_seen_at = ?,
+                        occurrence_count = occurrence_count + 1,
+                        updated_by = ?, updated_at = ?
+                    WHERE engagement_id = ? AND gap_id = ?
+                    """,
+                    (
+                        domain, source_type, source_ref, gap_type,
+                        encoded["subject_refs_json"], next_status,
+                        encoded["required_evidence_json"], encoded["conditions_json"],
+                        encoded["provenance_json"], source_record_type, source_record_id,
+                        source_record_sha256, now, normalized_actor, now, engagement_id, gap_id,
+                    ),
+                )
+                if next_status != previous_status:
+                    event_type = "reopened"
+                    from_status = previous_status
+                    to_status = next_status
+                    note = "A later source snapshot re-observed a previously closed gap."
+                else:
+                    event_type = "observed"
+                    from_status = previous_status
+                    to_status = previous_status
+                    note = "Evidence gap re-observed from a later immutable source record."
+            connection.execute(
+                """
+                INSERT INTO evidence_gap_events (
+                    event_id, engagement_id, gap_id, event_type, from_status, to_status,
+                    actor, note, source_record_type, source_record_id,
+                    source_record_sha256, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid4()), engagement_id, gap_id, event_type, from_status, to_status,
+                    normalized_actor, note, source_record_type, source_record_id,
+                    source_record_sha256, now,
+                ),
+            )
+    return list_engagement_evidence_gaps(engagement_id, limit=2000)
+
+
+def list_engagement_evidence_gaps(
+    engagement_id: str, *, status: str | None = None, limit: int = 500
+) -> list[dict[str, object]]:
+    """List persistent evidence gap state for one engagement."""
+    bounded_limit = max(1, min(limit, 2000))
+    if status is not None and status not in {
+        "unresolved", "in_progress", "resolved", "inconclusive"
+    }:
+        raise ValueError("Unsupported evidence gap status filter.")
+    with _connect() as connection:
+        if status is None:
+            rows = connection.execute(
+                """
+                SELECT * FROM engagement_evidence_gaps
+                WHERE engagement_id = ?
+                ORDER BY last_seen_at DESC, gap_id LIMIT ?
+                """,
+                (engagement_id, bounded_limit),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT * FROM engagement_evidence_gaps
+                WHERE engagement_id = ? AND status = ?
+                ORDER BY last_seen_at DESC, gap_id LIMIT ?
+                """,
+                (engagement_id, status, bounded_limit),
+            ).fetchall()
+    return [
+        {
+            "engagement_id": row["engagement_id"],
+            "gap_id": row["gap_id"],
+            "domain": row["domain"],
+            "source_type": row["source_type"],
+            "source_ref": row["source_ref"],
+            "gap_type": row["gap_type"],
+            "subject_refs": _json_load(row["subject_refs_json"]),
+            "status": row["status"],
+            "required_evidence": _json_load(row["required_evidence_json"]),
+            "conditions": _json_load(row["conditions_json"]),
+            "provenance": _json_load(row["provenance_json"]),
+            "confirmation_status": row["confirmation_status"],
+            "latest_source_record_type": row["latest_source_record_type"],
+            "latest_source_record_id": row["latest_source_record_id"],
+            "latest_source_record_sha256": row["latest_source_record_sha256"],
+            "first_seen_at": row["first_seen_at"],
+            "last_seen_at": row["last_seen_at"],
+            "occurrence_count": row["occurrence_count"],
+            "updated_by": row["updated_by"],
+            "updated_at": row["updated_at"],
+        }
+        for row in rows
+    ]
+
+
+def get_engagement_evidence_gap(
+    engagement_id: str, gap_id: str
+) -> dict[str, object] | None:
+    """Retrieve one persistent evidence gap in its engagement boundary."""
+    return next(
+        (
+            item for item in list_engagement_evidence_gaps(engagement_id, limit=2000)
+            if item["gap_id"] == gap_id
+        ),
+        None,
+    )
+
+
+def update_engagement_evidence_gap_status(
+    engagement_id: str,
+    gap_id: str,
+    *,
+    status: str,
+    actor: str,
+    note: str,
+) -> dict[str, object]:
+    """Append an analyst status event; resolution waits for persisted evidence review."""
+    normalized_actor = actor.strip()
+    normalized_note = note.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Evidence gap actor must contain 1 to 256 characters.")
+    if not normalized_note or len(normalized_note) > 2000:
+        raise ValueError("Evidence gap status changes require a note of 1 to 2000 characters.")
+    if status not in {"unresolved", "in_progress", "inconclusive"}:
+        raise ValueError(
+            "Evidence gaps cannot be marked resolved until independent evidence "
+            "attachments and review are implemented."
+        )
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT status FROM engagement_evidence_gaps "
+            "WHERE engagement_id = ? AND gap_id = ? FOR UPDATE",
+            (engagement_id, gap_id),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Evidence gap not found.")
+        previous = str(row["status"])
+        allowed = {
+            "unresolved": {"unresolved", "in_progress", "inconclusive"},
+            "in_progress": {"unresolved", "in_progress", "inconclusive"},
+            "resolved": {"unresolved", "in_progress", "inconclusive"},
+            "inconclusive": {"unresolved", "in_progress", "inconclusive"},
+        }
+        if status not in allowed[previous]:
+            raise ValueError("Invalid evidence gap status transition.")
+        connection.execute(
+            """
+            UPDATE engagement_evidence_gaps
+            SET status = ?, updated_by = ?, updated_at = ?
+            WHERE engagement_id = ? AND gap_id = ?
+            """,
+            (status, normalized_actor, now, engagement_id, gap_id),
+        )
+        connection.execute(
+            """
+            INSERT INTO evidence_gap_events (
+                event_id, engagement_id, gap_id, event_type, from_status, to_status,
+                actor, note, source_record_type, source_record_id,
+                source_record_sha256, created_at
+            ) VALUES (?, ?, ?, 'status_changed', ?, ?, ?, ?, NULL, NULL, NULL, ?)
+            """,
+            (
+                str(uuid4()), engagement_id, gap_id, previous, status,
+                normalized_actor, normalized_note, now,
+            ),
+        )
+    result = get_engagement_evidence_gap(engagement_id, gap_id)
+    if result is None:
+        raise RuntimeError("Evidence gap disappeared after status update.")
+    return result
+
+
+def list_engagement_evidence_gap_events(
+    engagement_id: str, gap_id: str, *, limit: int = 500
+) -> list[dict[str, object]]:
+    """Return append-only event history for one engagement evidence gap."""
+    bounded_limit = max(1, min(limit, 2000))
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT event_id, event_type, from_status, to_status, actor, note,
+                   source_record_type, source_record_id, source_record_sha256, created_at
+            FROM evidence_gap_events
+            WHERE engagement_id = ? AND gap_id = ?
+            ORDER BY created_at, event_id LIMIT ?
+            """,
+            (engagement_id, gap_id, bounded_limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def get_sbom_document(report_id: int) -> dict[str, object] | None:
