@@ -1718,6 +1718,20 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 
 
 
+### Red Hat CSAF VEX client foundation — 2026-12-07
+
+- [x] Add an isolated per-CVE client for the official binary-RPM-aware `vex-feed`, with canonical CVE path construction, shared retry handling, six-hour response cache, and a 5 MiB streaming response ceiling.
+- [x] Validate the Red Hat Product Security publisher identity, CSAF VEX category/version, exact tracking CVE ID, numeric document revision, status, and non-empty bounded revision history.
+- [x] Parse bounded product-tree branches and exact `default_component_of` relationships; resolve component PURLs and parent product CPEs only through the explicit relationship, never package-name similarity.
+- [x] Preserve explicit `fixed`, `known_affected`, `known_not_affected`, and `under_investigation` states independently, including vendor-fix RHSA URLs; reject dangling references, unknown product IDs, and conflicting duplicate statuses.
+- [x] Keep SRPM and binary RPM product IDs/PURLs as distinct status subjects; do not propagate a source-package state to its binary subpackages.
+- [ ] Complete the new parser/client regression suite in CI before marking this slice verified.
+- [ ] Integrate the client into Core component research, preserve vendor evidence/provenance in the assessment workspace, and correlate only exact PURL + product CPE + product-tree relationship evidence.
+- [ ] Distinguish a missing per-CVE document from transport, rate-limit, malformed-document, and vendor-unavailable states in the research result contract.
+- [ ] Connect vendor status to package applicability without promoting `under_investigation` to affected/fixed or inferring fixed status from upstream versions.
+
+The parser currently computes a canonical JSON SHA-256 for the validated payload. This is a stable content identity, not a detached vendor signature or a hash of the original wire bytes. The isolated source adapter is not yet a claim that Red Hat vendor status is integrated into the end-to-end component research pipeline.
+
 ### Debian/Ubuntu vendor advisory enrichment — 2026-12-06
 
 - [x] Query Debian/Ubuntu packages through exact OSV ecosystem + package-name + version requests when a supported distro release qualifier is present.
