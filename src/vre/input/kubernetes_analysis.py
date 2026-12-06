@@ -7,6 +7,8 @@ import json
 from dataclasses import asdict
 from datetime import datetime
 
+KUBERNETES_ANALYZER_VERSION = "1.0"
+
 from vre.input.kubernetes import (
     KubernetesAuditEvent,
     KubernetesInventory,
