@@ -59,21 +59,53 @@ class StealthStrategy(BaseModel):
 
 
 _PHASE_OBJECTIVES: dict[str, str] = {
-    "campaign_planning": "Set visibility objectives, approved windows, expected telemetry, and recovery criteria.",
-    "external_reconnaissance": "Collect the minimum evidence needed to characterize the external attack surface.",
-    "enumeration": "Keep enumeration depth and collection volume aligned with the selected campaign posture.",
-    "vulnerability_assessment": "Correlate candidate weaknesses with evidence while tracking observable test activity.",
-    "vulnerability_research": "Correlate candidate weaknesses with evidence while tracking observable research and validation activity.",
-    "exploit_research": "Research exploitability and preconditions without treating research as target execution.",
-    "exploit_poc": "Separate PoC generation from execution and preserve an explicit execution-risk review.",
-    "initial_access": "Distinguish attempted validation from confirmed access and record resulting telemetry.",
-    "internal_reconnaissance": "Keep internal evidence collection tied to the active access context and campaign objectives.",
-    "privilege_escalation": "Track privilege hypotheses, validation outcomes, and corresponding security telemetry.",
-    "persistence_assessment": "Assess persistence exposure through simulation or explicitly controlled validation and track recovery.",
-    "lateral_movement": "Assess candidate paths and trust relationships without inferring a successful transition.",
-    "post_exploitation": "Record the exact permitted observation objective, evidence collected, and residual impact.",
-    "cleanup_recovery": "Verify restoration and account for assessment-created artifacts without altering the audit record.",
-    "reporting": "Report tested coverage, observed telemetry, unknowns, and recovery status.",
+    "campaign_planning": (
+        "Set visibility objectives, approved windows, expected telemetry, "
+        "and recovery criteria."
+    ),
+    "external_reconnaissance": (
+        "Collect the minimum evidence needed to characterize the external attack surface."
+    ),
+    "enumeration": (
+        "Keep enumeration depth and collection volume aligned with the selected campaign posture."
+    ),
+    "vulnerability_assessment": (
+        "Correlate candidate weaknesses with evidence while tracking observable test activity."
+    ),
+    "vulnerability_research": (
+        "Correlate candidate weaknesses with evidence while tracking observable "
+        "research and validation activity."
+    ),
+    "exploit_research": (
+        "Research exploitability and preconditions without treating research as target execution."
+    ),
+    "exploit_poc": (
+        "Separate PoC generation from execution and preserve an explicit execution-risk review."
+    ),
+    "initial_access": (
+        "Distinguish attempted validation from confirmed access and record resulting telemetry."
+    ),
+    "internal_reconnaissance": (
+        "Keep internal evidence collection tied to the active access context and campaign objectives."
+    ),
+    "privilege_escalation": (
+        "Track privilege hypotheses, validation outcomes, and corresponding security telemetry."
+    ),
+    "persistence_assessment": (
+        "Assess persistence exposure through simulation or controlled validation and track recovery."
+    ),
+    "lateral_movement": (
+        "Assess candidate paths and trust relationships without inferring a successful transition."
+    ),
+    "post_exploitation": (
+        "Record the exact permitted observation objective, evidence collected, and residual impact."
+    ),
+    "cleanup_recovery": (
+        "Verify restoration and account for assessment-created artifacts without altering the audit record."
+    ),
+    "reporting": (
+        "Report tested coverage, observed telemetry, unknowns, and recovery status."
+    ),
 }
 
 
@@ -89,7 +121,10 @@ def build_stealth_phase_context(
     )
     objective = _PHASE_OBJECTIVES.get(
         phase,
-        "Apply the campaign visibility objectives to the selected operation and retain attributable evidence.",
+        (
+            "Apply the campaign visibility objectives to the selected operation "
+            "and retain attributable evidence."
+        ),
     )
     if selected.profile == "low_observability":
         posture = (
@@ -129,7 +164,10 @@ def build_stealth_phase_context(
         "operator_pause_between_phases": selected.operator_pause_between_phases,
         "execution_semantics": {
             "simulation": "Use a harmless simulation or lab harness; do not imply target execution.",
-            "controlled_validation": "Any execution remains subject to independent target/action policy and task lifecycle checks.",
+            "controlled_validation": (
+                "Any execution remains subject to independent target/action policy "
+                "and task lifecycle checks."
+            ),
             "analysis": "Analyze visibility and telemetry without executing a technique.",
         }[selected.execution_mode],
         "changes_tool_availability": False,
