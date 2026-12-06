@@ -223,6 +223,7 @@ def _cyclonedx_component(
     value: Any,
     *,
     dependencies: dict[str, list[str]],
+    allow_source_distribution: bool,
 ) -> ComponentFingerprint | None:
     if not isinstance(value, dict):
         return None
@@ -250,7 +251,10 @@ def _cyclonedx_component(
             and item["url"].startswith(("https://", "http://"))
         ] if isinstance(value.get("externalReferences") or [], list) else [],
         dependencies=dependencies.get(bom_ref or "", []),
-        source_purls=_cyclonedx_rpm_source_purls(value, _text(value.get("purl"))),
+        source_purls=(
+            _cyclonedx_rpm_source_purls(value, _text(value.get("purl")))
+            if allow_source_distribution else []
+        ),
         source_format="cyclonedx",
         raw={
             key: value[key][:_MAX_TEXT]
@@ -299,7 +303,11 @@ def parse_cyclonedx_json(text: str) -> ParseResult:
         if len(components) >= _MAX_COMPONENTS:
             truncated = True
             return
-        component = _cyclonedx_component(item, dependencies=dependency_map)
+        component = _cyclonedx_component(
+            item,
+            dependencies=dependency_map,
+            allow_source_distribution=spec_version in {"1.6", "1.7"},
+        )
         if component is not None:
             identity = component.bom_ref or "|".join(
                 (component.name, component.version or "", component.purl or "")
