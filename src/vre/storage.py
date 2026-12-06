@@ -4687,7 +4687,10 @@ def review_core_task_artifact(
         raise ValueError("Review rationale must contain 1 to 4000 characters.")
     if decision not in {"accepted", "rejected"}:
         raise ValueError("Review decision must be accepted or rejected.")
-    if decision == "accepted" and evidence_category not in set(allowed_categories):
+    if (
+        decision == "accepted"
+        and evidence_category not in set(allowed_categories)
+    ):
         raise ValueError("Accepted artifact requires an evidence category produced by this operation.")
     if decision == "rejected" and evidence_category is not None:
         raise ValueError("Rejected artifact cannot be assigned an evidence category.")
@@ -4709,7 +4712,10 @@ def review_core_task_artifact(
         if row is None:
             raise ValueError("Task artifact was not found in this engagement.")
         task_input = _json_load(row["input_json"])
-        if not isinstance(task_input, dict) or task_input.get("aptt_core_operation") != expected_lineage:
+        if (
+            not isinstance(task_input, dict)
+            or task_input.get("aptt_core_operation") != expected_lineage
+        ):
             raise ValueError("Task artifact does not belong to the selected Core plan.")
         if row["status"] != TaskStatus.SUCCEEDED.value:
             raise ValueError("Only artifacts from succeeded Tasks can be reviewed.")

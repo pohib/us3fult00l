@@ -25,17 +25,31 @@ def upgrade() -> None:
         sa.Column("actor", sa.String(length=256), nullable=False),
         sa.Column("rationale", sa.String(length=4000), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(["engagement_id"], ["engagements.engagement_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["plan_id"], ["core_operation_plans.plan_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["task_id"], ["tasks.task_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["artifact_id"], ["task_artifacts.artifact_id"], ondelete="CASCADE"),
-        sa.CheckConstraint("decision IN ('accepted', 'rejected')", name="ck_core_task_artifact_review_decision"),
+        sa.ForeignKeyConstraint(
+            ["engagement_id"], ["engagements.engagement_id"], ondelete="CASCADE"
+        ),
+        sa.ForeignKeyConstraint(
+            ["plan_id"], ["core_operation_plans.plan_id"], ondelete="CASCADE"
+        ),
+        sa.ForeignKeyConstraint(
+            ["task_id"], ["tasks.task_id"], ondelete="CASCADE"
+        ),
+        sa.ForeignKeyConstraint(
+            ["artifact_id"], ["task_artifacts.artifact_id"], ondelete="CASCADE"
+        ),
+        sa.CheckConstraint(
+            "decision IN ('accepted', 'rejected')",
+            name="ck_core_task_artifact_review_decision",
+        ),
         sa.CheckConstraint(
             "(decision = 'accepted' AND evidence_category IS NOT NULL) OR "
             "(decision = 'rejected' AND evidence_category IS NULL)",
             name="ck_core_task_artifact_review_category",
         ),
-        sa.CheckConstraint("length(artifact_sha256) = 64", name="ck_core_task_artifact_review_sha256"),
+        sa.CheckConstraint(
+            "length(artifact_sha256) = 64",
+            name="ck_core_task_artifact_review_sha256",
+        ),
     )
     op.create_index(
         "ix_core_task_artifact_reviews_plan",
