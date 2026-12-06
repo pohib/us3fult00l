@@ -1523,3 +1523,76 @@ def test_kubernetes_api_returns_candidate_paths_without_persisting_them_as_graph
     assert relationship_types.count("grants_role") == 1
     assert relationship_types.count("binds_subject") == 1
     assert not any("privilege" in item or "escalation" in item for item in relationship_types)
+
+
+def test_kubernetes_api_exposes_ephemeral_container_candidate_without_graph_edge() -> None:
+    from vre.storage import create_engagement, create_project, list_asset_relationships
+
+    project = create_project("Kubernetes ephemeral container API")
+    engagement = create_engagement(project.project_id, "Ephemeral container assessment")
+    objects = [
+        {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000321",
+                "name": "debugger",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["pods/ephemeralcontainers"],
+                "verbs": ["patch"],
+            }],
+        },
+        {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000322",
+                "name": "debugger-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "debugger",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000323",
+                "name": "api-0",
+                "namespace": "team-a",
+            },
+            "spec": {},
+        },
+    ]
+    response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/kubernetes-inventory",
+        json={
+            "raw_text": json.dumps({"apiVersion": "v1", "kind": "List", "items": objects}),
+            "cluster_id": "cluster-ephemeral-api",
+        },
+    )
+
+    assert response.status_code == 200
+    analysis = response.json()["rbac_analysis"]
+    candidates = [
+        path for path in analysis["privilege_paths"]
+        if path["path_kind"] == "pod_ephemeral_container_injection"
+    ]
+    assert len(candidates) == 1
+    assert candidates[0]["target_name"] == "api-0"
+    assert candidates[0]["target_namespace"] == "team-a"
+    assert candidates[0]["status"] == "potential"
+    assert analysis["confirmation_status"] == "not_confirmed"
+    relationships = list_asset_relationships(engagement.engagement_id)
+    assert "grants_role" in [item.relationship_type for item in relationships]
+    assert not any(
+        "ephemeral" in item.relationship_type or "privilege" in item.relationship_type
+        for item in relationships
+    )
