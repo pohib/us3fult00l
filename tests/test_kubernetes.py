@@ -1152,6 +1152,7 @@ def test_kubernetes_constrained_impersonation_pairs_exact_subject_and_action_sco
             "rules": [{
                 "apiGroups": [""],
                 "resources": ["pods"],
+                "resourceNames": ["pod-a"],
                 "verbs": ["impersonate-on:user-info:list", "impersonate-on:user-info:watch"],
             }],
         },
@@ -1220,6 +1221,11 @@ def test_kubernetes_constrained_impersonation_pairs_exact_subject_and_action_sco
     assert all(path.action_binding_uid == "00000000-0000-0000-0000-000000000324"
                for path in candidates)
     assert all(path.status == "potential" for path in candidates)
+    assert all(path.action_resource_name == "pod-a" for path in candidates)
+    assert all(
+        any("metadata.name field selector" in item for item in path.conditions)
+        for path in candidates
+    )
 
 
 def test_kubernetes_constrained_sa_identity_action_namespaces() -> None:
