@@ -9,6 +9,7 @@ from vre.input.kubernetes import (
     diff_kubernetes_workload_templates,
     parse_kubernetes_inventory_json,
 )
+from vre.input.kubernetes_analysis import diff_kubernetes_rbac_analysis
 
 
 def test_kubernetes_list_parser_preserves_uid_and_redacts_sensitive_labels() -> None:
@@ -2819,3 +2820,73 @@ def test_kubernetes_audit_parser_rejects_invalid_object_uid_and_event_kind() -> 
     event["kind"] = "NotEvent"
     with pytest.raises(ScanParseError, match="audit.k8s.io/v1"):
         parse_kubernetes_audit_events_json(json.dumps(event))
+
+def test_kubernetes_rbac_snapshot_delta_tracks_added_removed_and_modified_grants() -> None:
+    role_uid = "00000000-0000-0000-0000-000000000801"
+    binding_uid = "00000000-0000-0000-0000-000000000802"
+    pod_uid = "00000000-0000-0000-0000-000000000803"
+
+    def snapshot(*, include_exec: bool, include_binding: bool = True):
+        rules = [{
+            "apiGroups": [""],
+            "resources": ["secrets"],
+            "verbs": ["get"],
+        }]
+        if include_exec:
+            rules.append({
+                "apiGroups": [""],
+                "resources": ["pods/exec"],
+                "verbs": ["create"],
+            })
+        objects = [{
+            "kind": "Role",
+            "metadata": {
+                "uid": role_uid, "name": "operator", "namespace": "apps",
+            },
+            "rules": rules,
+        }, {
+            "kind": "Pod",
+            "metadata": {
+                "uid": pod_uid, "name": "web", "namespace": "apps",
+            },
+            "spec": {"containers": [{"name": "web", "image": "web:v1"}]},
+        }]
+        if include_binding:
+            objects.append({
+                "kind": "RoleBinding",
+                "metadata": {
+                    "uid": binding_uid, "name": "operator-binding", "namespace": "apps",
+                },
+                "roleRef": {
+                    "apiGroup": "rbac.authorization.k8s.io",
+                    "kind": "Role", "name": "operator",
+                },
+                "subjects": [{"kind": "User", "name": "analyst"}],
+            })
+        return parse_kubernetes_inventory_json(
+            json.dumps(objects), cluster_id="rbac-delta-cluster"
+        )
+
+    previous = snapshot(include_exec=False)
+    current = snapshot(include_exec=True)
+    delta = diff_kubernetes_rbac_analysis(previous, current)
+
+    assert delta["grants"]["counts"] == {
+        "added": 1, "removed": 0, "modified": 0, "unchanged": 1,
+    }
+    assert delta["privilege_paths"]["counts"]["added"] >= 1
+    assert delta["confirmation_status"] == "not_confirmed"
+    assert delta["findings_created"] is False
+    assert delta["attack_graph_edges_created"] is False
+
+    removed = diff_kubernetes_rbac_analysis(current, snapshot(include_exec=False))
+    assert removed["grants"]["counts"]["removed"] == 1
+
+    with pytest.raises(ValueError, match="same cluster"):
+        diff_kubernetes_rbac_analysis(
+            previous,
+            parse_kubernetes_inventory_json(
+                json.dumps([]), cluster_id="different-cluster"
+            ),
+        )
+
