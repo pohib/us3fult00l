@@ -1150,3 +1150,12 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Each normalized SBOM component is linked from its source document using a high-confidence `contains_component` relationship with exact report reference, source digest, component identity/PURL/version, and declared membership semantics.
 - These edges represent only what the imported SBOM explicitly contains. They do not claim that a component is installed on a runtime host or container; runtime attribution still requires the separate exact OCI manifest/container relationship chain.
 - Added an API/storage regression test for document and component asset creation when no image digest is declared.
+
+
+## 2026-12-06 — Deterministic SBOM-to-running-container attribution resolver
+
+- Added a Core resolver that joins only an SBOM-declared immutable manifest digest to Docker image-inspect RepoDigests, the exact image config ID, and Docker container-inspect Image ID for containers whose state is exactly `running`.
+- Mutable tags and container Config.Image references are not used as identity evidence. A tag-only SBOM subject, absent RepoDigest, config mismatch, non-running container, or digest mismatch yields no attribution.
+- Both Docker inventory payloads are re-hashed and checked against their parser-provided SHA-256 before correlation. Each derived result retains component identity, manifest/config/container IDs, inventory source hashes, and the explicit evidence chain.
+- Added regression coverage for the positive exact chain and negative tag-only, non-running, manifest mismatch, config mismatch, and tampered-source cases.
+- This commit adds the deterministic resolver only. Engagement persistence as stable, append-only `runs_component` relationships and order-independent recomputation remain open; the resolver does not claim process-level package loading or runtime exploitability.

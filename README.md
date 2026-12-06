@@ -452,3 +452,6 @@ Debian and Ubuntu SBOM packages with explicit distro-qualified PURLs can be enri
 
 
 Engagement asset graphs now preserve explicit SBOM document-to-component membership independently of image digest declarations. This records inventory provenance only; runtime attribution requires an exact OCI manifest digest joined to Docker image configuration and running-container evidence.
+
+
+The Core now provides a deterministic SBOM-to-running-Docker-container attribution resolver. It requires an SBOM-declared immutable manifest digest, Docker image RepoDigests/config ID, a matching running container image config ID, and verified Docker inventory source hashes. Mutable tags are never used as identity evidence. Persistence of derived engagement relationships remains in progress.

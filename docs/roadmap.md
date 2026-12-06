@@ -1702,5 +1702,14 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 
 - [x] Persist an engagement-scoped SBOM document asset for every integrity-backed SBOM import, not only BOMs that declare image digests.
 - [x] Persist explicit `sbom_document --contains_component--> software_component` relationships with report/source digest and component identity provenance.
-- [ ] Correlate SBOM document → exact OCI manifest → Docker image config → running container into derived `runs_component` relationships.
-- [ ] Recompute idempotently when either SBOM or Docker inventory arrives later; never infer from tags or mutable image references.
+- [x] Add a deterministic Core resolver for SBOM document → exact OCI manifest digest → Docker image config digest → running container → component attribution; it ignores tags and requested image references and rechecks Docker inventory source hashes.
+- [ ] Persist derived `runs_component` relationships with append-only provenance and stable idempotency keys; recompute when either SBOM or Docker inventory arrives later.
+
+
+### Evidence-backed SBOM runtime attribution resolver — 2026-12-06
+
+- [x] Implement deterministic exact-digest joins from SBOM-declared image digests through Docker image RepoDigests and image config IDs to running container Image IDs.
+- [x] Require SHA-256 verification of the original Docker image and container inventory bytes before deriving attributions.
+- [x] Preserve the component reference, exact manifest/config/container identities, source digests, and explicit evidence-chain description in each result.
+- [x] Reject mutable tags, non-running containers, mismatched manifest digests, mismatched config IDs, and tampered inventory payloads.
+- [ ] Persist results as idempotent engagement-scoped `runs_component` relationships and trigger recomputation on either evidence arrival.
