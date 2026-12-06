@@ -1399,3 +1399,11 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Respect exact Pod `resourceNames` and RoleBinding namespace scope; ordinary `pods` update/patch does not imply ephemeral-container access.
 - [x] Emit potential candidates for known Pods or preserve exact named targets when the Pod is absent from the imported snapshot.
 - [ ] Correlate with Pod Security admission, admission policies, requested ephemeral-container configuration, runtime start, and observed access before treating injection as a successful path.
+
+
+### Kubernetes kubelet API access analysis — 2026-12-06
+
+- [x] Detect core API `get nodes/proxy` and preserve exact Node resourceNames.
+- [x] Treat kubelet proxy access as potentially command-capable rather than read-only.
+- [x] Keep RoleBinding namespace scope separate from cluster-scoped Node access.
+- [ ] Correlate with kubelet authentication/authorization configuration, endpoint reachability, fine-grained authorization, and observed operations before confirming impact.
