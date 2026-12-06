@@ -26,8 +26,10 @@ from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
 from vre.input.docker_image import parse_docker_image_inspect_json
 from vre.input.kubernetes import (
+    correlate_kubernetes_audit_events,
     correlate_kubernetes_workload_changes,
     diff_kubernetes_workload_templates,
+    parse_kubernetes_audit_events_json,
     parse_kubernetes_inventory_json,
 )
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
@@ -346,6 +348,10 @@ def _build_parser() -> argparse.ArgumentParser:
     asset_diff_kubernetes.add_argument(
         "--current-captured-at",
         help="Timezone-aware ISO-8601 capture time for the current snapshot.",
+    )
+    asset_diff_kubernetes.add_argument(
+        "--audit-events",
+        help="Optional Kubernetes audit Event/EventList JSON for event correlation.",
     )
     asset_list = asset_sub.add_parser("list", help="List assets linked to an engagement.")
     asset_list.add_argument("--engagement-id", required=True)
@@ -1210,6 +1216,40 @@ def run(argv: Sequence[str] | None = None) -> None:
                         "not establish that a workload change caused Pod creation. "
                         "resourceVersion is not a timestamp. No findings or Attack Graph "
                         "edges are created."
+                    )
+                if args.audit_events:
+                    if not args.previous_captured_at or not args.current_captured_at:
+                        raise ValueError(
+                            "--audit-events requires both snapshot capture timestamps."
+                        )
+                    with Path(args.audit_events).open(
+                        "r", encoding="utf-8", newline=""
+                    ) as audit_stream:
+                        raw_audit = _read_bounded_input(audit_stream)
+                    audit_events = parse_kubernetes_audit_events_json(raw_audit)
+                    audit_correlations = correlate_kubernetes_audit_events(
+                        changes,
+                        audit_events,
+                        cluster_id=args.cluster_id,
+                        previous_captured_at=datetime.fromisoformat(
+                            args.previous_captured_at.replace("Z", "+00:00")
+                        ),
+                        current_captured_at=datetime.fromisoformat(
+                            args.current_captured_at.replace("Z", "+00:00")
+                        ),
+                    )
+                    result["audit_event_count"] = len(audit_events)
+                    result["audit_correlation_count"] = len(audit_correlations)
+                    result["audit_correlations"] = [
+                        item.__dict__ for item in audit_correlations
+                    ]
+                    result["audit_correlation_interpretation"] = (
+                        "Audit events are matched by API group/resource, namespace, name, "
+                        "operation, and optional object UID. Only ResponseComplete and "
+                        "2xx outcomes indicate a successful API response; a matching event "
+                        "does not prove causation, admission/controller reconciliation, or "
+                        "runtime access. Request/response bodies and source IPs are not "
+                        "retained. No findings or Attack Graph edges are created."
                     )
                 print(json.dumps(result, ensure_ascii=False, indent=2))
             elif args.asset_action == "list":
