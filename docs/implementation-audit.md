@@ -962,3 +962,10 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 
 - Migration `0024_core_task_artifact_review_immutability` adds a trigger preventing UPDATE/DELETE of `core_task_artifact_reviews`.
 - Tests verify the database rejects both mutation paths; append-only semantics no longer rely solely on application code.
+
+
+## Replanning lineage revalidation — 2026-12-06
+
+- `resolve_core_task_artifact_evidence` now reloads each accepted artifact's persisted Core plan through the digest-verifying plan reader.
+- Evidence promotion requires exact equality between the Task's stored Core lineage and the plan's immutable ID/digest/operation/entry point.
+- Broken plan references or altered Task lineage raise a provenance error rather than silently promoting evidence.

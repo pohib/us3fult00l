@@ -1611,3 +1611,10 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - Added migration `0024_core_task_artifact_review_immutability` with a PostgreSQL trigger that rejects UPDATE and DELETE on review events.
 - Application append-only behavior is now backed by a database-level invariant, matching the existing immutability model for Scope decisions, finding events and asset observations.
 - Regression coverage attempts both direct UPDATE and DELETE and requires the database to reject both.
+
+
+### Replanning lineage revalidation — 2026-12-06
+
+- Before accepted Task artifacts can satisfy a Core prerequisite, the resolver now reloads the immutable persisted plan and revalidates its digest.
+- It compares the Task's stored Core lineage against the exact plan ID, plan digest, operation ID and entry point. Missing/corrupt plans or mismatched Task lineage fail closed.
+- Artifact byte digest, byte length and succeeded Task status continue to be rechecked at resolution time.
