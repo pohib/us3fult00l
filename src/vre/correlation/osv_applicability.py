@@ -445,7 +445,6 @@ def _rpm_component_osv_ecosystem(component: ComponentFingerprint) -> str | None:
             "azure-linux": r"azurelinux-(\d+(?:\.\d+)?)",
             "mageia": r"mageia-(\d+(?:\.\d+)?)",
             "openeuler": r"openeuler-(\d{2}\.\d{2})-lts",
-            "photon": r"photon-(\d+(?:\.\d+)?)",
             "rocky-linux": r"rocky-(\d+(?:\.\d+)?)",
         }
         pattern = patterns.get(namespace)
