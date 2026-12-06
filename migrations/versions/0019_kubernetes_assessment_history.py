@@ -21,6 +21,7 @@ def upgrade() -> None:
         sa.Column("previous_source_sha256", sa.String(length=64), nullable=False),
         sa.Column("current_source_sha256", sa.String(length=64), nullable=False),
         sa.Column("audit_source_sha256", sa.String(length=64), nullable=False),
+        sa.Column("analysis_sha256", sa.String(length=64), nullable=False),
         sa.Column("previous_source_size_bytes", sa.Integer(), nullable=False),
         sa.Column("current_source_size_bytes", sa.Integer(), nullable=False),
         sa.Column("audit_source_size_bytes", sa.Integer(), nullable=False),
@@ -38,6 +39,9 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "length(current_source_sha256) = 64", name="ck_k8s_analysis_current_sha"
+        ),
+        sa.CheckConstraint(
+            "length(analysis_sha256) = 64", name="ck_k8s_analysis_result_sha"
         ),
         sa.CheckConstraint("length(audit_source_sha256) = 64", name="ck_k8s_analysis_audit_sha"),
         sa.CheckConstraint(
