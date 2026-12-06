@@ -444,3 +444,19 @@ def analyze_kubernetes_privilege_paths(
                          "impersonate-on action permission; feature-gate state is not imported."),
                         ("successful request using impersonation headers",
                          "effective permissions of the impersonated identity"))
+
+
+def summarize_kubernetes_privilege_analysis(
+    inventory: KubernetesInventory,
+) -> dict[str, object]:
+    """Return serializable RBAC evidence and candidate paths without persisting hypotheses."""
+    grants = analyze_kubernetes_rbac(inventory)
+    paths = analyze_kubernetes_privilege_paths(inventory, grants)
+    return {
+        "grant_count": len(grants),
+        "grants": [asdict(grant) for grant in grants],
+        "privilege_path_count": len(paths),
+        "privilege_paths": [asdict(path) for path in paths],
+        "graph_persistence": "inventory_relationships_only",
+        "hypotheses_persisted_as_attack_graph_edges": False,
+    }
