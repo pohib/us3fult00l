@@ -1413,3 +1413,5 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 
 
 - [x] Evaluate constrained ServiceAccount identity permissions in the RoleBinding's grant namespace without incorrectly assigning that namespace to the target ServiceAccount; retain the target namespace as unknown absent separate evidence.
+- [x] Re-evaluate constrained action grants against their own RoleBinding/ClusterRoleBinding scope and resourceNames before emitting candidate paths.
+- [x] Restrict `impersonate:associated-node` candidates to ServiceAccount subjects; retain the node-name extra and matching Node identity as explicit missing runtime evidence.
