@@ -1243,22 +1243,31 @@ def test_kubernetes_constrained_impersonation_pairs_exact_subject_and_action_sco
         if path.path_kind == "constrained_impersonation_action"
     ]
 
-    assert len(candidates) == 2
+    assert len(candidates) == 3
     assert {
         (path.target_name, path.action_resource, path.action_verb, path.action_namespace)
         for path in candidates
     } == {
         ("alice@example.test", "pods", "list", "team-a"),
         ("alice@example.test", "pods", "watch", "team-a"),
+        ("alice@example.test", "pods", "list", "team-b"),
     }
     assert all(path.actor_name == "operator" for path in candidates)
     assert all(path.target_namespace is None for path in candidates)
-    assert all(path.action_binding_uid == "00000000-0000-0000-0000-000000000324"
-               for path in candidates)
+    assert {
+        path.action_binding_uid for path in candidates
+    } == {
+        "00000000-0000-0000-0000-000000000324",
+        "00000000-0000-0000-0000-000000000328",
+    }
     assert all(path.status == "potential" for path in candidates)
-    assert all(path.action_resource_name == "pod-a" for path in candidates)
+    assert {
+        (path.action_namespace, path.action_resource_name)
+        for path in candidates
+    } == {("team-a", "pod-a"), ("team-b", None)}
     assert all(
-        any("metadata.name field selector" in item for item in path.conditions)
+        ("metadata.name field selector" in " ".join(path.conditions))
+        == (path.action_resource_name is not None)
         for path in candidates
     )
 
