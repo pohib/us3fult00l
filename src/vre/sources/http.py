@@ -10,7 +10,13 @@ from typing import Any, Literal
 import httpx
 
 from vre.config import settings
-from vre.core.exceptions import (\n    SourceMalformedResponseError,\n    SourceNotFoundError,\n    SourceRateLimitedError,\n    SourceTransportError,\n    SourceUnavailableError,\n)
+from vre.core.exceptions import (
+    SourceMalformedResponseError,
+    SourceNotFoundError,
+    SourceRateLimitedError,
+    SourceTransportError,
+    SourceUnavailableError,
+)
 
 _LAST_REQUEST_AT: dict[str, float] = {}
 _RATE_LIMIT_LOCK = Lock()
