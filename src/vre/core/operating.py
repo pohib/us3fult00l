@@ -63,6 +63,7 @@ _PHASE_OBJECTIVES: dict[str, str] = {
     "external_reconnaissance": "Collect the minimum evidence needed to characterize the external attack surface.",
     "enumeration": "Keep enumeration depth and collection volume aligned with the selected campaign posture.",
     "vulnerability_assessment": "Correlate candidate weaknesses with evidence while tracking observable test activity.",
+    "vulnerability_research": "Correlate candidate weaknesses with evidence while tracking observable research and validation activity.",
     "exploit_research": "Research exploitability and preconditions without treating research as target execution.",
     "exploit_poc": "Separate PoC generation from execution and preserve an explicit execution-risk review.",
     "initial_access": "Distinguish attempted validation from confirmed access and record resulting telemetry.",

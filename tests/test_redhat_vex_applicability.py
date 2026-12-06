@@ -66,17 +66,11 @@ def test_fixed_evr_is_a_threshold_not_an_exact_installed_version():
         status("fixed", "pkg:rpm/redhat/kernel@5.14.0-2.el9?arch=x86_64&epoch=0"),
     )
     equal = evaluate_redhat_vex_status(
-        component(
-            purl="pkg:rpm/redhat/kernel@5.14.0-2.el9?arch=x86_64&epoch=0",
-            version="5.14.0-2.el9",
-        ),
+        component(version="5.14.0-2.el9"),
         status("fixed", "pkg:rpm/redhat/kernel@5.14.0-2.el9?arch=x86_64&epoch=0"),
     )
     newer = evaluate_redhat_vex_status(
-        component(
-            purl="pkg:rpm/redhat/kernel@5.14.0-3.el9?arch=x86_64&epoch=0",
-            version="5.14.0-3.el9",
-        ),
+        component(version="5.14.0-3.el9"),
         status("fixed", "pkg:rpm/redhat/kernel@5.14.0-2.el9?arch=x86_64&epoch=0"),
     )
     assert older.applicability == "affected"

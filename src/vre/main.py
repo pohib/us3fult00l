@@ -344,10 +344,6 @@ def _build_parser() -> argparse.ArgumentParser:
         default="passive", help="Execution-impact profile, independent of automation mode.",
     )
     engagement_create.add_argument(
-        "--stealth-strategy-json", default="{}",
-        help="Campaign visibility/detection strategy as a JSON object.",
-    )
-    engagement_create.add_argument(
         "--scope-json",
         help="Optional JSON object describing declared scope inclusions/exclusions.",
     )
@@ -1771,9 +1767,6 @@ def run(argv: Sequence[str] | None = None) -> None:
                     raise ValueError(
                         "scope JSON must be an object with string keys and string-list values"
                     )
-                stealth_strategy = json.loads(args.stealth_strategy_json)
-                if not isinstance(stealth_strategy, dict):
-                    raise ValueError("--stealth-strategy-json must contain a JSON object.")
                 engagement = create_engagement(
                     project_id=args.project_id,
                     name=args.name,
@@ -1782,7 +1775,6 @@ def run(argv: Sequence[str] | None = None) -> None:
                     operating_mode=args.mode,
                     scope_mode=args.scope_mode,
                     execution_impact_profile=args.impact_profile,
-                    stealth_strategy=stealth_strategy,
                     scope=scope,
                 )
             except (ValueError, json.JSONDecodeError) as exc:

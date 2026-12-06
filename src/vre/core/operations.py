@@ -10,11 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from vre.core.operating import (
-    StealthStrategy,
-    build_stealth_phase_context,
-    impact_profile_allows_action,
-)
+from vre.core.operating import impact_profile_allows_action
 from vre.core.scope import ScopeAction
 
 
@@ -381,12 +377,6 @@ def build_operation_plan(
     entry_point_compatible = (
         "*" in operation.entry_points or entry_point in operation.entry_points
     )
-    stealth_strategy = StealthStrategy.model_validate(
-        engagement.get("stealth_strategy") or {}
-    )
-    stealth_context = build_stealth_phase_context(
-        operation.phase, stealth_strategy
-    )
     assessment_profile = str(engagement.get("assessment_profile") or "black_box")
     profile_compatible = assessment_profile in operation.assessment_profiles
     impact_profile = str(
@@ -483,8 +473,6 @@ def build_operation_plan(
         "selected_phase": operation.phase,
         "entry_point": entry_point,
         "status": status,
-        "stealth_strategy": stealth_strategy.model_dump(mode="json"),
-        "stealth_context": stealth_context,
         "entry_point_compatible": entry_point_compatible,
         "assessment_profile_compatible": profile_compatible,
         "impact_profile_allows_action": impact_allowed,
@@ -515,7 +503,6 @@ def build_operation_plan(
             "operator_start_required": engagement.get("operating_mode") == "manual",
             "operator_approval_required": engagement.get("operating_mode") == "assisted",
             "automated_mode_still_requires_policy_gates": True,
-            "stealth_strategy_is_independent": True,
         },
         "execution_gate": {
             "action_category": operation.action_category.value,
@@ -524,7 +511,6 @@ def build_operation_plan(
             "approval_policy_recheck_required": True,
             "automatic_task_creation": False,
             "automatic_execution": False,
-            "stealth_strategy_changes_permissions": False,
         },
         "interpretation": (
             "The selected operation was evaluated directly; earlier lifecycle "

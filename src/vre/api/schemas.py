@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field
 from vre.core.assets import AssetConfidence, AssetType
 from vre.core.findings import FindingStatus
 from vre.core.models import ResearchReport, ScanInput
-from vre.core.operating import StealthStrategy
 from vre.core.scope import ScopeAction, ScopeMode, ScopeRule
 from vre.core.tasks import TaskAction
 
@@ -55,7 +54,6 @@ class EngagementCreateRequest(BaseModel):
     operating_mode: Literal["manual", "assisted", "automated"] = "manual"
     scope_mode: Literal["scoped", "unscoped"] = "scoped"
     execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"] = "passive"
-    stealth_strategy: StealthStrategy = Field(default_factory=StealthStrategy)
     scope: dict[str, list[str]] | None = None
 
 

@@ -126,7 +126,9 @@ def test_stealth_profile_does_not_gate_operation_or_force_a_lifecycle_entry_poin
         "execution_mode": "analysis",
     }
     plan = build_operation_plan(
-        engagement=_engagement(stealth_strategy=strategy),
+        engagement=_engagement(
+            assessment_profile="gray_box", stealth_strategy=strategy
+        ),
         operation_id="kubernetes.rbac_path_review",
         entry_point="audit_events",
         inputs={"cluster_id": "cluster-1"},
