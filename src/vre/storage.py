@@ -4673,6 +4673,116 @@ def list_core_operation_plans(
     return [_core_operation_plan_record(row) for row in rows]
 
 
+def list_core_operation_task_results(
+    engagement_id: str, plan_id: str
+) -> list[dict[str, object]]:
+    """Return persisted Task results and integrity-checked artifacts for one Core plan.
+
+    Result JSON is lifecycle-persisted but is not independently signed. Artifact
+    bytes are re-hashed before being exposed as verified immutable outputs.
+    """
+    plan = get_core_operation_plan(engagement_id, plan_id)
+    if plan is None:
+        raise ValueError("Core operation plan was not found in this engagement.")
+    expected_lineage = {
+        "plan_id": plan_id,
+        "plan_sha256": plan["plan_sha256"],
+        "operation_id": plan["operation_id"],
+        "entry_point": plan["entry_point"],
+    }
+    with _connect() as connection:
+        task_rows = connection.execute(
+            "SELECT task_id, task_type, target, tool_id, status, input_json, "
+            "result_json, error_text, attempt, created_by, created_at, updated_at, "
+            "finished_at FROM tasks WHERE engagement_id = ? ORDER BY created_at, task_id",
+            (engagement_id,),
+        ).fetchall()
+
+    results: list[dict[str, object]] = []
+    for task_row in task_rows:
+        task_input = _json_load(task_row["input_json"])
+        if not isinstance(task_input, dict):
+            continue
+        lineage = task_input.get("aptt_core_operation")
+        if lineage != expected_lineage:
+            continue
+        with _connect() as connection:
+            artifact_rows = connection.execute(
+                "SELECT artifact_id, name, media_type, content, sha256, size_bytes, "
+                "created_at, created_by FROM task_artifacts "
+                "WHERE task_id = ? AND engagement_id = ? ORDER BY created_at, artifact_id",
+                (task_row["task_id"], engagement_id),
+            ).fetchall()
+        artifacts: list[dict[str, object]] = []
+        for artifact in artifact_rows:
+            content = artifact["content"]
+            actual_digest = (
+                hashlib.sha256(bytes(content)).hexdigest()
+                if isinstance(content, (bytes, bytearray, memoryview))
+                else None
+            )
+            integrity_verified = (
+                actual_digest == artifact["sha256"]
+                and len(bytes(content)) == artifact["size_bytes"]
+            ) if actual_digest is not None else False
+            if not integrity_verified:
+                raise RuntimeError(
+                    "Core operation Task artifact failed SHA-256 integrity."
+                )
+            created_at = artifact["created_at"]
+            artifacts.append({
+                "artifact_id": artifact["artifact_id"],
+                "name": artifact["name"],
+                "media_type": artifact["media_type"],
+                "sha256": artifact["sha256"],
+                "size_bytes": artifact["size_bytes"],
+                "created_at": (
+                    created_at.isoformat()
+                    if isinstance(created_at, datetime)
+                    else created_at
+                ),
+                "created_by": artifact["created_by"],
+                "integrity_verified": True,
+                "semantic_review_status": "not_reviewed",
+            })
+        result = _json_load(task_row["result_json"]) if task_row["result_json"] else None
+        results.append({
+            "task_id": task_row["task_id"],
+            "task_type": task_row["task_type"],
+            "target": task_row["target"],
+            "tool_id": task_row["tool_id"],
+            "status": task_row["status"],
+            "result": result,
+            "result_provenance_status": "task_lifecycle_persisted_not_independently_signed",
+            "error": task_row["error_text"],
+            "attempt": task_row["attempt"],
+            "created_by": task_row["created_by"],
+            "created_at": (
+                task_row["created_at"].isoformat()
+                if isinstance(task_row["created_at"], datetime)
+                else task_row["created_at"]
+            ),
+            "updated_at": (
+                task_row["updated_at"].isoformat()
+                if isinstance(task_row["updated_at"], datetime)
+                else task_row["updated_at"]
+            ),
+            "finished_at": (
+                task_row["finished_at"].isoformat()
+                if isinstance(task_row["finished_at"], datetime)
+                else task_row["finished_at"]
+            ) if task_row["finished_at"] is not None else None,
+            "plan_lineage": expected_lineage,
+            "artifacts": artifacts,
+            "evidence_eligible": False,
+            "evidence_eligibility_reason": (
+                "Task results and artifact integrity are visible, but semantic "
+                "review is required before they can satisfy Core prerequisites."
+            ),
+        })
+    return results
+
+
 def get_kubernetes_assessment_analysis(
     engagement_id: str, analysis_id: str
 ) -> dict[str, object] | None:

@@ -2528,7 +2528,10 @@ def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
         "operation_id": "kubernetes.inventory_import",
         "entry_point": "kubernetes_cluster",
     }
-    assert task["input"]["operator_inputs"] == {"cluster_id": "handoff-cluster"}
+    assert task["input"]["operator_inputs"] == {
+        "cluster_id": "handoff-cluster",
+        "inventory_source": "operator-provided inventory export",
+    }
     assert body["handoff"] == {
         "scope_rechecked": True,
         "impact_profile_rechecked": True,
@@ -2542,6 +2545,104 @@ def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
     )
     assert repeated.status_code == 200
     assert repeated.json()["task"]["task_id"] == task["task_id"]
+
+
+def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifacts() -> None:
+    from vre.storage import save_task_artifact
+
+    project = client.post("/v1/projects", json={"name": "Core result provenance"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Core result provenance",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    base = f"/v1/engagements/{engagement['engagement_id']}"
+    planned = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "kubernetes.inventory_import",
+            "entry_point": "kubernetes_cluster",
+            "inputs": {
+                "cluster_id": "result-cluster",
+                "inventory_source": "operator-supplied inventory export",
+            },
+        },
+    )
+    assert planned.status_code == 200
+    plan = planned.json()
+    handoff = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/tasks",
+        json={
+            "target": "198.51.100.58",
+            "tool_id": "kubectl",
+            "idempotency_key": "core-result-handoff-001",
+            "created_by": "result-operator",
+        },
+    )
+    assert handoff.status_code == 200
+    task_id = handoff.json()["task"]["task_id"]
+
+    for action in ("operator_start", "dispatch"):
+        transitioned = client.post(
+            f"/v1/tasks/{task_id}/transition",
+            json={"action": action, "actor": "result-worker"},
+        )
+        assert transitioned.status_code == 200
+    completed = client.post(
+        f"/v1/tasks/{task_id}/transition",
+        json={
+            "action": "complete",
+            "actor": "result-worker",
+            "result": {"objects_parsed": 12, "warnings": []},
+        },
+    )
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "succeeded"
+
+    artifact_bytes = b'{"kind":"List","items":[]}'
+    artifact = save_task_artifact(
+        task_id,
+        name="inventory.json",
+        media_type="application/json",
+        content=artifact_bytes,
+        actor="result-worker",
+    )
+    response = client.get(
+        f"{base}/operation-plans/{plan['plan_id']}/task-results"
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["evidence_promotion"] == "requires_semantic_review"
+    assert len(body["task_results"]) == 1
+    result = body["task_results"][0]
+    assert result["task_id"] == task_id
+    assert result["status"] == "succeeded"
+    assert result["result"] == {"objects_parsed": 12, "warnings": []}
+    assert result["result_provenance_status"] == (
+        "task_lifecycle_persisted_not_independently_signed"
+    )
+    assert result["plan_lineage"] == {
+        "plan_id": plan["plan_id"],
+        "plan_sha256": plan["plan_sha256"],
+        "operation_id": "kubernetes.inventory_import",
+        "entry_point": "kubernetes_cluster",
+    }
+    assert result["artifacts"] == [{
+        "artifact_id": artifact["artifact_id"],
+        "name": "inventory.json",
+        "media_type": "application/json",
+        "sha256": artifact["sha256"],
+        "size_bytes": len(artifact_bytes),
+        "created_at": artifact["created_at"].isoformat(),
+        "created_by": "result-worker",
+        "integrity_verified": True,
+        "semantic_review_status": "not_reviewed",
+    }]
+    assert result["evidence_eligible"] is False
 
 
 def test_core_operation_plan_handoff_rejects_unready_plan() -> None:

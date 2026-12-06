@@ -1571,3 +1571,14 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - Task creation uses the existing storage lifecycle, so engagement status, current Scope decision, execution-impact ceiling, operating mode and approval requirements remain authoritative. The handoff does not start or dispatch a task.
 - API tests cover successful handoff, plan lineage, idempotency, normal Task Manager status and rejection of plans with missing prerequisites.
 - Still open: task-result/artifact ingestion into canonical evidence, result-driven replanning, CLI/GUI handoff parity, and broader operation coverage.
+
+
+### Core plan Task Result and artifact lineage — 2026-12-06
+
+- Added an engagement- and plan-scoped read endpoint for Task results created through the explicit Core plan handoff.
+- The resolver matches the exact plan ID, plan SHA-256, operation ID and entry point stored in the Task input; unrelated tasks and tasks from other engagements are excluded.
+- Task result JSON is exposed as lifecycle-persisted data and explicitly marked as not independently signed.
+- Each linked artifact's stored bytes are re-hashed and size-checked before metadata is returned. A failed integrity check is an error, not a silently downgraded artifact.
+- Artifact integrity does not imply semantic correctness. Results are marked ineligible as Core prerequisite evidence until semantic review is implemented.
+- API regression test covers successful Task completion, exact plan lineage and immutable artifact digest/size verification.
+- Still open: append-only semantic review records, mapping reviewed artifacts to operation evidence categories, resolver integration for replanning, and CLI/GUI parity.

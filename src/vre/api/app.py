@@ -93,6 +93,7 @@ from vre.storage import (
     list_asset_relationships,
     list_assets,
     list_core_operation_plans,
+    list_core_operation_task_results,
     list_cwe_hypothesis_events,
     list_engagement_evidence_gap_events,
     list_engagement_evidence_gaps,
@@ -1035,6 +1036,29 @@ def engagement_operation_plan_history_item_endpoint(
     if plan is None:
         raise HTTPException(status_code=404, detail="Core operation plan not found")
     return plan
+
+
+@app.get(
+    "/v1/engagements/{engagement_id}/operation-plans/{plan_id}/task-results"
+)
+def core_operation_plan_task_results_endpoint(
+    engagement_id: str, plan_id: str
+) -> dict[str, object]:
+    """Read Task results and verified artifact provenance for one Core plan."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if get_core_operation_plan(engagement_id, plan_id) is None:
+        raise HTTPException(status_code=404, detail="Core operation plan not found")
+    try:
+        results = list_core_operation_task_results(engagement_id, plan_id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "engagement_id": engagement_id,
+        "plan_id": plan_id,
+        "task_results": results,
+        "evidence_promotion": "requires_semantic_review",
+    }
 
 
 @app.post(

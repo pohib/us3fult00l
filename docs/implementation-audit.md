@@ -923,3 +923,14 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Existing queue-time Scope and execution-impact checks, operating-mode behavior, approval gates and Task audit events remain in force. No automatic start or dispatch is performed.
 - Regression tests cover ready-plan handoff, lineage, idempotent retry and rejection of an unready plan.
 - Remaining: ingest Task Result and immutable artifacts as provenance-backed canonical evidence, replan from actual result state, expose equivalent CLI/GUI workflows, and broaden trusted evidence resolution.
+
+
+## Core plan Task Result and artifact lineage — 2026-12-06
+
+- Added `GET /v1/engagements/{engagement_id}/operation-plans/{plan_id}/task-results`.
+- Storage matches Tasks by exact persisted Core lineage (plan ID, plan digest, operation ID and entry point) within the engagement. It does not accept caller-supplied task IDs.
+- Returned Task result JSON is explicitly labeled `task_lifecycle_persisted_not_independently_signed`.
+- Artifact bytes are re-hashed and size-checked against immutable storage metadata; integrity failures fail closed.
+- The response labels artifacts `semantic_review_status=not_reviewed` and `evidence_eligible=false`. This intentionally prevents mere artifact upload or a worker result from satisfying Core prerequisites.
+- Tests exercise plan-to-task lineage, completed result retrieval, artifact integrity metadata and the semantic-review gate.
+- Remaining: append-only semantic review, evidence-category mapping, actual evidence promotion/replanning, CLI/GUI parity, and trusted evidence resolution for other domains.
