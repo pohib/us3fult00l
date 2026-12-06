@@ -1683,7 +1683,7 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
     assert body["attack_graph_edges_created"] is False
 
 
-def test_kubernetes_unified_analysis_api_rejects_cross_cluster_and_naive_capture_times() -> None:
+def test_kubernetes_unified_analysis_api_rejects_naive_capture_times() -> None:
     from vre.storage import create_engagement, create_project
 
     project = create_project("Invalid unified Kubernetes analysis API")
