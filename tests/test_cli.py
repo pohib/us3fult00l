@@ -838,6 +838,10 @@ def test_assets_import_kubernetes_cli_prints_candidate_analysis(tmp_path, capsys
     assert analysis["grants"][0]["risk_indicators"] == ["read_secrets"]
     assert analysis["privilege_paths"][0]["path_kind"] == "sensitive_secret_read"
     assert analysis["privilege_paths"][0]["status"] == "potential"
+    assert analysis["analysis_kind"] == "static_inventory_rbac"
+    assert analysis["evidence_level"] == "configuration_derived"
+    assert analysis["confirmation_status"] == "not_confirmed"
+    assert analysis["planner_integration"] == "not_connected"
     assert analysis["hypotheses_persisted_as_attack_graph_edges"] is False
 
     relationships = list_asset_relationships(engagement["engagement_id"])
