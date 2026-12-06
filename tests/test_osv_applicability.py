@@ -457,9 +457,21 @@ def test_rpm_release_mismatch_and_red_hat_product_stream_require_explicit_scope(
     assert evaluate_osv_advisory(redhat_advisory, unscoped_redhat)[0] == "unknown"
 
     scoped_redhat = unscoped_redhat.model_copy(update={
-        "ecosystem": "Red Hat:rhel_9::baseos",
+        "ecosystem": "Red Hat:enterprise_linux:9::baseos",
+        "purl": (
+            "pkg:rpm/redhat/openssl@1.2.3-4.el9"
+            "?arch=x86_64&epoch=0&distro=rhel-9"
+        ),
     })
+    redhat_advisory.affected_packages[0].ecosystem = (
+        "Red Hat:enterprise_linux:9::baseos"
+    )
     assert evaluate_osv_advisory(redhat_advisory, scoped_redhat)[0] == "affected"
+
+    wrong_stream = scoped_redhat.model_copy(update={
+        "purl": scoped_redhat.purl.replace("distro=rhel-9", "distro=rhel-8"),
+    })
+    assert evaluate_osv_advisory(redhat_advisory, wrong_stream)[0] == "unknown"
 
 
 
