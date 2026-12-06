@@ -595,6 +595,15 @@ def analyze_kubernetes_privilege_paths(
                             )
                             for identity_name in identity_names:
                                 for action_name in action_names:
+                                    if not grant_allows_resource(
+                                        action_grant,
+                                        verb=action_verb,
+                                        api_group=action_api_group,
+                                        resource=action_resource,
+                                        namespace=action_namespace,
+                                        resource_name=action_name,
+                                    ):
+                                        continue
                                     if len(paths) >= _MAX_PRIVILEGE_PATHS:
                                         raise ValueError(
                                             "Kubernetes privilege-path analysis exceeded "
