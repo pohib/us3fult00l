@@ -2889,7 +2889,14 @@ def test_kubernetes_rbac_snapshot_delta_tracks_added_removed_and_modified_grants
         diff_kubernetes_rbac_analysis(
             previous,
             parse_kubernetes_inventory_json(
-                json.dumps([]), cluster_id="different-cluster"
+                json.dumps([{
+                    "kind": "Namespace",
+                    "metadata": {
+                        "uid": "00000000-0000-0000-0000-000000000804",
+                        "name": "apps",
+                    },
+                }]),
+                cluster_id="different-cluster",
             ),
         )
 
