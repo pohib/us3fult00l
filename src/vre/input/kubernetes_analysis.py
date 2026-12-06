@@ -7,8 +7,6 @@ import json
 from dataclasses import asdict
 from datetime import datetime
 
-KUBERNETES_ANALYZER_VERSION = "1.0"
-
 from vre.input.kubernetes import (
     KubernetesAuditEvent,
     KubernetesInventory,
@@ -22,6 +20,8 @@ from vre.input.kubernetes_rbac import (
     analyze_kubernetes_rbac,
     summarize_kubernetes_privilege_analysis,
 )
+
+KUBERNETES_ANALYZER_VERSION = "1.0"
 
 
 def _inventory_summary(inventory: KubernetesInventory) -> dict[str, object]:
