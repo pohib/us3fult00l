@@ -154,27 +154,46 @@ def evaluate_redhat_vex_status(
     assert local is not None and vendor is not None
 
     if status.status == "under_investigation":
-        return RedHatApplicability("unknown", "Red Hat marks this product component under investigation.")
+        return RedHatApplicability(
+            "unknown", "Red Hat marks this product component under investigation."
+        )
     if status.status in {"known_affected", "known_not_affected"}:
         if vendor.version is not None:
             installed = _installed_evr(component, local)
             asserted = _fixed_evr(vendor)
             if installed is None or asserted is None:
-                return RedHatApplicability("unknown", "Versioned vendor status cannot be compared to the installed RPM EVR.")
+                return RedHatApplicability(
+                    "unknown",
+                    "Versioned vendor status cannot be compared to the installed RPM EVR.",
+                )
             comparison = _rpm_evr_compare(installed, asserted)
             if comparison is None or comparison != 0:
-                return RedHatApplicability("unknown", "Versioned vendor status applies only to an exact RPM EVR match.")
+                return RedHatApplicability(
+                    "unknown",
+                    "Versioned vendor status applies only to an exact RPM EVR match.",
+                )
         result = "affected" if status.status == "known_affected" else "not_affected"
-        return RedHatApplicability(result, f"Red Hat explicitly reports {status.status} for the matched product/component relationship.")
+        return RedHatApplicability(
+            result,
+            f"Red Hat explicitly reports {status.status} for the matched product/component relationship.",
+        )
     if status.status == "fixed":
         installed = _installed_evr(component, local)
         fixed = _fixed_evr(vendor)
         if installed is None or fixed is None:
-            return RedHatApplicability("unknown", "Fixed status requires comparable installed and fixed RPM EVRs.")
+            return RedHatApplicability(
+                "unknown", "Fixed status requires comparable installed and fixed RPM EVRs."
+            )
         comparison = _rpm_evr_compare(installed, fixed)
         if comparison is None:
             return RedHatApplicability("unknown", "RPM EVR comparison is unsupported or ambiguous.")
         if comparison < 0:
-            return RedHatApplicability("affected", "Installed RPM EVR is older than the Red Hat fixed-build threshold.")
-        return RedHatApplicability("not_affected", "Installed RPM EVR is equal to or newer than the Red Hat fixed-build threshold.")
+            return RedHatApplicability(
+                "affected",
+                "Installed RPM EVR is older than the Red Hat fixed-build threshold.",
+            )
+        return RedHatApplicability(
+            "not_affected",
+            "Installed RPM EVR is equal to or newer than the Red Hat fixed-build threshold.",
+        )
     return RedHatApplicability("unknown", "Unsupported Red Hat VEX status.")
