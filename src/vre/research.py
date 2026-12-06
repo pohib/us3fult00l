@@ -17,6 +17,7 @@ from vre.core.models import (
 )
 from vre.correlation.cpe import to_cpe23
 from vre.correlation.identity import normalize_cpe_identity, normalize_product_identity
+from vre.correlation.osv_applicability import evaluate_osv_advisory
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.exploitdb import ExploitDBClient
 from vre.sources.github_poc import GitHubPoCClient
@@ -303,7 +304,14 @@ def research_components(
                     for index in indexes:
                         target = advisories_by_component.setdefault(index, {})
                         for advisory in advisories:
-                            target.setdefault(advisory.advisory_id, advisory)
+                            applicability, reason = evaluate_osv_advisory(advisory, components[index])
+                            assessed = advisory.model_copy(
+                                update={
+                                    "component_applicability": applicability,
+                                    "component_applicability_reason": reason,
+                                }
+                            )
+                            target.setdefault(advisory.advisory_id, assessed)
         except SourceUnavailableError as exc:
             warnings.append(str(exc))
             osv_failed.update(

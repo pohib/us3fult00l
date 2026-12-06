@@ -631,6 +631,8 @@ def test_research_components_uses_osv_for_purl_only_inventory_and_deduplicates(
     assert results[1].osv_lookup_status == "completed"
     assert results[0].advisories[0].advisory_id == "GHSA-example-1234"
     assert results[1].advisories[0].aliases == ["CVE-2025-12345"]
+    assert results[0].advisories[0].component_applicability == "unknown"
+    assert "no affected-package identity" in results[0].advisories[0].component_applicability_reason
     assert results[0].candidates == []
     assert warnings == []
     assert sources == ["OSV"]

@@ -1,0 +1,215 @@
+"""Conservative OSV affected-version evaluation for exact SBOM components."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from typing import Literal
+
+from vre.core.models import ComponentAdvisory, ComponentAffectedPackage, ComponentFingerprint
+
+Applicability = Literal["affected", "not_affected", "unknown"]
+_NUMERIC_VERSION = re.compile(r"^[0-9]+(?:\.[0-9]+)*$")
+_PURL_ECOSYSTEMS = {
+    "pypi": "PyPI", "npm": "npm", "maven": "Maven", "cargo": "crates.io",
+    "golang": "Go", "nuget": "NuGet", "gem": "RubyGems", "composer": "Packagist",
+    "hex": "Hex", "pub": "Pub", "swift": "SwiftURL", "cocoapods": "CocoaPods",
+    "cran": "CRAN", "hackage": "Hackage",
+}
+_RANGE_END_EVENTS = {"fixed", "last_affected", "limit"}
+
+
+def _version_key(value: str, ecosystem: str, range_type: str) -> tuple[int, ...] | None:
+    """Compare only stable numeric release versions with deliberately narrow semantics."""
+    if not _NUMERIC_VERSION.fullmatch(value):
+        return None
+    if range_type == "SEMVER" and ecosystem.casefold() not in {"npm", "crates.io"}:
+        return None
+    if range_type == "ECOSYSTEM" and ecosystem.casefold() not in {"pypi", "npm", "crates.io"}:
+        return None
+    if range_type not in {"SEMVER", "ECOSYSTEM"}:
+        return None
+    parts = tuple(int(part) for part in value.split("."))
+    if ecosystem.casefold() in {"npm", "crates.io"} and len(parts) != 3:
+        return None
+    if len(parts) > 8:
+        return None
+    return parts
+
+
+def _compare_versions(left: str, right: str, ecosystem: str, range_type: str) -> int | None:
+    left_key = _version_key(left, ecosystem, range_type)
+    right_key = _version_key(right, ecosystem, range_type)
+    if left_key is None or right_key is None:
+        return None
+    width = max(len(left_key), len(right_key))
+    left_key += (0,) * (width - len(left_key))
+    right_key += (0,) * (width - len(right_key))
+    return (left_key > right_key) - (left_key < right_key)
+
+
+def _range_contains(
+    events: Sequence[dict[str, str]], version: str, ecosystem: str, range_type: str
+) -> bool | None:
+    """Evaluate OSV introduced/fixed/last_affected/limit intervals."""
+    if not events:
+        return None
+    intervals: list[tuple[str, str | None, str | None]] = []
+    introduced: str | None = None
+    for event in events:
+        if len(event) != 1:
+            return None
+        key, boundary = next(iter(event.items()))
+        if key == "introduced":
+            if introduced is not None or not boundary:
+                return None
+            introduced = boundary
+        elif key in _RANGE_END_EVENTS:
+            if introduced is None or not boundary:
+                return None
+            intervals.append((introduced, boundary, key))
+            introduced = None
+        else:
+            return None
+    if introduced is not None:
+        intervals.append((introduced, None, None))
+    if not intervals:
+        return None
+
+    matched_any = False
+    for lower, upper, upper_kind in intervals:
+        lower_cmp = _compare_versions(version, lower, ecosystem, range_type)
+        if lower_cmp is None:
+            return None
+        if lower_cmp < 0:
+            continue
+        if upper is not None:
+            upper_cmp = _compare_versions(version, upper, ecosystem, range_type)
+            if upper_cmp is None:
+                return None
+            if upper_kind in {"fixed", "limit"} and upper_cmp >= 0:
+                continue
+            if upper_kind == "last_affected" and upper_cmp > 0:
+                continue
+        matched_any = True
+    return matched_any
+
+
+def _purl_identity(value: str | None) -> str | None:
+    if not isinstance(value, str) or not value.startswith("pkg:"):
+        return None
+    path = value[4:].split("?", 1)[0].split("#", 1)[0]
+    if not path or "/" not in path:
+        return None
+    prefix, final = path.rsplit("/", 1)
+    if "@" in final:
+        final = final.rsplit("@", 1)[0]
+    return f"{prefix}/{final}" if final else None
+
+
+def _purl_parts(value: str | None) -> tuple[str | None, str | None]:
+    identity = _purl_identity(value)
+    if identity is None:
+        return None, None
+    package_type, package_path = identity[4:].split("/", 1)
+    return package_type.casefold(), package_path.rsplit("/", 1)[-1]
+
+
+def _package_matches(affected: ComponentAffectedPackage, component: ComponentFingerprint) -> bool:
+    component_purl = _purl_identity(component.purl)
+    affected_purl = _purl_identity(affected.purl)
+    if affected_purl is not None:
+        return component_purl is not None and component_purl == affected_purl
+
+    purl_type, purl_name = _purl_parts(component.purl)
+    expected_ecosystem = component.ecosystem or _PURL_ECOSYSTEMS.get(purl_type or "")
+    if affected.ecosystem and expected_ecosystem:
+        if affected.ecosystem.casefold() != expected_ecosystem.casefold():
+            return False
+    elif affected.ecosystem and not expected_ecosystem:
+        return False
+
+    expected_names = {component.name}
+    if purl_name:
+        expected_names.add(purl_name)
+    return bool(affected.name and affected.name in expected_names)
+
+
+def _component_version(component: ComponentFingerprint) -> str | None:
+    if component.version:
+        return component.version.strip() or None
+    purl = component.purl
+    if not isinstance(purl, str) or not purl.startswith("pkg:"):
+        return None
+    path = purl[4:].split("?", 1)[0].split("#", 1)[0]
+    final = path.rsplit("/", 1)[-1]
+    if "@" not in final:
+        return None
+    version = final.rsplit("@", 1)[1]
+    return version or None
+
+
+def evaluate_osv_advisory(
+    advisory: ComponentAdvisory, component: ComponentFingerprint
+) -> tuple[Applicability, str]:
+    """Return a component-specific tri-state assessment; never guess unknown versions."""
+    version = _component_version(component)
+    if version is None:
+        return "unknown", "The SBOM component has no exact version to evaluate."
+
+    matching_packages = [
+        package for package in advisory.affected_packages if _package_matches(package, component)
+    ]
+    if not matching_packages:
+        return "unknown", (
+            "OSV returned no affected-package identity that can be bound exactly "
+            "to this component; advisory presence is not an applicability match."
+        )
+
+    package_results: list[bool | None] = []
+    for package in matching_packages:
+        if version in package.versions:
+            package_results.append(True)
+            continue
+        if package.ranges:
+            range_results: list[bool | None] = []
+            for range_record in package.ranges:
+                events = range_record.get("events")
+                if not isinstance(events, list) or not all(
+                    isinstance(item, dict) for item in events
+                ):
+                    range_results.append(None)
+                    continue
+                range_results.append(
+                    _range_contains(
+                        events,
+                        version,
+                        package.ecosystem or component.ecosystem or "",
+                        str(range_record.get("type", "")),
+                    )
+                )
+            if any(result is True for result in range_results):
+                package_results.append(True)
+            elif range_results and all(result is False for result in range_results):
+                package_results.append(False)
+            else:
+                package_results.append(None)
+        elif package.versions:
+            package_results.append(False)
+        else:
+            package_results.append(None)
+
+    if any(result is True for result in package_results):
+        return "affected", (
+            f"Exact package identity matched and version {version} is explicitly listed "
+            "or falls within a supported OSV affected range."
+        )
+    if package_results and all(result is False for result in package_results):
+        return "not_affected", (
+            f"Exact package identity matched, but version {version} is outside the "
+            "published explicit versions and supported affected ranges."
+        )
+    return "unknown", (
+        "Package identity matched, but OSV version syntax or range semantics are not "
+        "supported safely; no applicability conclusion was made."
+    )

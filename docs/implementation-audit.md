@@ -1112,3 +1112,13 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Range events are preserved as structured records instead of being available only as display strings. This supports later deterministic version-range evaluation without trying to reverse-parse prose.
 - Added regression assertions for ecosystem/package identity, exact queried PURL, version list, and introduced/fixed event preservation; malformed optional affected metadata remains tolerated.
 - This is structured advisory evidence from an exact OSV package/version query, not runtime attribution or a final applicability verdict. Vendor backports and distribution package revisions still require separate evidence.
+
+
+## 2026-12-06 — Conservative OSV component-version applicability
+
+- Added a deterministic tri-state evaluator that binds an advisory affected-package record to the exact SBOM PURL identity (or exact ecosystem/name when the advisory omits an affected-package PURL).
+- Evaluates explicit affected-version lists and OSV `introduced`/`fixed`/`last_affected`/`limit` event intervals. `fixed` and `limit` are exclusive; `last_affected` is inclusive; multiple disjoint intervals are retained and evaluated independently.
+- The current range comparator deliberately supports only stable numeric release syntax for the limited `SEMVER` and `ECOSYSTEM` combinations encoded in the evaluator. Pre-releases, vendor-specific versions, git ranges, malformed event sequences, unmatched package identities, and missing exact versions remain `unknown` rather than being guessed.
+- Component research now annotates each OSV advisory with a component-specific `affected` / `not_affected` / `unknown` assessment and an explanation. This does not change NVD CVE candidates or claim that an SBOM component is installed on a runtime asset.
+- Added regression coverage for exact package binding, explicit versions, exclusive fixed/limit boundaries, inclusive last-affected boundaries, disjoint intervals, unsupported version syntax, and missing versions.
+- Debian/Alpine/RPM vendor backports and runtime asset attribution remain open work; this evaluator is not a substitute for vendor security tracker evidence.
