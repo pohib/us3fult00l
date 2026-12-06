@@ -197,3 +197,23 @@ def evaluate_redhat_vex_status(
             "Installed RPM EVR is equal to or newer than the Red Hat fixed-build threshold.",
         )
     return RedHatApplicability("unknown", "Unsupported Red Hat VEX status.")
+
+def evaluate_redhat_vex_statuses(
+    component: ComponentFingerprint,
+    statuses: tuple[RedHatVexStatus, ...] | list[RedHatVexStatus],
+) -> list[tuple[RedHatVexStatus, RedHatApplicability]]:
+    """Evaluate all matching streams and fail closed when their outcomes disagree."""
+    evaluated = [
+        (status, evaluate_redhat_vex_status(component, status))
+        for status in statuses
+        if redhat_vex_status_matches_component(component, status)
+    ]
+    outcomes = {result.applicability for _, result in evaluated}
+    if len(outcomes) > 1:
+        ambiguous = RedHatApplicability(
+            "unknown",
+            "Matching Red Hat product streams produce conflicting package "
+            "applicability outcomes; stream identity is ambiguous.",
+        )
+        return [(status, ambiguous) for status, _ in evaluated]
+    return evaluated
