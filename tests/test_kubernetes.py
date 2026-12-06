@@ -1977,9 +1977,17 @@ def test_kubernetes_workload_template_snapshot_diff_tracks_identity_and_containe
             },
             "spec": {
                 "template": {
+                    "metadata": {
+                        "labels": {
+                            "app": "api",
+                            "auth-token": "must-not-be-retained",
+                        },
+                    },
                     "spec": {
                         "serviceAccountName": service_account,
                         "automountServiceAccountToken": False,
+                        "hostNetwork": True,
+                        "securityContext": {"runAsNonRoot": True, "runAsUser": 10001},
                         "containers": [{
                             "name": "api",
                             "image": image,
@@ -2016,6 +2024,9 @@ def test_kubernetes_workload_template_snapshot_diff_tracks_identity_and_containe
     )
     assert change.previous_fingerprint != change.current_fingerprint
     assert "must-not-be-retained" not in json.dumps(change.__dict__)
+    assert "auth-token" not in json.dumps(previous.objects[0].spec)
+    assert previous.objects[0].spec["template_host_network"] is True
+    assert previous.objects[0].spec["template_security_context"]["runAsNonRoot"] is True
 
 
 def test_kubernetes_workload_template_snapshot_diff_ignores_resource_version_only() -> None:
@@ -2067,3 +2078,40 @@ def test_kubernetes_workload_template_snapshot_diff_rejects_cross_cluster_input(
 
     with pytest.raises(ValueError, match="same cluster"):
         diff_kubernetes_workload_templates(first, second)
+
+
+
+def test_kubernetes_workload_template_snapshot_diff_reports_added_and_removed_objects() -> None:
+    def snapshot(*, include_deployment: bool):
+        objects = [{
+            "kind": "Deployment",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000414",
+                "name": "api",
+                "namespace": "production",
+            },
+            "spec": {"template": {"spec": {
+                "containers": [{"name": "api", "image": "example/api:1"}],
+            }}},
+        }] if include_deployment else [{
+            "kind": "Namespace",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000415",
+                "name": "production",
+            },
+        }]
+        return parse_kubernetes_inventory_json(
+            json.dumps(objects), cluster_id="workload-lifecycle"
+        )
+
+    added = diff_kubernetes_workload_templates(
+        snapshot(include_deployment=False), snapshot(include_deployment=True)
+    )
+    removed = diff_kubernetes_workload_templates(
+        snapshot(include_deployment=True), snapshot(include_deployment=False)
+    )
+    assert len(added) == len(removed) == 1
+    assert added[0].change_kind == "added"
+    assert removed[0].change_kind == "removed"
+    assert added[0].previous_fingerprint is None
+    assert removed[0].current_fingerprint is None
