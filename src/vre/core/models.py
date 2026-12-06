@@ -56,6 +56,8 @@ class ComponentFingerprint(BaseModel):
     hashes: dict[str, str] = Field(default_factory=dict)
     external_references: list[str] = Field(default_factory=list)
     dependencies: list[str] = Field(default_factory=list)
+    source_purls: list[str] = Field(default_factory=list)
+    source_component_refs: list[str] = Field(default_factory=list)
     source_format: Literal["cyclonedx", "spdx"]
     raw: dict[str, object] = Field(default_factory=dict)
 
