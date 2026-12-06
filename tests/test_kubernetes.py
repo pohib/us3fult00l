@@ -2826,11 +2826,11 @@ def test_kubernetes_rbac_snapshot_delta_tracks_added_removed_and_modified_grants
     binding_uid = "00000000-0000-0000-0000-000000000802"
     pod_uid = "00000000-0000-0000-0000-000000000803"
 
-    def snapshot(*, include_exec: bool, include_binding: bool = True):
+    def snapshot(*, include_exec: bool, expanded_read: bool = False):
         rules = [{
             "apiGroups": [""],
             "resources": ["secrets"],
-            "verbs": ["get"],
+            "verbs": ["get", "list"] if expanded_read else ["get"],
         }]
         if include_exec:
             rules.append({
@@ -2868,19 +2868,22 @@ def test_kubernetes_rbac_snapshot_delta_tracks_added_removed_and_modified_grants
         )
 
     previous = snapshot(include_exec=False)
-    current = snapshot(include_exec=True)
+    current = snapshot(include_exec=True, expanded_read=True)
     delta = diff_kubernetes_rbac_analysis(previous, current)
 
     assert delta["grants"]["counts"] == {
-        "added": 1, "removed": 0, "modified": 0, "unchanged": 1,
+        "added": 1, "removed": 0, "modified": 1, "unchanged": 0,
     }
     assert delta["privilege_paths"]["counts"]["added"] >= 1
     assert delta["confirmation_status"] == "not_confirmed"
     assert delta["findings_created"] is False
     assert delta["attack_graph_edges_created"] is False
 
-    removed = diff_kubernetes_rbac_analysis(current, snapshot(include_exec=False))
+    removed = diff_kubernetes_rbac_analysis(
+        current, snapshot(include_exec=False, expanded_read=False)
+    )
     assert removed["grants"]["counts"]["removed"] == 1
+    assert removed["grants"]["counts"]["modified"] == 1
 
     with pytest.raises(ValueError, match="same cluster"):
         diff_kubernetes_rbac_analysis(
