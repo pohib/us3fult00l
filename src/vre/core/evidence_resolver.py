@@ -52,7 +52,9 @@ def resolve_core_evidence_sources(
                 or not isinstance(report, dict)
                 or report.get("source_sha256") != digest
             ):
-                raise ValueError("Network report evidence failed ownership or integrity validation.")
+                raise ValueError(
+                    "Network report evidence failed ownership or integrity validation."
+                )
             if report.get("parser") not in {
                 "nmap", "nmap_xml", "nmap_grepable", "masscan_json", "json"
             }:
@@ -66,7 +68,9 @@ def resolve_core_evidence_sources(
                 or not all(isinstance(item, dict) for item in services)
                 or not all(isinstance(item, dict) for item in hosts)
             ):
-                raise ValueError("Network report evidence has no valid normalized host/service inventory.")
+                raise ValueError(
+                    "Network report evidence has no valid normalized host/service inventory."
+                )
             observed_hosts: set[str] = set()
             for host in hosts:
                 value = host.get("address")
@@ -92,7 +96,9 @@ def resolve_core_evidence_sources(
                     )
                 else:
                     address = ipaddress.ip_address(target)
-                    matched = all(ipaddress.ip_address(value) == address for value in observed_hosts)
+                    matched = all(
+                        ipaddress.ip_address(value) == address for value in observed_hosts
+                    )
             except ValueError:
                 normalized_target = target.rstrip(".").casefold()
                 matched = all(
@@ -100,7 +106,9 @@ def resolve_core_evidence_sources(
                     for value in observed_hosts
                 )
             if not matched:
-                raise ValueError("Network report target does not match the selected operation target.")
+                raise ValueError(
+                    "Network report target does not match the selected operation target."
+                )
             provenance = {
                 "source_type": "network_report_artifact",
                 "source_id": str(report_id),
