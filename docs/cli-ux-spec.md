@@ -1,0 +1,96 @@
+# APTT CLI interaction and usability specification
+
+Status: product requirement; implementation is not yet complete.
+Canonical language: English. The CLI must work on Windows and Kali Linux, including headless terminals.
+
+## Product principle
+
+APTT CLI is a first-class operator interface to the same deterministic Core used by the GUI. It is not a bag of administrative subcommands, a JSON-only maintenance interface, or a terminal imitation of GUI screens. A user must be able to operate every implemented Core workflow from the terminal without memorizing internal identifiers, repeatedly copying IDs, hand-authoring JSON, or consulting a guide for routine actions.
+
+The CLI and GUI may use different interaction patterns, but they must expose the same capabilities, state transitions, policy decisions, evidence, and results. Business logic belongs in Core services, never in either presentation layer.
+
+## Two complementary interaction surfaces
+
+1. **Interactive operator workspace** — the default human-friendly experience. It provides guided navigation, contextual actions, selection lists, forms, previews, progress, and readable result views.
+2. **Command and automation interface** — explicit commands and stable flags for shell composition, scripts, CI, remote automation, and repeatable workflows. It provides machine-readable output, deterministic exit codes, quiet/verbose modes, and non-interactive behavior.
+
+Neither surface is allowed to be a second-class implementation. Interactive actions call the same application/Core services as explicit commands; explicit commands call the same services as the interactive workspace.
+
+## Launch and navigation
+
+- A bare `aptt` launch in an interactive terminal opens the operator workspace; it must never start the HTTP API implicitly.
+- `aptt --help`, `aptt <command> --help`, and every explicit command remain non-interactive and safe for scripting.
+- In a non-TTY environment, bare `aptt` prints concise help and exits successfully; it must not block waiting for input.
+- The workspace has persistent navigation for Dashboard, Projects, Engagements, Scope, Assets, Evidence, Findings, Core Planner, Tasks, Tools, Reports, Timeline, and Settings/Diagnostics as those capabilities become available.
+- Every screen has clear breadcrumbs, a visible current project/engagement context, a Back action, and a consistent exit path. Keyboard navigation and shortcuts are discoverable.
+- The terminal UI resizes cleanly, handles narrow terminals, supports common Windows/Kali terminal emulators, and provides a readable plain-text fallback when advanced terminal capabilities are unavailable.
+
+## Context-first campaign workflow
+
+- Users select or create a Project and Engagement through searchable, human-readable lists. UUIDs are secondary diagnostic details, not routine navigation requirements.
+- The active workspace context is visible and can be changed explicitly. Context persistence is documented, user-controlled, and isolated per local user/workspace; no hidden global context may silently redirect actions.
+- Engagement context automatically supplies the stored Scope mode/policy, Operating Mode, Assessment Profile, Execution-Impact Profile, Stealth Strategy, and current strategy version.
+- Context changes are confirmed when they would redirect a pending action to another Engagement. Commands may still accept explicit IDs for scripting and unambiguous overrides.
+- Creating an Engagement is a guided setup flow with sensible defaults. Operating Mode, Scope Mode, Assessment Profile, Execution-Impact Profile, Stealth Strategy, and lifecycle entry point remain independent settings.
+- Scope preview explains target/action/time decisions. Unscoped mode is visibly distinguished and is not presented as legal authorization or a bypass of independent controls.
+
+## Planner, tools, and tasks
+
+- Users can enter at any supported lifecycle stage; the CLI must not force a Recon-first wizard.
+- Operators can browse all integrated tools and capabilities from any lifecycle stage, filtered by domain, action, platform, availability, and integration maturity. A tool's nominal lifecycle category must not silently hide it.
+- Tool detail views explain actual integration capabilities, required inputs, supported modes, expected evidence, limitations, and whether the tool is import-only, command guidance, or execution-capable.
+- Core Planner views show the selected operation, entry point, available evidence, missing prerequisites, assumptions, proposed next tasks, and why each action is suggested.
+- Saving a plan is visibly distinct from handing it to Task Manager. The user can inspect a plan before task creation.
+- Task lists use human-readable labels and show status, progress, target, tool, operating mode, impact, Scope decision, approval state, and originating plan. UUIDs remain available in details/diagnostics and copy actions.
+- Task actions are contextual: inspect, approve when required, start, cancel, retry when eligible, inspect events, and open/download artifacts. Unsupported actions are hidden or disabled with an explanation.
+- Long-running work shows real progress when available and remains reconnectable after navigation, terminal resize, or process restart. The UI distinguishes queued, awaiting approval, running, cancellation requested, completed, failed, and stale/recovery states.
+- Before dispatch, show a concise preview with Engagement, target, tool/profile, action, current policy decision, impact, Stealth Strategy context, and approval requirement. Do not invent extra confirmation gates for ordinary tasks in Automated mode; Core rules remain authoritative.
+
+## Input and output quality
+
+- Routine workflows use guided prompts, searchable pickers, and validated forms instead of requiring users to write JSON.
+- Advanced users can edit structured values when appropriate; validation errors are shown at the field that caused them.
+- Every prompt has a clear cancel/back path. Invalid input preserves already entered values.
+- Errors explain what failed, why it failed, and the next useful action. Raw tracebacks are available only in explicit diagnostic mode.
+- Results use readable tables, summaries, severity/status indicators, and expandable details. Large results support filtering, sorting, and pagination.
+- Provide copy-to-clipboard where supported and safe; otherwise display selectable text.
+- Progress indicators represent real task state, not fabricated percentages.
+- Respect NO_COLOR and terminal color capability; semantic colors always have text labels. Secrets are masked by default and never appear in debug output, command history, or audit summaries.
+
+## Configuration and session context
+
+- Provide guided settings for tool paths/availability, workspace preferences, output style, default project/engagement context, and terminal behavior.
+- Configuration precedence is explicit: command-line override, selected workspace/session context, user configuration, then documented defaults. Secret storage is separate from ordinary preferences.
+- Provide scriptable equivalents such as `aptt context show`, `aptt context use`, and `aptt context clear` when the context service is implemented.
+- Context changes are auditable where they affect persistent Engagement operations; purely local display preferences need not create Engagement events.
+
+## Architecture and implementation constraints
+
+- The CLI presentation layer calls shared application services/Core APIs; it does not directly implement planner logic, policy checks, task transitions, or persistence.
+- Extract application services where the current monolithic CLI dispatcher prevents reuse. GUI and CLI call these services; neither calls the other.
+- Interactive UI dependencies are presentation-only and optional to Core imports. Headless commands, API, Worker, and Core remain usable without a TTY or GUI/display server.
+- Evaluate a maintained terminal UI framework (Textual is the leading candidate) against Windows/Kali compatibility, keyboard navigation, accessibility, packaging size, testability, and graceful plain-terminal fallback before locking the dependency.
+- Keep the explicit command interface backward compatible while the interactive workspace is introduced. Deprecate only through a documented migration period.
+- Never construct shell command strings for tool execution. Interactive actions submit validated typed inputs to Core and adapters.
+
+## Acceptance gates
+
+1. Bare `aptt` launches the interactive workspace only when stdin/stdout are TTYs; non-TTY invocation remains non-blocking and deterministic.
+2. A user can create/select a Project and Engagement, configure independent campaign settings, and switch context without manually copying UUIDs.
+3. Every implemented GUI workflow has an equivalent interactive CLI workflow and explicit non-interactive command/API contract where practical.
+4. Core Planner entry-point selection, tool selection, missing-evidence follow-up, plan inspection, and Task Manager handoff work from the interactive CLI.
+5. Task state/progress/events/artifacts remain consistent across interactive CLI, explicit commands, GUI, and API.
+6. Scope, permissions, impact, approval, Stealth Strategy, audit, and emergency-stop behavior are enforced by shared Core services in both interactive and non-interactive modes.
+7. Automated tests cover navigation, keyboard/input validation, context persistence/isolation, cancellation/back behavior, TTY detection, non-TTY fallback, and Core state parity.
+8. Clean-install tests cover Windows and Kali terminal environments; headless operation does not require GUI packages, a display server, or an API listener.
+
+## Delivery sequence
+
+- **CLI-UX-1 — Foundations:** terminal capability detection, interactive launch contract, UI framework decision, shared application-service boundary, test harness.
+- **CLI-UX-2 — Workspace shell:** navigation, dashboard, context selector, projects and engagements, guided engagement setup.
+- **CLI-UX-3 — Assessment workspace:** Scope, evidence/assets/findings, Core Planner, lifecycle entry point, integrated tool browser.
+- **CLI-UX-4 — Task workspace:** task queue, execution preview, approvals, progress/reconnect, cancellation/retry, events and artifacts.
+- **CLI-UX-5 — Results and operations:** reports, timeline, diagnostics, settings, backups, adapter management, keyboard/help discoverability.
+- **CLI-UX-6 — Parity and release:** GUI/CLI Core parity suite, accessibility/fallback, Windows/Kali packaging and clean-install qualification.
+
+No delivery gate is complete merely because a menu or screen renders. Each gate requires working Core-backed behavior, negative/boundary tests, documentation, and CI evidence.

@@ -3720,7 +3720,8 @@ def create_task(
             INSERT INTO tasks (
                 task_id, engagement_id, task_type, target, action, tool_id,
                 operating_mode, execution_impact_profile, stealth_strategy_json,
-                stealth_strategy_version, status, scope_decision_id, idempotency_key, input_json, result_json,
+                stealth_strategy_version, status, scope_decision_id, idempotency_key,
+                input_json, result_json,
                 error_text, attempt,
                 approval_required, created_by, created_at, updated_at,
                 started_at, finished_at

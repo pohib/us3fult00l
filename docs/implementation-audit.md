@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-07  
 Audited branch: `main`  
-Latest verified full green CI: [run 47706269689](https://github.com/pohib/us3fult00l/actions/runs/47706269689) for commit `a9cdd4d8539c23f1fe8e93778a6a500805d2bb35` — Linux quality (Ruff and pytest: **797 passed, 3 warnings; 86% line coverage**), PostgreSQL schema, fuzz-smoke, Windows installer checks, and both non-root container image builds passed. Scheduled fuzz campaign and GUI preview/package jobs were skipped by workflow conditions; they are not reported as passed.  
+Latest verified full green CI: [run 47706269689](https://github.com/pohib/us3fult00l/actions/runs/47706269689) for commit `a9cdd4d8539c23f1fe8e93778a6a500805d2bb35` — Linux quality (Ruff and pytest: **797 passed, 3 warnings; 86% line coverage**), PostgreSQL schema, fuzz-smoke, Windows installer checks, and both non-root container image builds passed. Scheduled fuzz campaign and GUI preview/package jobs were skipped by workflow conditions; they are not reported as passed. The later run [47714545784](https://github.com/pohib/us3fult00l/actions/runs/47714545784) validated the new Task Stealth Strategy schema upgrade/downgrade and Windows installer/fuzz-smoke jobs, but its quality job stopped at Ruff before pytest because of one overlong SQL parameter line in `src/vre/storage.py`; it is not a green run.  
 Project readiness snapshot: **33%** as of 2026-12-07; see [README](../README.md#project-readiness) and [weighted roadmap snapshot](roadmap.md#project-readiness-snapshot--2026-12-07). The percentage is a weighted product-readiness estimate, not test coverage or code volume.
 
 ## Scope and interpretation
@@ -1296,3 +1296,13 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Rocky Linux documents Apollo as the system generating errata/updateinfo (RLSA/RLBA/RLEA) with Peridot build integration. Build completion, errata publication and availability in official repositories are separate lifecycle facts; a build-system hit alone must not be reported as a published security fix.
 - Next implementation slice: a bounded per-CVE Red Hat VEX client and deterministic parser, followed by exact PURL+CPE+relationship correlation and vendor-status persistence. Rocky Apollo follows as a separate provider. No vendor status is inferred from upstream version or generic OSV source-package lookup.
 - References: [Red Hat CSAF/VEX overview and feed locations](https://redhatproductsecurity.github.io/security-data-guidelines/csaf-vex/), [Red Hat scanning vendor guidance](https://redhatproductsecurity.github.io/security-data-guidelines/scanning-vendors/), [Red Hat RPM PURL conventions](https://redhatproductsecurity.github.io/security-data-guidelines/purl/), [Rocky Linux Errata/Apollo documentation](https://docs.rockylinux.org/latest/teams/rel_eng/errata/).
+
+## CLI operator-workspace requirement — 2026-12-07
+
+The product requirement is now explicit: APTT CLI must be a usable interactive operator workspace comparable in workflow capability to the planned GUI, not merely a large collection of commands and required UUID/JSON flags. The specification is in [docs/cli-ux-spec.md](cli-ux-spec.md) and is linked from the roadmap and README.
+
+**Current implementation status:** the existing CLI is an argparse command interface with selected multiline paste input. It does not yet provide the interactive workspace, persistent human-friendly Project/Engagement context, guided campaign setup, searchable tool/operation pickers, or task workspace described in the specification. These are open implementation items; documentation does not count them as implemented. The explicit command interface remains important for scripts/CI and must remain supported.
+
+The intended architecture is a presentation-only terminal workspace over shared application/Core services. It must not duplicate planner, task, policy, or persistence logic. The bare command may launch the workspace only when attached to a TTY; non-TTY use must remain deterministic and non-blocking. The workspace must not start the optional HTTP API.
+
+CI run [47714545784](https://github.com/pohib/us3fult00l/actions/runs/47714545784) passed PostgreSQL schema migration/downgrade/re-upgrade, Windows installer checks, and fuzz-smoke. Its quality job failed at Ruff on `src/vre/storage.py:3723` (line length 110); pytest was skipped. This is corrected in the follow-up commit; full quality verification remains pending.
