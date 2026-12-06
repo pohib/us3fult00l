@@ -1,1 +1,1 @@
-"""Reusable application services shared by APTT interfaces."""\n
+"""Reusable application services shared by APTT interfaces."""

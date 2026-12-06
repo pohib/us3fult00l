@@ -44,8 +44,6 @@ def run_interactive_workspace(
     from vre.storage import (
         create_engagement,
         create_project,
-        get_engagement,
-        get_project,
         list_engagements,
         list_projects,
     )
