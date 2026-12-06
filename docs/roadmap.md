@@ -1434,6 +1434,7 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Compare Kubernetes workload Pod-template snapshots by cluster ID and stable workload UID; distinguish added, removed, and modified objects and ignore resourceVersion-only changes.
 - [x] Fingerprint a bounded security-relevant template projection (ServiceAccount/token automount, Pod/container security contexts, host namespaces, sanitized labels, and normalized containers).
 - [x] Parse bounded Kubernetes Audit Event/EventList records with secret-minimized fields and correlate workload API operations to snapshot template changes by API resource, namespace/name, optional UID, operation, outcome, and explicit capture window.
+- [x] Parse bounded mutating admission webhook audit annotations (round/order, configuration, webhook, mutated flag) while discarding patch payloads and arbitrary annotations.
 - [ ] Correlate audit request patch semantics, admission webhook decisions, controller reconciliation events, and runtime access before making causal claims or promoting any path to confirmed.
 
 - [x] Expose workload template snapshot comparison through the standalone CLI without persisting unconfirmed changes as findings or Attack Graph edges.
