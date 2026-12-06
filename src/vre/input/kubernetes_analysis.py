@@ -125,7 +125,8 @@ def analyze_kubernetes_assessment(
             ),
             "temporal": (
                 "OwnerReference UID chains and event ordering are structural/temporal "
-                "corroboration, not proof of causation, controller reconciliation, or runtime access."
+                "corroboration, not proof of causation, controller reconciliation, "
+                "or runtime access."
             ),
             "attack_graph": (
                 "Only explicit imported inventory relationships are persisted. RBAC paths, "
