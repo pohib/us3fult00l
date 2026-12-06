@@ -10,7 +10,7 @@ from typing import Any, Literal
 import httpx
 
 from vre.config import settings
-from vre.core.exceptions import SourceNotFoundError, SourceUnavailableError
+from vre.core.exceptions import (\n    SourceMalformedResponseError,\n    SourceNotFoundError,\n    SourceRateLimitedError,\n    SourceTransportError,\n    SourceUnavailableError,\n)
 
 _LAST_REQUEST_AT: dict[str, float] = {}
 _RATE_LIMIT_LOCK = Lock()
@@ -82,17 +82,21 @@ def request_json(
                     body = bytearray()
                     for chunk in response.iter_bytes():
                         if len(body) + len(chunk) > max_response_bytes:
-                            raise SourceUnavailableError(
+                            raise SourceMalformedResponseError(
                                 f"{source} response exceeded the {max_response_bytes}-byte limit."
                             )
                         body.extend(chunk)
                     payload = json.loads(body)
             if isinstance(payload, dict):
                 return payload
-            raise SourceUnavailableError(f"{source} returned an unexpected JSON response.")
+            raise SourceMalformedResponseError(
+                f"{source} returned an unexpected JSON response."
+            )
         except httpx.TransportError as exc:
             if attempt + 1 >= attempts:
-                raise SourceUnavailableError(f"{source} request failed: {exc}") from exc
+                raise SourceTransportError(
+                    f"{source} transport failed: {exc}"
+                ) from exc
             delay = settings.source_retry_backoff_seconds * (2**attempt)
             time.sleep(min(max(delay, 0.0), 30.0))
         except httpx.HTTPStatusError as exc:
@@ -100,7 +104,17 @@ def request_json(
                 raise SourceNotFoundError(
                     f"{source} has no record at the requested URL."
                 ) from exc
+            if exc.response.status_code == 429:
+                raise SourceRateLimitedError(
+                    f"{source} rate limit remained active after retries."
+                ) from exc
             raise SourceUnavailableError(f"{source} request failed: {exc}") from exc
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise SourceMalformedResponseError(
+                f"{source} returned malformed JSON: {exc}"
+            ) from exc
         except ValueError as exc:
-            raise SourceUnavailableError(f"{source} returned invalid JSON: {exc}") from exc
+            raise SourceMalformedResponseError(
+                f"{source} returned an invalid response: {exc}"
+            ) from exc
     raise SourceUnavailableError(f"{source} request failed after {attempts} attempts.")
