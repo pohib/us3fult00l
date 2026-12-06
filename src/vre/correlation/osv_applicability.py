@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from urllib.parse import parse_qsl
 from typing import Literal
+from urllib.parse import parse_qsl
 
 from vre.core.models import ComponentAdvisory, ComponentAffectedPackage, ComponentFingerprint
 
@@ -72,7 +72,7 @@ def _debian_part_compare(left: str, right: str) -> int:
 
 def _debian_version_compare(left: str, right: str) -> int | None:
     """Compare Debian/Ubuntu package versions; reject malformed version strings."""
-    allowed = re.compile(r"^[A-Za-z0-9.+:~\\-]+$")
+    allowed = re.compile(r"^[A-Za-z0-9.+:~-]+$")
     if not allowed.fullmatch(left) or not allowed.fullmatch(right):
         return None
 
@@ -235,8 +235,8 @@ def _package_matches(affected: ComponentAffectedPackage, component: ComponentFin
 
     purl_type, purl_name = _purl_parts(component.purl)
     expected_ecosystem = (
-        component.ecosystem
-        or _purl_distro_ecosystem(component.purl)
+        _purl_distro_ecosystem(component.purl)
+        or component.ecosystem
         or _PURL_ECOSYSTEMS.get(purl_type or "")
     )
     if not affected.ecosystem or not expected_ecosystem:
