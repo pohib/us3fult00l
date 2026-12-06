@@ -1036,3 +1036,12 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - The test verifies that the accepted artifact is initially resolved with the planned target, then changes the persisted Task target and confirms that the resolver returns no Evidence. Restoring the original target restores the same resolved Evidence.
 - This exercises the independent Task-target binding at the final Evidence promotion boundary, not only the earlier handoff validation. A Task retaining the original planner inputs and plan lineage cannot promote reviewed evidence after its target is changed.
 - CI run `47646248384` passed: Ruff, full quality test suite, PostgreSQL migration/downgrade/re-upgrade, fuzz-smoke, Windows installer checks, Compose validation, and both non-root container image builds.
+
+### 2026-12-06 — Engagement-scoped SBOM Evidence resolver
+
+- Added `sbom_report_artifact` as an explicit Core evidence source reference. The resolver accepts only decimal report IDs and loads the SBOM through a report whose `engagement_id` exactly matches the active engagement.
+- Added `get_engagement_sbom_document`, which joins the report, SBOM link, and content-addressed artifact under that engagement boundary, then rechecks stored byte length and SHA-256 before returning the artifact.
+- The resolver derives `source.components` only from the report's normalized component inventory and supported CycloneDX/SPDX metadata. Provenance includes report ID/reference, engagement ID, artifact digest and size, media type, source name, format, and integrity/ownership verification. The planner must also supply the exact `source_ref` (`report:<id>`); missing or mismatched context cannot satisfy the source-domain prerequisite.
+- Fixed report persistence to include parsed `sbom_document` metadata, allowing the existing original-byte artifact persistence path to execute for SBOM reports.
+- Added an end-to-end regression covering an engagement-owned CycloneDX report, planner acceptance with exact report context, and rejection when another engagement attempts to reuse that report.
+- CI run `47648407866` passed: Ruff, full quality test suite, PostgreSQL migration/downgrade/re-upgrade, fuzz-smoke, Windows installer checks, Compose validation, and both non-root container image builds.
