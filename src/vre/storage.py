@@ -39,11 +39,13 @@ from vre.core.findings import (
     stable_finding_id,
 )
 from vre.core.models import (
+    ComponentFingerprint,
     EngagementRecommendationRecord,
     EngagementRecord,
     Finding,
     ProjectRecord,
     ResearchReport,
+    SBOMDocumentMetadata,
 )
 from vre.core.operating import (
     DispatchState,
