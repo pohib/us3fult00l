@@ -2202,7 +2202,7 @@ def test_kubernetes_workload_runtime_correlation_uses_owner_uids_and_capture_win
 
     deployment = next(item for item in correlations if item.workload_uid == deployment_uid)
     assert deployment.previous_pod_uids == (old_pod_uid,)
-    assert deployment.current_pod_uids == (new_pod_uid, old_pod_uid)
+    assert deployment.current_pod_uids == (old_pod_uid, new_pod_uid)
     assert deployment.newly_observed_pod_uids == (new_pod_uid,)
     assert deployment.retained_pod_uids == (old_pod_uid,)
     assert deployment.no_longer_observed_pod_uids == ()
@@ -2284,7 +2284,10 @@ def test_kubernetes_workload_runtime_correlation_marks_inventory_gaps_and_reject
                 "uid": workload_uid, "name": "api", "namespace": "production",
             },
             "spec": {"template": {"spec": {
-                "containers": [{"name": "api", "image": "example/api:2"}],
+                "containers": [{
+                    "name": "api",
+                    "image": "example/api:2" if include_pod else "example/api:1",
+                }],
             }}},
         }]
         if include_pod:
