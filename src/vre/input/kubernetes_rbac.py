@@ -502,6 +502,8 @@ def analyze_kubernetes_privilege_paths(
                     continue
                 if target_kind in {"User", "Group", "Node"} and not grant.cluster_scoped:
                     continue
+                if verb == "impersonate:associated-node" and grant.subject_kind != "ServiceAccount":
+                    continue
                 permission_namespace = None
                 if target_kind == "ServiceAccount":
                     # Both legacy and constrained ServiceAccount impersonation
@@ -532,15 +534,20 @@ def analyze_kubernetes_privilege_paths(
                         resource_name=target_name,
                     ):
                         continue
+                    associated_node = verb == "impersonate:associated-node"
                     add("identity_impersonation", target_kind, target_name, target_namespace,
                         (f"{verb} {resource} ({api_group or 'core'} API group)",),
                         ("Impersonation changes the request identity; it is not token theft.",
                          "The authenticated actor, impersonated identity and authorization "
                          "decision for subsequent requests are not verified.",
                          "Constrained impersonation may additionally require a matching "
-                         "impersonate-on action permission; feature-gate state is not imported."),
+                         "impersonate-on action permission; feature-gate state is not imported.")
+                        + (("Associated-node mode requires the authenticated ServiceAccount "
+                            "to be bound to the target Node.",) if associated_node else ()),
                         ("successful request using impersonation headers",
-                         "effective permissions of the impersonated identity"))
+                         "effective permissions of the impersonated identity")
+                        + (("ServiceAccount node-name extra and matching target Node identity",)
+                           if associated_node else ()))
 
     # Correlate constrained impersonation's identity and action grants by exact subject.
     identity_modes = (
@@ -564,6 +571,8 @@ def analyze_kubernetes_privilege_paths(
             ):
                 continue
             if target_kind in {"User", "Group", "Node"} and not identity_grant.cluster_scoped:
+                continue
+            if mode == "associated-node" and identity_grant.subject_kind != "ServiceAccount":
                 continue
             identity_names = identity_grant.resource_names or (None,)
             for action_grant in resolved:
@@ -648,12 +657,20 @@ def analyze_kubernetes_privilege_paths(
                                             "The ConstrainedImpersonation feature gate and "
                                             "API-server version/configuration are not "
                                             "established by this inventory.",
+                                        ) + (
+                                            ("The authenticated ServiceAccount must be bound "
+                                             "to the target Node through its node-name extra.",)
+                                            if mode == "associated-node" else ()
                                         ),
                                         missing_evidence=(
                                             "API-server version and ConstrainedImpersonation "
                                             "feature-gate state",
                                             "successful authenticated impersonation request",
                                             "authorization decision for the requested action",
+                                        ) + (
+                                            ("authenticated ServiceAccount node-name extra "
+                                             "and matching target Node identity",)
+                                            if mode == "associated-node" else ()
                                         ),
                                         action_binding_uid=action_grant.binding_uid,
                                         action_role_uid=action_grant.role_uid,
