@@ -100,36 +100,52 @@ def _fixed_evr(purl: RpmPurl) -> str | None:
     return f"{epoch}:{purl.version}"
 
 
-def evaluate_redhat_vex_status(
+def redhat_vex_status_matches_component(
     component: ComponentFingerprint,
     status: RedHatVexStatus,
-) -> RedHatApplicability:
-    """Evaluate one vendor status against an RPM SBOM component; unknown is fail-closed."""
+) -> bool:
+    """Return whether package identity and product stream are sufficiently bound."""
     local = _parse_rpm_purl(component.purl)
     vendor = _parse_rpm_purl(status.component_purl)
-    if local is None or vendor is None:
-        return RedHatApplicability("unknown", "Local and vendor identities must be valid RPM PURLs.")
-    if local.namespace != "redhat" or vendor.namespace != "redhat":
-        return RedHatApplicability("unknown", "Red Hat VEX matching requires the Red Hat RPM namespace.")
-    if local.name != vendor.name:
-        return RedHatApplicability("unknown", "RPM package names do not match.")
-    if not _product_stream_matches(status.product_cpe, component):
-        return RedHatApplicability("unknown", "The Red Hat product CPE does not match the installed product stream.")
-
+    if (
+        local is None
+        or vendor is None
+        or local.namespace != "redhat"
+        or vendor.namespace != "redhat"
+        or local.name != vendor.name
+        or not _product_stream_matches(status.product_cpe, component)
+    ):
+        return False
     vendor_arch = vendor.qualifiers.get("arch")
     local_arch = local.qualifiers.get("arch")
     if vendor_arch is not None and (
         local_arch is None or vendor_arch.casefold() != local_arch.casefold()
     ):
-        return RedHatApplicability("unknown", "Explicit RPM architectures do not match.")
+        return False
     if vendor_arch is None and local_arch == "src":
-        return RedHatApplicability("unknown", "An architecture-unspecified binary status cannot be applied to an SRPM.")
+        return False
     for key in ("rpmmod",):
         vendor_value = vendor.qualifiers.get(key)
         if vendor_value is not None and (
             local.qualifiers.get(key, "").casefold() != vendor_value.casefold()
         ):
-            return RedHatApplicability("unknown", f"Explicit {key} qualifiers do not match.")
+            return False
+    return True
+
+
+def evaluate_redhat_vex_status(
+    component: ComponentFingerprint,
+    status: RedHatVexStatus,
+) -> RedHatApplicability:
+    """Evaluate one vendor status against an RPM SBOM component; unknown is fail-closed."""
+    if not redhat_vex_status_matches_component(component, status):
+        return RedHatApplicability(
+            "unknown",
+            "RPM package identity, architecture, or Red Hat product stream is not sufficiently matched.",
+        )
+    local = _parse_rpm_purl(component.purl)
+    vendor = _parse_rpm_purl(status.component_purl)
+    assert local is not None and vendor is not None
 
     if status.status == "under_investigation":
         return RedHatApplicability("unknown", "Red Hat marks this product component under investigation.")
