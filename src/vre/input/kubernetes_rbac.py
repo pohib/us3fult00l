@@ -608,9 +608,8 @@ def analyze_kubernetes_privilege_paths(
                                             "authenticated subject.",
                                             "The action permission is scoped by its own "
                                             "RoleBinding/ClusterRoleBinding and resource rule.",
-                                            "The action grant is not bound to a particular "
-                                            "target identity by Kubernetes constrained "
-                                            "impersonation.",
+                                            "Constrained impersonation action grants are not bound "
+                                            "to a particular target identity by Kubernetes.",
                                             "The ConstrainedImpersonation feature gate and "
                                             "API-server version/configuration are not "
                                             "established by this inventory.",
