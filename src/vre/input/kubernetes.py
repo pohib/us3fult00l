@@ -240,6 +240,12 @@ def parse_kubernetes_audit_events_json(text: str) -> tuple[KubernetesAuditEvent,
                 # In particular, patch.webhook.admission.k8s.io annotations can
                 # contain base64/JSON patches and are deliberately never retained.
                 continue
+            if len(annotation_key) > 256 or any(
+                len(index_value) > 6 for index_value in match.groups()
+            ):
+                raise ScanParseError(
+                    f"Kubernetes audit event {index} has an oversized admission webhook key."
+                )
             if len(admission_webhooks) >= _MAX_ADMISSION_WEBHOOK_ANNOTATIONS:
                 raise ScanParseError(
                     f"Kubernetes audit event {index} exceeds the admission webhook "
