@@ -1434,3 +1434,5 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Compare Kubernetes workload Pod-template snapshots by cluster ID and stable workload UID; distinguish added, removed, and modified objects and ignore resourceVersion-only changes.
 - [x] Fingerprint a bounded security-relevant template projection (ServiceAccount/token automount, Pod/container security contexts, host namespaces, sanitized labels, and normalized containers).
 - [ ] Correlate snapshot differences with audit events/admission decisions and controller reconciliation, then link post-change Pods only when explicit ownership and temporal evidence support it.
+
+- [x] Expose workload template snapshot comparison through the standalone CLI without persisting unconfirmed changes as findings or Attack Graph edges.
