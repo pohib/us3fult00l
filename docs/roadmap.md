@@ -1436,3 +1436,11 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [ ] Correlate snapshot differences with audit events/admission decisions and controller reconciliation, then link post-change Pods only when explicit ownership and temporal evidence support it.
 
 - [x] Expose workload template snapshot comparison through the standalone CLI without persisting unconfirmed changes as findings or Attack Graph edges.
+
+### Kubernetes workload temporal evidence — 2026-12-06
+
+- [x] Correlate workload snapshot changes with Pod observations through explicit controller ownerReference UID chains.
+- [x] Distinguish retained Pods, newly observed Pod UIDs, and Pods no longer present in the current inventory.
+- [x] Classify Pod creation timestamps against explicit timezone-aware snapshot capture times; keep in-window ordering ambiguous and never interpret resourceVersion as time.
+- [x] Compare observed Pod ServiceAccount references with the selected workload template identity without asserting credential availability or use.
+- [ ] Correlate exact workload mutation time, API audit records, admission decisions, and controller reconciliation before making causal claims or promoting any path to confirmed.
