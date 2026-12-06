@@ -39,19 +39,57 @@ def run_interactive_workspace(
     input_fn: Input | None = None,
     output_fn: Output | None = None,
 ) -> None:
-    """Run the initial cross-platform operator workspace.
-
-    This standard-library baseline is intentionally portable. It is not yet
-    the final rich TUI; all persistent operations delegate to shared services.
-    """
-    from vre.storage import (\n        create_engagement, create_project, get_engagement, get_project,\n        list_engagements, list_projects,\n    )\n    from vre.cli.context import WorkspaceContext, WorkspaceContextStore
+    """Run the portable operator workspace backed by shared APTT services."""
+    from vre.cli.context import WorkspaceContext, WorkspaceContextStore
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        get_engagement,
+        get_project,
+        list_engagements,
+        list_projects,
+    )
     from vre.tools.registry import create_default_tool_registry
 
     read = input_fn or input
     write = output_fn or print
     active_project: Any | None = None
     active_engagement: Any | None = None
+    context_store = WorkspaceContextStore()
     registry = create_default_tool_registry()
+
+    def persist_context() -> None:
+        context_store.save(
+            WorkspaceContext(
+                project_id=active_project.project_id if active_project else None,
+                engagement_id=(
+                    active_engagement.engagement_id if active_engagement else None
+                ),
+            )
+        )
+
+    try:
+        saved_context = context_store.load()
+        if saved_context.project_id:
+            active_project = get_project(saved_context.project_id)
+            if active_project is None:
+                write("Saved Project no longer exists; clearing stale workspace context.")
+                context_store.clear()
+            elif saved_context.engagement_id:
+                active_engagement = get_engagement(saved_context.engagement_id)
+                if (
+                    active_engagement is None
+                    or active_engagement.project_id != active_project.project_id
+                ):
+                    write(
+                        "Saved Engagement is unavailable or belongs to another Project; "
+                        "restoring Project only."
+                    )
+                    active_engagement = None
+                    persist_context()
+    except ValueError as exc:
+        write(f"Workspace context could not be restored: {exc}")
+        context_store.clear()
 
     def show_context() -> None:
         project_name = getattr(active_project, "name", None) or "Not selected"
@@ -74,11 +112,13 @@ def run_interactive_workspace(
                 name = _prompt_nonempty("Project name: ", input_fn=read, output_fn=write)
                 active_project = create_project(name)
                 active_engagement = None
+                persist_context()
                 write(f"Created project: {active_project.name}")
                 continue
             if choice.isdigit() and 1 <= int(choice) <= len(projects):
                 active_project = projects[int(choice) - 1]
                 active_engagement = None
+                persist_context()
                 write(f"Active project: {active_project.name}")
                 return
             write("Choose a listed project, N, or 0.")
@@ -98,6 +138,8 @@ def run_interactive_workspace(
             if not choice.isdigit() or not 1 <= int(choice) <= len(projects):
                 return
             active_project = projects[int(choice) - 1]
+            active_engagement = None
+            persist_context()
         while True:
             engagements = list_engagements(active_project.project_id)
             write(f"\nENGAGEMENTS — {active_project.name}")
@@ -145,10 +187,12 @@ def run_interactive_workspace(
                     scope_mode=scope_mode,
                     execution_impact_profile=impact,
                 )
+                persist_context()
                 write(f"Created engagement: {active_engagement.name}")
                 continue
             if choice.isdigit() and 1 <= int(choice) <= len(engagements):
                 active_engagement = engagements[int(choice) - 1]
+                persist_context()
                 write(f"Active engagement: {active_engagement.name}")
                 return
             write("Choose a listed engagement, N, or 0.")
@@ -231,6 +275,7 @@ def run_interactive_workspace(
         elif choice == "4":
             active_project = None
             active_engagement = None
+            context_store.clear()
             write("Active context cleared.")
         else:
             write("Choose one of the displayed actions.")
