@@ -85,7 +85,10 @@ def test_request_json_rejects_response_over_configured_size_limit() -> None:
 
 
 def test_request_json_rejects_non_positive_response_limit() -> None:
-    with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={}))) as client:
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, json={})
+    )
+    with httpx.Client(transport=transport) as client:
         with pytest.raises(ValueError, match="positive integer"):
             request_json(
                 client,
