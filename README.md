@@ -444,3 +444,7 @@ CWE-639 coverage is planned across **Whitebox**, **Blackbox**, and **Hybrid** as
 
 
 OSV component applicability is evaluated conservatively: package identity retains PURL qualifiers/subpaths, explicit SBOM versions must agree with versioned PURLs, and unsupported/vendor-specific version semantics remain unknown rather than being inferred.
+
+
+
+Debian and Ubuntu SBOM packages with explicit distro-qualified PURLs can be enriched through OSV ecosystem queries and dpkg-compatible version-range evaluation. Alpine APK and RPM applicability remain intentionally unknown until their own release/version semantics are implemented; no cross-distro version assumptions are made.
