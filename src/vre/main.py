@@ -19,8 +19,8 @@ import uvicorn
 from vre.api.schemas import AnalyzeRequest
 from vre.comparison import compare_reports
 from vre.config import settings
-from vre.core.exceptions import ScanParseError
 from vre.core.evidence_resolver import resolve_core_evidence_sources
+from vre.core.exceptions import ScanParseError
 from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport, ServiceResearch
 from vre.core.operations import build_operation_plan, list_core_operations
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
