@@ -32,8 +32,8 @@ from vre.input.kubernetes import (
     parse_kubernetes_audit_events_json,
     parse_kubernetes_inventory_json,
 )
-from vre.input.kubernetes_audit_chain import correlate_kubernetes_controller_audit_chains
 from vre.input.kubernetes_analysis import analyze_kubernetes_assessment
+from vre.input.kubernetes_audit_chain import correlate_kubernetes_controller_audit_chains
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
