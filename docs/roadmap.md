@@ -1349,7 +1349,7 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - RBAC rules retain bounded apiGroups, resources, resourceNames, verbs, and nonResourceURLs. Bindings preserve validated roleRef and User/Group/ServiceAccount subjects. ServiceAccounts retain only automountServiceAccountToken and imagePullSecret names; token Secret objects and credential contents are not imported.
 - Added distinct asset identities for RBAC roles, bindings, ServiceAccounts, and external principals, plus evidence-backed grants_role, binds_subject, and uses_service_account relationships. RoleBinding subject references are not treated as proof of authentication, token possession, effective authorization, or compromise.
 - Added PostgreSQL migration 0018 and parser regression tests for cluster-scoped resources, invalid role references/subjects, and secret minimization.
-- Remaining work: validate migration and full CI, add RBAC persistence/API/CLI integration tests, and derive permission/effective-access analysis only after explicit subject, namespace, resource, and verb correlation. Do not equate a Role rule or binding with a reachable privilege-escalation path.
+- Follow-up work: correlate static candidates with runtime authorization checks, token evidence, workload execution, and observed post-exploitation context. Do not equate a Role rule or binding with a reachable privilege-escalation path.
 
 
 ## 2026-12-06 Kubernetes RBAC analysis
@@ -1389,3 +1389,11 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 
 
 - [x] Preserve the namespace boundary on unknown-target ServiceAccount impersonation candidates.
+
+
+### Kubernetes ephemeral-container capability analysis — 2026-12-06
+
+- [x] Detect explicit core API `update`/`patch` permissions on `pods/ephemeralcontainers`.
+- [x] Respect exact Pod `resourceNames` and RoleBinding namespace scope; ordinary `pods` update/patch does not imply ephemeral-container access.
+- [x] Emit potential candidates for known Pods or preserve exact named targets when the Pod is absent from the imported snapshot.
+- [ ] Correlate with Pod Security admission, admission policies, requested ephemeral-container configuration, runtime start, and observed access before treating injection as a successful path.
