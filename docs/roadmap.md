@@ -1460,3 +1460,9 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Retain actor usernames as metadata only; do not infer controller identity or causal linkage from usernames or event order.
 - [x] Add dedicated regression fixtures for standalone Job → Pod and direct DaemonSet → Pod chains; verify multiple child Pods and ambiguous/missing controller ownerReferences.
 - [ ] Correlate admission patch semantics, controller reconciliation decisions, and runtime access before confirming any causal or privilege-escalation path.
+
+
+### Kubernetes workload ServiceAccount and RBAC correlation
+
+- Completed read-only joining of desired workload ServiceAccount settings, observed Pod identities via explicit ownerReference UID chains, and RBAC grant snapshot deltas.
+- Remaining: persist the unified analysis/provenance, expose lifecycle-managed hypotheses, and feed evidence/coverage gaps into the deterministic Core Planner. No static or temporal hypothesis becomes a confirmed Attack Graph edge.
