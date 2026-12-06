@@ -132,6 +132,14 @@ AssetRelationshipType = Literal[
     "runs_on_host",
     "has_manifest",
     "describes_image",
+    "contains_node",
+    "contains_namespace",
+    "contains_resource",
+    "owns_workload",
+    "manages_pod",
+    "schedules_pod",
+    "selects_pod",
+    "routes_to_pod",
 ]
 
 
