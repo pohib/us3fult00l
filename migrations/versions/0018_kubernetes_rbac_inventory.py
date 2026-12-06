@@ -44,7 +44,7 @@ def downgrade() -> None:
     op.execute(
         "DELETE FROM engagement_assets WHERE asset_id IN "
         "(SELECT asset_id FROM assets WHERE asset_type IN "
-        "('k8s_rbac_role', 'k8s_rbac_binding', 'k8s_service_account'))"
+        "('k8s_rbac_role', 'k8s_rbac_binding', 'k8s_service_account', 'k8s_principal'))"
     )
     op.execute(
         "DELETE FROM assets WHERE asset_type IN "
