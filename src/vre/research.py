@@ -23,7 +23,6 @@ from vre.correlation.osv_applicability import (
     _component_osv_ecosystem,
     evaluate_osv_advisory,
 )
-from vre.correlation.purl import canonicalize_purl
 from vre.correlation.redhat_vex import (
     evaluate_redhat_vex_status,
     redhat_vex_status_matches_component,
@@ -579,14 +578,6 @@ def research_components(
                         continue
                     for index in indexes:
                         component = components[index]
-                        component_cpes = {
-                            normalized
-                            for raw in component.cpe
-                            if (normalized := to_cpe23(raw)) is not None
-                        }
-                        component_purl_identity = canonicalize_purl(
-                            component.purl
-                        )
                         matched_statuses = [
                             item
                             for item in vex_document.statuses
