@@ -712,3 +712,5 @@ The `impersonate:associated-node` identity mode is now modeled only for ServiceA
 - The projection covers configured ServiceAccount, token automount, Pod-level security context, hostNetwork/hostPID/hostIPC, sanitized Pod-template labels, and normalized container/init/ephemeral-container configuration including image and container security context.
 - ResourceVersion-only changes do not create a template diff. Sensitive label keys remain redacted; arbitrary annotations, environment values, Secret contents, and raw API objects are not copied into the diff.
 - This is snapshot-difference evidence only. It does not identify the actor or mutation request, prove admission acceptance, establish controller reconciliation, or correlate a changed template to a newly created Pod. No automatic Attack Graph edge or confirmed escalation is emitted.
+
+- The snapshot diff is now exposed as `aptt assets diff-kubernetes-templates --cluster-id <id> <before.json> <after.json>`; it emits structured JSON with explicit interpretation limits. It is an offline analysis command and does not mutate engagement assets, create findings, or write Attack Graph edges.
