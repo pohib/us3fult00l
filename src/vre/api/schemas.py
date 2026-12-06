@@ -203,3 +203,15 @@ class KubernetesInventoryImportRequest(BaseModel):
     cluster_name: str | None = Field(default=None, max_length=256)
     source_name: str | None = Field(default=None, max_length=256)
     created_by: str = Field(default="operator", min_length=1, max_length=256)
+
+
+class KubernetesAssessmentAnalysisRequest(BaseModel):
+    """Analyze two Kubernetes snapshots with an explicit audit capture window."""
+
+    previous_raw_text: str = Field(min_length=1, max_length=8_000_000)
+    current_raw_text: str = Field(min_length=1, max_length=8_000_000)
+    audit_events_raw_text: str = Field(min_length=1, max_length=8_000_000)
+    cluster_id: str = Field(min_length=1, max_length=256)
+    cluster_name: str | None = Field(default=None, max_length=256)
+    previous_captured_at: datetime
+    current_captured_at: datetime
