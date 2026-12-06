@@ -1219,5 +1219,8 @@ def test_research_components_does_not_attach_redhat_vex_on_cpe_mismatch(
     results, warnings, _ = research_components([component])
 
     assert results[0].vendor_vex_evidence == []
-    assert any("matching Red Hat RPM package identity and product stream" in note for note in results[0].notes)
+    assert any(
+        "matching Red Hat RPM package identity and product stream" in note
+        for note in results[0].notes
+    )
     assert warnings == []
