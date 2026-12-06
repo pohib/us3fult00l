@@ -557,3 +557,12 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Service selector edges are marked as declared selector matches, not traffic confirmation; EndpointSlice targetRefs are preserved as separate runtime routing evidence.
 - Runtime pod-to-OCI links require an exact immutable SHA-256 manifest reference in container status imageID; mutable requested tags do not establish image identity.
 - Kubernetes import provenance uses a source SHA-256 and a deduplicated normalized content-addressed artifact.
+
+
+## 2026-12-06 Kubernetes RBAC inventory
+
+- Extended Kubernetes snapshot ingestion to normalize Role, ClusterRole, RoleBinding, ClusterRoleBinding, and ServiceAccount resources. Cluster-scoped RBAC resources do not require a namespace; namespaced Roles and RoleBindings still do.
+- RBAC rules retain bounded apiGroups, resources, resourceNames, verbs, and nonResourceURLs. Bindings preserve validated roleRef and User/Group/ServiceAccount subjects. ServiceAccounts retain only automountServiceAccountToken and imagePullSecret names; token Secret objects and credential contents are not imported.
+- Added distinct asset identities for RBAC roles, bindings, ServiceAccounts, and external principals, plus evidence-backed grants_role, binds_subject, and uses_service_account relationships. RoleBinding subject references are not treated as proof of authentication, token possession, effective authorization, or compromise.
+- Added PostgreSQL migration 0018 and parser regression tests for cluster-scoped resources, invalid role references/subjects, and secret minimization.
+- Remaining work: validate migration and full CI, add RBAC persistence/API/CLI integration tests, and derive permission/effective-access analysis only after explicit subject, namespace, resource, and verb correlation. Do not equate a Role rule or binding with a reachable privilege-escalation path.
