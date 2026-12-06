@@ -40,7 +40,7 @@ class StealthStrategy(BaseModel):
         pattern=r"^(standard|low_observability|controlled_detection_validation)$",
     )
     execution_mode: str = Field(
-        default="analysis",
+        default="controlled_validation",
         pattern=r"^(simulation|controlled_validation|analysis)$",
     )
     request_rate_per_second: int = Field(default=5, ge=1, le=100)
@@ -76,10 +76,7 @@ _PHASE_OBJECTIVES: dict[str, str] = {
         "Correlate candidate weaknesses with evidence while tracking observable "
         "research and validation activity."
     ),
-    "vulnerability_research": (
-        "Correlate candidate weaknesses with evidence while tracking observable "
-        "research and validation activity."
-    ),
+    
     "exploit_research": (
         "Research exploitability and preconditions without treating research as target execution."
     ),

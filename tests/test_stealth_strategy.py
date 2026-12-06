@@ -6,6 +6,12 @@ from vre.core.operating import StealthStrategy, build_stealth_phase_context
 from vre.core.operations import build_operation_plan
 
 
+def test_default_strategy_preserves_normal_controlled_execution():
+    strategy = StealthStrategy()
+    assert strategy.profile == "standard"
+    assert strategy.execution_mode == "controlled_validation"
+
+
 def _engagement(**overrides):
     return {
         "engagement_id": "11111111-1111-4111-8111-111111111111",

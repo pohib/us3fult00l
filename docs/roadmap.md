@@ -377,19 +377,29 @@ Scope is an optional, first-class Core technical target-boundary control. It is 
 - Scope changes create immutable audit events with actor, timestamp, old/new policy, reason, and affected tasks. Pending tasks must be revalidated; invalid tasks are blocked/cancelled under stale permissions. Previously collected evidence remains intact.
 - Policy decisions (allowed/blocked, matched rule, policy version, resolved target, action category, reason) appear in task history and reports. Scope enforcement is Core-owned and cannot be changed by an LLM or generated PoC.
 
-### Authorized low-observability / stealth assessment settings
-- Add a separate **Assessment Visibility** configuration for written rules of engagement requiring low-noise testing or controlled detection validation. It is distinct from Scope and grants no additional target/action permissions.
-- Offer **Standard**, **Low-impact / Low-noise**, and **Controlled detection validation** profiles. Provide bounded controls for request/packet rate, concurrency, scheduling windows, collection depth, retry budgets, and operator-approved pauses. Defaults favor low impact; adapters must disclose whether each setting is enforced, advisory, or unsupported.
-- Record whether defenders/SOC are informed, approved test windows, emergency contacts and stop conditions, permitted source addresses, expected telemetry, detection-validation objectives, and recovery plans.
-- Before controlled detection validation, define the expected event/behavior, approved action, target, time window, telemetry source, success criteria, and cleanup/recovery plan. Distinguish observed, not observed within tested coverage, inconclusive, and unavailable telemetry.
-- Low-noise is a bounded operational-impact profile, not a promise of invisibility. APTT must include an ATT&CK-mapped **Stealth & Indicator Management** capability: explain relevant techniques and sub-techniques, identify platform-specific artifacts, generate operator-reviewable commands/procedures for authorized exercises, show expected side effects and detection opportunities, and support controlled execution where the engagement explicitly permits it.
-- Include relevant ATT&CK techniques such as **T1070 Indicator Removal** and its current sub-techniques (including command-history, event/system-log, file, network-history, and persistence-artifact handling) in the technique registry. Keep mappings versioned and sourced from ATT&CK data rather than hardcoding an assumed permanent list.
-- Separate modes: (1) **Simulation** — reproduce observable behaviors with harmless test artifacts or a lab harness; (2) **Controlled execution** — execute a selected technique only when the Engagement's technical Scope and action/impact policies permit the target and action, with preflight impact disclosure and recovery/rollback arrangements; legal permission remains the operator's responsibility and is not confirmed in-app; (3) **Analysis** — explain how the technique affects evidence, telemetry, and forensic reconstruction without executing it.
-- For commands/procedures that remove or alter logs, histories, timestamps, files, persistence artifacts, or security telemetry, require explicit per-target/per-action authorization, a clear description of what evidence may be lost, confirmation of independent/remote audit collection where applicable, and a recovery plan. Do not silently run these actions as automatic cleanup after exploitation.
-- Preserve APTT's own tamper-evident audit trail outside the assessed host and record the approved technique, command or procedure, operator, target, time, result, and known limitations. The operator must be able to stop execution; APTT must not claim that traces are fully erased or that activity is undetectable.
-- Do not provide workflows for unauthorized access, destructive wiping, credential theft, or impersonating unrelated users/infrastructure. Visibility settings never override scope, action permissions, safety limits, approvals, or emergency stop.
-- Preserve complete tamper-evident operator audit records regardless of visibility profile. Low-observability to the target environment must never mean hidden from the operator's audit trail.
-- Visibility settings never override scope, action permissions, approval gates, safety limits, or emergency stop. Intrusive/exploitative or post-access actions remain subject to configured technical action/impact policies and execution limits. Legal permission remains the operator's responsibility; APTT does not collect a legal authorization attestation.
+### Campaign-wide Stealth Strategy
+
+Stealth Strategy is a first-class Engagement setting that shapes planning, evidence collection posture, and visibility objectives across the complete assessment lifecycle. It is not merely a detection-validation switch and remains independent from Operating Mode, Scope Mode, Assessment Profile, and Execution-Impact Profile.
+
+- Provide independent visibility profiles: **Standard**, **Low-observability**, and **Controlled detection validation**.
+- Provide execution approaches: **Controlled validation**, **Simulation**, and **Analysis**. Controlled validation uses the normal task lifecycle and remains subject to current target/action policy. Simulation uses harmless test artifacts or a lab harness. Analysis does not execute target actions.
+- Persist campaign parameters for request rate, concurrency, collection depth, retry budget, scheduling windows, defender-notification context, expected telemetry, detection objectives, stop conditions, recovery plan, and operator pause preferences. Each adapter must report which parameters it enforces, treats as advisory, or does not support.
+- Apply phase-specific strategy context to campaign planning, reconnaissance, enumeration, vulnerability assessment and research, exploit research and PoC engineering, initial-access assessment, internal reconnaissance, privilege-escalation assessment, persistence assessment, lateral-movement assessment, post-exploitation research, cleanup/recovery, and reporting.
+- Allow a campaign to start at any supported lifecycle phase. Stealth Strategy must not force a linear sequence, require a restart at reconnaissance, or make an integrated tool unavailable solely because of its nominal phase.
+- Preserve the strategy in immutable operation plans and task-time snapshots. Later Engagement changes must not silently rewrite the strategy under which an already queued or running task was planned.
+- Low-observability means bounded operational impact and deliberate collection choices, not invisibility or guaranteed avoidance of security monitoring. It must not be used to conceal unauthorized activity or defeat monitoring.
+- Controlled detection validation records its objective, target, approved test window, expected telemetry, success criteria, stop conditions, and recovery evidence. Results distinguish observed, not observed within tested coverage, inconclusive, and unavailable telemetry.
+- APTT may explain visibility implications, evidence provenance, and defensive detection opportunities. Cleanup/recovery tracks assessment-created artifacts and restoration; it does not silently alter or remove security telemetry or audit records.
+- Preserve complete operator-visible, tamper-evident APTT audit records outside the assessed host. Stealth settings never override technical Scope, action permissions, execution-impact limits, required approvals, or emergency stop. Legal permission remains the operator's responsibility; APTT does not collect a legal authorization attestation.
+
+Implementation sequence:
+- [ ] Complete versioned Stealth Strategy updates for existing Engagements, including immutable change history and optimistic concurrency.
+- [ ] Preserve strategy context through plan persistence, task handoff, task snapshots, retries, and campaign resumption.
+- [ ] Extend the common Tool Integration contract with typed strategy context and adapter capability reporting.
+- [ ] Apply supported rate, concurrency, collection-depth, retry, and scheduling parameters in adapters; explicitly report unsupported/advisory settings.
+- [ ] Add end-to-end tests across Operating Modes, Scope Modes, Assessment Profiles, Execution-Impact Profiles, arbitrary lifecycle entry points, and task resumption.
+- [ ] Complete controlled detection-validation result correlation with expected telemetry and coverage-qualified outcomes.
+
 
 ## End-to-end assessment lifecycle and attack-path research
 

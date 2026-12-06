@@ -130,7 +130,7 @@ aptt projects create --name "Example environment"
 
 # Create a separate engagement under the returned project ID
 aptt engagements create --project-id <PROJECT_ID> --name "External assessment" --profile black_box --mode assisted `
-  --stealth-strategy-json '{"profile":"low_observability","execution_mode":"analysis","request_rate_per_second":3,"max_concurrency":2,"collection_depth":"minimal","retry_budget":1}' `
+  --stealth-strategy-json '{"profile":"low_observability","execution_mode":"controlled_validation","request_rate_per_second":3,"max_concurrency":2,"collection_depth":"minimal","retry_budget":1}' `
   --scope-json '{"include":["example.test"],"exclude":["admin.example.test"]}'
 
 # Inspect the stored project and engagement context
