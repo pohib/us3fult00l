@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from vre.input.kubernetes import (
     correlate_kubernetes_audit_events,
@@ -54,7 +54,7 @@ def inventory(children, image):
 def correlate(before, after, events_raw):
     changes = diff_kubernetes_workload_templates(before, after)
     events = parse_kubernetes_audit_events_json(json.dumps(events_raw))
-    start = datetime(2026, 12, 6, 5, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 12, 6, 5, 0, tzinfo=UTC)
     end = datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc)
     parents = correlate_kubernetes_audit_events(
         changes, events, cluster_id="cluster-a",

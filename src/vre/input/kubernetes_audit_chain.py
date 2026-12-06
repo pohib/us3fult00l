@@ -12,7 +12,6 @@ from vre.input.kubernetes import (
     KubernetesAuditCorrelation,
     KubernetesAuditEvent,
     KubernetesInventory,
-    KubernetesInventoryItem,
     KubernetesWorkloadTemplateChange,
     _aware_utc,
 )
@@ -205,7 +204,7 @@ def correlate_kubernetes_controller_audit_chains(
         ]
         if missing:
             assessment = "incomplete_audit_sequence"
-        elif any(left > right for left, right in zip(stamps, stamps[1:])):
+        elif any(left > right for left, right in zip(stamps, stamps[1:], strict=False)):
             assessment = "audit_sequence_not_monotonic"
         else:
             assessment = "exact_uid_audit_sequence_temporally_compatible"
