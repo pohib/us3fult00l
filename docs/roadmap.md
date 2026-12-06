@@ -597,7 +597,7 @@ below remain the source of truth for individual acceptance items.
   observation provenance remain isolated per campaign. CLI/API add, list, show,
   and observation-history operations are implemented; saved reports automatically
   synchronize parsed hosts/services into the selected Engagement's inventory.
-  The evidence-backed relationship store now has API and CLI surfaces: typed engagement-scoped edges retain source reference, confidence, structured evidence, and timestamps; both endpoints must already belong to the same active Engagement and Project. Automatic SBOM-to-runtime attribution and Attack Graph consumption remain incomplete.
+  The evidence-backed relationship store now has API and CLI surfaces: typed engagement-scoped edges retain source reference, confidence, structured evidence, and timestamps; both endpoints must already belong to the same active Engagement and Project. Exact SBOM-to-runtime component attribution is now persisted in the engagement asset graph; Attack Graph consumption and attack-path integration remain incomplete.
 - A first engagement finding registry is implemented alongside immutable report
   snapshots: stable source-aware IDs, repeated-report aggregation, isolated
   lifecycle states, append-only analyst transition events, and CLI/API
@@ -1316,7 +1316,7 @@ CWE-639 must remain distinct from CWE-862 (missing authorization) and CWE-863 (i
 
 The Engagement asset graph now receives depends_on relationships from explicit dependency references in imported CycloneDX and SPDX component records. The storage layer resolves source and target references only against components present in the same imported report, persists the edge with report provenance and the original SBOM reference values, and skips unresolved or self-referential links. Dependency edges are not runtime deployment attribution: they do not prove that a component is installed on a host, included in a particular OCI image, loaded by a process, or reachable in an attack path.
 
-**Current status:** explicit SBOM dependency edges are persisted and covered by storage regression tests. Still required before deployment attribution: retain first-class SBOM document/subject identity and raw artifact retrieval, parse trustworthy OCI image digest and subject metadata, correlate only exact digest-bound image inventories, ingest runtime container inventory with host/container identifiers, and connect those observations to Attack Graph and Planner. No PURL/name/version-only host or image association is permitted.
+**Current status:** explicit SBOM dependency edges, first-class SBOM document identity, integrity-checked raw artifact retrieval, exact OCI manifest correlation, and Docker image/container inventory ingestion are implemented. The storage layer now recomputes SBOM-to-running-container component attribution when any of the three evidence types arrives, verifies persisted source/normalized artifact integrity, and appends idempotent engagement-scoped `runs_component` relationships. Remaining work is to connect these verified runtime relationships to Attack Graph and Planner and to extend runtime attribution beyond the currently supported Docker inventory chain. No PURL/name/version-only host or image association is permitted.
 
 ## SBOM document identity and subject binding
 
@@ -1703,7 +1703,7 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Persist an engagement-scoped SBOM document asset for every integrity-backed SBOM import, not only BOMs that declare image digests.
 - [x] Persist explicit `sbom_document --contains_component--> software_component` relationships with report/source digest and component identity provenance.
 - [x] Add a deterministic Core resolver for SBOM document → exact OCI manifest digest → Docker image config digest → running container → component attribution; it ignores tags and requested image references and rechecks Docker inventory source hashes.
-- [ ] Persist derived `runs_component` relationships with append-only provenance and stable idempotency keys; recompute when either SBOM or Docker inventory arrives later.
+- [x] Persist derived `runs_component` relationships with append-only provenance and stable idempotency keys; recompute when SBOM, Docker image inventory, or Docker container inventory arrives later.
 
 
 ### Evidence-backed SBOM runtime attribution resolver — 2026-12-06
@@ -1711,6 +1711,10 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Implement deterministic exact-digest joins from SBOM-declared image digests through Docker image RepoDigests and image config IDs to running container Image IDs.
 - [x] Require SHA-256 verification of the original Docker image and container inventory bytes before deriving attributions.
 - [x] Preserve the component reference, exact manifest/config/container identities, Docker inventory source digests, and explicit evidence-chain description in each result.
-- [x] Keep SBOM artifact provenance out of the resolver result until it can be bound to the integrity-verified persisted SBOM document; do not trust arbitrary metadata.raw fields as source hashes.
+- [x] Keep arbitrary `metadata.raw` fields out of the provenance trust chain; bind SBOM source/document/report hashes only through integrity-verified persisted artifact records.
 - [x] Reject mutable tags, non-running containers, mismatched manifest digests, mismatched config IDs, and tampered inventory payloads.
-- [ ] Persist results as idempotent engagement-scoped `runs_component` relationships and trigger recomputation on either evidence arrival.
+- [x] Persist results as idempotent engagement-scoped `runs_component` relationships with SBOM report/source/document hashes, Docker import IDs/source/artifact hashes, and exact component/manifest/config/container identities.
+- [x] Trigger recomputation after SBOM, Docker image, and Docker container imports so evidence arrival order does not change the result.
+- [x] Verify normalized Docker artifact bytes and persisted SBOM raw/normalized metadata before using the internal persisted-input resolver; skip legacy SBOM rows lacking integrity hashes.
+- [x] Cover storage-level order independence, repeat-import idempotency, mutable-tag rejection, and stopped-container rejection with PostgreSQL regression tests.
+- [ ] Connect persisted runtime attribution relationships to Attack Graph and Planner; do not interpret these inventory links as proof of process-level package loading or exploitability.
