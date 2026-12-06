@@ -3163,7 +3163,7 @@ def test_core_planner_resolves_web_report_only_within_engagement_and_origin() ->
         json={
             "name": "Web report owner",
             "scope_mode": "unscoped",
-            "execution_impact_profile": "active",
+            "execution_impact_profile": "low_impact",
         },
     ).json()
     other_project = client.post(
