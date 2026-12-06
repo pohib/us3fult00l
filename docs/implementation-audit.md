@@ -2,18 +2,20 @@
 
 Audit date: 2026-12-07  
 Audited branch: `main`  
-Latest verified full green CI: [run 47701668562](https://github.com/pohib/us3fult00l/actions/runs/47701668562) for commit `9edbc55b33a745b696645f9fcfcb0a3c18c681a6` — Linux quality (Ruff and pytest: **761 passed, 3 warnings**), PostgreSQL schema, fuzz-smoke, Windows installer checks, and non-root container build passed. Scheduled fuzz campaign and GUI preview/package jobs were skipped by workflow conditions; they are not reported as passed.  
-Project readiness snapshot: **33%** as of 2026-12-07; see [README](../README.md#готовность-проекта) and [weighted roadmap snapshot](roadmap.md#project-readiness-snapshot--2026-12-07). The percentage is a weighted product-readiness estimate, not test coverage or code volume.
+Latest verified full green CI: [run 47703303344](https://github.com/pohib/us3fult00l/actions/runs/47703303344) for commit `3d21e431f342b9c18ef862a9659a9bd52a4d903e` — Linux quality (Ruff and pytest: **772 passed, 3 warnings**), PostgreSQL schema, fuzz-smoke, Windows installer checks, and container build passed. Scheduled fuzz campaign and GUI preview/package jobs were skipped by workflow conditions; they are not reported as passed. Scheduled fuzz campaign and GUI preview/package jobs were skipped by workflow conditions; they are not reported as passed.  
+Project readiness snapshot: **33%** as of 2026-12-07; see [README](../README.md#project-readiness) and [weighted roadmap snapshot](roadmap.md#project-readiness-snapshot--2026-12-07). The percentage is a weighted product-readiness estimate, not test coverage or code volume.
 
 ## Scope and interpretation
 
 This audit checks the code that exists today against the product architecture and acceptance rules in [the roadmap](roadmap.md). It does not treat roadmap-only features as implemented merely because they are described there. The repository is still an early CLI/API foundation; it is not yet the complete GUI-and-CLI penetration-testing platform.
 
-## Unverified implementation slice — 2026-12-07
+## Red Hat CSAF VEX integration — 2026-12-07
 
-A first isolated Red Hat binary-RPM-aware CSAF VEX client/parser has been added under `src/vre/sources/redhat_csaf.py`. It validates Red Hat publisher and per-CVE tracking metadata, parses exact product-tree component relationships, preserves four vendor status categories and RHSA vendor-fix URLs, keeps SRPM/binary RPM status records separate, and applies a bounded streaming response limit. Regression tests are present in `tests/test_redhat_csaf.py`; shared HTTP body-limit tests are in `tests/test_source_http.py`.
+The isolated binary-RPM-aware client/parser under `src/vre/sources/redhat_csaf.py` passed its initial parser/client regression suite in CI run 47703303344. It validates Red Hat publisher and per-CVE tracking metadata, parses exact product-tree component relationships, preserves all four vendor status categories and RHSA vendor-fix URLs, keeps SRPM/binary RPM status records separate, and enforces a bounded streaming response limit.
 
-**This slice is not yet counted as verified Core functionality.** Its CI run is pending/in progress, it is not yet wired into the component research pipeline, vendor statuses are not yet persisted as assessment evidence, and missing-document versus unavailable-source states remain to be implemented. The canonical JSON SHA-256 is a content identity, not a vendor signature or original wire-byte digest. See the [roadmap implementation slice](roadmap.md#red-hat-csaf-vex-client-foundation--2026-12-07).
+A subsequent integration now connects the adapter to `research_components()` for RPM SBOM components. Vendor assertions are attached to the component research report only when both the exact component PURL and normalized product CPE match the product-tree relationship. The report retains the vendor status, source URL, document revision, canonical payload hash, product IDs, and RHSA references. A confirmed HTTP 404 is now represented separately as `SourceNotFoundError`; generic transport/server failures remain source-unavailable errors.
+
+**The Core integration and 404-classification commits are newer than the latest green CI run and are awaiting their own CI verification.** Vendor status is retained as vendor evidence; it is not yet converted into local package applicability or a definitive host-level vulnerability conclusion. More granular transport/rate-limit/malformed-document result categories also remain open. The canonical JSON SHA-256 is a content identity, not a vendor signature or original wire-byte digest. See the [roadmap implementation slice](roadmap.md#red-hat-csaf-vex-client-foundation--2026-12-07).
 
 ## Current implemented surface
 
