@@ -1410,3 +1410,6 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 
 
 - [x] Apply Kubernetes resourceNames request semantics to constrained impersonation action grants, including collection-create and deletecollection exceptions plus list/watch field-selector requirements.
+
+
+- [x] Evaluate constrained ServiceAccount identity permissions in the RoleBinding's grant namespace without incorrectly assigning that namespace to the target ServiceAccount; retain the target namespace as unknown absent separate evidence.
