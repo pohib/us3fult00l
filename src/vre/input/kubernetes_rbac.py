@@ -76,7 +76,13 @@ def grant_allows_resource(grant: KubernetesRBACGrant, *, verb: str, api_group: s
         return False
     if not _matches(grant.resources, resource):
         return False
-    if grant.resource_names and (
+    # Kubernetes cannot enforce resourceNames for collection creation or
+    # deletecollection. Named subresource requests (for example TokenRequest
+    # and pods/exec) carry the parent resource name in the request URL.
+    name_is_addressable = verb != "create" or "/" in resource
+    if verb == "deletecollection":
+        name_is_addressable = False
+    if grant.resource_names and name_is_addressable and (
         resource_name is None or resource_name not in grant.resource_names
     ):
         return False
@@ -281,45 +287,50 @@ def analyze_kubernetes_privilege_paths(
                 ("specific Secret identity and runtime read evidence",))
 
         if "rbac_mutation" in grant.risk_indicators:
-            for verb in ("bind", "escalate"):
-                if _matches(grant.verbs, verb):
-                    add(f"rbac_{verb}", grant.role_kind, grant.role_name,
-                        grant.role_namespace, (f"{verb} {grant.role_kind.lower()}",),
-                        ("Kubernetes RBAC privilege-escalation checks and target role "
-                         "permissions must be evaluated.",
-                         "The bind/escalate verb alone does not establish a successful bypass."),
-                        ("target role and effective permission comparison",
-                         "authorization/admission decision for attempted RBAC change"))
-            if any(_matches(grant.verbs, verb) for verb in ("create", "update", "patch")):
-                add("rbac_role_mutation", grant.role_kind, grant.role_name,
-                    grant.role_namespace, ("create/update/patch RBAC roles",),
-                    ("Kubernetes prevents unauthorized privilege escalation through "
-                     "role-rule changes unless the actor has sufficient existing rights "
-                     "or the escalate verb.",
-                     "The permission does not prove that a role mutation was attempted "
-                     "or accepted."),
-                    ("target role rules before and after mutation",
-                     "effective authorization and admission decision"))
+            for resource, target_kind, target_namespace in (
+                ("roles", "Role", grant.binding_namespace),
+                ("clusterroles", "ClusterRole", None),
+            ):
+                for verb in ("bind", "escalate"):
+                    if grant_allows_resource(
+                        grant, verb=verb, api_group="rbac.authorization.k8s.io",
+                        resource=resource, namespace=target_namespace,
+                    ):
+                        add(f"rbac_{verb}", target_kind, None, target_namespace,
+                            (f"{verb} {resource}",),
+                            ("Kubernetes RBAC bind/escalate checks apply to the target role.",
+                             "The special verb does not prove a role was changed or bound."),
+                            ("target role identity and effective permissions",
+                             "authorization/admission decision for attempted RBAC change"))
+                if any(grant_allows_resource(
+                    grant, verb=verb, api_group="rbac.authorization.k8s.io",
+                    resource=resource, namespace=target_namespace,
+                ) for verb in ("create", "update", "patch")):
+                    add("rbac_role_mutation", target_kind, None, target_namespace,
+                        (f"create/update/patch {resource}",),
+                        ("Kubernetes prevents unauthorized privilege escalation through "
+                         "role-rule changes unless the actor has sufficient existing rights "
+                         "or the escalate verb.",
+                         "Permission does not prove a role mutation was attempted or accepted."),
+                        ("target role rules before and after mutation",
+                         "effective authorization and admission decision"))
 
         if "rbac_binding_mutation" in grant.risk_indicators:
-            binding_resource = (
-                "clusterrolebindings"
-                if _matches(grant.resources, "clusterrolebindings")
-                else "rolebindings"
-            )
-            target_kind = (
-                "ClusterRoleBinding" if binding_resource == "clusterrolebindings" else "RoleBinding"
-            )
-            target_namespace = (
-                None if target_kind == "ClusterRoleBinding" else grant.binding_namespace
-            )
-            add("rbac_binding_mutation", target_kind, None, target_namespace,
-                (f"create/update/patch {binding_resource}",),
-                ("Additional bind authorization may be required to grant permissions "
-                 "beyond current rights.",
-                 "RoleBinding remains namespace-scoped; ClusterRoleBinding mutation "
-                 "is cluster-scoped."),
-                ("target roleRef and subjects", "bind authorization and admission result"))
+            for resource, target_kind, target_namespace in (
+                ("rolebindings", "RoleBinding", grant.binding_namespace),
+                ("clusterrolebindings", "ClusterRoleBinding", None),
+            ):
+                if any(grant_allows_resource(
+                    grant, verb=verb, api_group="rbac.authorization.k8s.io",
+                    resource=resource, namespace=target_namespace,
+                ) for verb in ("create", "update", "patch")):
+                    add("rbac_binding_mutation", target_kind, None, target_namespace,
+                        (f"create/update/patch {resource}",),
+                        ("Additional bind authorization may be required to grant permissions "
+                         "beyond current rights.",
+                         "RoleBinding is namespace-scoped; ClusterRoleBinding is cluster-scoped."),
+                        ("target roleRef and subjects",
+                         "bind authorization and admission result"))
 
         if "impersonation" in grant.risk_indicators:
             for resource, target_kind in (("serviceaccounts", "ServiceAccount"),
