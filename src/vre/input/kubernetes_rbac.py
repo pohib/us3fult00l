@@ -349,6 +349,7 @@ def analyze_kubernetes_privilege_paths(
                          "controller reconciliation are not established by RBAC inventory."),
                         ("chosen Pod template and ServiceAccount",
                          "admission decision and resulting workload/Pod",
+                         "resulting Pod identity and runtime access",
                          "runtime identity and effective permissions"),
                     )
                 for target_name in grant.resource_names or (None,):
