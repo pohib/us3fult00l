@@ -284,18 +284,49 @@ def _apk_version_compare(left: str, right: str) -> int | None:
 
 
 def _purl_distro_ecosystem(value: str | None) -> str | None:
-    if not isinstance(value, str) or not value.startswith("pkg:deb/"):
+    if not isinstance(value, str) or not value.startswith("pkg:"):
         return None
-    query = value[4:].split("?", 1)
-    if len(query) != 2:
+    package_path, separator, query = value[4:].partition("?")
+    if not separator:
         return None
-    qualifiers = dict(parse_qsl(query[1].split("#", 1)[0], keep_blank_values=True))
+    qualifiers = dict(parse_qsl(query.split("#", 1)[0], keep_blank_values=True))
     distro = qualifiers.get("distro", "").casefold()
-    if distro.startswith("debian-"):
-        return "Debian"
-    if distro.startswith("ubuntu-"):
-        return "Ubuntu"
+    if package_path.startswith("deb/"):
+        if distro.startswith("debian-"):
+            return "Debian"
+        if distro.startswith("ubuntu-"):
+            return "Ubuntu"
+        return None
+    if package_path.startswith("apk/alpine/"):
+        release = re.fullmatch(r"(?:alpine-)?v?(\\d+)\\.(\\d+)(?:\\.\\d+)?", distro)
+        if release is None:
+            return None
+        return f"Alpine:v{release.group(1)}.{release.group(2)}"
     return None
+
+
+def _component_osv_ecosystem(component: ComponentFingerprint) -> str | None:
+    """Resolve only an explicit Alpine release branch; never guess from package version."""
+    purl = component.purl
+    explicit = component.ecosystem.strip() if component.ecosystem else None
+    if isinstance(purl, str) and purl.startswith("pkg:apk/alpine/"):
+        query = purl[4:].partition("?")[2].split("#", 1)[0]
+        qualifiers = dict(parse_qsl(query, keep_blank_values=True))
+        derived = _purl_distro_ecosystem(purl)
+        explicit_match = (
+            re.fullmatch(r"Alpine:v(\\d+)\\.(\\d+)", explicit, flags=re.IGNORECASE)
+            if explicit else None
+        )
+        if "distro" in qualifiers and derived is None:
+            return None
+        if derived is not None:
+            if explicit_match and explicit.casefold() != derived.casefold():
+                return None
+            return derived
+        if explicit_match:
+            return f"Alpine:v{explicit_match.group(1)}.{explicit_match.group(2)}"
+        return None
+    return _purl_distro_ecosystem(purl) or explicit
 
 
 def _version_key(value: str, ecosystem: str, range_type: str) -> tuple[int, ...] | None:
@@ -319,6 +350,10 @@ def _version_key(value: str, ecosystem: str, range_type: str) -> tuple[int, ...]
 def _compare_versions(left: str, right: str, ecosystem: str, range_type: str) -> int | None:
     if range_type == "ECOSYSTEM" and ecosystem.casefold() in {"debian", "ubuntu"}:
         return _debian_version_compare(left, right)
+    if range_type == "ECOSYSTEM" and re.fullmatch(
+        r"alpine:v\\d+\\.\\d+", ecosystem, flags=re.IGNORECASE
+    ):
+        return _apk_version_compare(left, right)
     left_key = _version_key(left, ecosystem, range_type)
     right_key = _version_key(right, ecosystem, range_type)
     if left_key is None or right_key is None:
@@ -409,16 +444,42 @@ def _purl_parts(value: str | None) -> tuple[str | None, str | None]:
     return package_type.casefold(), package_name.rsplit("/", 1)[-1]
 
 
+
+def _purl_base_identity(value: str | None) -> str | None:
+    if not isinstance(value, str) or not value.startswith("pkg:"):
+        return None
+    package_path = value[4:].split("?", 1)[0].split("#", 1)[0]
+    if "/" not in package_path:
+        return None
+    prefix, final = package_path.rsplit("/", 1)
+    final = final.rsplit("@", 1)[0]
+    return f"{prefix}/{final}" if final else None
+
+
 def _package_matches(affected: ComponentAffectedPackage, component: ComponentFingerprint) -> bool:
     component_purl = _purl_identity(component.purl)
     affected_purl = _purl_identity(affected.purl)
     if affected_purl is not None:
-        return component_purl is not None and component_purl == affected_purl
+        if component_purl == affected_purl:
+            return True
+        if (
+            isinstance(component.purl, str)
+            and component.purl.startswith("pkg:apk/alpine/")
+            and isinstance(affected.purl, str)
+            and affected.purl.startswith("pkg:apk/alpine/")
+        ):
+            expected_ecosystem = _component_osv_ecosystem(component)
+            return (
+                expected_ecosystem is not None
+                and affected.ecosystem is not None
+                and affected.ecosystem.casefold() == expected_ecosystem.casefold()
+                and _purl_base_identity(component.purl) == _purl_base_identity(affected.purl)
+            )
+        return False
 
     purl_type, purl_name = _purl_parts(component.purl)
     expected_ecosystem = (
-        _purl_distro_ecosystem(component.purl)
-        or component.ecosystem
+        _component_osv_ecosystem(component)
         or _PURL_ECOSYSTEMS.get(purl_type or "")
     )
     if not affected.ecosystem or not expected_ecosystem:
@@ -481,7 +542,7 @@ def evaluate_osv_advisory(
                     _range_contains(
                         events,
                         version,
-                        package.ecosystem or component.ecosystem or "",
+                        package.ecosystem or _component_osv_ecosystem(component) or "",
                         str(range_record.get("type", "")),
                     )
                 )
