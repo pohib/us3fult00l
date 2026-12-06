@@ -346,8 +346,6 @@ def correlate_kubernetes_audit_events(
         )
         if resource_key is None:
             continue
-        if resource_key is None:
-            continue
         for event in events:
             if (
                 event.api_group != resource_key[0]
@@ -628,8 +626,20 @@ def correlate_kubernetes_workload_changes(
         raise ValueError("Kubernetes workload changes must belong to the selected cluster.")
     if any(item.cluster_id != previous.cluster_id for item in audit_correlations):
         raise ValueError("Kubernetes audit correlations must belong to the selected cluster.")
+    changes_by_uid = {change.workload_uid: change for change in selected_changes}
     audit_by_workload: dict[str, list[KubernetesAuditCorrelation]] = {}
     for item in audit_correlations:
+        change = changes_by_uid.get(item.workload_uid)
+        if (
+            change is None
+            or item.workload_kind != change.workload_kind
+            or item.workload_name != change.workload_name
+            or item.namespace != change.namespace
+            or item.change_kind != change.change_kind
+        ):
+            raise ValueError(
+                "Kubernetes audit correlations must match a selected workload change."
+            )
         audit_by_workload.setdefault(item.workload_uid, []).append(item)
     previous_pods = _pod_owners_by_workload(previous, current)
     current_pods = _pod_owners_by_workload(current, previous)
@@ -752,11 +762,10 @@ def correlate_kubernetes_workload_changes(
                 sequence = "pod_creation_time_unknown"
             elif not successful_audit_times:
                 sequence = "no_successful_uid_matched_audit_response"
-            elif any(
-                audit_time <= created_at <= current_time
-                for audit_time in successful_audit_times
-            ):
+            elif any(audit_time < created_at <= current_time for audit_time in successful_audit_times):
                 sequence = "successful_uid_matched_audit_response_precedes_pod_creation"
+            elif any(audit_time == created_at for audit_time in successful_audit_times):
+                sequence = "audit_response_and_pod_creation_same_timestamp_order_unknown"
             elif created_at < min(successful_audit_times):
                 sequence = "pod_predates_all_successful_uid_matched_audit_responses"
             else:
