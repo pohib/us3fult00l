@@ -68,3 +68,28 @@ def test_request_json_applies_per_source_minimum_interval(monkeypatch) -> None:
 
     assert sleeps == [1.0]
     source_http._LAST_REQUEST_AT.pop("rate-limit-test", None)
+
+
+def test_request_json_rejects_response_over_configured_size_limit() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"payload": "too large"})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(SourceUnavailableError, match="exceeded the 5-byte limit"):
+            request_json(
+                client,
+                "https://source.example/api",
+                source="Test source",
+                max_response_bytes=5,
+            )
+
+
+def test_request_json_rejects_non_positive_response_limit() -> None:
+    with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={}))) as client:
+        with pytest.raises(ValueError, match="positive integer"):
+            request_json(
+                client,
+                "https://source.example/api",
+                source="Test source",
+                max_response_bytes=0,
+            )
