@@ -311,7 +311,9 @@ def analyze_kubernetes_privilege_paths(
             target_kind = (
                 "ClusterRoleBinding" if binding_resource == "clusterrolebindings" else "RoleBinding"
             )
-            target_namespace = None if target_kind == "ClusterRoleBinding" else grant.binding_namespace
+            target_namespace = (
+                None if target_kind == "ClusterRoleBinding" else grant.binding_namespace
+            )
             add("rbac_binding_mutation", target_kind, None, target_namespace,
                 (f"create/update/patch {binding_resource}",),
                 ("Additional bind authorization may be required to grant permissions "
