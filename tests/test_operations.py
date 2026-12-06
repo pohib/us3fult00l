@@ -109,3 +109,34 @@ def test_operation_plan_rejects_unknown_operation() -> None:
             operation_id="not.registered",
             entry_point="unknown",
         )
+
+
+
+def test_ready_inventory_import_exposes_forward_workflow_candidates() -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-5",
+            "assessment_profile": "gray_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "manual",
+        },
+        operation_id="kubernetes.inventory_import",
+        entry_point="kubernetes_cluster",
+        inputs={
+            "cluster_id": "cluster-c",
+            "inventory_source": "inventory.json",
+        },
+    )
+    assert plan["status"] == "ready_for_analysis"
+    candidates = {
+        item["operation_id"]: item for item in plan["forward_candidates"]
+    }
+    assert {
+        "kubernetes.rbac_path_review",
+        "kubernetes.workload_change_review",
+    } <= set(candidates)
+    assert all(
+        item["branch_type"] == "forward"
+        and item["automatic_execution"] is False
+        for item in candidates.values()
+    )

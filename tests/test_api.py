@@ -2007,6 +2007,87 @@ def test_evidence_gap_accepts_only_integrity_checked_same_engagement_artifacts()
     )
 
 
+
+def test_core_operation_registry_and_arbitrary_entry_point_api() -> None:
+    registry = client.get("/v1/core/operations")
+    assert registry.status_code == 200
+    operations = registry.json()["operations"]
+    assert any(item["operation_id"] == "kubernetes.rbac_path_review" for item in operations)
+
+    project = client.post("/v1/projects", json={"name": "Arbitrary entry point"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Kubernetes evidence review",
+            "assessment_profile": "gray_box",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    plan = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/operation-plan",
+        json={
+            "operation_id": "kubernetes.rbac_path_review",
+            "entry_point": "kubernetes_inventory",
+            "inputs": {"cluster_id": "cluster-api"},
+            "evidence": [
+                "kubernetes.inventory",
+                "kubernetes.rbac_bindings",
+                "kubernetes.audit_events",
+            ],
+        },
+    )
+    assert plan.status_code == 200
+    assert plan.json()["status"] == "ready_for_analysis"
+    assert plan.json()["selected_phase"] == "internal_reconnaissance"
+    assert plan.json()["execution_gate"]["automatic_task_creation"] is False
+
+
+def test_core_operation_plan_api_returns_parallel_and_forward_branches() -> None:
+    project = client.post("/v1/projects", json={"name": "Planner branches"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Kubernetes branch planning",
+            "assessment_profile": "black_box",
+            "operating_mode": "assisted",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    base = f"/v1/engagements/{engagement['engagement_id']}/operation-plan"
+    backward = client.post(
+        base,
+        json={
+            "operation_id": "kubernetes.rbac_path_review",
+            "entry_point": "kubernetes_cluster",
+            "inputs": {"cluster_id": "cluster-api"},
+        },
+    )
+    assert backward.status_code == 200
+    assert {item["branch_type"] for item in backward.json()["suggested_branches"]} == {
+        "parallel"
+    }
+    forward = client.post(
+        base,
+        json={
+            "operation_id": "kubernetes.inventory_import",
+            "entry_point": "kubernetes_cluster",
+            "inputs": {
+                "cluster_id": "cluster-api",
+                "inventory_source": "operator-supplied inventory.json",
+            },
+        },
+    )
+    assert forward.status_code == 200
+    assert {item["operation_id"] for item in forward.json()["forward_candidates"]} >= {
+        "kubernetes.rbac_path_review",
+        "kubernetes.workload_change_review",
+    }
+
+
+
 def test_engagement_follow_up_plan_unifies_kubernetes_gap_and_preserves_task_gates(
     monkeypatch,
 ) -> None:

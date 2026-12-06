@@ -1522,3 +1522,14 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 
 
 > **Implementation progress (2026-12-06, initial engagement Core follow-up projection):** Added a read-only engagement-level follow-up plan that correlates canonical persisted Evidence Gaps with source recommendations from the latest Kubernetes assessment per cluster and saved network reports. The plan carries engagement assessment profile/operating mode/impact/scope metadata, required evidence, source lineage and explicit operator task-handoff requirements. It does not create tasks, execute tools, or authorize scope. This is the first shared projection over network and Kubernetes sources; arbitrary lifecycle entry points, prerequisite evaluation, cross-domain branching and policy-aware recommendation filtering remain open.
+
+
+## 2026-12-06 Core operation registry and arbitrary-entry planning
+
+- Added a deterministic registry of selectable network, web/API, source/SBOM, and Kubernetes operations with explicit lifecycle phase, accepted entry-point types, required operator inputs, required evidence, expected outputs, action category, and evidence-producing prerequisite operations.
+- Added an engagement-scoped API to list the operation registry and evaluate a selected operation directly. It does not require earlier lifecycle phases unless a selected operation explicitly declares their outputs as prerequisites.
+- Missing operator inputs are returned as exact input requests. Missing evidence is mapped to registered producer operations; independent Kubernetes inventory/RBAC and Audit Event inputs are exposed as parallel backward branches.
+- A ready inventory import exposes forward candidates for RBAC-path and workload-change review, retaining their remaining evidence requirements rather than treating the downstream work as ready.
+- Every proposal remains read-only. No task is created or dispatched; the ordinary task lifecycle must recheck exact target, Scope, impact, operating mode, approvals, and audit before execution.
+- Regression tests cover registry identity, arbitrary entry-point selection, missing prerequisites, parallel backward branches, forward candidates, incompatible entry points, impact-profile denial, and API behavior.
+- Still open: evidence-backed operation state/resume, full result-to-replanning feedback, broader domain operations, richer profile-specific capability constraints, and GUI/CLI parity. This is an initial registry/planner slice, not completion of Milestone 7.

@@ -883,3 +883,12 @@ The expanded regression set also verifies that a child event with the right UID 
 - Task creation remains operator-selected and goes through the existing task API, which performs the normal Scope/impact/mode/approval/audit checks. The plan never creates or dispatches tasks.
 - Added API tests for Kubernetes source correlation, canonical missing-evidence normalization, engagement context, and non-automatic task/execution guarantees, plus unknown-engagement handling.
 - This is not completion of Milestone 7 Core Planner: arbitrary entry-point selection, selected-operation prerequisite evaluation, backward/forward/parallel branching, profile-aware recommendation eligibility, and CLI/GUI parity remain open.
+
+
+## 2026-12-06 — Core operation registry and arbitrary-entry planner
+
+Implemented a first data-driven operation registry for network service inventory, web/API endpoint inventory, source/SBOM review, Kubernetes inventory/audit import, Kubernetes RBAC-path review, and workload-change review. Each operation declares accepted entry points, input/evidence prerequisites, expected evidence outputs, action category, and source operations that can satisfy missing evidence.
+
+The API now exposes registry discovery and an engagement-scoped selected-operation plan. A selected operation can be evaluated directly without completing unrelated prior phases. Missing evidence creates deterministic backward branches; independent prerequisites can be collected in parallel; a completed prerequisite operation exposes forward candidates with their remaining evidence requirements. The plan is advisory only and does not create tasks, execute tools, or bypass the ordinary task policy gates.
+
+Tests cover the pure Core planner and API entry points, including profile/impact rejection and branching. Remaining work includes persisted operation/run state, linking task results and attached artifacts back into replanning, broader operation coverage, richer assessment-profile constraints, and GUI/CLI parity. Milestone 7 remains in progress.

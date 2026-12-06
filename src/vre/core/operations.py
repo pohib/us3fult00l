@@ -231,14 +231,6 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
 
 
 _OPERATION_INDEX = {item.operation_id: item for item in _OPERATIONS}
-_IMPACT_ORDER = {
-    ExecutionImpactProfile.PASSIVE.value: 0,
-    ExecutionImpactProfile.LOW_IMPACT.value: 1,
-    ExecutionImpactProfile.ACTIVE.value: 2,
-    ExecutionImpactProfile.INTRUSIVE.value: 3,
-}
-
-
 def list_core_operations(*, domain: str | None = None) -> list[dict[str, object]]:
     """Return stable operation metadata, optionally filtered by domain."""
     items = _OPERATIONS
@@ -338,6 +330,55 @@ def build_operation_plan(
     operator_requests = [
         item for item in missing if item["kind"] == "input"
     ]
+
+    forward_candidates: list[dict[str, object]] = []
+    if status == "ready_for_analysis":
+        available_after_selected = supplied_evidence | set(operation.expected_evidence)
+        for candidate in _OPERATIONS:
+            if candidate.operation_id == operation.operation_id:
+                continue
+            candidate_inputs_present = all(
+                supplied_inputs.get(item.key) is not None
+                and supplied_inputs.get(item.key) != ""
+                and supplied_inputs.get(item.key) != []
+                for item in candidate.prerequisites
+                if item.kind == "input"
+            )
+            newly_satisfied = [
+                item.key
+                for item in candidate.prerequisites
+                if item.kind == "evidence" and item.key in operation.expected_evidence
+            ]
+            if not candidate_inputs_present or not newly_satisfied:
+                continue
+            remaining = [
+                item.key
+                for item in candidate.prerequisites
+                if (
+                    item.kind == "evidence" and item.key not in available_after_selected
+                )
+                or (
+                    item.kind == "input"
+                    and (
+                        supplied_inputs.get(item.key) is None
+                        or supplied_inputs.get(item.key) == ""
+                        or supplied_inputs.get(item.key) == []
+                    )
+                )
+            ]
+            forward_candidates.append({
+                "branch_type": "forward",
+                "operation_id": candidate.operation_id,
+                "title": candidate.title,
+                "domain": candidate.domain,
+                "phase": candidate.phase,
+                "enabled_by": newly_satisfied,
+                "remaining_prerequisites": remaining,
+                "status_after_selected_result": (
+                    "ready_for_analysis" if not remaining else "needs_prerequisites"
+                ),
+                "automatic_execution": False,
+            })
     return {
         "engagement_id": engagement.get("engagement_id"),
         "selected_operation": operation.operation_id,
@@ -350,6 +391,9 @@ def build_operation_plan(
         "missing_prerequisites": missing,
         "operator_input_requests": operator_requests,
         "suggested_branches": branches,
+        "forward_candidates": sorted(
+            forward_candidates, key=lambda item: str(item["operation_id"])
+        ),
         "expected_evidence": list(operation.expected_evidence),
         "execution_gate": {
             "action_category": operation.action_category.value,
