@@ -858,3 +858,113 @@ def test_kubernetes_serviceaccount_impersonation_without_inventory_keeps_binding
     assert paths[0].target_kind == "ServiceAccount"
     assert paths[0].target_name is None
     assert paths[0].target_namespace == "team-a"
+
+
+def test_kubernetes_named_paths_keep_resource_names_when_targets_are_not_imported() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000261",
+                "name": "token-requester",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["serviceaccounts/token"],
+                "resourceNames": ["missing-sa"],
+                "verbs": ["create"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000262",
+                "name": "token-requester-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "token-requester",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000263",
+                "name": "pod-executor",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["pods/exec"],
+                "resourceNames": ["missing-pod"],
+                "verbs": ["create"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000264",
+                "name": "pod-executor-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "pod-executor",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000265",
+                "name": "secret-reader",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["secrets"],
+                "resourceNames": ["secret-a"],
+                "verbs": ["get", "list", "watch"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000266",
+                "name": "secret-reader-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "secret-reader",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="named-targets")
+    paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
+    by_kind = {path.path_kind: path for path in paths}
+    assert by_kind["service_account_token_request"].target_name == "missing-sa"
+    assert by_kind["service_account_token_request"].target_namespace == "team-a"
+    assert by_kind["pod_exec"].target_name == "missing-pod"
+    assert by_kind["pod_exec"].target_namespace == "team-a"
+    secret_path = by_kind["sensitive_secret_read"]
+    assert secret_path.target_name == "secret-a"
+    assert secret_path.target_namespace == "team-a"
+    assert secret_path.required_permissions == (
+        "get secrets (core API group)",
+        "list secrets (core API group)",
+        "watch secrets (core API group)",
+    )
+    assert any("metadata.name field selector" in item for item in secret_path.conditions)

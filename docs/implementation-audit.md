@@ -625,3 +625,6 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 
 
 - Collection-create RBAC candidates are emitted once with an unknown target name even when the rule also carries resourceNames; name-bound update/patch/bind/escalate candidates remain separate and exact.
+
+
+- Secret-read, Pod-exec, and TokenRequest candidates now preserve resourceNames even when the target object is absent from the imported snapshot. Secret list/watch candidates explicitly require a matching metadata.name field selector when name-restricted.

@@ -258,10 +258,12 @@ def analyze_kubernetes_privilege_paths(
                 grant, verb="create", api_group="", resource="serviceaccounts/token",
                 namespace=sa.namespace, resource_name=sa.name)]
             if not targets:
-                add("service_account_token_request", "ServiceAccount", None,
-                    grant.binding_namespace, ("create serviceaccounts/token (core API group)",),
-                    ("TokenRequest is namespaced; resourceNames, when present, are exact.",),
-                    ("target ServiceAccount object and namespace",))
+                for target_name in grant.resource_names or (None,):
+                    add("service_account_token_request", "ServiceAccount", target_name,
+                        grant.binding_namespace,
+                        ("create serviceaccounts/token (core API group)",),
+                        ("TokenRequest is namespaced; resourceNames, when present, are exact.",),
+                        ("target ServiceAccount object and namespace",))
             for account in targets:
                 add("service_account_token_request", "ServiceAccount", account.name,
                     account.namespace, ("create serviceaccounts/token (core API group)",),
@@ -276,10 +278,12 @@ def analyze_kubernetes_privilege_paths(
                 grant, verb="create", api_group="", resource="pods/exec",
                 namespace=pod.namespace, resource_name=pod.name)]
             if not targets:
-                add("pod_exec", "Pod", None, grant.binding_namespace,
-                    ("create pods/exec (core API group)",),
-                    ("A matching existing Pod and executable container are required.",),
-                    ("target Pod inventory", "container availability and runtime execution result"))
+                for target_name in grant.resource_names or (None,):
+                    add("pod_exec", "Pod", target_name, grant.binding_namespace,
+                        ("create pods/exec (core API group)",),
+                        ("A matching existing Pod and executable container are required.",),
+                        ("target Pod inventory",
+                         "container availability and runtime execution result"))
             for pod in targets:
                 state, token_missing = _pod_token_state(pod, accounts)
                 add("pod_exec", "Pod", pod.name, pod.namespace,
@@ -291,12 +295,26 @@ def analyze_kubernetes_privilege_paths(
                      "exec authorization/admission and execution result") + token_missing)
 
         if "read_secrets" in grant.risk_indicators:
-            add("sensitive_secret_read", "Secret", None, grant.binding_namespace,
-                ("read secrets (core API group; get/list/watch)",),
-                ("Secret data is not imported or exposed by this analyzer.",
-                 "Secret read permission is sensitive access, not by itself "
-                 "proof of privilege escalation."),
-                ("specific Secret identity and runtime read evidence",))
+            target_namespace = (
+                None if grant.cluster_scoped else grant.binding_namespace
+            )
+            for target_name in grant.resource_names or (None,):
+                allowed_verbs = tuple(
+                    verb for verb in ("get", "list", "watch")
+                    if grant_allows_resource(
+                        grant, verb=verb, api_group="", resource="secrets",
+                        namespace=target_namespace, resource_name=target_name,
+                    )
+                )
+                if allowed_verbs:
+                    add("sensitive_secret_read", "Secret", target_name, target_namespace,
+                        tuple(f"{verb} secrets (core API group)" for verb in allowed_verbs),
+                        ("Secret data is not imported or exposed by this analyzer.",
+                         "Secret read permission is sensitive access, not by itself "
+                         "proof of privilege escalation.",
+                         "Name-restricted list/watch requests require a matching "
+                         "metadata.name field selector."),
+                        ("specific Secret identity and runtime read evidence",))
 
         if "rbac_mutation" in grant.risk_indicators:
             for resource, target_kind, target_namespace in (
