@@ -840,3 +840,16 @@ The expanded regression set also verifies that a child event with the right UID 
 - Scope mode, allowlist evaluation, execution-impact ceiling, operating mode, approval requirements, idempotency, and task audit events are therefore evaluated by the same lifecycle as ordinary tasks. The bridge does not dispatch a command, create an executable recommendation, or silently resolve the source gap.
 - Regression tests cover missing/stale gaps, reserved provenance, task provenance, and the normal task policy decision.
 - Remaining: generalize evidence-gap producers across non-Kubernetes domains and ingest independent evidence to resolve gaps only when explicit requirements are satisfied.
+
+
+## 2026-12-06 Persistent engagement Evidence Gap lifecycle
+
+- Added PostgreSQL-backed `engagement_evidence_gaps` registry keyed by engagement and stable gap ID, plus append-only `evidence_gap_events`.
+- Network scan-report and newest-per-cluster Kubernetes analysis snapshots are ingested into the registry when the engagement evidence-gap API is read or a gap task/status action is requested.
+- Repeated reads of the same source record (same record type, ID and SHA-256) do not increment occurrence counts or append duplicate observation events.
+- New source records update latest provenance, last-seen time and occurrence count while preserving analyst lifecycle state.
+- A later observation reopens a gap previously marked `resolved` or `inconclusive`; this is recorded as a distinct `reopened` event. It does not confirm a vulnerability.
+- Analyst status transitions are append-only and currently support `unresolved`, `in_progress`, and `inconclusive`. The API intentionally rejects `resolved` until independent evidence attachments and review are implemented.
+- Task creation now resolves its source lineage from the persistent registry and continues to use the ordinary task lifecycle and policy checks.
+- Added status and event-history API routes. Gap confirmation remains `not_confirmed`; no findings or Attack Graph edges are created.
+- Remaining work: content-addressed evidence attachment storage, independent evidence provenance, review requirements for resolution, and a complete transition policy for reopened/resolved gaps.
