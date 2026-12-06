@@ -521,6 +521,27 @@ def test_runtime_attribution_persists_after_imports_in_any_order_and_is_idempote
     assert link.evidence["inference"] is False
     assert link.evidence["exploitability_confirmed"] is False
 
+    # Re-importing the same SBOM source/document/component inventory is also idempotent.
+    duplicate_report_id = save_report(ResearchReport(
+        parser="cyclonedx_json",
+        engagement_id=engagement.engagement_id,
+        services=[],
+        components=[component],
+        sbom_document=SBOMDocumentMetadata(
+            format="cyclonedx",
+            name="payments-api",
+            image_digests=[f"registry.example.test/api@{manifest}"],
+        ),
+        source_content=sbom_source,
+        source_sha256=hashlib.sha256(sbom_source.encode("utf-8")).hexdigest(),
+        source_name="payments-repeat.cdx.json",
+    ))
+    assert duplicate_report_id != report_id
+    assert len([
+        item for item in list_asset_relationships(engagement.engagement_id)
+        if item.relationship_type == "runs_component"
+    ]) == 1
+
     # Identical re-imports create new import records, but the same source evidence
     # remains one derived relationship with its original provenance references.
     import_docker_inventory(
@@ -541,6 +562,42 @@ def test_runtime_attribution_persists_after_imports_in_any_order_and_is_idempote
         if item.relationship_type == "runs_component"
     ]
     assert len(links_after_repeat) == 1
+
+    # The reverse arrival order (Docker inventories first, SBOM last) must converge.
+    reverse_engagement = create_engagement(project.project_id, "SBOM arrives last")
+    reverse_container = import_docker_inventory(
+        reverse_engagement.engagement_id,
+        parse_docker_inspect_json(container_source),
+        source_name="reverse-containers.json",
+    )
+    reverse_image = import_docker_image_inventory(
+        reverse_engagement.engagement_id,
+        parse_docker_image_inspect_json(image_source),
+        source_name="reverse-images.json",
+    )
+    assert reverse_image["runtime_attributions_created"] == 0
+    reverse_report_id = save_report(ResearchReport(
+        parser="cyclonedx_json",
+        engagement_id=reverse_engagement.engagement_id,
+        services=[],
+        components=[component],
+        sbom_document=SBOMDocumentMetadata(
+            format="cyclonedx",
+            name="payments-api",
+            image_digests=[f"registry.example.test/api@{manifest}"],
+        ),
+        source_content=sbom_source,
+        source_sha256=hashlib.sha256(sbom_source.encode("utf-8")).hexdigest(),
+        source_name="payments-late.cdx.json",
+    ))
+    reverse_links = [
+        item for item in list_asset_relationships(reverse_engagement.engagement_id)
+        if item.relationship_type == "runs_component"
+    ]
+    assert len(reverse_links) == 1
+    assert reverse_links[0].evidence["sbom_report_id"] == reverse_report_id
+    assert reverse_links[0].evidence["docker_image_import_id"] == reverse_image["import_id"]
+    assert reverse_links[0].evidence["docker_container_import_id"] == reverse_container["import_id"]
 
 
 @pytest.mark.parametrize(
@@ -605,6 +662,76 @@ def test_runtime_attribution_does_not_link_tags_or_stopped_containers(
         item for item in list_asset_relationships(engagement.engagement_id)
         if item.relationship_type == "runs_component"
     ]
+
+
+
+def test_runtime_attribution_rejects_tampered_persisted_docker_artifact() -> None:
+    import hashlib
+
+    from vre.core.models import SBOMDocumentMetadata
+    from vre.input.docker import parse_docker_inspect_json
+    from vre.input.docker_image import parse_docker_image_inspect_json
+    from vre.storage import (
+        _connect,
+        import_docker_image_inventory,
+        import_docker_inventory,
+        recompute_runtime_component_attributions,
+    )
+
+    project = create_project("Runtime artifact integrity")
+    engagement = create_engagement(project.project_id, "Reject altered inventory")
+    manifest = "sha256:" + "b" * 64
+    config = "sha256:" + "a" * 64
+    sbom_source = '{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}'
+    save_report(ResearchReport(
+        parser="cyclonedx_json",
+        engagement_id=engagement.engagement_id,
+        services=[],
+        components=[ComponentFingerprint(
+            bom_ref="pkg-ref",
+            name="openssl",
+            version="3.0.2",
+            purl="pkg:deb/debian/openssl@3.0.2",
+            ecosystem="Debian",
+            source_format="cyclonedx",
+        )],
+        sbom_document=SBOMDocumentMetadata(
+            format="cyclonedx",
+            image_digests=[f"registry.example.test/api@{manifest}"],
+        ),
+        source_content=sbom_source,
+        source_sha256=hashlib.sha256(sbom_source.encode("utf-8")).hexdigest(),
+    ))
+    image_import = import_docker_image_inventory(
+        engagement.engagement_id,
+        parse_docker_image_inspect_json(json.dumps([{
+            "Id": config,
+            "RepoTags": ["registry.example.test/api:latest"],
+            "RepoDigests": [f"registry.example.test/api@{manifest}"],
+        }])),
+    )
+    import_docker_inventory(
+        engagement.engagement_id,
+        parse_docker_inspect_json(json.dumps([{
+            "Id": "e" * 64,
+            "Image": config,
+            "State": {"Status": "running"},
+        }])),
+    )
+    with _connect() as connection:
+        artifact = connection.execute(
+            "SELECT content FROM container_inventory_artifacts WHERE sha256 = ?",
+            (image_import["artifact_sha256"],),
+        ).fetchone()
+        damaged = bytearray(bytes(artifact["content"]))
+        damaged[-1] = damaged[-1] ^ 1
+        connection.execute(
+            "UPDATE container_inventory_artifacts SET content = ? WHERE sha256 = ?",
+            (bytes(damaged), image_import["artifact_sha256"]),
+        )
+
+    with pytest.raises(RuntimeError, match="Stored Docker inventory artifact failed integrity checks"):
+        recompute_runtime_component_attributions(engagement.engagement_id)
 
 
 def test_finding_events_are_append_only() -> None:
