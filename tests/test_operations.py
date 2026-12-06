@@ -224,3 +224,31 @@ def test_backward_branch_discloses_provider_entry_points_and_own_prerequisites()
     assert inventory["provider_missing_inputs"] == ["inventory_source"]
     audit = providers["kubernetes.audit_import"]
     assert audit["provider_missing_inputs"] == ["audit_source"]
+
+
+@pytest.mark.parametrize(
+    ("source_target", "expected_count"),
+    [("192.0.2.10", 0), ("192.0.2.11", 1)],
+)
+def test_network_evidence_is_bound_to_the_selected_target(
+    source_target: str, expected_count: int
+) -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-target-binding",
+            "assessment_profile": "black_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "manual",
+        },
+        operation_id="network.service_inventory",
+        entry_point="ip",
+        inputs={"target": "192.0.2.11"},
+        verified_evidence={
+            "network.hosts": {
+                "resolver": "operator_reviewed_core_task_artifact",
+                "sources": [{"target": source_target, "integrity_verified": True}],
+            },
+        },
+    )
+    verified = {item["key"] for item in plan["verified_evidence"]}
+    assert ("network.hosts" in verified) is (expected_count == 1)
