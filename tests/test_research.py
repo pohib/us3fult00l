@@ -1004,7 +1004,7 @@ def test_research_components_rejects_unbound_rpm_source_purl(monkeypatch) -> Non
 
 
 
-def test_research_components_attaches_redhat_vex_only_on_exact_purl_and_product_cpe(
+def test_research_components_attaches_redhat_vex_by_package_identity_and_product_stream(
     monkeypatch,
 ) -> None:
     from vre.core.models import ComponentFingerprint
@@ -1117,6 +1117,8 @@ def test_research_components_attaches_redhat_vex_only_on_exact_purl_and_product_
     assert evidence.vendor_fix_urls == [
         "https://access.redhat.com/errata/RHSA-2025:1234"
     ]
+    assert evidence.package_applicability == "not_affected"
+    assert "equal to or newer" in evidence.package_applicability_reason
     assert "Red Hat CSAF VEX" in sources
     assert warnings == []
 
@@ -1217,5 +1219,5 @@ def test_research_components_does_not_attach_redhat_vex_on_cpe_mismatch(
     results, warnings, _ = research_components([component])
 
     assert results[0].vendor_vex_evidence == []
-    assert any("exact component PURL and product CPE match" in note for note in results[0].notes)
+    assert any("matching Red Hat RPM package identity and product stream" in note for note in results[0].notes)
     assert warnings == []
