@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import getpass
+import hashlib
 import ipaddress
 import json
 import os
@@ -32,7 +33,10 @@ from vre.input.kubernetes import (
     parse_kubernetes_audit_events_json,
     parse_kubernetes_inventory_json,
 )
-from vre.input.kubernetes_analysis import analyze_kubernetes_assessment
+from vre.input.kubernetes_analysis import (
+    KUBERNETES_ANALYZER_VERSION,
+    analyze_kubernetes_assessment,
+)
 from vre.input.kubernetes_audit_chain import correlate_kubernetes_controller_audit_chains
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
@@ -54,6 +58,7 @@ from vre.storage import (
     get_scope_policy,
     get_task,
     get_task_artifact,
+    get_kubernetes_assessment_analysis,
     import_docker_image_inventory,
     import_docker_inventory,
     import_kubernetes_inventory,
@@ -66,11 +71,13 @@ from vre.storage import (
     list_reports,
     list_scope_decisions,
     list_scope_policy_history,
+    list_kubernetes_assessment_analyses,
     list_task_artifacts,
     list_task_events,
     list_tasks,
     recommendation_exists,
     record_scope_decision,
+    save_kubernetes_assessment_analysis,
     save_report,
     save_scope_policy,
     set_engagement_status,
@@ -363,8 +370,23 @@ def _build_parser() -> argparse.ArgumentParser:
     asset_analyze_kubernetes.add_argument("--previous-captured-at", required=True)
     asset_analyze_kubernetes.add_argument("--current-captured-at", required=True)
     asset_analyze_kubernetes.add_argument("--audit-events", required=True)
+    asset_analyze_kubernetes.add_argument("--engagement-id")
+    asset_analyze_kubernetes.add_argument("--created-by", default="operator")
     asset_analyze_kubernetes.add_argument("previous")
     asset_analyze_kubernetes.add_argument("current")
+    asset_k8s_history = asset_sub.add_parser(
+        "list-kubernetes-analyses",
+        help="List persisted Kubernetes assessment history for an engagement.",
+    )
+    asset_k8s_history.add_argument("--engagement-id", required=True)
+    asset_k8s_history.add_argument("--cluster-id")
+    asset_k8s_history.add_argument("--limit", type=int, default=100)
+    asset_k8s_show = asset_sub.add_parser(
+        "show-kubernetes-analysis",
+        help="Retrieve one persisted Kubernetes assessment result.",
+    )
+    asset_k8s_show.add_argument("--engagement-id", required=True)
+    asset_k8s_show.add_argument("analysis_id")
     asset_list = asset_sub.add_parser("list", help="List assets linked to an engagement.")
     asset_list.add_argument("--engagement-id", required=True)
     asset_show = asset_sub.add_parser("show", help="Show an asset in an engagement context.")
@@ -1179,11 +1201,13 @@ def run(argv: Sequence[str] | None = None) -> None:
                 print(json.dumps(imported, ensure_ascii=False, indent=2))
             elif args.asset_action == "analyze-kubernetes":
                 snapshots = []
+                raw_snapshots = []
                 for input_path in (args.previous, args.current):
                     with Path(input_path).open(
                         "r", encoding="utf-8", newline=""
                     ) as inventory_stream:
                         raw_inventory = _read_bounded_input(inventory_stream)
+                    raw_snapshots.append(raw_inventory)
                     snapshots.append(parse_kubernetes_inventory_json(
                         raw_inventory, cluster_id=args.cluster_id
                     ))
@@ -1192,18 +1216,60 @@ def run(argv: Sequence[str] | None = None) -> None:
                 ) as audit_stream:
                     raw_audit = _read_bounded_input(audit_stream)
                 audit_events = parse_kubernetes_audit_events_json(raw_audit)
+                previous_captured_at = datetime.fromisoformat(
+                    args.previous_captured_at.replace("Z", "+00:00")
+                )
+                current_captured_at = datetime.fromisoformat(
+                    args.current_captured_at.replace("Z", "+00:00")
+                )
                 result = analyze_kubernetes_assessment(
                     snapshots[0],
                     snapshots[1],
                     audit_events,
-                    previous_captured_at=datetime.fromisoformat(
-                        args.previous_captured_at.replace("Z", "+00:00")
-                    ),
-                    current_captured_at=datetime.fromisoformat(
-                        args.current_captured_at.replace("Z", "+00:00")
-                    ),
+                    previous_captured_at=previous_captured_at,
+                    current_captured_at=current_captured_at,
                 )
-                print(json.dumps(result, ensure_ascii=False, indent=2))
+                output = dict(result)
+                if args.engagement_id:
+                    persisted = save_kubernetes_assessment_analysis(
+                        args.engagement_id,
+                        cluster_id=args.cluster_id,
+                        previous_source_sha256=hashlib.sha256(
+                            raw_snapshots[0].encode("utf-8")
+                        ).hexdigest(),
+                        current_source_sha256=hashlib.sha256(
+                            raw_snapshots[1].encode("utf-8")
+                        ).hexdigest(),
+                        audit_source_sha256=hashlib.sha256(
+                            raw_audit.encode("utf-8")
+                        ).hexdigest(),
+                        previous_source_size_bytes=len(raw_snapshots[0].encode("utf-8")),
+                        current_source_size_bytes=len(raw_snapshots[1].encode("utf-8")),
+                        audit_source_size_bytes=len(raw_audit.encode("utf-8")),
+                        previous_captured_at=previous_captured_at,
+                        current_captured_at=current_captured_at,
+                        analyzer_version=KUBERNETES_ANALYZER_VERSION,
+                        analysis=result,
+                        created_by=args.created_by,
+                    )
+                    output["analysis_id"] = persisted["analysis_id"]
+                    output["provenance"] = {
+                        key: value for key, value in persisted.items() if key != "analysis"
+                    }
+                    output["engagement_id"] = args.engagement_id
+                print(json.dumps(output, ensure_ascii=False, indent=2))
+            elif args.asset_action == "list-kubernetes-analyses":
+                records = list_kubernetes_assessment_analyses(
+                    args.engagement_id, cluster_id=args.cluster_id, limit=args.limit
+                )
+                print(json.dumps(records, ensure_ascii=False, indent=2, default=str))
+            elif args.asset_action == "show-kubernetes-analysis":
+                record = get_kubernetes_assessment_analysis(
+                    args.engagement_id, args.analysis_id
+                )
+                if record is None:
+                    raise ValueError("Kubernetes assessment analysis not found.")
+                print(json.dumps(record, ensure_ascii=False, indent=2, default=str))
             elif args.asset_action == "diff-kubernetes-templates":
                 snapshots = []
                 for input_path in (args.previous, args.current):
