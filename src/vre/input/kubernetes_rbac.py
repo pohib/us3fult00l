@@ -351,7 +351,8 @@ def analyze_kubernetes_privilege_paths(
                             ("Kubernetes prevents unauthorized privilege escalation through "
                              "role-rule changes unless the actor has sufficient existing rights "
                              "or the escalate verb.",
-                             "Permission does not prove a role mutation was attempted or accepted."),
+                             ("Permission does not prove a role mutation was "
+                              "attempted or accepted.")),
                             ("target role rules before and after mutation",
                              "effective authorization and admission decision"))
 
@@ -430,7 +431,9 @@ def analyze_kubernetes_privilege_paths(
                     target_names = list(grant.resource_names) or [None]
                     target_namespaces = [None] * len(target_names)
 
-                for target_name, target_namespace in zip(target_names, target_namespaces, strict=True):
+                for target_name, target_namespace in zip(
+                    target_names, target_namespaces, strict=True
+                ):
                     if target_kind == "ServiceAccount" and grant.resource_names and (
                         target_namespace is None and grant.binding_kind == "RoleBinding"
                     ):
