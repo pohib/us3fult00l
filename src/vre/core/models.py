@@ -207,6 +207,8 @@ class VendorVexEvidence(BaseModel):
     component_purl: str
     product_cpe: str
     vendor_fix_urls: list[str] = Field(default_factory=list)
+    package_applicability: Literal["affected", "not_affected", "unknown"] = "unknown"
+    package_applicability_reason: str = ""
 
 
 class ComponentResearch(BaseModel):
