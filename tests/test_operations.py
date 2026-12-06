@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+import pytest
+
+from vre.core.operations import build_operation_plan, list_core_operations
+
+
+def test_operation_registry_is_stable_and_exposes_prerequisites() -> None:
+    operations = list_core_operations()
+    identifiers = [item["operation_id"] for item in operations]
+    assert len(identifiers) == len(set(identifiers))
+    assert "kubernetes.rbac_path_review" in identifiers
+    selected = next(
+        item for item in operations
+        if item["operation_id"] == "kubernetes.rbac_path_review"
+    )
+    assert {item["key"] for item in selected["prerequisites"]} >= {
+        "cluster_id",
+        "kubernetes.inventory",
+        "kubernetes.rbac_bindings",
+        "kubernetes.audit_events",
+    }
+
+
+def test_arbitrary_entry_point_does_not_require_earlier_lifecycle_phases() -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-1",
+            "assessment_profile": "gray_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "manual",
+        },
+        operation_id="kubernetes.rbac_path_review",
+        entry_point="kubernetes_inventory",
+        inputs={"cluster_id": "cluster-a"},
+        evidence=[
+            "kubernetes.inventory",
+            "kubernetes.rbac_bindings",
+            "kubernetes.audit_events",
+        ],
+    )
+    assert plan["status"] == "ready_for_analysis"
+    assert plan["missing_prerequisites"] == []
+    assert plan["selected_phase"] == "internal_reconnaissance"
+    assert plan["execution_gate"]["scope_recheck_required"] is True
+    assert plan["execution_gate"]["automatic_execution"] is False
+
+
+def test_missing_kubernetes_sources_create_parallel_backward_branches() -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-2",
+            "assessment_profile": "black_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "assisted",
+        },
+        operation_id="kubernetes.rbac_path_review",
+        entry_point="kubernetes_cluster",
+        inputs={"cluster_id": "cluster-b"},
+        evidence=[],
+    )
+    assert plan["status"] == "needs_prerequisites"
+    assert {item["key"] for item in plan["missing_prerequisites"]} == {
+        "kubernetes.inventory",
+        "kubernetes.rbac_bindings",
+        "kubernetes.audit_events",
+    }
+    branches = plan["suggested_branches"]
+    assert {item["operation"]["operation_id"] for item in branches} == {
+        "kubernetes.inventory_import",
+        "kubernetes.audit_import",
+    }
+    assert all(item["branch_type"] == "parallel" for item in branches)
+    assert all(item["automatic_execution"] is False for item in branches)
+
+
+def test_operation_plan_rejects_wrong_entry_point_and_impact_profile() -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-3",
+            "assessment_profile": "black_box",
+            "execution_impact_profile": "passive",
+        },
+        operation_id="web.endpoint_inventory",
+        entry_point="source_repository",
+        inputs={"base_url": "https://example.invalid"},
+    )
+    assert plan["status"] == "incompatible_entry_point"
+    assert plan["entry_point_compatible"] is False
+
+    blocked = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-4",
+            "assessment_profile": "black_box",
+            "execution_impact_profile": "passive",
+        },
+        operation_id="web.endpoint_inventory",
+        entry_point="web_url",
+        inputs={"base_url": "https://example.invalid"},
+    )
+    assert blocked["status"] == "impact_profile_blocked"
+    assert blocked["impact_profile_allows_action"] is False
+
+
+def test_operation_plan_rejects_unknown_operation() -> None:
+    with pytest.raises(ValueError, match="Unknown Core operation"):
+        build_operation_plan(
+            engagement={},
+            operation_id="not.registered",
+            entry_point="unknown",
+        )

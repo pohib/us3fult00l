@@ -1,0 +1,368 @@
+"""Deterministic operation registry and arbitrary-entry Core planning.
+
+The registry describes analysis capabilities and their evidence dependencies. It
+never executes tools, assumes authorization, or marks evidence as confirmed.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Any, Mapping, Sequence
+
+from vre.core.operating import ExecutionImpactProfile, impact_profile_allows_action
+from vre.core.scope import ScopeAction
+
+
+@dataclass(frozen=True)
+class OperationPrerequisite:
+    """One explicit input/evidence requirement and optional producing operations."""
+
+    kind: str
+    key: str
+    description: str
+    providers: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class CoreOperation:
+    """Stable metadata for one selectable Core analysis operation."""
+
+    operation_id: str
+    title: str
+    domain: str
+    phase: str
+    entry_points: tuple[str, ...]
+    prerequisites: tuple[OperationPrerequisite, ...]
+    expected_evidence: tuple[str, ...]
+    assessment_profiles: tuple[str, ...] = (
+        "black_box",
+        "gray_box",
+        "white_box",
+        "mixed",
+    )
+    action_category: ScopeAction = ScopeAction.PASSIVE_COLLECTION
+    summary: str = ""
+
+
+_OPERATIONS: tuple[CoreOperation, ...] = (
+    CoreOperation(
+        operation_id="network.service_inventory",
+        title="Network service inventory",
+        domain="network",
+        phase="external_reconnaissance",
+        entry_points=("network_target", "ip", "cidr", "hostname"),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "target", "One explicit IP, CIDR, or hostname."
+            ),
+        ),
+        expected_evidence=("network.hosts", "network.services"),
+        summary="Normalize existing network observations or prepare a bounded inventory request.",
+    ),
+    CoreOperation(
+        operation_id="web.endpoint_inventory",
+        title="Web/API endpoint inventory",
+        domain="web_api",
+        phase="external_reconnaissance",
+        entry_points=("web_url", "openapi_schema", "graphql_schema"),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "base_url", "An explicit application URL or API base URL."
+            ),
+        ),
+        expected_evidence=("web.endpoints", "web.api_surface"),
+        action_category=ScopeAction.LOW_IMPACT_DISCOVERY,
+        summary="Build an endpoint and API-surface inventory from supplied application context.",
+    ),
+    CoreOperation(
+        operation_id="source.dependency_review",
+        title="Source and dependency review",
+        domain="source",
+        phase="vulnerability_research",
+        entry_points=("source_repository", "source_archive", "sbom"),
+        prerequisites=(
+            OperationPrerequisite(
+                "evidence",
+                "source.components",
+                "A normalized source component or SBOM inventory.",
+                ("source.sbom_import",),
+            ),
+        ),
+        expected_evidence=("source.dependencies", "source.advisories"),
+        summary="Correlate supplied components with dependency and advisory evidence.",
+    ),
+    CoreOperation(
+        operation_id="source.sbom_import",
+        title="Import source/SBOM inventory",
+        domain="source",
+        phase="external_reconnaissance",
+        entry_points=("source_repository", "source_archive", "sbom"),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "source_ref", "A repository, archive, or SBOM reference."
+            ),
+        ),
+        expected_evidence=("source.components",),
+        summary="Request or normalize a component inventory; no repository is accessed automatically.",
+    ),
+    CoreOperation(
+        operation_id="kubernetes.rbac_path_review",
+        title="Kubernetes RBAC and audit-path review",
+        domain="kubernetes",
+        phase="internal_reconnaissance",
+        entry_points=("kubernetes_cluster", "kubernetes_inventory", "audit_events"),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "cluster_id", "An operator-supplied stable cluster identifier."
+            ),
+            OperationPrerequisite(
+                "evidence",
+                "kubernetes.inventory",
+                "A normalized inventory for the selected cluster.",
+                ("kubernetes.inventory_import",),
+            ),
+            OperationPrerequisite(
+                "evidence",
+                "kubernetes.rbac_bindings",
+                "Role/ClusterRole and binding inventory.",
+                ("kubernetes.inventory_import",),
+            ),
+            OperationPrerequisite(
+                "evidence",
+                "kubernetes.audit_events",
+                "Audit events for the assessment window.",
+                ("kubernetes.audit_import",),
+            ),
+        ),
+        expected_evidence=(
+            "kubernetes.rbac_paths",
+            "kubernetes.actor_target_links",
+            "kubernetes.audit_correlations",
+        ),
+        summary="Correlate RBAC privilege paths with observed workload and audit activity.",
+    ),
+    CoreOperation(
+        operation_id="kubernetes.inventory_import",
+        title="Import Kubernetes inventory",
+        domain="kubernetes",
+        phase="internal_reconnaissance",
+        entry_points=("kubernetes_cluster", "kubernetes_inventory"),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "cluster_id", "An operator-supplied stable cluster identifier."
+            ),
+            OperationPrerequisite(
+                "input", "inventory_source", "A supplied manifest, export, or inventory artifact."
+            ),
+        ),
+        expected_evidence=("kubernetes.inventory", "kubernetes.rbac_bindings"),
+        summary="Normalize supplied Kubernetes objects without connecting to a cluster.",
+    ),
+    CoreOperation(
+        operation_id="kubernetes.audit_import",
+        title="Import Kubernetes audit events",
+        domain="kubernetes",
+        phase="internal_reconnaissance",
+        entry_points=("kubernetes_cluster", "audit_events"),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "cluster_id", "The cluster identifier matching the inventory."
+            ),
+            OperationPrerequisite(
+                "input", "audit_source", "A supplied audit-event export and capture window."
+            ),
+        ),
+        expected_evidence=("kubernetes.audit_events",),
+        summary="Normalize supplied audit events while preserving their capture-time provenance.",
+    ),
+    CoreOperation(
+        operation_id="kubernetes.workload_change_review",
+        title="Kubernetes workload-change review",
+        domain="kubernetes",
+        phase="internal_reconnaissance",
+        entry_points=("kubernetes_cluster", "kubernetes_inventory", "audit_events"),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "cluster_id", "An operator-supplied stable cluster identifier."
+            ),
+            OperationPrerequisite(
+                "evidence",
+                "kubernetes.inventory",
+                "A normalized inventory for the selected cluster.",
+                ("kubernetes.inventory_import",),
+            ),
+            OperationPrerequisite(
+                "evidence",
+                "kubernetes.workload_snapshots",
+                "At least two comparable workload snapshots.",
+                ("kubernetes.workload_snapshot_import",),
+            ),
+            OperationPrerequisite(
+                "evidence",
+                "kubernetes.audit_events",
+                "Audit events covering the compared snapshots.",
+                ("kubernetes.audit_import",),
+            ),
+        ),
+        expected_evidence=(
+            "kubernetes.workload_changes",
+            "kubernetes.audit_correlations",
+        ),
+        summary="Correlate observed workload changes with audit-event provenance.",
+    ),
+    CoreOperation(
+        operation_id="kubernetes.workload_snapshot_import",
+        title="Import Kubernetes workload snapshots",
+        domain="kubernetes",
+        phase="internal_reconnaissance",
+        entry_points=("kubernetes_cluster", "kubernetes_inventory"),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "cluster_id", "The cluster identifier matching other evidence."
+            ),
+            OperationPrerequisite(
+                "input", "snapshot_sources", "Two or more timestamped workload snapshots."
+            ),
+        ),
+        expected_evidence=("kubernetes.workload_snapshots",),
+        summary="Normalize operator-supplied snapshots; no cluster polling is initiated.",
+    ),
+)
+
+
+_OPERATION_INDEX = {item.operation_id: item for item in _OPERATIONS}
+_IMPACT_ORDER = {
+    ExecutionImpactProfile.PASSIVE.value: 0,
+    ExecutionImpactProfile.LOW_IMPACT.value: 1,
+    ExecutionImpactProfile.ACTIVE.value: 2,
+    ExecutionImpactProfile.INTRUSIVE.value: 3,
+}
+
+
+def list_core_operations(*, domain: str | None = None) -> list[dict[str, object]]:
+    """Return stable operation metadata, optionally filtered by domain."""
+    items = _OPERATIONS
+    if domain is not None:
+        items = tuple(item for item in items if item.domain == domain)
+    return [
+        {
+            **asdict(item),
+            "action_category": item.action_category.value,
+            "prerequisites": [asdict(req) for req in item.prerequisites],
+        }
+        for item in items
+    ]
+
+
+def build_operation_plan(
+    *,
+    engagement: Mapping[str, Any],
+    operation_id: str,
+    entry_point: str,
+    inputs: Mapping[str, Any] | None = None,
+    evidence: Sequence[str] = (),
+) -> dict[str, object]:
+    """Evaluate one explicitly selected operation without imposing phase order."""
+    operation = _OPERATION_INDEX.get(operation_id)
+    if operation is None:
+        raise ValueError(f"Unknown Core operation: {operation_id}")
+
+    supplied_inputs = inputs or {}
+    supplied_evidence = set(evidence)
+    missing: list[dict[str, str]] = []
+    branch_candidates: dict[str, dict[str, object]] = {}
+    for requirement in operation.prerequisites:
+        if requirement.kind == "input":
+            value = supplied_inputs.get(requirement.key)
+            present = value is not None and value != "" and value != []
+        else:
+            present = requirement.key in supplied_evidence
+        if present:
+            continue
+        missing.append({
+            "kind": requirement.kind,
+            "key": requirement.key,
+            "description": requirement.description,
+        })
+        for provider_id in requirement.providers:
+            provider = _OPERATION_INDEX[provider_id]
+            branch_candidates.setdefault(provider_id, {
+                "operation_id": provider_id,
+                "title": provider.title,
+                "domain": provider.domain,
+                "phase": provider.phase,
+                "triggered_by": [],
+            })["triggered_by"].append(requirement.key)
+
+    entry_point_compatible = (
+        "*" in operation.entry_points or entry_point in operation.entry_points
+    )
+    assessment_profile = str(engagement.get("assessment_profile") or "black_box")
+    profile_compatible = assessment_profile in operation.assessment_profiles
+    impact_profile = str(
+        engagement.get("execution_impact_profile") or "passive"
+    )
+    try:
+        impact_allowed = impact_profile_allows_action(
+            impact_profile, operation.action_category
+        )
+    except ValueError:
+        impact_allowed = False
+
+    if not entry_point_compatible:
+        status = "incompatible_entry_point"
+    elif not profile_compatible:
+        status = "profile_incompatible"
+    elif not impact_allowed:
+        status = "impact_profile_blocked"
+    elif missing:
+        status = "needs_prerequisites"
+    else:
+        status = "ready_for_analysis"
+
+    providers = list(branch_candidates.values())
+    if len(providers) > 1:
+        branch_type = "parallel"
+    elif providers:
+        branch_type = "backward"
+    else:
+        branch_type = "operator_input"
+    branches = [
+        {
+            "branch_type": branch_type,
+            "operation": item,
+            "automatic_execution": False,
+        }
+        for item in sorted(providers, key=lambda value: str(value["operation_id"]))
+    ]
+    operator_requests = [
+        item for item in missing if item["kind"] == "input"
+    ]
+    return {
+        "engagement_id": engagement.get("engagement_id"),
+        "selected_operation": operation.operation_id,
+        "selected_phase": operation.phase,
+        "entry_point": entry_point,
+        "status": status,
+        "entry_point_compatible": entry_point_compatible,
+        "assessment_profile_compatible": profile_compatible,
+        "impact_profile_allows_action": impact_allowed,
+        "missing_prerequisites": missing,
+        "operator_input_requests": operator_requests,
+        "suggested_branches": branches,
+        "expected_evidence": list(operation.expected_evidence),
+        "execution_gate": {
+            "action_category": operation.action_category.value,
+            "scope_recheck_required": True,
+            "approval_policy_recheck_required": True,
+            "automatic_task_creation": False,
+            "automatic_execution": False,
+        },
+        "interpretation": (
+            "The selected operation was evaluated directly; earlier lifecycle "
+            "phases are not prerequisites unless explicitly listed above. "
+            "Suggested branches are evidence/input dependencies, not completed "
+            "work. Scope, impact, operating-mode, approval, and audit checks "
+            "remain mandatory in the normal task lifecycle."
+        ),
+    }

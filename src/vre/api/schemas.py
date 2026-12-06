@@ -162,6 +162,16 @@ class TaskTransitionRequest(BaseModel):
     error: str | None = Field(default=None, max_length=8000)
 
 
+
+class CoreOperationPlanRequest(BaseModel):
+    """Select one Core operation from an arbitrary lifecycle entry point."""
+
+    operation_id: str = Field(min_length=1, max_length=128)
+    entry_point: str = Field(min_length=1, max_length=128)
+    inputs: dict[str, object] = Field(default_factory=dict)
+    evidence: list[str] = Field(default_factory=list, max_length=500)
+
+
 class CweHypothesisCreateRequest(BaseModel):
     """Create a CWE mapping hypothesis for an engagement finding."""
 

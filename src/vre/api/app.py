@@ -19,6 +19,7 @@ from vre.api.schemas import (
     AssetCreateRequest,
     AssetRelationshipCreateRequest,
     CweHypothesisCreateRequest,
+    CoreOperationPlanRequest,
     CweHypothesisUpdateRequest,
     DockerInventoryImportRequest,
     EngagementCreateRequest,
@@ -41,6 +42,7 @@ from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
 from vre.core.planner import build_engagement_follow_up_plan
+from vre.core.operations import build_operation_plan, list_core_operations
 from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
@@ -949,6 +951,35 @@ def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
         gaps=gaps,
         recommendations=source_recommendations,
     )
+
+
+
+@app.get("/v1/core/operations")
+def core_operations_endpoint(domain: str | None = None) -> dict[str, object]:
+    """List selectable deterministic Core operations and their prerequisites."""
+    return {"operations": list_core_operations(domain=domain)}
+
+
+@app.post("/v1/engagements/{engagement_id}/operation-plan")
+def engagement_operation_plan_endpoint(
+    engagement_id: str, request: CoreOperationPlanRequest
+) -> dict[str, object]:
+    """Evaluate one operator-selected operation without requiring earlier phases."""
+    engagement = get_engagement(engagement_id)
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if engagement.status != "active":
+        raise HTTPException(status_code=409, detail="Engagement is not active")
+    try:
+        return build_operation_plan(
+            engagement=engagement.model_dump(mode="json"),
+            operation_id=request.operation_id,
+            entry_point=request.entry_point,
+            inputs=request.inputs,
+            evidence=request.evidence,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/v1/engagements/{engagement_id}/coverage")
