@@ -245,3 +245,24 @@ def test_redhat_vex_client_rejects_invalid_cve_before_network() -> None:
     ) as client:
         with pytest.raises(ValueError, match="canonical CVE"):
             client.fetch_by_cve("../CVE-2025-12345")
+
+
+def test_redhat_vex_client_returns_none_only_for_confirmed_missing_document(monkeypatch) -> None:
+    monkeypatch.setattr("vre.sources.redhat_csaf.get_cached_payload", lambda _: None)
+    with RedHatVexClient(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(404, json={"error": "not found"})
+        )
+    ) as client:
+        assert client.fetch_by_cve("CVE-2025-12345") is None
+
+
+def test_redhat_vex_client_does_not_hide_server_errors(monkeypatch) -> None:
+    monkeypatch.setattr("vre.sources.redhat_csaf.get_cached_payload", lambda _: None)
+    with RedHatVexClient(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(503, json={"error": "unavailable"})
+        )
+    ) as client:
+        with pytest.raises(SourceUnavailableError, match="Red Hat CSAF VEX"):
+            client.fetch_by_cve("CVE-2025-12345")
