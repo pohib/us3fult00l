@@ -289,8 +289,10 @@ def build_operation_plan(
             return True
         _prefix, input_key, source_key = binding
         expected_context = supplied_inputs.get(input_key)
+        # Domain-scoped evidence must never be promoted without an explicit
+        # operation context to bind it to. Missing context is not a wildcard.
         if expected_context in (None, "", []):
-            return True
+            return False
         sources = record.get("sources")
         if not isinstance(sources, list):
             return False
