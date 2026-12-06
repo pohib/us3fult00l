@@ -3953,9 +3953,9 @@ def sync_engagement_evidence_gaps(
         for gap in gaps:
             gap_id = str(gap.get("gap_id") or "")
             domain = str(gap.get("domain") or "")
-            source_type = str(gap.get("source_type") or "")
+            source_type = str(gap.get("source_type") or source_record_type)
             source_ref = str(gap.get("source_ref") or "")
-            gap_type = str(gap.get("gap_type") or "")
+            gap_type = str(gap.get("gap_type") or domain or "unspecified")
             status = str(gap.get("status") or "unresolved")
             gap_engagement_id = gap.get("engagement_id")
             if gap_engagement_id not in {None, engagement_id}:

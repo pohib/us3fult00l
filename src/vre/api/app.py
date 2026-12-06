@@ -668,7 +668,11 @@ def _refresh_engagement_evidence_gaps(engagement_id: str) -> list[dict[str, obje
                 source_record_id=str(record["analysis_id"]),
                 source_record_sha256=str(record["analysis_sha256"]),
             )
-    for report in _engagement_saved_reports(engagement_id):
+    saved_reports = sorted(
+        _engagement_saved_reports(engagement_id),
+        key=lambda item: (item.report_id or 0, item.generated_at),
+    )
+    for report in saved_reports:
         if not report.source_sha256:
             continue
         gaps = [item.model_dump(mode="json") for item in report.evidence_gaps]
@@ -717,6 +721,9 @@ def engagement_evidence_gaps_endpoint(
             gap["source_record_sha256"] = gap["latest_source_record_sha256"]
             if gap["latest_source_record_type"] == "scan_report":
                 gap["report_id"] = int(gap["latest_source_record_id"])
+            elif gap["latest_source_record_type"] == "kubernetes_assessment_analysis":
+                gap["analysis_id"] = gap["latest_source_record_id"]
+                gap["analysis_sha256"] = gap["latest_source_record_sha256"]
         elif "latest_source_record_type" not in gap and cluster_id is None:
             continue
     gaps.sort(
@@ -728,6 +735,10 @@ def engagement_evidence_gaps_endpoint(
     )
     return {
         "engagement_id": engagement_id,
+        "cluster_count": len(_latest_kubernetes_assessment_records(
+            engagement_id, cluster_id=cluster_id
+        )),
+        "report_count": len(_engagement_saved_reports(engagement_id)) if cluster_id is None else 0,
         "gap_count": len(gaps),
         "returned_count": min(len(gaps), limit),
         "truncated_count": max(0, len(gaps) - limit),
