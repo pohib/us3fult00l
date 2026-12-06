@@ -1680,6 +1680,7 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 
 - [x] Correct package-type parsing for normalized PURL identities.
 - [x] Preserve qualifiers and subpaths while excluding only the version from package identity matching.
+- [x] Reject duplicate case-insensitive RPM PURL qualifiers at SBOM source-provenance parsing; ambiguous `arch`/`distro` values cannot be collapsed by dictionary parsing.
 - [x] Reject explicit SBOM version values that conflict with the version embedded in the PURL.
 - [x] Cover matching/mismatching architecture qualifiers, package subpaths, and conflicting versions with regression tests.
 - [ ] Add a Red Hat CSAF VEX client for per-CVE binary-RPM-aware documents from the official `vex-feed`; validate publisher, CSAF category/version, tracking CVE ID, document revision and source integrity, with bounded responses, caching and explicit not-found/unavailable states.
