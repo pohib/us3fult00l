@@ -1966,7 +1966,10 @@ def test_kubernetes_cluster_role_workload_targets_span_namespaces() -> None:
 def test_kubernetes_workload_template_snapshot_diff_tracks_identity_and_containers() -> None:
     uid = "00000000-0000-0000-0000-000000000411"
 
-    def snapshot(*, resource_version: str, service_account: str, image: str):
+    def snapshot(
+        *, resource_version: str, service_account: str, image: str,
+        host_network: bool, run_as_non_root: bool,
+    ):
         workload = {
             "kind": "Deployment",
             "metadata": {
@@ -1986,8 +1989,10 @@ def test_kubernetes_workload_template_snapshot_diff_tracks_identity_and_containe
                     "spec": {
                         "serviceAccountName": service_account,
                         "automountServiceAccountToken": False,
-                        "hostNetwork": True,
-                        "securityContext": {"runAsNonRoot": True, "runAsUser": 10001},
+                        "hostNetwork": host_network,
+                        "securityContext": {
+                            "runAsNonRoot": run_as_non_root, "runAsUser": 10001
+                        },
                         "containers": [{
                             "name": "api",
                             "image": image,
@@ -2005,10 +2010,12 @@ def test_kubernetes_workload_template_snapshot_diff_tracks_identity_and_containe
         )
 
     previous = snapshot(
-        resource_version="10", service_account="api-readonly", image="example/api:1"
+        resource_version="10", service_account="api-readonly", image="example/api:1",
+        host_network=False, run_as_non_root=True,
     )
     current = snapshot(
-        resource_version="11", service_account="api-admin", image="example/api:2"
+        resource_version="11", service_account="api-admin", image="example/api:2",
+        host_network=True, run_as_non_root=False,
     )
     changes = diff_kubernetes_workload_templates(previous, current)
 
@@ -2020,6 +2027,8 @@ def test_kubernetes_workload_template_snapshot_diff_tracks_identity_and_containe
     assert change.current_resource_version == "11"
     assert change.changed_fields == (
         "template_containers",
+        "template_host_network",
+        "template_security_context",
         "template_service_account_name",
     )
     assert change.previous_fingerprint != change.current_fingerprint
