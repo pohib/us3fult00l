@@ -649,3 +649,13 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Results remain `potential` configuration-derived candidates. Admission / Pod Security decisions, debug-container configuration, runtime start, namespace sharing, mounted-resource visibility, and resulting access are not inferred.
 - Regression tests cover subresource-specific permission, namespace isolation, exact target names, missing Pod inventory, and API serialization without persisting a speculative Attack Graph edge.
 - Semantics reference: Kubernetes documentation for [ephemeral container permissions](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/) and [ephemeral containers](https://kubernetes.io/docs/concepts/workloads/pods/ephemeral-containers/).
+
+
+### Kubernetes kubelet API proxy permission analysis — 2026-12-06
+
+- Added a dedicated candidate for core API `get` permission on `nodes/proxy`, preserving exact `resourceNames` as Node targets and leaving unrestricted node targets explicitly unknown.
+- The candidate records that `get nodes/proxy` is not read-only: Kubernetes documents that it can expose kubelet endpoints capable of executing commands in containers on the node.
+- The analyzer does not infer a reachable kubelet endpoint, a particular running container, successful authentication/authorization at the kubelet, or command execution. It records missing evidence for kubelet configuration, endpoint reachability, fine-grained authorization behavior, and observed operation.
+- RoleBinding-scoped grants do not produce cluster-scoped Node proxy candidates; ClusterRoleBinding is required for the cluster-scoped Node request modeled here.
+- Regression tests cover exact Node resourceNames, the `get` permission risk boundary, and exclusion of namespaced RoleBinding grants.
+- Semantics references: [Kubernetes kubelet authentication/authorization](https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/) and [RBAC good practices](https://kubernetes.io/docs/concepts/security/rbac-good-practices/).
