@@ -423,17 +423,17 @@ def analyze_kubernetes_privilege_paths(
                             grant.binding_namespace if grant.binding_kind == "RoleBinding" else None
                         ]
                 else:
-                    if not grant_allows_resource(
-                        grant, verb=verb, api_group=api_group, resource=resource,
-                        namespace=None,
-                    ):
-                        continue
                     target_names = list(grant.resource_names) or [None]
                     target_namespaces = [None] * len(target_names)
 
                 for target_name, target_namespace in zip(
                     target_names, target_namespaces, strict=True
                 ):
+                    if not grant_allows_resource(
+                        grant, verb=verb, api_group=api_group, resource=resource,
+                        namespace=target_namespace, resource_name=target_name,
+                    ):
+                        continue
                     if target_kind == "ServiceAccount" and grant.resource_names and (
                         target_namespace is None and grant.binding_kind == "RoleBinding"
                     ):
