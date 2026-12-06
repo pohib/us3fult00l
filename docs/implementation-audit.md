@@ -645,5 +645,5 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Candidate paths are limited by the actual Pod namespace and exact `resourceNames`; the analyzer does not treat ordinary Pod patch permission as ephemeral-container permission.
 - Existing Pod inventory is correlated where available. If the Pod is absent, a name-restricted candidate retains the exact name and unresolved namespace rather than inventing a target object.
 - Results remain `potential` configuration-derived candidates. Admission / Pod Security decisions, debug-container configuration, runtime start, namespace sharing, mounted-resource visibility, and resulting access are not inferred.
-- Regression tests cover subresource-specific permission, namespace isolation, exact target names, and missing Pod inventory.
+- Regression tests cover subresource-specific permission, namespace isolation, exact target names, missing Pod inventory, and API serialization without persisting a speculative Attack Graph edge.
 - Semantics reference: Kubernetes documentation for [ephemeral container permissions](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/) and [ephemeral containers](https://kubernetes.io/docs/concepts/workloads/pods/ephemeral-containers/).
