@@ -23,10 +23,7 @@ from vre.correlation.osv_applicability import (
     _component_osv_ecosystem,
     evaluate_osv_advisory,
 )
-from vre.correlation.redhat_vex import (
-    evaluate_redhat_vex_status,
-    redhat_vex_status_matches_component,
-)
+from vre.correlation.redhat_vex import evaluate_redhat_vex_statuses
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.exploitdb import ExploitDBClient
 from vre.sources.github_poc import GitHubPoCClient
@@ -578,24 +575,10 @@ def research_components(
                         continue
                     for index in indexes:
                         component = components[index]
-                        matched_statuses = [
-                            item
-                            for item in vex_document.statuses
-                            if item.component_product_id is not None
-                            and item.component_purl is not None
-                            and item.product_cpe is not None
-                            and redhat_vex_status_matches_component(component, item)
-                        ]
-                        evaluated = [
-                            (item, evaluate_redhat_vex_status(component, item))
-                            for item in matched_statuses
-                        ]
-                        concrete_outcomes = {
-                            result.applicability
-                            for _, result in evaluated
-                            if result.applicability != "unknown"
-                        }
-                        conflicting_streams = len(concrete_outcomes) > 1
+                        evaluated = evaluate_redhat_vex_statuses(
+                            component, list(vex_document.statuses)
+                        )
+                        matched_statuses = [item for item, _ in evaluated]
                         for item, result in evaluated:
                             vendor_vex_by_component.setdefault(index, []).append(
                                 VendorVexEvidence(
@@ -609,14 +592,8 @@ def research_components(
                                     component_purl=item.component_purl,
                                     product_cpe=item.product_cpe,
                                     vendor_fix_urls=list(item.vendor_fix_urls),
-                                    package_applicability=(
-                                        "unknown" if conflicting_streams else result.applicability
-                                    ),
-                                    package_applicability_reason=(
-                                        "Matching Red Hat product streams produce conflicting "
-                                        "package applicability outcomes; stream identity is ambiguous."
-                                        if conflicting_streams else result.reason
-                                    ),
+                                    package_applicability=result.applicability,
+                                    package_applicability_reason=result.reason,
                                 )
                             )
                         if not matched_statuses:
