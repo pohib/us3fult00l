@@ -2125,3 +2125,205 @@ def test_kubernetes_workload_template_snapshot_diff_reports_added_and_removed_ob
     assert removed[0].change_kind == "removed"
     assert added[0].previous_fingerprint is None
     assert removed[0].current_fingerprint is None
+
+
+def test_kubernetes_workload_runtime_correlation_uses_owner_uids_and_capture_window() -> None:
+    from datetime import datetime, timezone
+
+    from vre.input.kubernetes import correlate_kubernetes_workload_changes
+
+    deployment_uid = "00000000-0000-0000-0000-000000000431"
+    replica_uid = "00000000-0000-0000-0000-000000000432"
+    old_pod_uid = "00000000-0000-0000-0000-000000000433"
+    new_pod_uid = "00000000-0000-0000-0000-000000000434"
+
+    def snapshot(*, service_account: str, include_new_pod: bool):
+        objects = [
+            {
+                "kind": "Deployment",
+                "metadata": {
+                    "uid": deployment_uid, "name": "api", "namespace": "production",
+                    "resourceVersion": "opaque-rv",
+                },
+                "spec": {"template": {"spec": {
+                    "serviceAccountName": service_account,
+                    "containers": [{"name": "api", "image": "example/api:2"}],
+                }}},
+            },
+            {
+                "kind": "ReplicaSet",
+                "metadata": {
+                    "uid": replica_uid, "name": "api-abc", "namespace": "production",
+                    "ownerReferences": [{
+                        "uid": deployment_uid, "kind": "Deployment", "name": "api",
+                        "controller": True,
+                    }],
+                },
+                "spec": {},
+            },
+            {
+                "kind": "Pod",
+                "metadata": {
+                    "uid": old_pod_uid, "name": "api-old", "namespace": "production",
+                    "creationTimestamp": "2026-12-06T04:00:00Z",
+                    "ownerReferences": [{
+                        "uid": replica_uid, "kind": "ReplicaSet", "name": "api-abc",
+                        "controller": True,
+                    }],
+                },
+                "spec": {"serviceAccountName": "api-readonly"},
+            },
+        ]
+        if include_new_pod:
+            objects.append({
+                "kind": "Pod",
+                "metadata": {
+                    "uid": new_pod_uid, "name": "api-new", "namespace": "production",
+                    "creationTimestamp": "2026-12-06T05:30:00Z",
+                    "ownerReferences": [{
+                        "uid": replica_uid, "kind": "ReplicaSet", "name": "api-abc",
+                        "controller": True,
+                    }],
+                },
+                "spec": {"serviceAccountName": "api-admin"},
+            })
+        return parse_kubernetes_inventory_json(
+            json.dumps(objects), cluster_id="runtime-correlation"
+        )
+
+    previous = snapshot(service_account="api-readonly", include_new_pod=False)
+    current = snapshot(service_account="api-admin", include_new_pod=True)
+    correlations = correlate_kubernetes_workload_changes(
+        previous,
+        current,
+        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=timezone.utc),
+        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc),
+    )
+
+    deployment = next(item for item in correlations if item.workload_uid == deployment_uid)
+    assert deployment.previous_pod_uids == (old_pod_uid,)
+    assert deployment.current_pod_uids == (new_pod_uid, old_pod_uid)
+    assert deployment.newly_observed_pod_uids == (new_pod_uid,)
+    assert deployment.retained_pod_uids == (old_pod_uid,)
+    assert deployment.no_longer_observed_pod_uids == ()
+    assert deployment.pod_creation_timing == (
+        f"{new_pod_uid}=created_within_observation_window",
+    )
+    assert deployment.current_pod_service_account_refs == (
+        f"{new_pod_uid}=production/api-admin",
+        f"{old_pod_uid}=production/api-readonly",
+    )
+    assert deployment.runtime_service_account_comparisons == (
+        f"{new_pod_uid}=matches",
+        f"{old_pod_uid}=differs",
+    )
+    assert deployment.temporal_assessment == "created_within_window_order_ambiguous"
+    assert deployment.causal_link_established is False
+
+
+def test_kubernetes_workload_runtime_correlation_does_not_call_old_pods_new() -> None:
+    from datetime import datetime, timezone
+
+    from vre.input.kubernetes import correlate_kubernetes_workload_changes
+
+    workload_uid = "00000000-0000-0000-0000-000000000441"
+    pod_uid = "00000000-0000-0000-0000-000000000442"
+
+    def snapshot(*, image: str, service_account: str):
+        return parse_kubernetes_inventory_json(json.dumps([
+            {
+                "kind": "Deployment",
+                "metadata": {
+                    "uid": workload_uid, "name": "api", "namespace": "production",
+                },
+                "spec": {"template": {"spec": {
+                    "serviceAccountName": service_account,
+                    "containers": [{"name": "api", "image": image}],
+                }}},
+            },
+            {
+                "kind": "Pod",
+                "metadata": {
+                    "uid": pod_uid, "name": "api-0", "namespace": "production",
+                    "creationTimestamp": "2026-12-06T03:00:00Z",
+                    "ownerReferences": [{
+                        "uid": workload_uid, "kind": "Deployment", "name": "api",
+                        "controller": True,
+                    }],
+                },
+                "spec": {"serviceAccountName": "api-runtime"},
+            },
+        ]), cluster_id="runtime-retained")
+
+    previous = snapshot(image="example/api:1", service_account="api-runtime")
+    current = snapshot(image="example/api:2", service_account="api-admin")
+    correlations = correlate_kubernetes_workload_changes(
+        previous,
+        current,
+        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=timezone.utc),
+        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc),
+    )
+    deployment = next(item for item in correlations if item.workload_uid == workload_uid)
+    assert deployment.newly_observed_pod_uids == ()
+    assert deployment.retained_pod_uids == (pod_uid,)
+    assert deployment.temporal_assessment == "no_new_owned_pods_observed"
+
+
+def test_kubernetes_workload_runtime_correlation_marks_inventory_gaps_and_rejects_naive_times() -> None:
+    from datetime import datetime, timezone
+
+    from vre.input.kubernetes import correlate_kubernetes_workload_changes
+
+    workload_uid = "00000000-0000-0000-0000-000000000451"
+    pod_uid = "00000000-0000-0000-0000-000000000452"
+
+    def snapshot(*, include_pod: bool):
+        objects = [{
+            "kind": "Deployment",
+            "metadata": {
+                "uid": workload_uid, "name": "api", "namespace": "production",
+            },
+            "spec": {"template": {"spec": {
+                "containers": [{"name": "api", "image": "example/api:2"}],
+            }}},
+        }]
+        if include_pod:
+            objects.append({
+                "kind": "Pod",
+                "metadata": {
+                    "uid": pod_uid, "name": "api-old", "namespace": "production",
+                    "creationTimestamp": "2026-12-06T04:30:00Z",
+                    "ownerReferences": [{
+                        "uid": workload_uid, "kind": "Deployment", "name": "api",
+                        "controller": True,
+                    }],
+                },
+                "spec": {},
+            })
+        return parse_kubernetes_inventory_json(
+            json.dumps(objects), cluster_id="runtime-gap"
+        )
+
+    previous = snapshot(include_pod=False)
+    current = snapshot(include_pod=True)
+    args = {
+        "previous_captured_at": datetime(2026, 12, 6, 5, 0, tzinfo=timezone.utc),
+        "current_captured_at": datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc),
+    }
+    correlation = next(
+        item for item in correlate_kubernetes_workload_changes(
+            previous, current, **args
+        ) if item.workload_uid == workload_uid
+    )
+    assert correlation.pod_creation_timing == (
+        f"{pod_uid}=created_at_or_before_previous_capture",
+    )
+    assert correlation.temporal_assessment == "newly_observed_pods_predate_previous_capture"
+
+    with pytest.raises(ValueError, match="timezone-aware"):
+        correlate_kubernetes_workload_changes(
+            previous,
+            current,
+            previous_captured_at=datetime(2026, 12, 6, 5, 0),
+            current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc),
+        )
