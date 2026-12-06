@@ -1167,3 +1167,9 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Removed the resolver's unverified `sbom_source_sha256` value: `SBOMDocumentMetadata.raw` is normalized document metadata, not an integrity-backed artifact record, and the previous test fixture demonstrated that an arbitrary string could be presented as a source hash.
 - The resolver continues to verify the exact original bytes of both Docker inventories. SBOM artifact digest binding is explicitly deferred to the engagement persistence layer, which must load the trusted report/source-artifact record rather than accept a caller-provided metadata field.
 - This is a correctness and CI-gate repair; it does not claim that runtime attribution is persisted or that tests passed before CI reruns.
+
+
+## 2026-12-06 — Ruff import ordering follow-up
+
+- The first provenance-boundary follow-up commit removed an unused import but did not satisfy Ruff's isort ordering in `tests/test_runtime_attribution.py`; CI correctly caught the remaining `I001` issue before running tests.
+- Reordered the Docker parser imports to match the configured Ruff/isort ordering. PostgreSQL schema, fuzz-smoke, and Windows-installer jobs passed on the preceding commit; quality remains unverified until the rerun.
