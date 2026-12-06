@@ -175,7 +175,8 @@ def parse_kubernetes_audit_events_json(text: str) -> tuple[KubernetesAuditEvent,
     inherited_api_version = (
         _text(payload.get("apiVersion"), 64) if isinstance(payload, dict) else None
     )
-    if isinstance(payload, dict) and payload.get("kind") == "EventList":
+    is_event_list = isinstance(payload, dict) and payload.get("kind") == "EventList"
+    if is_event_list:
         raw_events = payload.get("items")
     elif isinstance(payload, list):
         raw_events = payload
@@ -194,9 +195,13 @@ def parse_kubernetes_audit_events_json(text: str) -> tuple[KubernetesAuditEvent,
 
     events: list[KubernetesAuditEvent] = []
     for index, raw in enumerate(raw_events):
+        valid_event_kind = isinstance(raw, dict) and (
+            raw.get("kind") == "Event"
+            or (is_event_list and raw.get("kind") is None)
+        )
         if (
             not isinstance(raw, dict)
-            or raw.get("kind") != "Event"
+            or not valid_event_kind
             or (raw.get("apiVersion") or inherited_api_version) not in {
                 "audit.k8s.io/v1", "audit.k8s.io/v1beta1"
             }
