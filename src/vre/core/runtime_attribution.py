@@ -58,28 +58,22 @@ def _component_ref(component: ComponentFingerprint) -> str:
     )
 
 
-def derive_runtime_component_attributions(
+def _derive_runtime_component_attributions_from_verified_sources(
     sbom_document: SBOMDocumentMetadata,
     components: list[ComponentFingerprint],
     image_inventory: DockerImageInventory,
     container_inventory: DockerInventory,
+    *,
+    image_inventory_sha256: str,
+    container_inventory_sha256: str,
 ) -> list[RuntimeComponentAttribution]:
-    """Join only exact SBOM manifest digests to Docker config IDs and running containers.
+    """Resolve inventories whose source provenance was verified by the storage boundary.
 
-    Docker image tags and container Config.Image are deliberately ignored. The Docker
-    image-inspect RepoDigests field supplies the manifest-digest -> config-ID edge;
-    Docker container-inspect Image supplies the config-ID -> container edge.
+    This internal entry point must only be called after storage has checked the
+    content-addressed normalized artifacts and their import records.
     """
     if not components:
         return []
-    if not _verified_source_digest(
-        image_inventory.source_sha256, image_inventory.source_content
-    ):
-        raise ValueError("Docker image inventory source digest verification failed.")
-    if not _verified_source_digest(
-        container_inventory.source_sha256, container_inventory.source_content
-    ):
-        raise ValueError("Docker container inventory source digest verification failed.")
 
     sbom_digests = {
         digest
@@ -110,20 +104,21 @@ def derive_runtime_component_attributions(
         ]
         for manifest in matching_manifests:
             for component in components:
-                key = (manifest, container.container_id, _component_ref(component))
+                component_ref = _component_ref(component)
+                key = (manifest, container.container_id, component_ref)
                 if key in seen:
                     continue
                 seen.add(key)
                 results.append(RuntimeComponentAttribution(
-                    component_ref=_component_ref(component),
+                    component_ref=component_ref,
                     component_name=component.name,
                     component_version=component.version,
                     component_purl=component.purl,
                     manifest_digest=manifest,
                     image_config_digest=container.image_config_digest,
                     container_id=container.container_id,
-                    image_inventory_sha256=image_inventory.source_sha256,
-                    container_inventory_sha256=container_inventory.source_sha256,
+                    image_inventory_sha256=image_inventory_sha256,
+                    container_inventory_sha256=container_inventory_sha256,
                     evidence_chain=[
                         "sbom_document.image_digests",
                         "docker_image_inspect.RepoDigests",
@@ -134,3 +129,33 @@ def derive_runtime_component_attributions(
                     ],
                 ))
     return results
+
+
+def derive_runtime_component_attributions(
+    sbom_document: SBOMDocumentMetadata,
+    components: list[ComponentFingerprint],
+    image_inventory: DockerImageInventory,
+    container_inventory: DockerInventory,
+) -> list[RuntimeComponentAttribution]:
+    """Join exact SBOM manifest digests to Docker config IDs and running containers.
+
+    Raw Docker inventory source bytes are re-hashed here. Persisted imports use the
+    separate internal resolver only after the storage layer verifies both the
+    normalized artifact bytes and their engagement-scoped import provenance.
+    """
+    if not _verified_source_digest(
+        image_inventory.source_sha256, image_inventory.source_content
+    ):
+        raise ValueError("Docker image inventory source digest verification failed.")
+    if not _verified_source_digest(
+        container_inventory.source_sha256, container_inventory.source_content
+    ):
+        raise ValueError("Docker container inventory source digest verification failed.")
+    return _derive_runtime_component_attributions_from_verified_sources(
+        sbom_document,
+        components,
+        image_inventory,
+        container_inventory,
+        image_inventory_sha256=image_inventory.source_sha256,
+        container_inventory_sha256=container_inventory.source_sha256,
+    )
