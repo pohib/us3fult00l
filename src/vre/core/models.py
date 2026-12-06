@@ -239,6 +239,9 @@ class FollowUpRecommendation(BaseModel):
     """Deterministic next-step recommendation derived from an evidence gap."""
 
     recommendation_id: str
+    evidence_gap_id: str | None = Field(default=None, max_length=64)
+    source_domain: str | None = Field(default=None, max_length=64)
+    source_ref: str | None = Field(default=None, max_length=512)
     reason: str
     target: str
     missing_data: list[str] = Field(default_factory=list)
