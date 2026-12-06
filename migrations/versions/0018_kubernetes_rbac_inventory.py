@@ -1,8 +1,6 @@
 """Add Kubernetes RBAC asset identities and evidence relationships."""
 
 from __future__ import annotations
-
-import sqlalchemy as sa
 from alembic import op
 
 revision = "0018_kubernetes_rbac_inventory"
