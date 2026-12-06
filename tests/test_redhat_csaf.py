@@ -280,6 +280,6 @@ def test_redhat_vex_client_does_not_cache_unvalidated_payload(monkeypatch) -> No
             lambda request: httpx.Response(200, json={"document": {"category": "invalid"}})
         )
     ) as client:
-        with pytest.raises(SourceUnavailableError, match="metadata is missing"):
+        with pytest.raises(SourceUnavailableError, match="not a supported CSAF"):
             client.fetch_by_cve("CVE-2025-12345")
     assert cache_writes == []
