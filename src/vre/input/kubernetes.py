@@ -315,7 +315,7 @@ def _rbac_rules(value: Any) -> list[dict[str, object]]:
             if isinstance(values, list):
                 normalized[field] = [
                     item[:256] for item in values[:128]
-                    if isinstance(item, str) and item
+                    if isinstance(item, str) and (item or field == "apiGroups")
                 ]
         if normalized:
             result.append(normalized)
