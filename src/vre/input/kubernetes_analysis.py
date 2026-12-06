@@ -201,6 +201,10 @@ def _service_account_grant_delta(
     return matches
 
 
+def _pod_uid(pod: object) -> str:
+    return pod.uid
+
+
 def correlate_kubernetes_workload_service_accounts(
     previous_inventory: KubernetesInventory,
     current_inventory: KubernetesInventory,
@@ -218,7 +222,9 @@ def correlate_kubernetes_workload_service_accounts(
     def workload_map(inventory: KubernetesInventory) -> dict[str, object]:
         return {
             item.uid: item for item in inventory.objects
-            if item.kind in {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}
+            if item.kind in {
+                "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"
+            }
         }
 
     previous_workloads = workload_map(previous_inventory)
@@ -257,7 +263,7 @@ def correlate_kubernetes_workload_service_accounts(
                         f"{pod.namespace}/{pod.spec.get('serviceAccountName') or 'default'}"
                     ),
                 }
-                for pod in sorted(pods, key=lambda value: value.uid)
+                for pod in sorted(pods, key=_pod_uid)
             ]
 
         account_names = {
