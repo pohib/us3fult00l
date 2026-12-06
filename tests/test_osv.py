@@ -133,6 +133,48 @@ def test_osv_parser_tolerates_malformed_optional_advisory_fields() -> None:
 
 
 
+
+def test_osv_client_includes_rpm_source_purl_epoch_in_exact_query_version() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "vulns": [{
+                    "id": "RHSA-example",
+                    "affected": [{
+                        "package": {
+                            "name": "openssl",
+                            "ecosystem": "Rocky Linux:9",
+                            "purl": "pkg:rpm/rocky-linux/openssl",
+                        },
+                        "ranges": [{
+                            "type": "ECOSYSTEM",
+                            "events": [{"introduced": "2:3.0.0-1"}, {"fixed": "2:3.1.0-1"}],
+                        }],
+                    }],
+                }]
+            },
+        )
+
+    source_purl = (
+        "pkg:rpm/rocky-linux/openssl@3.0.7-18.el9"
+        "?arch=src&epoch=2&distro=rocky-9"
+    )
+    with OSVClient(transport=httpx.MockTransport(handler)) as client:
+        advisories = client.fetch_by_purl(source_purl, ecosystem="Rocky Linux:9")
+
+    assert json.loads(requests[0].content) == {
+        "package": {"name": "openssl", "ecosystem": "Rocky Linux:9"},
+        "version": "2:3.0.7-18.el9",
+    }
+    assert advisories[0].queried_purl == source_purl
+    assert advisories[0].queried_version == "2:3.0.7-18.el9"
+
+
+
 def test_osv_client_queries_debian_package_by_ecosystem_and_distro_release() -> None:
     requests: list[httpx.Request] = []
 
