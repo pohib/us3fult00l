@@ -53,6 +53,7 @@ class KubernetesControllerAuditChain:
 def correlate_kubernetes_controller_audit_chains(
     changes: tuple[KubernetesWorkloadTemplateChange, ...],
     workload_audit_correlations: tuple[KubernetesAuditCorrelation, ...],
+    previous_inventory: KubernetesInventory,
     inventory: KubernetesInventory,
     events: tuple[KubernetesAuditEvent, ...],
     *,
@@ -65,8 +66,8 @@ def correlate_kubernetes_controller_audit_chains(
     Only ResponseComplete 2xx events inside the explicit capture window are
     eligible. Intermediate objects are limited to ReplicaSet and Job.
     """
-    if inventory.cluster_id != cluster_id:
-        raise ValueError("Kubernetes inventory must belong to the selected cluster.")
+    if previous_inventory.cluster_id != cluster_id or inventory.cluster_id != cluster_id:
+        raise ValueError("Kubernetes inventories must belong to the selected cluster.")
     if any(change.cluster_id != cluster_id for change in changes):
         raise ValueError("Kubernetes workload changes must belong to the selected cluster.")
     if any(item.cluster_id != cluster_id for item in workload_audit_correlations):
@@ -113,8 +114,14 @@ def correlate_kubernetes_controller_audit_chains(
         if start <= stamp.astimezone(UTC) <= end:
             successful_events.setdefault(event.uid, []).append(event)
 
+    previous_pod_uids = {
+        item.uid for item in previous_inventory.objects if item.kind == "Pod"
+    }
     results: list[KubernetesControllerAuditChain] = []
-    for pod in (item for item in inventory.objects if item.kind == "Pod"):
+    for pod in (
+        item for item in inventory.objects
+        if item.kind == "Pod" and item.uid not in previous_pod_uids
+    ):
         reverse_chain = [pod]
         current = pod
         visited = {pod.uid}

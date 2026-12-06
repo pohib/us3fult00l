@@ -1286,6 +1286,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                     controller_chains = correlate_kubernetes_controller_audit_chains(
                         changes,
                         audit_correlations,
+                        snapshots[0],
                         snapshots[1],
                         audit_events,
                         cluster_id=args.cluster_id,

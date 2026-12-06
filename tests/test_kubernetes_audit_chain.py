@@ -61,7 +61,7 @@ def correlate(before, after, events_raw):
         previous_captured_at=start, current_captured_at=end,
     )
     result = correlate_kubernetes_controller_audit_chains(
-        changes, parents, after, events, cluster_id="cluster-a",
+        changes, parents, before, after, events, cluster_id="cluster-a",
         previous_captured_at=start, current_captured_at=end,
     )
     return result
@@ -121,3 +121,17 @@ def test_audit_sequence_order_is_checked_in_owner_chain_order():
     chains = correlate(before, after, raw)
     assert chains[0].sequence_assessment == "audit_sequence_not_monotonic"
     assert chains[0].audit_event_ids == ("a1", "a2", "a3")
+
+
+
+def test_retained_pod_uid_is_not_reported_as_new_controller_runtime_chain():
+    before, after = inventory(True, "web:v1"), inventory(True, "web:v2")
+    raw = [
+        event(uid(1), "web", "deployments", "apps",
+              "2026-12-06T05:30:00Z", "a1", "patch"),
+        event(uid(2), "web-rs", "replicasets", "apps",
+              "2026-12-06T05:30:01Z", "a2"),
+        event(uid(3), "web-pod", "pods", "",
+              "2026-12-06T05:30:02Z", "a3"),
+    ]
+    assert correlate(before, after, raw) == ()
