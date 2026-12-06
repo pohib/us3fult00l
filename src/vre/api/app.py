@@ -42,6 +42,7 @@ from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
 from vre.input.docker_image import parse_docker_image_inspect_json
 from vre.input.kubernetes import parse_kubernetes_inventory_json
+from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
@@ -482,12 +483,14 @@ def import_engagement_kubernetes_inventory_endpoint(
             cluster_id=request.cluster_id,
             cluster_name=request.cluster_name,
         )
-        return import_kubernetes_inventory(
+        analysis = summarize_kubernetes_privilege_analysis(inventory)
+        imported = import_kubernetes_inventory(
             engagement_id,
             inventory,
             source_name=request.source_name,
             created_by=request.created_by,
         )
+        return {**imported, "rbac_analysis": analysis}
     except ScanParseError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
