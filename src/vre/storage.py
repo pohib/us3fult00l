@@ -4791,7 +4791,7 @@ def resolve_core_task_artifact_evidence(
             "r.evidence_category, r.artifact_sha256, r.actor, r.created_at, "
             "a.content, a.sha256, a.size_bytes, a.engagement_id AS artifact_engagement_id, "
             "a.task_id AS artifact_task_id, t.status, t.engagement_id AS task_engagement_id, "
-            "t.target, t.input_json, p.plan_sha256, p.plan_json, "
+            "t.target, t.input_json, p.plan_sha256, p.plan_json, p.request_json, "
             "p.operation_id AS plan_operation_id, p.entry_point AS plan_entry_point "
             "FROM core_task_artifact_reviews r "
             "JOIN task_artifacts a ON a.artifact_id = r.artifact_id "
@@ -4854,9 +4854,32 @@ def resolve_core_task_artifact_evidence(
         if lineage != expected_lineage:
             continue
 
+        saved_request = _json_load(row["request_json"])
+        planned_inputs = (
+            saved_request.get("inputs") if isinstance(saved_request, dict) else None
+        )
         operator_inputs = task_input.get("operator_inputs")
-        if not isinstance(operator_inputs, dict):
-            operator_inputs = {}
+        # Task context must match the inputs evaluated by the immutable plan.
+        if (
+            not isinstance(planned_inputs, dict)
+            or not isinstance(operator_inputs, dict)
+            or operator_inputs != planned_inputs
+        ):
+            continue
+
+        # Independently bind the Task target for operations where it represents
+        # the same primary context as the planner input.
+        target_input_key = None
+        if str(row["plan_operation_id"]).startswith("network."):
+            target_input_key = "target"
+        elif str(row["plan_operation_id"]).startswith("web."):
+            target_input_key = "base_url"
+        elif str(row["plan_operation_id"]).startswith("source."):
+            target_input_key = "source_ref"
+        expected_target = planned_inputs.get(target_input_key) if target_input_key else None
+        if expected_target not in (None, "") and str(row["target"]).strip() != str(expected_target).strip():
+            continue
+
         category = str(row["evidence_category"])
         record = resolved.setdefault(
             category, {"resolver": "operator_reviewed_core_task_artifact", "sources": []}
