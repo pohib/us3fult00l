@@ -1385,7 +1385,9 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Respect cluster scope for User/Group impersonation and namespace scope for ServiceAccount impersonation.
 - [x] Preserve exact resourceNames on impersonation targets.
 - [x] Recognize constrained-impersonation identity verbs in authentication.k8s.io.
-- [ ] Correlate identity grants with impersonate-on action grants, cluster feature-gate/version state, and observed requests before evaluating the effective impersonated action.
+- [x] Correlate constrained identity grants with impersonate-on action grants for the exact same authenticated subject; retain both grants' provenance and the action resource/scope.
+- [x] Keep the ServiceAccount identity grant namespace separate from the target ServiceAccount namespace and the action permission namespace.
+- [ ] Verify API-server version/ConstrainedImpersonation feature-gate state and observe successful impersonation/action requests before evaluating an effective path.
 
 
 - [x] Preserve the namespace boundary on unknown-target ServiceAccount impersonation candidates.
