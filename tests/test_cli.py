@@ -977,9 +977,24 @@ def test_cli_diff_kubernetes_workload_templates(tmp_path: Path, capsys) -> None:
         "created_within_window_order_ambiguous"
     )
     assert correlation["causal_link_established"] is False
+    assert correlation["matching_audit_event_count"] == 1
+    assert correlation["successful_uid_audit_event_ids"] == ["cli-audit-event"]
+    assert correlation["successful_uid_audit_webhook_observations"] == [[
+        "cli-audit-event",
+        0,
+        0,
+        "policy-mutator",
+        "mutate.example.test",
+        True,
+    ]]
+    assert correlation["pod_audit_sequence_assessments"] == [
+        "00000000-0000-0000-0000-000000000423="
+        "successful_uid_matched_audit_response_precedes_pod_creation"
+    ]
     assert "resourceVersion is not a timestamp" in (
         output["runtime_correlation_interpretation"]
     )
+    assert "temporally compatible" in output["runtime_audit_correlation_interpretation"]
     assert output["audit_event_count"] == 1
     assert output["audit_correlation_count"] == 1
     audit_correlation = output["audit_correlations"][0]
