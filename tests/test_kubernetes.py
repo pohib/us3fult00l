@@ -2441,10 +2441,11 @@ def test_kubernetes_audit_correlation_matches_identity_time_and_api_outcome() ->
         previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=UTC),
         current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
     )
+    # Correlations are returned in deterministic timestamp order, not source-file order.
     assert [item.audit_id for item in correlations] == [
-        "in-window", "outside-window", "denied"
+        "outside-window", "in-window", "denied"
     ]
-    assert [item.temporal_match for item in correlations] == [True, False, True]
+    assert [item.temporal_match for item in correlations] == [False, True, True]
     assert [item.event_outcome for item in correlations] == [
         "successful_api_response", "successful_api_response",
         "api_request_not_successful",
