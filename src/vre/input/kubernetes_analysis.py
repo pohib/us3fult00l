@@ -15,6 +15,7 @@ from vre.input.kubernetes import (
     diff_kubernetes_workload_templates,
 )
 from vre.input.kubernetes_audit_chain import correlate_kubernetes_controller_audit_chains
+from vre.input.kubernetes_planner import build_kubernetes_follow_up_plan
 from vre.input.kubernetes_rbac import (
     analyze_kubernetes_privilege_paths,
     analyze_kubernetes_rbac,
@@ -373,7 +374,7 @@ def analyze_kubernetes_assessment(
         previous_inventory, current_inventory, rbac_delta
     )
 
-    return {
+    result = {
         "analysis_type": "kubernetes_inventory_rbac_temporal",
         "cluster_id": cluster_id,
         "capture_window": {
@@ -437,3 +438,5 @@ def analyze_kubernetes_assessment(
         "findings_created": False,
         "attack_graph_edges_created": False,
     }
+    result["planner_analysis"] = build_kubernetes_follow_up_plan(result)
+    return result
