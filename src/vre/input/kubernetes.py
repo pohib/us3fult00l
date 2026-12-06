@@ -181,14 +181,17 @@ def parse_kubernetes_audit_events_json(text: str) -> tuple[KubernetesAuditEvent,
             raise ScanParseError(
                 f"Kubernetes audit event {index} must use audit.k8s.io/v1 or v1beta1."
             )
-        timestamp = _audit_timestamp(raw.get("stageTimestamp") or raw.get("requestReceivedTimestamp"))
+        timestamp = _audit_timestamp(
+            raw.get("stageTimestamp") or raw.get("requestReceivedTimestamp")
+        )
         stage = _text(raw.get("stage"), 64)
         verb = _text(raw.get("verb"), 64)
         reference = _mapping(raw.get("objectRef"))
         resource = _text(reference.get("resource"), 128)
         if timestamp is None or stage is None or verb is None or resource is None:
             raise ScanParseError(
-                f"Kubernetes audit event {index} is missing stage, timestamp, verb, or objectRef.resource."
+                f"Kubernetes audit event {index} is missing stage, timestamp, "
+                "verb, or objectRef.resource."
             )
         api_group = _text(reference.get("apiGroup"), 256) or ""
         api_version = _text(reference.get("apiVersion"), 64)
