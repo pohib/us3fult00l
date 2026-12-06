@@ -86,13 +86,15 @@ _PHASE_OBJECTIVES: dict[str, str] = {
         "Distinguish attempted validation from confirmed access and record resulting telemetry."
     ),
     "internal_reconnaissance": (
-        "Keep internal evidence collection tied to the active access context and campaign objectives."
+        "Keep internal evidence collection tied to the active access context "
+        "and campaign objectives."
     ),
     "privilege_escalation": (
         "Track privilege hypotheses, validation outcomes, and corresponding security telemetry."
     ),
     "persistence_assessment": (
-        "Assess persistence exposure through simulation or controlled validation and track recovery."
+        "Assess persistence exposure through simulation or controlled validation "
+        "and track recovery."
     ),
     "lateral_movement": (
         "Assess candidate paths and trust relationships without inferring a successful transition."
@@ -101,7 +103,8 @@ _PHASE_OBJECTIVES: dict[str, str] = {
         "Record the exact permitted observation objective, evidence collected, and residual impact."
     ),
     "cleanup_recovery": (
-        "Verify restoration and account for assessment-created artifacts without altering the audit record."
+        "Verify restoration and account for assessment-created artifacts "
+        "without altering the audit record."
     ),
     "reporting": (
         "Report tested coverage, observed telemetry, unknowns, and recovery status."
@@ -163,7 +166,10 @@ def build_stealth_phase_context(
         "recovery_plan": selected.recovery_plan,
         "operator_pause_between_phases": selected.operator_pause_between_phases,
         "execution_semantics": {
-            "simulation": "Use a harmless simulation or lab harness; do not imply target execution.",
+            "simulation": (
+                "Use a harmless simulation or lab harness; "
+                "do not imply target execution."
+            ),
             "controlled_validation": (
                 "Any execution remains subject to independent target/action policy "
                 "and task lifecycle checks."
