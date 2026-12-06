@@ -370,7 +370,7 @@ def test_kubernetes_secret_read_path_is_not_labelled_privilege_escalation() -> N
 
 
 
-def test_kubernetes_rbac_risk_indicators_require_correct_api_group_and_include_secret_list_watch() -> None:
+def test_kubernetes_rbac_risk_indicators_validate_api_group_and_secret_verbs() -> None:
     from vre.input.kubernetes_rbac import analyze_kubernetes_rbac
 
     objects = [
