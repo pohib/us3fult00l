@@ -11,3 +11,7 @@ class ScanParseError(APTTError):
 
 class SourceUnavailableError(APTTError):
     """Raised when an external intelligence source is unavailable."""
+
+
+class SourceNotFoundError(SourceUnavailableError):
+    """Raised when an external source confirms that the requested record is absent."""
