@@ -1615,6 +1615,28 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
             "spec": {"template": {"spec": {
                 "containers": [{"name": "web", "image": image}],
             }}},
+        }, {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000703",
+                "name": "secret-reader", "namespace": "apps",
+            },
+            "rules": [{
+                "apiGroups": [""], "resources": ["secrets"], "verbs": ["get"],
+            }],
+        }, {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000704",
+                "name": "secret-reader-binding", "namespace": "apps",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role", "name": "secret-reader",
+            },
+            "subjects": [{"kind": "User", "name": "analyst"}],
         }]
         if include_pod:
             objects.append({
@@ -1668,7 +1690,7 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
     assert body["analysis_type"] == "kubernetes_inventory_rbac_temporal"
     assert body["engagement_id"] == engagement.engagement_id
     assert body["inventory"]["current"]["object_counts_by_kind"] == {
-        "Deployment": 1, "Pod": 1,
+        "Deployment": 1, "Pod": 1, "Role": 1, "RoleBinding": 1,
     }
     assert body["rbac_analysis"]["analysis_kind"] == "static_inventory_rbac"
     assert body["rbac_analysis"]["snapshot_delta"]["analysis_kind"] == "rbac_snapshot_delta"
@@ -1708,6 +1730,32 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
     assert detail.status_code == 200
     assert detail.json()["analysis"]["analysis_type"] == body["analysis_type"]
     assert detail.json()["analysis"]["findings_created"] is False
+
+    planner = body["planner_analysis"]
+    assert planner["evidence_gaps"]
+    assert planner["coverage"]["overall_status"] == "assessed_with_gaps"
+    assert all(
+        item["evidence_gap_id"] in {
+            gap["gap_id"] for gap in planner["evidence_gaps"]
+        }
+        for item in planner["recommendations"]
+    )
+    gaps_response = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/evidence-gaps"
+    )
+    assert gaps_response.status_code == 200
+    assert gaps_response.json()["cluster_count"] == 1
+    assert gaps_response.json()["gaps"][0]["analysis_id"] == body["analysis_id"]
+    assert gaps_response.json()["gaps"][0]["confirmation_status"] == "not_confirmed"
+    coverage_response = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/coverage"
+    )
+    assert coverage_response.status_code == 200
+    coverage_body = coverage_response.json()
+    assert coverage_body["overall_status"] == "assessed_with_gaps"
+    assert "kubernetes_rbac" in {
+        item["domain"] for item in coverage_body["dimensions"]
+    }
 
 
 def test_kubernetes_unified_analysis_api_rejects_naive_capture_times() -> None:
