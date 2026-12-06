@@ -578,7 +578,11 @@ def test_research_components_respects_nvd_query_budget(monkeypatch) -> None:
 def test_research_components_uses_osv_for_purl_only_inventory_and_deduplicates(
     monkeypatch,
 ) -> None:
-    from vre.core.models import ComponentAdvisory, ComponentFingerprint
+    from vre.core.models import (
+        ComponentAdvisory,
+        ComponentAffectedPackage,
+        ComponentFingerprint,
+    )
     from vre.research import research_components
 
     calls: list[tuple[str, str | None]] = []
@@ -601,6 +605,13 @@ def test_research_components_uses_osv_for_purl_only_inventory_and_deduplicates(
                     aliases=["CVE-2025-12345"],
                     summary="Example issue",
                     queried_version=version or "1.2.3",
+                    affected_packages=[
+                        ComponentAffectedPackage(
+                            ecosystem="PyPI",
+                            name="example",
+                            versions=["1.2.3"],
+                        )
+                    ],
                 )
             ]
 
@@ -631,8 +642,9 @@ def test_research_components_uses_osv_for_purl_only_inventory_and_deduplicates(
     assert results[1].osv_lookup_status == "completed"
     assert results[0].advisories[0].advisory_id == "GHSA-example-1234"
     assert results[1].advisories[0].aliases == ["CVE-2025-12345"]
-    assert results[0].advisories[0].component_applicability == "unknown"
-    assert "no affected-package identity" in results[0].advisories[0].component_applicability_reason
+    assert results[0].advisories[0].component_applicability == "affected"
+    assert results[1].advisories[0].component_applicability == "affected"
+    assert "explicitly listed" in results[0].advisories[0].component_applicability_reason
     assert results[0].candidates == []
     assert warnings == []
     assert sources == ["OSV"]

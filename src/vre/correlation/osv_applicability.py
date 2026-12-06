@@ -123,10 +123,9 @@ def _package_matches(affected: ComponentAffectedPackage, component: ComponentFin
 
     purl_type, purl_name = _purl_parts(component.purl)
     expected_ecosystem = component.ecosystem or _PURL_ECOSYSTEMS.get(purl_type or "")
-    if affected.ecosystem and expected_ecosystem:
-        if affected.ecosystem.casefold() != expected_ecosystem.casefold():
-            return False
-    elif affected.ecosystem and not expected_ecosystem:
+    if not affected.ecosystem or not expected_ecosystem:
+        return False
+    if affected.ecosystem.casefold() != expected_ecosystem.casefold():
         return False
 
     expected_names = {component.name}

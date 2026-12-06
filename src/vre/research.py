@@ -304,7 +304,9 @@ def research_components(
                     for index in indexes:
                         target = advisories_by_component.setdefault(index, {})
                         for advisory in advisories:
-                            applicability, reason = evaluate_osv_advisory(advisory, components[index])
+                            applicability, reason = evaluate_osv_advisory(
+                                advisory, components[index]
+                            )
                             assessed = advisory.model_copy(
                                 update={
                                     "component_applicability": applicability,
