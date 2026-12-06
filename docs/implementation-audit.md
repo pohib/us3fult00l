@@ -1059,7 +1059,7 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 
 ### 2026-12-06 — Engagement-scoped Web/API report Evidence resolver
 
-- Added the explicit web_report_artifact source type for supported ZAP XML, Burp XML, Nuclei JSON/JSONL/text, and Nikto text reports. Original source bytes are loaded through the existing report-owned artifact store and revalidated for exact Engagement/report ownership, byte length, and SHA-256 on resolution.
+- Added the explicit web_report_artifact source type for supported ZAP XML, Burp XML, and Nuclei JSON/JSONL/text reports. Original source bytes are loaded through the existing report-owned artifact store and revalidated for exact Engagement/report ownership, byte length, and SHA-256 on resolution.
 - The resolver derives endpoints only from normalized finding URLs. Every finding must contain an absolute HTTP(S) endpoint, and every endpoint must match the selected inputs.base_url origin by scheme, normalized hostname, and effective port. Mixed-origin reports, relative URLs, malformed URLs, unsupported parsers, and empty finding sets fail closed.
 - The planner supplies the selected base_url from its own validated request inputs; callers cannot attach an arbitrary base URL to an evidence-source reference. Provenance records the report ID/reference, Engagement, source digest/size, parser, endpoint counts, and independent integrity/ownership/origin-binding flags.
 - The resolver emits web.endpoints and, when API-shaped paths are present, web.api_surface. Query strings are preserved in endpoint URLs; fragments are rejected.
