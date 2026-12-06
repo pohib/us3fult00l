@@ -1596,3 +1596,120 @@ def test_kubernetes_api_exposes_ephemeral_container_candidate_without_graph_edge
         "ephemeral" in item.relationship_type or "privilege" in item.relationship_type
         for item in relationships
     )
+
+def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evidence() -> None:
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("Unified Kubernetes analysis API")
+    engagement = create_engagement(project.project_id, "Temporal cluster assessment")
+    deployment_uid = "00000000-0000-0000-0000-000000000701"
+    pod_uid = "00000000-0000-0000-0000-000000000702"
+
+    def snapshot(image: str, include_pod: bool) -> str:
+        objects = [{
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "metadata": {
+                "uid": deployment_uid, "name": "web", "namespace": "apps",
+            },
+            "spec": {"template": {"spec": {
+                "containers": [{"name": "web", "image": image}],
+            }}},
+        }]
+        if include_pod:
+            objects.append({
+                "apiVersion": "v1",
+                "kind": "Pod",
+                "metadata": {
+                    "uid": pod_uid, "name": "web-new", "namespace": "apps",
+                    "ownerReferences": [{
+                        "uid": deployment_uid, "kind": "Deployment",
+                        "name": "web", "controller": True,
+                    }],
+                },
+                "spec": {"containers": [{"name": "web", "image": image}]},
+            })
+        return json.dumps({"apiVersion": "v1", "kind": "List", "items": objects})
+
+    audit = [{
+        "apiVersion": "audit.k8s.io/v1", "kind": "Event",
+        "auditID": "deployment-patch", "stage": "ResponseComplete",
+        "stageTimestamp": "2026-12-06T05:30:00Z", "verb": "patch",
+        "user": {"username": "operator"},
+        "objectRef": {
+            "apiGroup": "apps", "resource": "deployments",
+            "namespace": "apps", "name": "web", "uid": deployment_uid,
+        },
+        "responseStatus": {"code": 200},
+    }, {
+        "apiVersion": "audit.k8s.io/v1", "kind": "Event",
+        "auditID": "pod-create", "stage": "ResponseComplete",
+        "stageTimestamp": "2026-12-06T05:30:01Z", "verb": "create",
+        "user": {"username": "system:serviceaccount:kube-system:replicaset-controller"},
+        "objectRef": {
+            "apiGroup": "", "resource": "pods",
+            "namespace": "apps", "name": "web-new", "uid": pod_uid,
+        },
+        "responseStatus": {"code": 201},
+    }]
+    response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/kubernetes-analysis",
+        json={
+            "cluster_id": "cluster-unified-api",
+            "previous_raw_text": snapshot("web:v1", False),
+            "current_raw_text": snapshot("web:v2", True),
+            "audit_events_raw_text": json.dumps(audit),
+            "previous_captured_at": "2026-12-06T05:00:00Z",
+            "current_captured_at": "2026-12-06T06:00:00Z",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["analysis_type"] == "kubernetes_inventory_rbac_temporal"
+    assert body["engagement_id"] == engagement.engagement_id
+    assert body["inventory"]["current"]["object_counts_by_kind"] == {
+        "Deployment": 1, "Pod": 1,
+    }
+    assert body["rbac_analysis"]["analysis_kind"] == "static_inventory_rbac"
+    assert body["workload_changes"]["count"] == 1
+    assert body["audit_analysis"]["correlation_count"] == 1
+    assert body["runtime_analysis"]["correlation_count"] == 1
+    assert body["controller_analysis"]["chain_count"] == 1
+    chain = body["controller_analysis"]["chains"][0]
+    assert chain["audit_event_ids"] == ["deployment-patch", "pod-create"]
+    assert chain["controller_identity_verified"] is False
+    assert chain["causal_link_established"] is False
+    assert body["findings_created"] is False
+    assert body["attack_graph_edges_created"] is False
+
+
+def test_kubernetes_unified_analysis_api_rejects_cross_cluster_and_naive_capture_times() -> None:
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("Invalid unified Kubernetes analysis API")
+    engagement = create_engagement(project.project_id, "Invalid temporal assessment")
+    raw = json.dumps({
+        "apiVersion": "v1", "kind": "Namespace",
+        "metadata": {"uid": "00000000-0000-0000-0000-000000000703", "name": "apps"},
+    })
+    audit = json.dumps([{
+        "apiVersion": "audit.k8s.io/v1", "kind": "Event",
+        "auditID": "unrelated", "stage": "ResponseComplete",
+        "stageTimestamp": "2026-12-06T05:30:00Z", "verb": "get",
+        "objectRef": {"resource": "namespaces", "name": "apps"},
+        "responseStatus": {"code": 200},
+    }])
+    payload = {
+        "cluster_id": "cluster-invalid",
+        "previous_raw_text": raw,
+        "current_raw_text": raw,
+        "audit_events_raw_text": audit,
+        "previous_captured_at": "2026-12-06T05:00:00",
+        "current_captured_at": "2026-12-06T06:00:00Z",
+    }
+    response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/kubernetes-analysis",
+        json=payload,
+    )
+    assert response.status_code == 409
+
