@@ -359,3 +359,159 @@ def test_spdx_extracts_image_digest_only_from_described_subject_package() -> Non
     assert result.sbom_document is not None
     assert result.sbom_document.image_digests == [digest]
 
+
+
+def test_cyclonedx_imports_explicit_rpm_source_distribution_purl() -> None:
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [{
+            "type": "library",
+            "name": "openssl-libs",
+            "version": "3.0.7-18.el9_2",
+            "purl": (
+                "pkg:rpm/redhat/openssl-libs@3.0.7-18.el9_2"
+                "?arch=aarch64&distro=rhel-9"
+            ),
+            "externalReferences": [{
+                "type": "source-distribution",
+                "url": (
+                    "pkg:rpm/redhat/openssl@3.0.7-18.el9_2"
+                    "?arch=src&epoch=1&distro=rhel-9"
+                ),
+            }],
+        }],
+    }
+
+    result = parse_cyclonedx_json(json.dumps(document))
+
+    assert result.components[0].source_purls == [
+        "pkg:rpm/redhat/openssl@3.0.7-18.el9_2?arch=src&epoch=1&distro=rhel-9"
+    ]
+
+
+@pytest.mark.parametrize(
+    "source_reference",
+    [
+        "https://example.test/openssl.src.rpm",
+        "pkg:rpm/rocky-linux/openssl@3.0.7-18.el9?arch=src&distro=rocky-9",
+        "pkg:rpm/redhat/openssl@3.0.7-18.el9_2?arch=x86_64&distro=rhel-9",
+        "pkg:rpm/redhat/openssl?arch=src&distro=rhel-9",
+    ],
+)
+def test_cyclonedx_rejects_unbound_or_non_source_rpm_references(
+    source_reference: str,
+) -> None:
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [{
+            "type": "library",
+            "name": "openssl-libs",
+            "version": "3.0.7-18.el9_2",
+            "purl": (
+                "pkg:rpm/redhat/openssl-libs@3.0.7-18.el9_2"
+                "?arch=aarch64&distro=rhel-9"
+            ),
+            "externalReferences": [{
+                "type": "source-distribution",
+                "url": source_reference,
+            }],
+        }],
+    }
+
+    result = parse_cyclonedx_json(json.dumps(document))
+
+    assert result.components[0].source_purls == []
+
+
+def test_spdx_generated_from_relationship_resolves_rpm_source_package() -> None:
+    document = {
+        "spdxVersion": "SPDX-2.3",
+        "SPDXID": "SPDXRef-DOCUMENT",
+        "name": "rpm-image",
+        "packages": [
+            {
+                "name": "openssl-libs",
+                "SPDXID": "SPDXRef-openssl-libs",
+                "versionInfo": "3.0.7-18.el9_2",
+                "externalRefs": [{
+                    "referenceCategory": "PACKAGE-MANAGER",
+                    "referenceType": "purl",
+                    "referenceLocator": (
+                        "pkg:rpm/redhat/openssl-libs@3.0.7-18.el9_2"
+                        "?arch=aarch64&distro=rhel-9"
+                    ),
+                }],
+            },
+            {
+                "name": "openssl",
+                "SPDXID": "SPDXRef-openssl-srpm",
+                "versionInfo": "3.0.7-18.el9_2",
+                "externalRefs": [{
+                    "referenceCategory": "PACKAGE-MANAGER",
+                    "referenceType": "purl",
+                    "referenceLocator": (
+                        "pkg:rpm/redhat/openssl@3.0.7-18.el9_2"
+                        "?arch=src&epoch=1&distro=rhel-9"
+                    ),
+                }],
+            },
+        ],
+        "relationships": [{
+            "spdxElementId": "SPDXRef-openssl-libs",
+            "relationshipType": "GENERATED_FROM",
+            "relatedSpdxElement": "SPDXRef-openssl-srpm",
+        }],
+    }
+
+    result = parse_spdx_json(json.dumps(document))
+    binary = next(item for item in result.components if item.spdx_id == "SPDXRef-openssl-libs")
+
+    assert binary.source_component_refs == ["SPDXRef-openssl-srpm"]
+    assert binary.source_purls == [
+        "pkg:rpm/redhat/openssl@3.0.7-18.el9_2?arch=src&epoch=1&distro=rhel-9"
+    ]
+
+
+def test_spdx_generated_from_requires_matching_rpm_source_identity() -> None:
+    document = {
+        "spdxVersion": "SPDX-2.3",
+        "SPDXID": "SPDXRef-DOCUMENT",
+        "name": "rpm-image",
+        "packages": [
+            {
+                "name": "openssl-libs",
+                "SPDXID": "SPDXRef-binary",
+                "versionInfo": "3.0.7-18.el9_2",
+                "externalRefs": [{
+                    "referenceCategory": "PACKAGE-MANAGER",
+                    "referenceType": "purl",
+                    "referenceLocator": (
+                        "pkg:rpm/redhat/openssl-libs@3.0.7-18.el9_2?arch=aarch64"
+                    ),
+                }],
+            },
+            {
+                "name": "openssl",
+                "SPDXID": "SPDXRef-source",
+                "versionInfo": "3.0.7-18.el9_2",
+                "externalRefs": [{
+                    "referenceCategory": "PACKAGE-MANAGER",
+                    "referenceType": "purl",
+                    "referenceLocator": "pkg:rpm/rocky-linux/openssl@3.0.7-18.el9?arch=src",
+                }],
+            },
+        ],
+        "relationships": [{
+            "spdxElementId": "SPDXRef-binary",
+            "relationshipType": "GENERATED_FROM",
+            "relatedSpdxElement": "SPDXRef-source",
+        }],
+    }
+
+    result = parse_spdx_json(json.dumps(document))
+    binary = next(item for item in result.components if item.spdx_id == "SPDXRef-binary")
+
+    assert binary.source_component_refs == ["SPDXRef-source"]
+    assert binary.source_purls == []
