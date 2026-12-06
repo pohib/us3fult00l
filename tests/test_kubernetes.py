@@ -251,7 +251,9 @@ def test_kubernetes_privilege_paths_respect_namespace_and_record_evidence() -> N
          "rules": [{"apiGroups": [""], "resources": ["pods"], "verbs": ["create"]}]},
         {"kind": "RoleBinding", "metadata": {"uid": "00000000-0000-0000-0000-000000000102",
          "name": "builder-binding", "namespace": "team-a"},
-         "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "pod-builder"},
+         "roleRef": {
+             "apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "pod-builder",
+         },
          "subjects": [{"kind": "ServiceAccount", "name": "builder", "namespace": "team-a"}]},
         {"kind": "ServiceAccount", "metadata": {"uid": "00000000-0000-0000-0000-000000000103",
          "name": "target", "namespace": "team-a"}},
@@ -365,3 +367,78 @@ def test_kubernetes_secret_read_path_is_not_labelled_privilege_escalation() -> N
     path = next(p for p in paths if p.path_kind == "sensitive_secret_read")
     assert path.status == "potential"
     assert "not by itself proof of privilege escalation" in path.conditions[1]
+
+
+
+def test_kubernetes_rbac_risk_indicators_require_correct_api_group_and_include_secret_list_watch() -> None:
+    from vre.input.kubernetes_rbac import analyze_kubernetes_rbac
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000151",
+                "name": "secret-auditor",
+            },
+            "rules": [
+                {"apiGroups": [""], "resources": ["secrets"], "verbs": ["list", "watch"]},
+                {"apiGroups": ["apps"], "resources": ["secrets"], "verbs": ["get"]},
+            ],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000152",
+                "name": "secret-auditor-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "secret-auditor",
+            },
+            "subjects": [{"kind": "User", "name": "auditor"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="rbac-groups")
+    grants = analyze_kubernetes_rbac(inventory)
+    assert grants[0].risk_indicators == ("read_secrets",)
+    assert grants[1].risk_indicators == ()
+
+
+def test_kubernetes_rbac_delete_only_is_not_a_privilege_increasing_binding_path() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000161",
+                "name": "binding-cleaner",
+            },
+            "rules": [{
+                "apiGroups": ["rbac.authorization.k8s.io"],
+                "resources": ["rolebindings"],
+                "verbs": ["delete"],
+            }],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000162",
+                "name": "binding-cleaner-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "binding-cleaner",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="rbac-delete")
+    grants = analyze_kubernetes_rbac(inventory)
+    assert grants[0].risk_indicators == ()
+    assert analyze_kubernetes_privilege_paths(inventory, grants) == []
