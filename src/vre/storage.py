@@ -534,13 +534,6 @@ def save_report(report: ResearchReport) -> int:
         )
         report_id = int(cursor.fetchone()["id"])
         report.report_id = report_id
-        normalized_row = connection.execute(
-            "SELECT report_json::text AS report_json_text FROM reports WHERE id = ?",
-            (report_id,),
-        ).fetchone()
-        if normalized_row is None:
-            raise RuntimeError("Persisted report JSONB metadata could not be reloaded.")
-        normalized_report_sha256 = _json_text_sha256(normalized_row["report_json_text"])
         if (
             report.sbom_document is None
             and report.source_content is not None
@@ -566,7 +559,7 @@ def save_report(report: ResearchReport) -> int:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    report_id, digest, normalized_report_sha256,
+                    report_id, digest, None,
                     media_type, report.source_name, source_bytes,
                     len(source_bytes), datetime.now(UTC).isoformat(),
                 ),
@@ -606,9 +599,9 @@ def save_report(report: ResearchReport) -> int:
                 "INSERT INTO sbom_report_artifacts "
                 "(report_id, sha256, normalized_report_sha256, document_sha256, "
                 "source_name, document_json, created_at) "
-                "VALUES (?, ?, ?, NULL, ?, CAST(? AS JSONB), ?)",
+                "VALUES (?, ?, NULL, NULL, ?, CAST(? AS JSONB), ?)",
                 (
-                    report_id, digest, normalized_report_sha256, report.source_name,
+                    report_id, digest, report.source_name,
                     json.dumps(report.sbom_document.model_dump(mode="json"), ensure_ascii=False),
                     datetime.now(UTC).isoformat(),
                 ),
@@ -704,6 +697,21 @@ def save_report(report: ResearchReport) -> int:
         connection.execute(
             "UPDATE reports SET report_json = ? WHERE id = ?",
             (json.dumps(report.model_dump(mode="json"), ensure_ascii=False), report_id),
+        )
+        normalized_row = connection.execute(
+            "SELECT report_json::text AS report_json_text FROM reports WHERE id = ?",
+            (report_id,),
+        ).fetchone()
+        if normalized_row is None:
+            raise RuntimeError("Persisted report JSONB metadata could not be reloaded.")
+        normalized_report_sha256 = _json_text_sha256(normalized_row["report_json_text"])
+        connection.execute(
+            "UPDATE report_source_artifacts SET normalized_report_sha256 = ? WHERE report_id = ?",
+            (normalized_report_sha256, report_id),
+        )
+        connection.execute(
+            "UPDATE sbom_report_artifacts SET normalized_report_sha256 = ? WHERE report_id = ?",
+            (normalized_report_sha256, report_id),
         )
         if report.engagement_id is not None:
             asset_observations: dict[
