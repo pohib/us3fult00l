@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import re
 from collections.abc import Callable, Mapping, Sequence
 from urllib.parse import urlsplit
 
@@ -16,6 +17,7 @@ def resolve_core_evidence_sources(
     load_sbom_document: Callable[[str, int], dict[str, object] | None] | None = None,
     load_network_report: Callable[[str, int], dict[str, object] | None] | None = None,
     load_web_report: Callable[[str, int], dict[str, object] | None] | None = None,
+    load_source_code_report: Callable[[str, int], dict[str, object] | None] | None = None,
 ) -> dict[str, dict[str, object]]:
     """Resolve immutable Kubernetes analysis records within one engagement.
 
@@ -308,6 +310,119 @@ def resolve_core_evidence_sources(
                 "integrity_verified": True,
                 "ownership_verified": True,
             })
+            continue
+        if source_type == "source_code_report_artifact":
+            if load_source_code_report is None or not source_id.isdecimal():
+                raise ValueError("Source-code evidence requires a valid engagement report ID.")
+            report_id = int(source_id)
+            identity = (str(source_type), str(report_id))
+            if identity in seen:
+                continue
+            seen.add(identity)
+            record = load_source_code_report(engagement_id, report_id)
+            if record is None:
+                raise ValueError("Source-code report evidence was not found in this engagement.")
+            content = record.get("content")
+            digest = record.get("sha256")
+            report = record.get("report")
+            expected_source_ref = f"report:{report_id}"
+            source_ref = source.get("source_ref")
+            if (
+                record.get("engagement_id") != engagement_id
+                or record.get("report_id") != report_id
+                or not isinstance(content, bytes)
+                or not _is_sha256(digest)
+                or hashlib.sha256(content).hexdigest() != digest
+                or record.get("size_bytes") != len(content)
+                or not isinstance(report, dict)
+                or report.get("parser") != "source_code"
+                or report.get("source_sha256") != digest
+                or source_ref != expected_source_ref
+            ):
+                raise ValueError(
+                    "Source-code report evidence failed ownership, source binding, "
+                    "or integrity validation."
+                )
+            try:
+                content.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError("Source-code report artifact is not valid UTF-8.") from exc
+            findings = report.get("findings")
+            if not isinstance(findings, list) or not findings:
+                raise ValueError("Source-code report has no normalized security findings.")
+            normalized_findings: list[dict[str, object]] = []
+            all_cwe_ids: set[str] = set()
+            for finding in findings:
+                if (
+                    not isinstance(finding, dict)
+                    or finding.get("source") != "aptt_source_analysis"
+                    or not isinstance(finding.get("finding_id"), str)
+                    or not finding["finding_id"].strip()
+                    or not isinstance(finding.get("matched_at"), str)
+                    or not isinstance(finding.get("cwe_ids"), list)
+                    or not finding["cwe_ids"]
+                    or not isinstance(finding.get("raw"), dict)
+                ):
+                    raise ValueError("Source-code report contains an invalid normalized finding.")
+                raw = finding["raw"]
+                location = raw.get("location")
+                if (
+                    not isinstance(location, dict)
+                    or not isinstance(location.get("file"), str)
+                    or not isinstance(location.get("line"), int)
+                    or location["line"] < 1
+                    or not isinstance(location.get("column"), int)
+                    or location["column"] < 0
+                ):
+                    raise ValueError("Source-code finding has invalid file/line provenance.")
+                cwe_ids = finding["cwe_ids"]
+                if not all(
+                    isinstance(value, str) and re.fullmatch(r"CWE-[0-9]+", value)
+                    for value in cwe_ids
+                ):
+                    raise ValueError("Source-code finding contains an invalid CWE identifier.")
+                all_cwe_ids.update(cwe_ids)
+                normalized_findings.append({
+                    "finding_id": finding["finding_id"],
+                    "title": finding.get("title"),
+                    "description": finding.get("description"),
+                    "severity": finding.get("severity"),
+                    "matched_at": finding["matched_at"],
+                    "cwe_ids": list(cwe_ids),
+                    "tags": finding.get("tags", []),
+                    "location": dict(location),
+                    "confidence": raw.get("confidence"),
+                    "status": raw.get("status"),
+                    "validation_guidance": raw.get("validation_guidance"),
+                    "django_route_context": raw.get("django_route_context"),
+                    "django_security_context": raw.get("django_security_context"),
+                    "django_object_access_context": raw.get("django_object_access_context"),
+                    "drf_object_access_chain": raw.get("drf_object_access_chain"),
+                })
+            provenance = {
+                "source_type": "source_code_report_artifact",
+                "source_id": str(report_id),
+                "source_ref": expected_source_ref,
+                "engagement_id": engagement_id,
+                "artifact_sha256": digest,
+                "artifact_size_bytes": len(content),
+                "media_type": record.get("media_type"),
+                "source_name": record.get("source_name") or report.get("source_name"),
+                "parser": "source_code",
+                "analysis_kind": "deterministic_static_source_analysis",
+                "finding_count": len(normalized_findings),
+                "cwe_ids": sorted(all_cwe_ids),
+                "findings": normalized_findings,
+                "integrity_verified": True,
+                "ownership_verified": True,
+                "source_ref_binding_verified": True,
+                "confirmation_status": "not_confirmed",
+            }
+            item = resolved.setdefault(
+                "source.findings",
+                {"resolver": "engagement_source_code_report", "sources": []},
+            )
+            item["sources"].append(provenance)
             continue
         if source_type != "kubernetes_assessment_analysis":
             raise ValueError(f"Unsupported Core evidence source type: {source_type}")

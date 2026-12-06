@@ -4476,10 +4476,10 @@ def get_engagement_sbom_document(
 
 
 
-def get_engagement_network_report(
+def get_engagement_report_source(
     engagement_id: str, report_id: int
 ) -> dict[str, object] | None:
-    """Load a network scan report and its original bytes within one engagement."""
+    """Load a non-SBOM imported report and its original bytes within one engagement."""
     with _connect() as connection:
         row = connection.execute(
             """
@@ -4520,6 +4520,13 @@ def get_engagement_network_report(
         "size_bytes": row["size_bytes"],
         "report": report_payload,
     }
+
+def get_engagement_network_report(
+    engagement_id: str, report_id: int
+) -> dict[str, object] | None:
+    """Backward-compatible alias for the generic non-SBOM report-source loader."""
+    return get_engagement_report_source(engagement_id, report_id)
+
 
 def get_sbom_document(report_id: int) -> dict[str, object] | None:
     """Retrieve original SBOM bytes and verify their content-addressed integrity."""

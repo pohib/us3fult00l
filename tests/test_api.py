@@ -3337,6 +3337,111 @@ def test_core_planner_resolves_web_report_only_within_engagement_and_origin() ->
     assert restored.status_code == 200, restored.text
 
 
+def test_core_planner_resolves_source_code_report_only_within_engagement() -> None:
+    from vre.storage import get_engagement_report_source
+
+    project = client.post(
+        "/v1/projects", json={"name": "Engagement-scoped source-code evidence"}
+    ).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Source-code report owner",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    other_project = client.post(
+        "/v1/projects", json={"name": "Foreign source-code evidence"}
+    ).json()
+    other_engagement = client.post(
+        f"/v1/projects/{other_project['project_id']}/engagements",
+        json={
+            "name": "Different source-code report owner",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    raw_source = (
+        "def view(request):\\n"
+        "    command = request.GET.get('cmd')\\n"
+        "    subprocess.run(command, shell=True)\\n"
+    )
+    imported = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": raw_source,
+            "format": "source_code",
+            "source_name": "views.py",
+            "enrich": False,
+            "store": True,
+            "engagement_id": engagement["engagement_id"],
+        },
+    )
+    assert imported.status_code == 200, imported.text
+    report_id = imported.json()["report_id"]
+    assert imported.json()["parser"] == "source_code"
+    assert imported.json()["findings"][0]["cwe_ids"] == ["CWE-78"]
+
+    def plan(engagement_id: str, source_ref: str):
+        return client.post(
+            f"/v1/engagements/{engagement_id}/operation-plan",
+            json={
+                "operation_id": "source.code_review",
+                "entry_point": "source_file",
+                "inputs": {"source_ref": source_ref},
+                "evidence_sources": [{
+                    "source_type": "source_code_report_artifact",
+                    "source_id": str(report_id),
+                }],
+            },
+        )
+
+    accepted = plan(engagement["engagement_id"], f"report:{report_id}")
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["status"] == "ready_for_analysis"
+    verified = {
+        item["key"]: item for item in accepted.json()["verified_evidence"]
+    }
+    source = verified["source.findings"]["sources"][0]
+    assert source["artifact_sha256"] == imported.json()["source_sha256"]
+    assert source["source_ref_binding_verified"] is True
+    assert source["confirmation_status"] == "not_confirmed"
+    assert source["finding_count"] == 1
+    assert source["cwe_ids"] == ["CWE-78"]
+    assert source["findings"][0]["location"] == {
+        "file": "views.py",
+        "line": 3,
+        "column": 4,
+    }
+
+    wrong_reference = plan(engagement["engagement_id"], "report:999999")
+    assert wrong_reference.status_code == 422
+    foreign = plan(other_engagement["engagement_id"], f"report:{report_id}")
+    assert foreign.status_code == 422
+
+    original = get_engagement_report_source(engagement["engagement_id"], report_id)
+    assert original is not None
+    tampered_report = dict(original["report"])
+    tampered_report["findings"] = []
+    from vre.storage import _connect
+
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE reports SET report_json = CAST(? AS JSONB) WHERE id = ?",
+            (json.dumps(tampered_report), report_id),
+        )
+    try:
+        with pytest.raises(RuntimeError, match="normalized metadata integrity"):
+            get_engagement_report_source(engagement["engagement_id"], report_id)
+    finally:
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE reports SET report_json = CAST(? AS JSONB) WHERE id = ?",
+                (json.dumps(original["report"]), report_id),
+            )
+
+
 def test_web_report_resolver_rejects_mixed_origins_and_relative_urls() -> None:
     import hashlib
 

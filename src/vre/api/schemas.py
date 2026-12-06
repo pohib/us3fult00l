@@ -168,7 +168,7 @@ class CoreEvidenceSourceReference(BaseModel):
 
     source_type: Literal[
         "kubernetes_assessment_analysis", "sbom_report_artifact", "network_report_artifact",
-        "web_report_artifact"
+        "web_report_artifact", "source_code_report_artifact"
     ]
     source_id: str = Field(min_length=1, max_length=128)
 

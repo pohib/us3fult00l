@@ -110,6 +110,28 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         ),
     ),
     CoreOperation(
+        operation_id="source.code_review",
+        title="Source code security review",
+        domain="source",
+        phase="vulnerability_research",
+        entry_points=("source_file", "source_repository", "source_archive"),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "source_ref", "The exact report reference for the imported source artifact."
+            ),
+            OperationPrerequisite(
+                "evidence",
+                "source.findings",
+                "Normalized, provenance-bound candidate findings from static source analysis.",
+            ),
+        ),
+        expected_evidence=("source.code_findings",),
+        summary=(
+            "Review deterministic source-code security candidates and their file/line context; "
+            "findings remain unconfirmed until independently validated."
+        ),
+    ),
+    CoreOperation(
         operation_id="kubernetes.rbac_path_review",
         title="Kubernetes RBAC and audit-path review",
         domain="kubernetes",

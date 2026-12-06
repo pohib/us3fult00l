@@ -1076,3 +1076,13 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Missing legacy metadata digests fail closed: pre-migration artifact rows are not promoted to trusted Evidence until they are re-imported with integrity bindings. This avoids silently trusting an unverifiable historical normalization.
 - Regression coverage tampers with normalized Network report JSON and SBOM component metadata and confirms that the storage resolvers reject the altered records; existing raw-byte tamper checks remain.
 - This is integrity binding within the application database, not a signature or protection against an attacker who can rewrite both data and digest columns. Database access controls and backups remain part of the trust boundary.
+
+
+## 2026-12-06 — Source Code report Evidence resolver
+
+- Added `source.code_review` to the deterministic Core operation registry. It requires an explicit `source_ref` and trusted `source.findings`; it is analysis-only and does not execute target code.
+- Added the `source_code_report_artifact` source type. Resolution is limited to a source-code report owned by the active Engagement, with exact report reference, original source-byte SHA-256/size, normalized report metadata digest, and parser identity checks.
+- Every normalized finding must retain its source analyzer identity, finding ID, CWE identifier, and valid file/line/column provenance. Empty, malformed, cross-Engagement, or incorrectly bound reports fail closed.
+- The resolver exposes candidate findings and bounded Django/DRF route/security/object-access context as `source.findings`. Provenance explicitly marks the findings as unconfirmed; static-analysis output is not proof of exploitability or authorization failure.
+- The non-SBOM report loader is now named `get_engagement_report_source`; the former Network-specific function remains as a compatibility alias. Network, Web/API, and Source Code resolvers share the generic engagement-scoped loader.
+- Added API integration coverage for a source-code CWE-78 candidate, exact source-ref binding, cross-Engagement rejection, and normalized metadata tamper detection.

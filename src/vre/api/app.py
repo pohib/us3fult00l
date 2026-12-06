@@ -78,7 +78,7 @@ from vre.storage import (
     get_engagement_cwe_hypotheses,
     get_engagement_evidence_gap,
     get_engagement_findings,
-    get_engagement_network_report,
+    get_engagement_report_source,
     get_engagement_recommendations,
     get_engagement_sbom_document,
     get_engagement_timeline,
@@ -998,6 +998,8 @@ def engagement_operation_plan_endpoint(
                         if item.source_type == "network_report_artifact"
                         else {"base_url": request.inputs.get("base_url")}
                         if item.source_type == "web_report_artifact"
+                        else {"source_ref": request.inputs.get("source_ref")}
+                        if item.source_type == "source_code_report_artifact"
                         else {}
                     ),
                 }
@@ -1005,8 +1007,9 @@ def engagement_operation_plan_endpoint(
             ],
             load_kubernetes_analysis=get_kubernetes_assessment_analysis,
             load_sbom_document=get_engagement_sbom_document,
-            load_network_report=get_engagement_network_report,
-            load_web_report=get_engagement_network_report,
+            load_network_report=get_engagement_report_source,
+            load_web_report=get_engagement_report_source,
+            load_source_code_report=get_engagement_report_source,
         )
         reviewed_artifact_evidence = resolve_core_task_artifact_evidence(engagement_id)
         for category, record in reviewed_artifact_evidence.items():
