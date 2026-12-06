@@ -865,3 +865,140 @@ def test_research_components_queries_rpm_advisories_with_release_bound_evr(
     assert results[0].advisories[0].component_applicability == "affected"
     assert warnings == []
     assert sources == ["OSV"]
+
+
+def test_research_components_queries_explicit_rpm_source_purl_separately(monkeypatch) -> None:
+    from vre.core.models import ComponentAdvisory, ComponentAffectedPackage, ComponentFingerprint
+    from vre.research import research_components
+
+    binary_purl = (
+        "pkg:rpm/rocky-linux/openssl-libs@3.0.7-18.el9"
+        "?arch=x86_64&distro=rocky-9"
+    )
+    source_purl = (
+        "pkg:rpm/rocky-linux/openssl@3.0.7-18.el9"
+        "?arch=src&epoch=2&distro=rocky-9"
+    )
+    calls: list[str] = []
+
+    class FakeOSVClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_purl(self, purl, version=None, ecosystem=None):
+            calls.append(purl)
+            package_name = "openssl" if purl == source_purl else "openssl-libs"
+            queried_version = "2:3.0.7-18.el9" if purl == source_purl else "3.0.7-18.el9"
+            return [
+                ComponentAdvisory(
+                    advisory_id="RHSA-2026:1234",
+                    queried_purl=purl,
+                    queried_version=queried_version,
+                    affected_packages=[
+                        ComponentAffectedPackage(
+                            ecosystem="Rocky Linux:9",
+                            name=package_name,
+                            purl=f"pkg:rpm/rocky-linux/{package_name}",
+                            ranges=[{
+                                "type": "ECOSYSTEM",
+                                "events": [
+                                    {"introduced": (
+                                        "2:3.0.0-1" if purl == source_purl else "0:3.0.0-1"
+                                    )},
+                                    {"fixed": (
+                                        "2:3.0.8-1" if purl == source_purl else "0:3.0.8-1"
+                                    )},
+                                ],
+                            }],
+                        )
+                    ],
+                )
+            ]
+
+    monkeypatch.setattr("vre.research.OSVClient", FakeOSVClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    component = ComponentFingerprint(
+        name="openssl-libs",
+        version="3.0.7-18.el9",
+        purl=binary_purl,
+        source_purls=[source_purl],
+        source_component_refs=["SPDXRef-openssl-source"],
+        source_format="spdx",
+    )
+
+    results, warnings, sources = research_components([component])
+
+    assert calls == [binary_purl, source_purl]
+    assert len(results[0].advisories) == 2
+    binary, source = results[0].advisories
+    assert binary.advisory_id == source.advisory_id == "RHSA-2026:1234"
+    assert binary.applicability_subject == "component"
+    assert binary.component_applicability == "affected"
+    assert source.applicability_subject == "source_package"
+    assert source.queried_purl == source_purl
+    assert source.queried_version == "2:3.0.7-18.el9"
+    assert source.source_component_ref == "SPDXRef-openssl-source"
+    assert source.component_applicability == "affected"
+    assert "Exact package identity matched" in source.component_applicability_reason
+    assert warnings == []
+    assert sources == ["OSV"]
+
+
+def test_research_components_rejects_unbound_rpm_source_purl(monkeypatch) -> None:
+    from vre.core.models import ComponentFingerprint
+    from vre.research import research_components
+
+    binary_purl = (
+        "pkg:rpm/rocky-linux/openssl-libs@3.0.7-18.el9"
+        "?arch=x86_64&distro=rocky-9"
+    )
+    invalid_source_purl = (
+        "pkg:rpm/redhat/openssl@3.0.7-18.el9"
+        "?arch=src&distro=rhel-9"
+    )
+    calls: list[str] = []
+
+    class FakeOSVClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_purl(self, purl, version=None, ecosystem=None):
+            calls.append(purl)
+            return []
+
+    monkeypatch.setattr("vre.research.OSVClient", FakeOSVClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    results, warnings, sources = research_components([
+        ComponentFingerprint(
+            name="openssl-libs",
+            version="3.0.7-18.el9",
+            purl=binary_purl,
+            source_purls=[invalid_source_purl],
+            source_component_refs=["SPDXRef-untrusted-source"],
+            source_format="spdx",
+        )
+    ])
+
+    assert calls == [binary_purl]
+    assert any("matching RPM vendor namespace" in note for note in results[0].notes)
+    assert warnings == []
+    assert sources == ["OSV"]
+
