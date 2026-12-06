@@ -1487,3 +1487,14 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [ ] Integrate Kubernetes evidence gaps into the engagement-wide Core Planner and shared coverage model.
 - [ ] Add operator-approved conversion from a selected evidence recommendation into a normal task, preserving Scope, impact, mode, approval, audit, and cancellation controls.
 - [ ] Correlate independently observed authorization decisions, admission outcomes, runtime identity, and actual access before any candidate can be considered confirmed.
+
+
+### Shared evidence-gap and coverage contracts
+
+- [x] Add canonical Core evidence-gap and coverage models.
+- [x] Make Kubernetes recommendations conform to the shared FollowUpRecommendation contract and link them to canonical evidence gaps.
+- [x] Expose engagement-level current Kubernetes evidence gaps and coverage projections from the latest verified analysis per cluster.
+- [x] Preserve immutable source analysis provenance and distinguish historical snapshots from current projections.
+- [ ] Generalize evidence-gap producers to network, web/API, source, dependency, cloud, Windows/Linux, and other assessment domains.
+- [ ] Implement operator-selected recommendation-to-task conversion through the existing task creation and policy enforcement path.
+- [ ] Add evidence ingestion that can resolve a gap only when independently sourced evidence satisfies its explicit requirement.
