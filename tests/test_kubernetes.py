@@ -1472,3 +1472,106 @@ def test_kubernetes_nodes_proxy_rolebinding_does_not_grant_cluster_node_access()
     ]
 
     assert candidates == []
+
+def test_kubernetes_associated_node_impersonation_requires_service_account_subject() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000361",
+                "name": "associated-node-identity",
+            },
+            "rules": [{
+                "apiGroups": ["authentication.k8s.io"],
+                "resources": ["nodes"],
+                "resourceNames": ["worker-a"],
+                "verbs": ["impersonate:associated-node"],
+            }],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000362",
+                "name": "associated-node-user-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "associated-node-identity",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000363",
+                "name": "associated-node-sa-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "associated-node-identity",
+            },
+            "subjects": [{
+                "kind": "ServiceAccount",
+                "name": "node-agent",
+                "namespace": "system",
+            }],
+        },
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000364",
+                "name": "associated-node-action",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["pods"],
+                "verbs": ["impersonate-on:associated-node:list"],
+            }],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000365",
+                "name": "associated-node-action-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "associated-node-action",
+            },
+            "subjects": [{
+                "kind": "ServiceAccount",
+                "name": "node-agent",
+                "namespace": "system",
+            }],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="associated-node-identity"
+    )
+    paths = analyze_kubernetes_privilege_paths(
+        inventory, analyze_kubernetes_rbac(inventory)
+    )
+
+    identity_paths = [
+        path for path in paths if path.path_kind == "identity_impersonation"
+    ]
+    constrained_paths = [
+        path for path in paths if path.path_kind == "constrained_impersonation_action"
+    ]
+    assert [(path.actor_kind, path.actor_name, path.target_name) for path in identity_paths] == [
+        ("ServiceAccount", "node-agent", "worker-a"),
+    ]
+    assert [(path.actor_kind, path.actor_name, path.target_name) for path in constrained_paths] == [
+        ("ServiceAccount", "node-agent", "worker-a"),
+    ]
+    assert any("node-name extra" in item for item in identity_paths[0].missing_evidence)
+    assert any("node-name extra" in item for item in constrained_paths[0].missing_evidence)
+
