@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "0024_core_task_artifact_review_immutability"
+revision = "0024_core_review_immutable"
 down_revision = "0023_core_task_artifact_reviews"
 branch_labels = None
 depends_on = None
