@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from vre.core.exceptions import SourceNotFoundError, SourceUnavailableError
+from vre.core.exceptions import (\n    SourceMalformedResponseError,\n    SourceNotFoundError,\n    SourceRateLimitedError,\n    SourceUnavailableError,\n)
 from vre.sources.http import request_json
 
 
@@ -110,3 +110,31 @@ def test_request_json_classifies_404_without_retrying() -> None:
         with pytest.raises(SourceNotFoundError):
             request_json(client, "https://source.example/api", source="Test source")
     assert calls == 1
+
+
+def test_request_json_classifies_persistent_rate_limiting(monkeypatch) -> None:
+    from vre.config import settings
+
+    monkeypatch.setattr(settings, "source_retry_attempts", 2)
+    monkeypatch.setattr("vre.sources.http.time.sleep", lambda _: None)
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(429, json={"error": "rate limited"})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(SourceRateLimitedError, match="rate limit"):
+            request_json(client, "https://source.example/api", source="Test source")
+    assert calls == 2
+
+
+def test_request_json_classifies_malformed_json() -> None:
+    with httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, content=b"{not-json")
+        )
+    ) as client:
+        with pytest.raises(SourceMalformedResponseError, match="malformed JSON"):
+            request_json(client, "https://source.example/api", source="Test source")
