@@ -69,8 +69,10 @@ class KubernetesPrivilegePath:
     action_namespace: str | None = None
     action_resource_name: str | None = None
     configured_service_account_name: str | None = None
+    configured_automount_service_account_token: bool | None = None
     observed_pod_uids: tuple[str, ...] = ()
     observed_pod_service_account_refs: tuple[str, ...] = ()
+    observed_pod_token_mount_states: tuple[str, ...] = ()
 
 def _matches(values: tuple[str, ...], requested: str) -> bool:
     return "*" in values or requested in values
@@ -273,8 +275,10 @@ def analyze_kubernetes_privilege_paths(
                 conditions: tuple[str, ...], missing: tuple[str, ...] = (),
                 actor_data: dict[str, object] = actor,
                 configured_service_account_name: str | None = None,
+                configured_automount_service_account_token: bool | None = None,
                 observed_pod_uids: tuple[str, ...] = (),
-                observed_pod_service_account_refs: tuple[str, ...] = ()) -> None:
+                observed_pod_service_account_refs: tuple[str, ...] = (),
+                observed_pod_token_mount_states: tuple[str, ...] = ()) -> None:
             if len(paths) >= _MAX_PRIVILEGE_PATHS:
                 raise ValueError(
                     "Kubernetes privilege-path analysis exceeded 50,000 candidates; "
@@ -285,8 +289,12 @@ def analyze_kubernetes_privilege_paths(
                 target_namespace=target_ns, required_permissions=permissions,
                 conditions=conditions, missing_evidence=missing,
                 configured_service_account_name=configured_service_account_name,
+                configured_automount_service_account_token=(
+                    configured_automount_service_account_token
+                ),
                 observed_pod_uids=observed_pod_uids,
-                observed_pod_service_account_refs=observed_pod_service_account_refs))
+                observed_pod_service_account_refs=observed_pod_service_account_refs,
+                observed_pod_token_mount_states=observed_pod_token_mount_states))
 
         if "create_pods" in grant.risk_indicators:
             candidates = [sa for sa in accounts.values() if grant_allows_resource(
@@ -387,6 +395,13 @@ def analyze_kubernetes_privilege_paths(
                             and pod.spec.get("serviceAccountName")
                         }))
                         related_uids = tuple(sorted(pod.uid for pod in related_pods))
+                        observed_token_states = tuple(sorted(
+                            f"{pod.uid}={_pod_token_state(pod, accounts)[0]}"
+                            for pod in related_pods
+                        ))
+                        configured_automount = target.spec.get(
+                            "template_automount_service_account_token"
+                        )
                         add(
                             "workload_pod_template_control", target_kind, target.name,
                             target.namespace,
@@ -405,8 +420,13 @@ def analyze_kubernetes_privilege_paths(
                             configured_service_account_name=(
                                 configured_sa if isinstance(configured_sa, str) else None
                             ),
+                            configured_automount_service_account_token=(
+                                configured_automount
+                                if isinstance(configured_automount, bool) else None
+                            ),
                             observed_pod_uids=related_uids,
                             observed_pod_service_account_refs=observed_sa_refs,
+                            observed_pod_token_mount_states=observed_token_states,
                         )
 
         if "service_account_token_creation" in grant.risk_indicators:
