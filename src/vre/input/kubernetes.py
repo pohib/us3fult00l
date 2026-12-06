@@ -9,7 +9,6 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import unquote
 
 from pydantic import BaseModel, Field
 
@@ -244,19 +243,15 @@ def correlate_kubernetes_audit_events(
         "removed": {"delete", "deletecollection"},
     }
     for change in changes:
-        expected = next(
+        resource_key = next(
             (
-                key for (group, resource), key in _AUDIT_WORKLOAD_RESOURCES.items()
-                if key == change.workload_kind
+                key for key, kind in _AUDIT_WORKLOAD_RESOURCES.items()
+                if kind == change.workload_kind
             ),
             None,
         )
-        if expected is None:
+        if resource_key is None:
             continue
-        resource_key = next(
-            (key for key, kind in _AUDIT_WORKLOAD_RESOURCES.items() if kind == expected),
-            None,
-        )
         if resource_key is None:
             continue
         for event in events:
