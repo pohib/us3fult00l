@@ -1957,6 +1957,11 @@ def import_kubernetes_inventory(
             "ReplicaSet": "k8s_workload",
             "Pod": "k8s_pod",
             "Service": "k8s_service",
+            "Role": "k8s_rbac_role",
+            "ClusterRole": "k8s_rbac_role",
+            "RoleBinding": "k8s_rbac_binding",
+            "ClusterRoleBinding": "k8s_rbac_binding",
+            "ServiceAccount": "k8s_service_account",
         }
         for item in inventory.objects:
             asset_type = asset_type_by_kind.get(item.kind)
