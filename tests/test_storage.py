@@ -67,6 +67,7 @@ def test_stealth_strategy_updates_are_versioned_and_history_is_immutable() -> No
     engagement = create_engagement(
         project.project_id,
         "Controlled visibility assessment",
+        scope_mode="unscoped",
         stealth_strategy={
             "profile": "low_observability",
             "execution_mode": "controlled_validation",

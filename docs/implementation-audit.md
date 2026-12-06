@@ -1306,3 +1306,6 @@ The product requirement is now explicit: APTT CLI must be a usable interactive o
 The intended architecture is a presentation-only terminal workspace over shared application/Core services. It must not duplicate planner, task, policy, or persistence logic. The bare command may launch the workspace only when attached to a TTY; non-TTY use must remain deterministic and non-blocking. The workspace must not start the optional HTTP API.
 
 CI run [47714545784](https://github.com/pohib/us3fult00l/actions/runs/47714545784) passed PostgreSQL schema migration/downgrade/re-upgrade, Windows installer checks, and fuzz-smoke. Its quality job failed at Ruff on `src/vre/storage.py:3723` (line length 110); pytest was skipped. This is corrected in the follow-up commit; full quality verification remains pending.
+
+
+CI follow-up: run [47715160277](https://github.com/pohib/us3fult00l/actions/runs/47715160277) passed PostgreSQL schema, Windows installer, and fuzz-smoke. Quality reached pytest and reported **832 passed, 1 failed, 3 warnings**. The sole failure was the Stealth Strategy snapshot test creating a default scoped Engagement without a Scope policy before creating a task; the fixture now explicitly uses unscoped mode because this storage test is isolating strategy snapshot/version behavior, not Scope enforcement. Full quality rerun is pending.
