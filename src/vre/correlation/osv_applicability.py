@@ -298,7 +298,7 @@ def _purl_distro_ecosystem(value: str | None) -> str | None:
             return "Ubuntu"
         return None
     if package_path.startswith("apk/alpine/"):
-        release = re.fullmatch(r"(?:alpine-)?v?(\\d+)\\.(\\d+)(?:\\.\\d+)?", distro)
+        release = re.fullmatch(r"(?:alpine-)?v?(\d+)\.(\d+)(?:\.\d+)?", distro)
         if release is None:
             return None
         return f"Alpine:v{release.group(1)}.{release.group(2)}"
@@ -314,7 +314,7 @@ def _component_osv_ecosystem(component: ComponentFingerprint) -> str | None:
         qualifiers = dict(parse_qsl(query, keep_blank_values=True))
         derived = _purl_distro_ecosystem(purl)
         explicit_match = (
-            re.fullmatch(r"Alpine:v(\\d+)\\.(\\d+)", explicit, flags=re.IGNORECASE)
+            re.fullmatch(r"Alpine:v(\d+)\.(\d+)", explicit, flags=re.IGNORECASE)
             if explicit else None
         )
         if "distro" in qualifiers and derived is None:
@@ -351,7 +351,7 @@ def _compare_versions(left: str, right: str, ecosystem: str, range_type: str) ->
     if range_type == "ECOSYSTEM" and ecosystem.casefold() in {"debian", "ubuntu"}:
         return _debian_version_compare(left, right)
     if range_type == "ECOSYSTEM" and re.fullmatch(
-        r"alpine:v\\d+\\.\\d+", ecosystem, flags=re.IGNORECASE
+        r"alpine:v\d+\.\d+", ecosystem, flags=re.IGNORECASE
     ):
         return _apk_version_compare(left, right)
     left_key = _version_key(left, ecosystem, range_type)
