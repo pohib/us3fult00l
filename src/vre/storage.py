@@ -2480,7 +2480,11 @@ def list_projects() -> list[ProjectRecord]:
         ProjectRecord(
             **{
                 **dict(row),
-                "created_at": row["created_at"],
+                "created_at": (
+            row["created_at"].isoformat()
+            if isinstance(row["created_at"], datetime)
+            else row["created_at"]
+        ),
                 "updated_at": row["updated_at"],
             }
         )
