@@ -26,6 +26,7 @@ from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
 from vre.input.docker_image import parse_docker_image_inspect_json
 from vre.input.kubernetes import parse_kubernetes_inventory_json
+from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
@@ -1130,12 +1131,14 @@ def run(argv: Sequence[str] | None = None) -> None:
                     cluster_id=args.cluster_id,
                     cluster_name=args.cluster_name,
                 )
+                analysis = summarize_kubernetes_privilege_analysis(inventory)
                 imported = import_kubernetes_inventory(
                     args.engagement_id,
                     inventory,
                     source_name=source_name,
                     created_by=args.created_by,
                 )
+                imported["rbac_analysis"] = analysis
                 print(json.dumps(imported, ensure_ascii=False, indent=2))
             elif args.asset_action == "list":
                 engagement = get_engagement(args.engagement_id)
