@@ -4830,6 +4830,16 @@ def resolve_core_task_artifact_evidence(
             "operation_id": lineage.get("operation_id"),
             "entry_point": lineage.get("entry_point"),
             "target": row["target"],
+            "base_url": (
+                task_input.get("operator_inputs", {}).get("base_url")
+                if isinstance(task_input.get("operator_inputs"), dict)
+                else None
+            ),
+            "source_ref": (
+                task_input.get("operator_inputs", {}).get("source_ref")
+                if isinstance(task_input.get("operator_inputs"), dict)
+                else None
+            ),
             "cluster_id": (
                 task_input.get("operator_inputs", {}).get("cluster_id")
                 if isinstance(task_input.get("operator_inputs"), dict)
