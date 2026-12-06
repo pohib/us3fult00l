@@ -4070,6 +4070,8 @@ def sync_engagement_evidence_gaps(
                     source_record_sha256, now,
                 ),
             )
+
+
 def list_engagement_evidence_gaps(
     engagement_id: str, *, status: str | None = None, limit: int = 500
 ) -> list[dict[str, object]]:
