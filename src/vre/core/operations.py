@@ -7,7 +7,8 @@ never executes tools, assumes authorization, or marks evidence as confirmed.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from vre.core.operating import impact_profile_allows_action
 from vre.core.scope import ScopeAction
@@ -103,7 +104,10 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
             ),
         ),
         expected_evidence=("source.components",),
-        summary="Request or normalize a component inventory; no repository is accessed automatically.",
+        summary=(
+            "Request or normalize a component inventory; no repository is "
+            "accessed automatically."
+        ),
     ),
     CoreOperation(
         operation_id="kubernetes.rbac_path_review",

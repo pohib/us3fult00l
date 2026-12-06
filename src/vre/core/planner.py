@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter
-from collections.abc import Mapping, Sequence
+import collections
 from typing import Any
 
 
@@ -12,9 +11,9 @@ _PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 def build_engagement_follow_up_plan(
     *,
-    engagement: Mapping[str, Any],
-    gaps: Sequence[Mapping[str, Any]],
-    recommendations: Sequence[Mapping[str, Any]],
+    engagement: collections.abc.Mapping[str, Any],
+    gaps: collections.abc.Sequence[collections.abc.Mapping[str, Any]],
+    recommendations: collections.abc.Sequence[collections.abc.Mapping[str, Any]],
 ) -> dict[str, object]:
     """Correlate source-specific recommendations with canonical engagement gaps.
 
@@ -29,7 +28,7 @@ def build_engagement_follow_up_plan(
         recommendation_index.setdefault(gap_id, []).append(dict(raw))
 
     actions: list[dict[str, object]] = []
-    status_counts: Counter[str] = Counter()
+    status_counts: collections.Counter[str] = collections.Counter()
     for gap in gaps:
         gap_id = str(gap.get("gap_id") or "")
         if not gap_id:
