@@ -2107,7 +2107,11 @@ def test_network_evidence_gaps_are_projected_and_can_create_tasks() -> None:
         item for item in coverage_after_review["dimensions"]
         if item["domain"] == "network"
     )
-    assert network_after_review["unresolved_gap_count"] == 0
+    # Only the selected gap was moved to inconclusive; other independently
+    # observed gaps must remain visible in engagement coverage.
+    assert network_after_review["unresolved_gap_count"] == (
+        network_dimension["unresolved_gap_count"] - 1
+    )
 
     cannot_resolve = client.post(
         f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps/"
