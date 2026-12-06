@@ -1110,7 +1110,9 @@ def test_research_components_attaches_redhat_vex_only_on_exact_purl_and_product_
     assert len(results[0].vendor_vex_evidence) == 1
     evidence = results[0].vendor_vex_evidence[0]
     assert evidence.status == "fixed"
-    assert evidence.component_purl == purl
+    assert evidence.component_purl == (
+        "pkg:RPM/redhat/kernel@5.14.0-1.el9?distro=rhel-9&ARCH=x86_64"
+    )
     assert evidence.product_cpe == product_cpe
     assert evidence.vendor_fix_urls == [
         "https://access.redhat.com/errata/RHSA-2025:1234"
