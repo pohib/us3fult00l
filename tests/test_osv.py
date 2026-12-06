@@ -155,3 +155,22 @@ def test_osv_client_rejects_unrecognized_distro_release_for_deb_purl() -> None:
     with OSVClient(transport=transport) as client:
         with pytest.raises(ValueError, match="recognized distro qualifier"):
             client.fetch_by_purl("pkg:deb/debian/openssl@3.0.11-1")
+
+
+
+def test_osv_client_uses_ubuntu_ecosystem_for_ubuntu_distro_purl() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"vulns": []})
+
+    with OSVClient(transport=httpx.MockTransport(handler)) as client:
+        assert client.fetch_by_purl(
+            "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1?distro=ubuntu-22.04"
+        ) == []
+
+    assert json.loads(requests[0].content) == {
+        "package": {"name": "openssl", "ecosystem": "Ubuntu"},
+        "version": "3.0.2-0ubuntu1",
+    }

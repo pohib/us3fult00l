@@ -209,3 +209,25 @@ def test_debian_ecosystem_range_rejects_malformed_version() -> None:
         ],
     )
     assert evaluate_osv_advisory(advisory, component)[0] == "unknown"
+
+
+
+def test_debian_and_ubuntu_package_ecosystems_do_not_cross_match() -> None:
+    component = ComponentFingerprint(
+        name="openssl",
+        version="1.2.3-1",
+        purl="pkg:deb/ubuntu/openssl@1.2.3-1?distro=ubuntu-22.04",
+        source_format="cyclonedx",
+    )
+    advisory = ComponentAdvisory(
+        advisory_id="DSA-example",
+        queried_version="1.2.3-1",
+        affected_packages=[
+            ComponentAffectedPackage(
+                ecosystem="Debian",
+                name="openssl",
+                versions=["1.2.3-1"],
+            )
+        ],
+    )
+    assert evaluate_osv_advisory(advisory, component)[0] == "unknown"

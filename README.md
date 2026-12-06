@@ -447,4 +447,4 @@ OSV component applicability is evaluated conservatively: package identity retain
 
 
 
-Debian and Ubuntu SBOM packages with explicit distro-qualified PURLs can be enriched through OSV ecosystem queries and dpkg-compatible version-range evaluation. Alpine APK and RPM applicability remain intentionally unknown until their own release/version semantics are implemented; no cross-distro version assumptions are made.
+Debian and Ubuntu SBOM packages with explicit distro-qualified PURLs can be enriched through OSV ecosystem queries and dpkg-compatible version-range evaluation. OSV's query endpoint does not accept a distro-release selector, so results are package/ecosystem/version evidence rather than proof of release-specific applicability. Alpine APK and RPM applicability remain intentionally unknown until their own release/version semantics are implemented; no cross-distro version assumptions are made.

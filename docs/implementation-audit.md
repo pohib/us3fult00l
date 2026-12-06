@@ -1137,7 +1137,7 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 ## 2026-12-06 — Debian/Ubuntu vendor advisory lookup and dpkg applicability
 
 - Debian-family PURLs with an explicit `distro=debian-*` or `distro=ubuntu-*` qualifier are queried through OSV's ecosystem/name/version form, rather than a PURL request that may discard distribution qualifiers.
-- The query is bound to the exact package name, distro ecosystem, package version, and release qualifier in the cache key. Unsupported or missing distro qualifiers fail closed.
+- The OSV request uses the exact package name, Debian/Ubuntu ecosystem, and package version; the distro release qualifier is required and retained in the cache key. OSV's query endpoint does not accept a release selector, so this is not by itself proof of release-specific applicability. Unsupported or missing distro qualifiers fail closed.
 - Added a deliberately scoped dpkg version comparator for OSV `ECOSYSTEM` ranges on Debian and Ubuntu, including epochs, Debian revisions, and tilde ordering. Unsupported syntax remains `unknown`.
 - Alpine APK and RPM package PURLs remain deferred; their release and version semantics are not approximated by Debian rules.
 - Regression tests cover the OSV request body, release qualification, Debian version ordering, fixed boundaries, malformed versions, and research-level advisory enrichment. Advisory applicability remains separate from runtime asset attribution and vulnerability confirmation.

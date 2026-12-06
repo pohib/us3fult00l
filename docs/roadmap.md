@@ -1689,7 +1689,7 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 ### Debian/Ubuntu vendor advisory enrichment — 2026-12-06
 
 - [x] Query Debian/Ubuntu packages through exact OSV ecosystem + package-name + version requests when a supported distro release qualifier is present.
-- [x] Preserve distro release in the cache identity so results for different releases are not conflated.
+- [x] Require and retain distro release in the cache identity; note that OSV's query endpoint does not provide a release-specific selector, so release-specific applicability is not independently established.
 - [x] Evaluate Debian/Ubuntu OSV `ECOSYSTEM` ranges using dpkg-compatible epoch, upstream, revision, and tilde ordering.
 - [x] Keep unsupported/malformed versions and unrecognized distro releases fail-closed.
 - [ ] Add Alpine APK version/release semantics and vendor release binding.
