@@ -175,15 +175,19 @@ def _rpm_source_purl(value: Any, binary_purl: str | None) -> str | None:
     def parts(purl: str) -> tuple[str, str, dict[str, str], bool]:
         path, separator, query = purl[4:].partition("?")
         package_path = path.split("#", 1)[0]
-        if "/" not in package_path:
+        path_parts = package_path.split("/")
+        if len(path_parts) != 3 or path_parts[0].casefold() != "rpm":
             return "", "", {}, False
-        namespace, package_name = package_path.split("/", 1)
-        package_name = package_name.rsplit("@", 1)[0]
+        namespace, package_name = path_parts[1], path_parts[2]
+        version_separator = "@" in package_name
+        package_name, version = (
+            package_name.rsplit("@", 1) if version_separator else (package_name, "")
+        )
         qualifiers = (
             dict(parse_qsl(query.split("#", 1)[0], keep_blank_values=True))
             if separator else {}
         )
-        versioned = "@" in path.rsplit("/", 1)[-1]
+        versioned = version_separator and bool(version)
         return namespace.casefold(), package_name, qualifiers, versioned
 
     source_namespace, source_name, source_qualifiers, source_versioned = parts(candidate)
