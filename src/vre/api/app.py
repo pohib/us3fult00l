@@ -37,7 +37,7 @@ from vre.api.schemas import (
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
-from vre.core.models import ServiceResearch
+from vre.core.models import ResearchReport, ServiceResearch
 from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
@@ -636,11 +636,21 @@ def _latest_kubernetes_assessment_records(
     )
 
 
+def _engagement_saved_reports(engagement_id: str) -> list[ResearchReport]:
+    """Load a bounded set of saved scan reports for one engagement."""
+    reports: list[ResearchReport] = []
+    for item in list_reports(200, engagement_id):
+        report = get_report(int(item["id"]))
+        if report is not None and report.engagement_id == engagement_id:
+            reports.append(report)
+    return reports
+
+
 @app.get("/v1/engagements/{engagement_id}/evidence-gaps")
 def engagement_evidence_gaps_endpoint(
     engagement_id: str, cluster_id: str | None = None, limit: int = 500
 ) -> dict[str, object]:
-    """List current unresolved evidence gaps from the newest Kubernetes analysis per cluster."""
+    """List bounded Kubernetes-analysis and saved network-report evidence gaps."""
     if get_engagement(engagement_id) is None:
         raise HTTPException(status_code=404, detail="Engagement not found")
     if not 1 <= limit <= 2000:
@@ -656,14 +666,29 @@ def engagement_evidence_gaps_endpoint(
             gaps.append({
                 **gap,
                 "engagement_id": engagement_id,
+                "source_record_type": "kubernetes_assessment_analysis",
+                "source_record_id": record["analysis_id"],
+                "source_record_sha256": record["analysis_sha256"],
                 "analysis_id": record["analysis_id"],
                 "cluster_id": record["cluster_id"],
                 "analysis_created_at": record["created_at"],
-                "analysis_sha256": record["analysis_sha256"],
+            })
+    saved_reports = _engagement_saved_reports(engagement_id) if cluster_id is None else []
+    for report in saved_reports:
+        for gap in report.evidence_gaps:
+            gaps.append({
+                **gap.model_dump(mode="json"),
+                "engagement_id": engagement_id,
+                "source_record_type": "scan_report",
+                "source_record_id": str(report.report_id),
+                "source_record_sha256": report.source_sha256,
+                "report_id": report.report_id,
+                "report_parser": report.parser,
+                "report_created_at": report.generated_at.isoformat(),
             })
     gaps.sort(
         key=lambda item: (
-            str(item.get("analysis_created_at") or ""),
+            str(item.get("analysis_created_at") or item.get("report_created_at") or ""),
             str(item.get("gap_id") or ""),
         ),
         reverse=True,
@@ -671,14 +696,17 @@ def engagement_evidence_gaps_endpoint(
     return {
         "engagement_id": engagement_id,
         "cluster_count": len(records),
+        "report_count": len(saved_reports),
         "gap_count": len(gaps),
         "returned_count": min(len(gaps), limit),
         "truncated_count": max(0, len(gaps) - limit),
         "gaps": gaps[:limit],
         "interpretation": (
-            "Only the latest immutable assessment per cluster is represented. "
-            "Unresolved gaps are evidence requirements, not confirmed vulnerabilities "
-            "or Attack Graph relationships."
+            "Kubernetes gaps come from the newest integrity-verified analysis per "
+            "cluster; network gaps come from saved scan-report snapshots. Report "
+            "snapshots are historical evidence and are not automatically superseded "
+            "or resolved by later reports. Gaps are requirements, not confirmed "
+            "vulnerabilities or Attack Graph relationships."
         ),
     }
 
@@ -710,12 +738,35 @@ def create_task_from_evidence_gap_endpoint(
                 and gap.get("confirmation_status") == "not_confirmed"
             ):
                 selected = gap
-                selected_record = record
+                selected_record = {
+                    "source_record_type": "kubernetes_assessment_analysis",
+                    "source_record_id": record["analysis_id"],
+                    "source_record_sha256": record["analysis_sha256"],
+                    "source_digest_kind": "analysis_result",
+                }
                 break
         if selected is not None:
             break
+    if selected is None:
+        for report in _engagement_saved_reports(engagement_id):
+            for gap in report.evidence_gaps:
+                if (
+                    gap.gap_id == gap_id
+                    and gap.status in {"unresolved", "in_progress"}
+                    and gap.confirmation_status == "not_confirmed"
+                ):
+                    selected = gap.model_dump(mode="json")
+                    selected_record = {
+                        "source_record_type": "scan_report",
+                        "source_record_id": str(report.report_id),
+                        "source_record_sha256": report.source_sha256,
+                        "source_digest_kind": "source_artifact",
+                    }
+                    break
+            if selected is not None:
+                break
     if selected is None or selected_record is None:
-        raise HTTPException(status_code=404, detail="Current unresolved evidence gap not found")
+        raise HTTPException(status_code=404, detail="Unresolved evidence gap not found")
 
     task_input = dict(request.input_data)
     if "aptt_evidence_gap" in task_input:
@@ -727,8 +778,12 @@ def create_task_from_evidence_gap_endpoint(
         "gap_id": gap_id,
         "domain": selected.get("domain"),
         "source_ref": selected.get("source_ref"),
-        "analysis_id": selected_record.get("analysis_id"),
-        "analysis_sha256": selected_record.get("analysis_sha256"),
+        "source_record_type": selected_record["source_record_type"],
+        "source_record_id": selected_record["source_record_id"],
+        "source_record_sha256": selected_record["source_record_sha256"],
+        "source_digest_kind": selected_record["source_digest_kind"],
+        "subject_refs": selected.get("subject_refs", []),
+        "operator_target": request.target,
         "confirmation_status": "not_confirmed",
     }
     try:
@@ -751,7 +806,9 @@ def create_task_from_evidence_gap_endpoint(
         "evidence_gap": {
             "gap_id": gap_id,
             "domain": selected.get("domain"),
-            "analysis_id": selected_record.get("analysis_id"),
+            "source_record_type": selected_record["source_record_type"],
+            "source_record_id": selected_record["source_record_id"],
+            "source_digest_kind": selected_record["source_digest_kind"],
             "confirmation_status": "not_confirmed",
             "status": selected.get("status"),
         },
@@ -767,7 +824,7 @@ def create_task_from_evidence_gap_endpoint(
 def engagement_coverage_endpoint(
     engagement_id: str, cluster_id: str | None = None
 ) -> dict[str, object]:
-    """Aggregate bounded coverage summaries from the newest analysis per cluster."""
+    """Aggregate bounded coverage summaries from saved assessment snapshots."""
     if get_engagement(engagement_id) is None:
         raise HTTPException(status_code=404, detail="Engagement not found")
     records = _latest_kubernetes_assessment_records(
@@ -775,39 +832,70 @@ def engagement_coverage_endpoint(
     )
     aggregates: dict[str, dict[str, object]] = {}
     cluster_summaries = []
+    report_summaries = []
+
+    def add_dimension(
+        dimension: dict[str, object], source_type: str
+    ) -> None:
+        domain = str(dimension["domain"])
+        aggregate = aggregates.setdefault(domain, {
+            "domain": domain,
+            "evidence_record_count": 0,
+            "unresolved_gap_count": 0,
+            "source_count": 0,
+            "source_types": [],
+            "status": "assessed",
+        })
+        aggregate["evidence_record_count"] = (
+            int(aggregate["evidence_record_count"])
+            + int(dimension.get("evidence_record_count", 0))
+        )
+        aggregate["unresolved_gap_count"] = (
+            int(aggregate["unresolved_gap_count"])
+            + int(dimension.get("unresolved_gap_count", 0))
+        )
+        aggregate["source_count"] = int(aggregate["source_count"]) + 1
+        source_types = aggregate["source_types"]
+        if isinstance(source_types, list) and source_type not in source_types:
+            source_types.append(source_type)
+        status = str(dimension.get("status", "partial"))
+        if status == "partial":
+            aggregate["status"] = "partial"
+        elif status == "assessed_with_gaps" and aggregate["status"] != "partial":
+            aggregate["status"] = "assessed_with_gaps"
+
     for record in records:
         analysis = record.get("analysis") or {}
         planner = analysis.get("planner_analysis") or {}
-        coverage = planner.get("coverage") or {}
+        coverage_data = planner.get("coverage") or {}
         cluster_summaries.append({
             "cluster_id": record["cluster_id"],
             "analysis_id": record["analysis_id"],
             "analysis_sha256": record["analysis_sha256"],
-            "coverage": coverage,
+            "coverage": coverage_data,
         })
-        for dimension in coverage.get("dimensions", []):
-            domain = str(dimension["domain"])
-            aggregate = aggregates.setdefault(domain, {
-                "domain": domain,
-                "evidence_record_count": 0,
-                "unresolved_gap_count": 0,
-                "cluster_count": 0,
-                "status": "assessed",
-            })
-            aggregate["evidence_record_count"] = (
-                int(aggregate["evidence_record_count"])
-                + int(dimension.get("evidence_record_count", 0))
-            )
-            aggregate["unresolved_gap_count"] = (
-                int(aggregate["unresolved_gap_count"])
-                + int(dimension.get("unresolved_gap_count", 0))
-            )
-            aggregate["cluster_count"] = int(aggregate["cluster_count"]) + 1
-            if int(dimension.get("unresolved_gap_count", 0)):
-                aggregate["status"] = "assessed_with_gaps"
+        for dimension in coverage_data.get("dimensions", []):
+            add_dimension(dimension, "kubernetes_assessment_analysis")
+
+    saved_reports = _engagement_saved_reports(engagement_id) if cluster_id is None else []
+    for report in saved_reports:
+        coverage_data = (
+            report.coverage.model_dump(mode="json") if report.coverage is not None else {}
+        )
+        report_summaries.append({
+            "report_id": report.report_id,
+            "parser": report.parser,
+            "source_sha256": report.source_sha256,
+            "generated_at": report.generated_at.isoformat(),
+            "coverage": coverage_data,
+        })
+        for dimension in coverage_data.get("dimensions", []):
+            add_dimension(dimension, "scan_report")
+
     dimensions = [aggregates[key] for key in sorted(aggregates)]
     overall_status = (
         "not_assessed" if not dimensions
+        else "partial" if any(item["status"] == "partial" for item in dimensions)
         else "assessed_with_gaps" if any(
             item["status"] == "assessed_with_gaps" for item in dimensions
         )
@@ -818,11 +906,13 @@ def engagement_coverage_endpoint(
         "overall_status": overall_status,
         "dimensions": dimensions,
         "clusters": cluster_summaries,
+        "reports": report_summaries,
         "interpretation": (
-            "Coverage is derived from the newest integrity-verified Kubernetes "
-            "assessment per cluster. It describes only the inventory and evidence "
-            "represented in those snapshots; it is not a claim of exhaustive testing "
-            "or effective authorization."
+            "Coverage aggregates the supplied Kubernetes analysis snapshots and "
+            "saved scan reports. Evidence counts are additive per source snapshot "
+            "and are not deduplicated across reports. Historical report gaps are "
+            "not automatically resolved by a later report. Coverage is not a claim "
+            "of exhaustive testing or effective authorization."
         ),
     }
 

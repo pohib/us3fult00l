@@ -1823,8 +1823,12 @@ def test_evidence_gap_task_bridge_uses_normal_task_policy(monkeypatch) -> None:
         "gap_id": "gap-k8s-001",
         "domain": "kubernetes_rbac",
         "source_ref": "kubernetes://cluster-a/assessment",
-        "analysis_id": "analysis-001",
-        "analysis_sha256": "a" * 64,
+        "source_record_type": "kubernetes_assessment_analysis",
+        "source_record_id": "analysis-001",
+        "source_record_sha256": "a" * 64,
+        "source_digest_kind": "analysis_result",
+        "subject_refs": [],
+        "operator_target": "198.51.100.55",
         "confirmation_status": "not_confirmed",
     }
     assert body["evidence_gap"]["status"] == "unresolved"
@@ -1887,6 +1891,83 @@ def test_evidence_gap_task_bridge_rejects_missing_or_reserved_provenance(
         },
     )
     assert reserved.status_code == 422
+
+
+def test_network_evidence_gaps_are_projected_and_can_create_tasks() -> None:
+    project = client.post("/v1/projects", json={"name": "Network evidence gaps"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Network evidence gaps",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "active",
+        },
+    ).json()
+    analyzed = client.post(
+        "/v1/analyze",
+        json={
+            "engagement_id": engagement["engagement_id"],
+            "enrich": False,
+            "store": True,
+            "raw_text": (
+                "Nmap scan report for 192.0.2.77\n"
+                "Host is up.\n"
+                "PORT   STATE SERVICE\n"
+                "8080/tcp open http"
+            ),
+        },
+    )
+    assert analyzed.status_code == 200
+    report = analyzed.json()
+    assert report["report_id"] is not None
+    assert report["evidence_gaps"]
+    gap = report["evidence_gaps"][0]
+    assert gap["domain"] == "network"
+    assert gap["confirmation_status"] == "not_confirmed"
+    assert report["recommendations"][0]["evidence_gap_id"] in {
+        item["gap_id"] for item in report["evidence_gaps"]
+    }
+
+    gaps_response = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps"
+    )
+    assert gaps_response.status_code == 200
+    gap_body = gaps_response.json()
+    network_gap = next(
+        item for item in gap_body["gaps"] if item["gap_id"] == gap["gap_id"]
+    )
+    assert network_gap["source_record_type"] == "scan_report"
+    assert network_gap["report_id"] == report["report_id"]
+
+    coverage = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}/coverage"
+    ).json()
+    network_dimension = next(
+        item for item in coverage["dimensions"] if item["domain"] == "network"
+    )
+    assert network_dimension["unresolved_gap_count"] > 0
+    assert "scan_report" in network_dimension["source_types"]
+
+    task_response = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps/"
+        f"{gap['gap_id']}/tasks",
+        json={
+            "task_type": "network_evidence_collection",
+            "target": "192.0.2.77",
+            "action": "active_scanning",
+            "tool_id": "nmap",
+            "idempotency_key": "network-gap-task-001",
+            "created_by": "api-test-operator",
+        },
+    )
+    assert task_response.status_code == 200
+    task_gap = task_response.json()["task"]["input"]["aptt_evidence_gap"]
+    assert task_gap["source_record_type"] == "scan_report"
+    assert task_gap["source_record_id"] == str(report["report_id"])
+    assert task_gap["source_digest_kind"] == "source_artifact"
+    assert task_gap["operator_target"] == "192.0.2.77"
+    assert task_gap["gap_id"] == gap["gap_id"]
 
 
 def test_kubernetes_unified_analysis_api_rejects_naive_capture_times() -> None:

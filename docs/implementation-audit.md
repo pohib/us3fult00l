@@ -827,13 +827,14 @@ The expanded regression set also verifies that a child event with the right UID 
 ## Shared engagement evidence gaps and Kubernetes coverage projection
 
 - Added canonical Core models for evidence gaps and coverage dimensions. Evidence gaps carry stable identity, domain, source type/reference, subject references, unresolved status, required evidence, conditions, and provenance.
-- Kubernetes Planner now validates its emitted gaps against the shared model and emits a bounded coverage summary for RBAC and controller/runtime evidence.
-- Recommendations use the shared FollowUpRecommendation contract and include explicit evidence-gap, source-domain, and source-reference links.
-- Added engagement API projections:
+- Kubernetes Planner validates its emitted gaps against the shared model and emits bounded RBAC and controller/runtime coverage summaries. Network scan analysis maps deterministic follow-up recommendations to stable EvidenceGapRecord entries, preserving parser, source SHA-256, recommendation ID, target, required evidence, and non-confirmation status.
+- Network ResearchReport responses and saved reports carry shared evidence_gaps and coverage fields. The initial network producer covers only gaps represented by current deterministic follow-up recommendations; it is not a claim of exhaustive port, host, or protocol testing.
+- Recommendations across Kubernetes and network reports use the shared FollowUpRecommendation contract and carry explicit evidence-gap, source-domain, and source-reference links.
+- Engagement API projections:
   - GET /v1/engagements/{engagement_id}/evidence-gaps
   - GET /v1/engagements/{engagement_id}/coverage
-- Projections use only the newest integrity-verified immutable Kubernetes analysis per cluster, avoiding accidental aggregation of stale historical gaps as current state.
-- Coverage counts are evidence counts and unresolved gaps, not percentages or claims of exhaustive testing. The projection preserves per-cluster analysis IDs and result hashes.
+- Evidence-gap projection combines the newest integrity-verified Kubernetes analysis per cluster with bounded saved scan-report snapshots. Report gaps retain report ID, parser, and source hash. Historical scan-report gaps are not automatically superseded or resolved by later reports.
+- Coverage aggregates evidence counts and unresolved gaps by domain and source type. Counts are additive across source snapshots, not percentages or deduplicated asset counts; they do not imply exhaustive testing or effective authorization.
 - Retrieval is read-only and never changes gap status. A separate POST /v1/engagements/{engagement_id}/evidence-gaps/{gap_id}/tasks endpoint now supports an explicit operator-selected task handoff.
 - The handoff requires the operator to provide the concrete target, action, tool ID, actor, and idempotency key. It links immutable gap/analysis provenance into task input, reserves that provenance field against caller spoofing, and delegates creation to the existing create_task path.
 - Scope mode, allowlist evaluation, execution-impact ceiling, operating mode, approval requirements, idempotency, and task audit events are therefore evaluated by the same lifecycle as ordinary tasks. The bridge does not dispatch a command, create an executable recommendation, or silently resolve the source gap.

@@ -1495,6 +1495,7 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Make Kubernetes recommendations conform to the shared FollowUpRecommendation contract and link them to canonical evidence gaps.
 - [x] Expose engagement-level current Kubernetes evidence gaps and coverage projections from the latest verified analysis per cluster.
 - [x] Preserve immutable source analysis provenance and distinguish historical snapshots from current projections.
-- [ ] Generalize evidence-gap producers to network, web/API, source, dependency, cloud, Windows/Linux, and other assessment domains.
-- [x] Implement operator-selected recommendation-to-task conversion through the existing task creation and policy enforcement path.
+- [x] Add a first network scan-report evidence-gap and coverage producer using deterministic follow-up recommendations.
+- [ ] Generalize evidence-gap producers beyond the initial network adapter to web/API, source, dependency, cloud, Windows/Linux, and other assessment domains.
+- [x] Implement operator-selected recommendation-to-task conversion through the existing task creation and policy enforcement path for Kubernetes analysis and saved network scan-report gaps.
 - [ ] Add evidence ingestion that can resolve a gap only when independently sourced evidence satisfies its explicit requirement.
