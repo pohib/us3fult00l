@@ -3028,7 +3028,7 @@ def test_core_planner_resolves_sbom_only_within_owning_engagement() -> None:
             }],
         },
     )
-    assert accepted.status_code == 200
+    assert accepted.status_code == 200, accepted.text
     assert accepted.json()["status"] == "ready_for_analysis"
     verified = next(
         item for item in accepted.json()["verified_evidence"]
