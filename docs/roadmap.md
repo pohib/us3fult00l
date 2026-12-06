@@ -1422,3 +1422,9 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Preserve collection-create name semantics, exact update/patch resourceNames, and RoleBinding/ClusterRoleBinding scope.
 - [x] Emit potential paths for workload Pod-template control without asserting a chosen ServiceAccount or successful runtime identity change.
 - [ ] Add workload-template diffing and correlate accepted mutations with controller-created Pods, admission decisions, and runtime identity evidence.
+
+
+- [x] Preserve an explicitly configured ServiceAccount name from each supported workload Pod template, including CronJob jobTemplate templates.
+- [x] Correlate imported Pods to workload candidates through explicit UID ownerReference chains and retain observed Pod ServiceAccount references separately from the desired template identity.
+- [x] Resolve known workload targets across namespaces for ClusterRoleBinding grants while retaining RoleBinding namespace boundaries.
+- [ ] Diff workload templates across snapshots and correlate accepted mutations with admission decisions, controller reconciliation, newly created Pods, and runtime identity evidence.
