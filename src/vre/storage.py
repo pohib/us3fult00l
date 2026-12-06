@@ -234,12 +234,11 @@ def _json_load(value: Any) -> Any:
     return json.loads(value) if isinstance(value, (str, bytes, bytearray)) else value
 
 
-def _canonical_json_sha256(value: Any) -> str:
-    """Hash normalized JSON independently of PostgreSQL JSONB key ordering."""
-    canonical = json.dumps(
-        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+def _json_text_sha256(value: Any) -> str:
+    """Hash the exact JSONB text representation returned by PostgreSQL."""
+    if not isinstance(value, str):
+        raise ValueError("PostgreSQL JSONB text representation is unavailable.")
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def _host_asset_identity(value: str) -> tuple[AssetType, str]:
@@ -497,7 +496,6 @@ def _component_asset_identity(component: Any) -> str:
 def save_report(report: ResearchReport) -> int:
     """Persist a complete report and return its stable local history ID."""
     payload = report.model_dump(mode="json")
-    normalized_report_sha256 = _canonical_json_sha256(payload)
     with _connect() as connection:
         if report.engagement_id is not None:
             engagement = connection.execute(
@@ -536,6 +534,13 @@ def save_report(report: ResearchReport) -> int:
         )
         report_id = int(cursor.fetchone()["id"])
         report.report_id = report_id
+        normalized_row = connection.execute(
+            "SELECT report_json::text AS report_json_text FROM reports WHERE id = ?",
+            (report_id,),
+        ).fetchone()
+        if normalized_row is None:
+            raise RuntimeError("Persisted report JSONB metadata could not be reloaded.")
+        normalized_report_sha256 = _json_text_sha256(normalized_row["report_json_text"])
         if (
             report.sbom_document is None
             and report.source_content is not None
@@ -601,14 +606,23 @@ def save_report(report: ResearchReport) -> int:
                 "INSERT INTO sbom_report_artifacts "
                 "(report_id, sha256, normalized_report_sha256, document_sha256, "
                 "source_name, document_json, created_at) "
-                "VALUES (?, ?, ?, ?, ?, CAST(? AS JSONB), ?)",
+                "VALUES (?, ?, ?, NULL, ?, CAST(? AS JSONB), ?)",
                 (
-                    report_id, digest, normalized_report_sha256,
-                    _canonical_json_sha256(report.sbom_document.model_dump(mode="json")),
-                    report.source_name,
+                    report_id, digest, normalized_report_sha256, report.source_name,
                     json.dumps(report.sbom_document.model_dump(mode="json"), ensure_ascii=False),
                     datetime.now(UTC).isoformat(),
                 ),
+            )
+            document_row = connection.execute(
+                "SELECT document_json::text AS document_json_text "
+                "FROM sbom_report_artifacts WHERE report_id = ?",
+                (report_id,),
+            ).fetchone()
+            if document_row is None:
+                raise RuntimeError("Persisted SBOM document metadata could not be reloaded.")
+            connection.execute(
+                "UPDATE sbom_report_artifacts SET document_sha256 = ? WHERE report_id = ?",
+                (_json_text_sha256(document_row["document_json_text"]), report_id),
             )
 
         if (
@@ -4411,7 +4425,8 @@ def get_engagement_sbom_document(
                    artifact.size_bytes, link.source_name, link.document_json,
                    link.normalized_report_sha256, link.document_sha256,
                    report.id AS report_id, report.engagement_id,
-                   report.report_json
+                   report.report_json, report.report_json::text AS report_json_text,
+                   link.document_json::text AS document_json_text
             FROM reports AS report
             JOIN sbom_report_artifacts AS link ON link.report_id = report.id
             JOIN sbom_artifacts AS artifact ON artifact.sha256 = link.sha256
@@ -4434,9 +4449,9 @@ def get_engagement_sbom_document(
         not isinstance(report_payload, dict)
         or not isinstance(document_payload, dict)
         or not isinstance(row["normalized_report_sha256"], str)
-        or _canonical_json_sha256(report_payload) != row["normalized_report_sha256"]
+        or _json_text_sha256(row["report_json_text"]) != row["normalized_report_sha256"]
         or not isinstance(row["document_sha256"], str)
-        or _canonical_json_sha256(document_payload) != row["document_sha256"]
+        or _json_text_sha256(row["document_json_text"]) != row["document_sha256"]
     ):
         raise RuntimeError("Stored engagement SBOM normalized metadata integrity check failed.")
     return {
@@ -4461,6 +4476,7 @@ def get_engagement_network_report(
         row = connection.execute(
             """
             SELECT report.id AS report_id, report.engagement_id, report.report_json,
+                   report.report_json::text AS report_json_text,
                    artifact.sha256, artifact.normalized_report_sha256,
                    artifact.media_type, artifact.source_name,
                    artifact.content, artifact.size_bytes
@@ -4483,7 +4499,7 @@ def get_engagement_network_report(
     if (
         not isinstance(report_payload, dict)
         or not isinstance(row["normalized_report_sha256"], str)
-        or _canonical_json_sha256(report_payload) != row["normalized_report_sha256"]
+        or _json_text_sha256(row["report_json_text"]) != row["normalized_report_sha256"]
     ):
         raise RuntimeError("Stored engagement report normalized metadata integrity check failed.")
     return {
