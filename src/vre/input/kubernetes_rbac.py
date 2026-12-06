@@ -1,11 +1,7 @@
-"""Deterministic, evidence-preserving Kubernetes RBAC permission analysis."""
-
+"""Deterministic, evidence-preserving Kubernetes RBAC and privilege-path analysis."""
 from __future__ import annotations
-
 from dataclasses import dataclass
-
-from vre.input.kubernetes import KubernetesInventory
-
+from vre.input.kubernetes import KubernetesInventory, KubernetesInventoryItem
 
 @dataclass(frozen=True)
 class KubernetesRBACGrant:
@@ -17,6 +13,7 @@ class KubernetesRBACGrant:
     subject_namespace: str | None
     role_kind: str
     role_name: str
+    role_uid: str
     role_namespace: str | None
     rule_index: int
     api_groups: tuple[str, ...]
@@ -31,59 +28,62 @@ class KubernetesRBACGrant:
     def cluster_scoped(self) -> bool:
         return self.binding_kind == "ClusterRoleBinding"
 
+    @property
+    def actor_namespace(self) -> str | None:
+        if self.subject_kind != "ServiceAccount":
+            return self.subject_namespace
+        return self.subject_namespace or (
+            self.binding_namespace if self.binding_kind == "RoleBinding" else None
+        )
+
+@dataclass(frozen=True)
+class KubernetesPrivilegePath:
+    """A candidate capability path, never a claim of successful exploitation."""
+    cluster_id: str
+    path_kind: str
+    status: str
+    actor_kind: str
+    actor_name: str
+    actor_namespace: str | None
+    target_kind: str | None
+    target_name: str | None
+    target_namespace: str | None
+    binding_uid: str
+    role_uid: str
+    rule_index: int
+    required_permissions: tuple[str, ...]
+    conditions: tuple[str, ...]
+    missing_evidence: tuple[str, ...]
 
 def _matches(values: tuple[str, ...], requested: str) -> bool:
     return "*" in values or requested in values
 
-
-def grant_allows_resource(
-    grant: KubernetesRBACGrant,
-    *,
-    verb: str,
-    api_group: str,
-    resource: str,
-    namespace: str | None,
-    resource_name: str | None = None,
-) -> bool:
+def grant_allows_resource(grant: KubernetesRBACGrant, *, verb: str, api_group: str,
+                          resource: str, namespace: str | None,
+                          resource_name: str | None = None) -> bool:
     """Evaluate one normalized grant for a concrete Kubernetes resource request."""
-    if not _matches(grant.verbs, verb):
-        return False
-    if not _matches(grant.api_groups, api_group):
+    if not _matches(grant.verbs, verb) or not _matches(grant.api_groups, api_group):
         return False
     if not _matches(grant.resources, resource):
         return False
-    if grant.resource_names and (
-        resource_name is None or resource_name not in grant.resource_names
-    ):
+    if grant.resource_names and (resource_name is None or resource_name not in grant.resource_names):
         return False
     if grant.cluster_scoped:
         return True
     return namespace is not None and namespace == grant.binding_namespace
 
-
-def grant_allows_non_resource_url(
-    grant: KubernetesRBACGrant, *, verb: str, url: str
-) -> bool:
+def grant_allows_non_resource_url(grant: KubernetesRBACGrant, *, verb: str, url: str) -> bool:
     """Evaluate non-resource URL grants with Kubernetes-style terminal wildcard."""
     if not _matches(grant.verbs, verb):
         return False
-    for pattern in grant.non_resource_urls:
-        if pattern == "*" or pattern == url:
-            return True
-        if pattern.endswith("*") and url.startswith(pattern[:-1]):
-            return True
-    return False
+    return any(pattern == "*" or pattern == url or
+               (pattern.endswith("*") and url.startswith(pattern[:-1]))
+               for pattern in grant.non_resource_urls)
 
-
-def _risk_indicators(
-    *,
-    api_groups: tuple[str, ...],
-    resources: tuple[str, ...],
-    verbs: tuple[str, ...],
-) -> tuple[str, ...]:
+def _risk_indicators(*, api_groups: tuple[str, ...], resources: tuple[str, ...],
+                     verbs: tuple[str, ...]) -> tuple[str, ...]:
     risks: list[str] = []
-    wildcard = "*" in api_groups or "*" in resources or "*" in verbs
-    if wildcard:
+    if "*" in api_groups or "*" in resources or "*" in verbs:
         risks.append("wildcard_authorization")
     if _matches(resources, "secrets") and _matches(verbs, "get"):
         risks.append("read_secrets")
@@ -91,23 +91,20 @@ def _risk_indicators(
         risks.append("pod_exec")
     if _matches(resources, "pods") and _matches(verbs, "create"):
         risks.append("create_pods")
-    if _matches(resources, "roles") or _matches(resources, "clusterroles"):
-        rbac_verbs = ("bind", "escalate", "create", "update", "patch")
-        if any(_matches(verbs, verb) for verb in rbac_verbs):
-            risks.append("rbac_mutation")
-    if _matches(resources, "rolebindings") or _matches(resources, "clusterrolebindings"):
-        if any(_matches(verbs, item) for item in ("create", "update", "patch", "delete")):
-            risks.append("rbac_binding_mutation")
     if _matches(resources, "serviceaccounts/token") and _matches(verbs, "create"):
         risks.append("service_account_token_creation")
-    if any(
-        _matches(resources, resource)
-        for resource in ("users", "groups", "serviceaccounts")
+    if (_matches(resources, "roles") or _matches(resources, "clusterroles")) and any(
+        _matches(verbs, verb) for verb in ("bind", "escalate", "create", "update", "patch")
     ):
+        risks.append("rbac_mutation")
+    if (_matches(resources, "rolebindings") or _matches(resources, "clusterrolebindings")) and any(
+        _matches(verbs, verb) for verb in ("create", "update", "patch", "delete")
+    ):
+        risks.append("rbac_binding_mutation")
+    if any(_matches(resources, resource) for resource in ("users", "groups", "serviceaccounts")):
         if _matches(verbs, "impersonate"):
             risks.append("impersonation")
     return tuple(dict.fromkeys(risks))
-
 
 def analyze_kubernetes_rbac(inventory: KubernetesInventory) -> list[KubernetesRBACGrant]:
     """Resolve explicit bindings to role rules; do not infer token possession or reachability."""
@@ -116,9 +113,7 @@ def analyze_kubernetes_rbac(inventory: KubernetesInventory) -> list[KubernetesRB
     for binding in inventory.objects:
         if binding.kind not in {"RoleBinding", "ClusterRoleBinding"}:
             continue
-        role_ref = binding.role_ref
-        role_kind = role_ref.get("kind")
-        role_name = role_ref.get("name")
+        role_kind, role_name = binding.role_ref.get("kind"), binding.role_ref.get("name")
         if role_kind not in {"Role", "ClusterRole"} or not role_name:
             continue
         role_namespace = None if role_kind == "ClusterRole" else binding.namespace
@@ -131,26 +126,165 @@ def analyze_kubernetes_rbac(inventory: KubernetesInventory) -> list[KubernetesRB
                 resources = tuple(rule.get("resources", []))
                 resource_names = tuple(rule.get("resourceNames", []))
                 verbs = tuple(rule.get("verbs", []))
-                urls = tuple(rule.get("nonResourceURLs", []))
                 grants.append(KubernetesRBACGrant(
-                    cluster_id=inventory.cluster_id,
-                    binding_uid=binding.uid,
-                    binding_kind=binding.kind,
-                    subject_kind=subject["kind"],
-                    subject_name=subject["name"],
-                    subject_namespace=subject.get("namespace"),
-                    role_kind=role_kind,
-                    role_name=role_name,
-                    role_namespace=role_namespace,
-                    rule_index=index,
-                    api_groups=api_groups,
-                    resources=resources,
-                    resource_names=resource_names,
-                    verbs=verbs,
-                    non_resource_urls=urls,
+                    cluster_id=inventory.cluster_id, binding_uid=binding.uid,
+                    binding_kind=binding.kind, subject_kind=subject["kind"],
+                    subject_name=subject["name"], subject_namespace=subject.get("namespace"),
+                    role_kind=role_kind, role_name=role_name, role_uid=role.uid,
+                    role_namespace=role_namespace, rule_index=index,
+                    api_groups=api_groups, resources=resources, resource_names=resource_names,
+                    verbs=verbs, non_resource_urls=tuple(rule.get("nonResourceURLs", [])),
                     binding_namespace=binding.namespace,
                     risk_indicators=_risk_indicators(
-                        api_groups=api_groups, resources=resources, verbs=verbs
-                    ),
+                        api_groups=api_groups, resources=resources, verbs=verbs),
                 ))
     return grants
+
+def _pod_token_state(pod: KubernetesInventoryItem,
+                     service_accounts: dict[tuple[str, str], KubernetesInventoryItem]
+                     ) -> tuple[str, tuple[str, ...]]:
+    name = pod.spec.get("serviceAccountName") or "default"
+    account = service_accounts.get((pod.namespace or "", str(name)))
+    pod_override = pod.spec.get("automountServiceAccountToken")
+    if pod_override is False:
+        return "disabled", ()
+    if pod_override is True:
+        return "enabled", ()
+    account_setting = account.spec.get("automountServiceAccountToken") if account else None
+    if account_setting is False:
+        return "disabled", ()
+    if account_setting is True:
+        return "enabled", ()
+    missing = ("effective ServiceAccount token-mount configuration",)
+    if account is None:
+        missing += ("referenced ServiceAccount object",)
+    return "unknown_default_enabled", missing
+
+def analyze_kubernetes_privilege_paths(
+    inventory: KubernetesInventory, grants: list[KubernetesRBACGrant] | None = None,
+) -> list[KubernetesPrivilegePath]:
+    """Build bounded, evidence-linked candidate paths from explicit RBAC and inventory."""
+    resolved = grants if grants is not None else analyze_kubernetes_rbac(inventory)
+    objects = list(inventory.objects)
+    accounts = {(item.namespace or "", item.name): item for item in objects
+                if item.kind == "ServiceAccount"}
+    pods = [item for item in objects if item.kind == "Pod"]
+    paths: list[KubernetesPrivilegePath] = []
+    for grant in resolved:
+        actor = dict(cluster_id=grant.cluster_id, status="potential",
+                     actor_kind=grant.subject_kind, actor_name=grant.subject_name,
+                     actor_namespace=grant.actor_namespace, binding_uid=grant.binding_uid,
+                     role_uid=grant.role_uid, rule_index=grant.rule_index)
+
+        def add(kind: str, target_kind: str | None, target_name: str | None,
+                target_ns: str | None, permissions: tuple[str, ...],
+                conditions: tuple[str, ...], missing: tuple[str, ...] = ()) -> None:
+            paths.append(KubernetesPrivilegePath(
+                **actor, path_kind=kind, target_kind=target_kind, target_name=target_name,
+                target_namespace=target_ns, required_permissions=permissions,
+                conditions=conditions, missing_evidence=missing))
+
+        if "create_pods" in grant.risk_indicators:
+            candidates = [sa for sa in accounts.values() if grant_allows_resource(
+                grant, verb="create", api_group="", resource="pods", namespace=sa.namespace)]
+            if not candidates:
+                add("pod_creation_with_service_account", "ServiceAccount", None,
+                    grant.binding_namespace, ("create pods (core API group)",),
+                    ("A target ServiceAccount must exist in the granted namespace.",
+                     "Admission policy, quota, scheduling, image availability and workload controls may block creation."),
+                    ("target ServiceAccount inventory",))
+            for account in candidates:
+                add("pod_creation_with_service_account", "ServiceAccount", account.name,
+                    account.namespace, ("create pods (core API group)",),
+                    ("Pod creation can select this existing namespace-local ServiceAccount.",
+                     "Admission policy, quota, scheduling, image availability and workload controls are unverified."),
+                    ("admission policy decision", "quota and scheduling feasibility",
+                     "runtime Pod creation and resulting identity"))
+
+        if "service_account_token_creation" in grant.risk_indicators:
+            targets = [sa for sa in accounts.values() if grant_allows_resource(
+                grant, verb="create", api_group="", resource="serviceaccounts/token",
+                namespace=sa.namespace, resource_name=sa.name)]
+            if not targets:
+                add("service_account_token_request", "ServiceAccount", None,
+                    grant.binding_namespace, ("create serviceaccounts/token (core API group)",),
+                    ("TokenRequest is namespaced; resourceNames, when present, are exact.",),
+                    ("target ServiceAccount object and namespace",))
+            for account in targets:
+                add("service_account_token_request", "ServiceAccount", account.name,
+                    account.namespace, ("create serviceaccounts/token (core API group)",),
+                    ("A TokenRequest may issue an audience/expiration-scoped token.",
+                     "Token issuance, audience, expiration, authentication and token use are not verified."),
+                    ("TokenRequest response", "token audience and expiration",
+                     "successful authentication with the issued token"))
+
+        if "pod_exec" in grant.risk_indicators:
+            targets = [pod for pod in pods if grant_allows_resource(
+                grant, verb="create", api_group="", resource="pods/exec",
+                namespace=pod.namespace, resource_name=pod.name)]
+            if not targets:
+                add("pod_exec", "Pod", None, grant.binding_namespace,
+                    ("create pods/exec (core API group)",),
+                    ("A matching existing Pod and executable container are required.",),
+                    ("target Pod inventory", "container availability and runtime execution result"))
+            for pod in targets:
+                state, token_missing = _pod_token_state(pod, accounts)
+                add("pod_exec", "Pod", pod.name, pod.namespace,
+                    ("create pods/exec (core API group)",),
+                    ("Pod/container must be running and exec accepted by API/runtime.",
+                     f"ServiceAccount token mount state: {state}.",
+                     "Command execution does not itself prove access to the Pod's API token."),
+                    ("runtime Pod/container state at assessment time",
+                     "exec authorization/admission and execution result") + token_missing)
+
+        if "read_secrets" in grant.risk_indicators:
+            add("sensitive_secret_read", "Secret", None, grant.binding_namespace,
+                ("get secrets (core API group)",),
+                ("Secret data is not imported or exposed by this analyzer.",
+                 "Secret read permission is sensitive access, not by itself proof of privilege escalation."),
+                ("specific Secret identity and runtime read evidence",))
+
+        if "rbac_mutation" in grant.risk_indicators:
+            for verb in ("bind", "escalate"):
+                if _matches(grant.verbs, verb):
+                    add(f"rbac_{verb}", grant.role_kind, grant.role_name,
+                        grant.role_namespace, (f"{verb} {grant.role_kind.lower()}",
+                        "create/update/patch on relevant RBAC object, as applicable"),
+                        ("Kubernetes RBAC privilege-escalation checks and target role permissions must be evaluated.",
+                         "The bind/escalate verb alone does not establish a successful bypass."),
+                        ("target role and effective permission comparison",
+                         "authorization/admission decision for attempted RBAC change"))
+
+        if "rbac_binding_mutation" in grant.risk_indicators:
+            add("rbac_binding_mutation", "RoleBinding", None, grant.binding_namespace,
+                ("create/update/patch rolebindings",),
+                ("Additional bind authorization may be required to grant permissions beyond current rights.",
+                 "RoleBinding remains namespace-scoped; ClusterRoleBinding mutation is cluster-scoped."),
+                ("target roleRef and subjects", "bind authorization and admission result"))
+
+        if "impersonation" in grant.risk_indicators:
+            for resource, target_kind in (("serviceaccounts", "ServiceAccount"),
+                                          ("users", "User"), ("groups", "Group")):
+                if not _matches(grant.resources, resource):
+                    continue
+                targets = []
+                if resource == "serviceaccounts":
+                    targets = [(sa.name, sa.namespace) for sa in accounts.values()
+                               if grant_allows_resource(
+                                   grant, verb="impersonate", api_group="", resource=resource,
+                                   namespace=sa.namespace, resource_name=sa.name)]
+                if not targets:
+                    targets = [(None, grant.binding_namespace)]
+                for name, namespace in targets:
+                    add("identity_impersonation", target_kind, name, namespace,
+                        (f"impersonate {resource}",),
+                        ("Impersonation is an API request identity override, not token theft.",
+                         "Target identity, request headers and Kubernetes authorization remain unverified."),
+                        ("successful request using impersonation headers",))
+
+    unique = {(p.path_kind, p.actor_kind, p.actor_name, p.actor_namespace, p.target_kind,
+               p.target_name, p.target_namespace, p.binding_uid, p.role_uid, p.rule_index): p
+              for p in paths}
+    return sorted(unique.values(), key=lambda p: (
+        p.path_kind, p.actor_kind, p.actor_namespace or "", p.actor_name,
+        p.target_namespace or "", p.target_name or "", p.binding_uid, p.rule_index))

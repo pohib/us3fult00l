@@ -575,3 +575,13 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Added non-resource URL matching and bounded risk indicators for wildcard authorization, Secret reads, Pod creation/exec, RBAC mutation, service-account token creation, and impersonation.
 - Results are analytical grant records, not confirmed vulnerabilities. The analyzer does not infer token possession, authentication, effective runtime identity, admission behavior, reachable network paths, or successful privilege escalation. Missing role objects yield no resolved grant rather than guessed access.
 - Parser and storage tests cover RBAC resource normalization, secret minimization, persisted graph edges, and deterministic permission checks. CI validation is pending after lint corrections.
+
+
+## 2026-12-06 Kubernetes privilege-path analysis (initial)
+
+- Implemented `analyze_kubernetes_privilege_paths` as a deterministic pure analyzer over Kubernetes inventory and resolved RBAC grants.
+- Candidate paths cover Pod creation with namespace-local ServiceAccounts, exact resourceName-aware `serviceaccounts/token` TokenRequest, existing Pod `pods/exec`, sensitive Secret reads, RBAC bind/escalate and binding mutation, and ServiceAccount/User/Group impersonation.
+- Every path carries actor/target identity, source RoleBinding or ClusterRoleBinding UID, source Role/ClusterRole UID, rule index, required permission, conditions, missing evidence, and status `potential`.
+- Pod token-mount evaluation honors the Pod-level override before ServiceAccount configuration. Unknown effective state is explicit; Pod exec is never equated with token access.
+- No graph edge is persisted because a static candidate is a hypothesis, not a verified relationship or runtime path. No Core Planner task or confirmed finding is emitted.
+- Tests cover namespace isolation, exact resourceNames, evidence provenance, Pod token-mount override/unknown behavior, Pod exec boundaries, and sensitive Secret access semantics.

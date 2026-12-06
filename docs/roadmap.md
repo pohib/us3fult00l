@@ -1359,3 +1359,13 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - Added non-resource URL matching and bounded risk indicators for wildcard authorization, Secret reads, Pod creation/exec, RBAC mutation, service-account token creation, and impersonation.
 - Results are analytical grant records, not confirmed vulnerabilities. The analyzer does not infer token possession, authentication, effective runtime identity, admission behavior, reachable network paths, or successful privilege escalation. Missing role objects yield no resolved grant rather than guessed access.
 - Parser and storage tests cover RBAC resource normalization, secret minimization, persisted graph edges, and deterministic permission checks. CI validation is pending after lint corrections.
+
+
+## 2026-12-06 Kubernetes privilege-path analysis (initial)
+
+- Added deterministic candidate-path analysis over normalized Kubernetes RBAC grants and explicit Pod/ServiceAccount inventory.
+- Candidate classes include namespace-local Pod creation with existing ServiceAccounts, exact-name ServiceAccount TokenRequest, Pod exec, sensitive Secret reads, RBAC bind/escalate and binding mutation, and ServiceAccount/User/Group impersonation candidates.
+- Each candidate retains actor identity, target identity where known, binding UID, role UID, rule index, required permissions, conditions, missing evidence, and status `potential`.
+- RoleBinding remains namespace-scoped even when referencing ClusterRole. resourceNames are exact. ServiceAccount subjects with omitted namespace use the RoleBinding namespace; ClusterRoleBinding subjects without namespace remain unresolved.
+- Pod exec does not imply access to the target Pod's API token. Token mount state accounts for Pod override, ServiceAccount setting, and unknown effective/default behavior. No token, Secret data, admission decision, or runtime credential is collected.
+- Static candidates do not establish admission acceptance, quota/scheduling feasibility, successful TokenRequest, authentication, RBAC escalation-check bypass, network reachability, or command execution. Runtime verification and Planner integration remain future work.

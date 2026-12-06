@@ -238,3 +238,114 @@ def test_kubernetes_rbac_analyzer_does_not_infer_missing_role_or_subject_access(
         json.dumps(binding), cluster_id="analysis-cluster"
     )
     assert analyze_kubernetes_rbac(inventory) == []
+
+
+def test_kubernetes_privilege_paths_respect_namespace_and_record_evidence() -> None:
+    from vre.input.kubernetes_rbac import analyze_kubernetes_privilege_paths, analyze_kubernetes_rbac
+    objects = [
+        {"kind": "Role", "metadata": {"uid": "00000000-0000-0000-0000-000000000101",
+         "name": "pod-builder", "namespace": "team-a"},
+         "rules": [{"apiGroups": [""], "resources": ["pods"], "verbs": ["create"]}]},
+        {"kind": "RoleBinding", "metadata": {"uid": "00000000-0000-0000-0000-000000000102",
+         "name": "builder-binding", "namespace": "team-a"},
+         "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "pod-builder"},
+         "subjects": [{"kind": "ServiceAccount", "name": "builder", "namespace": "team-a"}]},
+        {"kind": "ServiceAccount", "metadata": {"uid": "00000000-0000-0000-0000-000000000103",
+         "name": "target", "namespace": "team-a"}},
+        {"kind": "ServiceAccount", "metadata": {"uid": "00000000-0000-0000-0000-000000000104",
+         "name": "outside", "namespace": "team-b"}},
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="paths")
+    paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
+    candidates = [p for p in paths if p.path_kind == "pod_creation_with_service_account"]
+    assert len(candidates) == 1
+    path = candidates[0]
+    assert (path.actor_name, path.actor_namespace) == ("builder", "team-a")
+    assert (path.target_name, path.target_namespace) == ("target", "team-a")
+    assert path.binding_uid == objects[1]["metadata"]["uid"]
+    assert path.role_uid == objects[0]["metadata"]["uid"]
+    assert path.status == "potential"
+    assert "admission policy decision" in path.missing_evidence
+
+
+def test_kubernetes_tokenrequest_paths_obey_exact_resource_names() -> None:
+    from vre.input.kubernetes_rbac import analyze_kubernetes_privilege_paths, analyze_kubernetes_rbac
+    objects = [
+        {"kind": "Role", "metadata": {"uid": "00000000-0000-0000-0000-000000000111",
+         "name": "token-requester", "namespace": "payments"},
+         "rules": [{"apiGroups": [""], "resources": ["serviceaccounts/token"],
+                    "resourceNames": ["billing-api"], "verbs": ["create"]}]},
+        {"kind": "RoleBinding", "metadata": {"uid": "00000000-0000-0000-0000-000000000112",
+         "name": "token-binding", "namespace": "payments"},
+         "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "token-requester"},
+         "subjects": [{"kind": "ServiceAccount", "name": "runner", "namespace": "payments"}]},
+        {"kind": "ServiceAccount", "metadata": {"uid": "00000000-0000-0000-0000-000000000113",
+         "name": "billing-api", "namespace": "payments"}},
+        {"kind": "ServiceAccount", "metadata": {"uid": "00000000-0000-0000-0000-000000000114",
+         "name": "other", "namespace": "payments"}},
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="token-path")
+    paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
+    token_paths = [p for p in paths if p.path_kind == "service_account_token_request"]
+    assert [p.target_name for p in token_paths] == ["billing-api"]
+    assert token_paths[0].status == "potential"
+    assert "successful authentication with the issued token" in token_paths[0].missing_evidence
+
+
+def test_kubernetes_pod_exec_does_not_assume_service_account_token_mount() -> None:
+    from vre.input.kubernetes_rbac import analyze_kubernetes_privilege_paths, analyze_kubernetes_rbac
+    objects = [
+        {"kind": "Role", "metadata": {"uid": "00000000-0000-0000-0000-000000000121",
+         "name": "exec-role", "namespace": "default"},
+         "rules": [{"apiGroups": [""], "resources": ["pods/exec"], "verbs": ["create"]}]},
+        {"kind": "RoleBinding", "metadata": {"uid": "00000000-0000-0000-0000-000000000122",
+         "name": "exec-binding", "namespace": "default"},
+         "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "exec-role"},
+         "subjects": [{"kind": "ServiceAccount", "name": "operator", "namespace": "default"}]},
+        {"kind": "ServiceAccount", "metadata": {"uid": "00000000-0000-0000-0000-000000000123",
+         "name": "app", "namespace": "default"}, "automountServiceAccountToken": False},
+        {"kind": "Pod", "metadata": {"uid": "00000000-0000-0000-0000-000000000124",
+         "name": "app-0", "namespace": "default"}, "spec": {"serviceAccountName": "app"}},
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="exec-path")
+    paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
+    path = next(p for p in paths if p.path_kind == "pod_exec")
+    assert "ServiceAccount token mount state: disabled." in path.conditions
+    assert any("does not itself prove access" in item for item in path.conditions)
+
+
+def test_kubernetes_pod_token_mount_pod_override_wins_and_unknown_is_explicit() -> None:
+    from vre.input.kubernetes_rbac import _pod_token_state
+    raw = [
+        {"kind": "ServiceAccount", "metadata": {"uid": "00000000-0000-0000-0000-000000000131",
+         "name": "app", "namespace": "default"}, "automountServiceAccountToken": False},
+        {"kind": "Pod", "metadata": {"uid": "00000000-0000-0000-0000-000000000132",
+         "name": "app-0", "namespace": "default"},
+         "spec": {"serviceAccountName": "app", "automountServiceAccountToken": True}},
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(raw), cluster_id="mount")
+    account, pod = inventory.objects
+    state, missing = _pod_token_state(pod, {("default", "app"): account})
+    assert state == "enabled" and missing == ()
+    unknown_pod = pod.model_copy(update={"spec": {"serviceAccountName": "missing"}})
+    unknown, missing = _pod_token_state(unknown_pod, {})
+    assert unknown == "unknown_default_enabled"
+    assert "referenced ServiceAccount object" in missing
+
+
+def test_kubernetes_secret_read_path_is_not_labelled_privilege_escalation() -> None:
+    from vre.input.kubernetes_rbac import analyze_kubernetes_privilege_paths, analyze_kubernetes_rbac
+    objects = [
+        {"kind": "Role", "metadata": {"uid": "00000000-0000-0000-0000-000000000141",
+         "name": "secret-reader", "namespace": "default"},
+         "rules": [{"apiGroups": [""], "resources": ["secrets"], "verbs": ["get"]}]},
+        {"kind": "RoleBinding", "metadata": {"uid": "00000000-0000-0000-0000-000000000142",
+         "name": "secret-binding", "namespace": "default"},
+         "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "secret-reader"},
+         "subjects": [{"kind": "User", "name": "analyst"}]},
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="secret-path")
+    paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
+    path = next(p for p in paths if p.path_kind == "sensitive_secret_read")
+    assert path.status == "potential"
+    assert "not by itself proof of privilege escalation" in path.conditions[1]
