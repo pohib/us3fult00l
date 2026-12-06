@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 from collections.abc import Callable, Mapping, Sequence
 
 
@@ -12,6 +13,7 @@ def resolve_core_evidence_sources(
     *,
     load_kubernetes_analysis: Callable[[str, str], dict[str, object] | None],
     load_sbom_document: Callable[[str, int], dict[str, object] | None] | None = None,
+    load_network_report: Callable[[str, int], dict[str, object] | None] | None = None,
 ) -> dict[str, dict[str, object]]:
     """Resolve immutable Kubernetes analysis records within one engagement.
 
@@ -26,6 +28,105 @@ def resolve_core_evidence_sources(
         source_id = source.get("source_id")
         if not isinstance(source_id, str) or not source_id.strip():
             raise ValueError("Core evidence sources require a source_id.")
+        if source_type == "network_report_artifact":
+            if load_network_report is None or not source_id.isdecimal():
+                raise ValueError("Network evidence requires a valid engagement report ID.")
+            report_id = int(source_id)
+            identity = (str(source_type), str(report_id))
+            if identity in seen:
+                continue
+            seen.add(identity)
+            record = load_network_report(engagement_id, report_id)
+            if record is None:
+                raise ValueError("Network report evidence was not found in this engagement.")
+            content = record.get("content")
+            digest = record.get("sha256")
+            report = record.get("report")
+            if (
+                record.get("engagement_id") != engagement_id
+                or record.get("report_id") != report_id
+                or not isinstance(content, bytes)
+                or not _is_sha256(digest)
+                or hashlib.sha256(content).hexdigest() != digest
+                or record.get("size_bytes") != len(content)
+                or not isinstance(report, dict)
+                or report.get("source_sha256") != digest
+            ):
+                raise ValueError("Network report evidence failed ownership or integrity validation.")
+            if report.get("parser") not in {
+                "nmap", "nmap_xml", "nmap_grepable", "masscan_json", "json"
+            }:
+                raise ValueError("Network report evidence uses an unsupported scanner format.")
+            services = report.get("services")
+            hosts = report.get("hosts")
+            if (
+                not isinstance(services, list)
+                or not isinstance(hosts, list)
+                or (not services and not hosts)
+                or not all(isinstance(item, dict) for item in services)
+                or not all(isinstance(item, dict) for item in hosts)
+            ):
+                raise ValueError("Network report evidence has no valid normalized host/service inventory.")
+            observed_hosts: set[str] = set()
+            for host in hosts:
+                value = host.get("address")
+                if isinstance(value, str) and value.strip():
+                    observed_hosts.add(value.strip())
+            for service in services:
+                value = service.get("host")
+                if isinstance(value, str) and value.strip():
+                    observed_hosts.add(value.strip())
+            if not observed_hosts:
+                raise ValueError("Network report evidence has no target-bound host identity.")
+            expected_target = source.get("target")
+            if not isinstance(expected_target, str) or not expected_target.strip():
+                raise ValueError("Network report evidence requires an explicit target context.")
+            target = expected_target.strip()
+            try:
+                if "/" in target:
+                    network = ipaddress.ip_network(target, strict=False)
+                    matched = all(
+                        ipaddress.ip_address(value) in network for value in observed_hosts
+                    )
+                else:
+                    address = ipaddress.ip_address(target)
+                    matched = all(ipaddress.ip_address(value) == address for value in observed_hosts)
+            except ValueError:
+                normalized_target = target.rstrip(".").casefold()
+                matched = all(
+                    value.rstrip(".").casefold() == normalized_target
+                    for value in observed_hosts
+                )
+            if not matched:
+                raise ValueError("Network report target does not match the selected operation target.")
+            provenance = {
+                "source_type": "network_report_artifact",
+                "source_id": str(report_id),
+                "source_ref": f"report:{report_id}",
+                "engagement_id": engagement_id,
+                "target": target,
+                "artifact_sha256": digest,
+                "artifact_size_bytes": len(content),
+                "media_type": record.get("media_type"),
+                "source_name": record.get("source_name"),
+                "parser": report.get("parser"),
+                "host_count": len(hosts),
+                "service_count": len(services),
+                "integrity_verified": True,
+                "ownership_verified": True,
+                "target_binding_verified": True,
+            }
+            if hosts:
+                item = resolved.setdefault(
+                    "network.hosts", {"resolver": "engagement_network_report", "sources": []}
+                )
+                item["sources"].append(dict(provenance))
+            if services:
+                item = resolved.setdefault(
+                    "network.services", {"resolver": "engagement_network_report", "sources": []}
+                )
+                item["sources"].append(dict(provenance))
+            continue
         if source_type == "sbom_report_artifact":
             if load_sbom_document is None or not source_id.isdecimal():
                 raise ValueError("SBOM evidence requires a valid engagement report ID.")
