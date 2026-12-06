@@ -178,7 +178,7 @@ def resolve_core_evidence_sources(
                 or report.get("source_sha256") != digest
             ):
                 raise ValueError("Web report evidence failed ownership or integrity validation.")
-            if report.get("parser") not in {"zap_xml", "burp_xml", "nuclei_json", "nuclei_text", "nikto_text"}:
+            if report.get("parser") not in {"zap_xml", "burp_xml", "nuclei_json", "nuclei_text"}:
                 raise ValueError("Web report evidence uses an unsupported scanner format.")
             base_url = source.get("base_url")
             expected_origin = _web_origin(base_url)
