@@ -4784,38 +4784,79 @@ def list_core_task_artifact_reviews(
 def resolve_core_task_artifact_evidence(
     engagement_id: str,
 ) -> dict[str, dict[str, object]]:
-    """Resolve only latest accepted, integrity-checked artifact reviews to evidence."""
+    """Resolve accepted reviews only when the complete persisted lineage is intact."""
     with _connect() as connection:
         rows = connection.execute(
-            "SELECT r.review_id, r.plan_id, r.task_id, r.artifact_id, r.evidence_category, "
-            "r.artifact_sha256, r.actor, r.created_at, a.content, a.sha256, a.size_bytes, "
-            "t.status, t.target, t.input_json FROM core_task_artifact_reviews r "
+            "SELECT r.review_id, r.plan_id, r.task_id, r.artifact_id, r.decision, "
+            "r.evidence_category, r.artifact_sha256, r.actor, r.created_at, "
+            "a.content, a.sha256, a.size_bytes, a.engagement_id AS artifact_engagement_id, "
+            "a.task_id AS artifact_task_id, t.status, t.engagement_id AS task_engagement_id, "
+            "t.target, t.input_json, p.plan_sha256, p.plan_json, "
+            "p.operation_id AS plan_operation_id, p.entry_point AS plan_entry_point "
+            "FROM core_task_artifact_reviews r "
             "JOIN task_artifacts a ON a.artifact_id = r.artifact_id "
-            "JOIN tasks t ON t.task_id = r.task_id WHERE r.engagement_id = ? "
-            "ORDER BY r.created_at, r.review_id", (engagement_id,),
+            "AND a.engagement_id = r.engagement_id AND a.task_id = r.task_id "
+            "JOIN tasks t ON t.task_id = r.task_id AND t.engagement_id = r.engagement_id "
+            "JOIN core_operation_plans p ON p.plan_id = r.plan_id "
+            "AND p.engagement_id = r.engagement_id "
+            "WHERE r.engagement_id = ? ORDER BY r.created_at, r.review_id",
+            (engagement_id,),
         ).fetchall()
     latest: dict[str, Any] = {}
     for row in rows:
         latest[str(row["artifact_id"])] = row
+
     resolved: dict[str, dict[str, object]] = {}
     for artifact_id, row in latest.items():
-        if not row["evidence_category"]:
+        # A later rejection revokes an earlier acceptance. It is not enough
+        # that any historical review for this artifact was accepted.
+        if row["decision"] != "accepted" or not row["evidence_category"]:
             continue
+        if (
+            row["artifact_engagement_id"] != engagement_id
+            or row["task_engagement_id"] != engagement_id
+            or row["artifact_task_id"] != row["task_id"]
+        ):
+            continue
+
         content = row["content"]
         if not isinstance(content, (bytes, bytearray, memoryview)):
             raise RuntimeError("Reviewed Core Task artifact content is unavailable.")
         raw_content = bytes(content)
         digest = hashlib.sha256(raw_content).hexdigest()
         if (
-            digest != row["sha256"] or digest != row["artifact_sha256"]
+            digest != row["sha256"]
+            or digest != row["artifact_sha256"]
             or len(raw_content) != row["size_bytes"]
             or row["status"] != TaskStatus.SUCCEEDED.value
         ):
             raise RuntimeError("Reviewed Core Task artifact failed provenance integrity checks.")
+
+        # Revalidate the immutable plan snapshot at resolution time. The review
+        # row alone is not sufficient proof that the Task still has exact lineage.
+        plan_payload = _json_load(row["plan_json"])
+        canonical_plan = json.dumps(
+            plan_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        if hashlib.sha256(canonical_plan).hexdigest() != row["plan_sha256"]:
+            raise RuntimeError("Stored Core operation plan failed SHA-256 integrity.")
+        expected_lineage = {
+            "plan_id": row["plan_id"],
+            "plan_sha256": row["plan_sha256"],
+            "operation_id": row["plan_operation_id"],
+            "entry_point": row["plan_entry_point"],
+        }
         task_input = _json_load(row["input_json"])
-        lineage = task_input.get("aptt_core_operation") if isinstance(task_input, dict) else None
-        if not isinstance(lineage, dict):
+        lineage = (
+            task_input.get("aptt_core_operation")
+            if isinstance(task_input, dict) else None
+        )
+        if lineage != expected_lineage:
             continue
+
+        operator_inputs = task_input.get("operator_inputs")
+        if not isinstance(operator_inputs, dict):
+            operator_inputs = {}
         category = str(row["evidence_category"])
         record = resolved.setdefault(
             category, {"resolver": "operator_reviewed_core_task_artifact", "sources": []}
@@ -4827,24 +4868,12 @@ def resolve_core_task_artifact_evidence(
             "reviewed_by": row["actor"],
             "reviewed_at": row["created_at"].isoformat()
             if isinstance(row["created_at"], datetime) else row["created_at"],
-            "operation_id": lineage.get("operation_id"),
-            "entry_point": lineage.get("entry_point"),
+            "operation_id": lineage["operation_id"],
+            "entry_point": lineage["entry_point"],
             "target": row["target"],
-            "base_url": (
-                task_input.get("operator_inputs", {}).get("base_url")
-                if isinstance(task_input.get("operator_inputs"), dict)
-                else None
-            ),
-            "source_ref": (
-                task_input.get("operator_inputs", {}).get("source_ref")
-                if isinstance(task_input.get("operator_inputs"), dict)
-                else None
-            ),
-            "cluster_id": (
-                task_input.get("operator_inputs", {}).get("cluster_id")
-                if isinstance(task_input.get("operator_inputs"), dict)
-                else None
-            ),
+            "base_url": operator_inputs.get("base_url"),
+            "source_ref": operator_inputs.get("source_ref"),
+            "cluster_id": operator_inputs.get("cluster_id"),
             "integrity_verified": True, "semantic_review_status": "operator_accepted",
         })
     return resolved
