@@ -796,3 +796,15 @@ The expanded regression set also verifies that a child event with the right UID 
 - The result distinguishes desired template identity from runtime Pod identity and reports matching RBAC delta records separately. It does not infer that a workload used a permission, possessed a token, authenticated as that ServiceAccount, or caused an RBAC change.
 - The correlation is exposed as workload_service_account_analysis in the unified CLI/API result. It remains read-only analysis evidence: no findings or Attack Graph edges are created.
 - Regression coverage verifies a workload ServiceAccount transition, exact Pod owner UID linkage, runtime identity snapshots, and corresponding RBAC grant removal/addition.
+
+
+## Persistent Kubernetes assessment history — 2026-12-06
+
+- Added PostgreSQL migration `0019_kubernetes_assessment_history` and append-only `kubernetes_assessment_analyses` records scoped to an Engagement and cluster.
+- Each record stores the normalized unified analysis, analyzer version, capture window, actor, exact UTF-8 byte lengths and SHA-256 digests of the previous inventory, current inventory and Audit Event source documents.
+- Raw source documents are not duplicated in this history table. Kubernetes inventory imports retain their own normalized content-addressed artifacts; analysis provenance hashes permit integrity/reference checks without retaining raw Audit Event request metadata.
+- `POST /v1/engagements/{engagement_id}/kubernetes-analysis` now persists the result and returns its immutable `analysis_id` and provenance.
+- `GET /v1/engagements/{engagement_id}/kubernetes-analyses` lists bounded metadata; `GET /v1/engagements/{engagement_id}/kubernetes-analyses/{analysis_id}` retrieves the full result. Reads are engagement-scoped; no update/delete operation is exposed.
+- Storage rejects non-active engagements, mismatched cluster identities, malformed hashes, invalid capture windows, unsupported result types and any result claiming findings/Attack Graph edges were created.
+- Startup schema verification includes the Kubernetes inventory-import and assessment-history tables.
+- Migration downgrade removes only the history table and its indexes; no findings or graph relationships are touched.
