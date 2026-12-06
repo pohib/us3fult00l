@@ -1512,3 +1512,7 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [ ] Content-addressed evidence attachment ingestion and independent provenance records.
 - [ ] Evidence review rules and controlled transition to resolved.
 - [ ] Generalized evidence ingestion from web/API, source, dependencies, cloud, Windows/Linux and other domains.
+
+
+- [x] Add integrity-checked, append-only attachment of same-engagement immutable Task artifacts to Evidence Gaps.
+- [ ] Implement evidence sufficiency evaluation against each gap's required-evidence list and analyst review before allowing `resolved`.

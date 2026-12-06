@@ -23,6 +23,7 @@ from vre.api.schemas import (
     DockerInventoryImportRequest,
     EngagementCreateRequest,
     EngagementStatusUpdate,
+    EvidenceGapArtifactAttach,
     EvidenceGapStatusUpdate,
     FindingStatusUpdate,
     KubernetesAssessmentAnalysisRequest,
@@ -58,6 +59,7 @@ from vre.network_evidence import build_network_evidence_summary
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
+    attach_task_artifact_to_evidence_gap,
     add_asset_relationship,
     create_cwe_hypothesis,
     create_engagement,
@@ -766,6 +768,39 @@ def update_evidence_gap_status_endpoint(
             "This is an evidence-collection lifecycle update only. Gaps cannot be "
             "marked resolved until independently sourced evidence attachments and "
             "review are available; no vulnerability or Attack Graph state is changed."
+        ),
+    }
+
+
+@app.post(
+    "/v1/engagements/{engagement_id}/evidence-gaps/{gap_id}/evidence"
+)
+def attach_evidence_gap_artifact_endpoint(
+    engagement_id: str, gap_id: str, request: EvidenceGapArtifactAttach
+) -> dict[str, object]:
+    """Attach an immutable task artifact without resolving or confirming the gap."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    _refresh_engagement_evidence_gaps(engagement_id)
+    try:
+        attachment = attach_task_artifact_to_evidence_gap(
+            engagement_id,
+            gap_id,
+            task_id=request.task_id,
+            artifact_id=request.artifact_id,
+            actor=request.actor,
+            note=request.note,
+        )
+    except ValueError as exc:
+        status_code = 404 if "not found" in str(exc).lower() else 409
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "attachment": attachment,
+        "interpretation": (
+            "The artifact was integrity-checked and linked to this gap through an "
+            "append-only event. Attachment alone does not establish that every "
+            "required evidence item is present, does not resolve the gap, and does "
+            "not confirm a vulnerability or create an Attack Graph relationship."
         ),
     }
 

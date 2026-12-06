@@ -4213,6 +4213,84 @@ def update_engagement_evidence_gap_status(
     return result
 
 
+def attach_task_artifact_to_evidence_gap(
+    engagement_id: str,
+    gap_id: str,
+    *,
+    task_id: str,
+    artifact_id: str,
+    actor: str,
+    note: str,
+) -> dict[str, object]:
+    """Append a verified same-engagement task artifact reference to a gap's history."""
+    normalized_actor = actor.strip()
+    normalized_note = note.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Evidence attachment actor must contain 1 to 256 characters.")
+    if not normalized_note or len(normalized_note) > 2000:
+        raise ValueError("Evidence attachment requires a note of 1 to 2000 characters.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        gap = connection.execute(
+            "SELECT status FROM engagement_evidence_gaps "
+            "WHERE engagement_id = ? AND gap_id = ? FOR UPDATE",
+            (engagement_id, gap_id),
+        ).fetchone()
+        if gap is None:
+            raise ValueError("Evidence gap not found.")
+        artifact = connection.execute(
+            """
+            SELECT artifact.artifact_id, artifact.task_id, artifact.engagement_id,
+                   artifact.name, artifact.media_type, artifact.content,
+                   artifact.sha256, artifact.size_bytes
+            FROM task_artifacts AS artifact
+            JOIN tasks ON tasks.task_id = artifact.task_id
+                AND tasks.engagement_id = artifact.engagement_id
+            WHERE artifact.task_id = ? AND artifact.artifact_id = ?
+                AND artifact.engagement_id = ? AND tasks.engagement_id = ?
+            """,
+            (task_id, artifact_id, engagement_id, engagement_id),
+        ).fetchone()
+        if artifact is None:
+            raise ValueError("Evidence artifact must belong to a task in the same engagement.")
+        content = artifact["content"]
+        if (
+            not isinstance(content, (bytes, bytearray, memoryview))
+            or len(content) != artifact["size_bytes"]
+            or hashlib.sha256(bytes(content)).hexdigest() != artifact["sha256"]
+        ):
+            raise ValueError("Evidence artifact failed its SHA-256 integrity check.")
+        connection.execute(
+            """
+            INSERT INTO evidence_gap_events (
+                event_id, engagement_id, gap_id, event_type, from_status, to_status,
+                actor, note, source_record_type, source_record_id,
+                source_record_sha256, created_at
+            ) VALUES (?, ?, ?, 'evidence_attached', ?, ?, ?, ?, 'task_artifact', ?, ?, ?)
+            """,
+            (
+                str(uuid4()), engagement_id, gap_id, gap["status"], gap["status"],
+                normalized_actor, normalized_note, f"{task_id}:{artifact_id}",
+                artifact["sha256"], now,
+            ),
+        )
+    return {
+        "event_type": "evidence_attached",
+        "engagement_id": engagement_id,
+        "gap_id": gap_id,
+        "task_id": task_id,
+        "artifact_id": artifact_id,
+        "name": artifact["name"],
+        "media_type": artifact["media_type"],
+        "sha256": artifact["sha256"],
+        "size_bytes": artifact["size_bytes"],
+        "actor": normalized_actor,
+        "note": normalized_note,
+        "created_at": now,
+        "confirmation_status": "not_confirmed",
+    }
+
+
 def list_engagement_evidence_gap_events(
     engagement_id: str, gap_id: str, *, limit: int = 500
 ) -> list[dict[str, object]]:

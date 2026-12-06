@@ -219,6 +219,15 @@ class KubernetesAssessmentAnalysisRequest(BaseModel):
 
 
 
+class EvidenceGapArtifactAttach(BaseModel):
+    """Attach an existing immutable task artifact to an engagement evidence gap."""
+
+    task_id: str = Field(min_length=36, max_length=36)
+    artifact_id: str = Field(min_length=36, max_length=36)
+    actor: str = Field(default="operator", min_length=1, max_length=256)
+    note: str = Field(min_length=1, max_length=2000)
+
+
 class EvidenceGapStatusUpdate(BaseModel):
     """Append an analyst-reviewed status event for an engagement evidence gap."""
 

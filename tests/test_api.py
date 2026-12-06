@@ -1893,6 +1893,82 @@ def test_evidence_gap_task_bridge_rejects_missing_or_reserved_provenance(
     assert reserved.status_code == 422
 
 
+def test_evidence_gap_accepts_only_integrity_checked_same_engagement_artifacts() -> None:
+    from vre.storage import save_task_artifact
+
+    project = client.post("/v1/projects", json={"name": "Gap artifact evidence"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Gap artifact evidence",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "active",
+        },
+    ).json()
+    engagement_id = engagement["engagement_id"]
+    client.post(
+        "/v1/analyze",
+        json={
+            "engagement_id": engagement_id,
+            "enrich": False,
+            "store": True,
+            "raw_text": (
+                "Nmap scan report for 192.0.2.88\nHost is up.\n"
+                "PORT   STATE SERVICE\n8080/tcp open http"
+            ),
+        },
+    )
+    gap_body = client.get(f"/v1/engagements/{engagement_id}/evidence-gaps").json()
+    gap_id = gap_body["gaps"][0]["gap_id"]
+    task = client.post(
+        f"/v1/engagements/{engagement_id}/tasks",
+        json={
+            "task_type": "network_evidence_collection",
+            "target": "192.0.2.88",
+            "action": "active_scanning",
+            "tool_id": "nmap",
+            "idempotency_key": "gap-artifact-evidence-001",
+            "created_by": "api-test-operator",
+        },
+    ).json()
+    content = b"independent scan evidence"
+    artifact = save_task_artifact(
+        task["task_id"],
+        name="evidence.txt",
+        media_type="text/plain",
+        content=content,
+        actor="api-test-worker",
+    )
+    response = client.post(
+        f"/v1/engagements/{engagement_id}/evidence-gaps/{gap_id}/evidence",
+        json={
+            "task_id": task["task_id"],
+            "artifact_id": artifact["artifact_id"],
+            "actor": "api-test-operator",
+            "note": "Attach worker output for analyst review.",
+        },
+    )
+    assert response.status_code == 200
+    attachment = response.json()["attachment"]
+    assert attachment["sha256"] == hashlib.sha256(content).hexdigest()
+    assert attachment["confirmation_status"] == "not_confirmed"
+    current = client.get(
+        f"/v1/engagements/{engagement_id}/evidence-gaps"
+    ).json()
+    gap = next(item for item in current["gaps"] if item["gap_id"] == gap_id)
+    assert gap["status"] == "unresolved"
+    events = client.get(
+        f"/v1/engagements/{engagement_id}/evidence-gaps/{gap_id}/events"
+    ).json()["events"]
+    assert any(
+        item["event_type"] == "evidence_attached"
+        and item["source_record_type"] == "task_artifact"
+        and item["source_record_sha256"] == attachment["sha256"]
+        for item in events
+    )
+
+
 def test_network_evidence_gaps_are_projected_and_can_create_tasks() -> None:
     project = client.post("/v1/projects", json={"name": "Network evidence gaps"}).json()
     engagement = client.post(

@@ -853,3 +853,11 @@ The expanded regression set also verifies that a child event with the right UID 
 - Task creation now resolves its source lineage from the persistent registry and continues to use the ordinary task lifecycle and policy checks.
 - Added status and event-history API routes. Gap confirmation remains `not_confirmed`; no findings or Attack Graph edges are created.
 - Remaining work: content-addressed evidence attachment storage, independent evidence provenance, review requirements for resolution, and a complete transition policy for reopened/resolved gaps.
+
+
+## Evidence Gap artifact attachments
+
+- Evidence Gap records now accept append-only references to existing immutable Task artifacts through the engagement-scoped evidence endpoint.
+- Attachment verifies the artifact belongs to a task in the same engagement and recomputes SHA-256 over stored bytes before recording the reference.
+- Each attachment is an `evidence_attached` event carrying task/artifact identity, source digest, actor, and review note. It does not mutate gap status, satisfy required-evidence semantics automatically, confirm a vulnerability, or create Attack Graph edges.
+- Evidence sufficiency review and a controlled `resolved` transition remain intentionally unimplemented; a human or future review policy must evaluate whether attached material actually satisfies each required evidence item.
