@@ -2464,7 +2464,7 @@ def get_project(project_id: str) -> ProjectRecord | None:
     return ProjectRecord(
         **{
             **dict(row),
-            "created_at": row["created_at"],
+            "created_at": row["created_at"].isoformat(),
             "updated_at": row["updated_at"],
         }
     )
