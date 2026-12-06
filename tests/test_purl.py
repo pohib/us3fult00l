@@ -43,7 +43,16 @@ def test_canonical_purl_keeps_distinct_package_identities_distinct(
 def test_canonicalize_purl_preserves_subpath_and_encoded_qualifier_values() -> None:
     assert canonicalize_purl(
         "pkg:rpm/redhat/kernel@1?distro=rhel%209&arch=x86_64#kernel/tools"
-    ) == "pkg:rpm/redhat/kernel@1?arch=x86_64&distro=rhel+9#kernel/tools"
+    ) == "pkg:rpm/redhat/kernel@1?arch=x86_64&distro=rhel%209#kernel/tools"
+
+
+def test_canonicalize_purl_does_not_treat_plus_as_space() -> None:
+    literal_plus = canonicalize_purl("pkg:rpm/redhat/kernel@1?arch=x+y")
+    encoded_space = canonicalize_purl("pkg:rpm/redhat/kernel@1?arch=x%20y")
+
+    assert literal_plus == "pkg:rpm/redhat/kernel@1?arch=x%2By"
+    assert encoded_space == "pkg:rpm/redhat/kernel@1?arch=x%20y"
+    assert literal_plus != encoded_space
 
 
 @pytest.mark.parametrize(
@@ -55,6 +64,8 @@ def test_canonicalize_purl_preserves_subpath_and_encoded_qualifier_values() -> N
         "pkg:rpm",
         "pkg:rpm/redhat/kernel@1?arch=x86_64&ARCH=aarch64",
         "pkg:rpm/redhat/kernel@1?arch",
+        "pkg:rpm/redhat/kernel@1?arch=x%2",
+        "pkg:rpm/redhat/kernel@1?arch=%FF",
         "pkg:rpm/redhat/kernel@1?arch=x86_64&" + "&".join(
             f"q{index}=v" for index in range(64)
         ),
