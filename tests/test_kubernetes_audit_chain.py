@@ -172,3 +172,124 @@ def test_standalone_job_direct_pod_chain():
         "Job/batch-run", "Pod/batch-run-pod"
     ]
     assert chains[0].sequence_assessment == "exact_uid_audit_sequence_temporally_compatible"
+
+def daemonset_inventory(pods, image, *, ambiguous=False):
+    objects = [{
+        "kind": "DaemonSet",
+        "metadata": {"uid": uid(40), "name": "node-agent", "namespace": "apps"},
+        "spec": {"template": {"spec": {
+            "containers": [{"name": "agent", "image": image}]
+        }}},
+    }]
+    for index in range(pods):
+        owner_references = [{
+            "kind": "DaemonSet", "name": "node-agent",
+            "uid": uid(40), "controller": True,
+        }]
+        if ambiguous:
+            owner_references.append({
+                "kind": "ReplicaSet", "name": "other-controller",
+                "uid": uid(41), "controller": True,
+            })
+        objects.append({
+            "kind": "Pod",
+            "metadata": {
+                "uid": uid(50 + index),
+                "name": f"node-agent-{index}",
+                "namespace": "apps",
+                "ownerReferences": owner_references,
+            },
+            "spec": {"containers": [{"name": "agent", "image": image}]},
+        })
+    return parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="cluster-a")
+
+
+def test_daemonset_direct_pod_chain_requires_exact_uid_audit_event():
+    before = daemonset_inventory(0, "agent:v1")
+    after = daemonset_inventory(1, "agent:v2")
+    raw = [
+        event(uid(40), "node-agent", "daemonsets", "apps",
+              "2026-12-06T05:30:00Z", "d1", "patch"),
+        event(uid(50), "node-agent-0", "pods", "",
+              "2026-12-06T05:30:01Z", "d2"),
+    ]
+    chains = correlate(before, after, raw)
+    assert len(chains) == 1
+    assert [part.split("[")[0] for part in chains[0].object_chain] == [
+        "DaemonSet/node-agent", "Pod/node-agent-0"
+    ]
+    assert chains[0].audit_event_ids == ("d1", "d2")
+    assert chains[0].sequence_assessment == "exact_uid_audit_sequence_temporally_compatible"
+    assert not chains[0].controller_identity_verified
+    assert not chains[0].causal_link_established
+
+
+def test_multiple_new_pods_of_one_controller_produce_independent_chains():
+    before = daemonset_inventory(0, "agent:v1")
+    after = daemonset_inventory(3, "agent:v2")
+    raw = [
+        event(uid(40), "node-agent", "daemonsets", "apps",
+              "2026-12-06T05:30:00Z", "m0", "patch"),
+        *[
+            event(uid(50 + index), f"node-agent-{index}", "pods", "",
+                  f"2026-12-06T05:30:0{index + 1}Z", f"m{index + 1}")
+            for index in range(3)
+        ],
+    ]
+    chains = correlate(before, after, raw)
+    assert len(chains) == 3
+    assert [chain.pod_uid for chain in chains] == [uid(50), uid(51), uid(52)]
+    assert [chain.audit_event_ids for chain in chains] == [
+        ("m0", "m1"), ("m0", "m2"), ("m0", "m3")
+    ]
+    assert all(
+        chain.sequence_assessment == "exact_uid_audit_sequence_temporally_compatible"
+        and not chain.causal_link_established
+        for chain in chains
+    )
+
+
+def test_ambiguous_multiple_controller_owner_references_are_not_attributed():
+    before = daemonset_inventory(0, "agent:v1")
+    after = daemonset_inventory(1, "agent:v2", ambiguous=True)
+    raw = [
+        event(uid(40), "node-agent", "daemonsets", "apps",
+              "2026-12-06T05:30:00Z", "a1", "patch"),
+        event(uid(50), "node-agent-0", "pods", "",
+              "2026-12-06T05:30:01Z", "a2"),
+    ]
+    assert correlate(before, after, raw) == ()
+
+
+def test_non_controller_owner_reference_does_not_create_controller_chain():
+    before = daemonset_inventory(0, "agent:v1")
+    after = daemonset_inventory(1, "agent:v2")
+    pod = next(item for item in after.objects if item.kind == "Pod")
+    pod.owner_references[0]["controller"] = "false"
+    raw = [
+        event(uid(40), "node-agent", "daemonsets", "apps",
+              "2026-12-06T05:30:00Z", "n1", "patch"),
+        event(uid(50), "node-agent-0", "pods", "",
+              "2026-12-06T05:30:01Z", "n2"),
+    ]
+    assert correlate(before, after, raw) == ()
+
+
+def test_missing_or_cross_namespace_owner_reference_does_not_create_chain():
+    before = daemonset_inventory(0, "agent:v1")
+    after = daemonset_inventory(1, "agent:v2")
+    pod = next(item for item in after.objects if item.kind == "Pod")
+    pod.owner_references[0]["uid"] = uid(99)
+    raw = [
+        event(uid(40), "node-agent", "daemonsets", "apps",
+              "2026-12-06T05:30:00Z", "x1", "patch"),
+        event(uid(50), "node-agent-0", "pods", "",
+              "2026-12-06T05:30:01Z", "x2"),
+    ]
+    assert correlate(before, after, raw) == ()
+
+    after = daemonset_inventory(1, "agent:v2")
+    pod = next(item for item in after.objects if item.kind == "Pod")
+    pod.namespace = "other"
+    assert correlate(before, after, raw) == ()
+
