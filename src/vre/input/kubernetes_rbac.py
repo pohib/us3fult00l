@@ -503,35 +503,22 @@ def analyze_kubernetes_privilege_paths(
                 if target_kind in {"User", "Group", "Node"} and not grant.cluster_scoped:
                     continue
                 if target_kind == "ServiceAccount":
-                    known_accounts = [
-                        account for account in accounts.values()
-                        if grant_allows_resource(
-                            grant, verb=verb, api_group=api_group, resource=resource,
-                            namespace=account.namespace, resource_name=account.name,
-                        )
-                    ]
-                    if grant.resource_names:
-                        target_names = list(grant.resource_names)
-                        target_namespaces = (
-                            [None] * len(target_names)
-                            if api_group == "authentication.k8s.io"
-                            else [
-                                grant.binding_namespace
-                                if grant.binding_kind == "RoleBinding" else None
-                            ] * len(target_names)
-                        )
-                    elif known_accounts:
-                        target_names = [account.name for account in known_accounts]
-                        target_namespaces = [account.namespace for account in known_accounts]
-                    else:
-                        target_names = [None]
-                        target_namespaces = [
-                            grant.binding_namespace
-                            if target_kind == "ServiceAccount"
-                            and api_group == ""
-                            and grant.binding_kind == "RoleBinding"
-                            else None
-                        ]
+                    # The RoleBinding namespace scopes the identity permission,
+                    # but it is not evidence of the impersonated ServiceAccount's
+                    # namespace. Kubernetes' constrained-impersonation example
+                    # intentionally binds the permission in "default" while the
+                    # target ServiceAccount may live in "production".
+                    permission_namespace = (
+                        grant.binding_namespace
+                        if grant.binding_kind == "RoleBinding" else None
+                    )
+                    if not grant_allows_resource(
+                        grant, verb=verb, api_group=api_group, resource=resource,
+                        namespace=permission_namespace,
+                    ):
+                        continue
+                    target_names = list(grant.resource_names) or [None]
+                    target_namespaces = [None] * len(target_names)
                 else:
                     target_names = list(grant.resource_names) or [None]
                     target_namespaces = [None] * len(target_names)
@@ -539,15 +526,15 @@ def analyze_kubernetes_privilege_paths(
                 for target_name, target_namespace in zip(
                     target_names, target_namespaces, strict=True
                 ):
-                    if not grant_allows_resource(
+                    if target_kind != "ServiceAccount" and not grant_allows_resource(
                         grant, verb=verb, api_group=api_group, resource=resource,
                         namespace=target_namespace, resource_name=target_name,
                     ):
                         continue
                     if target_kind == "ServiceAccount" and grant.resource_names and (
-                        target_namespace is None and grant.binding_kind == "RoleBinding"
+                        target_name not in grant.resource_names
                     ):
-                        target_namespace = grant.binding_namespace
+                        continue
                     add("identity_impersonation", target_kind, target_name, target_namespace,
                         (f"{verb} {resource} ({api_group or 'core'} API group)",),
                         ("Impersonation changes the request identity; it is not token theft.",
