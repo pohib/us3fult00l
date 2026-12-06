@@ -447,6 +447,12 @@ def parse_kubernetes_inventory_json(
         selector: dict[str, str] = {}
         endpoint_service_name = None
         endpoint_pod_uids: list[str] = []
+        # Every inventory object carries the same normalized model shape.
+        # Initialize RBAC fields per object so non-RBAC kinds never inherit
+        # unbound or stale values from a previous loop iteration.
+        rbac_rules: list[dict[str, object]] = []
+        rbac_subjects: list[dict[str, str]] = []
+        role_ref: dict[str, str] = {}
 
         if kind == "Node":
             normalized_spec = _node_spec(status)
