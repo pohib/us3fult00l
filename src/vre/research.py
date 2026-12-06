@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from typing import Any, Literal
+from urllib.parse import parse_qsl
 
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
@@ -176,11 +177,38 @@ def research_components(
                     "OSV lookup skipped: PURL version conflicts with the SBOM component "
                     "version; reconcile the component identity before advisory lookup."
                 )
-            elif purl_type in {"deb", "apk", "rpm"}:
+            elif purl_type == "deb":
+                query_parts = purl[4:].split("?", 1)
+                qualifiers = (
+                    dict(parse_qsl(query_parts[1].split("#", 1)[0], keep_blank_values=True))
+                    if len(query_parts) == 2
+                    else {}
+                )
+                distro = qualifiers.get("distro", "").casefold()
+                if not (distro.startswith("debian-") or distro.startswith("ubuntu-")):
+                    notes_by_component.setdefault(index, []).append(
+                        "OSV lookup skipped: Debian-family package PURL must include a "
+                        "recognized distro qualifier (debian-* or ubuntu-*)."
+                    )
+                elif (purl_versioned and not purl_version) or (
+                    not purl_versioned and not component.version
+                ):
+                    notes_by_component.setdefault(index, []).append(
+                        "OSV lookup not attempted: PURL and component record contain no exact version."
+                    )
+                else:
+                    query_key = purl if purl_versioned else f"{purl}@{component.version}"
+                    if query_key not in osv_groups:
+                        osv_groups[query_key] = (
+                            purl,
+                            None if purl_versioned else component.version,
+                            [],
+                        )
+                    osv_groups[query_key][2].append(index)
+            elif purl_type in {"apk", "rpm"}:
                 notes_by_component.setdefault(index, []).append(
-                    "OSV lookup skipped for distro package PURL. OSV package-URL queries "
-                    "may ignore distro qualifiers; use distro-aware SCA/vendor advisory "
-                    "evidence to account for backports and distribution revisions."
+                    "OSV lookup skipped for Alpine/RPM distro package PURL until "
+                    "ecosystem-specific version comparison and release binding are supported."
                 )
             elif purl_type not in osv_supported_types:
                 notes_by_component.setdefault(index, []).append(

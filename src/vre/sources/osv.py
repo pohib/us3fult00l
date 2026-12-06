@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import parse_qsl
 
 import httpx
 
@@ -232,12 +233,41 @@ class OSVClient:
         if not queried_version:
             raise ValueError("OSV lookup requires an exact component version.")
 
-        payload: dict[str, Any] = {"package": {"purl": normalized}}
-        if not purl_has_version:
-            payload["version"] = version
-        cache_key = "osv:purl:" + normalized
-        if not purl_has_version:
-            cache_key += "@" + str(version)
+        purl_type = path.split("/", 1)[0].casefold()
+        if purl_type == "deb":
+            query_parts = normalized[4:].split("?", 1)
+            qualifiers = (
+                dict(parse_qsl(query_parts[1].split("#", 1)[0], keep_blank_values=True))
+                if len(query_parts) == 2
+                else {}
+            )
+            distro = qualifiers.get("distro", "").casefold()
+            if distro.startswith("debian-"):
+                ecosystem = "Debian"
+            elif distro.startswith("ubuntu-"):
+                ecosystem = "Ubuntu"
+            else:
+                raise ValueError(
+                    "Debian-family OSV lookup requires a recognized distro qualifier "
+                    "(debian-* or ubuntu-*)."
+                )
+            package_name = final_segment.rsplit("@", 1)[0]
+            if not package_name or "/" not in path:
+                raise ValueError("Distro PURL must identify a package name.")
+            payload: dict[str, Any] = {
+                "package": {"name": package_name, "ecosystem": ecosystem},
+                "version": queried_version,
+            }
+            cache_key = (
+                f"osv:distro:{ecosystem}:{package_name}@{queried_version}:{distro}"
+            )
+        else:
+            payload = {"package": {"purl": normalized}}
+            if not purl_has_version:
+                payload["version"] = version
+            cache_key = "osv:purl:" + normalized
+            if not purl_has_version:
+                cache_key += "@" + str(version)
         cached = get_cached_payload(cache_key)
         if isinstance(cached, dict):
             response_payload = cached

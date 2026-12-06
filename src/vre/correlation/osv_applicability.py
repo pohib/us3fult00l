@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from urllib.parse import parse_qsl
 from typing import Literal
 
 from vre.core.models import ComponentAdvisory, ComponentAffectedPackage, ComponentFingerprint
@@ -17,6 +18,102 @@ _PURL_ECOSYSTEMS = {
     "cran": "CRAN", "hackage": "Hackage",
 }
 _RANGE_END_EVENTS = {"fixed", "last_affected", "limit"}
+
+
+
+def _debian_part_compare(left: str, right: str) -> int:
+    """Compare one dpkg version part using Debian's tilde and digit ordering."""
+    left_index = right_index = 0
+    while left_index < len(left) or right_index < len(right):
+        while (
+            (left_index < len(left) and not left[left_index].isdigit())
+            or (right_index < len(right) and not right[right_index].isdigit())
+        ):
+            left_char = left[left_index] if left_index < len(left) else ""
+            right_char = right[right_index] if right_index < len(right) else ""
+
+            def order(char: str) -> int:
+                if char == "~":
+                    return -1
+                if not char or char.isdigit():
+                    return 0
+                if char.isalpha():
+                    return ord(char)
+                return ord(char) + 256
+
+            left_order, right_order = order(left_char), order(right_char)
+            if left_order != right_order:
+                return (left_order > right_order) - (left_order < right_order)
+            if left_char and not left_char.isdigit():
+                left_index += 1
+            if right_char and not right_char.isdigit():
+                right_index += 1
+
+        while left_index < len(left) and left[left_index] == "0":
+            left_index += 1
+        while right_index < len(right) and right[right_index] == "0":
+            right_index += 1
+
+        left_start, right_start = left_index, right_index
+        while left_index < len(left) and left[left_index].isdigit():
+            left_index += 1
+        while right_index < len(right) and right[right_index].isdigit():
+            right_index += 1
+        left_digits = left[left_start:left_index]
+        right_digits = right[right_start:right_index]
+        if len(left_digits) != len(right_digits):
+            return (len(left_digits) > len(right_digits)) - (
+                len(left_digits) < len(right_digits)
+            )
+        if left_digits != right_digits:
+            return (left_digits > right_digits) - (left_digits < right_digits)
+    return 0
+
+
+def _debian_version_compare(left: str, right: str) -> int | None:
+    """Compare Debian/Ubuntu package versions; reject malformed version strings."""
+    allowed = re.compile(r"^[A-Za-z0-9.+:~\\-]+$")
+    if not allowed.fullmatch(left) or not allowed.fullmatch(right):
+        return None
+
+    def split_version(value: str) -> tuple[int, str, str] | None:
+        epoch = 0
+        if ":" in value:
+            raw_epoch, value = value.split(":", 1)
+            if not raw_epoch.isdigit():
+                return None
+            epoch = int(raw_epoch)
+        upstream, separator, revision = value.rpartition("-")
+        if not separator:
+            upstream, revision = value, "0"
+        if not upstream or not revision:
+            return None
+        return epoch, upstream, revision
+
+    left_parts, right_parts = split_version(left), split_version(right)
+    if left_parts is None or right_parts is None:
+        return None
+    if left_parts[0] != right_parts[0]:
+        return (left_parts[0] > right_parts[0]) - (left_parts[0] < right_parts[0])
+    upstream_result = _debian_part_compare(left_parts[1], right_parts[1])
+    if upstream_result:
+        return upstream_result
+    return _debian_part_compare(left_parts[2], right_parts[2])
+
+
+def _purl_distro_ecosystem(value: str | None) -> str | None:
+    if not isinstance(value, str) or not value.startswith("pkg:deb/"):
+        return None
+    query = value[4:].split("?", 1)
+    if len(query) != 2:
+        return None
+    qualifiers = dict(parse_qsl(query[1].split("#", 1)[0], keep_blank_values=True))
+    distro = qualifiers.get("distro", "").casefold()
+    if distro.startswith("debian-"):
+        return "Debian"
+    if distro.startswith("ubuntu-"):
+        return "Ubuntu"
+    return None
 
 
 def _version_key(value: str, ecosystem: str, range_type: str) -> tuple[int, ...] | None:
@@ -38,6 +135,8 @@ def _version_key(value: str, ecosystem: str, range_type: str) -> tuple[int, ...]
 
 
 def _compare_versions(left: str, right: str, ecosystem: str, range_type: str) -> int | None:
+    if range_type == "ECOSYSTEM" and ecosystem.casefold() in {"debian", "ubuntu"}:
+        return _debian_version_compare(left, right)
     left_key = _version_key(left, ecosystem, range_type)
     right_key = _version_key(right, ecosystem, range_type)
     if left_key is None or right_key is None:
@@ -135,7 +234,11 @@ def _package_matches(affected: ComponentAffectedPackage, component: ComponentFin
         return component_purl is not None and component_purl == affected_purl
 
     purl_type, purl_name = _purl_parts(component.purl)
-    expected_ecosystem = component.ecosystem or _PURL_ECOSYSTEMS.get(purl_type or "")
+    expected_ecosystem = (
+        component.ecosystem
+        or _purl_distro_ecosystem(component.purl)
+        or _PURL_ECOSYSTEMS.get(purl_type or "")
+    )
     if not affected.ecosystem or not expected_ecosystem:
         return False
     if affected.ecosystem.casefold() != expected_ecosystem.casefold():
