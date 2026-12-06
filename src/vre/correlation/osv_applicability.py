@@ -428,9 +428,10 @@ def _rpm_component_osv_ecosystem(component: ComponentFingerprint) -> str | None:
     if not isinstance(purl, str) or not purl.startswith("pkg:rpm/"):
         return None
     path, separator, query = purl[4:].partition("?")
-    if not path or "/" not in path:
+    path_parts = path.split("/")
+    if len(path_parts) < 3 or path_parts[0].casefold() != "rpm":
         return None
-    namespace = path.split("/", 1)[0].casefold()
+    namespace = path_parts[1].casefold()
     base = _RPM_NAMESPACE_ECOSYSTEMS.get(namespace)
     if base is None:
         return None
