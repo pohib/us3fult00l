@@ -2,18 +2,14 @@
 
 from __future__ import annotations
 
-import collections
-import collections.abc
-
-
 _PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
 def build_engagement_follow_up_plan(
     *,
-    engagement: collections.abc.Mapping[str, object],
-    gaps: collections.abc.Sequence[collections.abc.Mapping[str, object]],
-    recommendations: collections.abc.Sequence[collections.abc.Mapping[str, object]],
+    engagement: dict[str, object],
+    gaps: list[dict[str, object]],
+    recommendations: list[dict[str, object]],
 ) -> dict[str, object]:
     """Correlate source-specific recommendations with canonical engagement gaps.
 
@@ -28,13 +24,13 @@ def build_engagement_follow_up_plan(
         recommendation_index.setdefault(gap_id, []).append(dict(raw))
 
     actions: list[dict[str, object]] = []
-    status_counts: collections.Counter[str] = collections.Counter()
+    status_counts: dict[str, int] = {}
     for gap in gaps:
         gap_id = str(gap.get("gap_id") or "")
         if not gap_id:
             continue
         status = str(gap.get("status") or "unresolved")
-        status_counts[status] += 1
+        status_counts[status] = status_counts.get(status, 0) + 1
         candidates = recommendation_index.get(gap_id, [])
         candidates.sort(key=lambda item: (
             _PRIORITY_ORDER.get(str(item.get("priority") or "medium"), 2),
