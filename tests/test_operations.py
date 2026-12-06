@@ -227,28 +227,97 @@ def test_backward_branch_discloses_provider_entry_points_and_own_prerequisites()
 
 
 @pytest.mark.parametrize(
-    ("source_target", "expected_count"),
-    [("192.0.2.10", 0), ("192.0.2.11", 1)],
+    (
+        "operation_id",
+        "entry_point",
+        "inputs",
+        "evidence_key",
+        "impact_profile",
+        "source_target",
+        "expected_present",
+    ),
+    [
+        (
+            "network.service_inventory",
+            "ip",
+            {"target": "192.0.2.11"},
+            "network.hosts",
+            "passive",
+            "192.0.2.10",
+            False,
+        ),
+        (
+            "network.service_inventory",
+            "ip",
+            {"target": "192.0.2.11"},
+            "network.hosts",
+            "passive",
+            "192.0.2.11",
+            True,
+        ),
+        (
+            "web.endpoint_inventory",
+            "web_url",
+            {"base_url": "https://app.example.test"},
+            "web.endpoints",
+            "low_impact",
+            "https://other.example.test",
+            False,
+        ),
+        (
+            "web.endpoint_inventory",
+            "web_url",
+            {"base_url": "https://app.example.test"},
+            "web.endpoints",
+            "low_impact",
+            "https://app.example.test",
+            True,
+        ),
+        (
+            "source.sbom_import",
+            "sbom",
+            {"source_ref": "sbom:sha256:abc"},
+            "source.components",
+            "passive",
+            "sbom:sha256:other",
+            False,
+        ),
+        (
+            "source.sbom_import",
+            "sbom",
+            {"source_ref": "sbom:sha256:abc"},
+            "source.components",
+            "passive",
+            "sbom:sha256:abc",
+            True,
+        ),
+    ],
 )
-def test_network_evidence_is_bound_to_the_selected_target(
-    source_target: str, expected_count: int
+def test_reviewed_evidence_is_bound_to_the_selected_operation_context(
+    operation_id: str,
+    entry_point: str,
+    inputs: dict[str, str],
+    evidence_key: str,
+    impact_profile: str,
+    source_target: str,
+    expected_present: bool,
 ) -> None:
     plan = build_operation_plan(
         engagement={
-            "engagement_id": "engagement-target-binding",
+            "engagement_id": "engagement-context-binding",
             "assessment_profile": "black_box",
-            "execution_impact_profile": "passive",
+            "execution_impact_profile": impact_profile,
             "operating_mode": "manual",
         },
-        operation_id="network.service_inventory",
-        entry_point="ip",
-        inputs={"target": "192.0.2.11"},
+        operation_id=operation_id,
+        entry_point=entry_point,
+        inputs=inputs,
         verified_evidence={
-            "network.hosts": {
+            evidence_key: {
                 "resolver": "operator_reviewed_core_task_artifact",
                 "sources": [{"target": source_target, "integrity_verified": True}],
             },
         },
     )
     verified = {item["key"] for item in plan["verified_evidence"]}
-    assert ("network.hosts" in verified) is (expected_count == 1)
+    assert (evidence_key in verified) is expected_present
