@@ -540,7 +540,8 @@ def save_report(report: ResearchReport) -> int:
                 raise ValueError("Report source content does not match the report SHA-256.")
             media_type = (
                 "application/xml" if report.parser.endswith("_xml")
-                else "application/json" if report.parser.endswith("_json") or report.parser == "json"
+                else "application/json"
+                if report.parser.endswith("_json") or report.parser == "json"
                 else "text/plain"
             )
             connection.execute(
