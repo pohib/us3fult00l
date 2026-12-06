@@ -1101,6 +1101,7 @@ def test_cli_unified_kubernetes_analysis_combines_rbac_changes_and_audit(
 
 
 def test_cli_persists_and_retrieves_kubernetes_assessment_history(tmp_path, capsys) -> None:
+    from vre.main import run
     from vre.storage import create_engagement, create_project
 
     project = create_project("CLI Kubernetes history")
