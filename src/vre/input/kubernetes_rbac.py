@@ -29,7 +29,7 @@ class KubernetesRBACGrant:
 
     @property
     def cluster_scoped(self) -> bool:
-        return self.binding_kind == "ClusterRoleBinding" or self.role_kind == "ClusterRole"
+        return self.binding_kind == "ClusterRoleBinding"
 
 
 def _matches(values: tuple[str, ...], requested: str) -> bool:
@@ -92,14 +92,18 @@ def _risk_indicators(
     if _matches(resources, "pods") and _matches(verbs, "create"):
         risks.append("create_pods")
     if _matches(resources, "roles") or _matches(resources, "clusterroles"):
-        if _matches(verbs, "bind") or _matches(verbs, "escalate") or _matches(verbs, "create") or _matches(verbs, "update") or _matches(verbs, "patch"):
+        rbac_verbs = ("bind", "escalate", "create", "update", "patch")
+        if any(_matches(verbs, verb) for verb in rbac_verbs):
             risks.append("rbac_mutation")
     if _matches(resources, "rolebindings") or _matches(resources, "clusterrolebindings"):
         if any(_matches(verbs, item) for item in ("create", "update", "patch", "delete")):
             risks.append("rbac_binding_mutation")
     if _matches(resources, "serviceaccounts/token") and _matches(verbs, "create"):
         risks.append("service_account_token_creation")
-    if _matches(resources, "users") or _matches(resources, "groups") or _matches(resources, "serviceaccounts"):
+    if any(
+        _matches(resources, resource)
+        for resource in ("users", "groups", "serviceaccounts")
+    ):
         if _matches(verbs, "impersonate"):
             risks.append("impersonation")
     return tuple(dict.fromkeys(risks))
