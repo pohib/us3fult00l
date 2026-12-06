@@ -130,3 +130,63 @@ def test_kubernetes_planner_rejects_non_kubernetes_analysis() -> None:
         assert "Unsupported analysis type" in str(exc)
     else:
         raise AssertionError("unsupported analysis must be rejected")
+
+
+def test_kubernetes_assessment_embeds_planner_output_from_current_rbac_snapshot() -> None:
+    import json
+    from datetime import UTC, datetime
+
+    from vre.input.kubernetes import parse_kubernetes_inventory_json
+    from vre.input.kubernetes_analysis import analyze_kubernetes_assessment
+
+    objects = [
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000101",
+                "name": "secret-reader",
+                "namespace": "production",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["secrets"],
+                "verbs": ["get"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000102",
+                "name": "secret-reader-binding",
+                "namespace": "production",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "secret-reader",
+            },
+            "subjects": [{"kind": "User", "name": "analyst"}],
+        },
+    ]
+    previous = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="planner-integration"
+    )
+    current = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="planner-integration"
+    )
+    result = analyze_kubernetes_assessment(
+        previous,
+        current,
+        (),
+        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=UTC),
+        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
+    )
+
+    planner = result["planner_analysis"]
+    assert planner["planner"] == "deterministic_kubernetes_follow_up"
+    assert planner["cluster_id"] == "planner-integration"
+    assert planner["gap_count"] >= 1
+    assert planner["findings_created"] is False
+    assert planner["attack_graph_edges_created"] is False
+    assert result["findings_created"] is False
+    assert result["attack_graph_edges_created"] is False
