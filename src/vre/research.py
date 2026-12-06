@@ -24,6 +24,10 @@ from vre.correlation.osv_applicability import (
     evaluate_osv_advisory,
 )
 from vre.correlation.purl import canonicalize_purl
+from vre.correlation.redhat_vex import (
+    evaluate_redhat_vex_status,
+    redhat_vex_status_matches_component,
+)
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.exploitdb import ExploitDBClient
 from vre.sources.github_poc import GitHubPoCClient
@@ -523,7 +527,8 @@ def research_components(
     osv_deferred.update(selected_osv_indexes - osv_completed - osv_failed)
 
     # Vendor VEX is queried only for RPM components with an explicit CPE identity.
-    # A vendor status is attached only when both the exact component PURL and product CPE match.
+    # Red Hat's product/component relationship, package identity, and product stream are
+    # matched independently of the installed EVR so fixed-build thresholds can be evaluated.
     vendor_vex_by_component: dict[int, list[VendorVexEvidence]] = {}
     vendor_vex_queries: dict[str, list[int]] = {}
     for index, component in enumerate(components):
@@ -582,25 +587,25 @@ def research_components(
                         component_purl_identity = canonicalize_purl(
                             component.purl
                         )
-                        exact_statuses = (
-                            [
-                                item
-                                for item in vex_document.statuses
-                                if canonicalize_purl(item.component_purl)
-                                == component_purl_identity
-                                and item.product_cpe is not None
-                                and to_cpe23(item.product_cpe) in component_cpes
-                            ]
-                            if component_purl_identity is not None
-                            else []
-                        )
-                        for item in exact_statuses:
-                            if (
-                                item.component_product_id is None
-                                or item.component_purl is None
-                                or item.product_cpe is None
-                            ):
-                                continue
+                        matched_statuses = [
+                            item
+                            for item in vex_document.statuses
+                            if item.component_product_id is not None
+                            and item.component_purl is not None
+                            and item.product_cpe is not None
+                            and redhat_vex_status_matches_component(component, item)
+                        ]
+                        evaluated = [
+                            (item, evaluate_redhat_vex_status(component, item))
+                            for item in matched_statuses
+                        ]
+                        concrete_outcomes = {
+                            result.applicability
+                            for _, result in evaluated
+                            if result.applicability != "unknown"
+                        }
+                        conflicting_streams = len(concrete_outcomes) > 1
+                        for item, result in evaluated:
                             vendor_vex_by_component.setdefault(index, []).append(
                                 VendorVexEvidence(
                                     cve_id=vex_document.cve_id,
@@ -613,12 +618,20 @@ def research_components(
                                     component_purl=item.component_purl,
                                     product_cpe=item.product_cpe,
                                     vendor_fix_urls=list(item.vendor_fix_urls),
+                                    package_applicability=(
+                                        "unknown" if conflicting_streams else result.applicability
+                                    ),
+                                    package_applicability_reason=(
+                                        "Matching Red Hat product streams produce conflicting "
+                                        "package applicability outcomes; stream identity is ambiguous."
+                                        if conflicting_streams else result.reason
+                                    ),
                                 )
                             )
-                        if not exact_statuses:
+                        if not matched_statuses:
                             notes_by_component.setdefault(index, []).append(
                                 f"Red Hat CSAF VEX document for {cve_id} did not contain "
-                                "an exact component PURL and product CPE match."
+                                "a matching Red Hat RPM package identity and product stream."
                             )
         except SourceUnavailableError as exc:
             warnings.append(str(exc))
