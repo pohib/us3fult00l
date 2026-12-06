@@ -974,3 +974,135 @@ def test_kubernetes_named_paths_keep_resource_names_when_targets_are_not_importe
         "watch secrets (core API group)",
     )
     assert any("metadata.name field selector" in item for item in secret_path.conditions)
+
+
+def test_kubernetes_ephemeral_container_injection_respects_subresource_and_resource_names() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000301",
+                "name": "debugger",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["pods/ephemeralcontainers"],
+                "resourceNames": ["api-0"],
+                "verbs": ["patch"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000302",
+                "name": "debugger-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "debugger",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        *[
+            {
+                "kind": "Pod",
+                "metadata": {
+                    "uid": uid,
+                    "name": name,
+                    "namespace": namespace,
+                },
+                "spec": {},
+            }
+            for uid, name, namespace in (
+                ("00000000-0000-0000-0000-000000000303", "api-0", "team-a"),
+                ("00000000-0000-0000-0000-000000000304", "api-1", "team-a"),
+                ("00000000-0000-0000-0000-000000000305", "api-0", "team-b"),
+            )
+        ],
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="ephemeral-container-scope"
+    )
+    grants = analyze_kubernetes_rbac(inventory)
+    paths = analyze_kubernetes_privilege_paths(inventory, grants)
+
+    assert grants[0].risk_indicators == ("pod_ephemeral_container_injection",)
+    candidates = [
+        path for path in paths
+        if path.path_kind == "pod_ephemeral_container_injection"
+    ]
+    assert [
+        (path.target_name, path.target_namespace, path.required_permissions)
+        for path in candidates
+    ] == [
+        (
+            "api-0",
+            "team-a",
+            ("patch pods/ephemeralcontainers (core API group)",),
+        )
+    ]
+    assert candidates[0].status == "potential"
+    assert "successful container start and resulting access" in (
+        candidates[0].missing_evidence
+    )
+
+
+def test_kubernetes_ephemeral_container_injection_without_pod_inventory_keeps_named_target() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000311",
+                "name": "debugger",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["pods/ephemeralcontainers"],
+                "resourceNames": ["payments-api"],
+                "verbs": ["update", "patch"],
+            }],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000312",
+                "name": "debugger-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "debugger",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="ephemeral-container-unknown"
+    )
+    paths = analyze_kubernetes_privilege_paths(
+        inventory, analyze_kubernetes_rbac(inventory)
+    )
+    candidates = [
+        path for path in paths
+        if path.path_kind == "pod_ephemeral_container_injection"
+    ]
+    assert len(candidates) == 1
+    assert candidates[0].target_name == "payments-api"
+    assert candidates[0].target_namespace is None
+    assert candidates[0].required_permissions == (
+        "update pods/ephemeralcontainers (core API group)",
+        "patch pods/ephemeralcontainers (core API group)",
+    )
