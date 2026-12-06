@@ -111,6 +111,26 @@ def test_kubernetes_planner_turns_only_potential_paths_into_evidence_gaps() -> N
     assert result["attack_graph_edges_created"] is False
     assert all(item["tool_executable"] is False for item in result["recommendations"])
     assert all("No command generated" in item["command"] for item in result["recommendations"])
+    assert all(
+        item["evidence_gap_id"] in {gap["gap_id"] for gap in result["evidence_gaps"]}
+        for item in result["recommendations"]
+    )
+    assert all(item["source_domain"].startswith("kubernetes_") for item in result["recommendations"])
+
+    coverage = result["coverage"]
+    assert coverage["overall_status"] == "assessed_with_gaps"
+    assert set(coverage["assessed_domains"]) == {
+        "kubernetes_rbac",
+        "kubernetes_controller_runtime",
+    }
+    assert "kubernetes_rbac" in coverage["domains_with_gaps"]
+    assert "exhaustive" in coverage["interpretation"]
+    assert all(
+        gap["confirmation_status"] == "not_confirmed"
+        and gap["status"] == "unresolved"
+        and gap["source_type"] == "kubernetes_assessment"
+        for gap in result["evidence_gaps"]
+    )
 
 
 def test_kubernetes_planner_is_deterministic_and_rejects_invalid_confirmation_state() -> None:
