@@ -768,3 +768,12 @@ The expanded regression set also verifies that a child event with the right UID 
 - Added negative cases for multiple controller: true ownerReferences, non-controller ownerReferences, missing owner UID targets, and namespace mismatch. Ambiguous or unresolved ownership produces no controller attribution.
 - The analyzer still does not infer a controller identity from audit usernames or promote temporal/structural matches to causal links, findings, or Attack Graph edges.
 
+## Unified Kubernetes assessment result — 2026-12-06
+
+- Added a deterministic read-only aggregation layer combining previous/current inventory summaries, current-snapshot RBAC grants and privilege-path candidates, workload-template changes, normalized Audit Event correlations, workload-to-Pod temporal evidence, and exact-UID controller audit chains.
+- The aggregate preserves source SHA-256 values, explicit capture times, object counts by kind, audit provenance, and per-layer interpretation boundaries.
+- Exposed the same result through CLI command: `aptt assets analyze-kubernetes --cluster-id ... --previous-captured-at ... --current-captured-at ... --audit-events audit.json before.json after.json`.
+- Exposed a read-only engagement-scoped API endpoint: `POST /v1/engagements/{engagement_id}/kubernetes-analysis`. It accepts both snapshot JSON documents, Audit Event JSON, explicit cluster identity, and timezone-aware capture times. It does not import or mutate engagement assets.
+- Static RBAC paths and temporal/audit correlations are returned as analysis evidence only. The aggregate explicitly reports `findings_created=false` and `attack_graph_edges_created=false`; only previously imported explicit inventory relationships remain persisted.
+- This is not yet Core Planner integration, persisted hypothesis lifecycle, or confirmation of authorization, causation, controller identity, runtime access, or privilege escalation.
+
