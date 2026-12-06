@@ -7,7 +7,7 @@ import json
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -234,7 +234,7 @@ class KubernetesWorkloadRuntimeCorrelation:
 def _aware_utc(value: datetime, field_name: str) -> datetime:
     if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{field_name} must be a timezone-aware datetime.")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 def _pod_owners_by_workload(
@@ -333,7 +333,7 @@ def correlate_kubernetes_workload_changes(
                 try:
                     parsed = datetime.fromisoformat(pod.created_at.replace("Z", "+00:00"))
                     if parsed.tzinfo is not None and parsed.utcoffset() is not None:
-                        created_at = parsed.astimezone(timezone.utc)
+                        created_at = parsed.astimezone(UTC)
                 except ValueError:
                     created_at = None
             if created_at is None:
