@@ -24,6 +24,7 @@ _SENSITIVE = re.compile(
 _SUPPORTED_KINDS = {
     "Node", "Namespace", "Deployment", "StatefulSet", "DaemonSet", "Job",
     "CronJob", "ReplicaSet", "Pod", "Service", "EndpointSlice",
+    "Role", "ClusterRole", "RoleBinding", "ClusterRoleBinding", "ServiceAccount",
 }
 _WORKLOAD_KINDS = {
     "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "ReplicaSet",
@@ -59,6 +60,9 @@ class KubernetesInventoryItem(BaseModel):
     selector: dict[str, str] = Field(default_factory=dict)
     endpoint_service_name: str | None = None
     endpoint_pod_uids: list[str] = Field(default_factory=list)
+    rbac_rules: list[dict[str, object]] = Field(default_factory=list)
+    rbac_subjects: list[dict[str, str]] = Field(default_factory=list)
+    role_ref: dict[str, str] = Field(default_factory=dict)
 
 
 class KubernetesInventory(BaseModel):
@@ -298,6 +302,58 @@ def _service_spec(spec: dict[str, Any]) -> tuple[dict[str, object], dict[str, st
     return result, selector
 
 
+def _rbac_rules(value: Any) -> list[dict[str, object]]:
+    """Retain bounded Kubernetes policy rules without copying arbitrary API fields."""
+    result: list[dict[str, object]] = []
+    if not isinstance(value, list):
+        return result
+    for raw in value[:256]:
+        rule = _mapping(raw)
+        normalized: dict[str, object] = {}
+        for field in ("apiGroups", "resources", "resourceNames", "verbs", "nonResourceURLs"):
+            values = rule.get(field)
+            if isinstance(values, list):
+                normalized[field] = [
+                    item[:256] for item in values[:128]
+                    if isinstance(item, str) and item
+                ]
+        if normalized:
+            result.append(normalized)
+    return result
+
+
+def _rbac_subjects(value: Any) -> list[dict[str, str]]:
+    """Normalize binding subjects; never retain token or credential material."""
+    result: list[dict[str, str]] = []
+    if not isinstance(value, list):
+        return result
+    for raw in value[:128]:
+        subject = _mapping(raw)
+        kind = _text(subject.get("kind"), 64)
+        name = _text(subject.get("name"), 256)
+        if kind not in {"User", "Group", "ServiceAccount"} or name is None:
+            continue
+        entry = {"kind": kind, "name": name}
+        namespace = _text(subject.get("namespace"), 256)
+        api_group = _text(subject.get("apiGroup"), 256)
+        if namespace:
+            entry["namespace"] = namespace
+        if api_group:
+            entry["apiGroup"] = api_group
+        result.append(entry)
+    return result
+
+
+def _role_ref(value: Any) -> dict[str, str]:
+    reference = _mapping(value)
+    kind = _text(reference.get("kind"), 64)
+    name = _text(reference.get("name"), 256)
+    api_group = _text(reference.get("apiGroup"), 256)
+    if kind not in {"Role", "ClusterRole"} or not name or not api_group:
+        return {}
+    return {"kind": kind, "name": name, "apiGroup": api_group}
+
+
 def _endpoint_data(raw: dict[str, Any]) -> tuple[str | None, list[str]]:
     labels = _safe_map(_mapping(raw.get("metadata")).get("labels"))
     service_name = _text(labels.get("kubernetes.io/service-name"), 256)
@@ -421,6 +477,21 @@ def parse_kubernetes_inventory_json(
             normalized_spec, selector = _service_spec(spec)
         elif kind == "EndpointSlice":
             endpoint_service_name, endpoint_pod_uids = _endpoint_data(raw)
+        elif kind in {"Role", "ClusterRole"}:
+            rbac_rules = _rbac_rules(raw.get("rules"))
+        elif kind in {"RoleBinding", "ClusterRoleBinding"}:
+            rbac_subjects = _rbac_subjects(raw.get("subjects"))
+            role_ref = _role_ref(raw.get("roleRef"))
+        elif kind == "ServiceAccount":
+            automount = spec.get("automountServiceAccountToken")
+            if isinstance(automount, bool):
+                normalized_spec["automountServiceAccountToken"] = automount
+            pull_secrets = spec.get("imagePullSecrets")
+            if isinstance(pull_secrets, list):
+                normalized_spec["image_pull_secret_names"] = [
+                    name[:256] for entry in pull_secrets[:64]
+                    if (name := _text(_mapping(entry).get("name"), 256))
+                ]
 
         objects.append(KubernetesInventoryItem(
             kind=kind,
@@ -436,6 +507,9 @@ def parse_kubernetes_inventory_json(
             selector=selector,
             endpoint_service_name=endpoint_service_name,
             endpoint_pod_uids=endpoint_pod_uids,
+            rbac_rules=rbac_rules,
+            rbac_subjects=rbac_subjects,
+            role_ref=role_ref,
         ))
 
     if not objects:
