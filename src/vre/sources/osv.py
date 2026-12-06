@@ -10,7 +10,8 @@ import httpx
 from vre.cache import get_cached_payload, set_cached_payload
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
-from vre.core.models import ComponentAdvisory, ComponentAffectedPackage
+from vre.core.models import ComponentAdvisory, ComponentAffectedPackage, ComponentFingerprint
+from vre.correlation.osv_applicability import _component_osv_ecosystem
 from vre.sources.http import request_json
 
 OSV_QUERY_URL = "https://api.osv.dev/v1/query"
@@ -214,6 +215,8 @@ class OSVClient:
         self,
         purl: str,
         version: str | None = None,
+        *,
+        ecosystem: str | None = None,
     ) -> list[ComponentAdvisory]:
         """Query a versioned PURL without duplicating version in the request."""
         normalized = purl.strip()
@@ -234,7 +237,7 @@ class OSVClient:
             raise ValueError("OSV lookup requires an exact component version.")
 
         purl_type = path.split("/", 1)[0].casefold()
-        if purl_type == "deb":
+        if purl_type in {"deb", "apk", "rpm"}:
             query_parts = normalized[4:].split("?", 1)
             qualifiers = (
                 dict(parse_qsl(query_parts[1].split("#", 1)[0], keep_blank_values=True))
@@ -242,24 +245,40 @@ class OSVClient:
                 else {}
             )
             distro = qualifiers.get("distro", "").casefold()
-            if distro.startswith("debian-"):
-                ecosystem = "Debian"
-            elif distro.startswith("ubuntu-"):
-                ecosystem = "Ubuntu"
-            else:
-                raise ValueError(
-                    "Debian-family OSV lookup requires a recognized distro qualifier "
-                    "(debian-* or ubuntu-*)."
-                )
             package_name = final_segment.rsplit("@", 1)[0]
             if not package_name or "/" not in path:
                 raise ValueError("Distro PURL must identify a package name.")
+            if purl_type == "deb":
+                if distro.startswith("debian-"):
+                    resolved_ecosystem = "Debian"
+                elif distro.startswith("ubuntu-"):
+                    resolved_ecosystem = "Ubuntu"
+                else:
+                    raise ValueError(
+                        "Debian-family OSV lookup requires a recognized distro qualifier "
+                        "(debian-* or ubuntu-*)."
+                    )
+            else:
+                probe = ComponentFingerprint(
+                    name=package_name,
+                    version=queried_version,
+                    purl=normalized,
+                    ecosystem=ecosystem,
+                    source_format="cyclonedx",
+                )
+                resolved_ecosystem = _component_osv_ecosystem(probe)
+                if resolved_ecosystem is None:
+                    raise ValueError(
+                        "Distro OSV lookup requires supported, non-conflicting "
+                        "release/product ecosystem metadata."
+                    )
             payload: dict[str, Any] = {
-                "package": {"name": package_name, "ecosystem": ecosystem},
+                "package": {"name": package_name, "ecosystem": resolved_ecosystem},
                 "version": queried_version,
             }
             cache_key = (
-                f"osv:distro:{ecosystem}:{package_name}@{queried_version}:{distro}"
+                f"osv:distro:{resolved_ecosystem}:{package_name}@{queried_version}:"
+                f"{distro or 'explicit'}"
             )
         else:
             payload = {"package": {"purl": normalized}}
