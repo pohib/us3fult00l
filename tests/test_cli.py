@@ -860,8 +860,11 @@ def test_cli_diff_kubernetes_workload_templates(tmp_path: Path, capsys) -> None:
 
     uid = "00000000-0000-0000-0000-000000000421"
 
-    def write_snapshot(path: Path, *, resource_version: str, service_account: str) -> None:
-        path.write_text(json.dumps({
+    def write_snapshot(
+        path: Path, *, resource_version: str, service_account: str,
+        include_new_pod: bool,
+    ) -> None:
+        objects = [{
             "kind": "Deployment",
             "metadata": {
                 "uid": uid,
@@ -873,16 +876,53 @@ def test_cli_diff_kubernetes_workload_templates(tmp_path: Path, capsys) -> None:
                 "serviceAccountName": service_account,
                 "containers": [{"name": "api", "image": "example/api:1"}],
             }}},
-        }), encoding="utf-8")
+        }, {
+            "kind": "Pod",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000422",
+                "name": "api-old",
+                "namespace": "production",
+                "creationTimestamp": "2026-12-06T04:00:00Z",
+                "ownerReferences": [{
+                    "uid": uid, "kind": "Deployment", "name": "api",
+                    "controller": True,
+                }],
+            },
+            "spec": {"serviceAccountName": "api-readonly"},
+        }]
+        if include_new_pod:
+            objects.append({
+                "kind": "Pod",
+                "metadata": {
+                    "uid": "00000000-0000-0000-0000-000000000423",
+                    "name": "api-new",
+                    "namespace": "production",
+                    "creationTimestamp": "2026-12-06T05:30:00Z",
+                    "ownerReferences": [{
+                        "uid": uid, "kind": "Deployment", "name": "api",
+                        "controller": True,
+                    }],
+                },
+                "spec": {"serviceAccountName": "api-admin"},
+            })
+        path.write_text(json.dumps(objects), encoding="utf-8")
 
     before = tmp_path / "before.json"
     after = tmp_path / "after.json"
-    write_snapshot(before, resource_version="1", service_account="api-readonly")
-    write_snapshot(after, resource_version="2", service_account="api-admin")
+    write_snapshot(
+        before, resource_version="1", service_account="api-readonly",
+        include_new_pod=False,
+    )
+    write_snapshot(
+        after, resource_version="2", service_account="api-admin",
+        include_new_pod=True,
+    )
 
     run([
         "assets", "diff-kubernetes-templates", "--cluster-id", "cluster-cli",
         str(before), str(after),
+        "--previous-captured-at", "2026-12-06T05:00:00Z",
+        "--current-captured-at", "2026-12-06T06:00:00Z",
     ])
 
     output = json.loads(capsys.readouterr().out)
@@ -893,3 +933,15 @@ def test_cli_diff_kubernetes_workload_templates(tmp_path: Path, capsys) -> None:
         "template_service_account_name"
     ]
     assert "not proof of actor" in output["interpretation"]
+    assert output["runtime_correlation_count"] == 1
+    correlation = output["runtime_correlations"][0]
+    assert correlation["newly_observed_pod_uids"] == [
+        "00000000-0000-0000-0000-000000000423"
+    ]
+    assert correlation["temporal_assessment"] == (
+        "created_within_window_order_ambiguous"
+    )
+    assert correlation["causal_link_established"] is False
+    assert "resourceVersion is not a timestamp" in (
+        output["runtime_correlation_interpretation"]
+    )
