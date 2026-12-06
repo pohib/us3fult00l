@@ -67,6 +67,7 @@ from vre.storage import (
     get_engagement_findings,
     get_engagement_recommendations,
     get_engagement_timeline,
+    get_kubernetes_assessment_analysis,
     get_project,
     get_recommendation_statuses,
     get_report,
@@ -74,7 +75,6 @@ from vre.storage import (
     get_scope_policy,
     get_task,
     get_task_artifact,
-    get_kubernetes_assessment_analysis,
     import_docker_image_inventory,
     import_docker_inventory,
     import_kubernetes_inventory,
@@ -84,11 +84,11 @@ from vre.storage import (
     list_cwe_hypothesis_events,
     list_engagements,
     list_finding_events,
+    list_kubernetes_assessment_analyses,
     list_projects,
     list_reports,
     list_scope_decisions,
     list_scope_policy_history,
-    list_kubernetes_assessment_analyses,
     list_task_artifacts,
     list_task_events,
     list_tasks,
@@ -104,8 +104,7 @@ from vre.storage import (
     update_finding_status,
     update_recommendation_status,
     verify_database_connection,
-)
-from vre.tools.registry import create_default_tool_registry
+)from vre.tools.registry import create_default_tool_registry
 
 
 @asynccontextmanager
