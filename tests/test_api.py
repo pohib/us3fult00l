@@ -2479,6 +2479,98 @@ def test_core_operation_plans_are_persisted_and_retrievable() -> None:
     assert detail.json()["request"]["entry_point"] == "kubernetes_cluster"
 
 
+def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
+    project = client.post("/v1/projects", json={"name": "Core task handoff"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Core handoff engagement",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    base = f"/v1/engagements/{engagement['engagement_id']}"
+    planned = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "kubernetes.inventory_import",
+            "entry_point": "kubernetes_cluster",
+            "inputs": {"cluster_id": "handoff-cluster"},
+        },
+    )
+    assert planned.status_code == 200
+    plan = planned.json()
+    assert plan["status"] == "ready_for_analysis"
+
+    payload = {
+        "target": "kubernetes://handoff-cluster",
+        "tool_id": "kubectl",
+        "idempotency_key": "core-plan-handoff-001",
+        "created_by": "handoff-operator",
+    }
+    response = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/tasks",
+        json=payload,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    task = body["task"]
+    assert task["status"] == "awaiting_operator"
+    assert task["action"] == "passive_collection"
+    assert task["scope_decision_id"]
+    assert task["input"]["aptt_core_operation"] == {
+        "plan_id": plan["plan_id"],
+        "plan_sha256": plan["plan_sha256"],
+        "operation_id": "kubernetes.inventory_import",
+        "entry_point": "kubernetes_cluster",
+    }
+    assert task["input"]["operator_inputs"] == {"cluster_id": "handoff-cluster"}
+    assert body["handoff"] == {
+        "scope_rechecked": True,
+        "impact_profile_rechecked": True,
+        "operating_mode_applied": True,
+        "automatic_execution": False,
+    }
+
+    repeated = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/tasks",
+        json=payload,
+    )
+    assert repeated.status_code == 200
+    assert repeated.json()["task"]["task_id"] == task["task_id"]
+
+
+def test_core_operation_plan_handoff_rejects_unready_plan() -> None:
+    project = client.post("/v1/projects", json={"name": "Unready Core handoff"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={"name": "Missing prerequisites", "scope_mode": "unscoped"},
+    ).json()
+    base = f"/v1/engagements/{engagement['engagement_id']}"
+    planned = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "kubernetes.rbac_path_review",
+            "entry_point": "kubernetes_inventory",
+            "inputs": {"cluster_id": "missing-evidence-cluster"},
+        },
+    )
+    assert planned.status_code == 200
+    assert planned.json()["status"] == "needs_prerequisites"
+    response = client.post(
+        f"{base}/operation-plans/{planned.json()['plan_id']}/tasks",
+        json={
+            "target": "kubernetes://missing-evidence-cluster",
+            "tool_id": "kubectl",
+            "idempotency_key": "unready-plan-handoff-001",
+            "created_by": "handoff-operator",
+        },
+    )
+    assert response.status_code == 409
+    assert "ready Core operation plan" in response.json()["detail"]
+
+
 def test_core_operation_plan_history_is_engagement_scoped() -> None:
     project = client.post("/v1/projects", json={"name": "Plan isolation"}).json()
     first = client.post(

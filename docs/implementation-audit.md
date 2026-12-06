@@ -912,3 +912,14 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - API now returns `plan_id`, digest and creation metadata, and exposes bounded history/detail endpoints.
 - CLI plan evaluation persists snapshots and `aptt operations history` reads them.
 - No task is created and no tool is executed by plan persistence. Next integration must explicitly hand a selected branch to the existing Task Manager, preserving its queue-time Scope/impact and approval checks.
+
+
+## Explicit Core plan → Task Manager handoff — 2026-12-06
+
+- Added `POST /v1/engagements/{engagement_id}/operation-plans/{plan_id}/tasks` for explicit operator-selected handoff.
+- Handoff requires an active engagement, an integrity-verified stored plan, `ready_for_analysis` status, and a registered operation/entry-point pair.
+- The requested action category is not accepted from the client. It is derived from the current Core operation registry and passed to the existing `create_task` lifecycle.
+- Concrete target, tool ID, actor and idempotency key are explicit operator inputs. The task stores plan ID/digest and operation lineage alongside the original planner inputs.
+- Existing queue-time Scope and execution-impact checks, operating-mode behavior, approval gates and Task audit events remain in force. No automatic start or dispatch is performed.
+- Regression tests cover ready-plan handoff, lineage, idempotent retry and rejection of an unready plan.
+- Remaining: ingest Task Result and immutable artifacts as provenance-backed canonical evidence, replan from actual result state, expose equivalent CLI/GUI workflows, and broaden trusted evidence resolution.

@@ -183,6 +183,17 @@ class CoreOperationPlanRequest(BaseModel):
     )
 
 
+class CoreOperationTaskHandoffRequest(BaseModel):
+    """Explicitly hand one ready Core plan to the normal Task Manager."""
+
+    target: str = Field(min_length=1, max_length=2048)
+    tool_id: str = Field(min_length=1, max_length=128)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    created_by: str = Field(min_length=1, max_length=256)
+    approval_required: bool = False
+    third_party: bool | None = None
+
+
 class CweHypothesisCreateRequest(BaseModel):
     """Create a CWE mapping hypothesis for an engagement finding."""
 

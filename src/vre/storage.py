@@ -2480,11 +2480,7 @@ def list_projects() -> list[ProjectRecord]:
         ProjectRecord(
             **{
                 **dict(row),
-                "created_at": (
-            row["created_at"].isoformat()
-            if isinstance(row["created_at"], datetime)
-            else row["created_at"]
-        ),
+                "created_at": row["created_at"],
                 "updated_at": row["updated_at"],
             }
         )
@@ -4627,7 +4623,11 @@ def _core_operation_plan_record(row: Any) -> dict[str, object]:
         "plan": plan,
         "plan_sha256": row["plan_sha256"],
         "created_by": row["created_by"],
-        "created_at": row["created_at"],
+        "created_at": (
+            row["created_at"].isoformat()
+            if isinstance(row["created_at"], datetime)
+            else row["created_at"]
+        ),
     }
 
 

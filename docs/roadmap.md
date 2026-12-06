@@ -1560,3 +1560,14 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - API operation-plan evaluation now appends a snapshot and returns its stable plan ID/digest. Added bounded engagement history and single-plan retrieval endpoints.
 - CLI `aptt operations history --engagement-id ...` reads the same persisted history; `aptt operations plan` now persists its result.
 - Plans are snapshots only: they do not create tasks, approve actions, or execute tools. Task lifecycle integration and result-driven replanning remain open.
+
+
+### Explicit Core plan → Task Manager handoff — 2026-12-06
+
+- Added an operator-triggered API handoff from a persisted Core operation plan to the existing Task Manager.
+- Only a plan with `ready_for_analysis` status and a still-registered operation/entry-point pair can be handed off.
+- The operation action category is resolved from the server-side registry; callers cannot lower or substitute it. The operator must explicitly supply the concrete target, tool ID, actor and idempotency key.
+- Task input preserves the immutable plan ID, SHA-256 digest, operation ID, entry point and original operator inputs.
+- Task creation uses the existing storage lifecycle, so engagement status, current Scope decision, execution-impact ceiling, operating mode and approval requirements remain authoritative. The handoff does not start or dispatch a task.
+- API tests cover successful handoff, plan lineage, idempotency, normal Task Manager status and rejection of plans with missing prerequisites.
+- Still open: task-result/artifact ingestion into canonical evidence, result-driven replanning, CLI/GUI handoff parity, and broader operation coverage.
