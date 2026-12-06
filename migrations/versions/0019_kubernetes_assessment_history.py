@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0019_kubernetes_assessment_history"
+revision = "0019_k8s_assessment_history"
 down_revision = "0018_kubernetes_rbac_inventory"
 branch_labels = None
 depends_on = None
