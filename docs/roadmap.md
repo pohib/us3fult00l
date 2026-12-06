@@ -1369,3 +1369,12 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - RoleBinding remains namespace-scoped even when referencing ClusterRole. resourceNames are exact. ServiceAccount subjects with omitted namespace use the RoleBinding namespace; ClusterRoleBinding subjects without namespace remain unresolved.
 - Pod exec does not imply access to the target Pod's API token. Token mount state accounts for Pod override, ServiceAccount setting, and unknown effective/default behavior. No token, Secret data, admission decision, or runtime credential is collected.
 - Static candidates do not establish admission acceptance, quota/scheduling feasibility, successful TokenRequest, authentication, RBAC escalation-check bypass, network reachability, or command execution. Runtime verification and Planner integration remain future work.
+
+
+### Kubernetes RBAC inventory follow-up — 2026-12-06
+
+- [x] Surface evidence-linked RBAC grants and potential privilege paths in Kubernetes inventory import API and CLI responses.
+- [x] Preserve a strict boundary between static potential paths and persisted Attack Graph relationships; only explicit inventory relationships are persisted.
+- [x] Cover core/RBAC API-group semantics, Secret get/list/watch, and delete-only RoleBinding permissions.
+- [x] Bound grant/path materialization and fail explicitly when analysis limits are exceeded.
+- [ ] Correlate candidate paths with runtime authorization checks, token evidence, workload execution, and observed post-exploitation context before any path can be promoted to confirmed.
