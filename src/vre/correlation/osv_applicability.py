@@ -434,7 +434,9 @@ def _rpm_component_osv_ecosystem(component: ComponentFingerprint) -> str | None:
     base = _RPM_NAMESPACE_ECOSYSTEMS.get(namespace)
     if base is None:
         return None
-    qualifiers = dict(parse_qsl(query.split("#", 1)[0], keep_blank_values=True)) if separator else {}
+    qualifiers = (
+        dict(parse_qsl(query.split("#", 1)[0], keep_blank_values=True)) if separator else {}
+    )
     distro = qualifiers.get("distro", "").casefold()
     explicit = component.ecosystem.strip() if component.ecosystem else None
 
