@@ -237,6 +237,18 @@ class OSVClient:
             raise ValueError("OSV lookup requires an exact component version.")
 
         purl_type = path.split("/", 1)[0].casefold()
+        if purl_type == "rpm":
+            query_parts = normalized[4:].split("?", 1)
+            qualifiers = (
+                dict(parse_qsl(query_parts[1].split("#", 1)[0], keep_blank_values=True))
+                if len(query_parts) == 2
+                else {}
+            )
+            raw_epoch = qualifiers.get("epoch", "0")
+            if not raw_epoch.isdigit() or ":" in queried_version:
+                raise ValueError("RPM PURL epoch must be a non-negative integer.")
+            if int(raw_epoch) > 0:
+                queried_version = f"{int(raw_epoch)}:{queried_version}"
         if purl_type in {"deb", "apk", "rpm"}:
             query_parts = normalized[4:].split("?", 1)
             qualifiers = (
