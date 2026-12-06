@@ -194,7 +194,8 @@ def research_components(
                     not purl_versioned and not component.version
                 ):
                     notes_by_component.setdefault(index, []).append(
-                        "OSV lookup not attempted: PURL and component record contain no exact version."
+                        "OSV lookup not attempted: PURL and component record contain "
+                        "no exact version."
                     )
                 else:
                     query_key = purl if purl_versioned else f"{purl}@{component.version}"
