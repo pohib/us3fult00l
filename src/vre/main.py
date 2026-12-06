@@ -33,6 +33,7 @@ from vre.input.kubernetes import (
     parse_kubernetes_inventory_json,
 )
 from vre.input.kubernetes_audit_chain import correlate_kubernetes_controller_audit_chains
+from vre.input.kubernetes_analysis import analyze_kubernetes_assessment
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
@@ -354,6 +355,16 @@ def _build_parser() -> argparse.ArgumentParser:
         "--audit-events",
         help="Optional Kubernetes audit Event/EventList JSON for event correlation.",
     )
+    asset_analyze_kubernetes = asset_sub.add_parser(
+        "analyze-kubernetes",
+        help="Combine two Kubernetes snapshots, RBAC analysis and Audit Events.",
+    )
+    asset_analyze_kubernetes.add_argument("--cluster-id", required=True)
+    asset_analyze_kubernetes.add_argument("--previous-captured-at", required=True)
+    asset_analyze_kubernetes.add_argument("--current-captured-at", required=True)
+    asset_analyze_kubernetes.add_argument("--audit-events", required=True)
+    asset_analyze_kubernetes.add_argument("previous")
+    asset_analyze_kubernetes.add_argument("current")
     asset_list = asset_sub.add_parser("list", help="List assets linked to an engagement.")
     asset_list.add_argument("--engagement-id", required=True)
     asset_show = asset_sub.add_parser("show", help="Show an asset in an engagement context.")
@@ -1166,6 +1177,33 @@ def run(argv: Sequence[str] | None = None) -> None:
                 )
                 imported["rbac_analysis"] = analysis
                 print(json.dumps(imported, ensure_ascii=False, indent=2))
+            elif args.asset_action == "analyze-kubernetes":
+                snapshots = []
+                for input_path in (args.previous, args.current):
+                    with Path(input_path).open(
+                        "r", encoding="utf-8", newline=""
+                    ) as inventory_stream:
+                        raw_inventory = _read_bounded_input(inventory_stream)
+                    snapshots.append(parse_kubernetes_inventory_json(
+                        raw_inventory, cluster_id=args.cluster_id
+                    ))
+                with Path(args.audit_events).open(
+                    "r", encoding="utf-8", newline=""
+                ) as audit_stream:
+                    raw_audit = _read_bounded_input(audit_stream)
+                audit_events = parse_kubernetes_audit_events_json(raw_audit)
+                result = analyze_kubernetes_assessment(
+                    snapshots[0],
+                    snapshots[1],
+                    audit_events,
+                    previous_captured_at=datetime.fromisoformat(
+                        args.previous_captured_at.replace("Z", "+00:00")
+                    ),
+                    current_captured_at=datetime.fromisoformat(
+                        args.current_captured_at.replace("Z", "+00:00")
+                    ),
+                )
+                print(json.dumps(result, ensure_ascii=False, indent=2))
             elif args.asset_action == "diff-kubernetes-templates":
                 snapshots = []
                 for input_path in (args.previous, args.current):
