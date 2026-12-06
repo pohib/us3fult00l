@@ -135,3 +135,40 @@ def test_retained_pod_uid_is_not_reported_as_new_controller_runtime_chain():
               "2026-12-06T05:30:02Z", "a3"),
     ]
     assert correlate(before, after, raw) == ()
+
+
+
+def standalone_job_inventory(children, image):
+    objects = [{
+        "kind": "Job",
+        "metadata": {"uid": uid(30), "name": "batch-run", "namespace": "apps"},
+        "spec": {"template": {"spec": {
+            "containers": [{"name": "worker", "image": image}]
+        }}},
+    }]
+    if children:
+        objects.append({
+            "kind": "Pod",
+            "metadata": {"uid": uid(31), "name": "batch-run-pod", "namespace": "apps",
+                         "ownerReferences": [{"kind": "Job", "name": "batch-run",
+                                              "uid": uid(30), "controller": True}]},
+            "spec": {"containers": [{"name": "worker", "image": image}]},
+        })
+    return parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="cluster-a")
+
+
+def test_standalone_job_direct_pod_chain():
+    before = standalone_job_inventory(False, "worker:v1")
+    after = standalone_job_inventory(True, "worker:v2")
+    raw = [
+        event(uid(30), "batch-run", "jobs", "batch",
+              "2026-12-06T05:30:00Z", "j1", "patch"),
+        event(uid(31), "batch-run-pod", "pods", "",
+              "2026-12-06T05:30:01Z", "j2"),
+    ]
+    chains = correlate(before, after, raw)
+    assert len(chains) == 1
+    assert [part.split("[")[0] for part in chains[0].object_chain] == [
+        "Job/batch-run", "Pod/batch-run-pod"
+    ]
+    assert chains[0].sequence_assessment == "exact_uid_audit_sequence_temporally_compatible"

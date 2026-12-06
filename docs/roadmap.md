@@ -1450,7 +1450,8 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [ ] Correlate exact workload mutation time, API audit records, admission decisions, and controller reconciliation before making causal claims or promoting any path to confirmed.
 
 
-- [x] Trace changed Deployment → ReplicaSet → Pod and CronJob → Job → Pod structures using exact ownerReference UIDs; also support Job → Pod and direct StatefulSet/DaemonSet → Pod chains.
+- [x] Trace changed Deployment → ReplicaSet → Pod and CronJob → Job → Pod structures using exact ownerReference UIDs; implementation supports Job → Pod and direct StatefulSet/DaemonSet → Pod chains.
 - [x] Require exact-UID, in-window, ResponseComplete 2xx audit events for changed workload, intermediate object creation, and Pod creation; preserve missing events as gaps.
 - [x] Retain actor usernames as metadata only; do not infer controller identity or causal linkage from usernames or event order.
+- [ ] Add dedicated regression fixtures for standalone Job → Pod and direct DaemonSet → Pod chains; verify multiple child Pods and ambiguous/missing controller ownerReferences.
 - [ ] Correlate admission patch semantics, controller reconciliation decisions, and runtime access before confirming any causal or privilege-escalation path.
