@@ -5,7 +5,6 @@ from dataclasses import asdict, dataclass
 
 from vre.input.kubernetes import KubernetesInventory, KubernetesInventoryItem
 
-
 _MAX_RBAC_GRANTS = 100_000
 _MAX_PRIVILEGE_PATHS = 50_000
 
