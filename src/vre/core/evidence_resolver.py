@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+from urllib.parse import urlsplit
 from collections.abc import Callable, Mapping, Sequence
 
 
@@ -14,6 +15,7 @@ def resolve_core_evidence_sources(
     load_kubernetes_analysis: Callable[[str, str], dict[str, object] | None],
     load_sbom_document: Callable[[str, int], dict[str, object] | None] | None = None,
     load_network_report: Callable[[str, int], dict[str, object] | None] | None = None,
+    load_web_report: Callable[[str, int], dict[str, object] | None] | None = None,
 ) -> dict[str, dict[str, object]]:
     """Resolve immutable Kubernetes analysis records within one engagement.
 
@@ -151,6 +153,105 @@ def resolve_core_evidence_sources(
                 )
                 item["sources"].append(dict(provenance))
             continue
+        if source_type == "web_report_artifact":
+            if load_web_report is None or not source_id.isdecimal():
+                raise ValueError("Web evidence requires a valid engagement report ID.")
+            report_id = int(source_id)
+            identity = (str(source_type), str(report_id))
+            if identity in seen:
+                continue
+            seen.add(identity)
+            record = load_web_report(engagement_id, report_id)
+            if record is None:
+                raise ValueError("Web report evidence was not found in this engagement.")
+            content = record.get("content")
+            digest = record.get("sha256")
+            report = record.get("report")
+            if (
+                record.get("engagement_id") != engagement_id
+                or record.get("report_id") != report_id
+                or not isinstance(content, bytes)
+                or not _is_sha256(digest)
+                or hashlib.sha256(content).hexdigest() != digest
+                or record.get("size_bytes") != len(content)
+                or not isinstance(report, dict)
+                or report.get("source_sha256") != digest
+            ):
+                raise ValueError("Web report evidence failed ownership or integrity validation.")
+            if report.get("parser") not in {"zap_xml", "burp_xml", "nuclei_json", "nuclei_text", "nikto_text"}:
+                raise ValueError("Web report evidence uses an unsupported scanner format.")
+            base_url = source.get("base_url")
+            expected_origin = _web_origin(base_url)
+            findings = report.get("findings")
+            if not isinstance(findings, list) or not findings:
+                raise ValueError("Web report evidence has no normalized endpoint findings.")
+            endpoints: list[dict[str, object]] = []
+            api_endpoints: list[dict[str, object]] = []
+            seen_endpoints: set[tuple[str, str]] = set()
+            for finding in findings:
+                if not isinstance(finding, dict):
+                    raise ValueError("Web report contains an invalid normalized finding.")
+                raw = finding.get("raw") if isinstance(finding.get("raw"), dict) else {}
+                candidate = finding.get("matched_at") or raw.get("url")
+                if not isinstance(candidate, str) or not candidate.strip():
+                    raise ValueError("Every web finding must identify an absolute endpoint URL.")
+                parsed = _web_url(candidate)
+                if parsed is None or parsed[0] != expected_origin:
+                    raise ValueError("Web report contains an endpoint outside the selected base URL origin.")
+                _origin, normalized_url, path = parsed
+                method = raw.get("method")
+                method_value = str(method).upper() if isinstance(method, str) and method.strip() else None
+                identity_key = (method_value or "", normalized_url)
+                if identity_key in seen_endpoints:
+                    continue
+                seen_endpoints.add(identity_key)
+                endpoint = {
+                    "url": normalized_url,
+                    "path": path,
+                    "method": method_value,
+                    "finding_id": finding.get("finding_id"),
+                    "title": finding.get("title"),
+                    "severity": finding.get("severity"),
+                    "source": finding.get("source"),
+                }
+                endpoints.append(endpoint)
+                lowered_path = path.casefold()
+                if (
+                    lowered_path.startswith(("/api/", "/api", "/graphql", "/swagger", "/openapi"))
+                    or "/v1/" in lowered_path
+                    or "/v2/" in lowered_path
+                ):
+                    api_endpoints.append(endpoint)
+            if not endpoints:
+                raise ValueError("Web report evidence has no target-bound endpoints.")
+            provenance = {
+                "source_type": "web_report_artifact",
+                "source_id": str(report_id),
+                "source_ref": f"report:{report_id}",
+                "engagement_id": engagement_id,
+                "base_url": str(base_url),
+                "artifact_sha256": digest,
+                "artifact_size_bytes": len(content),
+                "media_type": record.get("media_type"),
+                "source_name": record.get("source_name"),
+                "parser": report.get("parser"),
+                "finding_count": len(findings),
+                "endpoint_count": len(endpoints),
+                "api_endpoint_count": len(api_endpoints),
+                "integrity_verified": True,
+                "ownership_verified": True,
+                "base_url_binding_verified": True,
+            }
+            item = resolved.setdefault(
+                "web.endpoints", {"resolver": "engagement_web_report", "sources": []}
+            )
+            item["sources"].append(dict(provenance, endpoints=endpoints))
+            if api_endpoints:
+                item = resolved.setdefault(
+                    "web.api_surface", {"resolver": "engagement_web_report", "sources": []}
+                )
+                item["sources"].append(dict(provenance, endpoints=api_endpoints))
+            continue
         if source_type == "sbom_report_artifact":
             if load_sbom_document is None or not source_id.isdecimal():
                 raise ValueError("SBOM evidence requires a valid engagement report ID.")
@@ -271,3 +372,40 @@ def _is_sha256(value: object) -> bool:
         and len(value) == 64
         and all(character in "0123456789abcdef" for character in value)
     )
+
+
+def _web_url(value: object) -> tuple[tuple[str, str, int], str, str] | None:
+    """Parse an absolute HTTP(S) URL and return strict origin, URL and path."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = urlsplit(value.strip())
+        if (
+            parsed.scheme.lower() not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+        ):
+            return None
+        scheme = parsed.scheme.lower()
+        hostname = parsed.hostname.rstrip(".").casefold()
+        port = parsed.port or (443 if scheme == "https" else 80)
+        origin = (scheme, hostname, port)
+        host_display = f"[{hostname}]" if ":" in hostname else hostname
+        default_port = (scheme == "https" and port == 443) or (scheme == "http" and port == 80)
+        netloc = host_display if default_port else f"{host_display}:{port}"
+        path = parsed.path or "/"
+        normalized = f"{scheme}://{netloc}{path}"
+        return origin, normalized, path
+    except ValueError:
+        return None
+
+
+def _web_origin(value: object) -> tuple[str, str, int]:
+    """Validate the selected application base URL and return its exact origin."""
+    parsed = _web_url(value)
+    if parsed is None:
+        raise ValueError("Web report evidence requires a valid absolute HTTP(S) base_url.")
+    return parsed[0]
