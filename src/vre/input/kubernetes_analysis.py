@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import datetime
+import hashlib
+import json
 
 from vre.input.kubernetes import (
     KubernetesAuditEvent,
@@ -13,7 +15,11 @@ from vre.input.kubernetes import (
     diff_kubernetes_workload_templates,
 )
 from vre.input.kubernetes_audit_chain import correlate_kubernetes_controller_audit_chains
-from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
+from vre.input.kubernetes_rbac import (
+    analyze_kubernetes_privilege_paths,
+    analyze_kubernetes_rbac,
+    summarize_kubernetes_privilege_analysis,
+)
 
 
 def _inventory_summary(inventory: KubernetesInventory) -> dict[str, object]:
@@ -27,6 +33,107 @@ def _inventory_summary(inventory: KubernetesInventory) -> dict[str, object]:
         "object_counts_by_kind": dict(sorted(counts.items())),
         "warning_count": len(inventory.warnings),
         "warnings": list(inventory.warnings),
+    }
+
+
+
+def _record_fingerprint(record: dict[str, object]) -> str:
+    encoded = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _diff_record_sets(
+    previous_records: list[dict[str, object]],
+    current_records: list[dict[str, object]],
+    *,
+    identity_fields: tuple[str, ...],
+) -> dict[str, object]:
+    def indexed(records: list[dict[str, object]]) -> dict[tuple[object, ...], dict[str, object]]:
+        result: dict[tuple[object, ...], dict[str, object]] = {}
+        for record in records:
+            identity = tuple(record.get(field) for field in identity_fields)
+            if identity in result:
+                raise ValueError("Kubernetes RBAC snapshot contains duplicate record identity.")
+            result[identity] = record
+        return result
+
+    previous = indexed(previous_records)
+    current = indexed(current_records)
+    changes: list[dict[str, object]] = []
+    for identity in sorted(set(previous) | set(current), key=repr):
+        before = previous.get(identity)
+        after = current.get(identity)
+        if before is None:
+            status = "added"
+        elif after is None:
+            status = "removed"
+        elif _record_fingerprint(before) != _record_fingerprint(after):
+            status = "modified"
+        else:
+            status = "unchanged"
+        changes.append({
+            "status": status,
+            "identity": list(identity),
+            "previous": before,
+            "current": after,
+        })
+    counts = {
+        status: sum(item["status"] == status for item in changes)
+        for status in ("added", "removed", "modified", "unchanged")
+    }
+    return {
+        "previous_count": len(previous_records),
+        "current_count": len(current_records),
+        "change_count": sum(counts[key] for key in ("added", "removed", "modified")),
+        "counts": counts,
+        "items": changes,
+    }
+
+
+def diff_kubernetes_rbac_analysis(
+    previous_inventory: KubernetesInventory,
+    current_inventory: KubernetesInventory,
+) -> dict[str, object]:
+    """Compare explicit RBAC grants and derived privilege candidates across snapshots."""
+    if previous_inventory.cluster_id != current_inventory.cluster_id:
+        raise ValueError("Kubernetes RBAC snapshots must belong to the same cluster.")
+
+    previous_grants = analyze_kubernetes_rbac(previous_inventory)
+    current_grants = analyze_kubernetes_rbac(current_inventory)
+    previous_paths = analyze_kubernetes_privilege_paths(previous_inventory, previous_grants)
+    current_paths = analyze_kubernetes_privilege_paths(current_inventory, current_grants)
+
+    grants = _diff_record_sets(
+        [asdict(item) for item in previous_grants],
+        [asdict(item) for item in current_grants],
+        identity_fields=(
+            "binding_uid", "subject_kind", "subject_name", "subject_namespace",
+            "role_uid", "rule_index",
+        ),
+    )
+    paths = _diff_record_sets(
+        [asdict(item) for item in previous_paths],
+        [asdict(item) for item in current_paths],
+        identity_fields=(
+            "path_kind", "actor_kind", "actor_name", "actor_namespace",
+            "target_kind", "target_name", "target_namespace", "binding_uid",
+            "role_uid", "rule_index", "action_binding_uid", "action_role_uid",
+            "action_rule_index",
+        ),
+    )
+    return {
+        "analysis_kind": "rbac_snapshot_delta",
+        "cluster_id": current_inventory.cluster_id,
+        "grants": grants,
+        "privilege_paths": paths,
+        "interpretation": (
+            "Added, removed and modified records describe configuration-derived RBAC "
+            "differences only. They do not prove effective authorization, credential "
+            "availability, exploitation, or successful privilege escalation."
+        ),
+        "confirmation_status": "not_confirmed",
+        "findings_created": False,
+        "attack_graph_edges_created": False,
     }
 
 
@@ -74,6 +181,9 @@ def analyze_kubernetes_assessment(
         current_captured_at=current_captured_at,
     )
     rbac_analysis = summarize_kubernetes_privilege_analysis(current_inventory)
+    rbac_analysis["snapshot_delta"] = diff_kubernetes_rbac_analysis(
+        previous_inventory, current_inventory
+    )
 
     return {
         "analysis_type": "kubernetes_inventory_rbac_temporal",
