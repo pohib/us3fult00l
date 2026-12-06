@@ -19,11 +19,11 @@ from vre.core.models import (
 )
 from vre.correlation.cpe import to_cpe23
 from vre.correlation.identity import normalize_cpe_identity, normalize_product_identity
-from vre.correlation.purl import canonicalize_purl
 from vre.correlation.osv_applicability import (
     _component_osv_ecosystem,
     evaluate_osv_advisory,
 )
+from vre.correlation.purl import canonicalize_purl
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.exploitdb import ExploitDBClient
 from vre.sources.github_poc import GitHubPoCClient
