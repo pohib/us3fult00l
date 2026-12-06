@@ -2680,8 +2680,6 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
 
     # A reviewed artifact must stop satisfying prerequisites if its Task
     # lineage is later found to differ from the immutable plan snapshot.
-    from vre.storage import _connect
-
     original_task_input = handoff.json()["task"]["input"]
     tampered_task_input = json.loads(json.dumps(original_task_input))
     tampered_task_input["aptt_core_operation"]["plan_sha256"] = "0" * 64
