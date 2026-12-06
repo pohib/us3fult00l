@@ -167,7 +167,8 @@ class CoreEvidenceSourceReference(BaseModel):
     """Reference one immutable, engagement-scoped source record."""
 
     source_type: Literal[
-        "kubernetes_assessment_analysis", "sbom_report_artifact", "network_report_artifact"
+        "kubernetes_assessment_analysis", "sbom_report_artifact", "network_report_artifact",
+        "web_report_artifact"
     ]
     source_id: str = Field(min_length=1, max_length=128)
 
