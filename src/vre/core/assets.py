@@ -31,6 +31,9 @@ AssetType = Literal[
     "k8s_workload",
     "k8s_pod",
     "k8s_service",
+    "k8s_rbac_role",
+    "k8s_rbac_binding",
+    "k8s_service_account",
 ]
 AssetConfidence = Literal["high", "medium", "low", "unverified"]
 
@@ -42,7 +45,8 @@ def normalize_asset_value(asset_type: AssetType, value: str) -> str:
         "application", "cloud_resource", "device", "software_component", "host",
         "container_instance", "container_image", "oci_image", "sbom_document",
         "k8s_cluster", "k8s_node", "k8s_namespace", "k8s_workload", "k8s_pod",
-        "k8s_service",
+        "k8s_service", "k8s_rbac_role", "k8s_rbac_binding",
+        "k8s_service_account",
     }:
         raise ValueError("Unsupported asset type.")
     candidate = value.strip()
@@ -140,6 +144,9 @@ AssetRelationshipType = Literal[
     "schedules_pod",
     "selects_pod",
     "routes_to_pod",
+    "binds_subject",
+    "grants_role",
+    "uses_service_account",
 ]
 
 
