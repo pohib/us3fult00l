@@ -822,3 +822,18 @@ The expanded regression set also verifies that a child event with the right UID 
 - The unified analyze_kubernetes_assessment() result now includes planner_analysis; API and CLI consumers receive the same deterministic plan and persisted assessment history includes it in the canonical result digest.
 - Regression tests cover grouping, determinism, invalid confirmation state, exclusion of non-potential paths, temporal evidence gaps, and end-to-end embedding into unified Kubernetes assessment output.
 - Remaining: connect evidence-gap records to the engagement-wide Core Planner/coverage model and task creation workflow. This initial Kubernetes planner is deliberately a read-only evidence-planning adapter, not yet the full cross-domain Core Planner.
+
+
+## Shared engagement evidence gaps and Kubernetes coverage projection
+
+- Added canonical Core models for evidence gaps and coverage dimensions. Evidence gaps carry stable identity, domain, source type/reference, subject references, unresolved status, required evidence, conditions, and provenance.
+- Kubernetes Planner now validates its emitted gaps against the shared model and emits a bounded coverage summary for RBAC and controller/runtime evidence.
+- Recommendations use the shared FollowUpRecommendation contract and include explicit evidence-gap, source-domain, and source-reference links.
+- Added engagement API projections:
+  - GET /v1/engagements/{engagement_id}/evidence-gaps
+  - GET /v1/engagements/{engagement_id}/coverage
+- Projections use only the newest integrity-verified immutable Kubernetes analysis per cluster, avoiding accidental aggregation of stale historical gaps as current state.
+- Coverage counts are evidence counts and unresolved gaps, not percentages or claims of exhaustive testing. The projection preserves per-cluster analysis IDs and result hashes.
+- No gap status is changed by retrieval. No task is created, no command is executed, and no Finding or Attack Graph edge is materialized.
+- Regression tests cover the canonical schema, recommendation linkage, latest-analysis projection, and API aggregation.
+- Remaining: generalize evidence-gap producers across non-Kubernetes domains; add an explicit operator-selected recommendation-to-task bridge that delegates all decisions to the normal task, Scope, impact, mode, approval, and audit lifecycle.
