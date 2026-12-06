@@ -395,6 +395,8 @@ def test_cyclonedx_imports_explicit_rpm_source_distribution_purl() -> None:
     [
         "https://example.test/openssl.src.rpm",
         "pkg:rpm/rocky-linux/openssl@3.0.7-18.el9?arch=src&distro=rocky-9",
+        "pkg:rpm/redhat/openssl@3.0.7-18.el9_2?arch=src&distro=rhel-8",
+        "pkg:rpm/redhat/openssl@3.0.7-18.el9_2?arch=src",
         "pkg:rpm/redhat/openssl@3.0.7-18.el9_2?arch=x86_64&distro=rhel-9",
         "pkg:rpm/redhat/openssl?arch=src&distro=rhel-9",
     ],
