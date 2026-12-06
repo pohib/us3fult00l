@@ -23,6 +23,7 @@ from vre.api.schemas import (
     EngagementCreateRequest,
     EngagementStatusUpdate,
     FindingStatusUpdate,
+    KubernetesAssessmentAnalysisRequest,
     KubernetesInventoryImportRequest,
     ProjectCreateRequest,
     ProjectStatusUpdate,
@@ -41,7 +42,11 @@ from vre.core.tasks import TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
 from vre.input.docker_image import parse_docker_image_inspect_json
-from vre.input.kubernetes import parse_kubernetes_inventory_json
+from vre.input.kubernetes import (
+    parse_kubernetes_audit_events_json,
+    parse_kubernetes_inventory_json,
+)
+from vre.input.kubernetes_analysis import analyze_kubernetes_assessment
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
@@ -495,6 +500,38 @@ def import_engagement_kubernetes_inventory_endpoint(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/v1/engagements/{engagement_id}/kubernetes-analysis")
+def analyze_engagement_kubernetes_endpoint(
+    engagement_id: str, request: KubernetesAssessmentAnalysisRequest
+) -> dict[str, object]:
+    """Return one read-only analysis across Kubernetes inventory, RBAC and audit evidence."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    try:
+        previous = parse_kubernetes_inventory_json(
+            request.previous_raw_text, cluster_id=request.cluster_id,
+            cluster_name=request.cluster_name,
+        )
+        current = parse_kubernetes_inventory_json(
+            request.current_raw_text, cluster_id=request.cluster_id,
+            cluster_name=request.cluster_name,
+        )
+        events = parse_kubernetes_audit_events_json(request.audit_events_raw_text)
+        result = analyze_kubernetes_assessment(
+            previous,
+            current,
+            events,
+            previous_captured_at=request.previous_captured_at,
+            current_captured_at=request.current_captured_at,
+        )
+        return {"engagement_id": engagement_id, **result}
+    except ScanParseError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
 
 @app.get("/v1/engagements/{engagement_id}/assets")
 def engagement_assets_endpoint(engagement_id: str) -> dict[str, object]:
