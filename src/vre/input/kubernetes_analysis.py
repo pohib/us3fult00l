@@ -36,7 +36,6 @@ def _inventory_summary(inventory: KubernetesInventory) -> dict[str, object]:
     }
 
 
-
 def _record_fingerprint(record: dict[str, object]) -> str:
     encoded = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
