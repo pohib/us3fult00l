@@ -1,5 +1,4 @@
 """Deterministic follow-up planning for persisted Kubernetes assessment evidence."""
-
 from __future__ import annotations
 
 import hashlib
