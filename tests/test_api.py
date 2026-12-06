@@ -2647,6 +2647,20 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     }]
     assert result["evidence_eligible"] is False
 
+    invalid_category = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/artifacts/{artifact['artifact_id']}/review",
+        json={
+            "decision": "accepted",
+            "evidence_category": "kubernetes.audit_events",
+            "actor": "review-operator",
+            "rationale": "This category is not produced by the selected inventory operation.",
+        },
+    )
+    assert invalid_category.status_code == 409
+    assert "evidence category produced by this operation" in (
+        invalid_category.json()["detail"]
+    )
+
     accepted = client.post(
         f"{base}/operation-plans/{plan['plan_id']}/artifacts/{artifact['artifact_id']}/review",
         json={
