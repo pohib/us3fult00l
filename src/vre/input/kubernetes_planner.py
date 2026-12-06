@@ -289,7 +289,11 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
         gap_count = sum(item["domain"] == domain for item in canonical_gaps)
         coverage_dimensions.append(CoverageDimension(
             domain=domain,
-            status="assessed_with_gaps" if gap_count else "assessed",
+            status=(
+                "partial" if evidence_count == 0
+                else "assessed_with_gaps" if gap_count
+                else "assessed"
+            ),
             evidence_record_count=evidence_count,
             unresolved_gap_count=gap_count,
             notes=[
@@ -299,7 +303,10 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
             ],
         ))
     overall_status = (
-        "assessed_with_gaps" if canonical_gaps else "assessed"
+        "not_assessed" if not coverage_dimensions
+        else "partial" if any(item.status == "partial" for item in coverage_dimensions)
+        else "assessed_with_gaps" if canonical_gaps
+        else "assessed"
     )
     coverage = CoverageSummary(
         dimensions=coverage_dimensions,
