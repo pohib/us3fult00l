@@ -243,6 +243,7 @@ def parse_redhat_vex(
                 remediations.setdefault(product_id, []).append(url)
 
     statuses: list[RedHatVexStatus] = []
+    seen_status_product_ids: set[str] = set()
     for status_name in _STATUS_NAMES:
         product_ids = product_status.get(status_name, [])
         if not isinstance(product_ids, list):
@@ -258,6 +259,11 @@ def parse_redhat_vex(
                 raise SourceUnavailableError(
                     "Red Hat CSAF status references an unknown product ID."
                 )
+            if product_id in seen_status_product_ids:
+                raise SourceUnavailableError(
+                    "Red Hat CSAF product has conflicting or duplicate status entries."
+                )
+            seen_status_product_ids.add(product_id)
             relation = component_relationships.get(product_id)
             component_id = relation[0] if relation else product_id if product_id in products else None
             parent_id = relation[1] if relation else None
