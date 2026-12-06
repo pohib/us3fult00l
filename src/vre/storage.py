@@ -25,13 +25,13 @@ from vre.core.assets import (
     AssetType,
     normalize_asset_value,
 )
-from vre.core.exceptions import ScanParseError
 from vre.core.cwe_records import (
     CweComponentContext,
     CweHypothesisEventRecord,
     CweHypothesisRecord,
     CweHypothesisStatus,
 )
+from vre.core.exceptions import ScanParseError
 from vre.core.findings import (
     EngagementFindingRecord,
     FindingEventRecord,
