@@ -124,6 +124,12 @@ def redhat_vex_status_matches_component(
         return False
     if vendor_arch is None and local_arch == "src":
         return False
+    vendor_distro = vendor.qualifiers.get("distro")
+    local_distro = local.qualifiers.get("distro")
+    if vendor_distro is not None and (
+        local_distro is None or vendor_distro.casefold() != local_distro.casefold()
+    ):
+        return False
     for key in ("rpmmod",):
         vendor_value = vendor.qualifiers.get(key)
         if vendor_value is not None and (
