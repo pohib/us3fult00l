@@ -106,7 +106,7 @@ def vex_payload() -> dict:
                     },
                     "product_reference": "kernel-0:5.14.0-1.el9.src",
                     "relates_to_product_reference": "rhel_9",
-                }
+                },
             ],
         },
         "vulnerabilities": [
