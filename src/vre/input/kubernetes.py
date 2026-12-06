@@ -154,6 +154,9 @@ def parse_kubernetes_audit_events_json(text: str) -> tuple[KubernetesAuditEvent,
         payload: Any = json.loads(text)
     except json.JSONDecodeError as exc:
         raise ScanParseError(f"Invalid Kubernetes audit JSON: {exc}") from exc
+    inherited_api_version = (
+        _text(payload.get("apiVersion"), 64) if isinstance(payload, dict) else None
+    )
     if isinstance(payload, dict) and payload.get("kind") == "EventList":
         raw_events = payload.get("items")
     elif isinstance(payload, list):
@@ -174,7 +177,7 @@ def parse_kubernetes_audit_events_json(text: str) -> tuple[KubernetesAuditEvent,
         if (
             not isinstance(raw, dict)
             or raw.get("kind") != "Event"
-            or raw.get("apiVersion") not in {
+            or (raw.get("apiVersion") or inherited_api_version) not in {
                 "audit.k8s.io/v1", "audit.k8s.io/v1beta1"
             }
         ):
