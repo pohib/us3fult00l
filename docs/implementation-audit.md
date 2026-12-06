@@ -760,3 +760,11 @@ For each newly observed owner-chain Pod, the correlator compares its creation ti
 
 
 The expanded regression set also verifies that a child event with the right UID but the wrong API resource or namespace is not accepted, and that an ordinary human username remains metadata rather than controller identity evidence. Direct StatefulSet ownership is tested without inventing an intermediate ReplicaSet. DaemonSet and standalone Job owner chains remain explicit follow-up coverage.
+
+### Kubernetes controller audit-chain regression coverage — 2026-12-06
+
+- Added dedicated direct DaemonSet → Pod coverage with exact-UID successful in-window audit events.
+- Added one-to-many coverage: every newly observed Pod under the same controller receives an independent chain result and its own Pod creation event; the shared parent mutation event is retained in each chain.
+- Added negative cases for multiple controller: true ownerReferences, non-controller ownerReferences, missing owner UID targets, and namespace mismatch. Ambiguous or unresolved ownership produces no controller attribution.
+- The analyzer still does not infer a controller identity from audit usernames or promote temporal/structural matches to causal links, findings, or Attack Graph edges.
+
