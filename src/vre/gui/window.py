@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QGroupBox,
     QFrame,
     QHBoxLayout,
     QInputDialog,
@@ -518,6 +519,56 @@ class MainWindow(QMainWindow):
         self.core_plan_output.setReadOnly(True)
         self.core_plan_output.setPlaceholderText("The deterministic plan will appear here.")
         page_layout.addWidget(self.core_plan_output, 1)
+
+        review_group = QGroupBox("Task Results and Evidence Review")
+        review_layout = QVBoxLayout(review_group)
+        review_form = QFormLayout()
+        self.core_review_plan_id = QLineEdit()
+        self.core_review_plan_id.setPlaceholderText("Automatically filled after planning")
+        self.core_review_artifact_id = QLineEdit()
+        self.core_review_artifact_id.setPlaceholderText("Artifact ID from Task Results")
+        self.core_review_decision = QComboBox()
+        self.core_review_decision.addItem("Accept", "accepted")
+        self.core_review_decision.addItem("Reject", "rejected")
+        self.core_review_category = QComboBox()
+        self.core_review_actor = QLineEdit("operator")
+        self.core_review_rationale = QLineEdit()
+        self.core_review_rationale.setPlaceholderText("Why this artifact is accepted or rejected")
+        review_form.addRow("Plan ID", self.core_review_plan_id)
+        review_form.addRow("Artifact ID", self.core_review_artifact_id)
+        review_form.addRow("Decision", self.core_review_decision)
+        review_form.addRow("Evidence category", self.core_review_category)
+        review_form.addRow("Reviewer", self.core_review_actor)
+        review_form.addRow("Rationale", self.core_review_rationale)
+        review_layout.addLayout(review_form)
+
+        review_actions = QHBoxLayout()
+        self.core_load_results_button = QPushButton("Load Task Results")
+        self.core_load_results_button.clicked.connect(self._load_core_task_results)
+        self.core_load_reviews_button = QPushButton("Review History")
+        self.core_load_reviews_button.clicked.connect(self._load_core_artifact_reviews)
+        self.core_submit_review_button = QPushButton("Submit Review")
+        self.core_submit_review_button.clicked.connect(self._submit_core_artifact_review)
+        review_actions.addWidget(self.core_load_results_button)
+        review_actions.addWidget(self.core_load_reviews_button)
+        review_actions.addWidget(self.core_submit_review_button)
+        review_layout.addLayout(review_actions)
+
+        self.core_task_results_output = QPlainTextEdit()
+        self.core_task_results_output.setReadOnly(True)
+        self.core_task_results_output.setMaximumHeight(180)
+        self.core_task_results_output.setPlaceholderText(
+            "Task results and artifact IDs for the selected plan will appear here."
+        )
+        self.core_review_history_output = QPlainTextEdit()
+        self.core_review_history_output.setReadOnly(True)
+        self.core_review_history_output.setMaximumHeight(150)
+        self.core_review_history_output.setPlaceholderText(
+            "Append-only operator review history will appear here."
+        )
+        review_layout.addWidget(self.core_task_results_output)
+        review_layout.addWidget(self.core_review_history_output)
+        page_layout.addWidget(review_group)
         self._core_operations_loaded = False
 
     def _load_core_operations(self) -> None:
@@ -563,6 +614,14 @@ class MainWindow(QMainWindow):
             for item in prerequisites
         )
         self.core_operation_help.setText("\n".join(lines))
+        current_category = self.core_review_category.currentData()
+        self.core_review_category.clear()
+        for category in operation.get("expected_evidence", []):
+            self.core_review_category.addItem(str(category), str(category))
+        if current_category:
+            index = self.core_review_category.findData(current_category)
+            if index >= 0:
+                self.core_review_category.setCurrentIndex(index)
 
     def _evaluate_core_operation(self) -> None:
         if not self.engagement_id:
@@ -615,6 +674,95 @@ class MainWindow(QMainWindow):
         self.core_plan_output.setPlainText(
             json.dumps(result, ensure_ascii=False, indent=2)
         )
+        plan_id = result.get("plan_id")
+        if isinstance(plan_id, str):
+            self.core_review_plan_id.setText(plan_id)
+
+    def _core_review_context(self) -> tuple[str, str] | None:
+        if not self.engagement_id:
+            QMessageBox.information(
+                self, "Core Evidence Review", "Select an active engagement first."
+            )
+            return None
+        plan_id = self.core_review_plan_id.text().strip()
+        if not plan_id:
+            QMessageBox.information(
+                self, "Core Evidence Review", "Evaluate or enter a Core plan ID first."
+            )
+            return None
+        return self.engagement_id, plan_id
+
+    def _load_core_task_results(self) -> None:
+        context = self._core_review_context()
+        if context is None:
+            return
+        engagement_id, plan_id = context
+        self._request(
+            "GET",
+            f"/v1/engagements/{engagement_id}/operation-plans/{plan_id}/task-results",
+            lambda result: self.core_task_results_output.setPlainText(
+                json.dumps(result, ensure_ascii=False, indent=2)
+            ),
+        )
+
+    def _load_core_artifact_reviews(self) -> None:
+        context = self._core_review_context()
+        if context is None:
+            return
+        engagement_id, plan_id = context
+        self._request(
+            "GET",
+            f"/v1/engagements/{engagement_id}/operation-plans/{plan_id}/artifact-reviews",
+            lambda result: self.core_review_history_output.setPlainText(
+                json.dumps(result, ensure_ascii=False, indent=2)
+            ),
+        )
+
+    def _submit_core_artifact_review(self) -> None:
+        context = self._core_review_context()
+        if context is None:
+            return
+        engagement_id, plan_id = context
+        artifact_id = self.core_review_artifact_id.text().strip()
+        actor = self.core_review_actor.text().strip()
+        rationale = self.core_review_rationale.text().strip()
+        decision = str(self.core_review_decision.currentData())
+        category = self.core_review_category.currentData()
+        if not artifact_id or not actor or not rationale:
+            QMessageBox.warning(
+                self,
+                "Core Evidence Review",
+                "Artifact ID, reviewer and rationale are required.",
+            )
+            return
+        if decision == "accepted" and not category:
+            QMessageBox.warning(
+                self,
+                "Core Evidence Review",
+                "Choose an operation-declared evidence category before accepting.",
+            )
+            return
+        self._request(
+            "POST",
+            (
+                f"/v1/engagements/{engagement_id}/operation-plans/{plan_id}/"
+                f"artifacts/{artifact_id}/review"
+            ),
+            self._core_artifact_review_submitted,
+            payload={
+                "decision": decision,
+                "evidence_category": category if decision == "accepted" else None,
+                "actor": actor,
+                "rationale": rationale,
+            },
+        )
+
+    def _core_artifact_review_submitted(self, result: dict[str, Any]) -> None:
+        self.core_review_history_output.setPlainText(
+            json.dumps(result, ensure_ascii=False, indent=2)
+        )
+        self._load_core_task_results()
+        self._load_core_artifact_reviews()
 
     def _build_knowledge_base_page(self, page_layout: QVBoxLayout) -> None:
         """Create a local/offline KB browser independent of project and API state."""

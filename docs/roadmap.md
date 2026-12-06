@@ -1595,3 +1595,12 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - API tests cover acceptance, review history, evidence promotion into replanning, and revocation after a later rejection.
 - CLI exposes `operations review-artifact` and `operations reviews` for the same append-only review lifecycle.
 - Still open: CLI commands for review submission/history, GUI review workflow, stricter operation-specific context validation beyond Kubernetes cluster identity, and additional evidence resolvers for network/web/source domains.
+
+
+### GUI evidence-review workflow — 2026-12-06
+
+- Extended Core Planner with a Task Results panel for the selected persisted plan.
+- Added GUI access to plan-scoped Task Results and append-only artifact review history.
+- Operators can accept or reject a specific artifact, provide reviewer identity and rationale, and select only an evidence category declared by the currently selected Core operation.
+- Successful review refreshes both Task Results and review history; the next Core evaluation automatically resolves accepted evidence through the same server-side resolver as API/CLI.
+- GUI remains a review client: it cannot override artifact ownership, Task completion, digest verification, operation evidence categories, or the server's review history.

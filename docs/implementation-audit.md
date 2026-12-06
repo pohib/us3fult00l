@@ -947,3 +947,12 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Tests exercise accepted evidence enabling a dependent operation and a subsequent rejection removing that prerequisite.
 - CLI provides `operations review-artifact` and `operations reviews`; plan evaluation in CLI and API consumes the same accepted evidence resolver.
 - Not yet complete: CLI review actions, GUI workflow, operation-specific target/context binding across all domains, and evidence-category resolvers for other domains.
+
+
+## GUI evidence-review workflow — 2026-12-06
+
+- Core Planner now exposes plan-scoped Task Results and artifact review history in the desktop GUI.
+- Review submission includes decision, artifact ID, reviewer, rationale and an operation-declared evidence category.
+- Acceptance requires a category; rejection sends no category. The server remains authoritative for exact plan lineage, succeeded Task status, artifact integrity and append-only review persistence.
+- After submission, the GUI refreshes result and review views. Accepted review evidence is consumed on subsequent planner evaluations by the existing trusted evidence resolver.
+- This closes the missing GUI review interaction for the Kubernetes-backed evidence path; CLI review/history remains available.
