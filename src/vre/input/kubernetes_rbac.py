@@ -604,7 +604,11 @@ def analyze_kubernetes_privilege_paths(
                         continue
                     for action_resource in action_grant.resources:
                         for action_api_group in action_grant.api_groups:
-                            action_names = action_grant.resource_names or (None,)
+                            action_names = (
+                                (None,)
+                                if action_verb in {"create", "deletecollection"}
+                                else action_grant.resource_names or (None,)
+                            )
                             for identity_name in identity_names:
                                 for action_name in action_names:
                                     if len(paths) >= _MAX_PRIVILEGE_PATHS:
@@ -638,6 +642,14 @@ def analyze_kubernetes_privilege_paths(
                                             "authenticated subject.",
                                             "The action permission is scoped by its own "
                                             "RoleBinding/ClusterRoleBinding and resource rule.",
+                                            (
+                                                "Name-restricted list/watch action grants "
+                                                "require a matching metadata.name field selector."
+                                                if action_grant.resource_names
+                                                and action_verb in {"list", "watch"}
+                                                else "Resource-name constraints follow the "
+                                                "Kubernetes request verb semantics."
+                                            ),
                                             "Constrained impersonation action grants are not bound "
                                             "to a particular target identity by Kubernetes.",
                                             "The ConstrainedImpersonation feature gate and "
