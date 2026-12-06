@@ -1552,3 +1552,11 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - The storage retrieval path verifies the persisted analysis JSON digest. The resolver preserves the original inventory/audit source digests and explicitly records that those raw digests were verified at ingestion rather than recomputed (raw source documents are not retained in the analysis history).
 - Inventory, RBAC bindings, audit events and workload snapshots can now satisfy corresponding planner prerequisites when present in the persisted analysis.
 - Task artifacts, saved reports, SBOM artifacts and other domains remain unsupported as trusted Core evidence sources until their own semantic mapping and provenance rules are implemented.
+
+
+### Persistent Core operation plan history — 2026-12-06
+
+- Added migration `0022_core_operation_plans` for immutable engagement-scoped plan snapshots, including the original request, deterministic plan output, selected operation, entry point, actor, timestamp and SHA-256 integrity digest.
+- API operation-plan evaluation now appends a snapshot and returns its stable plan ID/digest. Added bounded engagement history and single-plan retrieval endpoints.
+- CLI `aptt operations history --engagement-id ...` reads the same persisted history; `aptt operations plan` now persists its result.
+- Plans are snapshots only: they do not create tasks, approve actions, or execute tools. Task lifecycle integration and result-driven replanning remain open.

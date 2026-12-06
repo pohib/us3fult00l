@@ -67,6 +67,7 @@ from vre.storage import (
     list_asset_observations,
     list_asset_relationships,
     list_assets,
+    list_core_operation_plans,
     list_engagements,
     list_finding_events,
     list_kubernetes_assessment_analyses,
@@ -79,6 +80,7 @@ from vre.storage import (
     list_tasks,
     recommendation_exists,
     record_scope_decision,
+    save_core_operation_plan,
     save_kubernetes_assessment_analysis,
     save_report,
     save_scope_policy,
@@ -253,6 +255,12 @@ def _build_parser() -> argparse.ArgumentParser:
     operation_plan.add_argument("--inputs-json", default="{}")
     operation_plan.add_argument("--evidence-json", default="[]")
     operation_plan.add_argument("--evidence-sources-json", default="[]")
+    operation_history = operation_sub.add_parser(
+        "history", help="List persisted Core operation plan history."
+    )
+    operation_history.add_argument("--engagement-id", required=True)
+    operation_history.add_argument("--operation-id")
+    operation_history.add_argument("--limit", type=int, default=100)
 
     tools = subparsers.add_parser("tools", help="Inspect declared tool capabilities.")
     tool_sub = tools.add_subparsers(dest="tools_action")
@@ -1113,6 +1121,18 @@ def run(argv: Sequence[str] | None = None) -> None:
                     ensure_ascii=False,
                     indent=2,
                 ))
+            elif args.operation_action == "history":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                if not 1 <= args.limit <= 500:
+                    raise ValueError("--limit must be between 1 and 500.")
+                plans = list_core_operation_plans(
+                    args.engagement_id,
+                    operation_id=args.operation_id,
+                    limit=args.limit,
+                )
+                print(json.dumps(plans, ensure_ascii=False, indent=2))
             elif args.operation_action == "plan":
                 engagement = get_engagement(args.engagement_id)
                 if engagement is None:
@@ -1147,7 +1167,25 @@ def run(argv: Sequence[str] | None = None) -> None:
                     evidence=evidence,
                     verified_evidence=verified_evidence,
                 )
-                print(json.dumps(plan, ensure_ascii=False, indent=2))
+                stored = save_core_operation_plan(
+                    args.engagement_id,
+                    request={
+                        "operation_id": args.operation_id,
+                        "entry_point": args.entry_point,
+                        "inputs": inputs,
+                        "evidence": evidence,
+                        "evidence_sources": evidence_sources,
+                    },
+                    plan=plan,
+                    created_by="cli",
+                )
+                print(json.dumps({
+                    **plan,
+                    "plan_id": stored["plan_id"],
+                    "plan_sha256": stored["plan_sha256"],
+                    "created_at": stored["created_at"],
+                    "created_by": stored["created_by"],
+                }, ensure_ascii=False, indent=2))
             else:
                 parser.parse_args(["operations", "--help"])
         except (ValueError, json.JSONDecodeError) as exc:

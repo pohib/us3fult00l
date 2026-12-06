@@ -2446,3 +2446,58 @@ def test_core_operation_plan_rejects_cross_engagement_evidence_source(monkeypatc
         },
     )
     assert response.status_code == 422
+
+
+def test_core_operation_plans_are_persisted_and_retrievable() -> None:
+    project = client.post("/v1/projects", json={"name": "Core plan history"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={"name": "Persistent plans", "scope_mode": "unscoped"},
+    ).json()
+    base = f"/v1/engagements/{engagement['engagement_id']}"
+    response = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "kubernetes.inventory_import",
+            "entry_point": "kubernetes_cluster",
+            "inputs": {
+                "cluster_id": "history-cluster",
+                "inventory_source": "operator inventory",
+            },
+        },
+    )
+    assert response.status_code == 200
+    plan = response.json()
+    assert plan["plan_id"]
+    assert len(plan["plan_sha256"]) == 64
+    history = client.get(f"{base}/operation-plans")
+    assert history.status_code == 200
+    assert [item["plan_id"] for item in history.json()["plans"]] == [plan["plan_id"]]
+    detail = client.get(f"{base}/operation-plans/{plan['plan_id']}")
+    assert detail.status_code == 200
+    assert detail.json()["plan"]["selected_operation"] == "kubernetes.inventory_import"
+    assert detail.json()["request"]["entry_point"] == "kubernetes_cluster"
+
+
+def test_core_operation_plan_history_is_engagement_scoped() -> None:
+    project = client.post("/v1/projects", json={"name": "Plan isolation"}).json()
+    first = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={"name": "First plan scope", "scope_mode": "unscoped"},
+    ).json()
+    second = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={"name": "Second plan scope", "scope_mode": "unscoped"},
+    ).json()
+    plan = client.post(
+        f"/v1/engagements/{first['engagement_id']}/operation-plan",
+        json={
+            "operation_id": "kubernetes.inventory_import",
+            "entry_point": "kubernetes_cluster",
+            "inputs": {"cluster_id": "scope-test"},
+        },
+    ).json()
+    foreign = client.get(
+        f"/v1/engagements/{second['engagement_id']}/operation-plans/{plan['plan_id']}"
+    )
+    assert foreign.status_code == 404

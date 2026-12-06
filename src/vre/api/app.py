@@ -70,6 +70,7 @@ from vre.storage import (
     create_project,
     create_task,
     get_asset,
+    get_core_operation_plan,
     get_engagement,
     get_engagement_cwe_hypotheses,
     get_engagement_evidence_gap,
@@ -90,6 +91,7 @@ from vre.storage import (
     list_asset_observations,
     list_asset_relationships,
     list_assets,
+    list_core_operation_plans,
     list_cwe_hypothesis_events,
     list_engagement_evidence_gap_events,
     list_engagement_evidence_gaps,
@@ -105,6 +107,7 @@ from vre.storage import (
     list_tasks,
     recommendation_exists,
     record_scope_decision,
+    save_core_operation_plan,
     save_kubernetes_assessment_analysis,
     save_report,
     save_scope_policy,
@@ -975,7 +978,7 @@ def engagement_operation_plan_endpoint(
     if engagement.status != "active":
         raise HTTPException(status_code=409, detail="Engagement is not active")
     try:
-        return build_operation_plan(
+        plan = build_operation_plan(
             engagement=engagement.model_dump(mode="json"),
             operation_id=request.operation_id,
             entry_point=request.entry_point,
@@ -987,8 +990,50 @@ def engagement_operation_plan_endpoint(
                 load_kubernetes_analysis=get_kubernetes_assessment_analysis,
             ),
         )
+        stored = save_core_operation_plan(
+            engagement_id,
+            request=request.model_dump(mode="json"),
+            plan=plan,
+            created_by="api",
+        )
+        return {
+            **plan,
+            "plan_id": stored["plan_id"],
+            "plan_sha256": stored["plan_sha256"],
+            "created_at": stored["created_at"],
+            "created_by": stored["created_by"],
+        }
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/v1/engagements/{engagement_id}/operation-plans")
+def engagement_operation_plans_endpoint(
+    engagement_id: str, operation_id: str | None = None, limit: int = 100
+) -> dict[str, object]:
+    """List immutable Core operation planning history for one engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if not 1 <= limit <= 500:
+        raise HTTPException(status_code=422, detail="Core plan history limit must be 1..500")
+    return {
+        "plans": list_core_operation_plans(
+            engagement_id, operation_id=operation_id, limit=limit
+        )
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/operation-plans/{plan_id}")
+def engagement_operation_plan_history_item_endpoint(
+    engagement_id: str, plan_id: str
+) -> dict[str, object]:
+    """Retrieve one immutable Core operation planning snapshot."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    plan = get_core_operation_plan(engagement_id, plan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Core operation plan not found")
+    return plan
 
 
 @app.get("/v1/engagements/{engagement_id}/coverage")

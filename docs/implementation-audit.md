@@ -904,3 +904,11 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - The returned provenance distinguishes integrity of the persisted analysis result from raw source digest handling: source document digests were recorded at ingestion and are not recomputed because raw documents are not retained in the history table.
 - API, CLI and GUI now expose the same source-reference flow. Legacy evidence labels remain unverified and cannot satisfy prerequisites.
 - Still open: trusted resolution for task artifacts (including semantic review), saved scan reports, SBOMs and additional domains; persistent operation plans; Task → Result → Evidence → Replanning.
+
+
+## Persistent Core operation plan history — 2026-12-06
+
+- Added Alembic migration `0022_core_operation_plans`; plan requests and outputs are persisted as immutable engagement-scoped JSONB snapshots with SHA-256 verification on retrieval.
+- API now returns `plan_id`, digest and creation metadata, and exposes bounded history/detail endpoints.
+- CLI plan evaluation persists snapshots and `aptt operations history` reads them.
+- No task is created and no tool is executed by plan persistence. Next integration must explicitly hand a selected branch to the existing Task Manager, preserving its queue-time Scope/impact and approval checks.

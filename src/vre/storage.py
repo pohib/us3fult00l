@@ -124,6 +124,8 @@ class _ConnectionAdapter:
                     "details_json",
                     "finding_json",
                     "analysis_json",
+                    "request_json",
+                    "plan_json",
                 }:
                     values[index] = f"CAST({values[index]} AS JSONB)"
             statement = (
@@ -205,6 +207,7 @@ def verify_database_connection() -> None:
             "container_inventory_imports",
             "kubernetes_inventory_imports",
             "kubernetes_assessment_analyses",
+            "core_operation_plans",
             "engagement_evidence_gaps",
             "evidence_gap_events",
             "assets",
@@ -4538,6 +4541,132 @@ def list_kubernetes_assessment_analyses(
                 (engagement_id, cluster_id, bounded_limit),
             ).fetchall()
     return [_kubernetes_analysis_record(row, include_analysis=False) for row in rows]
+
+
+def save_core_operation_plan(
+    engagement_id: str,
+    *,
+    request: dict[str, object],
+    plan: dict[str, object],
+    created_by: str = "operator",
+) -> dict[str, object]:
+    """Append one immutable Core operation planning snapshot."""
+    actor = created_by.strip()
+    if not actor or len(actor) > 256:
+        raise ValueError("Core plan actor must contain 1 to 256 characters.")
+    if plan.get("engagement_id") != engagement_id:
+        raise ValueError("Core plan engagement identity does not match its request.")
+    operation_id = str(plan.get("selected_operation") or "").strip()
+    entry_point = str(plan.get("entry_point") or "").strip()
+    if not operation_id or len(operation_id) > 128:
+        raise ValueError("Core plan requires a valid selected operation.")
+    if not entry_point or len(entry_point) > 128:
+        raise ValueError("Core plan requires a valid entry point.")
+    request_payload = json.dumps(
+        request, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    plan_payload = json.dumps(
+        plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    if len(request_payload.encode("utf-8")) > 256_000:
+        raise ValueError("Core plan request exceeds the 256 KB persistence limit.")
+    if len(plan_payload.encode("utf-8")) > 1_000_000:
+        raise ValueError("Core plan result exceeds the 1 MB persistence limit.")
+    digest = hashlib.sha256(plan_payload.encode("utf-8")).hexdigest()
+    plan_id = str(uuid4())
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None or engagement["status"] != "active":
+            raise ValueError("Core operation planning requires an active engagement.")
+        connection.execute(
+            """
+            INSERT INTO core_operation_plans (
+                plan_id, engagement_id, operation_id, entry_point,
+                request_json, plan_json, plan_sha256, created_by, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                plan_id, engagement_id, operation_id, entry_point,
+                request_payload, plan_payload, digest, actor, now.isoformat(),
+            ),
+        )
+    return {
+        "plan_id": plan_id,
+        "engagement_id": engagement_id,
+        "operation_id": operation_id,
+        "entry_point": entry_point,
+        "request": request,
+        "plan": plan,
+        "plan_sha256": digest,
+        "created_by": actor,
+        "created_at": now.isoformat(),
+    }
+
+
+def _core_operation_plan_record(row: Any) -> dict[str, object]:
+    plan = _json_load(row["plan_json"])
+    payload = json.dumps(
+        plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    if hashlib.sha256(payload).hexdigest() != row["plan_sha256"]:
+        raise RuntimeError("Stored Core operation plan failed SHA-256 integrity.")
+    return {
+        "plan_id": row["plan_id"],
+        "engagement_id": row["engagement_id"],
+        "operation_id": row["operation_id"],
+        "entry_point": row["entry_point"],
+        "request": _json_load(row["request_json"]),
+        "plan": plan,
+        "plan_sha256": row["plan_sha256"],
+        "created_by": row["created_by"],
+        "created_at": row["created_at"],
+    }
+
+
+def get_core_operation_plan(
+    engagement_id: str, plan_id: str
+) -> dict[str, object] | None:
+    """Load one immutable planning snapshot scoped to its engagement."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT * FROM core_operation_plans
+            WHERE engagement_id = ? AND plan_id = ?
+            """,
+            (engagement_id, plan_id),
+        ).fetchone()
+    return _core_operation_plan_record(row) if row is not None else None
+
+
+def list_core_operation_plans(
+    engagement_id: str, *, operation_id: str | None = None, limit: int = 100
+) -> list[dict[str, object]]:
+    """List bounded immutable planning history within one engagement."""
+    bounded_limit = max(1, min(limit, 500))
+    with _connect() as connection:
+        if operation_id is None:
+            rows = connection.execute(
+                """
+                SELECT * FROM core_operation_plans
+                WHERE engagement_id = ?
+                ORDER BY created_at DESC, plan_id DESC LIMIT ?
+                """,
+                (engagement_id, bounded_limit),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT * FROM core_operation_plans
+                WHERE engagement_id = ? AND operation_id = ?
+                ORDER BY created_at DESC, plan_id DESC LIMIT ?
+                """,
+                (engagement_id, operation_id, bounded_limit),
+            ).fetchall()
+    return [_core_operation_plan_record(row) for row in rows]
 
 
 def get_kubernetes_assessment_analysis(

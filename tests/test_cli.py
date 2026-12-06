@@ -69,6 +69,10 @@ def test_cli_core_operation_registry_and_selected_operation_plan(capsys, monkeyp
     }
     assert plan["selected_operation"] == "kubernetes.rbac_path_review"
     assert plan["execution_gate"]["automatic_execution"] is False
+    assert plan["plan_id"]
+    run(["operations", "history", "--engagement-id", engagement.engagement_id])
+    history = json.loads(capsys.readouterr().out)
+    assert [item["plan_id"] for item in history] == [plan["plan_id"]]
 
 def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys, monkeypatch) -> None:
     _disable_external_research(monkeypatch, tmp_path)
