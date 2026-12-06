@@ -211,7 +211,7 @@ def _apk_version_compare(left: str, right: str) -> int | None:
     if left_tokens is None or right_tokens is None:
         return None
 
-    for left_token, right_token in zip(left_tokens, right_tokens):
+    for left_token, right_token in zip(left_tokens, right_tokens, strict=False):
         left_kind, left_value = left_token
         right_kind, right_value = right_token
         if left_kind != right_kind:
@@ -231,7 +231,10 @@ def _apk_version_compare(left: str, right: str) -> int | None:
     else:
         if len(left_tokens) == len(right_tokens):
             return 0
-        left_kind = left_tokens[len(right_tokens)][0] if len(left_tokens) > len(right_tokens) else "end"
+        left_kind = (
+            left_tokens[len(right_tokens)][0]
+            if len(left_tokens) > len(right_tokens) else "end"
+        )
         right_kind = (
             right_tokens[len(left_tokens)][0]
             if len(right_tokens) > len(left_tokens)
