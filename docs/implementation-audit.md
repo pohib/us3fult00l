@@ -1020,3 +1020,12 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - A missing or mismatched Task lineage is excluded from trusted Evidence rather than being accepted because a prior review exists.
 - Added an API/storage regression path that tampers with the Task's plan digest after review, verifies that no Evidence is resolved, and restores the original lineage for the remaining lifecycle assertions.
 - This strengthens the Task → Artifact → Review → Evidence trust boundary. It does not yet implement dedicated imported Network/Web/API/Source/SBOM/report resolvers or full cross-domain replanning.
+
+
+### 2026-12-06 — Immutable planner-input binding for resolved Evidence
+
+- Evidence resolution now loads the original persisted Core plan request and requires the Task's persisted `operator_inputs` to equal the request's `inputs` as decoded JSON objects.
+- This prevents a Task from retaining valid plan identifiers while its domain context (for example, Kubernetes cluster ID) is silently changed after handoff.
+- For Network, Web/API, and Source operations, the persisted Task target is independently compared with the corresponding planned `target`, `base_url`, or `source_ref` value before Evidence is promoted.
+- Added a regression case that tampers with the Task's operator context after an accepted review and verifies that the resolver returns no Evidence; the original context is restored before the separate lineage-tampering assertion.
+- Kubernetes Task target is deliberately not equated with `cluster_id`: it is a separate Task Manager target field, while the stable cluster identity is bound through the exact planner-input comparison.
