@@ -234,6 +234,14 @@ def _json_load(value: Any) -> Any:
     return json.loads(value) if isinstance(value, (str, bytes, bytearray)) else value
 
 
+def _canonical_json_sha256(value: Any) -> str:
+    """Hash normalized JSON independently of PostgreSQL JSONB key ordering."""
+    canonical = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def _host_asset_identity(value: str) -> tuple[AssetType, str]:
     """Resolve scanner host notation to a canonical IP or hostname identity."""
     candidate = value.strip()
@@ -489,6 +497,7 @@ def _component_asset_identity(component: Any) -> str:
 def save_report(report: ResearchReport) -> int:
     """Persist a complete report and return its stable local history ID."""
     payload = report.model_dump(mode="json")
+    normalized_report_sha256 = _canonical_json_sha256(payload)
     with _connect() as connection:
         if report.engagement_id is not None:
             engagement = connection.execute(
@@ -547,11 +556,13 @@ def save_report(report: ResearchReport) -> int:
             connection.execute(
                 """
                 INSERT INTO report_source_artifacts (
-                    report_id, sha256, media_type, source_name, content, size_bytes, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    report_id, sha256, normalized_report_sha256,
+                    media_type, source_name, content, size_bytes, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    report_id, digest, media_type, report.source_name, source_bytes,
+                    report_id, digest, normalized_report_sha256,
+                    media_type, report.source_name, source_bytes,
                     len(source_bytes), datetime.now(UTC).isoformat(),
                 ),
             )
@@ -588,10 +599,13 @@ def save_report(report: ResearchReport) -> int:
                 raise RuntimeError("SBOM content-addressed artifact integrity check failed.")
             connection.execute(
                 "INSERT INTO sbom_report_artifacts "
-                "(report_id, sha256, source_name, document_json, created_at) "
-                "VALUES (?, ?, ?, CAST(? AS JSONB), ?)",
+                "(report_id, sha256, normalized_report_sha256, document_sha256, "
+                "source_name, document_json, created_at) "
+                "VALUES (?, ?, ?, ?, ?, CAST(? AS JSONB), ?)",
                 (
-                    report_id, digest, report.source_name,
+                    report_id, digest, normalized_report_sha256,
+                    _canonical_json_sha256(report.sbom_document.model_dump(mode="json")),
+                    report.source_name,
                     json.dumps(report.sbom_document.model_dump(mode="json"), ensure_ascii=False),
                     datetime.now(UTC).isoformat(),
                 ),
@@ -4395,6 +4409,7 @@ def get_engagement_sbom_document(
             """
             SELECT artifact.sha256, artifact.media_type, artifact.content,
                    artifact.size_bytes, link.source_name, link.document_json,
+                   link.normalized_report_sha256, link.document_sha256,
                    report.id AS report_id, report.engagement_id,
                    report.report_json
             FROM reports AS report
@@ -4407,12 +4422,23 @@ def get_engagement_sbom_document(
     if row is None:
         return None
     content = row["content"]
+    report_payload = _json_load(row["report_json"])
+    document_payload = _json_load(row["document_json"])
     if (
         not isinstance(content, (bytes, bytearray, memoryview))
         or len(content) != row["size_bytes"]
         or hashlib.sha256(bytes(content)).hexdigest() != row["sha256"]
     ):
-        raise RuntimeError("Stored engagement SBOM failed its SHA-256 integrity check.")
+        raise RuntimeError("Stored engagement SBOM failed its source SHA-256 integrity check.")
+    if (
+        not isinstance(report_payload, dict)
+        or not isinstance(document_payload, dict)
+        or not isinstance(row["normalized_report_sha256"], str)
+        or _canonical_json_sha256(report_payload) != row["normalized_report_sha256"]
+        or not isinstance(row["document_sha256"], str)
+        or _canonical_json_sha256(document_payload) != row["document_sha256"]
+    ):
+        raise RuntimeError("Stored engagement SBOM normalized metadata integrity check failed.")
     return {
         "report_id": row["report_id"],
         "engagement_id": row["engagement_id"],
@@ -4421,8 +4447,8 @@ def get_engagement_sbom_document(
         "content": bytes(content),
         "size_bytes": row["size_bytes"],
         "source_name": row["source_name"],
-        "document": _json_load(row["document_json"]),
-        "components": _json_load(row["report_json"]).get("components", []),
+        "document": document_payload,
+        "components": report_payload.get("components", []),
     }
 
 
@@ -4435,7 +4461,8 @@ def get_engagement_network_report(
         row = connection.execute(
             """
             SELECT report.id AS report_id, report.engagement_id, report.report_json,
-                   artifact.sha256, artifact.media_type, artifact.source_name,
+                   artifact.sha256, artifact.normalized_report_sha256,
+                   artifact.media_type, artifact.source_name,
                    artifact.content, artifact.size_bytes
             FROM reports AS report
             JOIN report_source_artifacts AS artifact ON artifact.report_id = report.id
@@ -4446,12 +4473,19 @@ def get_engagement_network_report(
     if row is None:
         return None
     content = row["content"]
+    report_payload = _json_load(row["report_json"])
     if (
         not isinstance(content, (bytes, bytearray, memoryview))
         or len(content) != row["size_bytes"]
         or hashlib.sha256(bytes(content)).hexdigest() != row["sha256"]
     ):
-        raise RuntimeError("Stored engagement network report failed its SHA-256 integrity check.")
+        raise RuntimeError("Stored engagement report failed its source SHA-256 integrity check.")
+    if (
+        not isinstance(report_payload, dict)
+        or not isinstance(row["normalized_report_sha256"], str)
+        or _canonical_json_sha256(report_payload) != row["normalized_report_sha256"]
+    ):
+        raise RuntimeError("Stored engagement report normalized metadata integrity check failed.")
     return {
         "report_id": row["report_id"],
         "engagement_id": row["engagement_id"],
@@ -4460,7 +4494,7 @@ def get_engagement_network_report(
         "source_name": row["source_name"],
         "content": bytes(content),
         "size_bytes": row["size_bytes"],
-        "report": _json_load(row["report_json"]),
+        "report": report_payload,
     }
 
 def get_sbom_document(report_id: int) -> dict[str, object] | None:

@@ -2970,6 +2970,8 @@ def test_core_network_artifact_evidence_rejects_task_target_tampering() -> None:
 def test_core_planner_resolves_sbom_only_within_owning_engagement() -> None:
     import json
 
+    from vre.storage import _connect, get_engagement_sbom_document
+
     project = client.post(
         "/v1/projects", json={"name": "Engagement-scoped SBOM evidence"}
     ).json()
@@ -3050,6 +3052,29 @@ def test_core_planner_resolves_sbom_only_within_owning_engagement() -> None:
     )
     assert rejected.status_code == 422
 
+    original = get_engagement_sbom_document(engagement["engagement_id"], report_id)
+    assert original is not None
+    with _connect() as connection:
+        stored = connection.execute(
+            "SELECT report_json FROM reports WHERE id = ?", (report_id,)
+        ).fetchone()
+        original_report = stored["report_json"]
+        tampered_report = dict(original_report)
+        tampered_report["components"] = []
+        connection.execute(
+            "UPDATE reports SET report_json = CAST(? AS JSONB) WHERE id = ?",
+            (json.dumps(tampered_report), report_id),
+        )
+    try:
+        with pytest.raises(RuntimeError, match="normalized metadata integrity"):
+            get_engagement_sbom_document(engagement["engagement_id"], report_id)
+    finally:
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE reports SET report_json = CAST(? AS JSONB) WHERE id = ?",
+                (json.dumps(original_report), report_id),
+            )
+
 def test_core_planner_resolves_network_report_only_for_matching_engagement_and_target() -> None:
     from vre.storage import _connect, get_engagement_network_report
 
@@ -3127,6 +3152,26 @@ def test_core_planner_resolves_network_report_only_for_matching_engagement_and_t
 
     original = get_engagement_network_report(engagement["engagement_id"], report_id)
     assert original is not None
+    tampered_report = dict(original["report"])
+    tampered_report["services"] = []
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE reports SET report_json = CAST(? AS JSONB) WHERE id = ?",
+            (json.dumps(tampered_report), report_id),
+        )
+    try:
+        try:
+            get_engagement_network_report(engagement["engagement_id"], report_id)
+        except RuntimeError as exc:
+            assert "normalized metadata" in str(exc)
+        else:
+            raise AssertionError("Tampered normalized report metadata must fail integrity validation.")
+    finally:
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE reports SET report_json = CAST(? AS JSONB) WHERE id = ?",
+                (json.dumps(original["report"]), report_id),
+            )
     tampered = original["content"].replace(b"Nmap", b"Xmap", 1)
     with _connect() as connection:
         connection.execute(

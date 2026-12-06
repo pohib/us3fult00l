@@ -1065,3 +1065,14 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - The resolver emits web.endpoints and, when API-shaped paths are present, web.api_surface. Query strings are preserved in endpoint URLs; fragments are rejected.
 - Added API integration coverage for successful ZAP report resolution, wrong-origin rejection, cross-Engagement rejection, raw-byte tamper detection, and successful resolution after restoration. Added direct resolver tests for mixed-origin and relative-URL rejection.
 - The Web/API imported-report path is implemented, but broader scanner-format fixtures, imported-report metadata tampering tests, Source Code Evidence, cross-domain continuation/replanning, and full M7 completion remain open.
+
+
+## 2026-12-06 — Normalized report metadata integrity binding
+
+- Added Alembic migration `0026_report_metadata_integrity` with SHA-256 columns for normalized report JSON on non-SBOM and SBOM report-artifact links, plus a separate digest for SBOM document metadata.
+- Report ingestion computes canonical JSON digests using sorted keys, compact separators, and UTF-8 before persisting normalized metadata. PostgreSQL JSONB key ordering therefore does not affect verification.
+- Engagement-scoped Network/Web report loading now verifies both original source bytes and normalized report metadata against their independently persisted digests. The Web resolver shares this loader.
+- Engagement-scoped SBOM loading verifies original content bytes, normalized report JSON (including component inventory), and the separately stored normalized document metadata.
+- Missing legacy metadata digests fail closed: pre-migration artifact rows are not promoted to trusted Evidence until they are re-imported with integrity bindings. This avoids silently trusting an unverifiable historical normalization.
+- Regression coverage tampers with normalized Network report JSON and SBOM component metadata and confirms that the storage resolvers reject the altered records; existing raw-byte tamper checks remain.
+- This is integrity binding within the application database, not a signature or protection against an attacker who can rewrite both data and digest columns. Database access controls and backups remain part of the trust boundary.
