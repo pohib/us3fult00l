@@ -2904,7 +2904,8 @@ def test_kubernetes_rbac_snapshot_delta_tracks_added_removed_and_modified_grants
 
 
 
-def test_kubernetes_workload_service_account_analysis_joins_runtime_identity_and_rbac_delta() -> None:
+def test_kubernetes_workload_service_account_analysis_joins_runtime_identity_and_rbac_delta(
+) -> None:
     from vre.input.kubernetes_analysis import (
         correlate_kubernetes_workload_service_accounts,
         diff_kubernetes_rbac_analysis,
