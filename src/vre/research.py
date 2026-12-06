@@ -579,15 +579,21 @@ def research_components(
                             for raw in component.cpe
                             if (normalized := to_cpe23(raw)) is not None
                         }
-                        exact_statuses = [
-                            item
-                            for item in vex_document.statuses
-                            if canonicalize_purl(item.component_purl)
-                            == canonicalize_purl(component.purl)
-                            and canonicalize_purl(component.purl) is not None
-                            and item.product_cpe is not None
-                            and to_cpe23(item.product_cpe) in component_cpes
-                        ]
+                        component_purl_identity = canonicalize_purl(
+                            component.purl
+                        )
+                        exact_statuses = (
+                            [
+                                item
+                                for item in vex_document.statuses
+                                if canonicalize_purl(item.component_purl)
+                                == component_purl_identity
+                                and item.product_cpe is not None
+                                and to_cpe23(item.product_cpe) in component_cpes
+                            ]
+                            if component_purl_identity is not None
+                            else []
+                        )
                         for item in exact_statuses:
                             if (
                                 item.component_product_id is None
