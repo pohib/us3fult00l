@@ -1257,7 +1257,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                         key: value for key, value in persisted.items() if key != "analysis"
                     }
                     output["engagement_id"] = args.engagement_id
-                print(json.dumps(output, ensure_ascii=False, indent=2))
+                print(json.dumps(output, ensure_ascii=False, indent=2, default=str))
             elif args.asset_action == "list-kubernetes-analyses":
                 records = list_kubernetes_assessment_analyses(
                     args.engagement_id, cluster_id=args.cluster_id, limit=args.limit
