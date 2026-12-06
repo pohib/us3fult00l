@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Mapping, Sequence
+from collections import Counter
 from typing import Any
 
 
@@ -65,7 +65,6 @@ def build_engagement_follow_up_plan(
                 else "Review the existing evidence-gap lifecycle and source history."
             )
             target = None
-            tool = None
             priority = "medium"
         actions.append({
             "gap_id": gap_id,
