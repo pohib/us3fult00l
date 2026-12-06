@@ -1440,6 +1440,7 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [ ] Correlate audit request patch semantics, admission webhook decisions, controller reconciliation events, and runtime access before making causal claims or promoting any path to confirmed.
 
 - [x] Add a unified read-only Kubernetes assessment result combining snapshot inventory, RBAC privilege candidates, workload template changes, Audit Event correlations, runtime temporal evidence, and controller audit chains.
+- [x] Compare RBAC grants and derived privilege-path candidates across both snapshots, classifying added, removed, modified, and unchanged records without confirming exploitability.
 - [x] Expose the aggregate through a CLI command and engagement-scoped API endpoint without persisting hypotheses as Attack Graph edges.
 - [ ] Add persisted analysis/evidence lifecycle and deterministic Core Planner consumption; retain explicit confirmation requirements and never promote static/temporal hypotheses automatically.
 
