@@ -1648,3 +1648,10 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - API and CLI now share one Core handoff service, preventing policy and lineage behavior from diverging between clients.
 - Added `aptt operations task-results` to inspect lifecycle-persisted results and integrity-checked artifact metadata for the exact plan.
 - Both commands preserve the existing Task Manager gates; result artifacts remain ineligible as Evidence until the append-only semantic review accepts an operation-declared category.
+
+
+### Task target and planned-context consistency — 2026-12-06
+
+- The shared API/CLI handoff now binds the concrete Task target to the context used to evaluate the selected operation: network target, web/API base URL, or source reference.
+- A mismatched target is rejected before Task creation. Kubernetes cluster context continues to be carried separately through the operator-supplied cluster ID.
+- Regression coverage verifies a network plan cannot be handed to a Task for a different host.

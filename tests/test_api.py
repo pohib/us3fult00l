@@ -2747,6 +2747,50 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     assert "kubernetes.inventory" in rejected_missing
 
 
+def test_core_operation_handoff_binds_network_task_target_to_plan_context() -> None:
+    project = client.post("/v1/projects", json={"name": "Network target binding"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Network target binding",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    base = f"/v1/engagements/{engagement['engagement_id']}"
+    planned = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "network.service_inventory",
+            "entry_point": "ip",
+            "inputs": {"target": "192.0.2.11"},
+        },
+    )
+    assert planned.status_code == 200
+    plan = planned.json()
+    assert plan["status"] == "ready_for_analysis"
+
+    payload = {
+        "tool_id": "nmap",
+        "idempotency_key": "network-context-handoff-001",
+        "created_by": "context-operator",
+    }
+    mismatched = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/tasks",
+        json={**payload, "target": "192.0.2.10"},
+    )
+    assert mismatched.status_code == 409
+    assert "Task target must exactly match" in mismatched.json()["detail"]
+
+    matched = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/tasks",
+        json={**payload, "target": "192.0.2.11"},
+    )
+    assert matched.status_code == 200
+    assert matched.json()["task"]["target"] == "192.0.2.11"
+
+
 def test_core_operation_plan_handoff_rejects_unready_plan() -> None:
     project = client.post("/v1/projects", json={"name": "Unready Core handoff"}).json()
     engagement = client.post(

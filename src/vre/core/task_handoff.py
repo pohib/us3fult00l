@@ -50,6 +50,19 @@ def handoff_core_operation_plan(
     )
     if not isinstance(operator_inputs, dict):
         operator_inputs = {}
+    target_input_key = {
+        "network": "target",
+        "web_api": "base_url",
+        "source": "source_ref",
+    }.get(str(operation.get("domain")))
+    expected_target = (
+        operator_inputs.get(target_input_key) if target_input_key else None
+    )
+    if expected_target not in (None, "") and target.strip() != str(expected_target).strip():
+        raise ValueError(
+            "Task target must exactly match the target or source context evaluated "
+            "by the Core operation plan."
+        )
     plan_id = str(stored_plan["plan_id"])
     task = create_task(
         engagement_id=engagement_id,

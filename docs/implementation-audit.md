@@ -996,3 +996,10 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Context comparisons are exact and fail closed when a contextual source is absent or does not match. This prevents a reviewed artifact from one target or source from being reused to satisfy another operation context.
 - Added regression coverage for matching and mismatching network targets. The same context-binding path is shared by web/API and source evidence categories.
 - This is a context-integrity improvement, not a trusted resolver for imported network reports, web/API artifacts, source repositories, SBOMs, or report snapshots. Those resolvers and their immutable provenance checks remain open.
+
+
+## Task target and planned-context consistency — 2026-12-06
+
+- The shared Task handoff service now enforces exact target consistency for network, web/API and source operations.
+- It compares the Task target against the immutable plan request's `target`, `base_url` or `source_ref`, respectively; mismatch returns a policy conflict and creates no Task.
+- Kubernetes remains bound by the separately supplied cluster ID, which is already checked during evidence resolution.

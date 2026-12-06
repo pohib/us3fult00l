@@ -159,9 +159,17 @@ class MainWindow(QMainWindow):
         navigation_layout.addStretch(1)
         navigation_layout.activate()
         self.navigation_scroll.setWidget(navigation_content)
-        # Preserve the navigation content minimum size so a short viewport scrolls
-        # instead of allowing the resizable scroll-area child to collapse its items.
-        navigation_content.setMinimumHeight(navigation_layout.sizeHint().height())
+        # Preserve the full navigation stack so short viewports scroll instead
+        # of letting the resizable scroll-area child collapse its items.
+        navigation_button_height = sum(
+            button.minimumHeight()
+            for button in navigation_content.findChildren(QPushButton)
+        )
+        navigation_content.setMinimumHeight(
+            navigation_button_height
+            + navigation_layout.spacing() * max(navigation_layout.count() - 1, 0)
+            + 24
+        )
         sidebar_layout.addWidget(self.navigation_scroll, 1)
         footer = QLabel("Core + API · PostgreSQL")
         footer.setWordWrap(True)
