@@ -9,6 +9,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from vre.core.operating import StealthStrategy
+
 
 class TaskStatus(StrEnum):
     AWAITING_OPERATOR = "awaiting_operator"
@@ -132,6 +134,7 @@ class TaskRecord(BaseModel):
     tool_id: str = Field(min_length=1, max_length=128)
     operating_mode: Literal["manual", "assisted", "automated"]
     execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"]
+    stealth_strategy: StealthStrategy = Field(default_factory=StealthStrategy)
     status: TaskStatus
     scope_decision_id: str | None = Field(default=None, min_length=36, max_length=36)
     idempotency_key: str = Field(min_length=1, max_length=128)
