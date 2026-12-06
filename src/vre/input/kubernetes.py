@@ -171,9 +171,13 @@ def parse_kubernetes_audit_events_json(text: str) -> tuple[KubernetesAuditEvent,
 
     events: list[KubernetesAuditEvent] = []
     for index, raw in enumerate(raw_events):
-        if not isinstance(raw, dict) or raw.get("apiVersion") not in {
-            "audit.k8s.io/v1", "audit.k8s.io/v1beta1"
-        }:
+        if (
+            not isinstance(raw, dict)
+            or raw.get("kind") != "Event"
+            or raw.get("apiVersion") not in {
+                "audit.k8s.io/v1", "audit.k8s.io/v1beta1"
+            }
+        ):
             raise ScanParseError(
                 f"Kubernetes audit event {index} must use audit.k8s.io/v1 or v1beta1."
             )
@@ -188,7 +192,12 @@ def parse_kubernetes_audit_events_json(text: str) -> tuple[KubernetesAuditEvent,
             )
         api_group = _text(reference.get("apiGroup"), 256) or ""
         api_version = _text(reference.get("apiVersion"), 64)
-        uid = _uid(reference.get("uid"))
+        raw_uid = reference.get("uid")
+        uid = _uid(raw_uid)
+        if raw_uid is not None and uid is None:
+            raise ScanParseError(
+                f"Kubernetes audit event {index} has an invalid objectRef.uid."
+            )
         response = _mapping(raw.get("responseStatus"))
         response_code = response.get("code")
         if isinstance(response_code, bool) or not isinstance(response_code, int):
