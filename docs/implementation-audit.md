@@ -692,3 +692,13 @@ The `impersonate:associated-node` identity mode is now modeled only for ServiceA
 - Candidate paths describe potential control over Pod templates and future workload Pods. They do not prove admission acceptance, controller reconciliation, a selected ServiceAccount, runtime identity, or access to existing Pods.
 - Runtime verification, workload template diffing, admission evidence, and Planner integration remain unimplemented.
 - Regression tests cover create-vs-named-mutation behavior, API-group separation, and RoleBinding namespace scope.
+
+
+
+### Kubernetes workload ServiceAccount and controller-Pod evidence correlation — 2026-12-06
+
+- Workload template normalization now retains only the explicit Pod-template `serviceAccountName` and `automountServiceAccountToken` setting, including the nested CronJob jobTemplate path. It does not copy arbitrary Pod-template fields or environment values.
+- Workload mutation candidates now expose the configured ServiceAccount name separately from runtime observations. Existing Pods are correlated to a workload only through explicit UID-based ownerReferences, including multi-hop chains such as Pod → ReplicaSet → Deployment.
+- Candidate evidence separately records related Pod UIDs and explicitly observed Pod ServiceAccount references. A desired template ServiceAccount is not substituted for the current Pod identity, and owner-reference correlation does not prove an attempted mutation, reconciliation, admission acceptance, or resulting access.
+- ClusterRoleBinding workload mutations now correlate known namespaced workload objects across namespaces; namespaced RoleBinding candidates remain constrained to their binding namespace.
+- Tests cover transitive owner-reference correlation, differing desired/current ServiceAccounts, CronJob template extraction, and environment-value minimization.
