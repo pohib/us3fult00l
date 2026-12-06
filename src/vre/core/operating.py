@@ -76,6 +76,10 @@ _PHASE_OBJECTIVES: dict[str, str] = {
         "Correlate candidate weaknesses with evidence while tracking observable "
         "research and validation activity."
     ),
+    "vulnerability_research": (
+        "Correlate candidate weaknesses with evidence while tracking observable "
+        "research and validation activity."
+    ),
     "exploit_research": (
         "Research exploitability and preconditions without treating research as target execution."
     ),
