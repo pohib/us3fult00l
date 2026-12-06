@@ -304,6 +304,137 @@ def test_alpine_release_mismatch_and_unqualified_purl_remain_unknown() -> None:
     assert evaluate_osv_advisory(advisory, unqualified)[0] == "unknown"
 
 
+
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        ("1.0~rc1", "1.0", -1),
+        ("1.0^git1", "1.0", 1),
+        ("1.0^git1", "1.0.1", -1),
+        ("1.0", "1.0.0", -1),
+        ("1.0010", "1.9", 1),
+        ("1.0", "1.0", 0),
+        ("1.0/invalid", "1.0", None),
+    ],
+)
+def test_rpm_label_compare_matches_rpmvercmp_ordering(
+    left: str, right: str, expected: int | None
+) -> None:
+    from vre.correlation.osv_applicability import _rpm_label_compare
+
+    assert _rpm_label_compare(left, right) == expected
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        ("1:1.0-1.el9", "0:99.0-99.el9", 1),
+        ("0:1.0~rc1-1.el9", "1.0-1.el9", -1),
+        ("1.0-2.el9", "1.0-1.el9", 1),
+        ("1.0", "1.0-1.el9", -1),
+        ("1.0-1.el9", "1.0-1.el9", 0),
+        ("1:1.0-1.el9", "bad:1.0-1.el9", None),
+    ],
+)
+def test_rpm_evr_compare_includes_epoch_version_and_release(
+    left: str, right: str, expected: int | None
+) -> None:
+    from vre.correlation.osv_applicability import _rpm_evr_compare
+
+    assert _rpm_evr_compare(left, right) == expected
+
+
+@pytest.mark.parametrize(
+    ("version", "epoch", "fixed", "expected"),
+    [
+        ("1.2.3-4.el9", "1", "2:1.2.3-4.el9", "affected"),
+        ("1.2.3-4.el9", "2", "2:1.2.3-4.el9", "not_affected"),
+        ("1.2.3-5.el9", "2", "2:1.2.3-4.el9", "not_affected"),
+    ],
+)
+def test_rocky_linux_osv_ranges_use_release_bound_rpm_evr(
+    version: str, epoch: str, fixed: str, expected: str
+) -> None:
+    component = ComponentFingerprint(
+        name="openssl",
+        version=version,
+        purl=(
+            f"pkg:rpm/rocky-linux/openssl@{version}"
+            f"?arch=x86_64&epoch={epoch}&distro=rocky-linux-9"
+        ),
+        ecosystem="Rocky Linux:9",
+        source_format="cyclonedx",
+    )
+    advisory = ComponentAdvisory(
+        advisory_id="RLSA-example",
+        queried_version=version,
+        affected_packages=[
+            ComponentAffectedPackage(
+                ecosystem="Rocky Linux:9",
+                name="openssl",
+                purl="pkg:rpm/rocky-linux/openssl?arch=source",
+                ranges=[{
+                    "type": "ECOSYSTEM",
+                    "events": [{"introduced": "0"}, {"fixed": fixed}],
+                }],
+            )
+        ],
+    )
+    assert evaluate_osv_advisory(advisory, component)[0] == expected
+
+
+def test_rpm_release_mismatch_and_red_hat_product_stream_require_explicit_scope() -> None:
+    rocky = ComponentFingerprint(
+        name="openssl",
+        version="1.2.3-4.el9",
+        purl=(
+            "pkg:rpm/rocky-linux/openssl@1.2.3-4.el9"
+            "?arch=x86_64&distro=rocky-linux-8"
+        ),
+        ecosystem="Rocky Linux:9",
+        source_format="cyclonedx",
+    )
+    rocky_advisory = ComponentAdvisory(
+        advisory_id="RLSA-example",
+        queried_version="1.2.3-4.el9",
+        affected_packages=[
+            ComponentAffectedPackage(
+                ecosystem="Rocky Linux:9",
+                name="openssl",
+                purl="pkg:rpm/rocky-linux/openssl",
+                versions=["1.2.3-4.el9"],
+            )
+        ],
+    )
+    assert evaluate_osv_advisory(rocky_advisory, rocky)[0] == "unknown"
+
+    unscoped_redhat = ComponentFingerprint(
+        name="openssl",
+        version="1.2.3-4.el9",
+        purl="pkg:rpm/redhat/openssl@1.2.3-4.el9?arch=x86_64&epoch=0",
+        source_format="cyclonedx",
+    )
+    redhat_advisory = ComponentAdvisory(
+        advisory_id="RHSA-example",
+        queried_version="1.2.3-4.el9",
+        affected_packages=[
+            ComponentAffectedPackage(
+                ecosystem="Red Hat:rhel_9::baseos",
+                name="openssl",
+                purl="pkg:rpm/redhat/openssl?arch=source",
+                versions=["0:1.2.3-4.el9"],
+            )
+        ],
+    )
+    assert evaluate_osv_advisory(redhat_advisory, unscoped_redhat)[0] == "unknown"
+
+    scoped_redhat = unscoped_redhat.model_copy(update={
+        "ecosystem": "Red Hat:rhel_9::baseos",
+    })
+    assert evaluate_osv_advisory(redhat_advisory, scoped_redhat)[0] == "affected"
+
+
+
 def test_debian_and_ubuntu_package_ecosystems_do_not_cross_match() -> None:
     component = ComponentFingerprint(
         name="openssl",
