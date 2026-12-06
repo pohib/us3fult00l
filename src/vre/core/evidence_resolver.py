@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+import hashlib
 
 
 def resolve_core_evidence_sources(
@@ -10,6 +11,7 @@ def resolve_core_evidence_sources(
     sources: Sequence[Mapping[str, object]],
     *,
     load_kubernetes_analysis: Callable[[str, str], dict[str, object] | None],
+    load_sbom_document: Callable[[str, int], dict[str, object] | None] | None = None,
 ) -> dict[str, dict[str, object]]:
     """Resolve immutable Kubernetes analysis records within one engagement.
 
@@ -22,10 +24,61 @@ def resolve_core_evidence_sources(
     for source in sources:
         source_type = source.get("source_type")
         source_id = source.get("source_id")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise ValueError("Core evidence sources require a source_id.")
+        if source_type == "sbom_report_artifact":
+            if load_sbom_document is None or not source_id.isdecimal():
+                raise ValueError("SBOM evidence requires a valid engagement report ID.")
+            report_id = int(source_id)
+            identity = (str(source_type), str(report_id))
+            if identity in seen:
+                continue
+            seen.add(identity)
+            record = load_sbom_document(engagement_id, report_id)
+            if record is None:
+                raise ValueError("SBOM evidence was not found in this engagement.")
+            content = record.get("content")
+            digest = record.get("sha256")
+            document = record.get("document")
+            if (
+                record.get("engagement_id") != engagement_id
+                or record.get("report_id") != report_id
+                or not isinstance(content, bytes)
+                or not _is_sha256(digest)
+                or hashlib.sha256(content).hexdigest() != digest
+                or record.get("size_bytes") != len(content)
+                or not isinstance(document, dict)
+            ):
+                raise ValueError("SBOM evidence failed ownership or integrity validation.")
+            document_format = str(document.get("format", "")).lower()
+            components = document.get("components")
+            packages = document.get("packages")
+            if document_format == "cyclonedx" and not isinstance(components, list):
+                raise ValueError("CycloneDX evidence has no normalized component inventory.")
+            if document_format == "spdx" and not isinstance(packages, list):
+                raise ValueError("SPDX evidence has no normalized package inventory.")
+            if document_format not in {"cyclonedx", "spdx"}:
+                raise ValueError("SBOM evidence uses an unsupported normalized format.")
+            item = resolved.setdefault(
+                "source.components",
+                {"resolver": "engagement_sbom_artifact", "sources": []},
+            )
+            item["sources"].append({
+                "source_type": "sbom_report_artifact",
+                "source_id": str(report_id),
+                "engagement_id": engagement_id,
+                "artifact_sha256": digest,
+                "artifact_size_bytes": len(content),
+                "media_type": record.get("media_type"),
+                "source_name": record.get("source_name"),
+                "document_format": document_format,
+                "component_count": len(components) if isinstance(components, list) else len(packages),
+                "integrity_verified": True,
+                "ownership_verified": True,
+            })
+            continue
         if source_type != "kubernetes_assessment_analysis":
             raise ValueError(f"Unsupported Core evidence source type: {source_type}")
-        if not isinstance(source_id, str) or not source_id.strip():
-            raise ValueError("Kubernetes analysis evidence requires a source_id.")
         identity = (str(source_type), source_id)
         if identity in seen:
             continue
