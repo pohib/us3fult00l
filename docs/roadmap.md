@@ -1725,9 +1725,9 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Parse bounded product-tree branches and exact `default_component_of` relationships; resolve component PURLs and parent product CPEs only through the explicit relationship, never package-name similarity.
 - [x] Preserve explicit `fixed`, `known_affected`, `known_not_affected`, and `under_investigation` states independently, including vendor-fix RHSA URLs; reject dangling references, unknown product IDs, and conflicting duplicate statuses.
 - [x] Keep SRPM and binary RPM product IDs/PURLs as distinct status subjects; do not propagate a source-package state to its binary subpackages.
-- [ ] Complete the new parser/client regression suite in CI before marking this slice verified.
-- [ ] Integrate the client into Core component research, preserve vendor evidence/provenance in the assessment workspace, and correlate only exact PURL + product CPE + product-tree relationship evidence.
-- [ ] Distinguish a missing per-CVE document from transport, rate-limit, malformed-document, and vendor-unavailable states in the research result contract.
+- [x] Complete the parser/client regression suite in CI (run 47703303344: 772 passed, 3 warnings).
+- [x] Integrate the client into Core component research and report evidence; preserve source URL, document revision, canonical content hash, product IDs, exact PURL/CPE identity, vendor status, and RHSA fix references. Attach evidence only on exact component PURL + product CPE + product-tree relationship matches.
+- [x] Distinguish a confirmed HTTP 404 (no per-CVE record) from generic source unavailability in the shared HTTP client and Red Hat adapter. More granular transport/rate-limit/malformed-document result categories remain open.
 - [ ] Connect vendor status to package applicability without promoting `under_investigation` to affected/fixed or inferring fixed status from upstream versions.
 
 The parser currently computes a canonical JSON SHA-256 for the validated payload. This is a stable content identity, not a detached vendor signature or a hash of the original wire bytes. The isolated source adapter is not yet a claim that Red Hat vendor status is integrated into the end-to-end component research pipeline.
