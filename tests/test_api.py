@@ -2548,6 +2548,9 @@ def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
 
 
 def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifacts() -> None:
+    from sqlalchemy.exc import DBAPIError
+
+    from vre.storage import _connect
     from vre.storage import save_task_artifact
 
     project = client.post("/v1/projects", json={"name": "Core result provenance"}).json()
@@ -2656,6 +2659,25 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     assert accepted.status_code == 200
     assert accepted.json()["integrity_verified"] is True
     assert accepted.json()["decision"] == "accepted"
+
+    with pytest.raises(
+        DBAPIError,
+        match="Core Task artifact review history is append-only",
+    ):
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE core_task_artifact_reviews SET rationale = ? WHERE review_id = ?",
+                ("tampered", accepted.json()["review_id"]),
+            )
+    with pytest.raises(
+        DBAPIError,
+        match="Core Task artifact review history is append-only",
+    ):
+        with _connect() as connection:
+            connection.execute(
+                "DELETE FROM core_task_artifact_reviews WHERE review_id = ?",
+                (accepted.json()["review_id"],),
+            )
 
     reviews = client.get(
         f"{base}/operation-plans/{plan['plan_id']}/artifact-reviews"

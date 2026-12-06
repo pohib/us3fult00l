@@ -1604,3 +1604,10 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - Operators can accept or reject a specific artifact, provide reviewer identity and rationale, and select only an evidence category declared by the currently selected Core operation.
 - Successful review refreshes both Task Results and review history; the next Core evaluation automatically resolves accepted evidence through the same server-side resolver as API/CLI.
 - GUI remains a review client: it cannot override artifact ownership, Task completion, digest verification, operation evidence categories, or the server's review history.
+
+
+### Database-enforced immutability for Core artifact reviews — 2026-12-06
+
+- Added migration `0024_core_task_artifact_review_immutability` with a PostgreSQL trigger that rejects UPDATE and DELETE on review events.
+- Application append-only behavior is now backed by a database-level invariant, matching the existing immutability model for Scope decisions, finding events and asset observations.
+- Regression coverage attempts both direct UPDATE and DELETE and requires the database to reject both.

@@ -956,3 +956,9 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Acceptance requires a category; rejection sends no category. The server remains authoritative for exact plan lineage, succeeded Task status, artifact integrity and append-only review persistence.
 - After submission, the GUI refreshes result and review views. Accepted review evidence is consumed on subsequent planner evaluations by the existing trusted evidence resolver.
 - This closes the missing GUI review interaction for the Kubernetes-backed evidence path; CLI review/history remains available.
+
+
+## Database-enforced immutability for Core artifact reviews — 2026-12-06
+
+- Migration `0024_core_task_artifact_review_immutability` adds a trigger preventing UPDATE/DELETE of `core_task_artifact_reviews`.
+- Tests verify the database rejects both mutation paths; append-only semantics no longer rely solely on application code.
