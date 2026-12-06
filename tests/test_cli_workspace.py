@@ -188,7 +188,9 @@ def test_workspace_restores_saved_context_and_clear_removes_it(tmp_path, monkeyp
 
 
 
-def test_context_cli_selects_and_shows_project_and_engagement(tmp_path, monkeypatch, capsys) -> None:
+def test_context_cli_selects_and_shows_project_and_engagement(
+    tmp_path, monkeypatch, capsys
+) -> None:
     from types import SimpleNamespace
 
     from vre import main
@@ -205,7 +207,11 @@ def test_context_cli_selects_and_shows_project_and_engagement(tmp_path, monkeypa
         "default_path",
         staticmethod(lambda: tmp_path / "context.json"),
     )
-    monkeypatch.setattr(main, "get_project", lambda project_id: project if project_id == "project-1" else None)
+    monkeypatch.setattr(
+        main,
+        "get_project",
+        lambda project_id: project if project_id == "project-1" else None,
+    )
     monkeypatch.setattr(
         main,
         "get_engagement",
