@@ -107,3 +107,69 @@ def test_tool_catalog_supports_search_and_capability_details(monkeypatch) -> Non
     assert any("Nmap (nmap)" in line for line in output)
     assert any("Execution adapter: yes" in line for line in output)
     assert any("quick_tcp" in line for line in output)
+
+
+
+def test_workspace_context_store_round_trips_and_clears(tmp_path) -> None:
+    from vre.cli.context import WorkspaceContext, WorkspaceContextStore
+
+    store = WorkspaceContextStore(tmp_path / "nested" / "context.json")
+    selected = WorkspaceContext(
+        project_id="project-123",
+        engagement_id="engagement-456",
+    )
+
+    store.save(selected)
+
+    assert store.load() == selected
+    assert store.path.stat().st_mode & 0o777 in {0o600, 0o666}
+
+    store.clear()
+
+    assert store.load() == WorkspaceContext()
+
+
+def test_workspace_context_rejects_engagement_without_project() -> None:
+    import pytest
+
+    from vre.cli.context import WorkspaceContext
+
+    with pytest.raises(ValueError, match="requires an active Project"):
+        WorkspaceContext(engagement_id="engagement-456")
+
+
+def test_workspace_context_store_rejects_unknown_schema(tmp_path) -> None:
+    import pytest
+
+    from vre.cli.context import WorkspaceContextStore
+
+    path = tmp_path / "context.json"
+    path.write_text('{"schema_version": 99}', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Unsupported"):
+        WorkspaceContextStore(path).load()
+
+
+def test_workspace_restores_saved_context_and_clear_removes_it(tmp_path, monkeypatch) -> None:
+    from vre.cli.context import WorkspaceContext, WorkspaceContextStore
+    from vre.storage import create_engagement, create_project
+
+    store = WorkspaceContextStore(tmp_path / "context.json")
+    monkeypatch.setattr("vre.cli.workspace.WorkspaceContextStore", lambda: store)
+    project = create_project("Persistent CLI context project")
+    engagement = create_engagement(project.project_id, "Persistent CLI context engagement")
+    store.save(WorkspaceContext(project.project_id, engagement.engagement_id))
+
+    output: list[str] = []
+    answers = iter(["0"])
+    run_interactive_workspace(input_fn=lambda _prompt: next(answers), output_fn=output.append)
+
+    assert any(
+        f"Project: {project.name}  |  Engagement: {engagement.name}" in line
+        for line in output
+    )
+
+    output.clear()
+    answers = iter(["4", "0"])
+    run_interactive_workspace(input_fn=lambda _prompt: next(answers), output_fn=output.append)
+    assert store.load() == WorkspaceContext()

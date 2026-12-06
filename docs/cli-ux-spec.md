@@ -98,3 +98,8 @@ No delivery gate is complete merely because a menu or screen renders. Each gate 
 ## Verified foundation status — 2026-12-07
 
 The first workspace slice now has automated launch-contract coverage for TTY, non-TTY, and explicit help behavior. The tool catalog has searchable filters for identity/domain/action/platform/import format and a detail view that reports adapter availability and declared limitations. These are foundation capabilities only; the acceptance gates for persistent context, Core-backed Planner/Task Manager flows, progress recovery, accessibility, and Windows/Kali release parity remain open.
+
+
+## Context persistence implementation note — 2026-12-07
+
+The interactive workspace now persists only the selected Project and optional Engagement IDs in a user-local configuration file. The default location follows APPDATA on Windows and XDG_CONFIG_HOME (or ~/.config) on Linux. Set `APTT_WORKSPACE_CONTEXT_FILE` to isolate a workspace or choose another location. Writes use atomic replacement; POSIX files are created with owner-only permissions. This file contains no credentials or campaign policy. On startup, IDs are resolved against PostgreSQL and an Engagement is restored only when it belongs to the restored Project. Missing or malformed context is reported and cleared rather than silently selecting another Engagement.

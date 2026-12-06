@@ -1798,3 +1798,12 @@ The parser computes a canonical JSON SHA-256 for the validated payload. This is 
 - [ ] Implement Planner preview and explicit Task Manager handoff in the workspace; keep saving a plan separate from task creation.
 - [ ] Implement reconnectable Task Manager views with real progress, events, attempts, artifacts, and lifecycle actions.
 - [ ] Complete Windows/Kali interactive navigation, accessibility, resizing, packaging, and parity acceptance before selecting the final TUI framework.
+
+
+### Interactive CLI workspace — context persistence (2026-12-07)
+
+- [x] Persist active Project/Engagement IDs in a user-local context file; allow per-workspace isolation with `APTT_WORKSPACE_CONTEXT_FILE`.
+- [x] Atomically replace context file; apply owner-only POSIX permissions; store no credentials or policy snapshots.
+- [x] Validate restored IDs against PostgreSQL and ensure the Engagement belongs to the selected Project; clear stale or malformed context safely.
+- [ ] Extract a reusable application context service for both CLI and GUI rather than keeping file persistence as a CLI presentation concern.
+- [ ] Add scriptable `aptt context show/use/clear` commands over the same service.

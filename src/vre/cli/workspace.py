@@ -44,7 +44,7 @@ def run_interactive_workspace(
     This standard-library baseline is intentionally portable. It is not yet
     the final rich TUI; all persistent operations delegate to shared services.
     """
-    from vre.storage import create_engagement, create_project, list_engagements, list_projects
+    from vre.storage import (\n        create_engagement, create_project, get_engagement, get_project,\n        list_engagements, list_projects,\n    )\n    from vre.cli.context import WorkspaceContext, WorkspaceContextStore
     from vre.tools.registry import create_default_tool_registry
 
     read = input_fn or input

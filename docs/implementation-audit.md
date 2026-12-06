@@ -1324,3 +1324,10 @@ The CLI workspace foundation now has regression tests for the bare-command launc
 CI run [47715874948](https://github.com/pohib/us3fult00l/actions/runs/47715874948), commit `d371e71e21ddae2b7185f7afdddfde3b393c9d7d`, completed successfully: Ruff and pytest (**835 passed, 3 warnings**), PostgreSQL migration upgrade/downgrade/re-upgrade, Windows installer checks, property-based tests, bounded fuzz-smoke, and non-root container builds passed. GUI package/preview jobs and scheduled fuzz campaign were skipped by workflow conditions. The launch-contract and searchable-catalog changes described above are subsequent work and are not covered by that run until a new CI run completes.
 
 The workspace remains a standard-library interactive baseline with session-local context. Persistent context, Planner and Task Manager workflows, progress/event/artifact views, and full CLI/GUI parity remain unimplemented; no readiness percentage increase is claimed.
+
+
+## CLI persistent context — implementation added, CI pending (2026-12-07)
+
+The interactive workspace now saves the selected Project and optional Engagement identifiers to a local configuration file and restores them on the next launch. Default paths use APPDATA on Windows and XDG_CONFIG_HOME (or ~/.config) on Linux; `APTT_WORKSPACE_CONTEXT_FILE` permits per-workspace isolation. Writes are atomic and POSIX permissions are owner-only. Startup re-resolves IDs against PostgreSQL and rejects stale or cross-Project Engagement references. The store contains identifiers only, not secrets or policy settings.
+
+Regression coverage was added for round-trip persistence, clearing, malformed schema, invalid context shape, restore-on-launch, and clearing from the workspace. The PostgreSQL test isolation fixture now includes `test_cli_workspace`. This change is not yet CI-verified; no readiness percentage change is claimed. A shared application-level context service and explicit command equivalents remain open.
