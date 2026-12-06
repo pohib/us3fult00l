@@ -191,12 +191,31 @@ class ComponentAdvisory(BaseModel):
     component_applicability_reason: str = ""
 
 
+class VendorVexEvidence(BaseModel):
+    """Exact vendor VEX assertion retained as source evidence, not inferred applicability."""
+
+    source: Literal["Red Hat CSAF VEX"] = "Red Hat CSAF VEX"
+    cve_id: str
+    status: Literal[
+        "fixed", "known_affected", "known_not_affected", "under_investigation"
+    ]
+    source_url: str
+    document_version: str
+    canonical_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    product_id: str
+    component_product_id: str
+    component_purl: str
+    product_cpe: str
+    vendor_fix_urls: list[str] = Field(default_factory=list)
+
+
 class ComponentResearch(BaseModel):
-    """CVE candidates and ecosystem advisories tied to one SBOM component."""
+    """CVE candidates, ecosystem advisories, and exact vendor VEX evidence for one SBOM component."""
 
     component: ComponentFingerprint
     candidates: list[VulnerabilityCandidate] = Field(default_factory=list)
     advisories: list[ComponentAdvisory] = Field(default_factory=list)
+    vendor_vex_evidence: list[VendorVexEvidence] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
     osv_lookup_status: Literal[
         "not_attempted", "completed", "partial", "failed", "deferred"
