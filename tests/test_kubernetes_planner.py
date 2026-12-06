@@ -115,7 +115,10 @@ def test_kubernetes_planner_turns_only_potential_paths_into_evidence_gaps() -> N
         item["evidence_gap_id"] in {gap["gap_id"] for gap in result["evidence_gaps"]}
         for item in result["recommendations"]
     )
-    assert all(item["source_domain"].startswith("kubernetes_") for item in result["recommendations"])
+    assert all(
+        item["source_domain"].startswith("kubernetes_")
+        for item in result["recommendations"]
+    )
 
     coverage = result["coverage"]
     assert coverage["overall_status"] == "assessed_with_gaps"
