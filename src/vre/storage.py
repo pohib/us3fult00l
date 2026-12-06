@@ -4222,7 +4222,7 @@ def attach_task_artifact_to_evidence_gap(
     actor: str,
     note: str,
 ) -> dict[str, object]:
-    """Append a verified same-engagement task artifact reference to a gap's history."""
+    """Attach one verified task artifact once to an engagement evidence gap."""
     normalized_actor = actor.strip()
     normalized_note = note.strip()
     if not normalized_actor or len(normalized_actor) > 256:
@@ -4260,21 +4260,48 @@ def attach_task_artifact_to_evidence_gap(
             or hashlib.sha256(bytes(content)).hexdigest() != artifact["sha256"]
         ):
             raise ValueError("Evidence artifact failed its SHA-256 integrity check.")
-        connection.execute(
+
+        source_record_id = f"{task_id}:{artifact_id}"
+        existing = connection.execute(
             """
-            INSERT INTO evidence_gap_events (
-                event_id, engagement_id, gap_id, event_type, from_status, to_status,
-                actor, note, source_record_type, source_record_id,
-                source_record_sha256, created_at
-            ) VALUES (?, ?, ?, 'evidence_attached', ?, ?, ?, ?, 'task_artifact', ?, ?, ?)
+            SELECT event_id, actor, note, source_record_sha256, created_at
+            FROM evidence_gap_events
+            WHERE engagement_id = ? AND gap_id = ?
+                AND event_type = 'evidence_attached'
+                AND source_record_type = 'task_artifact'
+                AND source_record_id = ?
+            ORDER BY created_at, event_id LIMIT 1
             """,
-            (
-                str(uuid4()), engagement_id, gap_id, gap["status"], gap["status"],
-                normalized_actor, normalized_note, f"{task_id}:{artifact_id}",
-                artifact["sha256"], now,
-            ),
-        )
+            (engagement_id, gap_id, source_record_id),
+        ).fetchone()
+        already_attached = existing is not None
+        if existing is None:
+            event_id = str(uuid4())
+            event_actor = normalized_actor
+            event_note = normalized_note
+            event_sha256 = str(artifact["sha256"])
+            created_at = now
+            connection.execute(
+                """
+                INSERT INTO evidence_gap_events (
+                    event_id, engagement_id, gap_id, event_type, from_status, to_status,
+                    actor, note, source_record_type, source_record_id,
+                    source_record_sha256, created_at
+                ) VALUES (?, ?, ?, 'evidence_attached', ?, ?, ?, ?, 'task_artifact', ?, ?, ?)
+                """,
+                (
+                    event_id, engagement_id, gap_id, gap["status"], gap["status"],
+                    event_actor, event_note, source_record_id, event_sha256, created_at,
+                ),
+            )
+        else:
+            event_id = str(existing["event_id"])
+            event_actor = str(existing["actor"])
+            event_note = str(existing["note"])
+            event_sha256 = str(existing["source_record_sha256"])
+            created_at = existing["created_at"]
     return {
+        "event_id": event_id,
         "event_type": "evidence_attached",
         "engagement_id": engagement_id,
         "gap_id": gap_id,
@@ -4282,14 +4309,14 @@ def attach_task_artifact_to_evidence_gap(
         "artifact_id": artifact_id,
         "name": artifact["name"],
         "media_type": artifact["media_type"],
-        "sha256": artifact["sha256"],
+        "sha256": event_sha256,
         "size_bytes": artifact["size_bytes"],
-        "actor": normalized_actor,
-        "note": normalized_note,
-        "created_at": now,
+        "actor": event_actor,
+        "note": event_note,
+        "created_at": created_at,
+        "already_attached": already_attached,
         "confirmation_status": "not_confirmed",
     }
-
 
 def list_engagement_evidence_gap_events(
     engagement_id: str, gap_id: str, *, limit: int = 500

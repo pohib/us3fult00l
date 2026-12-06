@@ -1952,7 +1952,21 @@ def test_evidence_gap_accepts_only_integrity_checked_same_engagement_artifacts()
     assert response.status_code == 200
     attachment = response.json()["attachment"]
     assert attachment["sha256"] == hashlib.sha256(content).hexdigest()
+    assert attachment["already_attached"] is False
     assert attachment["confirmation_status"] == "not_confirmed"
+    repeated = client.post(
+        f"/v1/engagements/{engagement_id}/evidence-gaps/{gap_id}/evidence",
+        json={
+            "task_id": task["task_id"],
+            "artifact_id": artifact["artifact_id"],
+            "actor": "another-operator",
+            "note": "A retry must not duplicate the original attachment event.",
+        },
+    )
+    assert repeated.status_code == 200
+    repeated_attachment = repeated.json()["attachment"]
+    assert repeated_attachment["already_attached"] is True
+    assert repeated_attachment["event_id"] == attachment["event_id"]
     current = client.get(
         f"/v1/engagements/{engagement_id}/evidence-gaps"
     ).json()
