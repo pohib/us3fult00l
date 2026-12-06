@@ -6,8 +6,8 @@ never executes tools, assumes authorization, or marks evidence as confirmed.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from vre.core.operating import impact_profile_allows_action

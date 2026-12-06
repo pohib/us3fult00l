@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import collections
-from typing import Any
+import collections.abc
 
 
 _PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -11,9 +11,9 @@ _PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 def build_engagement_follow_up_plan(
     *,
-    engagement: collections.abc.Mapping[str, Any],
-    gaps: collections.abc.Sequence[collections.abc.Mapping[str, Any]],
-    recommendations: collections.abc.Sequence[collections.abc.Mapping[str, Any]],
+    engagement: collections.abc.Mapping[str, object],
+    gaps: collections.abc.Sequence[collections.abc.Mapping[str, object]],
+    recommendations: collections.abc.Sequence[collections.abc.Mapping[str, object]],
 ) -> dict[str, object]:
     """Correlate source-specific recommendations with canonical engagement gaps.
 
