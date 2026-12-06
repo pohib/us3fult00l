@@ -1314,3 +1314,105 @@ def test_kubernetes_constrained_sa_identity_action_namespaces() -> None:
     assert candidate.action_api_group == "apps"
     assert candidate.action_verb == "update"
     assert candidate.action_namespace == "production"
+
+
+def test_kubernetes_nodes_proxy_get_is_sensitive_kubelet_access() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000341",
+                "name": "node-proxy-reader",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["nodes/proxy"],
+                "resourceNames": ["worker-a"],
+                "verbs": ["get"],
+            }],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000342",
+                "name": "node-proxy-reader-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "node-proxy-reader",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="node-proxy"
+    )
+    grants = analyze_kubernetes_rbac(inventory)
+    candidates = [
+        path for path in analyze_kubernetes_privilege_paths(inventory, grants)
+        if path.path_kind == "kubelet_api_proxy_access"
+    ]
+
+    assert len(candidates) == 1
+    assert candidates[0].target_kind == "Node"
+    assert candidates[0].target_name == "worker-a"
+    assert candidates[0].target_namespace is None
+    assert candidates[0].required_permissions == (
+        "get nodes/proxy (core API group)",
+    )
+    assert candidates[0].status == "potential"
+    assert any("not read-only" in item for item in candidates[0].conditions)
+    assert any("kubelet authentication" in item for item in candidates[0].missing_evidence)
+
+
+def test_kubernetes_nodes_proxy_rolebinding_does_not_grant_cluster_node_access() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000351",
+                "name": "node-proxy-reader",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["nodes/proxy"],
+                "verbs": ["get"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000352",
+                "name": "node-proxy-reader-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "node-proxy-reader",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="node-proxy-rolebinding"
+    )
+    grants = analyze_kubernetes_rbac(inventory)
+    candidates = [
+        path for path in analyze_kubernetes_privilege_paths(inventory, grants)
+        if path.path_kind == "kubelet_api_proxy_access"
+    ]
+
+    assert candidates == []
