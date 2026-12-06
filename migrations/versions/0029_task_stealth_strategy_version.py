@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0029_task_stealth_strategy_version"
+revision = "0029_task_stealth_version"
 down_revision = "0028_stealth_strategy_history"
 branch_labels = None
 depends_on = None
