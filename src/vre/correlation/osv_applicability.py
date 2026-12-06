@@ -172,7 +172,7 @@ def _apk_tokens(version: str) -> list[tuple[str, str | int]] | None:
             while index < len(version) and "a" <= version[index] <= "z":
                 index += 1
             suffix = version[start:index]
-            if suffix not in _APK_SUFFIX_ORDER:
+            if not suffix or suffix not in _APK_SUFFIX_ORDER:
                 return None
             tokens.append(("suffix", _APK_SUFFIX_ORDER[suffix]))
             previous = "suffix"
