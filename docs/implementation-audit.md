@@ -1,9 +1,9 @@
 # Existing implementation audit
 
-Audit date: 2026-12-06  
+Audit date: 2026-12-07  
 Audited branch: `main`  
-Baseline implementation commit: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb`  
-Latest verified full green CI: [run 47696736685](https://github.com/pohib/us3fult00l/actions/runs/47696736685) for commit `6bb0c886aeb4cc30d240eaf417ac2bc36030b691` — Linux quality (Ruff and pytest: **756 passed, 3 warnings**), PostgreSQL schema downgrade/re-upgrade, fuzz-smoke, Windows installer checks, and both non-root container builds passed. Scheduled fuzz campaign and GUI packaging jobs were skipped by workflow conditions; they are not reported as passed.
+Latest verified full green CI: [run 47701668562](https://github.com/pohib/us3fult00l/actions/runs/47701668562) for commit `9edbc55b33a745b696645f9fcfcb0a3c18c681a6` — Linux quality (Ruff and pytest: **761 passed, 3 warnings**), PostgreSQL schema, fuzz-smoke, Windows installer checks, and non-root container build passed. Scheduled fuzz campaign and GUI preview/package jobs were skipped by workflow conditions; they are not reported as passed.  
+Project readiness snapshot: **33%** as of 2026-12-07; see [README](../README.md#готовность-проекта) and [weighted roadmap snapshot](roadmap.md#project-readiness-snapshot--2026-12-07). The percentage is a weighted product-readiness estimate, not test coverage or code volume.
 
 ## Scope and interpretation
 
