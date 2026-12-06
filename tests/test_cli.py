@@ -1084,6 +1084,7 @@ def test_cli_unified_kubernetes_analysis_combines_rbac_changes_and_audit(
     output = json.loads(capsys.readouterr().out)
     assert output["analysis_type"] == "kubernetes_inventory_rbac_temporal"
     assert output["rbac_analysis"]["analysis_kind"] == "static_inventory_rbac"
+    assert output["rbac_analysis"]["snapshot_delta"]["analysis_kind"] == "rbac_snapshot_delta"
     assert output["workload_changes"]["count"] == 1
     assert output["audit_analysis"]["correlation_count"] == 1
     assert output["runtime_analysis"]["correlation_count"] == 1
