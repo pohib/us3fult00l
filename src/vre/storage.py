@@ -4877,7 +4877,8 @@ def resolve_core_task_artifact_evidence(
         elif str(row["plan_operation_id"]).startswith("source."):
             target_input_key = "source_ref"
         expected_target = planned_inputs.get(target_input_key) if target_input_key else None
-        if expected_target not in (None, "") and str(row["target"]).strip() != str(expected_target).strip():
+        target_mismatch = str(row["target"]).strip() != str(expected_target).strip()
+        if expected_target not in (None, "") and target_mismatch:
             continue
 
         category = str(row["evidence_category"])
