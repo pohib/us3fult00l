@@ -4,8 +4,8 @@ import json
 
 from vre.core.models import ComponentFingerprint, SBOMDocumentMetadata
 from vre.core.runtime_attribution import derive_runtime_component_attributions
-from vre.input.docker_image import parse_docker_image_inspect_json
 from vre.input.docker import parse_docker_inspect_json
+from vre.input.docker_image import parse_docker_image_inspect_json
 
 
 MANIFEST = "sha256:" + "b" * 64
