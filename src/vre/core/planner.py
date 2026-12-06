@@ -20,7 +20,7 @@ def build_engagement_follow_up_plan(
     This projection is read-only. It does not create tasks, authorize targets,
     dispatch tools, resolve gaps, confirm findings, or create graph edges.
     """
-    recommendation_index: dict[str, list[dict[str, Any]]] = {}
+    recommendation_index: dict[str, list[dict[str, object]]] = {}
     for raw in recommendations:
         gap_id = raw.get("evidence_gap_id")
         if not isinstance(gap_id, str) or not gap_id:
