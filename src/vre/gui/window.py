@@ -161,12 +161,9 @@ class MainWindow(QMainWindow):
         self.navigation_scroll.setWidget(navigation_content)
         # Preserve the full navigation stack so short viewports scroll instead
         # of letting the resizable scroll-area child collapse its items.
-        navigation_button_height = sum(
-            button.minimumHeight()
-            for button in navigation_content.findChildren(QPushButton)
-        )
+        navigation_content_height = len(self._NAVIGATION) * 36
         navigation_content.setMinimumHeight(
-            navigation_button_height
+            navigation_content_height
             + navigation_layout.spacing() * max(navigation_layout.count() - 1, 0)
             + 24
         )
