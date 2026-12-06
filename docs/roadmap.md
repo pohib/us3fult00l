@@ -1727,7 +1727,7 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Keep SRPM and binary RPM product IDs/PURLs as distinct status subjects; do not propagate a source-package state to its binary subpackages.
 - [x] Complete the parser/client regression suite in CI (run 47703303344: 772 passed, 3 warnings).
 - [x] Integrate the client into Core component research and report evidence; preserve source URL, document revision, canonical content hash, product IDs, exact PURL/CPE identity, vendor status, and RHSA fix references. Attach evidence only on exact component PURL + product CPE + product-tree relationship matches.
-- [x] Distinguish a confirmed HTTP 404 (no per-CVE record) from generic source unavailability in the shared HTTP client and Red Hat adapter. More granular transport/rate-limit/malformed-document result categories remain open.
+- [x] Distinguish confirmed HTTP 404 (no record), persistent HTTP 429 rate limiting, transport failures, malformed/oversized JSON, and other HTTP/server unavailability through typed source exceptions.
 - [ ] Connect vendor status to package applicability without promoting `under_investigation` to affected/fixed or inferring fixed status from upstream versions.
 
 The parser currently computes a canonical JSON SHA-256 for the validated payload. This is a stable content identity, not a detached vendor signature or a hash of the original wire bytes. The isolated source adapter is not yet a claim that Red Hat vendor status is integrated into the end-to-end component research pipeline.
