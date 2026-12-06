@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision = "0019_kubernetes_assessment_history"
@@ -26,7 +27,7 @@ def upgrade() -> None:
         sa.Column("previous_captured_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("current_captured_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("analyzer_version", sa.String(length=32), nullable=False),
-        sa.Column("analysis_json", sa.JSON(), nullable=False),
+        sa.Column("analysis_json", postgresql.JSONB(), nullable=False),
         sa.Column("created_by", sa.String(length=256), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
