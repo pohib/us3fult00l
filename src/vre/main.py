@@ -73,6 +73,7 @@ from vre.storage import (
     list_core_operation_task_results,
     list_core_task_artifact_reviews,
     list_engagements,
+    list_engagement_stealth_strategy_events,
     list_finding_events,
     list_kubernetes_assessment_analyses,
     list_projects,
@@ -94,6 +95,7 @@ from vre.storage import (
     set_project_status,
     transition_task_record,
     update_finding_status,
+    update_engagement_stealth_strategy,
     update_recommendation_status,
 )
 from vre.tools.registry import create_default_tool_registry
@@ -351,6 +353,18 @@ def _build_parser() -> argparse.ArgumentParser:
         "--scope-json",
         help="Optional JSON object describing declared scope inclusions/exclusions.",
     )
+    engagement_strategy = engagement_sub.add_parser(
+        "set-stealth-strategy", help="Version and update an engagement campaign strategy."
+    )
+    engagement_strategy.add_argument("engagement_id")
+    engagement_strategy.add_argument("--expected-version", type=int, required=True)
+    engagement_strategy.add_argument("--strategy-json", required=True)
+    engagement_strategy.add_argument("--actor", default="operator")
+    engagement_strategy.add_argument("--reason", required=True)
+    engagement_history = engagement_sub.add_parser(
+        "stealth-history", help="Show immutable campaign strategy history."
+    )
+    engagement_history.add_argument("engagement_id")
     engagement_list = engagement_sub.add_parser("list", help="List engagements.")
     engagement_list.add_argument("--project-id")
     engagement_show = engagement_sub.add_parser("show", help="Show an engagement.")
@@ -1809,6 +1823,31 @@ def run(argv: Sequence[str] | None = None) -> None:
                 raise SystemExit(2)
             print(json.dumps(
                 engagement.model_dump(mode="json"), ensure_ascii=False, indent=2
+            ))
+        elif args.engagement_action == "set-stealth-strategy":
+            try:
+                strategy = json.loads(args.strategy_json)
+                if not isinstance(strategy, dict):
+                    raise ValueError("--strategy-json must contain a JSON object.")
+                engagement = update_engagement_stealth_strategy(
+                    args.engagement_id,
+                    strategy,
+                    expected_version=args.expected_version,
+                    actor=args.actor,
+                    change_reason=args.reason,
+                )
+            except (ValueError, json.JSONDecodeError) as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(json.dumps(engagement.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        elif args.engagement_action == "stealth-history":
+            print(json.dumps(
+                [
+                    item.model_dump(mode="json")
+                    for item in list_engagement_stealth_strategy_events(args.engagement_id)
+                ],
+                ensure_ascii=False,
+                indent=2,
             ))
         elif args.engagement_action == "set-status":
             try:
