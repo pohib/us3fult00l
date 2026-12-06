@@ -3,7 +3,7 @@
 Audit date: 2026-12-06  
 Audited branch: `main`  
 Baseline implementation commit: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb`  
-Latest verified full green CI: [run 47571822820](https://github.com/pohib/us3fult00l/actions/runs/47571822820) for commit `6e1ab7c87d432e44a74dc8e18831921534800d1b` — Linux quality tests, PostgreSQL schema migration/downgrade/re-upgrade, fuzz-smoke, and Windows installer checks passed. The OSV PURL advisory integration and its regression tests are newer than that run. CI run [47572730549](https://github.com/pohib/us3fult00l/actions/runs/47572730549) was canceled by subsequent pushes before its jobs produced a result; the latest OSV changes therefore remain CI-unverified.
+Latest verified full green CI: [run 47690723431](https://github.com/pohib/us3fult00l/actions/runs/47690723431) for commit `f464662f5457a10d92e4cc306bf51f89d06b21b2` — Linux quality (including Ruff, full pytest suite, and database migrations), PostgreSQL schema downgrade/re-upgrade, fuzz-smoke, Windows installer checks, and container builds passed. The run's fuzz-campaign and GUI packaging jobs were skipped by workflow conditions; they are not reported as passed.
 
 ## Scope and interpretation
 
@@ -1215,3 +1215,18 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - This is not yet a complete vendor backport engine: binary-to-source package mapping, SUSE/openSUSE product metadata ingestion, vendor tracker provenance and cross-vendor fixed-build correlation remain open.
 - Upstream references: [RPM version specification](https://rpm.org/docs/6.0.x/man/rpm-version.7), [RPM version API](https://rpm.org/docs/latest/api/group__rpmver.html), [RPM PURL type](https://github.com/package-url/purl-spec/blob/main/docs/types/definitions/rpm-definition.md), [OSV ecosystem definitions](https://github.com/ossf/osv-schema/blob/main/docs/schema.md), and [OSV PURL mapping](https://github.com/google/osv.dev/blob/master/osv/purl_helpers.py).
 - CI run [47690308680](https://github.com/pohib/us3fult00l/actions/runs/47690308680) had failed its first Ruff attempt on one overlong line, which was corrected in the current parent commit. The current head's Ruff/pytest result is pending and is not claimed here.
+
+
+## 2026-12-06 — RPM distro binding regression matrix and verified CI
+
+- Added end-to-end OSV applicability coverage for RPM PURL namespaces `almalinux`, `azure-linux`, `mageia`, `openeuler`, and `rocky-linux`. Each case derives the OSV ecosystem only from the recognized distro qualifier and evaluates an explicit RPM EVR version record.
+- Added negative checks for malformed distro qualifiers and disagreement between an explicit component ecosystem and the PURL release qualifier. Both remain `unknown`; no fallback to upstream package versions is used.
+- The previous RPM PURL namespace parsing defect was corrected in commit `f464662f5457a10d92e4cc306bf51f89d06b21b2`. CI run [47690723431](https://github.com/pohib/us3fult00l/actions/runs/47690723431) completed successfully, including Ruff, the full pytest suite, PostgreSQL migration checks, fuzz smoke, Windows installer checks, and container builds.
+- RPM EVR comparison and release binding are implemented only for the documented supported identity cases. Vendor backport/build provenance, source-RPM to binary-RPM mapping, remaining distribution normalization, and cross-vendor fixed-build correlation remain open.
+
+## 2026-12-06 — Runtime attribution persistence audit
+
+- Confirmed that runtime attribution persistence is already implemented in the storage layer; it must not be reimplemented as a parallel graph or trust path.
+- `save_report()` recomputes after SBOM imports, and both Docker container and image inventory import paths recompute after their import transactions. The resolver verifies SBOM raw bytes, normalized report/document hashes, Docker normalized artifact hashes, import engagement ownership, item counts, and source-digest bindings before creating links.
+- Derived `runs_component` edges retain SBOM report/source/document hashes, Docker image/container import IDs and source/artifact hashes, exact manifest/config/container identities, and the evidence chain. Idempotency keys preserve original evidence on duplicate imports; the existing integration test verifies both arrival orders, repeat imports, stopped containers, tag-only evidence, and artifact tampering.
+- Runtime attribution means the SBOM component inventory is associated with a running container image. It does not prove process-level package loading, host installation, application reachability, or exploitability. Host/process/application/service attribution and Attack Graph/Planner consumption remain open.
