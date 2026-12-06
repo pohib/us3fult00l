@@ -1386,3 +1386,6 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Preserve exact resourceNames on impersonation targets.
 - [x] Recognize constrained-impersonation identity verbs in authentication.k8s.io.
 - [ ] Correlate identity grants with impersonate-on action grants, cluster feature-gate/version state, and observed requests before evaluating the effective impersonated action.
+
+
+- [x] Preserve the namespace boundary on unknown-target ServiceAccount impersonation candidates.

@@ -813,3 +813,46 @@ def test_kubernetes_constrained_impersonation_uses_authentication_api_group() ->
         any("Constrained impersonation" in condition for condition in path.conditions)
         for path in paths
     )
+
+
+def test_kubernetes_serviceaccount_impersonation_without_inventory_keeps_binding_namespace() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000251",
+                "name": "sa-impersonator",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["serviceaccounts"],
+                "verbs": ["impersonate"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000252",
+                "name": "sa-impersonator-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "sa-impersonator",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="sa-impersonation")
+    paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
+    assert len(paths) == 1
+    assert paths[0].target_kind == "ServiceAccount"
+    assert paths[0].target_name is None
+    assert paths[0].target_namespace == "team-a"

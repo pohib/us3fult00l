@@ -619,3 +619,6 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - The analyzer distinguishes identity permission from impersonate-on action permissions. It does not claim that a constrained impersonation request can perform subsequent actions unless the corresponding action permission and feature-gate behavior are separately verified.
 - User/Group/Node candidates are not emitted from namespaced RoleBinding grants. ServiceAccount candidates retain the RoleBinding namespace. No token theft or authentication success is inferred.
 - Official semantics reference: Kubernetes User Impersonation and RBAC documentation. Feature-gate state and runtime authorization remain unverified from imported inventory alone.
+
+
+- A ServiceAccount impersonation candidate with no imported ServiceAccount object retains the RoleBinding namespace instead of losing its namespace boundary; cluster-bound candidates remain explicitly unscoped by namespace.
