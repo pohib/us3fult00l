@@ -250,8 +250,14 @@ def parse_redhat_vex(
         if len(product_ids) > _MAX_STATUSES or len(statuses) + len(product_ids) > _MAX_STATUSES:
             raise SourceUnavailableError("Red Hat CSAF product status exceeds its size limit.")
         for product_id in product_ids:
-            if not isinstance(product_id, str) or not product_id.strip():
-                raise SourceUnavailableError("Red Hat CSAF status contains an invalid product ID.")
+            if (
+                not isinstance(product_id, str)
+                or not product_id.strip()
+                or product_id not in products and product_id not in component_relationships
+            ):
+                raise SourceUnavailableError(
+                    "Red Hat CSAF status references an unknown product ID."
+                )
             relation = component_relationships.get(product_id)
             component_id = relation[0] if relation else product_id if product_id in products else None
             parent_id = relation[1] if relation else None
