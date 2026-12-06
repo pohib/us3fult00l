@@ -202,6 +202,8 @@ def _rpm_source_purl(value: Any, binary_purl: str | None) -> str | None:
         return None
     binary_distro = binary_qualifiers.get("distro")
     source_distro = source_qualifiers.get("distro")
+    if bool(binary_distro) != bool(source_distro):
+        return None
     if binary_distro and source_distro and binary_distro.casefold() != source_distro.casefold():
         return None
     return candidate
