@@ -59,8 +59,8 @@ from vre.network_evidence import build_network_evidence_summary
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
-    attach_task_artifact_to_evidence_gap,
     add_asset_relationship,
+    attach_task_artifact_to_evidence_gap,
     create_cwe_hypothesis,
     create_engagement,
     create_project,
