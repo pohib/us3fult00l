@@ -1429,3 +1429,8 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Resolve known workload targets across namespaces for ClusterRoleBinding grants while retaining RoleBinding namespace boundaries.
 - [ ] Diff workload templates across snapshots and correlate accepted mutations with admission decisions, controller reconciliation, newly created Pods, and runtime identity evidence.
 - [x] Preserve template `automountServiceAccountToken` and report current owner-correlated Pod token-mount configuration without inferring token availability or use.
+
+
+- [x] Compare Kubernetes workload Pod-template snapshots by cluster ID and stable workload UID; distinguish added, removed, and modified objects and ignore resourceVersion-only changes.
+- [x] Fingerprint a bounded security-relevant template projection (ServiceAccount/token automount, Pod/container security contexts, host namespaces, sanitized labels, and normalized containers).
+- [ ] Correlate snapshot differences with audit events/admission decisions and controller reconciliation, then link post-change Pods only when explicit ownership and temporal evidence support it.
