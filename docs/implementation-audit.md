@@ -615,10 +615,12 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 
 - Legacy impersonation candidates now respect Kubernetes scope: User and Group impersonation require cluster-scoped grants; ServiceAccount impersonation remains namespace-scoped when granted by a RoleBinding.
 - Exact resourceNames are retained for User, Group, and ServiceAccount impersonation targets. Omitted resourceNames remain an unknown-target candidate rather than an invented identity.
-- Added initial support for the Kubernetes authentication.k8s.io constrained-impersonation identity verbs: impersonate:user-info, impersonate:serviceaccount, impersonate:arbitrary-node, and impersonate:associated-node.
-- The analyzer distinguishes identity permission from impersonate-on action permissions. It does not claim that a constrained impersonation request can perform subsequent actions unless the corresponding action permission and feature-gate behavior are separately verified.
-- User/Group/Node candidates are not emitted from namespaced RoleBinding grants. ServiceAccount candidates retain the RoleBinding namespace. No token theft or authentication success is inferred.
-- Official semantics reference: Kubernetes User Impersonation and RBAC documentation. Feature-gate state and runtime authorization remain unverified from imported inventory alone.
+- Supports the Kubernetes authentication.k8s.io constrained-impersonation identity verbs: impersonate:user-info, impersonate:serviceaccount, impersonate:arbitrary-node, and impersonate:associated-node.
+- Correlates identity grants with impersonate-on:<mode>:<verb> action grants only when the authenticated subject kind, name, and effective ServiceAccount namespace match exactly.
+- Each constrained candidate retains both identity-grant and action-grant provenance (binding UID, role UID, and rule index), plus the action API group, resource, verb, namespace, and optional resource name.
+- Action permissions retain their own RoleBinding/ClusterRoleBinding scope. The ServiceAccount identity RoleBinding namespace is not incorrectly copied to the target ServiceAccount namespace; the target namespace remains unknown unless independently established.
+- Candidate paths remain potential. They do not prove the API server's version/ConstrainedImpersonation feature-gate state, a successful impersonation request, or an authorization decision. Kubernetes constrained impersonation action grants are not bound to a specific target identity.
+- Official semantics reference: [Kubernetes User Impersonation](https://kubernetes.io/docs/reference/access-authn-authz/user-impersonation/).
 
 
 - A ServiceAccount impersonation candidate with no imported ServiceAccount object retains the RoleBinding namespace instead of losing its namespace boundary; cluster-bound candidates remain explicitly unscoped by namespace.
