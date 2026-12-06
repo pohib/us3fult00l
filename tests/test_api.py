@@ -2496,7 +2496,10 @@ def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
         json={
             "operation_id": "kubernetes.inventory_import",
             "entry_point": "kubernetes_cluster",
-            "inputs": {"cluster_id": "handoff-cluster"},
+            "inputs": {
+                "cluster_id": "handoff-cluster",
+                "inventory_source": "operator-provided inventory export",
+            },
         },
     )
     assert planned.status_code == 200
