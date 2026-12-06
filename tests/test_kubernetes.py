@@ -1106,3 +1106,211 @@ def test_kubernetes_ephemeral_container_injection_without_pod_inventory_keeps_na
         "update pods/ephemeralcontainers (core API group)",
         "patch pods/ephemeralcontainers (core API group)",
     )
+
+
+
+def test_kubernetes_constrained_impersonation_pairs_exact_subject_and_action_scope() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000321",
+                "name": "identity-grant",
+            },
+            "rules": [{
+                "apiGroups": ["authentication.k8s.io"],
+                "resources": ["users"],
+                "resourceNames": ["alice@example.test"],
+                "verbs": ["impersonate:user-info"],
+            }],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000322",
+                "name": "identity-grant-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "identity-grant",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000323",
+                "name": "action-grant",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["pods"],
+                "verbs": ["impersonate-on:user-info:list", "impersonate-on:user-info:watch"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000324",
+                "name": "action-grant-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "action-grant",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000325",
+                "name": "unrelated-action-grant",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["secrets"],
+                "verbs": ["impersonate-on:user-info:get"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000326",
+                "name": "unrelated-action-grant-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "unrelated-action-grant",
+            },
+            "subjects": [{"kind": "User", "name": "different-operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="constrained-action-pairing"
+    )
+    grants = analyze_kubernetes_rbac(inventory)
+    paths = analyze_kubernetes_privilege_paths(inventory, grants)
+    candidates = [
+        path for path in paths
+        if path.path_kind == "constrained_impersonation_action"
+    ]
+
+    assert len(candidates) == 2
+    assert {
+        (path.target_name, path.action_resource, path.action_verb, path.action_namespace)
+        for path in candidates
+    } == {
+        ("alice@example.test", "pods", "list", "team-a"),
+        ("alice@example.test", "pods", "watch", "team-a"),
+    }
+    assert all(path.actor_name == "operator" for path in candidates)
+    assert all(path.target_namespace is None for path in candidates)
+    assert all(path.action_binding_uid == "00000000-0000-0000-0000-000000000324"
+               for path in candidates)
+    assert all(path.status == "potential" for path in candidates)
+
+
+def test_kubernetes_constrained_serviceaccount_identity_and_action_use_distinct_namespaces() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000331",
+                "name": "serviceaccount-identity",
+                "namespace": "default",
+            },
+            "rules": [{
+                "apiGroups": ["authentication.k8s.io"],
+                "resources": ["serviceaccounts"],
+                "resourceNames": ["app-sa"],
+                "verbs": ["impersonate:serviceaccount"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000332",
+                "name": "serviceaccount-identity-binding",
+                "namespace": "default",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "serviceaccount-identity",
+            },
+            "subjects": [{
+                "kind": "ServiceAccount",
+                "name": "deputy-controller",
+                "namespace": "default",
+            }],
+        },
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000333",
+                "name": "deployment-action",
+                "namespace": "production",
+            },
+            "rules": [{
+                "apiGroups": ["apps"],
+                "resources": ["deployments"],
+                "verbs": ["impersonate-on:serviceaccount:update"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000334",
+                "name": "deployment-action-binding",
+                "namespace": "production",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "deployment-action",
+            },
+            "subjects": [{
+                "kind": "ServiceAccount",
+                "name": "deputy-controller",
+                "namespace": "default",
+            }],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="constrained-sa-action-scope"
+    )
+    paths = analyze_kubernetes_privilege_paths(
+        inventory, analyze_kubernetes_rbac(inventory)
+    )
+    candidates = [
+        path for path in paths
+        if path.path_kind == "constrained_impersonation_action"
+    ]
+
+    assert len(candidates) == 1
+    candidate = candidates[0]
+    assert candidate.target_kind == "ServiceAccount"
+    assert candidate.target_name == "app-sa"
+    assert candidate.target_namespace is None
+    assert candidate.actor_namespace == "default"
+    assert candidate.action_resource == "deployments"
+    assert candidate.action_api_group == "apps"
+    assert candidate.action_verb == "update"
+    assert candidate.action_namespace == "production"
