@@ -1682,7 +1682,11 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Preserve qualifiers and subpaths while excluding only the version from package identity matching.
 - [x] Reject explicit SBOM version values that conflict with the version embedded in the PURL.
 - [x] Cover matching/mismatching architecture qualifiers, package subpaths, and conflicting versions with regression tests.
-- [ ] Add vendor advisory/backport evaluation for RPM-family distributions; unsupported vendor EVR/release semantics must remain unknown.
+- [ ] Add a Red Hat CSAF VEX client for per-CVE binary-RPM-aware documents from the official `vex-feed`; validate publisher, CSAF category/version, tracking CVE ID, document revision and source integrity, with bounded responses, caching and explicit not-found/unavailable states.
+- [ ] Parse Red Hat CSAF product-tree branches and `default_component_of` relationships to bind a component PURL to its product CPE and exact full product/component ID; do not correlate by package name alone.
+- [ ] Evaluate only explicit Red Hat VEX `product_status` entries (`fixed`, `known_affected`, `known_not_affected`, `under_investigation`) and preserve vendor-fix RHSA remediation references. Match binary RPM product IDs independently from SRPM IDs; never expand a source status to every binary subpackage without vendor-provided binary expansion.
+- [ ] Add Rocky Linux Apollo errata integration or a verified official-data adapter for RLSA package/build status; keep advisory publication, build completion and repository availability as distinct states.
+- [ ] Extend vendor advisory/backport correlation to remaining RPM-family vendors only where official package identity, product/release scope and fixed-build evidence are available; unsupported vendor EVR/release semantics must remain unknown.
 
 
 
