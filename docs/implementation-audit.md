@@ -702,3 +702,5 @@ The `impersonate:associated-node` identity mode is now modeled only for ServiceA
 - Candidate evidence separately records related Pod UIDs and explicitly observed Pod ServiceAccount references. A desired template ServiceAccount is not substituted for the current Pod identity, and owner-reference correlation does not prove an attempted mutation, reconciliation, admission acceptance, or resulting access.
 - ClusterRoleBinding workload mutations now correlate known namespaced workload objects across namespaces; namespaced RoleBinding candidates remain constrained to their binding namespace.
 - Tests cover transitive owner-reference correlation, differing desired/current ServiceAccounts, CronJob template extraction, and environment-value minimization.
+
+- Workload mutation candidates additionally retain an explicitly configured template `automountServiceAccountToken` boolean and report the current token-mount state for owner-correlated Pods using the same Pod-over-ServiceAccount precedence as Pod-exec analysis. This is configuration evidence only: it does not prove a token file exists, is readable, or has been used.
