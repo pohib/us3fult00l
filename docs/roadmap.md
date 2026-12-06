@@ -1378,3 +1378,11 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Cover core/RBAC API-group semantics, Secret get/list/watch, and delete-only RoleBinding permissions.
 - [x] Bound grant/path materialization and fail explicitly when analysis limits are exceeded.
 - [ ] Correlate candidate paths with runtime authorization checks, token evidence, workload execution, and observed post-exploitation context before any path can be promoted to confirmed.
+
+
+### Kubernetes impersonation analysis — 2026-12-06
+
+- [x] Respect cluster scope for User/Group impersonation and namespace scope for ServiceAccount impersonation.
+- [x] Preserve exact resourceNames on impersonation targets.
+- [x] Recognize constrained-impersonation identity verbs in authentication.k8s.io.
+- [ ] Correlate identity grants with impersonate-on action grants, cluster feature-gate/version state, and observed requests before evaluating the effective impersonated action.

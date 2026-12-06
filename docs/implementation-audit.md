@@ -609,3 +609,13 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 
 
 - RBAC mutation candidates now retain exact target names when update/patch/bind/escalate rules use resourceNames. Create requests remain name-unrestricted where Kubernetes authorization cannot apply resourceNames to collection creation; the analyzer does not duplicate those create candidates as name-bound operations.
+
+
+### Kubernetes impersonation authorization semantics — 2026-12-06
+
+- Legacy impersonation candidates now respect Kubernetes scope: User and Group impersonation require cluster-scoped grants; ServiceAccount impersonation remains namespace-scoped when granted by a RoleBinding.
+- Exact resourceNames are retained for User, Group, and ServiceAccount impersonation targets. Omitted resourceNames remain an unknown-target candidate rather than an invented identity.
+- Added initial support for the Kubernetes authentication.k8s.io constrained-impersonation identity verbs: impersonate:user-info, impersonate:serviceaccount, impersonate:arbitrary-node, and impersonate:associated-node.
+- The analyzer distinguishes identity permission from impersonate-on action permissions. It does not claim that a constrained impersonation request can perform subsequent actions unless the corresponding action permission and feature-gate behavior are separately verified.
+- User/Group/Node candidates are not emitted from namespaced RoleBinding grants. ServiceAccount candidates retain the RoleBinding namespace. No token theft or authentication success is inferred.
+- Official semantics reference: Kubernetes User Impersonation and RBAC documentation. Feature-gate state and runtime authorization remain unverified from imported inventory alone.

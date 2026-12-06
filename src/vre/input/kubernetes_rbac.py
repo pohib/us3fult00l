@@ -131,6 +131,18 @@ def _risk_indicators(*, api_groups: tuple[str, ...], resources: tuple[str, ...],
         _matches(resources, resource) for resource in ("users", "groups", "serviceaccounts")
     ) and _matches(verbs, "impersonate"):
         risks.append("impersonation")
+    authentication_api = _has_api_group(api_groups, "authentication.k8s.io")
+    if authentication_api and any(
+        _matches(resources, resource) and _matches(verbs, verb)
+        for resource, verb in (
+            ("users", "impersonate:user-info"),
+            ("groups", "impersonate:user-info"),
+            ("serviceaccounts", "impersonate:serviceaccount"),
+            ("nodes", "impersonate:arbitrary-node"),
+            ("nodes", "impersonate:associated-node"),
+        )
+    ):
+        risks.append("impersonation")
     return tuple(dict.fromkeys(risks))
 
 def analyze_kubernetes_rbac(inventory: KubernetesInventory) -> list[KubernetesRBACGrant]:
@@ -349,45 +361,64 @@ def analyze_kubernetes_privilege_paths(
                              "bind authorization and admission result"))
 
         if "impersonation" in grant.risk_indicators:
-            for resource, target_kind in (("serviceaccounts", "ServiceAccount"),
-                                          ("users", "User"), ("groups", "Group")):
-                if not _matches(grant.resources, resource):
+            impersonation_rules = (
+                ("", "users", "impersonate", "User", None),
+                ("", "groups", "impersonate", "Group", None),
+                ("", "serviceaccounts", "impersonate", "ServiceAccount",
+                 grant.binding_namespace),
+                ("authentication.k8s.io", "users", "impersonate:user-info", "User", None),
+                ("authentication.k8s.io", "groups", "impersonate:user-info", "Group", None),
+                ("authentication.k8s.io", "serviceaccounts", "impersonate:serviceaccount",
+                 "ServiceAccount", grant.binding_namespace),
+                ("authentication.k8s.io", "nodes", "impersonate:arbitrary-node", "Node", None),
+                ("authentication.k8s.io", "nodes", "impersonate:associated-node", "Node", None),
+            )
+            for api_group, resource, verb, target_kind, _ in impersonation_rules:
+                if not _matches(grant.api_groups, api_group):
                     continue
-                targets = []
-                if resource == "serviceaccounts":
-                    targets = [(sa.name, sa.namespace) for sa in accounts.values()
-                               if grant_allows_resource(
-                                   grant, verb="impersonate", api_group="", resource=resource,
-                                   namespace=sa.namespace, resource_name=sa.name)]
-                if not targets:
-                    targets = [(None, grant.binding_namespace)]
-                for name, namespace in targets:
-                    add("identity_impersonation", target_kind, name, namespace,
-                        (f"impersonate {resource}",),
-                        ("Impersonation is an API request identity override, not token theft.",
-                         "Target identity, request headers and Kubernetes authorization "
-                         "remain unverified."),
-                        ("successful request using impersonation headers",))
+                if not _matches(grant.resources, resource) or not _matches(grant.verbs, verb):
+                    continue
+                if target_kind in {"User", "Group", "Node"} and not grant.cluster_scoped:
+                    continue
+                if target_kind == "ServiceAccount":
+                    known_accounts = [
+                        account for account in accounts.values()
+                        if grant_allows_resource(
+                            grant, verb=verb, api_group=api_group, resource=resource,
+                            namespace=account.namespace, resource_name=account.name,
+                        )
+                    ]
+                    if grant.resource_names:
+                        target_names = list(grant.resource_names)
+                    elif known_accounts:
+                        target_names = [account.name for account in known_accounts]
+                    else:
+                        target_names = [None]
+                    target_namespaces = [
+                        account.namespace for account in known_accounts
+                    ] if not grant.resource_names else [
+                        grant.binding_namespace if grant.binding_kind == "RoleBinding" else None
+                    ] * len(target_names)
+                else:
+                    if not grant_allows_resource(
+                        grant, verb=verb, api_group=api_group, resource=resource,
+                        namespace=None,
+                    ):
+                        continue
+                    target_names = list(grant.resource_names) or [None]
+                    target_namespaces = [None] * len(target_names)
 
-    unique = {(p.path_kind, p.actor_kind, p.actor_name, p.actor_namespace, p.target_kind,
-               p.target_name, p.target_namespace, p.binding_uid, p.role_uid, p.rule_index): p
-              for p in paths}
-    return sorted(unique.values(), key=lambda p: (
-        p.path_kind, p.actor_kind, p.actor_namespace or "", p.actor_name,
-        p.target_namespace or "", p.target_name or "", p.binding_uid, p.rule_index))
-
-
-def summarize_kubernetes_privilege_analysis(
-    inventory: KubernetesInventory,
-) -> dict[str, object]:
-    """Return JSON-ready RBAC grants and candidates without persisting graph edges."""
-    grants = analyze_kubernetes_rbac(inventory)
-    paths = analyze_kubernetes_privilege_paths(inventory, grants)
-    return {
-        "grant_count": len(grants),
-        "grants": [asdict(grant) for grant in grants],
-        "privilege_path_count": len(paths),
-        "privilege_paths": [asdict(path) for path in paths],
-        "graph_persistence": "inventory_relationships_only",
-        "hypotheses_persisted_as_attack_graph_edges": False,
-    }
+                for target_name, target_namespace in zip(target_names, target_namespaces):
+                    if target_kind == "ServiceAccount" and grant.resource_names and (
+                        target_namespace is None and grant.binding_kind == "RoleBinding"
+                    ):
+                        target_namespace = grant.binding_namespace
+                    add("identity_impersonation", target_kind, target_name, target_namespace,
+                        (f"{verb} {resource} ({api_group or 'core'} API group)",),
+                        ("Impersonation changes the request identity; it is not token theft.",
+                         "The authenticated actor, impersonated identity and authorization "
+                         "decision for subsequent requests are not verified.",
+                         "Constrained impersonation may additionally require a matching "
+                         "impersonate-on action permission; feature-gate state is not imported."),
+                        ("successful request using impersonation headers",
+                         "effective permissions of the impersonated identity"))

@@ -657,3 +657,159 @@ def test_kubernetes_rbac_mutation_paths_preserve_resource_name_targets() -> None
     assert [(path.target_name, path.required_permissions) for path in binding_mutations] == [
         ("payments-binding", ("patch rolebindings",)),
     ]
+
+
+def test_kubernetes_legacy_impersonation_respects_cluster_and_namespace_scope() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000231",
+                "name": "identity-impersonator",
+                "namespace": "team-a",
+            },
+            "rules": [
+                {
+                    "apiGroups": [""],
+                    "resources": ["users"],
+                    "resourceNames": ["alice"],
+                    "verbs": ["impersonate"],
+                },
+                {
+                    "apiGroups": [""],
+                    "resources": ["groups"],
+                    "resourceNames": ["admins"],
+                    "verbs": ["impersonate"],
+                },
+                {
+                    "apiGroups": [""],
+                    "resources": ["serviceaccounts"],
+                    "resourceNames": ["app-sa"],
+                    "verbs": ["impersonate"],
+                },
+            ],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000232",
+                "name": "identity-impersonator-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "identity-impersonator",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        {
+            "kind": "ServiceAccount",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000233",
+                "name": "app-sa",
+                "namespace": "team-a",
+            },
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="legacy-impersonation")
+    paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
+    assert [(path.target_kind, path.target_name, path.target_namespace) for path in paths] == [
+        ("ServiceAccount", "app-sa", "team-a"),
+    ]
+
+
+def test_kubernetes_constrained_impersonation_uses_authentication_api_group() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000241",
+                "name": "constrained-user-impersonator",
+            },
+            "rules": [
+                {
+                    "apiGroups": ["authentication.k8s.io"],
+                    "resources": ["users"],
+                    "resourceNames": ["alice@example.test"],
+                    "verbs": ["impersonate:user-info"],
+                },
+                {
+                    "apiGroups": ["authentication.k8s.io"],
+                    "resources": ["groups"],
+                    "resourceNames": ["developers"],
+                    "verbs": ["impersonate:user-info"],
+                },
+                {
+                    "apiGroups": ["authentication.k8s.io"],
+                    "resources": ["users"],
+                    "verbs": ["impersonate-on:user-info:list"],
+                },
+            ],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000242",
+                "name": "constrained-user-impersonator-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "constrained-user-impersonator",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000243",
+                "name": "constrained-sa-impersonator",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": ["authentication.k8s.io"],
+                "resources": ["serviceaccounts"],
+                "resourceNames": ["app-sa"],
+                "verbs": ["impersonate:serviceaccount"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000244",
+                "name": "constrained-sa-impersonator-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "constrained-sa-impersonator",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="constrained-impersonation")
+    paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
+    assert {
+        (path.target_kind, path.target_name, path.target_namespace)
+        for path in paths
+    } == {
+        ("User", "alice@example.test", None),
+        ("Group", "developers", None),
+        ("ServiceAccount", "app-sa", "team-a"),
+    }
+    assert all(
+        any("Constrained impersonation" in condition for condition in path.conditions)
+        for path in paths
+    )
