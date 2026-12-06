@@ -3,7 +3,7 @@
 Audit date: 2026-12-06  
 Audited branch: `main`  
 Baseline implementation commit: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb`  
-Latest verified full green CI: [run 47690723431](https://github.com/pohib/us3fult00l/actions/runs/47690723431) for commit `f464662f5457a10d92e4cc306bf51f89d06b21b2` — Linux quality (including Ruff, full pytest suite, and database migrations), PostgreSQL schema downgrade/re-upgrade, fuzz-smoke, Windows installer checks, and container builds passed. The run's fuzz-campaign and GUI packaging jobs were skipped by workflow conditions; they are not reported as passed.
+Latest verified full green CI: [run 47695551820](https://github.com/pohib/us3fult00l/actions/runs/47695551820) for commit `1f2f7c70d46c4fef27ba39b9b0e701d3e4ea2e8a` — Linux quality (Ruff and pytest: **746 passed, 3 warnings**), PostgreSQL schema downgrade/re-upgrade, fuzz-smoke, Windows installer checks, and both non-root container builds passed. Scheduled fuzz campaign and GUI packaging jobs were skipped by workflow conditions; they are not reported as passed.
 
 ## Scope and interpretation
 
@@ -482,7 +482,7 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - PURL-backed components with exact versions are queried independently of NVD CPE lookups. Identical PURL/version queries are deduplicated and bounded by a configurable per-analysis limit.
 - OSV records are preserved as `ComponentAdvisory` objects with OSV ID, aliases (including CVE/GHSA identifiers), summary/details, timestamps, references, affected-range event summaries, and the queried version. They are not silently converted into CVE findings; CVE Intelligence and OSV advisory identity remain distinct.
 - Component research records separate NVD CPE and OSV lookup states. API/report persistence, comparison, and CLI text output carry the advisory results.
-- Distro package PURLs (`deb`, `apk`, `rpm`) are deliberately skipped by this generic PURL path because OSV package-URL lookups may ignore distro qualifiers; distro backports/revisions require distro-aware evidence. Unsupported PURL types and missing exact versions remain explicit evidence gaps.
+- At the time of this initial integration, distro package PURLs (`deb`, `apk`, `rpm`) were deliberately skipped by the generic PURL path. This historical limitation was subsequently closed for supported identities by the distro-aware OSV query path documented below; vendor backport/build provenance and unsupported release mappings remain explicit evidence gaps.
 - Regression tests cover POST request shape, versioned and versionless PURLs, malformed responses, duplicate component identities, unsupported distro packages, source failure, and report rendering. This remains advisory-data integration, not an APTT-owned SCA scanner.
 
 
@@ -1230,3 +1230,14 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - `save_report()` recomputes after SBOM imports, and both Docker container and image inventory import paths recompute after their import transactions. The resolver verifies SBOM raw bytes, normalized report/document hashes, Docker normalized artifact hashes, import engagement ownership, item counts, and source-digest bindings before creating links.
 - Derived `runs_component` edges retain SBOM report/source/document hashes, Docker image/container import IDs and source/artifact hashes, exact manifest/config/container identities, and the evidence chain. Idempotency keys preserve original evidence on duplicate imports; the existing integration test verifies both arrival orders, repeat imports, stopped containers, tag-only evidence, and artifact tampering.
 - Runtime attribution means the SBOM component inventory is associated with a running container image. It does not prove process-level package loading, host installation, application reachability, or exploitability. Host/process/application/service attribution and Attack Graph/Planner consumption remain open.
+
+
+## 2026-12-06 — End-to-end distro-aware OSV advisory research
+
+- Core research now routes supported distro PURLs through an explicit ecosystem/name/version query instead of the generic PURL endpoint: Debian/Ubuntu use the distro-qualified Debian-family route; Alpine resolves an explicit `Alpine:vX.Y` release; RPM resolves the supported vendor ecosystem from namespace and release qualifier, or from explicit product-stream metadata for Red Hat/SUSE.
+- Query grouping includes the resolved ecosystem, preventing components with different product streams from being merged into one lookup. The OSV adapter includes the resolved ecosystem and distro identity in its cache key and sends the exact package name and version to OSV.
+- Returned advisories are still evaluated locally against the original component identity using the corresponding dpkg, APK, or RPM comparator. An advisory returned by OSV is not automatically considered applicable; unsupported package identity/range semantics and release conflicts remain `unknown`.
+- Added adapter-level request-body tests for Rocky Linux RPM and Alpine APK, rejection tests for conflicting or unscoped RPM identities, and a research integration test proving that Core passes the resolved Rocky Linux ecosystem through the OSV client and annotates the advisory with local EVR applicability.
+- The first CI attempt on `ebff080f` correctly stopped at Ruff because the new OSV import block was not ordered as configured; pytest did not run on that attempt. The import ordering was corrected in `1f2f7c70`.
+- CI run [47695551820](https://github.com/pohib/us3fult00l/actions/runs/47695551820) completed successfully for `1f2f7c70d46c4fef27ba39b9b0e701d3e4ea2e8a`: Ruff passed, **746 tests passed with 3 warnings**, PostgreSQL schema downgrade/re-upgrade passed, fuzz-smoke and Windows installer passed, and both non-root Docker image builds passed. GUI packaging and scheduled fuzz campaign were skipped by workflow conditions.
+- This completes distro-aware advisory lookup for the supported release identities; it does not complete RPM vendor backport/build provenance, source-RPM-to-binary-RPM mapping, remaining distro normalization, or proof that an advisory affects a running process/asset.
