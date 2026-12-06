@@ -675,3 +675,7 @@ For `authentication.k8s.io` `impersonate:serviceaccount`, evaluate the identity 
 ### Kubernetes ServiceAccount impersonation namespace semantics — 2026-12-06
 
 Legacy core-API `impersonate serviceaccounts` candidates retain the RoleBinding namespace as the target namespace because the legacy permission is namespace-scoped. Constrained `authentication.k8s.io` `impersonate:serviceaccount` candidates use the RoleBinding namespace only to evaluate the identity permission; that namespace is not copied to the target ServiceAccount, which remains unknown unless independent evidence identifies it. Both paths preserve exact `resourceNames`. This distinction is covered by regression tests for known and inventory-absent legacy targets and constrained cross-namespace targets.
+
+### Constrained impersonation action-scope evaluation — 2026-12-06
+
+Constrained identity/action candidate construction now re-evaluates each action rule through the same resource authorization predicate used by the RBAC analyzer, including the action grant's own RoleBinding namespace or ClusterRoleBinding scope and resourceNames semantics. Action grants remain independently scoped: a single authenticated subject may have separate constrained action candidates in multiple namespaces. Name-restricted list/watch candidates retain the required `metadata.name` field-selector condition; create and deletecollection retain their non-addressable resourceNames behavior. All results remain static potential candidates, not proof of API-server authorization or successful requests.
