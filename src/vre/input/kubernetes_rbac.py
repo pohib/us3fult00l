@@ -68,6 +68,9 @@ class KubernetesPrivilegePath:
     action_verb: str | None = None
     action_namespace: str | None = None
     action_resource_name: str | None = None
+    configured_service_account_name: str | None = None
+    observed_pod_uids: tuple[str, ...] = ()
+    observed_pod_service_account_refs: tuple[str, ...] = ()
 
 def _matches(values: tuple[str, ...], requested: str) -> bool:
     return "*" in values or requested in values
@@ -240,6 +243,24 @@ def analyze_kubernetes_privilege_paths(
     accounts = {(item.namespace or "", item.name): item for item in objects
                 if item.kind == "ServiceAccount"}
     pods = [item for item in objects if item.kind == "Pod"]
+    objects_by_uid = {item.uid: item for item in objects}
+    pods_by_owner_uid: dict[str, dict[str, KubernetesInventoryItem]] = {}
+    for pod in pods:
+        frontier = [pod]
+        visited = {pod.uid}
+        for _ in range(16):
+            next_frontier: list[KubernetesInventoryItem] = []
+            for current in frontier:
+                for reference in current.owner_references:
+                    owner = objects_by_uid.get(reference.get("uid", ""))
+                    if owner is None or owner.uid in visited:
+                        continue
+                    visited.add(owner.uid)
+                    pods_by_owner_uid.setdefault(owner.uid, {})[pod.uid] = pod
+                    next_frontier.append(owner)
+            if not next_frontier:
+                break
+            frontier = next_frontier
     paths: list[KubernetesPrivilegePath] = []
     for grant in resolved:
         actor = dict(cluster_id=grant.cluster_id, status="potential",
@@ -250,7 +271,10 @@ def analyze_kubernetes_privilege_paths(
         def add(kind: str, target_kind: str | None, target_name: str | None,
                 target_ns: str | None, permissions: tuple[str, ...],
                 conditions: tuple[str, ...], missing: tuple[str, ...] = (),
-                actor_data: dict[str, object] = actor) -> None:
+                actor_data: dict[str, object] = actor,
+                configured_service_account_name: str | None = None,
+                observed_pod_uids: tuple[str, ...] = (),
+                observed_pod_service_account_refs: tuple[str, ...] = ()) -> None
             if len(paths) >= _MAX_PRIVILEGE_PATHS:
                 raise ValueError(
                     "Kubernetes privilege-path analysis exceeded 50,000 candidates; "
@@ -259,7 +283,10 @@ def analyze_kubernetes_privilege_paths(
             paths.append(KubernetesPrivilegePath(
                 **actor_data, path_kind=kind, target_kind=target_kind, target_name=target_name,
                 target_namespace=target_ns, required_permissions=permissions,
-                conditions=conditions, missing_evidence=missing))
+                conditions=conditions, missing_evidence=missing,
+                configured_service_account_name=configured_service_account_name,
+                observed_pod_uids=observed_pod_uids,
+                observed_pod_service_account_refs=observed_pod_service_account_refs))
 
         if "create_pods" in grant.risk_indicators:
             candidates = [sa for sa in accounts.values() if grant_allows_resource(
@@ -329,7 +356,7 @@ def analyze_kubernetes_privilege_paths(
                     targets = [
                         item for item in objects
                         if item.kind == target_kind
-                        and item.namespace == target_namespace
+                        and (target_namespace is None or item.namespace == target_namespace)
                         and (target_name is None or item.name == target_name)
                     ]
                     if not targets:
@@ -347,6 +374,19 @@ def analyze_kubernetes_privilege_paths(
                              "resulting Pod identity and runtime access"),
                         )
                     for target in targets:
+                        # Only explicit ownerReferences connect existing Pods to a workload.
+                        related_pods = list(
+                            pods_by_owner_uid.get(target.uid, {}).values()
+                        )
+                        configured_sa = target.spec.get("template_service_account_name")
+                        observed_sa_refs = tuple(sorted({
+                            f"{pod.namespace}/{pod.spec['serviceAccountName']}"
+                            for pod in related_pods
+                            if pod.namespace
+                            and isinstance(pod.spec.get("serviceAccountName"), str)
+                            and pod.spec.get("serviceAccountName")
+                        }))
+                        related_uids = tuple(sorted(pod.uid for pod in related_pods))
                         add(
                             "workload_pod_template_control", target_kind, target.name,
                             target.namespace,
@@ -355,10 +395,18 @@ def analyze_kubernetes_privilege_paths(
                             ("The imported workload is a candidate target; the analyzer "
                              "does not infer write acceptance or controller reconciliation.",
                              "Pod-template changes can affect future Pods, not necessarily "
-                             "already-running Pods."),
+                             "already-running Pods.",
+                             "Correlated Pods are linked only through explicit ownerReferences; "
+                             "their observed ServiceAccount may differ from the desired template "
+                             "and does not prove the effect of a proposed mutation."),
                             ("current Pod template and ServiceAccount",
                              "accepted mutation and controller reconciliation",
                              "resulting Pod identity and runtime access"),
+                            configured_service_account_name=(
+                                configured_sa if isinstance(configured_sa, str) else None
+                            ),
+                            observed_pod_uids=related_uids,
+                            observed_pod_service_account_refs=observed_sa_refs,
                         )
 
         if "service_account_token_creation" in grant.risk_indicators:
