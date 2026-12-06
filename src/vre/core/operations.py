@@ -484,6 +484,7 @@ def build_operation_plan(
         "entry_point": entry_point,
         "status": status,
         "stealth_strategy": stealth_strategy.model_dump(mode="json"),
+        "stealth_strategy_version": int(engagement.get("stealth_strategy_version") or 1),
         "stealth_context": stealth_context,
         "entry_point_compatible": entry_point_compatible,
         "assessment_profile_compatible": profile_compatible,

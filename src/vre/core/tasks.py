@@ -135,6 +135,7 @@ class TaskRecord(BaseModel):
     operating_mode: Literal["manual", "assisted", "automated"]
     execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"]
     stealth_strategy: StealthStrategy = Field(default_factory=StealthStrategy)
+    stealth_strategy_version: int = Field(default=1, ge=1)
     status: TaskStatus
     scope_decision_id: str | None = Field(default=None, min_length=36, max_length=36)
     idempotency_key: str = Field(min_length=1, max_length=128)

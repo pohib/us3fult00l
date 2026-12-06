@@ -83,6 +83,8 @@ def handoff_core_operation_plan(
         },
         approval_required=approval_required,
         third_party=third_party,
+        stealth_strategy_snapshot=plan.get("stealth_strategy"),
+        stealth_strategy_version_snapshot=plan.get("stealth_strategy_version"),
     )
     return {
         "task": task.model_dump(mode="json"),

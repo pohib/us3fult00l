@@ -104,6 +104,7 @@ def test_strategy_is_independent_of_operating_mode_and_scope_mode():
     ]
     assert {plan["status"] for plan in plans} == {"ready_for_analysis"}
     assert all(plan["stealth_strategy"] == strategy for plan in plans)
+    assert all(plan["stealth_strategy_version"] == 1 for plan in plans)
     assert all(
         plan["execution_gate"]["stealth_strategy_changes_permissions"] is False
         for plan in plans

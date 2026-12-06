@@ -3607,6 +3607,8 @@ def create_task(
     input_data: dict[str, object] | None = None,
     approval_required: bool = False,
     third_party: bool | None = None,
+    stealth_strategy_snapshot: StealthStrategy | dict[str, object] | None = None,
+    stealth_strategy_version_snapshot: int | None = None,
 ) -> TaskRecord:
     """Create one idempotent task after a persisted queue-time Scope/impact check."""
     actor = created_by.strip()
@@ -3651,6 +3653,20 @@ def create_task(
     engagement = get_engagement(engagement_id)
     if engagement is None or engagement.status != "active":
         raise ValueError("Task creation requires an active engagement.")
+    if (stealth_strategy_snapshot is None) != (stealth_strategy_version_snapshot is None):
+        raise ValueError("Strategy snapshot and version must be supplied together.")
+    selected_strategy = (
+        engagement.stealth_strategy
+        if stealth_strategy_snapshot is None
+        else StealthStrategy.model_validate(stealth_strategy_snapshot)
+    )
+    selected_strategy_version = (
+        engagement.stealth_strategy_version
+        if stealth_strategy_version_snapshot is None
+        else stealth_strategy_version_snapshot
+    )
+    if selected_strategy_version < 1:
+        raise ValueError("Stealth Strategy snapshot version must be positive.")
     task_id = str(uuid4())
     decision = record_scope_decision(
         ScopeRequest(
@@ -3686,7 +3702,8 @@ def create_task(
         tool_id=tool_id,
         operating_mode=engagement.operating_mode,
         execution_impact_profile=engagement.execution_impact_profile,
-        stealth_strategy=engagement.stealth_strategy,
+        stealth_strategy=selected_strategy,
+        stealth_strategy_version=selected_strategy_version,
         status=status_map[dispatch.state],
         scope_decision_id=decision.decision_id,
         idempotency_key=key,
@@ -3703,11 +3720,11 @@ def create_task(
             INSERT INTO tasks (
                 task_id, engagement_id, task_type, target, action, tool_id,
                 operating_mode, execution_impact_profile, stealth_strategy_json,
-                status, scope_decision_id, idempotency_key, input_json, result_json,
+                stealth_strategy_version, status, scope_decision_id, idempotency_key, input_json, result_json,
                 error_text, attempt,
                 approval_required, created_by, created_at, updated_at,
                 started_at, finished_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (engagement_id, idempotency_key) DO NOTHING
             RETURNING task_id
             """,
@@ -3723,6 +3740,7 @@ def create_task(
                 json.dumps(
                     task.stealth_strategy.model_dump(mode="json"), ensure_ascii=False
                 ),
+                task.stealth_strategy_version,
                 task.status.value,
                 task.scope_decision_id,
                 task.idempotency_key,
@@ -3764,6 +3782,7 @@ def create_task(
                             "scope_mode": decision.scope_mode,
                             "dispatch_reason": dispatch.reason,
                             "stealth_profile": task.stealth_strategy.profile,
+                            "stealth_strategy_version": task.stealth_strategy_version,
                             "stealth_execution_mode": task.stealth_strategy.execution_mode,
                         },
                         ensure_ascii=False,
@@ -3808,6 +3827,7 @@ def get_task(task_id: str) -> TaskRecord | None:
         stealth_strategy=StealthStrategy.model_validate(
             _json_load(row["stealth_strategy_json"]) if row["stealth_strategy_json"] else {}
         ),
+        stealth_strategy_version=row["stealth_strategy_version"],
         status=row["status"],
         scope_decision_id=row["scope_decision_id"],
         idempotency_key=row["idempotency_key"],

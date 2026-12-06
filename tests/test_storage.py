@@ -75,6 +75,17 @@ def test_stealth_strategy_updates_are_versioned_and_history_is_immutable() -> No
     )
     assert engagement.stealth_strategy_version == 1
     initial = list_engagement_stealth_strategy_events(engagement.engagement_id)
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="evidence_capture",
+        target="192.0.2.10",
+        action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="test-fixture",
+        idempotency_key="strategy-snapshot-before-update",
+        created_by="test-analyst",
+    )
+    assert task.stealth_strategy == engagement.stealth_strategy
+    assert task.stealth_strategy_version == engagement.stealth_strategy_version
     assert len(initial) == 1
     assert initial[0].version == 1
     assert initial[0].previous_strategy is None
@@ -96,6 +107,8 @@ def test_stealth_strategy_updates_are_versioned_and_history_is_immutable() -> No
     assert [item.version for item in events] == [1, 2]
     assert events[1].previous_strategy == engagement.stealth_strategy
     assert events[1].strategy == updated.stealth_strategy
+    assert get_task(task.task_id).stealth_strategy == engagement.stealth_strategy
+    assert get_task(task.task_id).stealth_strategy_version == 1
 
     with pytest.raises(ValueError, match="Stale Stealth Strategy version"):
         update_engagement_stealth_strategy(
