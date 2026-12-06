@@ -3957,6 +3957,14 @@ def sync_engagement_evidence_gaps(
             source_ref = str(gap.get("source_ref") or "")
             gap_type = str(gap.get("gap_type") or "")
             status = str(gap.get("status") or "unresolved")
+            gap_engagement_id = gap.get("engagement_id")
+            if gap_engagement_id not in {None, engagement_id}:
+                raise ValueError("Evidence gap engagement identity does not match its registry.")
+            if status != "unresolved":
+                raise ValueError(
+                    "Source ingestion may create only unresolved evidence gaps; "
+                    "analyst status is managed separately."
+                )
             if (
                 not gap_id or len(gap_id) > 64
                 or not domain or len(domain) > 64
