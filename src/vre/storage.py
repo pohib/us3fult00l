@@ -2031,7 +2031,11 @@ def import_kubernetes_inventory(
                         ("ServiceAccount", subject["name"], subject_namespace)
                     )
                 else:
-                    principal_key = f"k8s-principal:{inventory.cluster_id}:{subject_kind}:{subject.get('namespace', '')}:{subject['name']}"
+                    principal_namespace = subject.get("namespace", "")
+                    principal_key = (
+                        f"k8s-principal:{inventory.cluster_id}:{subject_kind}:"
+                        f"{principal_namespace}:{subject['name']}"
+                    )
                     subject_asset, _ = _persist_asset_observation(
                         connection,
                         engagement_id=engagement_id,
