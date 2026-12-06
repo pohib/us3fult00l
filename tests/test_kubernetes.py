@@ -2128,7 +2128,7 @@ def test_kubernetes_workload_template_snapshot_diff_reports_added_and_removed_ob
 
 
 def test_kubernetes_workload_runtime_correlation_uses_owner_uids_and_capture_window() -> None:
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
     from vre.input.kubernetes import correlate_kubernetes_workload_changes
 
@@ -2196,8 +2196,8 @@ def test_kubernetes_workload_runtime_correlation_uses_owner_uids_and_capture_win
     correlations = correlate_kubernetes_workload_changes(
         previous,
         current,
-        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=timezone.utc),
-        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc),
+        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=UTC),
+        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
     )
 
     deployment = next(item for item in correlations if item.workload_uid == deployment_uid)
@@ -2222,7 +2222,7 @@ def test_kubernetes_workload_runtime_correlation_uses_owner_uids_and_capture_win
 
 
 def test_kubernetes_workload_runtime_correlation_does_not_call_old_pods_new() -> None:
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
     from vre.input.kubernetes import correlate_kubernetes_workload_changes
 
@@ -2260,8 +2260,8 @@ def test_kubernetes_workload_runtime_correlation_does_not_call_old_pods_new() ->
     correlations = correlate_kubernetes_workload_changes(
         previous,
         current,
-        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=timezone.utc),
-        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc),
+        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=UTC),
+        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
     )
     deployment = next(item for item in correlations if item.workload_uid == workload_uid)
     assert deployment.newly_observed_pod_uids == ()
@@ -2270,7 +2270,7 @@ def test_kubernetes_workload_runtime_correlation_does_not_call_old_pods_new() ->
 
 
 def test_kubernetes_workload_runtime_correlation_handles_gaps_and_naive_times() -> None:
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
     from vre.input.kubernetes import correlate_kubernetes_workload_changes
 
@@ -2310,8 +2310,8 @@ def test_kubernetes_workload_runtime_correlation_handles_gaps_and_naive_times() 
     previous = snapshot(include_pod=False)
     current = snapshot(include_pod=True)
     args = {
-        "previous_captured_at": datetime(2026, 12, 6, 5, 0, tzinfo=timezone.utc),
-        "current_captured_at": datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc),
+        "previous_captured_at": datetime(2026, 12, 6, 5, 0, tzinfo=UTC),
+        "current_captured_at": datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
     }
     correlation = next(
         item for item in correlate_kubernetes_workload_changes(
@@ -2328,5 +2328,5 @@ def test_kubernetes_workload_runtime_correlation_handles_gaps_and_naive_times() 
             previous,
             current,
             previous_captured_at=datetime(2026, 12, 6, 5, 0),
-            current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc),
+            current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
         )
