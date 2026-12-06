@@ -1407,3 +1407,6 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Treat kubelet proxy access as potentially command-capable rather than read-only.
 - [x] Keep RoleBinding namespace scope separate from cluster-scoped Node access.
 - [ ] Correlate with kubelet authentication/authorization configuration, endpoint reachability, fine-grained authorization, and observed operations before confirming impact.
+
+
+- [x] Apply Kubernetes resourceNames request semantics to constrained impersonation action grants, including collection-create and deletecollection exceptions plus list/watch field-selector requirements.
