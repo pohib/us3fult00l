@@ -1430,3 +1430,92 @@ def test_kubernetes_inventory_api_rejects_malformed_and_closed_engagement() -> N
     )
     assert closed.status_code == 409
 
+
+
+
+def test_kubernetes_api_returns_candidate_paths_without_persisting_them_as_graph_edges() -> None:
+    from vre.storage import create_engagement, create_project, list_asset_relationships
+
+    project = create_project("Kubernetes RBAC analysis API")
+    engagement = create_engagement(project.project_id, "RBAC assessment")
+    objects = [
+        {
+            "apiVersion": "v1",
+            "kind": "Namespace",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000201",
+                "name": "team-a",
+            },
+        },
+        {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000202",
+                "name": "pod-builder",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["pods"],
+                "verbs": ["create"],
+            }],
+        },
+        {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000203",
+                "name": "pod-builder-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "pod-builder",
+            },
+            "subjects": [{
+                "kind": "ServiceAccount",
+                "name": "builder",
+                "namespace": "team-a",
+            }],
+        },
+        {
+            "apiVersion": "v1",
+            "kind": "ServiceAccount",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000204",
+                "name": "builder",
+                "namespace": "team-a",
+            },
+        },
+    ]
+    response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/kubernetes-inventory",
+        json={
+            "raw_text": json.dumps({"apiVersion": "v1", "kind": "List", "items": objects}),
+            "cluster_id": "cluster-rbac-api",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    analysis = body["rbac_analysis"]
+    assert analysis["grant_count"] == 1
+    assert analysis["privilege_path_count"] == 1
+    path = analysis["privilege_paths"][0]
+    assert path["path_kind"] == "pod_creation_with_service_account"
+    assert path["status"] == "potential"
+    assert path["binding_uid"] == objects[2]["metadata"]["uid"]
+    assert path["role_uid"] == objects[1]["metadata"]["uid"]
+    assert analysis["graph_persistence"] == "inventory_relationships_only"
+    assert analysis["hypotheses_persisted_as_attack_graph_edges"] is False
+
+    relationships = list_asset_relationships(engagement.engagement_id)
+    relationship_types = [item.relationship_type for item in relationships]
+    assert body["relationships_created"] == len(relationships) == 6
+    assert relationship_types.count("contains_namespace") == 1
+    assert relationship_types.count("contains_resource") == 3
+    assert relationship_types.count("grants_role") == 1
+    assert relationship_types.count("binds_subject") == 1
+    assert not any("privilege" in item or "escalation" in item for item in relationship_types)
