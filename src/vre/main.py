@@ -25,7 +25,10 @@ from vre.core.tasks import TaskAction, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
 from vre.input.docker_image import parse_docker_image_inspect_json
-from vre.input.kubernetes import parse_kubernetes_inventory_json
+from vre.input.kubernetes import (
+    diff_kubernetes_workload_templates,
+    parse_kubernetes_inventory_json,
+)
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
@@ -328,6 +331,13 @@ def _build_parser() -> argparse.ArgumentParser:
     asset_import_kubernetes.add_argument("input", nargs="?", default="-")
     asset_import_kubernetes.add_argument("--source-name")
     asset_import_kubernetes.add_argument("--created-by", default="operator")
+    asset_diff_kubernetes = asset_sub.add_parser(
+        "diff-kubernetes-templates",
+        help="Compare normalized workload Pod templates from two Kubernetes snapshots.",
+    )
+    asset_diff_kubernetes.add_argument("--cluster-id", required=True)
+    asset_diff_kubernetes.add_argument("previous")
+    asset_diff_kubernetes.add_argument("current")
     asset_list = asset_sub.add_parser("list", help="List assets linked to an engagement.")
     asset_list.add_argument("--engagement-id", required=True)
     asset_show = asset_sub.add_parser("show", help="Show an asset in an engagement context.")
@@ -1140,6 +1150,32 @@ def run(argv: Sequence[str] | None = None) -> None:
                 )
                 imported["rbac_analysis"] = analysis
                 print(json.dumps(imported, ensure_ascii=False, indent=2))
+            elif args.asset_action == "diff-kubernetes-templates":
+                snapshots = []
+                for input_path in (args.previous, args.current):
+                    with Path(input_path).open(
+                        "r", encoding="utf-8", newline=""
+                    ) as inventory_stream:
+                        raw_inventory = _read_bounded_input(inventory_stream)
+                    snapshots.append(parse_kubernetes_inventory_json(
+                        raw_inventory, cluster_id=args.cluster_id
+                    ))
+                changes = diff_kubernetes_workload_templates(
+                    snapshots[0], snapshots[1]
+                )
+                print(json.dumps(
+                    {
+                        "cluster_id": args.cluster_id,
+                        "change_count": len(changes),
+                        "changes": [change.__dict__ for change in changes],
+                        "interpretation": (
+                            "Snapshot differences only; not proof of actor, accepted "
+                            "mutation, admission, reconciliation, or resulting runtime access."
+                        ),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ))
             elif args.asset_action == "list":
                 engagement = get_engagement(args.engagement_id)
                 if engagement is None:
