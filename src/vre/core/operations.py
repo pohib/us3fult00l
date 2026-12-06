@@ -275,15 +275,30 @@ def build_operation_plan(
     verified_records = dict(verified_evidence or {})
 
     def evidence_matches_context(key: str, record: Mapping[str, Any]) -> bool:
-        if not key.startswith("kubernetes.") or not supplied_inputs.get("cluster_id"):
+        context_bindings = (
+            ("kubernetes.", "cluster_id", "cluster_id"),
+            ("network.", "target", "target"),
+            ("web.", "base_url", "target"),
+            ("source.", "source_ref", "target"),
+        )
+        binding = next(
+            (item for item in context_bindings if key.startswith(item[0])),
+            None,
+        )
+        if binding is None:
+            return True
+        _prefix, input_key, source_key = binding
+        expected_context = supplied_inputs.get(input_key)
+        if expected_context in (None, "", []):
             return True
         sources = record.get("sources")
         if not isinstance(sources, list):
             return False
-        expected_cluster = str(supplied_inputs["cluster_id"])
+        expected_value = str(expected_context)
         return any(
             isinstance(source, Mapping)
-            and str(source.get("cluster_id") or "") == expected_cluster
+            and source.get(source_key) is not None
+            and str(source[source_key]) == expected_value
             for source in sources
         )
 
