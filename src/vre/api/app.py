@@ -1,5 +1,6 @@
 """FastAPI application."""
 
+import hashlib
 import hmac
 import ipaddress
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -46,7 +47,10 @@ from vre.input.kubernetes import (
     parse_kubernetes_audit_events_json,
     parse_kubernetes_inventory_json,
 )
-from vre.input.kubernetes_analysis import analyze_kubernetes_assessment
+from vre.input.kubernetes_analysis import (
+    KUBERNETES_ANALYZER_VERSION,
+    analyze_kubernetes_assessment,
+)
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
@@ -70,6 +74,7 @@ from vre.storage import (
     get_scope_policy,
     get_task,
     get_task_artifact,
+    get_kubernetes_assessment_analysis,
     import_docker_image_inventory,
     import_docker_inventory,
     import_kubernetes_inventory,
@@ -83,11 +88,13 @@ from vre.storage import (
     list_reports,
     list_scope_decisions,
     list_scope_policy_history,
+    list_kubernetes_assessment_analyses,
     list_task_artifacts,
     list_task_events,
     list_tasks,
     recommendation_exists,
     record_scope_decision,
+    save_kubernetes_assessment_analysis,
     save_report,
     save_scope_policy,
     set_engagement_status,
@@ -526,11 +533,67 @@ def analyze_engagement_kubernetes_endpoint(
             previous_captured_at=request.previous_captured_at,
             current_captured_at=request.current_captured_at,
         )
-        return {"engagement_id": engagement_id, **result}
+        persisted = save_kubernetes_assessment_analysis(
+            engagement_id,
+            cluster_id=request.cluster_id,
+            previous_source_sha256=hashlib.sha256(
+                request.previous_raw_text.encode("utf-8")
+            ).hexdigest(),
+            current_source_sha256=hashlib.sha256(
+                request.current_raw_text.encode("utf-8")
+            ).hexdigest(),
+            audit_source_sha256=hashlib.sha256(
+                request.audit_events_raw_text.encode("utf-8")
+            ).hexdigest(),
+            previous_source_size_bytes=len(request.previous_raw_text.encode("utf-8")),
+            current_source_size_bytes=len(request.current_raw_text.encode("utf-8")),
+            audit_source_size_bytes=len(request.audit_events_raw_text.encode("utf-8")),
+            previous_captured_at=request.previous_captured_at,
+            current_captured_at=request.current_captured_at,
+            analyzer_version=KUBERNETES_ANALYZER_VERSION,
+            analysis=result,
+            created_by=request.created_by,
+        )
+        return {
+            "engagement_id": engagement_id,
+            "analysis_id": persisted["analysis_id"],
+            "provenance": {
+                key: value for key, value in persisted.items()
+                if key != "analysis"
+            },
+            **result,
+        }
     except ScanParseError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/v1/engagements/{engagement_id}/kubernetes-analyses")
+def list_engagement_kubernetes_analyses_endpoint(
+    engagement_id: str, cluster_id: str | None = None, limit: int = 100
+) -> dict[str, object]:
+    """List immutable Kubernetes assessment history metadata for one engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return {
+        "analyses": list_kubernetes_assessment_analyses(
+            engagement_id, cluster_id=cluster_id, limit=limit
+        )
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/kubernetes-analyses/{analysis_id}")
+def get_engagement_kubernetes_analysis_endpoint(
+    engagement_id: str, analysis_id: str
+) -> dict[str, object]:
+    """Retrieve one immutable Kubernetes assessment result and its provenance."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    result = get_kubernetes_assessment_analysis(engagement_id, analysis_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Kubernetes analysis not found")
+    return result
 
 
 @app.get("/v1/engagements/{engagement_id}/assets")
