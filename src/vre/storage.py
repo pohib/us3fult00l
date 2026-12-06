@@ -4521,6 +4521,7 @@ def get_engagement_report_source(
         "report": report_payload,
     }
 
+
 def get_engagement_network_report(
     engagement_id: str, report_id: int
 ) -> dict[str, object] | None:

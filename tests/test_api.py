@@ -3338,7 +3338,7 @@ def test_core_planner_resolves_web_report_only_within_engagement_and_origin() ->
 
 
 def test_core_planner_resolves_source_code_report_only_within_engagement() -> None:
-    from vre.storage import get_engagement_report_source
+    from vre.storage import _connect, get_engagement_report_source
 
     project = client.post(
         "/v1/projects", json={"name": "Engagement-scoped source-code evidence"}
@@ -3424,8 +3424,6 @@ def test_core_planner_resolves_source_code_report_only_within_engagement() -> No
     assert original is not None
     tampered_report = dict(original["report"])
     tampered_report["findings"] = []
-    from vre.storage import _connect
-
     with _connect() as connection:
         connection.execute(
             "UPDATE reports SET report_json = CAST(? AS JSONB) WHERE id = ?",
