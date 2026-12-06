@@ -513,7 +513,7 @@ def import_engagement_kubernetes_inventory_endpoint(
 def analyze_engagement_kubernetes_endpoint(
     engagement_id: str, request: KubernetesAssessmentAnalysisRequest
 ) -> dict[str, object]:
-    """Return one read-only analysis across Kubernetes inventory, RBAC and audit evidence."""
+    """Analyze Kubernetes snapshots and append an immutable assessment history record."""
     if get_engagement(engagement_id) is None:
         raise HTTPException(status_code=404, detail="Engagement not found")
     try:
