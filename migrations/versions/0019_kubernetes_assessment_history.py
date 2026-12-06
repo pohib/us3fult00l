@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
-from alembic import op
 
 revision = "0019_kubernetes_assessment_history"
 down_revision = "0018_kubernetes_rbac_inventory"
@@ -33,8 +33,12 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["engagement_id"], ["engagements.engagement_id"], ondelete="CASCADE"
         ),
-        sa.CheckConstraint("length(previous_source_sha256) = 64", name="ck_k8s_analysis_previous_sha"),
-        sa.CheckConstraint("length(current_source_sha256) = 64", name="ck_k8s_analysis_current_sha"),
+        sa.CheckConstraint(
+            "length(previous_source_sha256) = 64", name="ck_k8s_analysis_previous_sha"
+        ),
+        sa.CheckConstraint(
+            "length(current_source_sha256) = 64", name="ck_k8s_analysis_current_sha"
+        ),
         sa.CheckConstraint("length(audit_source_sha256) = 64", name="ck_k8s_analysis_audit_sha"),
         sa.CheckConstraint(
             "previous_source_size_bytes > 0 AND current_source_size_bytes > 0 "
