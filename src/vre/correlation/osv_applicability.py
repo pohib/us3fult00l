@@ -126,7 +126,7 @@ def _apk_tokens(version: str) -> list[tuple[str, str | int]] | None:
     def take_digits() -> str | None:
         nonlocal index
         start = index
-        while index < len(version) and version[index].isdigit():
+        while index < len(version) and "0" <= version[index] <= "9":
             index += 1
         value = version[start:index]
         if not value or len(value) > 19:
@@ -147,7 +147,7 @@ def _apk_tokens(version: str) -> list[tuple[str, str | int]] | None:
             tokens.append(("letter", ord(char)))
             index += 1
             previous = "letter"
-        elif char == "." or char.isdigit():
+        elif char == "." or "0" <= char <= "9":
             if char == ".":
                 if previous not in {"initial", "digit"}:
                     return None
@@ -461,6 +461,16 @@ def _package_matches(affected: ComponentAffectedPackage, component: ComponentFin
     affected_purl = _purl_identity(affected.purl)
     if affected_purl is not None:
         if component_purl == affected_purl:
+            if (
+                isinstance(component.purl, str)
+                and component.purl.startswith("pkg:apk/alpine/")
+            ):
+                expected_ecosystem = _component_osv_ecosystem(component)
+                return (
+                    expected_ecosystem is not None
+                    and affected.ecosystem is not None
+                    and affected.ecosystem.casefold() == expected_ecosystem.casefold()
+                )
             return True
         if (
             isinstance(component.purl, str)
