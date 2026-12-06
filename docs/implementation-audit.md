@@ -1045,3 +1045,13 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Fixed report persistence to include parsed `sbom_document` metadata, allowing the existing original-byte artifact persistence path to execute for SBOM reports.
 - Added an end-to-end regression covering an engagement-owned CycloneDX report, planner acceptance with exact report context, and rejection when another engagement attempts to reuse that report.
 - CI run `47648407866` passed: Ruff, full quality test suite, PostgreSQL migration/downgrade/re-upgrade, fuzz-smoke, Windows installer checks, Compose validation, and both non-root container image builds.
+
+### 2026-12-06 — Engagement-scoped Network report Evidence resolver
+
+- Added migration `0025_report_source_artifacts` to retain original bytes for non-SBOM scan reports as report-owned source artifacts, with SHA-256, byte length, media type and source-name metadata. The report artifact is linked by its exact report ID and cascades only with its owning report.
+- The analyze path now carries the original source text into report persistence for supported parsers, including the generic JSON parser. Persistence rejects missing/mismatched source digests and oversized source artifacts; the storage loader rechecks byte length and SHA-256 on every resolution.
+- Added the explicit Core source type `network_report_artifact`. Resolution is constrained to a report owned by the requested engagement, supported network scanner formats, a normalized non-empty host/service inventory, and exact target binding. IP targets and CIDRs are checked against every observed host; hostname targets require exact normalized hostname equality.
+- Evidence provenance includes report ID/reference, engagement, selected target, artifact digest/size, media type, parser, inventory counts, and independent integrity/ownership/target-binding flags. The existing Core context matcher still requires the selected operation's exact `inputs.target`; missing context cannot promote Network evidence.
+- The resolver emits `network.hosts` and/or `network.services` only when the corresponding normalized inventory exists. It does not merge imported reports with Task Manager artifacts; those continue through their separate semantic-review and lineage resolver.
+- Added an API regression covering successful report resolution, rejection for a different target, rejection across engagements, same-length raw-byte tampering detection, and successful resolution after restoration.
+- This closes the imported Network report source path only. Dedicated Web/API and source-code resolvers, broader Kubernetes evidence aggregation, continuation/replanning and complete CLI/API parity remain open; Milestone 7 is not complete.
