@@ -38,8 +38,11 @@ def request_json(
     min_interval_seconds: float = 0.0,
     method: Literal["GET", "POST"] = "GET",
     json_body: dict[str, Any] | None = None,
+    max_response_bytes: int | None = None,
 ) -> dict[str, Any]:
-    """Fetch a JSON object, retrying transient transport and rate-limit failures."""
+    """Fetch a JSON object, retrying transient failures and optionally bounding its body."""
+    if max_response_bytes is not None and max_response_bytes < 1:
+        raise ValueError("max_response_bytes must be a positive integer.")
     attempts = max(settings.source_retry_attempts, 1)
     for attempt in range(attempts):
         try:
@@ -57,6 +60,10 @@ def request_json(
                     time.sleep(min(max(delay, 0.0), 30.0))
                     continue
             response.raise_for_status()
+            if max_response_bytes is not None and len(response.content) > max_response_bytes:
+                raise SourceUnavailableError(
+                    f"{source} response exceeded the {max_response_bytes}-byte limit."
+                )
             payload = response.json()
             if isinstance(payload, dict):
                 return payload
