@@ -515,3 +515,24 @@ def test_spdx_generated_from_requires_matching_rpm_source_identity() -> None:
 
     assert binary.source_component_refs == ["SPDXRef-source"]
     assert binary.source_purls == []
+
+
+def test_cyclonedx_15_does_not_treat_source_distribution_as_standardized() -> None:
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.5",
+        "components": [{
+            "type": "library",
+            "name": "openssl-libs",
+            "version": "3.0.7-18.el9_2",
+            "purl": "pkg:rpm/redhat/openssl-libs@3.0.7-18.el9_2?arch=aarch64",
+            "externalReferences": [{
+                "type": "source-distribution",
+                "url": "pkg:rpm/redhat/openssl@3.0.7-18.el9_2?arch=src",
+            }],
+        }],
+    }
+
+    result = parse_cyclonedx_json(json.dumps(document))
+
+    assert result.components[0].source_purls == []
