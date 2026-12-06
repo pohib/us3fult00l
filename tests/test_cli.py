@@ -936,6 +936,17 @@ def test_cli_diff_kubernetes_workload_templates(tmp_path: Path, capsys) -> None:
             "uid": uid,
         },
         "responseStatus": {"code": 200},
+        "annotations": {
+            "mutation.webhook.admission.k8s.io/round_0_index_0": json.dumps({
+                "configuration": "policy-mutator",
+                "webhook": "mutate.example.test",
+                "mutated": True,
+            }),
+            "patch.webhook.admission.k8s.io/round_0_index_0": json.dumps({
+                "patch": [{"op": "add", "path": "/spec/token", "value": "never-export"}],
+                "patchType": "JSONPatch",
+            }),
+        },
         "requestObject": {"spec": {"template": {"spec": {
             "containers": [{"env": [{"name": "TOKEN", "value": "do-not-export"}]}],
         }}}},
@@ -977,4 +988,12 @@ def test_cli_diff_kubernetes_workload_templates(tmp_path: Path, capsys) -> None:
     assert audit_correlation["event_outcome"] == "successful_api_response"
     assert audit_correlation["temporal_match"] is True
     assert audit_correlation["causal_link_established"] is False
+    assert audit_correlation["admission_webhooks"] == [{
+        "round_index": 0,
+        "order_index": 0,
+        "configuration": "policy-mutator",
+        "webhook": "mutate.example.test",
+        "mutated": True,
+    }]
     assert "do-not-export" not in json.dumps(output)
+    assert "never-export" not in json.dumps(output)
