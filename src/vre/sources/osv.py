@@ -9,9 +9,9 @@ import httpx
 
 from vre.cache import get_cached_payload, set_cached_payload
 from vre.config import settings
+from vre.correlation.osv_applicability import _component_osv_ecosystem
 from vre.core.exceptions import SourceUnavailableError
 from vre.core.models import ComponentAdvisory, ComponentAffectedPackage, ComponentFingerprint
-from vre.correlation.osv_applicability import _component_osv_ecosystem
 from vre.sources.http import request_json
 
 OSV_QUERY_URL = "https://api.osv.dev/v1/query"
