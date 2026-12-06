@@ -14,6 +14,7 @@ from vre.core.models import (
     ServiceFingerprint,
     ServiceResearch,
     SourceEvidence,
+    VendorVexEvidence,
     VulnerabilityCandidate,
 )
 from vre.correlation.cpe import to_cpe23
@@ -27,6 +28,7 @@ from vre.sources.exploitdb import ExploitDBClient
 from vre.sources.github_poc import GitHubPoCClient
 from vre.sources.nvd import NVDClient
 from vre.sources.osv import OSVClient
+from vre.sources.redhat_csaf import RedHatVexClient
 
 
 def _enrich_candidates(
@@ -519,6 +521,105 @@ def research_components(
     }
     osv_deferred.update(selected_osv_indexes - osv_completed - osv_failed)
 
+    # Vendor VEX is queried only for RPM components with an explicit CPE identity.
+    # A vendor status is attached only when both the exact component PURL and product CPE match.
+    vendor_vex_by_component: dict[int, list[VendorVexEvidence]] = {}
+    vendor_vex_queries: dict[str, list[int]] = {}
+    for index, component in enumerate(components):
+        if not (
+            isinstance(component.purl, str)
+            and component.purl.startswith("pkg:rpm/")
+            and component.cpe
+        ):
+            continue
+        normalized_cpes = {
+            normalized
+            for raw in component.cpe
+            if (normalized := to_cpe23(raw)) is not None
+        }
+        if not normalized_cpes:
+            continue
+        for cve_id in candidates_by_component.get(index, {}):
+            vendor_vex_queries.setdefault(cve_id, []).append(index)
+
+    vendor_vex_items = list(vendor_vex_queries.items())
+    vendor_vex_limit = 20
+    selected_vendor_vex = vendor_vex_items[:vendor_vex_limit]
+    if len(vendor_vex_items) > vendor_vex_limit:
+        warnings.append(
+            "Red Hat CSAF VEX lookup budget reached (20 unique CVE documents); "
+            f"{len(vendor_vex_items) - vendor_vex_limit} documents were deferred."
+        )
+    if selected_vendor_vex:
+        sources.append("Red Hat CSAF VEX")
+        try:
+            with RedHatVexClient(
+                timeout=settings.http_timeout_seconds,
+                user_agent=settings.http_user_agent,
+            ) as client:
+                for cve_id, indexes in selected_vendor_vex:
+                    try:
+                        vex_document = client.fetch_by_cve(cve_id)
+                    except (SourceUnavailableError, ValueError) as exc:
+                        warnings.append(
+                            f"Red Hat CSAF VEX lookup failed for {cve_id}: {exc}"
+                        )
+                        continue
+                    if vex_document is None:
+                        for index in indexes:
+                            notes_by_component.setdefault(index, []).append(
+                                f"Red Hat CSAF VEX has no published document for {cve_id}."
+                            )
+                        continue
+                    for index in indexes:
+                        component = components[index]
+                        component_cpes = {
+                            normalized
+                            for raw in component.cpe
+                            if (normalized := to_cpe23(raw)) is not None
+                        }
+                        exact_statuses = [
+                            item
+                            for item in vex_document.statuses
+                            if item.component_purl == component.purl
+                            and item.product_cpe is not None
+                            and to_cpe23(item.product_cpe) in component_cpes
+                        ]
+                        for item in exact_statuses:
+                            if (
+                                item.component_product_id is None
+                                or item.component_purl is None
+                                or item.product_cpe is None
+                            ):
+                                continue
+                            vendor_vex_by_component.setdefault(index, []).append(
+                                VendorVexEvidence(
+                                    cve_id=vex_document.cve_id,
+                                    status=item.status,
+                                    source_url=vex_document.source_url,
+                                    document_version=vex_document.document_version,
+                                    canonical_sha256=vex_document.canonical_sha256,
+                                    product_id=item.product_id,
+                                    component_product_id=item.component_product_id,
+                                    component_purl=item.component_purl,
+                                    product_cpe=item.product_cpe,
+                                    vendor_fix_urls=list(item.vendor_fix_urls),
+                                )
+                            )
+                        if not exact_statuses:
+                            notes_by_component.setdefault(index, []).append(
+                                f"Red Hat CSAF VEX document for {cve_id} did not contain "
+                                "an exact component PURL and product CPE match."
+                            )
+        except SourceUnavailableError as exc:
+            warnings.append(str(exc))
+
+    for _, indexes in vendor_vex_items[vendor_vex_limit:]:
+        for index in indexes:
+            notes_by_component.setdefault(index, []).append(
+                "Red Hat CSAF VEX lookup deferred by the per-run document budget."
+            )
+
     results: list[ComponentResearch] = []
     for index, component in enumerate(components):
         component_completed = index in completed
@@ -547,6 +648,7 @@ def research_components(
                     if cve_id in enriched_by_id
                 ],
                 advisories=list(advisories_by_component.get(index, {}).values()),
+                vendor_vex_evidence=vendor_vex_by_component.get(index, []),
                 notes=notes_by_component.get(index, []),
                 osv_lookup_status=(
                     "partial"
