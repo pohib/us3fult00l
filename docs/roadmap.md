@@ -1682,7 +1682,7 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Preserve qualifiers and subpaths while excluding only the version from package identity matching.
 - [x] Reject explicit SBOM version values that conflict with the version embedded in the PURL.
 - [x] Cover matching/mismatching architecture qualifiers, package subpaths, and conflicting versions with regression tests.
-- [ ] Add vendor advisory/backport evaluation for distribution packages; unsupported vendor revision semantics must remain unknown.
+- [ ] Add vendor advisory/backport evaluation for RPM-family distributions; unsupported vendor EVR/release semantics must remain unknown.
 
 
 
@@ -1692,7 +1692,7 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Require and retain distro release in the cache identity; note that OSV's query endpoint does not provide a release-specific selector, so release-specific applicability is not independently established.
 - [x] Evaluate Debian/Ubuntu OSV `ECOSYSTEM` ranges using dpkg-compatible epoch, upstream, revision, and tilde ordering.
 - [x] Keep unsupported/malformed versions and unrecognized distro releases fail-closed.
-- [ ] Add Alpine APK version/release semantics and vendor release binding.
+- [x] Add Alpine APK version/release semantics and vendor release binding: require an explicit Alpine release branch, compare APK version tokens/suffixes/revisions, and keep missing or conflicting distro identity unknown.
 - [ ] Add RPM EVR comparison and distribution-specific release binding for Fedora/RHEL-family ecosystems.
 - [ ] Attribute packages to runtime assets only through explicit, evidence-backed mappings.
 

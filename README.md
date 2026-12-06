@@ -447,7 +447,7 @@ OSV component applicability is evaluated conservatively: package identity retain
 
 
 
-Debian and Ubuntu SBOM packages with explicit distro-qualified PURLs can be enriched through OSV ecosystem queries and dpkg-compatible version-range evaluation. OSV's query endpoint does not accept a distro-release selector, so results are package/ecosystem/version evidence rather than proof of release-specific applicability. Alpine APK and RPM applicability remain intentionally unknown until their own release/version semantics are implemented; no cross-distro version assumptions are made.
+Debian and Ubuntu SBOM packages with explicit distro-qualified PURLs can be enriched through OSV ecosystem queries and dpkg-compatible version-range evaluation. Alpine APK packages are now supported only when an explicit Alpine release branch can be bound from the PURL `distro` qualifier or a matching `Alpine:vX.Y` ecosystem; version ranges use APK token ordering, including suffix and `-rN` revision semantics. Missing/conflicting release identity and invalid APK versions remain unknown. RPM-family applicability remains intentionally unknown until vendor/release binding and RPM EVR/backport semantics are implemented; no cross-distro version assumptions are made. See the [APK version specification](https://github.com/alpinelinux/apk-tools/blob/master/doc/apk-package.5.scd), [apk-tools comparator](https://github.com/alpinelinux/apk-tools/blob/master/src/version.c), and [OSV ecosystem schema](https://github.com/ossf/osv-schema/blob/main/docs/schema.md).
 
 
 

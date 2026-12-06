@@ -1121,7 +1121,7 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - The current range comparator deliberately supports only stable numeric release syntax for the limited `SEMVER` and `ECOSYSTEM` combinations encoded in the evaluator. Pre-releases, vendor-specific versions, git ranges, malformed event sequences, unmatched package identities, and missing exact versions remain `unknown` rather than being guessed.
 - Component research now annotates each OSV advisory with a component-specific `affected` / `not_affected` / `unknown` assessment and an explanation. This does not change NVD CVE candidates or claim that an SBOM component is installed on a runtime asset.
 - Added regression coverage for exact package binding, explicit versions, exclusive fixed/limit boundaries, inclusive last-affected boundaries, disjoint intervals, unsupported version syntax, and missing versions.
-- Debian/Alpine/RPM vendor backports and runtime asset attribution remain open work; this evaluator is not a substitute for vendor security tracker evidence.
+- RPM-family vendor backports and Attack Graph consumption of runtime attribution remain open work; Alpine APK release/version applicability is implemented. This evaluator is not a substitute for vendor security tracker evidence.
 
 
 
@@ -1139,7 +1139,7 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Debian-family PURLs with an explicit `distro=debian-*` or `distro=ubuntu-*` qualifier are queried through OSV's ecosystem/name/version form, rather than a PURL request that may discard distribution qualifiers.
 - The OSV request uses the exact package name, Debian/Ubuntu ecosystem, and package version; the distro release qualifier is required and retained in the cache key. OSV's query endpoint does not accept a release selector, so this is not by itself proof of release-specific applicability. Unsupported or missing distro qualifiers fail closed.
 - Added a deliberately scoped dpkg version comparator for OSV `ECOSYSTEM` ranges on Debian and Ubuntu, including epochs, Debian revisions, and tilde ordering. Unsupported syntax remains `unknown`.
-- Alpine APK and RPM package PURLs remain deferred; their release and version semantics are not approximated by Debian rules.
+- Alpine APK PURLs now support explicit `distro=alpine-X.Y[.Z]` release binding (normalized to OSV `Alpine:vX.Y`) and APK-tools version ordering. RPM-family package PURLs remain deferred; their vendor/release and EVR semantics are not approximated by Debian or APK rules.
 - Regression tests cover the OSV request body, release qualification, Debian version ordering, fixed boundaries, malformed versions, and research-level advisory enrichment. Advisory applicability remains separate from runtime asset attribution and vulnerability confirmation.
 
 
@@ -1193,3 +1193,13 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - `quality`: Ruff passed; pytest completed with **706 passed, 3 warnings** in 61.75 seconds; measured coverage was 86%.
 - `postgres-schema`, `fuzz-smoke`, `windows-installer`, and `container-build` all passed.
 - The GUI build and fuzz campaign jobs were skipped by workflow conditions; they are not represented as passing.
+
+
+## 2026-12-06 — Alpine APK OSV applicability
+
+- Added APK version parsing/comparison using the upstream APK token grammar and ordering: numeric segments, leading-zero digit comparison, letter suffixes, ordered `_alpha/_beta/_pre/_rc/_cvs/_svn/_git/_hg/_p` suffixes, commit hashes, and `-rN` revisions. Invalid or unsupported versions return unknown rather than falling back to lexical/semantic-version ordering.
+- Added strict Alpine release binding from `pkg:apk/alpine` PURLs with explicit `distro=alpine-X.Y`, `alpine-X.Y.Z`, or equivalent numeric release qualifier, normalized to OSV `Alpine:vX.Y`. An explicit `component.ecosystem` release may be used only when it agrees with the PURL qualifier; conflicts and missing release identity remain unknown.
+- OSV affected APK PURLs are compared by exact APK package base identity (type/namespace/name), while distro release is checked independently. This allows source-architecture advisory PURLs to match binary-architecture inventory PURLs without discarding the release constraint.
+- Added regression tests for APK suffix/revision ordering, pre-release boundaries, fixed-version boundaries, PURL qualifier binding, source-PURL matching, release mismatch, unqualified PURLs, and invalid version strings.
+- Upstream references: [apk package version specification](https://github.com/alpinelinux/apk-tools/blob/master/doc/apk-package.5.scd), [apk-tools version comparator](https://github.com/alpinelinux/apk-tools/blob/master/src/version.c), [OSV schema ecosystem definitions](https://github.com/ossf/osv-schema/blob/main/docs/schema.md), and [OSV PURL ecosystem mapping](https://github.com/google/osv.dev/blob/master/osv/purl_helpers.py).
+- CI run [47689274816](https://github.com/pohib/us3fult00l/actions/runs/47689274816) on code commit `f2a228b4`: Ruff passed; pytest completed with **718 passed, 3 warnings** and 86% coverage; PostgreSQL schema, fuzz smoke, and Windows Installer passed. Container image build was still running when this audit update was prepared; no result is claimed for it here.
