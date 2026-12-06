@@ -62,6 +62,7 @@ packages = ["src/vre", "src/aptt"]
 "assets/icons/ui/reports.svg" = "aptt/assets/icons/ui/reports.svg"
 "assets/icons/ui/timeline.svg" = "aptt/assets/icons/ui/timeline.svg"
 "assets/icons/ui/tools.svg" = "aptt/assets/icons/ui/tools.svg"
+"assets/icons/ui/core_planner.svg" = "aptt/assets/icons/ui/core_planner.svg"
 "assets/icons/ui/knowledge_base.svg" = "aptt/assets/icons/ui/knowledge_base.svg"
 
 [tool.pytest.ini_options]

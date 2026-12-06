@@ -242,13 +242,15 @@ def test_gui_workspace_constructs_all_initial_navigation_pages(monkeypatch) -> N
         "assets",
         "findings",
         "recommendations",
+        "core_planner",
         "tasks",
         "reports",
         "timeline",
         "tools",
     }
     assert expected_pages.issubset(window._pages)
-    assert expected_pages - {"dashboard"} <= set(window._tables)
+    assert expected_pages - {"dashboard", "core_planner"} <= set(window._tables)
+    assert "core_planner" not in window._tables
     for _label, page_id in MainWindow._NAVIGATION:
         button = getattr(window, f"_nav_{page_id}")
         assert not button.icon().isNull()
@@ -258,6 +260,42 @@ def test_gui_workspace_constructs_all_initial_navigation_pages(monkeypatch) -> N
     window.close()
     assert application is not None
 
+
+
+def test_gui_core_planner_loads_registry_and_accepts_arbitrary_operation(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from vre.gui.window import MainWindow
+
+    application = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
+    window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
+    window._core_operations_received({
+        "operations": [{
+            "operation_id": "kubernetes.rbac_path_review",
+            "title": "Kubernetes RBAC and audit-path review",
+            "domain": "kubernetes",
+            "phase": "internal_reconnaissance",
+            "entry_points": ["kubernetes_cluster", "kubernetes_inventory"],
+            "prerequisites": [{
+                "kind": "evidence",
+                "key": "kubernetes.audit_events",
+                "description": "Audit events for the assessment window.",
+            }],
+        }]
+    })
+    window.engagement_id = "00000000-0000-0000-0000-000000000001"
+    window.navigate("core_planner")
+
+    assert window.core_operation_combo.currentData()["operation_id"] == (
+        "kubernetes.rbac_path_review"
+    )
+    assert window.core_entry_point_input.text() == "kubernetes_cluster"
+    assert "kubernetes.audit_events" in window.core_operation_help.text()
+    assert window.core_plan_button.text() == "Evaluate selected operation"
+    window.close()
+    assert application is not None
 
 def test_gui_evidence_rows_expose_download_provenance_fields() -> None:
     pytest.importorskip("PySide6")

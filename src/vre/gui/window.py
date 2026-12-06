@@ -77,6 +77,7 @@ class MainWindow(QMainWindow):
         ("Assets", "assets"),
         ("Findings", "findings"),
         ("Recommendations", "recommendations"),
+        ("Core Planner", "core_planner"),
         ("Tasks", "tasks"),
         ("Reports", "reports"),
         ("Timeline", "timeline"),
@@ -244,6 +245,8 @@ class MainWindow(QMainWindow):
                 page_layout.addStretch(1)
             elif page_id == "knowledge_base":
                 self._build_knowledge_base_page(page_layout)
+            elif page_id == "core_planner":
+                self._build_core_planner_page(page_layout)
             else:
                 table = QTableWidget()
                 table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -466,6 +469,139 @@ class MainWindow(QMainWindow):
         )
         self.load_current_page()
 
+    def _build_core_planner_page(self, page_layout: QVBoxLayout) -> None:
+        """Build a guided operation selector backed by the shared Core API."""
+        intro = QLabel(
+            "Choose any registered operation and an explicit entry point. "
+            "The planner evaluates only that operation's prerequisites; it does not "
+            "create tasks or execute tools."
+        )
+        intro.setWordWrap(True)
+        page_layout.addWidget(intro)
+
+        form = QFormLayout()
+        self.core_operation_combo = QComboBox()
+        self.core_operation_combo.currentIndexChanged.connect(
+            self._core_operation_changed
+        )
+        self.core_entry_point_input = QLineEdit()
+        self.core_entry_point_input.setPlaceholderText("e.g. kubernetes_inventory")
+        self.core_inputs_json = QPlainTextEdit()
+        self.core_inputs_json.setPlaceholderText('{"cluster_id": "cluster-a"}')
+        self.core_inputs_json.setMaximumHeight(110)
+        self.core_evidence_json = QPlainTextEdit()
+        self.core_evidence_json.setPlaceholderText(
+            '["kubernetes.inventory", "kubernetes.audit_events"]'
+        )
+        self.core_evidence_json.setMaximumHeight(110)
+        form.addRow("Operation", self.core_operation_combo)
+        form.addRow("Entry point", self.core_entry_point_input)
+        form.addRow("Operator inputs (JSON)", self.core_inputs_json)
+        form.addRow("Available evidence (JSON)", self.core_evidence_json)
+        page_layout.addLayout(form)
+
+        self.core_operation_help = QLabel(
+            "Select an operation to inspect its accepted entry points and prerequisites."
+        )
+        self.core_operation_help.setWordWrap(True)
+        page_layout.addWidget(self.core_operation_help)
+        self.core_plan_button = QPushButton("Evaluate selected operation")
+        self.core_plan_button.clicked.connect(self._evaluate_core_operation)
+        page_layout.addWidget(self.core_plan_button)
+        self.core_plan_output = QPlainTextEdit()
+        self.core_plan_output.setReadOnly(True)
+        self.core_plan_output.setPlaceholderText("The deterministic plan will appear here.")
+        page_layout.addWidget(self.core_plan_output, 1)
+        self._core_operations_loaded = False
+
+    def _load_core_operations(self) -> None:
+        if self._core_operations_loaded:
+            return
+        self._core_operations_loaded = True
+        self._request(
+            "GET",
+            "/v1/core/operations",
+            self._core_operations_received,
+        )
+
+    def _core_operations_received(self, result: dict[str, Any]) -> None:
+        self.core_operation_combo.clear()
+        for item in result.get("operations", []):
+            self.core_operation_combo.addItem(
+                f"{item.get('title', item.get('operation_id'))} "
+                f"({item.get('operation_id')})",
+                item,
+            )
+        if self.core_operation_combo.count() == 0:
+            self.core_operation_help.setText(
+                "The API returned no registered Core operations."
+            )
+            return
+        self._core_operation_changed(self.core_operation_combo.currentIndex())
+
+    def _core_operation_changed(self, index: int) -> None:
+        operation = self.core_operation_combo.itemData(index)
+        if not isinstance(operation, dict):
+            return
+        entry_points = operation.get("entry_points", [])
+        if entry_points:
+            self.core_entry_point_input.setText(str(entry_points[0]))
+        prerequisites = operation.get("prerequisites", [])
+        lines = [
+            f"Phase: {operation.get('phase', 'unknown')}",
+            f"Domain: {operation.get('domain', 'unknown')}",
+            "Prerequisites:",
+        ]
+        lines.extend(
+            f"• {item.get('kind')}: {item.get('key')} — {item.get('description')}"
+            for item in prerequisites
+        )
+        self.core_operation_help.setText("\n".join(lines))
+
+    def _evaluate_core_operation(self) -> None:
+        if not self.engagement_id:
+            QMessageBox.information(
+                self,
+                "Core Planner",
+                "Select an active engagement before evaluating an operation.",
+            )
+            return
+        operation = self.core_operation_combo.currentData()
+        if not isinstance(operation, dict):
+            QMessageBox.information(
+                self, "Core Planner", "Select a registered operation first."
+            )
+            return
+        try:
+            inputs = json.loads(self.core_inputs_json.toPlainText() or "{}")
+            evidence = json.loads(self.core_evidence_json.toPlainText() or "[]")
+            if not isinstance(inputs, dict):
+                raise ValueError("Operator inputs must be a JSON object.")
+            if not isinstance(evidence, list) or any(
+                not isinstance(item, str) for item in evidence
+            ):
+                raise ValueError("Available evidence must be a JSON string list.")
+        except (ValueError, json.JSONDecodeError) as exc:
+            QMessageBox.warning(self, "Core Planner input", str(exc))
+            return
+        self.core_plan_output.setPlainText("Evaluating selected operation…")
+        self._request(
+            "POST",
+            f"/v1/engagements/{self.engagement_id}/operation-plan",
+            self._core_plan_received,
+            payload={
+                "operation_id": operation["operation_id"],
+                "entry_point": self.core_entry_point_input.text().strip(),
+                "inputs": inputs,
+                "evidence": evidence,
+            },
+        )
+
+    def _core_plan_received(self, result: dict[str, Any]) -> None:
+        self.core_plan_output.setPlainText(
+            json.dumps(result, ensure_ascii=False, indent=2)
+        )
+
     def _build_knowledge_base_page(self, page_layout: QVBoxLayout) -> None:
         """Create a local/offline KB browser independent of project and API state."""
         from PySide6.QtWidgets import QLineEdit
@@ -626,6 +762,9 @@ class MainWindow(QMainWindow):
             return
         if self.current_page == "knowledge_base":
             self._load_knowledge_base()
+            return
+        if self.current_page == "core_planner":
+            self._load_core_operations()
             return
         if self.current_page == "projects":
             self._request(

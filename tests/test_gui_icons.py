@@ -19,7 +19,7 @@ def test_all_navigation_icons_resolve_from_source_checkout() -> None:
     names = (
         "dashboard", "projects", "engagements", "scope", "scope_decisions",
         "evidence", "assets", "findings", "recommendations", "tasks",
-        "reports", "timeline", "tools",
+        "reports", "timeline", "tools", "core_planner",
     )
     with ExitStack() as resources:
         paths = [resolve_ui_icon(name, resources) for name in names]
