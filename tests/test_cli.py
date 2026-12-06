@@ -852,3 +852,44 @@ def test_assets_import_kubernetes_cli_prints_candidate_analysis(tmp_path, capsys
         "privilege" in relationship_type or "escalation" in relationship_type
         for relationship_type in relationship_types
     )
+
+
+
+def test_cli_diff_kubernetes_workload_templates(tmp_path: Path, capsys) -> None:
+    from vre.main import run
+
+    uid = "00000000-0000-0000-0000-000000000421"
+
+    def write_snapshot(path: Path, *, resource_version: str, service_account: str) -> None:
+        path.write_text(json.dumps({
+            "kind": "Deployment",
+            "metadata": {
+                "uid": uid,
+                "name": "api",
+                "namespace": "production",
+                "resourceVersion": resource_version,
+            },
+            "spec": {"template": {"spec": {
+                "serviceAccountName": service_account,
+                "containers": [{"name": "api", "image": "example/api:1"}],
+            }}},
+        }), encoding="utf-8")
+
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    write_snapshot(before, resource_version="1", service_account="api-readonly")
+    write_snapshot(after, resource_version="2", service_account="api-admin")
+
+    run([
+        "assets", "diff-kubernetes-templates", "--cluster-id", "cluster-cli",
+        str(before), str(after),
+    ])
+
+    output = json.loads(capsys.readouterr().out)
+    assert output["cluster_id"] == "cluster-cli"
+    assert output["change_count"] == 1
+    assert output["changes"][0]["change_kind"] == "modified"
+    assert output["changes"][0]["changed_fields"] == [
+        "template_service_account_name"
+    ]
+    assert "not proof of actor" in output["interpretation"]
