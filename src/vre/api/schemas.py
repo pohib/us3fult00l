@@ -59,6 +59,15 @@ class EngagementCreateRequest(BaseModel):
     stealth_strategy: StealthStrategy = Field(default_factory=StealthStrategy)
     scope: dict[str, list[str]] | None = None
 
+ 
+class EngagementStealthStrategyUpdate(BaseModel):
+    """Versioned update to an Engagement's campaign-wide Stealth Strategy."""
+
+    strategy: StealthStrategy
+    expected_version: int = Field(ge=1)
+    actor: str = Field(min_length=1, max_length=256)
+    change_reason: str = Field(min_length=1, max_length=2000)
+
 
 class EngagementStatusUpdate(BaseModel):
     """Update an engagement lifecycle state."""

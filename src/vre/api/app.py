@@ -25,6 +25,7 @@ from vre.api.schemas import (
     CweHypothesisUpdateRequest,
     DockerInventoryImportRequest,
     EngagementCreateRequest,
+    EngagementStealthStrategyUpdate,
     EngagementStatusUpdate,
     EvidenceGapArtifactAttach,
     EvidenceGapStatusUpdate,
@@ -103,6 +104,7 @@ from vre.storage import (
     list_engagement_evidence_gap_events,
     list_engagement_evidence_gaps,
     list_engagements,
+    list_engagement_stealth_strategy_events,
     list_finding_events,
     list_kubernetes_assessment_analyses,
     list_projects,
@@ -125,6 +127,7 @@ from vre.storage import (
     sync_engagement_evidence_gaps,
     transition_task_record,
     update_cwe_hypothesis,
+    update_engagement_stealth_strategy,
     update_engagement_evidence_gap_status,
     update_finding_status,
     update_recommendation_status,
@@ -423,6 +426,38 @@ def engagement_endpoint(engagement_id: str) -> dict[str, object]:
     if engagement is None:
         raise HTTPException(status_code=404, detail="Engagement not found")
     return engagement.model_dump(mode="json")
+
+
+
+@app.put("/v1/engagements/{engagement_id}/stealth-strategy")
+def update_engagement_stealth_strategy_endpoint(
+    engagement_id: str, request: EngagementStealthStrategyUpdate
+) -> dict[str, object]:
+    """Update a campaign strategy with optimistic concurrency and immutable history."""
+    try:
+        engagement = update_engagement_stealth_strategy(
+            engagement_id,
+            request.strategy,
+            expected_version=request.expected_version,
+            actor=request.actor,
+            change_reason=request.change_reason,
+        )
+    except ValueError as exc:
+        message = str(exc)
+        status_code = 404 if message == "Engagement not found." else 409
+        raise HTTPException(status_code=status_code, detail=message) from exc
+    return engagement.model_dump(mode="json")
+
+
+@app.get("/v1/engagements/{engagement_id}/stealth-strategy/events")
+def engagement_stealth_strategy_events_endpoint(
+    engagement_id: str,
+) -> dict[str, object]:
+    """Return immutable campaign strategy version history."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    events = list_engagement_stealth_strategy_events(engagement_id)
+    return {"events": [item.model_dump(mode="json") for item in events]}
 
 
 @app.put("/v1/engagements/{engagement_id}/status")

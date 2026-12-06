@@ -46,6 +46,7 @@ from vre.core.models import (
     ProjectRecord,
     ResearchReport,
     SBOMDocumentMetadata,
+    StealthStrategyEventRecord,
 )
 from vre.core.operating import (
     DispatchState,
@@ -2998,8 +2999,8 @@ def create_engagement(
             INSERT INTO engagements (
                 engagement_id, project_id, name, objective, status,
                 assessment_profile, operating_mode, scope_mode, execution_impact_profile,
-                stealth_strategy_json, scope_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                stealth_strategy_json, stealth_strategy_version, scope_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 engagement.engagement_id,
@@ -3015,6 +3016,7 @@ def create_engagement(
                     engagement.stealth_strategy.model_dump(mode="json"),
                     ensure_ascii=False,
                 ),
+                engagement.stealth_strategy_version,
                 json.dumps(engagement.scope, ensure_ascii=False)
                 if engagement.scope is not None else None,
                 engagement.created_at.isoformat(),
@@ -3045,10 +3047,103 @@ def get_engagement(engagement_id: str) -> EngagementRecord | None:
         stealth_strategy=StealthStrategy.model_validate(
             _json_load(row["stealth_strategy_json"]) if row["stealth_strategy_json"] else {}
         ),
+        stealth_strategy_version=row["stealth_strategy_version"],
         scope=_json_load(row["scope_json"]) if row["scope_json"] else None,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
+
+
+
+def update_engagement_stealth_strategy(
+    engagement_id: str,
+    strategy: StealthStrategy | dict[str, object],
+    *,
+    expected_version: int,
+    actor: str,
+    change_reason: str,
+) -> EngagementRecord:
+    """Version and append an Engagement strategy change using optimistic concurrency."""
+    normalized_actor = actor.strip()
+    normalized_reason = change_reason.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Strategy change actor must contain 1 to 256 characters.")
+    if not normalized_reason or len(normalized_reason) > 2000:
+        raise ValueError("Strategy changes require a reason of 1 to 2000 characters.")
+    if expected_version < 1:
+        raise ValueError("Expected strategy version must be positive.")
+    selected = (
+        strategy if isinstance(strategy, StealthStrategy)
+        else StealthStrategy.model_validate(strategy)
+    )
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT stealth_strategy_json, stealth_strategy_version "
+            "FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (engagement_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Engagement not found.")
+        current_version = int(row["stealth_strategy_version"])
+        if current_version != expected_version:
+            raise ValueError(
+                f"Stale Stealth Strategy version: expected {expected_version}, "
+                f"current version is {current_version}."
+            )
+        previous = _json_load(row["stealth_strategy_json"])
+        next_version = current_version + 1
+        next_json = json.dumps(selected.model_dump(mode="json"), ensure_ascii=False)
+        connection.execute(
+            "UPDATE engagements SET stealth_strategy_json = CAST(? AS JSONB), "
+            "stealth_strategy_version = ?, updated_at = ? WHERE engagement_id = ?",
+            (next_json, next_version, now.isoformat(), engagement_id),
+        )
+        connection.execute(
+            """
+            INSERT INTO engagement_stealth_strategy_events (
+                engagement_id, version, actor, change_reason,
+                previous_strategy_json, strategy_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                engagement_id, next_version, normalized_actor, normalized_reason,
+                json.dumps(previous, ensure_ascii=False), next_json, now.isoformat(),
+            ),
+        )
+    updated = get_engagement(engagement_id)
+    if updated is None:
+        raise RuntimeError("Updated Engagement could not be loaded.")
+    return updated
+
+
+def list_engagement_stealth_strategy_events(
+    engagement_id: str,
+) -> list[StealthStrategyEventRecord]:
+    """Return append-only Stealth Strategy history in version order."""
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT * FROM engagement_stealth_strategy_events "
+            "WHERE engagement_id = ? ORDER BY version ASC",
+            (engagement_id,),
+        ).fetchall()
+    return [
+        StealthStrategyEventRecord(
+            event_id=row["event_id"],
+            engagement_id=row["engagement_id"],
+            version=row["version"],
+            actor=row["actor"],
+            change_reason=row["change_reason"],
+            previous_strategy=(
+                StealthStrategy.model_validate(_json_load(row["previous_strategy_json"]))
+                if row["previous_strategy_json"] else None
+            ),
+            strategy=StealthStrategy.model_validate(_json_load(row["strategy_json"])),
+            created_at=row["created_at"],
+        )
+        for row in rows
+    ]
+
 
 
 def list_engagements(project_id: str | None = None) -> list[EngagementRecord]:

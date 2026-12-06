@@ -337,9 +337,23 @@ class EngagementRecord(BaseModel):
     scope_mode: Literal["scoped", "unscoped"] = "scoped"
     execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"] = "passive"
     stealth_strategy: StealthStrategy = Field(default_factory=StealthStrategy)
+    stealth_strategy_version: int = Field(default=1, ge=1)
     scope: dict[str, list[str]] | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class StealthStrategyEventRecord(BaseModel):
+    """Append-only version history for one Engagement Stealth Strategy."""
+
+    event_id: int = Field(ge=1)
+    engagement_id: str = Field(min_length=36, max_length=36)
+    version: int = Field(ge=1)
+    actor: str = Field(min_length=1, max_length=256)
+    change_reason: str = Field(min_length=1, max_length=2000)
+    previous_strategy: StealthStrategy | None = None
+    strategy: StealthStrategy
+    created_at: datetime
 
 
 class ResearchReport(BaseModel):
