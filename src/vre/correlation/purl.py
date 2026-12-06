@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from urllib.parse import parse_qsl, urlencode
 
 
@@ -22,7 +23,7 @@ def canonicalize_purl(value: str | None) -> str | None:
         return None
 
     package_type = prefix.casefold()
-    if any(char.isspace() for char in package_type):
+    if re.fullmatch(r"[a-z][a-z0-9.+-]*", package_type) is None:
         return None
 
     qualifiers: list[tuple[str, str]] = []
@@ -39,7 +40,10 @@ def canonicalize_purl(value: str | None) -> str | None:
         seen: set[str] = set()
         for key, item in pairs:
             normalized_key = key.casefold()
-            if not normalized_key or normalized_key in seen:
+            if (
+                re.fullmatch(r"[a-z0-9._-]+", normalized_key) is None
+                or normalized_key in seen
+            ):
                 return None
             seen.add(normalized_key)
             qualifiers.append((normalized_key, item))
