@@ -50,6 +50,9 @@ from vre.core.operating import (
     decide_task_dispatch,
     impact_profile_allows_action,
 )
+from vre.core.runtime_attribution import (
+    _derive_runtime_component_attributions_from_verified_sources,
+)
 from vre.core.scope import (
     ScopeAction,
     ScopeDecision,
@@ -491,6 +494,321 @@ def _component_asset_identity(component: Any) -> str:
     if len(identity) > 2048:
         return "sbom:sha256:" + hashlib.sha256(identity.encode("utf-8")).hexdigest()
     return identity
+
+
+
+def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, int]:
+    """Persist evidence-backed SBOM -> image -> running-container component links.
+
+    The storage layer is the trust boundary for persisted inputs: original SBOM bytes,
+    normalized report/document JSON, and normalized Docker inventory artifacts are
+    re-hashed before the internal resolver is called. The public resolver continues
+    to require and hash the original Docker source text.
+    """
+    digest_pattern = re.compile(r"^[0-9a-f]{64}$")
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError(f"Unknown engagement: {engagement_id}")
+        if engagement["status"] != "active":
+            raise ValueError("Runtime attribution requires an active engagement.")
+
+        sbom_rows = connection.execute(
+            """
+            SELECT report.id AS report_id, report.engagement_id, report.report_json,
+                   report.report_json::text AS report_json_text,
+                   link.sha256 AS sbom_sha256, link.normalized_report_sha256,
+                   link.document_sha256, link.document_json,
+                   link.document_json::text AS document_json_text,
+                   artifact.content, artifact.size_bytes
+            FROM reports AS report
+            JOIN sbom_report_artifacts AS link ON link.report_id = report.id
+            JOIN sbom_artifacts AS artifact ON artifact.sha256 = link.sha256
+            WHERE report.engagement_id = ?
+            ORDER BY report.id, link.sha256
+            """,
+            (engagement_id,),
+        ).fetchall()
+
+        sboms: list[dict[str, Any]] = []
+        seen_sboms: set[tuple[str, str, str]] = set()
+        for row in sbom_rows:
+            raw_content = row["content"]
+            if (
+                not isinstance(raw_content, (bytes, bytearray, memoryview))
+                or len(raw_content) != row["size_bytes"]
+                or hashlib.sha256(bytes(raw_content)).hexdigest() != row["sbom_sha256"]
+            ):
+                raise RuntimeError("Stored SBOM artifact failed runtime attribution integrity checks.")
+            if (
+                not isinstance(row["sbom_sha256"], str)
+                or not digest_pattern.fullmatch(row["sbom_sha256"])
+                or not isinstance(row["normalized_report_sha256"], str)
+                or not digest_pattern.fullmatch(row["normalized_report_sha256"])
+                or not isinstance(row["document_sha256"], str)
+                or not digest_pattern.fullmatch(row["document_sha256"])
+                or _json_text_sha256(row["report_json_text"])
+                != row["normalized_report_sha256"]
+                or _json_text_sha256(row["document_json_text"]) != row["document_sha256"]
+            ):
+                raise RuntimeError("Stored SBOM normalized metadata failed runtime attribution integrity checks.")
+            report_payload = _json_load(row["report_json"])
+            document_payload = _json_load(row["document_json"])
+            if (
+                not isinstance(report_payload, dict)
+                or not isinstance(document_payload, dict)
+                or report_payload.get("engagement_id") != engagement_id
+                or report_payload.get("source_sha256") != row["sbom_sha256"]
+            ):
+                raise RuntimeError("Stored SBOM report is not bound to its engagement and source artifact.")
+            document = SBOMDocumentMetadata.model_validate(document_payload)
+            report_document = report_payload.get("sbom_document")
+            if (
+                not isinstance(report_document, dict)
+                or SBOMDocumentMetadata.model_validate(report_document).model_dump(mode="json")
+                != document.model_dump(mode="json")
+            ):
+                raise RuntimeError("Stored SBOM document metadata does not match its report snapshot.")
+            components_payload = report_payload.get("components")
+            if not isinstance(components_payload, list):
+                raise RuntimeError("Stored SBOM component inventory is malformed.")
+            components = [
+                ComponentFingerprint.model_validate(item)
+                for item in components_payload
+                if isinstance(item, dict)
+            ]
+            if len(components) != len(components_payload):
+                raise RuntimeError("Stored SBOM component inventory contains invalid records.")
+            identity = (
+                row["sbom_sha256"],
+                row["document_sha256"],
+                row["normalized_report_sha256"],
+            )
+            if identity in seen_sboms:
+                continue
+            seen_sboms.add(identity)
+            sboms.append({
+                "report_id": row["report_id"],
+                "source_sha256": row["sbom_sha256"],
+                "document_sha256": row["document_sha256"],
+                "normalized_report_sha256": row["normalized_report_sha256"],
+                "document": document,
+                "components": components,
+            })
+
+        def load_docker_imports(
+            *,
+            table: str,
+            expected_media_type: str,
+            count_column: str,
+            model_type: type[DockerInventory] | type[DockerImageInventory],
+        ) -> list[dict[str, Any]]:
+            rows = connection.execute(
+                f"""
+                SELECT imports.import_id, imports.sha256 AS artifact_sha256,
+                       imports.source_sha256, imports.{count_column} AS item_count,
+                       imports.imported_at, artifact.media_type, artifact.content,
+                       artifact.size_bytes
+                FROM {table} AS imports
+                JOIN container_inventory_artifacts AS artifact
+                  ON artifact.sha256 = imports.sha256
+                WHERE imports.engagement_id = ?
+                ORDER BY imports.imported_at, imports.import_id
+                """,
+                (engagement_id,),
+            ).fetchall()
+            loaded: list[dict[str, Any]] = []
+            seen: set[tuple[str, str]] = set()
+            for row in rows:
+                artifact_content = row["content"]
+                if (
+                    not isinstance(artifact_content, (bytes, bytearray, memoryview))
+                    or len(artifact_content) != row["size_bytes"]
+                    or hashlib.sha256(bytes(artifact_content)).hexdigest()
+                    != row["artifact_sha256"]
+                    or row["media_type"] != expected_media_type
+                ):
+                    raise RuntimeError("Stored Docker inventory artifact failed integrity checks.")
+                if (
+                    not isinstance(row["source_sha256"], str)
+                    or not digest_pattern.fullmatch(row["source_sha256"])
+                    or not isinstance(row["artifact_sha256"], str)
+                    or not digest_pattern.fullmatch(row["artifact_sha256"])
+                ):
+                    raise RuntimeError("Stored Docker inventory import has an invalid source digest.")
+                payload = _json_load(bytes(artifact_content))
+                if not isinstance(payload, dict) or payload.get("source_sha256") != row["source_sha256"]:
+                    raise RuntimeError("Docker inventory artifact is not bound to its import source digest.")
+                inventory = model_type.model_validate({**payload, "source_content": ""})
+                items = inventory.containers if isinstance(inventory, DockerInventory) else inventory.images
+                if len(items) != row["item_count"]:
+                    raise RuntimeError("Docker inventory item count does not match its import record.")
+                identity = (row["source_sha256"], row["artifact_sha256"])
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                loaded.append({
+                    "import_id": row["import_id"],
+                    "source_sha256": row["source_sha256"],
+                    "artifact_sha256": row["artifact_sha256"],
+                    "imported_at": row["imported_at"],
+                    "inventory": inventory,
+                })
+            return loaded
+
+        image_imports = load_docker_imports(
+            table="docker_image_inventory_imports",
+            expected_media_type="application/vnd.aptt.docker-image-inventory+json",
+            count_column="image_count",
+            model_type=DockerImageInventory,
+        )
+        container_imports = load_docker_imports(
+            table="container_inventory_imports",
+            expected_media_type="application/vnd.appt.docker-inventory+json",
+            count_column="container_count",
+            model_type=DockerInventory,
+        )
+
+        asset_rows = connection.execute(
+            """
+            SELECT asset.asset_id, asset.asset_type, asset.canonical_value
+            FROM assets AS asset
+            JOIN engagement_assets AS link ON link.asset_id = asset.asset_id
+            WHERE link.engagement_id = ?
+            """,
+            (engagement_id,),
+        ).fetchall()
+        component_assets = {
+            row["canonical_value"]: row["asset_id"]
+            for row in asset_rows
+            if row["asset_type"] == "software_component"
+        }
+        container_assets = {
+            row["canonical_value"]: row["asset_id"]
+            for row in asset_rows
+            if row["asset_type"] == "container_instance"
+        }
+
+        created = 0
+        already_present = 0
+        missing_asset_bindings = 0
+        for sbom in sboms:
+            for image_import in image_imports:
+                for container_import in container_imports:
+                    attributions = _derive_runtime_component_attributions_from_verified_sources(
+                        sbom["document"],
+                        sbom["components"],
+                        image_import["inventory"],
+                        container_import["inventory"],
+                        image_inventory_sha256=image_import["source_sha256"],
+                        container_inventory_sha256=container_import["source_sha256"],
+                    )
+                    for attribution in attributions:
+                        source_asset_id = container_assets.get(attribution.container_id)
+                        target_asset_id = component_assets.get(
+                            _component_asset_identity(
+                                next(
+                                    component for component in sbom["components"]
+                                    if (
+                                        component.bom_ref or component.spdx_id
+                                        or "|".join((
+                                            component.purl or "",
+                                            component.name,
+                                            component.version or "",
+                                        ))
+                                    ) == attribution.component_ref
+                                )
+                            )
+                        )
+                        if source_asset_id is None or target_asset_id is None:
+                            missing_asset_bindings += 1
+                            continue
+                        provenance_key = {
+                            "sbom_source_sha256": sbom["source_sha256"],
+                            "sbom_document_sha256": sbom["document_sha256"],
+                            "sbom_normalized_report_sha256": sbom["normalized_report_sha256"],
+                            "image_source_sha256": image_import["source_sha256"],
+                            "image_artifact_sha256": image_import["artifact_sha256"],
+                            "container_source_sha256": container_import["source_sha256"],
+                            "container_artifact_sha256": container_import["artifact_sha256"],
+                            "container_id": attribution.container_id,
+                            "component_ref": attribution.component_ref,
+                            "manifest_digest": attribution.manifest_digest,
+                        }
+                        provenance_digest = hashlib.sha256(
+                            json.dumps(
+                                provenance_key, sort_keys=True, separators=(",", ":")
+                            ).encode("utf-8")
+                        ).hexdigest()
+                        source_ref = f"runtime-attribution:{provenance_digest}"
+                        existing = connection.execute(
+                            """
+                            SELECT 1 FROM asset_relationships
+                            WHERE engagement_id = ? AND source_asset_id = ?
+                              AND target_asset_id = ? AND relationship_type = 'runs_component'
+                              AND source = 'runtime_attribution' AND source_ref = ?
+                            LIMIT 1
+                            """,
+                            (engagement_id, source_asset_id, target_asset_id, source_ref),
+                        ).fetchone()
+                        if existing is not None:
+                            already_present += 1
+                            continue
+                        evidence = {
+                            "resolver": "sbom_docker_runtime_attribution",
+                            "resolver_version": "1",
+                            "sbom_report_id": sbom["report_id"],
+                            "sbom_source_sha256": sbom["source_sha256"],
+                            "sbom_document_sha256": sbom["document_sha256"],
+                            "sbom_normalized_report_sha256": sbom["normalized_report_sha256"],
+                            "docker_image_import_id": image_import["import_id"],
+                            "docker_image_source_sha256": image_import["source_sha256"],
+                            "docker_image_artifact_sha256": image_import["artifact_sha256"],
+                            "docker_container_import_id": container_import["import_id"],
+                            "docker_container_source_sha256": container_import["source_sha256"],
+                            "docker_container_artifact_sha256": container_import["artifact_sha256"],
+                            "component": {
+                                "ref": attribution.component_ref,
+                                "name": attribution.component_name,
+                                "version": attribution.component_version,
+                                "purl": attribution.component_purl,
+                            },
+                            "manifest_digest": attribution.manifest_digest,
+                            "image_config_digest": attribution.image_config_digest,
+                            "container_id": attribution.container_id,
+                            "evidence_chain": attribution.evidence_chain,
+                            "inference": False,
+                            "exploitability_confirmed": False,
+                        }
+                        observed_at = max(
+                            sbom["report_id"] and datetime.now(UTC),
+                            image_import["imported_at"],
+                            container_import["imported_at"],
+                        )
+                        connection.execute(
+                            """
+                            INSERT INTO asset_relationships (
+                                relationship_id, engagement_id, source_asset_id, target_asset_id,
+                                relationship_type, source, source_ref, confidence, evidence_json,
+                                observed_at, created_at, created_by
+                            ) VALUES (?, ?, ?, ?, 'runs_component', 'runtime_attribution',
+                                      ?, 'high', ?, ?, ?, 'aptt-runtime-attribution')
+                            """,
+                            (
+                                str(uuid4()), engagement_id, source_asset_id, target_asset_id,
+                                source_ref, json.dumps(evidence, ensure_ascii=False),
+                                observed_at, datetime.now(UTC),
+                            ),
+                        )
+                        created += 1
+    return {
+        "relationships_created": created,
+        "already_present": already_present,
+        "missing_asset_bindings": missing_asset_bindings,
+    }
 
 
 def save_report(report: ResearchReport) -> int:
