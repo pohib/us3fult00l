@@ -601,3 +601,59 @@ def test_clusterrolebinding_rbac_mutation_candidates_keep_target_resource_kinds_
         ("rbac_escalate", "Role"),
         ("rbac_escalate", "ClusterRole"),
     }
+
+
+def test_kubernetes_rbac_mutation_paths_preserve_resource_name_targets() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000221",
+                "name": "named-rbac-editor",
+            },
+            "rules": [
+                {
+                    "apiGroups": ["rbac.authorization.k8s.io"],
+                    "resources": ["roles"],
+                    "resourceNames": ["payments-admin"],
+                    "verbs": ["update", "bind"],
+                },
+                {
+                    "apiGroups": ["rbac.authorization.k8s.io"],
+                    "resources": ["rolebindings"],
+                    "resourceNames": ["payments-binding"],
+                    "verbs": ["patch"],
+                },
+            ],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000222",
+                "name": "named-rbac-editor-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "named-rbac-editor",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="named-rbac")
+    paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
+    role_mutations = [path for path in paths if path.path_kind == "rbac_role_mutation"]
+    role_binds = [path for path in paths if path.path_kind == "rbac_bind"]
+    binding_mutations = [path for path in paths if path.path_kind == "rbac_binding_mutation"]
+    assert [(path.target_name, path.required_permissions) for path in role_mutations] == [
+        ("payments-admin", ("update roles",)),
+    ]
+    assert [path.target_name for path in role_binds] == ["payments-admin"]
+    assert [(path.target_name, path.required_permissions) for path in binding_mutations] == [
+        ("payments-binding", ("patch rolebindings",)),
+    ]
