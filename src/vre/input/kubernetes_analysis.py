@@ -137,6 +137,184 @@ def diff_kubernetes_rbac_analysis(
     }
 
 
+
+def _workload_pod_descendants(inventory: KubernetesInventory) -> dict[str, list[object]]:
+    """Map workload UIDs to Pods through explicit, bounded ownerReference UID chains."""
+    objects = list(inventory.objects)
+    by_uid = {item.uid: item for item in objects}
+    workload_uids = {
+        item.uid for item in objects
+        if item.kind in {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}
+    }
+    result: dict[str, list[object]] = {uid: [] for uid in workload_uids}
+    for pod in (item for item in objects if item.kind == "Pod"):
+        frontier = [pod]
+        visited = {pod.uid}
+        matched: set[str] = set()
+        for _ in range(16):
+            next_frontier = []
+            for child in frontier:
+                for reference in child.owner_references:
+                    owner_uid = reference.get("uid", "")
+                    owner = by_uid.get(owner_uid)
+                    if owner is None or owner.uid in visited:
+                        continue
+                    if owner.namespace != pod.namespace:
+                        continue
+                    visited.add(owner.uid)
+                    if owner.uid in workload_uids:
+                        matched.add(owner.uid)
+                    next_frontier.append(owner)
+            if not next_frontier:
+                break
+            frontier = next_frontier
+        for workload_uid in sorted(matched):
+            result[workload_uid].append(pod)
+    return result
+
+
+def _service_account_grant_delta(
+    delta: dict[str, object], *, namespace: str, name: str
+) -> list[dict[str, object]]:
+    grants = delta["grants"]
+    items = grants["items"]
+    matches = []
+    for item in items:
+        before = item["previous"]
+        after = item["current"]
+        record = after or before
+        if record is None or record.get("subject_kind") != "ServiceAccount":
+            continue
+        binding_namespace = record.get("binding_namespace")
+        subject_namespace = record.get("subject_namespace")
+        effective_namespace = subject_namespace or (
+            binding_namespace if record.get("binding_kind") == "RoleBinding" else None
+        )
+        if record.get("subject_name") != name or effective_namespace != namespace:
+            continue
+        matches.append({
+            "status": item["status"],
+            "identity": item["identity"],
+            "previous": before,
+            "current": after,
+        })
+    return matches
+
+
+def correlate_kubernetes_workload_service_accounts(
+    previous_inventory: KubernetesInventory,
+    current_inventory: KubernetesInventory,
+    rbac_delta: dict[str, object],
+) -> dict[str, object]:
+    """Join workload template/runtime ServiceAccounts to RBAC grant snapshot deltas.
+
+    Owner UID chains and ServiceAccount names are explicit inventory evidence.
+    The result does not establish authentication, token possession, causation,
+    or that any permission was exercised by a workload.
+    """
+    if previous_inventory.cluster_id != current_inventory.cluster_id:
+        raise ValueError("Kubernetes ServiceAccount correlation requires the same cluster.")
+
+    def workload_map(inventory: KubernetesInventory) -> dict[str, object]:
+        return {
+            item.uid: item for item in inventory.objects
+            if item.kind in {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}
+        }
+
+    previous_workloads = workload_map(previous_inventory)
+    current_workloads = workload_map(current_inventory)
+    previous_pods = _workload_pod_descendants(previous_inventory)
+    current_pods = _workload_pod_descendants(current_inventory)
+    results = []
+
+    for uid in sorted(set(previous_workloads) | set(current_workloads)):
+        before = previous_workloads.get(uid)
+        after = current_workloads.get(uid)
+        workload = after or before
+        namespace = workload.namespace
+        if namespace is None:
+            continue
+        previous_name = (
+            before.spec.get("template_service_account_name", "default") if before else None
+        )
+        current_name = (
+            after.spec.get("template_service_account_name", "default") if after else None
+        )
+        previous_runtime = [
+            pod for pod in previous_pods.get(uid, [])
+        ]
+        current_runtime = [
+            pod for pod in current_pods.get(uid, [])
+        ]
+
+        def runtime_refs(pods: list[object]) -> list[dict[str, str]]:
+            return [
+                {
+                    "pod_uid": pod.uid,
+                    "pod_name": pod.name,
+                    "service_account_name": str(pod.spec.get("serviceAccountName") or "default"),
+                    "service_account_ref": (
+                        f"{pod.namespace}/{pod.spec.get('serviceAccountName') or 'default'}"
+                    ),
+                }
+                for pod in sorted(pods, key=lambda value: value.uid)
+            ]
+
+        account_names = {
+            value for value in (previous_name, current_name) if isinstance(value, str)
+        }
+        account_names.update(
+            str(pod.spec.get("serviceAccountName") or "default")
+            for pod in (*previous_runtime, *current_runtime)
+        )
+        grant_changes = []
+        for account_name in sorted(account_names):
+            matched = _service_account_grant_delta(
+                rbac_delta, namespace=namespace, name=account_name
+            )
+            if matched:
+                grant_changes.append({
+                    "service_account_ref": f"{namespace}/{account_name}",
+                    "grant_changes": matched,
+                })
+
+        results.append({
+            "workload_uid": uid,
+            "workload_kind": workload.kind,
+            "workload_name": workload.name,
+            "namespace": namespace,
+            "workload_presence": (
+                "added" if before is None else "removed" if after is None else "present_in_both"
+            ),
+            "previous_template_service_account": (
+                f"{namespace}/{previous_name}" if previous_name else None
+            ),
+            "current_template_service_account": (
+                f"{namespace}/{current_name}" if current_name else None
+            ),
+            "template_service_account_changed": (
+                previous_name != current_name if before and after else None
+            ),
+            "previous_runtime_pods": runtime_refs(previous_runtime),
+            "current_runtime_pods": runtime_refs(current_runtime),
+            "related_service_account_rbac_deltas": grant_changes,
+        })
+
+    return {
+        "workload_count": len(results),
+        "items": results,
+        "interpretation": (
+            "ServiceAccount template values, observed Pod identities and RBAC grant deltas "
+            "are joined by explicit workload/Pod owner UIDs and namespace/name identity. "
+            "This does not prove token availability, authentication, effective authorization, "
+            "permission use, controller causation, or runtime compromise."
+        ),
+        "confirmation_status": "not_confirmed",
+        "findings_created": False,
+        "attack_graph_edges_created": False,
+    }
+
+
 def analyze_kubernetes_assessment(
     previous_inventory: KubernetesInventory,
     current_inventory: KubernetesInventory,
@@ -181,8 +359,10 @@ def analyze_kubernetes_assessment(
         current_captured_at=current_captured_at,
     )
     rbac_analysis = summarize_kubernetes_privilege_analysis(current_inventory)
-    rbac_analysis["snapshot_delta"] = diff_kubernetes_rbac_analysis(
-        previous_inventory, current_inventory
+    rbac_delta = diff_kubernetes_rbac_analysis(previous_inventory, current_inventory)
+    rbac_analysis["snapshot_delta"] = rbac_delta
+    service_account_analysis = correlate_kubernetes_workload_service_accounts(
+        previous_inventory, current_inventory, rbac_delta
     )
 
     return {
@@ -197,6 +377,7 @@ def analyze_kubernetes_assessment(
             "current": _inventory_summary(current_inventory),
         },
         "rbac_analysis": rbac_analysis,
+        "workload_service_account_analysis": service_account_analysis,
         "workload_changes": {
             "count": len(changes),
             "items": [asdict(item) for item in changes],
