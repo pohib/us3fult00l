@@ -385,7 +385,6 @@ def _web_url(value: object) -> tuple[tuple[str, str, int], str, str] | None:
             or not parsed.hostname
             or parsed.username is not None
             or parsed.password is not None
-            or parsed.query
             or parsed.fragment
         ):
             return None
@@ -397,7 +396,8 @@ def _web_url(value: object) -> tuple[tuple[str, str, int], str, str] | None:
         default_port = (scheme == "https" and port == 443) or (scheme == "http" and port == 80)
         netloc = host_display if default_port else f"{host_display}:{port}"
         path = parsed.path or "/"
-        normalized = f"{scheme}://{netloc}{path}"
+        query = f"?{parsed.query}" if parsed.query else ""
+        normalized = f"{scheme}://{netloc}{path}{query}"
         return origin, normalized, path
     except ValueError:
         return None
@@ -406,6 +406,6 @@ def _web_url(value: object) -> tuple[tuple[str, str, int], str, str] | None:
 def _web_origin(value: object) -> tuple[str, str, int]:
     """Validate the selected application base URL and return its exact origin."""
     parsed = _web_url(value)
-    if parsed is None:
+    if parsed is None or urlsplit(str(value)).query:
         raise ValueError("Web report evidence requires a valid absolute HTTP(S) base_url.")
     return parsed[0]
