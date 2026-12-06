@@ -1002,3 +1002,205 @@ def test_research_components_rejects_unbound_rpm_source_purl(monkeypatch) -> Non
     assert warnings == []
     assert sources == ["OSV"]
 
+
+
+def test_research_components_attaches_redhat_vex_only_on_exact_purl_and_product_cpe(
+    monkeypatch,
+) -> None:
+    from vre.core.models import ComponentFingerprint
+    from vre.sources.redhat_csaf import (
+        RedHatProduct,
+        RedHatVexDocument,
+        RedHatVexStatus,
+    )
+
+    cve_id = "CVE-2025-12345"
+    purl = "pkg:rpm/redhat/kernel@5.14.0-1.el9?arch=x86_64"
+    product_cpe = "cpe:/o:redhat:enterprise_linux:9"
+
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_cpe(self, cpe_name):
+            return [VulnerabilityCandidate(cve_id=cve_id)]
+
+    class FakeOSVClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_purl(self, purl, version=None, ecosystem=None):
+            return []
+
+    class FakeRedHatClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_cve(self, requested_cve):
+            assert requested_cve == cve_id
+            return RedHatVexDocument(
+                cve_id=cve_id,
+                document_version="3",
+                document_status="final",
+                canonical_sha256="a" * 64,
+                source_url=(
+                    "https://security.access.redhat.com/data/csaf/v2/vex-feed/"
+                    "2025/cve-2025-12345.json"
+                ),
+                products=(
+                    RedHatProduct(
+                        product_id="rhel_9",
+                        name="Red Hat Enterprise Linux 9",
+                        purl=None,
+                        cpe=product_cpe,
+                        branch_path=("vendor:Red Hat",),
+                    ),
+                ),
+                statuses=(
+                    RedHatVexStatus(
+                        status="fixed",
+                        product_id="rhel_9:kernel-0:5.14.0-1.el9.x86_64",
+                        component_product_id="kernel-0:5.14.0-1.el9.x86_64",
+                        product_cpe=product_cpe,
+                        component_purl=purl,
+                        vendor_fix_urls=("https://access.redhat.com/errata/RHSA-2025:1234",),
+                    ),
+                ),
+            )
+
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr("vre.research.OSVClient", FakeOSVClient)
+    monkeypatch.setattr("vre.research.RedHatVexClient", FakeRedHatClient)
+    component = ComponentFingerprint(
+        name="kernel",
+        version="5.14.0-1.el9",
+        purl=purl,
+        cpe=["cpe:2.3:o:redhat:enterprise_linux:9:*:*:*:*:*:*:*"],
+        source_format="cyclonedx",
+    )
+
+    results, warnings, sources = research_components([component])
+
+    assert len(results[0].vendor_vex_evidence) == 1
+    evidence = results[0].vendor_vex_evidence[0]
+    assert evidence.status == "fixed"
+    assert evidence.component_purl == purl
+    assert evidence.product_cpe == product_cpe
+    assert evidence.vendor_fix_urls == [
+        "https://access.redhat.com/errata/RHSA-2025:1234"
+    ]
+    assert "Red Hat CSAF VEX" in sources
+    assert warnings == []
+
+
+def test_research_components_does_not_attach_redhat_vex_on_purl_or_cpe_mismatch(
+    monkeypatch,
+) -> None:
+    from vre.core.models import ComponentFingerprint
+    from vre.sources.redhat_csaf import (
+        RedHatProduct,
+        RedHatVexDocument,
+        RedHatVexStatus,
+    )
+
+    cve_id = "CVE-2025-12345"
+    queried_purl = "pkg:rpm/redhat/kernel@5.14.0-1.el9?arch=x86_64"
+
+    class FakeNVDClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_cpe(self, cpe_name):
+            return [VulnerabilityCandidate(cve_id=cve_id)]
+
+    class FakeOSVClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_purl(self, purl, version=None, ecosystem=None):
+            return []
+
+    class FakeRedHatClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_cve(self, requested_cve):
+            return RedHatVexDocument(
+                cve_id=cve_id,
+                document_version="3",
+                document_status="final",
+                canonical_sha256="b" * 64,
+                source_url="https://security.access.redhat.com/example.json",
+                products=(
+                    RedHatProduct(
+                        product_id="rhel_8",
+                        name="Red Hat Enterprise Linux 8",
+                        purl=None,
+                        cpe="cpe:/o:redhat:enterprise_linux:8",
+                        branch_path=("vendor:Red Hat",),
+                    ),
+                ),
+                statuses=(
+                    RedHatVexStatus(
+                        status="known_affected",
+                        product_id="rhel_8:kernel",
+                        component_product_id="kernel",
+                        product_cpe="cpe:/o:redhat:enterprise_linux:8",
+                        component_purl=queried_purl,
+                        vendor_fix_urls=(),
+                    ),
+                ),
+            )
+
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr("vre.research.OSVClient", FakeOSVClient)
+    monkeypatch.setattr("vre.research.RedHatVexClient", FakeRedHatClient)
+    component = ComponentFingerprint(
+        name="kernel",
+        version="5.14.0-1.el9",
+        purl=queried_purl,
+        cpe=["cpe:2.3:o:redhat:enterprise_linux:9:*:*:*:*:*:*:*"],
+        source_format="cyclonedx",
+    )
+
+    results, warnings, _ = research_components([component])
+
+    assert results[0].vendor_vex_evidence == []
+    assert any("exact component PURL and product CPE match" in note for note in results[0].notes)
+    assert warnings == []
