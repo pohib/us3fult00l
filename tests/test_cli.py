@@ -1012,3 +1012,86 @@ def test_cli_diff_kubernetes_workload_templates(tmp_path: Path, capsys) -> None:
     }]
     assert "do-not-export" not in json.dumps(output)
     assert "never-export" not in json.dumps(output)
+
+def test_cli_unified_kubernetes_analysis_combines_rbac_changes_and_audit(
+    tmp_path: Path, capsys
+) -> None:
+    from vre.main import run
+
+    deployment_uid = "00000000-0000-0000-0000-000000000711"
+    pod_uid = "00000000-0000-0000-0000-000000000712"
+
+    def snapshot(image: str, include_pod: bool) -> dict[str, object]:
+        objects: list[dict[str, object]] = [{
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "metadata": {
+                "uid": deployment_uid, "name": "web", "namespace": "apps",
+            },
+            "spec": {"template": {"spec": {
+                "containers": [{"name": "web", "image": image}],
+            }}},
+        }]
+        if include_pod:
+            objects.append({
+                "apiVersion": "v1",
+                "kind": "Pod",
+                "metadata": {
+                    "uid": pod_uid, "name": "web-new", "namespace": "apps",
+                    "ownerReferences": [{
+                        "uid": deployment_uid, "kind": "Deployment",
+                        "name": "web", "controller": True,
+                    }],
+                },
+                "spec": {"containers": [{"name": "web", "image": image}]},
+            })
+        return {"apiVersion": "v1", "kind": "List", "items": objects}
+
+    previous = tmp_path / "previous.json"
+    current = tmp_path / "current.json"
+    audit = tmp_path / "audit.json"
+    previous.write_text(json.dumps(snapshot("web:v1", False)), encoding="utf-8")
+    current.write_text(json.dumps(snapshot("web:v2", True)), encoding="utf-8")
+    audit.write_text(json.dumps([
+        {
+            "apiVersion": "audit.k8s.io/v1", "kind": "Event",
+            "auditID": "deployment-patch", "stage": "ResponseComplete",
+            "stageTimestamp": "2026-12-06T05:30:00Z", "verb": "patch",
+            "objectRef": {
+                "apiGroup": "apps", "resource": "deployments",
+                "namespace": "apps", "name": "web", "uid": deployment_uid,
+            },
+            "responseStatus": {"code": 200},
+        },
+        {
+            "apiVersion": "audit.k8s.io/v1", "kind": "Event",
+            "auditID": "pod-create", "stage": "ResponseComplete",
+            "stageTimestamp": "2026-12-06T05:30:01Z", "verb": "create",
+            "objectRef": {
+                "apiGroup": "", "resource": "pods",
+                "namespace": "apps", "name": "web-new", "uid": pod_uid,
+            },
+            "responseStatus": {"code": 201},
+        },
+    ]), encoding="utf-8")
+
+    run([
+        "assets", "analyze-kubernetes", "--cluster-id", "cluster-cli-unified",
+        "--previous-captured-at", "2026-12-06T05:00:00Z",
+        "--current-captured-at", "2026-12-06T06:00:00Z",
+        "--audit-events", str(audit), str(previous), str(current),
+    ])
+    output = json.loads(capsys.readouterr().out)
+    assert output["analysis_type"] == "kubernetes_inventory_rbac_temporal"
+    assert output["rbac_analysis"]["analysis_kind"] == "static_inventory_rbac"
+    assert output["workload_changes"]["count"] == 1
+    assert output["audit_analysis"]["correlation_count"] == 1
+    assert output["runtime_analysis"]["correlation_count"] == 1
+    assert output["controller_analysis"]["chain_count"] == 1
+    assert output["controller_analysis"]["chains"][0]["audit_event_ids"] == [
+        "deployment-patch", "pod-create",
+    ]
+    assert output["confirmation_status"] == "not_confirmed"
+    assert output["findings_created"] is False
+    assert output["attack_graph_edges_created"] is False
+
