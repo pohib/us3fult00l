@@ -1383,3 +1383,51 @@ def test_report_sbom_endpoint_returns_404_when_artifact_is_missing(monkeypatch) 
     assert response.status_code == 404
 
 
+
+
+def test_kubernetes_inventory_api_requires_cluster_id_and_imports_snapshot() -> None:
+    from vre.storage import create_engagement, create_project, list_asset_relationships
+
+    project = create_project("Kubernetes inventory API")
+    engagement = create_engagement(project.project_id, "Cluster assessment")
+    raw = json.dumps({"apiVersion": "v1", "kind": "List", "items": [{
+        "apiVersion": "v1", "kind": "Namespace", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000011", "name": "default"
+        },
+    }]})
+    missing_cluster = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/kubernetes-inventory",
+        json={"raw_text": raw},
+    )
+    assert missing_cluster.status_code == 422
+    response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/kubernetes-inventory",
+        json={"raw_text": raw, "cluster_id": "cluster-test"},
+    )
+    assert response.status_code == 200
+    assert response.json()["cluster_id"] == "cluster-test"
+    assert response.json()["object_count"] == 1
+    assert [item.relationship_type for item in list_asset_relationships(engagement.engagement_id)] == [
+        "contains_namespace"
+    ]
+
+
+def test_kubernetes_inventory_api_rejects_malformed_and_closed_engagement() -> None:
+    from vre.storage import create_engagement, create_project, set_engagement_status
+
+    project = create_project("Kubernetes invalid inventory API")
+    engagement = create_engagement(project.project_id, "Cluster assessment")
+    malformed = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/kubernetes-inventory",
+        json={"raw_text": "{not-json", "cluster_id": "cluster-test"},
+    )
+    assert malformed.status_code == 422
+    set_engagement_status(engagement.engagement_id, "closed")
+    closed = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/kubernetes-inventory",
+        json={"raw_text": json.dumps({"apiVersion": "v1", "kind": "Namespace",
+              "metadata": {"uid": "00000000-0000-0000-0000-000000000012", "name": "default"}}),
+              "cluster_id": "cluster-test"},
+    )
+    assert closed.status_code == 409
+

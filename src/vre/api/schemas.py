@@ -100,7 +100,9 @@ class AssetRelationshipCreateRequest(BaseModel):
     relationship_type: Literal[
         "contains_component", "runs_component", "serves_application",
         "hosts_service", "depends_on", "runs_image", "runs_on_host",
-        "has_manifest", "describes_image",
+        "has_manifest", "describes_image", "contains_node", "contains_namespace",
+        "contains_resource", "owns_workload", "manages_pod", "schedules_pod",
+        "selects_pod", "routes_to_pod",
     ]
     source: str = Field(min_length=1, max_length=128)
     source_ref: str = Field(min_length=1, max_length=512)
@@ -191,3 +193,13 @@ class CweHypothesisUpdateRequest(BaseModel):
     validation_guidance: list[str] = Field(default_factory=list, max_length=100)
     actor: str = Field(default="operator", min_length=1, max_length=256)
     note: str | None = Field(default=None, max_length=2000)
+
+
+class KubernetesInventoryImportRequest(BaseModel):
+    """Import a kubectl/API inventory with an explicit operator-supplied cluster identity."""
+
+    raw_text: str = Field(min_length=1, max_length=8_000_000)
+    cluster_id: str = Field(min_length=1, max_length=256)
+    cluster_name: str | None = Field(default=None, max_length=256)
+    source_name: str | None = Field(default=None, max_length=256)
+    created_by: str = Field(default="operator", min_length=1, max_length=256)

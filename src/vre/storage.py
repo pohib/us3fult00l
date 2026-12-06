@@ -18,6 +18,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
+from vre.core.exceptions import ScanParseError
 from vre.core.assets import (
     AssetObservationRecord,
     AssetRecord,
@@ -72,6 +73,7 @@ from vre.cwe_intelligence import (
 )
 from vre.input.docker import DockerInventory
 from vre.input.docker_image import DockerImageInventory
+from vre.input.kubernetes import KubernetesInventory
 
 
 @lru_cache(maxsize=4)
@@ -1272,7 +1274,8 @@ def add_asset_relationship(
     allowed_types = {
         "contains_component", "runs_component", "serves_application",
         "hosts_service", "depends_on", "runs_image", "runs_on_host", "has_manifest",
-        "describes_image",
+        "describes_image", "contains_node", "contains_namespace", "contains_resource",
+        "owns_workload", "manages_pod", "schedules_pod", "selects_pod", "routes_to_pod",
     }
     if relationship_type not in allowed_types:
         raise ValueError("Unsupported asset relationship type.")
@@ -1817,6 +1820,399 @@ def import_docker_image_inventory(
         "asset_observations": asset_count,
         "relationships_created": relationship_count,
         "images": imported_images,
+        "warnings": inventory.warnings,
+        "imported_at": imported_at.isoformat(),
+    }
+
+
+
+def import_kubernetes_inventory(
+    engagement_id: str,
+    inventory: KubernetesInventory,
+    *,
+    source_name: str | None = None,
+    created_by: str = "operator",
+) -> dict[str, object]:
+    """Persist Kubernetes objects under an explicit cluster identity and provenance."""
+    source_bytes = inventory.source_content.encode("utf-8")
+    source_sha256 = hashlib.sha256(source_bytes).hexdigest()
+    if source_sha256 != inventory.source_sha256:
+        raise ValueError("Kubernetes inventory source SHA-256 does not match original content.")
+    actor = created_by.strip()
+    normalized_source = source_name.strip() if source_name is not None else None
+    if not actor or len(actor) > 256:
+        raise ValueError("Inventory actor must contain 1 to 256 characters.")
+    if normalized_source == "" or (normalized_source is not None and len(normalized_source) > 256):
+        raise ValueError("Inventory source name must contain 1 to 256 characters.")
+    if not inventory.cluster_id.strip() or len(inventory.cluster_id) > 256:
+        raise ValueError("Kubernetes cluster identity must contain 1 to 256 characters.")
+
+    artifact_content = inventory.model_dump_json().encode("utf-8")
+    artifact_sha256 = hashlib.sha256(artifact_content).hexdigest()
+    imported_at = datetime.now(UTC)
+    import_id = str(uuid4())
+    asset_count = 0
+    relationship_count = 0
+    imported_objects: list[dict[str, object]] = []
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT project_id, status FROM engagements WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError(f"Unknown engagement: {engagement_id}")
+        if engagement["status"] != "active":
+            raise ValueError("Cannot import Kubernetes inventory into a non-active engagement.")
+
+        media_type = "application/vnd.aptt.kubernetes-inventory+json"
+        connection.execute(
+            """
+            INSERT INTO container_inventory_artifacts (
+                sha256, media_type, content, size_bytes, created_at
+            ) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (sha256) DO NOTHING
+            """,
+            (artifact_sha256, media_type, artifact_content, len(artifact_content), imported_at),
+        )
+        artifact = connection.execute(
+            "SELECT media_type, size_bytes, content FROM container_inventory_artifacts "
+            "WHERE sha256 = ?",
+            (artifact_sha256,),
+        ).fetchone()
+        if (
+            artifact is None or artifact["media_type"] != media_type
+            or artifact["size_bytes"] != len(artifact_content)
+            or bytes(artifact["content"]) != artifact_content
+        ):
+            raise ValueError("Existing Kubernetes inventory artifact failed integrity checks.")
+        connection.execute(
+            """
+            INSERT INTO kubernetes_inventory_imports (
+                import_id, engagement_id, sha256, source_sha256, source_name,
+                cluster_id, object_count, created_by, imported_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                import_id, engagement_id, artifact_sha256, source_sha256, normalized_source,
+                inventory.cluster_id, len(inventory.objects), actor, imported_at,
+            ),
+        )
+
+        def persist_edge(
+            source_asset: AssetRecord,
+            target_asset: AssetRecord,
+            relationship_type: str,
+            source_ref: str,
+            evidence: dict[str, object],
+        ) -> None:
+            nonlocal relationship_count
+            connection.execute(
+                """
+                INSERT INTO asset_relationships (
+                    relationship_id, engagement_id, source_asset_id, target_asset_id,
+                    relationship_type, source, source_ref, confidence, evidence_json,
+                    observed_at, created_at, created_by
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid4()), engagement_id, source_asset.asset_id, target_asset.asset_id,
+                    relationship_type, "kubernetes_api_inventory", source_ref, "high",
+                    json.dumps(evidence, ensure_ascii=False), imported_at, imported_at, actor,
+                ),
+            )
+            relationship_count += 1
+
+        cluster_asset, _ = _persist_asset_observation(
+            connection,
+            engagement_id=engagement_id,
+            project_id=engagement["project_id"],
+            asset_type="k8s_cluster",
+            canonical_value=f"k8s-cluster:{inventory.cluster_id}",
+            display_name=inventory.cluster_name or inventory.cluster_id,
+            source="kubernetes_api_inventory",
+            source_ref=f"kubernetes-inventory:{import_id}:cluster",
+            confidence="high",
+            details={
+                "cluster_id": inventory.cluster_id,
+                "cluster_name": inventory.cluster_name,
+                "source_sha256": source_sha256,
+            },
+            observed_at=imported_at,
+            created_by=actor,
+            created_at=imported_at,
+        )
+        asset_count += 1
+
+        assets_by_uid: dict[str, AssetRecord] = {}
+        objects_by_uid = {item.uid: item for item in inventory.objects}
+        assets_by_kind_name: dict[tuple[str, str, str | None], AssetRecord] = {}
+        asset_type_by_kind = {
+            "Node": "k8s_node",
+            "Namespace": "k8s_namespace",
+            "Deployment": "k8s_workload",
+            "StatefulSet": "k8s_workload",
+            "DaemonSet": "k8s_workload",
+            "Job": "k8s_workload",
+            "CronJob": "k8s_workload",
+            "ReplicaSet": "k8s_workload",
+            "Pod": "k8s_pod",
+            "Service": "k8s_service",
+        }
+        for item in inventory.objects:
+            asset_type = asset_type_by_kind.get(item.kind)
+            if asset_type is None:
+                continue
+            canonical = f"k8s:{inventory.cluster_id}:{item.uid}"
+            display_name = (
+                f"{item.namespace}/{item.name}" if item.namespace else item.name
+            )
+            details = item.model_dump(mode="json")
+            details.update({
+                "cluster_id": inventory.cluster_id,
+                "api_identity": {"kind": item.kind, "uid": item.uid},
+            })
+            asset, _ = _persist_asset_observation(
+                connection,
+                engagement_id=engagement_id,
+                project_id=engagement["project_id"],
+                asset_type=asset_type,
+                canonical_value=canonical,
+                display_name=display_name,
+                source="kubernetes_api_inventory",
+                source_ref=f"kubernetes-inventory:{import_id}:{item.uid}",
+                confidence="high",
+                details=details,
+                observed_at=imported_at,
+                created_by=actor,
+                created_at=imported_at,
+            )
+            assets_by_uid[item.uid] = asset
+            assets_by_kind_name[(item.kind, item.name, item.namespace)] = asset
+            asset_count += 1
+            imported_objects.append({
+                "kind": item.kind,
+                "uid": item.uid,
+                "asset_id": asset.asset_id,
+            })
+
+        # Cluster and namespace containment are based on explicit object namespace identity.
+        for item in inventory.objects:
+            asset = assets_by_uid.get(item.uid)
+            if asset is None:
+                continue
+            source_ref = f"kubernetes-inventory:{import_id}:{item.uid}"
+            if item.kind in {"Node", "Namespace"}:
+                persist_edge(
+                    cluster_asset, asset,
+                    "contains_node" if item.kind == "Node" else "contains_namespace",
+                    source_ref,
+                    {
+                        "cluster_id": inventory.cluster_id,
+                        "object_kind": item.kind,
+                        "object_uid": item.uid,
+                        "inference": False,
+                    },
+                )
+            elif item.namespace:
+                namespace_asset = assets_by_kind_name.get(("Namespace", item.namespace, None))
+                if namespace_asset is not None:
+                    persist_edge(
+                        namespace_asset, asset, "contains_resource", source_ref,
+                        {
+                            "metadata_namespace": item.namespace,
+                            "object_kind": item.kind,
+                            "object_uid": item.uid,
+                            "inference": False,
+                        },
+                    )
+
+        # Owner references are authoritative API references. Keep intermediate workload
+        # ownership edges so ReplicaSet/Job chains remain navigable rather than flattened.
+        for item in inventory.objects:
+            child_asset = assets_by_uid.get(item.uid)
+            if child_asset is None:
+                continue
+            for owner in item.owner_references:
+                owner_asset = assets_by_uid.get(owner["uid"])
+                owner_item = objects_by_uid.get(owner["uid"])
+                if owner_asset is None or owner_item is None:
+                    continue
+                if owner_item.kind in {
+                    "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "ReplicaSet"
+                } and item.kind in {
+                    "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "ReplicaSet"
+                }:
+                    edge_type = "owns_workload"
+                elif owner_item.kind in {
+                    "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "ReplicaSet"
+                } and item.kind == "Pod":
+                    edge_type = "manages_pod"
+                else:
+                    continue
+                persist_edge(
+                    owner_asset, child_asset, edge_type,
+                    f"kubernetes-inventory:{import_id}:{item.uid}",
+                    {
+                        "owner_reference": owner,
+                        "child_uid": item.uid,
+                        "child_kind": item.kind,
+                        "inference": False,
+                    },
+                )
+
+        nodes_by_name = {
+            item.name: assets_by_uid[item.uid]
+            for item in inventory.objects
+            if item.kind == "Node" and item.uid in assets_by_uid
+        }
+        pods_by_uid = {
+            item.uid: item for item in inventory.objects if item.kind == "Pod"
+        }
+        for pod in pods_by_uid.values():
+            pod_asset = assets_by_uid.get(pod.uid)
+            node_name = pod.spec.get("nodeName")
+            if pod_asset is not None and isinstance(node_name, str):
+                node_asset = nodes_by_name.get(node_name)
+                if node_asset is not None:
+                    persist_edge(
+                        node_asset, pod_asset, "schedules_pod",
+                        f"kubernetes-inventory:{import_id}:{pod.uid}",
+                        {
+                            "pod_spec_nodeName": node_name,
+                            "pod_uid": pod.uid,
+                            "inference": False,
+                        },
+                    )
+
+        # Service selectors are declared routing intent, not proof of traffic or reachability.
+        services = [item for item in inventory.objects if item.kind == "Service"]
+        for service in services:
+            service_asset = assets_by_uid.get(service.uid)
+            if service_asset is None or not service.selector:
+                continue
+            for pod in pods_by_uid.values():
+                if pod.namespace != service.namespace:
+                    continue
+                if all(pod.labels.get(key) == value for key, value in service.selector.items()):
+                    pod_asset = assets_by_uid.get(pod.uid)
+                    if pod_asset is not None:
+                        persist_edge(
+                            service_asset, pod_asset, "selects_pod",
+                            f"kubernetes-inventory:{import_id}:{service.uid}",
+                            {
+                                "selector": service.selector,
+                                "matched_pod_labels": {
+                                    key: pod.labels.get(key) for key in service.selector
+                                },
+                                "semantics": "declared_selector_match_not_traffic_confirmation",
+                                "inference": False,
+                            },
+                        )
+
+        # EndpointSlice targetRefs provide stronger runtime endpoint evidence.
+        service_by_namespace_name = {
+            (item.namespace, item.name): assets_by_uid[item.uid]
+            for item in services if item.uid in assets_by_uid
+        }
+        for endpoint_slice in (
+            item for item in inventory.objects if item.kind == "EndpointSlice"
+        ):
+            service_asset = service_by_namespace_name.get(
+                (endpoint_slice.namespace, endpoint_slice.endpoint_service_name)
+            )
+            if service_asset is None:
+                continue
+            for pod_uid in endpoint_slice.endpoint_pod_uids:
+                pod_asset = assets_by_uid.get(pod_uid)
+                if pod_asset is None:
+                    continue
+                persist_edge(
+                    service_asset, pod_asset, "routes_to_pod",
+                    f"kubernetes-inventory:{import_id}:{endpoint_slice.uid}",
+                    {
+                        "endpoint_slice_uid": endpoint_slice.uid,
+                        "target_ref_uid": pod_uid,
+                        "service_name": endpoint_slice.endpoint_service_name,
+                        "inference": False,
+                    },
+                )
+
+        # Only immutable imageID references establish runtime image identity.
+        from vre.input.oci import parse_oci_image_reference
+        oci_rows = connection.execute(
+            """
+            SELECT a.asset_id, a.canonical_value
+            FROM assets AS a
+            JOIN engagement_assets AS ea ON ea.asset_id = a.asset_id
+            WHERE ea.engagement_id = ? AND a.asset_type = 'oci_image'
+            """,
+            (engagement_id,),
+        ).fetchall()
+        oci_assets = {
+            row["canonical_value"]: row["asset_id"] for row in oci_rows
+        }
+        for pod in pods_by_uid.values():
+            pod_asset = assets_by_uid.get(pod.uid)
+            if pod_asset is None:
+                continue
+            for container in pod.containers:
+                image_id = container.image_id
+                if not image_id:
+                    continue
+                normalized_image_id = image_id
+                for prefix in ("docker-pullable://", "containerd://", "cri-o://", "docker://"):
+                    if normalized_image_id.startswith(prefix):
+                        normalized_image_id = normalized_image_id[len(prefix):]
+                        break
+                try:
+                    parsed_image = parse_oci_image_reference(
+                        normalized_image_id, require_digest=True
+                    )
+                except ScanParseError:
+                    continue
+                if parsed_image.tag is not None or parsed_image.canonical_digest_reference is None:
+                    continue
+                image_asset_id = oci_assets.get(f"oci:{parsed_image.canonical_digest_reference}")
+                if image_asset_id is None:
+                    continue
+                image_asset = connection.execute(
+                    "SELECT * FROM assets WHERE asset_id = ?", (image_asset_id,)
+                ).fetchone()
+                if image_asset is None:
+                    continue
+                image_record = AssetRecord(
+                    asset_id=image_asset["asset_id"],
+                    project_id=image_asset["project_id"],
+                    asset_type=image_asset["asset_type"],
+                    canonical_value=image_asset["canonical_value"],
+                    display_name=image_asset["display_name"],
+                    created_at=image_asset["created_at"],
+                    updated_at=image_asset["updated_at"],
+                )
+                persist_edge(
+                    pod_asset, image_record, "runs_image",
+                    f"kubernetes-inventory:{import_id}:{pod.uid}",
+                    {
+                        "container_name": container.name,
+                        "runtime_image_id": image_id,
+                        "matched_oci_reference": parsed_image.canonical_digest_reference,
+                        "match_method": "exact_manifest_digest_reference",
+                        "inference": False,
+                    },
+                )
+
+    return {
+        "import_id": import_id,
+        "engagement_id": engagement_id,
+        "cluster_id": inventory.cluster_id,
+        "cluster_name": inventory.cluster_name,
+        "source_sha256": source_sha256,
+        "artifact_sha256": artifact_sha256,
+        "source_name": normalized_source,
+        "object_count": len(inventory.objects),
+        "asset_observations": asset_count,
+        "relationships_created": relationship_count,
+        "objects": imported_objects,
         "warnings": inventory.warnings,
         "imported_at": imported_at.isoformat(),
     }

@@ -20,6 +20,7 @@ from vre.api.schemas import (
     CweHypothesisCreateRequest,
     CweHypothesisUpdateRequest,
     DockerInventoryImportRequest,
+    KubernetesInventoryImportRequest,
     EngagementCreateRequest,
     EngagementStatusUpdate,
     FindingStatusUpdate,
@@ -40,6 +41,7 @@ from vre.core.tasks import TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
 from vre.input.docker_image import parse_docker_image_inspect_json
+from vre.input.kubernetes import parse_kubernetes_inventory_json
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
@@ -64,6 +66,7 @@ from vre.storage import (
     get_task_artifact,
     import_docker_image_inventory,
     import_docker_inventory,
+    import_kubernetes_inventory,
     list_asset_observations,
     list_asset_relationships,
     list_assets,
@@ -463,6 +466,32 @@ def import_engagement_docker_image_inventory_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+
+
+
+@app.post("/v1/engagements/{engagement_id}/kubernetes-inventory")
+def import_engagement_kubernetes_inventory_endpoint(
+    engagement_id: str, request: KubernetesInventoryImportRequest
+) -> dict[str, object]:
+    """Import Kubernetes API JSON with an explicit cluster identity."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    try:
+        inventory = parse_kubernetes_inventory_json(
+            request.raw_text,
+            cluster_id=request.cluster_id,
+            cluster_name=request.cluster_name,
+        )
+        return import_kubernetes_inventory(
+            engagement_id,
+            inventory,
+            source_name=request.source_name,
+            created_by=request.created_by,
+        )
+    except ScanParseError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 @app.get("/v1/engagements/{engagement_id}/assets")
 def engagement_assets_endpoint(engagement_id: str) -> dict[str, object]:

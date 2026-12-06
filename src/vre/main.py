@@ -25,6 +25,7 @@ from vre.core.tasks import TaskAction, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
 from vre.input.docker_image import parse_docker_image_inspect_json
+from vre.input.kubernetes import parse_kubernetes_inventory_json
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
@@ -46,6 +47,7 @@ from vre.storage import (
     get_task_artifact,
     import_docker_image_inventory,
     import_docker_inventory,
+    import_kubernetes_inventory,
     list_asset_observations,
     list_asset_relationships,
     list_assets,
@@ -289,6 +291,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "ip_address", "hostname", "domain", "network", "url",
             "application", "cloud_resource", "device", "software_component",
             "host", "container_instance", "container_image", "oci_image", "sbom_document",
+            "k8s_cluster", "k8s_node", "k8s_namespace", "k8s_workload", "k8s_pod", "k8s_service",
         ),
     )
     asset_add.add_argument("--value", required=True)
@@ -315,6 +318,15 @@ def _build_parser() -> argparse.ArgumentParser:
     asset_import_docker_images.add_argument("input", nargs="?", default="-")
     asset_import_docker_images.add_argument("--source-name")
     asset_import_docker_images.add_argument("--created-by", default="operator")
+    asset_import_kubernetes = asset_sub.add_parser(
+        "import-kubernetes", help="Import kubectl/API JSON inventory into an engagement."
+    )
+    asset_import_kubernetes.add_argument("--engagement-id", required=True)
+    asset_import_kubernetes.add_argument("--cluster-id", required=True)
+    asset_import_kubernetes.add_argument("--cluster-name")
+    asset_import_kubernetes.add_argument("input", nargs="?", default="-")
+    asset_import_kubernetes.add_argument("--source-name")
+    asset_import_kubernetes.add_argument("--created-by", default="operator")
     asset_list = asset_sub.add_parser("list", help="List assets linked to an engagement.")
     asset_list.add_argument("--engagement-id", required=True)
     asset_show = asset_sub.add_parser("show", help="Show an asset in an engagement context.")
@@ -336,7 +348,9 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=(
             "contains_component", "runs_component", "serves_application",
             "hosts_service", "depends_on", "runs_image", "runs_on_host",
-            "has_manifest", "describes_image",
+            "has_manifest", "describes_image", "contains_node", "contains_namespace",
+            "contains_resource", "owns_workload", "manages_pod", "schedules_pod",
+            "selects_pod", "routes_to_pod",
         ),
         required=True,
     )
@@ -1095,6 +1109,28 @@ def run(argv: Sequence[str] | None = None) -> None:
                     source_name = args.source_name or args.input
                 inventory = parse_docker_image_inspect_json(raw_inventory)
                 imported = import_docker_image_inventory(
+                    args.engagement_id,
+                    inventory,
+                    source_name=source_name,
+                    created_by=args.created_by,
+                )
+                print(json.dumps(imported, ensure_ascii=False, indent=2))
+            elif args.asset_action == "import-kubernetes":
+                if args.input == "-":
+                    raw_inventory = _read_bounded_input(sys.stdin)
+                    source_name = args.source_name or "stdin"
+                else:
+                    with Path(args.input).open(
+                        "r", encoding="utf-8", newline=""
+                    ) as inventory_stream:
+                        raw_inventory = _read_bounded_input(inventory_stream)
+                    source_name = args.source_name or args.input
+                inventory = parse_kubernetes_inventory_json(
+                    raw_inventory,
+                    cluster_id=args.cluster_id,
+                    cluster_name=args.cluster_name,
+                )
+                imported = import_kubernetes_inventory(
                     args.engagement_id,
                     inventory,
                     source_name=source_name,

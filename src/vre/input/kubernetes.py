@@ -1,0 +1,449 @@
+"""Kubernetes API inventory parser with explicit cluster identity and provenance."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import uuid
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from vre.core.exceptions import ScanParseError
+
+_MAX_INPUT_CHARS = 8_000_000
+_MAX_OBJECTS = 20_000
+_MAX_CONTAINERS = 256
+_UID_PATTERN = re.compile(r"^[0-9a-fA-F-]{36}$")
+_SENSITIVE = re.compile(
+    r"(?:secret|token|password|credential|private|api[_-]?key|authorization|auth)",
+    re.IGNORECASE,
+)
+_SUPPORTED_KINDS = {
+    "Node", "Namespace", "Deployment", "StatefulSet", "DaemonSet", "Job",
+    "CronJob", "ReplicaSet", "Pod", "Service", "EndpointSlice",
+}
+_WORKLOAD_KINDS = {
+    "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "ReplicaSet",
+}
+
+
+class KubernetesContainerReference(BaseModel):
+    """Selected container configuration and runtime identity; never environment values."""
+
+    name: str
+    image: str | None = None
+    image_id: str | None = None
+    container_id: str | None = None
+    ready: bool | None = None
+    restart_count: int | None = None
+    ports: list[dict[str, object]] = Field(default_factory=list)
+    security_context: dict[str, object] = Field(default_factory=dict)
+
+
+class KubernetesInventoryItem(BaseModel):
+    """One supported Kubernetes API object."""
+
+    kind: str
+    uid: str
+    name: str
+    namespace: str | None = None
+    resource_version: str | None = None
+    created_at: str | None = None
+    labels: dict[str, str] = Field(default_factory=dict)
+    owner_references: list[dict[str, str]] = Field(default_factory=list)
+    spec: dict[str, object] = Field(default_factory=dict)
+    containers: list[KubernetesContainerReference] = Field(default_factory=list)
+    selector: dict[str, str] = Field(default_factory=dict)
+    endpoint_service_name: str | None = None
+    endpoint_pod_uids: list[str] = Field(default_factory=list)
+
+
+class KubernetesInventory(BaseModel):
+    """Bounded Kubernetes inventory and original source provenance."""
+
+    cluster_id: str
+    cluster_name: str | None = None
+    source_sha256: str
+    source_content: str = Field(exclude=True, repr=False)
+    objects: list[KubernetesInventoryItem]
+    warnings: list[str] = Field(default_factory=list)
+
+
+def _mapping(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value: Any, limit: int = 4096) -> str | None:
+    if not isinstance(value, str):
+        return None
+    candidate = value.strip()
+    return candidate[:limit] if candidate else None
+
+
+def _safe_map(value: Any, limit: int = 256) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for raw_key, raw_value in list(_mapping(value).items())[:limit]:
+        key = _text(raw_key, 256)
+        if key is None:
+            continue
+        if _SENSITIVE.search(key):
+            result[key] = "[REDACTED]"
+            continue
+        candidate = _text(raw_value, 2048)
+        if candidate is not None:
+            result[key] = candidate
+    return result
+
+
+def _uid(value: Any) -> str | None:
+    candidate = _text(value, 64)
+    if candidate is None or not _UID_PATTERN.fullmatch(candidate):
+        return None
+    try:
+        return str(uuid.UUID(candidate))
+    except ValueError:
+        return None
+
+
+def _owners(value: Any) -> list[dict[str, str]]:
+    result: list[dict[str, str]] = []
+    if not isinstance(value, list):
+        return result
+    for raw in value[:32]:
+        item = _mapping(raw)
+        uid = _uid(item.get("uid"))
+        kind = _text(item.get("kind"), 64)
+        name = _text(item.get("name"), 256)
+        if uid and kind and name:
+            result.append({
+                "uid": uid,
+                "kind": kind,
+                "name": name,
+                "controller": str(item.get("controller") is True).lower(),
+            })
+    return result
+
+
+def _ports(value: Any) -> list[dict[str, object]]:
+    result: list[dict[str, object]] = []
+    if not isinstance(value, list):
+        return result
+    for raw in value[:64]:
+        item = _mapping(raw)
+        port = item.get("containerPort")
+        if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+            continue
+        entry: dict[str, object] = {"container_port": port}
+        for source, target in (
+            ("protocol", "protocol"), ("name", "name"), ("hostPort", "host_port")
+        ):
+            candidate = _text(item.get(source), 64)
+            if candidate:
+                entry[target] = candidate
+        result.append(entry)
+    return result
+
+
+def _security_context(value: Any) -> dict[str, object]:
+    source = _mapping(value)
+    result: dict[str, object] = {}
+    for key in (
+        "privileged", "allowPrivilegeEscalation", "readOnlyRootFilesystem",
+        "runAsNonRoot", "runAsUser", "runAsGroup",
+    ):
+        candidate = source.get(key)
+        if isinstance(candidate, (bool, int)):
+            result[key] = candidate
+    capabilities = _mapping(source.get("capabilities"))
+    for field in ("add", "drop"):
+        values = capabilities.get(field)
+        if isinstance(values, list):
+            result[f"capabilities_{field}"] = [
+                item[:64] for item in values[:64] if isinstance(item, str)
+            ]
+    return result
+
+
+def _containers(spec: dict[str, Any], status: dict[str, Any]) -> list[KubernetesContainerReference]:
+    status_by_name: dict[str, dict[str, Any]] = {}
+    for field in ("containerStatuses", "initContainerStatuses", "ephemeralContainerStatuses"):
+        values = status.get(field)
+        if isinstance(values, list):
+            for raw in values[:_MAX_CONTAINERS]:
+                item = _mapping(raw)
+                name = _text(item.get("name"), 256)
+                if name:
+                    status_by_name[name] = item
+    result: list[KubernetesContainerReference] = []
+    for field in ("containers", "initContainers", "ephemeralContainers"):
+        values = spec.get(field)
+        if not isinstance(values, list):
+            continue
+        for raw in values[:_MAX_CONTAINERS - len(result)]:
+            item = _mapping(raw)
+            name = _text(item.get("name"), 256)
+            if not name:
+                continue
+            runtime = status_by_name.get(name, {})
+            restart = runtime.get("restartCount")
+            result.append(KubernetesContainerReference(
+                name=name,
+                image=_text(item.get("image"), 1024),
+                image_id=_text(runtime.get("imageID"), 2048),
+                container_id=_text(runtime.get("containerID"), 2048),
+                ready=runtime.get("ready") if isinstance(runtime.get("ready"), bool) else None,
+                restart_count=(
+                    restart if isinstance(restart, int) and not isinstance(restart, bool)
+                    and restart >= 0 else None
+                ),
+                ports=_ports(item.get("ports")),
+                security_context=_security_context(item.get("securityContext")),
+            ))
+    return result
+
+
+def _pod_spec(spec: dict[str, Any]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key in (
+        "nodeName", "serviceAccountName", "hostNetwork", "hostPID", "hostIPC",
+        "automountServiceAccountToken",
+    ):
+        value = spec.get(key)
+        if isinstance(value, (str, bool)):
+            result[key] = value
+    result["security_context"] = _security_context(spec.get("securityContext"))
+    return result
+
+
+def _workload_spec(kind: str, spec: dict[str, Any]) -> tuple[dict[str, object], dict[str, str]]:
+    result: dict[str, object] = {}
+    for key in ("replicas", "completions", "parallelism", "backoffLimit", "suspend"):
+        value = spec.get(key)
+        if isinstance(value, (int, bool)):
+            result[key] = value
+    selector = _safe_map(_mapping(spec.get("selector")).get("matchLabels"))
+    template = _mapping(spec.get("template"))
+    template_spec = _mapping(template.get("spec"))
+    if kind == "CronJob":
+        job_template = _mapping(spec.get("jobTemplate"))
+        template = _mapping(_mapping(job_template.get("spec")).get("template"))
+        template_spec = _mapping(template.get("spec"))
+        schedule = _text(spec.get("schedule"), 128)
+        if schedule:
+            result["schedule"] = schedule
+        selector = {}
+    containers = _containers(template_spec, {})
+    if containers:
+        result["template_containers"] = [
+            item.model_dump(mode="json") for item in containers
+        ]
+    return result, selector
+
+
+def _node_spec(status: dict[str, Any]) -> dict[str, object]:
+    info = _mapping(status.get("nodeInfo"))
+    result: dict[str, object] = {}
+    for key in (
+        "architecture", "operatingSystem", "osImage", "kernelVersion",
+        "kubeletVersion", "containerRuntimeVersion",
+    ):
+        candidate = _text(info.get(key), 256)
+        if candidate:
+            result[key] = candidate
+    addresses: list[dict[str, str]] = []
+    values = status.get("addresses")
+    if isinstance(values, list):
+        for raw in values[:32]:
+            item = _mapping(raw)
+            kind = _text(item.get("type"), 64)
+            address = _text(item.get("address"), 256)
+            if kind in {"InternalIP", "ExternalIP", "Hostname"} and address:
+                addresses.append({"type": kind, "address": address})
+    result["addresses"] = addresses
+    return result
+
+
+def _service_spec(spec: dict[str, Any]) -> tuple[dict[str, object], dict[str, str]]:
+    selector = _safe_map(spec.get("selector"))
+    ports: list[dict[str, object]] = []
+    values = spec.get("ports")
+    if isinstance(values, list):
+        for raw in values[:64]:
+            item = _mapping(raw)
+            port = item.get("port")
+            if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+                continue
+            entry: dict[str, object] = {"port": port}
+            for key in ("protocol", "name", "targetPort", "nodePort"):
+                value = item.get(key)
+                if isinstance(value, (str, int)) and not isinstance(value, bool):
+                    entry[key] = value
+            ports.append(entry)
+    result: dict[str, object] = {"ports": ports}
+    for key in ("type", "externalTrafficPolicy", "internalTrafficPolicy", "ipFamilyPolicy"):
+        candidate = _text(spec.get(key), 64)
+        if candidate:
+            result[key] = candidate
+    cluster_ip = _text(spec.get("clusterIP"), 128)
+    if cluster_ip and cluster_ip != "None":
+        result["cluster_ip"] = cluster_ip
+    external_ips = spec.get("externalIPs")
+    if isinstance(external_ips, list):
+        result["external_ips"] = [
+            item[:128] for item in external_ips[:32] if isinstance(item, str)
+        ]
+    return result, selector
+
+
+def _endpoint_data(raw: dict[str, Any]) -> tuple[str | None, list[str]]:
+    labels = _safe_map(_mapping(raw.get("metadata")).get("labels"))
+    service_name = _text(labels.get("kubernetes.io/service-name"), 256)
+    pod_uids: list[str] = []
+    endpoints = raw.get("endpoints")
+    if isinstance(endpoints, list):
+        for endpoint in endpoints[:4096]:
+            target = _mapping(_mapping(endpoint).get("targetRef"))
+            if _text(target.get("kind"), 64) != "Pod":
+                continue
+            uid = _uid(target.get("uid"))
+            if uid and uid not in pod_uids:
+                pod_uids.append(uid)
+    return service_name, pod_uids
+
+
+def parse_kubernetes_inventory_json(
+    text: str, *, cluster_id: str, cluster_name: str | None = None
+) -> KubernetesInventory:
+    """Parse kubectl/API JSON without inferring cluster identity or storing secrets."""
+    normalized_cluster_id = _text(cluster_id, 256)
+    if normalized_cluster_id is None:
+        raise ScanParseError("An explicit Kubernetes cluster_id is required.")
+    normalized_cluster_name = _text(cluster_name, 256)
+    if not isinstance(text, str):
+        raise ScanParseError("Kubernetes inventory input must be text.")
+    if len(text) > _MAX_INPUT_CHARS:
+        raise ScanParseError("Kubernetes inventory exceeds the 8,000,000-character limit.")
+    if not text.strip():
+        raise ScanParseError("Kubernetes inventory input must not be empty.")
+    try:
+        payload: Any = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ScanParseError(f"Invalid Kubernetes inventory JSON: {exc}") from exc
+    if (
+        isinstance(payload, dict)
+        and isinstance(payload.get("kind"), str)
+        and payload["kind"].endswith("List")
+    ):
+        raw_objects = payload.get("items")
+    elif isinstance(payload, list):
+        raw_objects = payload
+    elif isinstance(payload, dict) and _text(payload.get("kind"), 64):
+        raw_objects = [payload]
+    else:
+        raise ScanParseError("Kubernetes inventory must be an API object, List, or object array.")
+    if not isinstance(raw_objects, list) or not raw_objects or len(raw_objects) > _MAX_OBJECTS:
+        raise ScanParseError("Kubernetes inventory must contain between 1 and 20,000 API objects.")
+
+    objects: list[KubernetesInventoryItem] = []
+    warnings: list[str] = []
+    seen_uids: set[str] = set()
+    for index, raw in enumerate(raw_objects):
+        if not isinstance(raw, dict):
+            raise ScanParseError(f"Kubernetes object {index} must be a JSON object.")
+        kind = _text(raw.get("kind"), 64)
+        if kind not in _SUPPORTED_KINDS:
+            warnings.append(f"Unsupported Kubernetes object kind at index {index} was skipped.")
+            continue
+        metadata = _mapping(raw.get("metadata"))
+        uid = _uid(metadata.get("uid"))
+        name = _text(metadata.get("name"), 256)
+        if uid is None or name is None:
+            raise ScanParseError(
+                f"Kubernetes {kind} object {index} must have a valid metadata.uid and metadata.name."
+            )
+        if uid in seen_uids:
+            raise ScanParseError(f"Kubernetes inventory contains duplicate object UID {uid}.")
+        seen_uids.add(uid)
+        namespace = _text(metadata.get("namespace"), 256)
+        if kind not in {"Node", "Namespace"} and namespace is None:
+            raise ScanParseError(f"Kubernetes {kind} {name!r} is missing metadata.namespace.")
+        resource_version = _text(metadata.get("resourceVersion"), 128)
+        created_at = _text(metadata.get("creationTimestamp"), 64)
+        if created_at:
+            try:
+                datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+            except ValueError:
+                warnings.append(f"Kubernetes {kind} {name} has an invalid creationTimestamp.")
+                created_at = None
+        labels = _safe_map(metadata.get("labels"))
+        owners = _owners(metadata.get("ownerReferences"))
+        spec = _mapping(raw.get("spec"))
+        status = _mapping(raw.get("status"))
+        normalized_spec: dict[str, object] = {}
+        containers: list[KubernetesContainerReference] = []
+        selector: dict[str, str] = {}
+        endpoint_service_name = None
+        endpoint_pod_uids: list[str] = []
+
+        if kind == "Node":
+            normalized_spec = _node_spec(status)
+        elif kind == "Namespace":
+            phase = _text(status.get("phase"), 64)
+            normalized_spec = {"phase": phase} if phase else {}
+        elif kind == "Pod":
+            normalized_spec = _pod_spec(spec)
+            containers = _containers(spec, status)
+            phase = _text(status.get("phase"), 64)
+            if phase:
+                normalized_spec["phase"] = phase
+            conditions = status.get("conditions")
+            if isinstance(conditions, list):
+                normalized_spec["conditions"] = [
+                    {"type": item.get("type"), "status": item.get("status")}
+                    for item in conditions[:64]
+                    if isinstance(item, dict)
+                    and isinstance(item.get("type"), str)
+                    and isinstance(item.get("status"), str)
+                ]
+        elif kind in _WORKLOAD_KINDS:
+            normalized_spec, selector = _workload_spec(kind, spec)
+            replicas = status.get("replicas")
+            ready = status.get("readyReplicas")
+            if isinstance(replicas, int) and not isinstance(replicas, bool):
+                normalized_spec["observed_replicas"] = replicas
+            if isinstance(ready, int) and not isinstance(ready, bool):
+                normalized_spec["ready_replicas"] = ready
+        elif kind == "Service":
+            normalized_spec, selector = _service_spec(spec)
+        elif kind == "EndpointSlice":
+            endpoint_service_name, endpoint_pod_uids = _endpoint_data(raw)
+
+        objects.append(KubernetesInventoryItem(
+            kind=kind,
+            uid=uid,
+            name=name,
+            namespace=namespace,
+            resource_version=resource_version,
+            created_at=created_at,
+            labels=labels,
+            owner_references=owners,
+            spec=normalized_spec,
+            containers=containers,
+            selector=selector,
+            endpoint_service_name=endpoint_service_name,
+            endpoint_pod_uids=endpoint_pod_uids,
+        ))
+
+    if not objects:
+        raise ScanParseError("Kubernetes inventory contains no supported Kubernetes objects.")
+    return KubernetesInventory(
+        cluster_id=normalized_cluster_id,
+        cluster_name=normalized_cluster_name,
+        source_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        source_content=text,
+        objects=objects,
+        warnings=warnings,
+    )

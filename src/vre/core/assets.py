@@ -25,6 +25,12 @@ AssetType = Literal[
     "container_image",
     "oci_image",
     "sbom_document",
+    "k8s_cluster",
+    "k8s_node",
+    "k8s_namespace",
+    "k8s_workload",
+    "k8s_pod",
+    "k8s_service",
 ]
 AssetConfidence = Literal["high", "medium", "low", "unverified"]
 
@@ -35,6 +41,8 @@ def normalize_asset_value(asset_type: AssetType, value: str) -> str:
         "ip_address", "hostname", "domain", "network", "url",
         "application", "cloud_resource", "device", "software_component", "host",
         "container_instance", "container_image", "oci_image", "sbom_document",
+        "k8s_cluster", "k8s_node", "k8s_namespace", "k8s_workload", "k8s_pod",
+        "k8s_service",
     }:
         raise ValueError("Unsupported asset type.")
     candidate = value.strip()

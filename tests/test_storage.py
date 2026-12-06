@@ -1421,3 +1421,113 @@ def test_sbom_artifact_rejects_mismatched_source_hash() -> None:
     )
     with pytest.raises(ValueError, match="does not match the report SHA-256"):
         save_report(report)
+
+
+def test_kubernetes_inventory_persists_cluster_graph_and_exact_runtime_image_links() -> None:
+    from vre.input.kubernetes import parse_kubernetes_inventory_json
+    from vre.storage import (
+        add_asset_observation,
+        create_engagement,
+        create_project,
+        import_kubernetes_inventory,
+        list_asset_relationships,
+    )
+
+    project = create_project("Kubernetes inventory")
+    engagement = create_engagement(project.project_id, "Cluster assessment")
+    image_digest = "registry.example.test/payments@sha256:" + "a" * 64
+    image_asset, _ = add_asset_observation(
+        engagement.engagement_id,
+        "oci_image",
+        "oci:" + image_digest,
+        source="oci_inventory",
+        source_ref="test:oci-image",
+        confidence="high",
+    )
+    del image_asset
+    objects = [
+        {"apiVersion": "v1", "kind": "Node", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000001", "name": "worker-1"
+        }, "status": {"nodeInfo": {"kubeletVersion": "v1.31.0"}}},
+        {"apiVersion": "v1", "kind": "Namespace", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000002", "name": "payments"
+        }},
+        {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000003", "name": "api",
+            "namespace": "payments"
+        }, "spec": {"selector": {"matchLabels": {"app": "payments"}},
+                    "template": {"spec": {"containers": [{"name": "api", "image": "payments:latest"}]}}}},
+        {"apiVersion": "apps/v1", "kind": "ReplicaSet", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000004", "name": "api-123",
+            "namespace": "payments", "ownerReferences": [{
+                "apiVersion": "apps/v1", "kind": "Deployment", "name": "api",
+                "uid": "00000000-0000-0000-0000-000000000003", "controller": True
+            }]
+        }},
+        {"apiVersion": "v1", "kind": "Pod", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000005", "name": "api-123-abc",
+            "namespace": "payments", "labels": {"app": "payments"},
+            "ownerReferences": [{
+                "apiVersion": "apps/v1", "kind": "ReplicaSet", "name": "api-123",
+                "uid": "00000000-0000-0000-0000-000000000004", "controller": True
+            }]
+        }, "spec": {"nodeName": "worker-1", "containers": [{
+            "name": "api", "image": "payments:latest",
+            "env": [{"name": "TOKEN", "value": "must-not-be-retained"}]
+        }]}, "status": {"containerStatuses": [{
+            "name": "api", "imageID": "docker-pullable://" + image_digest,
+            "ready": True, "restartCount": 0
+        }]}},
+        {"apiVersion": "v1", "kind": "Service", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000006", "name": "api",
+            "namespace": "payments"
+        }, "spec": {"selector": {"app": "payments"}, "ports": [{"port": 443}]}},
+        {"apiVersion": "discovery.k8s.io/v1", "kind": "EndpointSlice", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000007", "name": "api-abc",
+            "namespace": "payments", "labels": {"kubernetes.io/service-name": "api"}
+        }, "endpoints": [{"targetRef": {
+            "apiVersion": "v1", "kind": "Pod", "name": "api-123-abc",
+            "uid": "00000000-0000-0000-0000-000000000005"
+        }}]},
+        {"apiVersion": "v1", "kind": "Secret", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000008", "name": "ignored",
+            "namespace": "payments"
+        }, "data": {"password": "do-not-store"}},
+    ]
+    raw = json.dumps({"apiVersion": "v1", "kind": "List", "items": objects})
+    inventory = parse_kubernetes_inventory_json(
+        raw, cluster_id="prod-eu-1", cluster_name="Production EU"
+    )
+    result = import_kubernetes_inventory(
+        engagement.engagement_id, inventory, source_name="kubectl.json"
+    )
+    assert result["cluster_id"] == "prod-eu-1"
+    assert result["object_count"] == 7
+    relationships = list_asset_relationships(engagement.engagement_id)
+    kinds = {item.relationship_type for item in relationships}
+    assert {
+        "contains_node", "contains_namespace", "contains_resource", "owns_workload",
+        "manages_pod", "schedules_pod", "selects_pod", "routes_to_pod", "runs_image",
+    } <= kinds
+    runtime_link = next(item for item in relationships if item.relationship_type == "runs_image")
+    assert runtime_link.evidence["match_method"] == "exact_manifest_digest_reference"
+    assert runtime_link.evidence["inference"] is False
+    assert "must-not-be-retained" not in json.dumps(inventory.model_dump(mode="json"))
+    assert any("Unsupported Kubernetes object kind" in warning for warning in inventory.warnings)
+
+
+def test_kubernetes_inventory_requires_explicit_cluster_and_valid_uids() -> None:
+    from vre.core.exceptions import ScanParseError
+    from vre.input.kubernetes import parse_kubernetes_inventory_json
+
+    valid = json.dumps({"apiVersion": "v1", "kind": "Namespace", "metadata": {
+        "uid": "00000000-0000-0000-0000-000000000001", "name": "default"
+    }})
+    with pytest.raises(ScanParseError, match="cluster_id"):
+        parse_kubernetes_inventory_json(valid, cluster_id="")
+    invalid_uid = json.dumps({"apiVersion": "v1", "kind": "Namespace", "metadata": {
+        "uid": "not-a-uuid", "name": "default"
+    }})
+    with pytest.raises(ScanParseError, match="valid metadata.uid"):
+        parse_kubernetes_inventory_json(invalid_uid, cluster_id="cluster-a")
+

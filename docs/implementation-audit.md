@@ -547,3 +547,13 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - SBOM documents become engagement assets only when an image digest is explicitly declared.
 - `describes_image` links are created only for exact OCI manifest reference or exact SHA-256 digest matches against imported OCI image assets.
 - Tags, PURLs, package checksums, and descriptive text do not establish image identity; unmatched declarations remain unlinked.
+
+
+### Kubernetes inventory ingestion
+- Explicit operator-provided cluster identity is required; no context-name or API-server identity is guessed.
+- Kubernetes API List/object-array snapshots normalize Nodes, Namespaces, Deployments, StatefulSets, DaemonSets, Jobs, CronJobs, ReplicaSets, Pods, Services, and EndpointSlices.
+- Secret objects and unrelated kinds are excluded; environment values, volume source contents, and annotations are omitted; secret-like labels are redacted.
+- Object UIDs and ownerReferences drive workload graph edges. Node scheduling uses pod spec.nodeName only.
+- Service selector edges are marked as declared selector matches, not traffic confirmation; EndpointSlice targetRefs are preserved as separate runtime routing evidence.
+- Runtime pod-to-OCI links require an exact immutable SHA-256 manifest reference in container status imageID; mutable requested tags do not establish image identity.
+- Kubernetes import provenance uses a source SHA-256 and a deduplicated normalized content-addressed artifact.
