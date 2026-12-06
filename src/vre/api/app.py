@@ -996,6 +996,8 @@ def engagement_operation_plan_endpoint(
                     **(
                         {"target": request.inputs.get("target")}
                         if item.source_type == "network_report_artifact"
+                        else {"base_url": request.inputs.get("base_url")}
+                        if item.source_type == "web_report_artifact"
                         else {}
                     ),
                 }
@@ -1004,6 +1006,7 @@ def engagement_operation_plan_endpoint(
             load_kubernetes_analysis=get_kubernetes_assessment_analysis,
             load_sbom_document=get_engagement_sbom_document,
             load_network_report=get_engagement_network_report,
+            load_web_report=get_engagement_network_report,
         )
         reviewed_artifact_evidence = resolve_core_task_artifact_evidence(engagement_id)
         for category, record in reviewed_artifact_evidence.items():
