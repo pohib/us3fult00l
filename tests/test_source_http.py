@@ -1,7 +1,12 @@
 import httpx
 import pytest
 
-from vre.core.exceptions import (\n    SourceMalformedResponseError,\n    SourceNotFoundError,\n    SourceRateLimitedError,\n    SourceUnavailableError,\n)
+from vre.core.exceptions import (
+    SourceMalformedResponseError,
+    SourceNotFoundError,
+    SourceRateLimitedError,
+    SourceUnavailableError,
+)
 from vre.sources.http import request_json
 
 
