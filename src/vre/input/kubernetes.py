@@ -400,6 +400,7 @@ def correlate_kubernetes_workload_changes(
         ))
     return tuple(correlations)
 
+
 def _mapping(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
