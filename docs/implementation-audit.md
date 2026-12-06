@@ -3,7 +3,7 @@
 Audit date: 2026-12-06  
 Audited branch: `main`  
 Baseline implementation commit: `d4f9f92a232a9a6ccd720e12e3eead00de9776bb`  
-Latest verified full green CI: [run 47695551820](https://github.com/pohib/us3fult00l/actions/runs/47695551820) for commit `1f2f7c70d46c4fef27ba39b9b0e701d3e4ea2e8a` — Linux quality (Ruff and pytest: **746 passed, 3 warnings**), PostgreSQL schema downgrade/re-upgrade, fuzz-smoke, Windows installer checks, and both non-root container builds passed. Scheduled fuzz campaign and GUI packaging jobs were skipped by workflow conditions; they are not reported as passed.
+Latest verified full green CI: [run 47696736685](https://github.com/pohib/us3fult00l/actions/runs/47696736685) for commit `6bb0c886aeb4cc30d240eaf417ac2bc36030b691` — Linux quality (Ruff and pytest: **756 passed, 3 warnings**), PostgreSQL schema downgrade/re-upgrade, fuzz-smoke, Windows installer checks, and both non-root container builds passed. Scheduled fuzz campaign and GUI packaging jobs were skipped by workflow conditions; they are not reported as passed.
 
 ## Scope and interpretation
 
@@ -1241,3 +1241,15 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - The first CI attempt on `ebff080f` correctly stopped at Ruff because the new OSV import block was not ordered as configured; pytest did not run on that attempt. The import ordering was corrected in `1f2f7c70`.
 - CI run [47695551820](https://github.com/pohib/us3fult00l/actions/runs/47695551820) completed successfully for `1f2f7c70d46c4fef27ba39b9b0e701d3e4ea2e8a`: Ruff passed, **746 tests passed with 3 warnings**, PostgreSQL schema downgrade/re-upgrade passed, fuzz-smoke and Windows installer passed, and both non-root Docker image builds passed. GUI packaging and scheduled fuzz campaign were skipped by workflow conditions.
 - This completes distro-aware advisory lookup for the supported release identities; it does not complete RPM vendor backport/build provenance, source-RPM-to-binary-RPM mapping, remaining distro normalization, or proof that an advisory affects a running process/asset.
+
+
+## 2026-12-06 — Explicit RPM source-package provenance from SBOMs
+
+- Extended the normalized component record with `source_purls` and `source_component_refs`; the fields are part of the existing component observation payload and require no parallel persistence schema or database migration.
+- CycloneDX 1.6/1.7 components may now retain a `source-distribution` reference only when it is a versioned RPM PURL with `arch=src` or `arch=nosrc`, matching the binary package's RPM namespace and distro qualifier. Earlier CycloneDX versions do not treat this reference type as standardized provenance.
+- SPDX 2.2/2.3 `GENERATED_FROM` edges are retained from binary package to source package. The parser resolves the related SPDX package PURL and accepts it as an RPM source PURL only when package type, vendor namespace, source architecture, and distro qualifier are consistent.
+- Negative tests cover non-PURL references, binary architecture references, missing source versions, mismatched vendor namespaces, mismatched/missing distro qualifiers, and the CycloneDX 1.5 version gate. Positive tests cover a binary RPM whose source package has a different package name, plus SPDX source-component reference preservation.
+- The first CI attempt on `f88c356b` exposed a source-PURL namespace parser defect (the package type was parsed as the namespace); the regression test correctly failed. The parser was corrected to require the exact `pkg:rpm/<namespace>/<name>@<version>` path shape and the distro-binding tests were expanded.
+- CI run [47696736685](https://github.com/pohib/us3fult00l/actions/runs/47696736685) completed successfully for `6bb0c886aeb4cc30d240eaf417ac2bc36030b691`: Ruff passed, **756 tests passed with 3 warnings**, PostgreSQL schema downgrade/re-upgrade passed, fuzz-smoke and Windows installer passed, and both non-root Docker builds passed. GUI packaging and scheduled fuzz campaign were skipped by workflow conditions.
+- This captures explicit SBOM binary-to-source provenance; it does not yet query vendor advisories by source PURL, infer downstream/upstream aliases, verify Koji/build/signature provenance, or apply a source-package advisory to a binary RPM. Those remain open and must be solved with vendor-backed evidence.
+- References: [Syft source-distribution PURL implementation](https://github.com/anchore/syft/commit/f46acb6e4c91b98efa4ea708208a3be9fdf63eca), [Red Hat SBOM guidance for RPM package relationships and build provenance](https://redhatproductsecurity.github.io/security-data-guidelines/sbom-details/).
