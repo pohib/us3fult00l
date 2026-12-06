@@ -3049,3 +3049,103 @@ def test_core_planner_resolves_sbom_only_within_owning_engagement() -> None:
         },
     )
     assert rejected.status_code == 422
+
+def test_core_planner_resolves_network_report_only_for_matching_engagement_and_target() -> None:
+    from vre.storage import _connect, get_engagement_network_report
+
+    project = client.post(
+        "/v1/projects", json={"name": "Engagement-scoped network evidence"}
+    ).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Network report owner",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    other_project = client.post(
+        "/v1/projects", json={"name": "Foreign network evidence"}
+    ).json()
+    other_engagement = client.post(
+        f"/v1/projects/{other_project['project_id']}/engagements",
+        json={
+            "name": "Different network report owner",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    raw_report = (
+        "Nmap scan report for 192.0.2.44\\n"
+        "Host is up.\\n"
+        "PORT   STATE SERVICE VERSION\\n"
+        "443/tcp open https nginx 1.24.0"
+    )
+    imported = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": raw_report,
+            "format": "nmap",
+            "source_name": "network-inventory.nmap",
+            "enrich": False,
+            "store": True,
+            "engagement_id": engagement["engagement_id"],
+        },
+    )
+    assert imported.status_code == 200, imported.text
+    report_id = imported.json()["report_id"]
+    assert isinstance(report_id, int)
+
+    def plan(engagement_id: str, target: str):
+        return client.post(
+            f"/v1/engagements/{engagement_id}/operation-plan",
+            json={
+                "operation_id": "network.service_inventory",
+                "entry_point": "network_target",
+                "inputs": {"target": target},
+                "evidence_sources": [{
+                    "source_type": "network_report_artifact",
+                    "source_id": str(report_id),
+                }],
+            },
+        )
+
+    accepted = plan(engagement["engagement_id"], "192.0.2.44")
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["status"] == "ready_for_analysis"
+    verified = {item["key"]: item for item in accepted.json()["verified_evidence"]}
+    assert verified["network.hosts"]["sources"][0]["artifact_sha256"] == (
+        imported.json()["source_sha256"]
+    )
+    assert verified["network.services"]["sources"][0]["target"] == "192.0.2.44"
+    assert verified["network.services"]["sources"][0]["target_binding_verified"] is True
+
+    wrong_target = plan(engagement["engagement_id"], "192.0.2.45")
+    assert wrong_target.status_code == 422
+    foreign = plan(other_engagement["engagement_id"], "192.0.2.44")
+    assert foreign.status_code == 422
+
+    original = get_engagement_network_report(engagement["engagement_id"], report_id)
+    assert original is not None
+    tampered = original["content"].replace(b"Nmap", b"Xmap", 1)
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE report_source_artifacts SET content = ? WHERE report_id = ?",
+            (tampered, report_id),
+        )
+    try:
+        try:
+            get_engagement_network_report(engagement["engagement_id"], report_id)
+        except RuntimeError as exc:
+            assert "SHA-256" in str(exc)
+        else:
+            raise AssertionError("Tampered network source bytes must fail integrity validation.")
+    finally:
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE report_source_artifacts SET content = ? WHERE report_id = ?",
+                (original["content"], report_id),
+            )
+    restored = plan(engagement["engagement_id"], "192.0.2.44")
+    assert restored.status_code == 200, restored.text
+
