@@ -885,6 +885,8 @@ def engagement_coverage_endpoint(
     """Aggregate bounded coverage summaries from saved assessment snapshots."""
     if get_engagement(engagement_id) is None:
         raise HTTPException(status_code=404, detail="Engagement not found")
+    if cluster_id is None:
+        _refresh_engagement_evidence_gaps(engagement_id)
     records = _latest_kubernetes_assessment_records(
         engagement_id, cluster_id=cluster_id
     )
@@ -950,6 +952,33 @@ def engagement_coverage_endpoint(
         for dimension in coverage_data.get("dimensions", []):
             add_dimension(dimension, "scan_report")
 
+    if cluster_id is None:
+        gap_records = list_engagement_evidence_gaps(engagement_id, limit=2000)
+        lifecycle_counts: dict[str, dict[str, int]] = {}
+        for gap in gap_records:
+            domain = str(gap["domain"])
+            counts = lifecycle_counts.setdefault(domain, {
+                "unresolved": 0, "in_progress": 0, "resolved": 0, "inconclusive": 0,
+            })
+            counts[str(gap["status"])] += 1
+        for domain, counts in lifecycle_counts.items():
+            aggregate = aggregates.setdefault(domain, {
+                "domain": domain,
+                "evidence_record_count": 0,
+                "unresolved_gap_count": 0,
+                "source_count": 0,
+                "source_types": [],
+                "status": "partial",
+            })
+            aggregate["unresolved_gap_count"] = (
+                counts["unresolved"] + counts["in_progress"]
+            )
+            if aggregate["status"] != "partial":
+                aggregate["status"] = (
+                    "assessed_with_gaps"
+                    if aggregate["unresolved_gap_count"] > 0
+                    else "assessed"
+                )
     dimensions = [aggregates[key] for key in sorted(aggregates)]
     overall_status = (
         "not_assessed" if not dimensions
