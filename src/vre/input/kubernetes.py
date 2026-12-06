@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -75,6 +76,130 @@ class KubernetesInventory(BaseModel):
     objects: list[KubernetesInventoryItem]
     warnings: list[str] = Field(default_factory=list)
 
+
+
+
+@dataclass(frozen=True)
+class KubernetesWorkloadTemplateChange:
+    """Snapshot-to-snapshot template difference; not proof of mutation causality."""
+
+    cluster_id: str
+    workload_uid: str
+    workload_kind: str
+    workload_name: str
+    namespace: str | None
+    change_kind: str
+    previous_resource_version: str | None
+    current_resource_version: str | None
+    previous_fingerprint: str | None
+    current_fingerprint: str | None
+    changed_fields: tuple[str, ...]
+
+
+_WORKLOAD_TEMPLATE_FIELDS = (
+    "template_service_account_name",
+    "template_automount_service_account_token",
+    "template_containers",
+)
+
+
+def _workload_template_projection(
+    item: KubernetesInventoryItem,
+) -> dict[str, object]:
+    """Project only normalized Pod-template fields suitable for comparison."""
+    projection: dict[str, object] = {}
+    for field in _WORKLOAD_TEMPLATE_FIELDS:
+        if field in item.spec:
+            projection[field] = item.spec[field]
+    return projection
+
+
+def _template_fingerprint(projection: dict[str, object]) -> str:
+    payload = json.dumps(
+        projection, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def diff_kubernetes_workload_templates(
+    previous: KubernetesInventory,
+    current: KubernetesInventory,
+) -> tuple[KubernetesWorkloadTemplateChange, ...]:
+    """Compare two snapshots by stable workload UID and normalized Pod-template fields.
+
+    The function reports inventory differences only. It does not infer who changed a
+    workload, whether an API mutation was accepted, or whether a controller reconciled it.
+    """
+    if previous.cluster_id != current.cluster_id:
+        raise ValueError("Kubernetes workload snapshots must belong to the same cluster.")
+
+    previous_items = {
+        item.uid: item for item in previous.objects if item.kind in _WORKLOAD_KINDS
+    }
+    current_items = {
+        item.uid: item for item in current.objects if item.kind in _WORKLOAD_KINDS
+    }
+    changes: list[KubernetesWorkloadTemplateChange] = []
+    for uid in sorted(previous_items.keys() | current_items.keys()):
+        old = previous_items.get(uid)
+        new = current_items.get(uid)
+        if old is None and new is not None:
+            projection = _workload_template_projection(new)
+            changes.append(KubernetesWorkloadTemplateChange(
+                cluster_id=current.cluster_id,
+                workload_uid=uid,
+                workload_kind=new.kind,
+                workload_name=new.name,
+                namespace=new.namespace,
+                change_kind="added",
+                previous_resource_version=None,
+                current_resource_version=new.resource_version,
+                previous_fingerprint=None,
+                current_fingerprint=_template_fingerprint(projection),
+                changed_fields=tuple(sorted(projection)),
+            ))
+            continue
+        if new is None and old is not None:
+            projection = _workload_template_projection(old)
+            changes.append(KubernetesWorkloadTemplateChange(
+                cluster_id=previous.cluster_id,
+                workload_uid=uid,
+                workload_kind=old.kind,
+                workload_name=old.name,
+                namespace=old.namespace,
+                change_kind="removed",
+                previous_resource_version=old.resource_version,
+                current_resource_version=None,
+                previous_fingerprint=_template_fingerprint(projection),
+                current_fingerprint=None,
+                changed_fields=tuple(sorted(projection)),
+            ))
+            continue
+        if old is None or new is None:
+            continue
+        old_projection = _workload_template_projection(old)
+        new_projection = _workload_template_projection(new)
+        changed = tuple(sorted(
+            field for field in old_projection.keys() | new_projection.keys()
+            if old_projection.get(field) != new_projection.get(field)
+            or (field in old_projection) != (field in new_projection)
+        ))
+        if not changed:
+            continue
+        changes.append(KubernetesWorkloadTemplateChange(
+            cluster_id=current.cluster_id,
+            workload_uid=uid,
+            workload_kind=new.kind,
+            workload_name=new.name,
+            namespace=new.namespace,
+            change_kind="modified",
+            previous_resource_version=old.resource_version,
+            current_resource_version=new.resource_version,
+            previous_fingerprint=_template_fingerprint(old_projection),
+            current_fingerprint=_template_fingerprint(new_projection),
+            changed_fields=changed,
+        ))
+    return tuple(changes)
 
 def _mapping(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
