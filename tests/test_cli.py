@@ -774,3 +774,70 @@ def test_assets_import_docker_cli_accepts_stdin_and_file_input() -> None:
         "--value", "oci:registry.example.test/api@sha256:" + "a" * 64,
     ])
     assert oci_args.asset_type == "oci_image"
+
+
+
+def test_assets_import_kubernetes_cli_prints_candidate_analysis(capsys) -> None:
+    from vre.main import run
+
+    run(["projects", "create", "--name", "Kubernetes RBAC CLI workspace"])
+    project = json.loads(capsys.readouterr().out)
+    run([
+        "engagements", "create",
+        "--project-id", project["project_id"],
+        "--name", "Kubernetes RBAC CLI assessment",
+        "--scope-mode", "unscoped",
+    ])
+    engagement = json.loads(capsys.readouterr().out)
+    inventory = {
+        "apiVersion": "v1",
+        "kind": "List",
+        "items": [
+            {
+                "apiVersion": "rbac.authorization.k8s.io/v1",
+                "kind": "ClusterRole",
+                "metadata": {
+                    "uid": "00000000-0000-0000-0000-000000000211",
+                    "name": "secret-reader",
+                },
+                "rules": [{
+                    "apiGroups": [""],
+                    "resources": ["secrets"],
+                    "verbs": ["get", "list"],
+                }],
+            },
+            {
+                "apiVersion": "rbac.authorization.k8s.io/v1",
+                "kind": "ClusterRoleBinding",
+                "metadata": {
+                    "uid": "00000000-0000-0000-0000-000000000212",
+                    "name": "secret-reader-binding",
+                },
+                "roleRef": {
+                    "apiGroup": "rbac.authorization.k8s.io",
+                    "kind": "ClusterRole",
+                    "name": "secret-reader",
+                },
+                "subjects": [{"kind": "User", "name": "auditor"}],
+            },
+        ],
+    }
+    import_file = Path("kubernetes-rbac-cli-test.json")
+    try:
+        import_file.write_text(json.dumps(inventory), encoding="utf-8")
+        run([
+            "assets", "import-kubernetes",
+            "--engagement-id", engagement["engagement_id"],
+            "--cluster-id", "cluster-cli",
+            str(import_file),
+        ])
+    finally:
+        import_file.unlink(missing_ok=True)
+
+    output = json.loads(capsys.readouterr().out)
+    analysis = output["rbac_analysis"]
+    assert analysis["grant_count"] == 1
+    assert analysis["grants"][0]["risk_indicators"] == ["read_secrets"]
+    assert analysis["privilege_paths"][0]["path_kind"] == "sensitive_secret_read"
+    assert analysis["privilege_paths"][0]["status"] == "potential"
+    assert analysis["hypotheses_persisted_as_attack_graph_edges"] is False
