@@ -286,6 +286,210 @@ def _apk_version_compare(left: str, right: str) -> int | None:
     return -1 if token_order[left_kind] > token_order[right_kind] else 1
 
 
+
+_RPM_NAMESPACE_ECOSYSTEMS = {
+    "almalinux": "AlmaLinux",
+    "azure-linux": "Azure Linux",
+    "mageia": "Mageia",
+    "openeuler": "openEuler",
+    "photon": "Photon OS",
+    "rocky-linux": "Rocky Linux",
+    "redhat": "Red Hat",
+    "suse": "SUSE",
+    "opensuse": "openSUSE",
+}
+
+
+def _rpm_label_compare(left: str, right: str) -> int | None:
+    """Compare RPM version/release labels using rpmvercmp's ASCII segment rules."""
+    allowed = re.compile(r"^[A-Za-z0-9._+~^]{1,256}$")
+    if not allowed.fullmatch(left) or not allowed.fullmatch(right):
+        return None
+
+    def segments(value: str) -> list[tuple[str, str]]:
+        result: list[tuple[str, str]] = []
+        index = 0
+        while index < len(value):
+            char = value[index]
+            if not char.isascii() or not char.isalnum():
+                index += 1
+                continue
+            numeric = char.isdigit()
+            end = index + 1
+            while end < len(value) and value[end].isascii() and (
+                value[end].isdigit() if numeric else value[end].isalpha()
+            ):
+                end += 1
+            result.append(("num" if numeric else "alpha", value[index:end]))
+            index = end
+        return result
+
+    # Mirror rpmvercmp's handling of separators, tilde and caret. Tokenize
+    # operators separately so their ordering is not lost with ordinary separators.
+    def tokens(value: str) -> list[tuple[str, str]]:
+        result: list[tuple[str, str]] = []
+        index = 0
+        while index < len(value):
+            char = value[index]
+            if char in "~^":
+                result.append((char, char))
+                index += 1
+                continue
+            if not char.isascii() or not char.isalnum():
+                index += 1
+                continue
+            numeric = char.isdigit()
+            end = index + 1
+            while end < len(value) and value[end].isascii() and (
+                value[end].isdigit() if numeric else value[end].isalpha()
+            ):
+                end += 1
+            result.append(("num" if numeric else "alpha", value[index:end]))
+            index = end
+        return result
+
+    left_tokens, right_tokens = tokens(left), tokens(right)
+    i = j = 0
+    while i < len(left_tokens) or j < len(right_tokens):
+        left_token = left_tokens[i] if i < len(left_tokens) else None
+        right_token = right_tokens[j] if j < len(right_tokens) else None
+
+        if (left_token and left_token[0] == "~") or (
+            right_token and right_token[0] == "~"
+        ):
+            if not left_token or left_token[0] != "~":
+                return 1
+            if not right_token or right_token[0] != "~":
+                return -1
+            i += 1
+            j += 1
+            continue
+
+        if (left_token and left_token[0] == "^") or (
+            right_token and right_token[0] == "^"
+        ):
+            if left_token is None:
+                return -1
+            if right_token is None:
+                return 1
+            if left_token[0] != "^":
+                return 1
+            if right_token[0] != "^":
+                return -1
+            i += 1
+            j += 1
+            continue
+
+        if left_token is None or right_token is None:
+            break
+        left_kind, left_value = left_token
+        right_kind, right_value = right_token
+        if left_kind != right_kind:
+            return 1 if left_kind == "num" else -1
+        if left_kind == "num":
+            left_number = left_value.lstrip("0")
+            right_number = right_value.lstrip("0")
+            if len(left_number) != len(right_number):
+                return 1 if len(left_number) > len(right_number) else -1
+            if left_number != right_number:
+                return 1 if left_number > right_number else -1
+        elif left_value != right_value:
+            return 1 if left_value > right_value else -1
+        i += 1
+        j += 1
+
+    if i == len(left_tokens) and j == len(right_tokens):
+        return 0
+    return -1 if i == len(left_tokens) else 1
+
+
+def _rpm_evr_compare(left: str, right: str) -> int | None:
+    """Compare RPM [epoch:]version[-release] values without distro guessing."""
+    def parse(value: str) -> tuple[int, str, str | None] | None:
+        if not value or len(value) > 512 or not value.isascii():
+            return None
+        epoch = 0
+        if ":" in value:
+            raw_epoch, value = value.split(":", 1)
+            if not raw_epoch.isdigit() or not value:
+                return None
+            epoch = int(raw_epoch)
+        version, separator, release = value.rpartition("-")
+        if separator:
+            if not version or not release:
+                return None
+        else:
+            version, release = value, None
+        if _rpm_label_compare(version, version) is None:
+            return None
+        if release is not None and _rpm_label_compare(release, release) is None:
+            return None
+        return epoch, version, release
+
+    left_parts, right_parts = parse(left), parse(right)
+    if left_parts is None or right_parts is None:
+        return None
+    if left_parts[0] != right_parts[0]:
+        return 1 if left_parts[0] > right_parts[0] else -1
+    version_result = _rpm_label_compare(left_parts[1], right_parts[1])
+    if version_result is None or version_result:
+        return version_result
+    if left_parts[2] is None or right_parts[2] is None:
+        if left_parts[2] is None and right_parts[2] is None:
+            return 0
+        return -1 if left_parts[2] is None else 1
+    return _rpm_label_compare(left_parts[2], right_parts[2])
+
+
+def _rpm_component_osv_ecosystem(component: ComponentFingerprint) -> str | None:
+    """Bind RPM PURLs only to an explicit or unambiguous OSV distro release."""
+    purl = component.purl
+    if not isinstance(purl, str) or not purl.startswith("pkg:rpm/"):
+        return None
+    path, separator, query = purl[4:].partition("?")
+    if not path or "/" not in path:
+        return None
+    namespace = path.split("/", 1)[0].casefold()
+    base = _RPM_NAMESPACE_ECOSYSTEMS.get(namespace)
+    if base is None:
+        return None
+    qualifiers = dict(parse_qsl(query.split("#", 1)[0], keep_blank_values=True)) if separator else {}
+    distro = qualifiers.get("distro", "").casefold()
+    explicit = component.ecosystem.strip() if component.ecosystem else None
+
+    release: str | None = None
+    if distro:
+        patterns = {
+            "almalinux": r"almalinux-(\\d+(?:\\.\\d+)?)",
+            "azure-linux": r"azure-linux-(\\d+(?:\\.\\d+)?)",
+            "mageia": r"mageia-(\\d+(?:\\.\\d+)?)",
+            "openeuler": r"openeuler-(\\d{2}\\.\\d{2})-lts",
+            "photon": r"photon-(\\d+(?:\\.\\d+)?)",
+            "rocky-linux": r"rocky-linux-(\\d+(?:\\.\\d+)?)",
+        }
+        pattern = patterns.get(namespace)
+        match = re.fullmatch(pattern, distro) if pattern else None
+        if match:
+            release = match.group(1)
+        elif namespace not in {"redhat", "suse", "opensuse"}:
+            return None
+
+    if explicit:
+        if explicit != base and not explicit.startswith(f"{base}:"):
+            return None
+        if explicit == base:
+            return None
+        if release is not None and explicit != f"{base}:{release}":
+            return None
+        if namespace in {"redhat", "suse", "opensuse"} and ":" not in explicit:
+            return None
+        return explicit
+
+    if release is None:
+        return None
+    return f"{base}:{release}"
+
+
 def _purl_distro_ecosystem(value: str | None) -> str | None:
     if not isinstance(value, str) or not value.startswith("pkg:"):
         return None
@@ -309,9 +513,11 @@ def _purl_distro_ecosystem(value: str | None) -> str | None:
 
 
 def _component_osv_ecosystem(component: ComponentFingerprint) -> str | None:
-    """Resolve only an explicit Alpine release branch; never guess from package version."""
+    """Resolve only explicit distro identities; never infer a release from package version."""
     purl = component.purl
     explicit = component.ecosystem.strip() if component.ecosystem else None
+    if isinstance(purl, str) and purl.startswith("pkg:rpm/"):
+        return _rpm_component_osv_ecosystem(component)
     if isinstance(purl, str) and purl.startswith("pkg:apk/alpine/"):
         query = purl[4:].partition("?")[2].split("#", 1)[0]
         qualifiers = dict(parse_qsl(query, keep_blank_values=True))
@@ -351,6 +557,10 @@ def _version_key(value: str, ecosystem: str, range_type: str) -> tuple[int, ...]
 
 
 def _compare_versions(left: str, right: str, ecosystem: str, range_type: str) -> int | None:
+    if range_type == "ECOSYSTEM" and (
+        ecosystem.split(":", 1)[0].casefold() in _RPM_NAMESPACE_ECOSYSTEMS.values()
+    ):
+        return _rpm_evr_compare(left, right)
     if range_type == "ECOSYSTEM" and ecosystem.casefold() in {"debian", "ubuntu"}:
         return _debian_version_compare(left, right)
     if range_type == "ECOSYSTEM" and re.fullmatch(
