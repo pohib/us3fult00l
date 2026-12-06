@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 
@@ -56,7 +56,6 @@ def build_engagement_follow_up_plan(
                 or "Collect the remaining required evidence."
             )
             target = recommendation.get("target")
-            tool = recommendation.get("tool")
             priority = recommendation.get("priority", "medium")
         else:
             next_action = (
