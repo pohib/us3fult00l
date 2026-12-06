@@ -81,6 +81,11 @@ class KubernetesInventory(BaseModel):
 
 _MAX_AUDIT_INPUT_CHARS = 8_000_000
 _MAX_AUDIT_EVENTS = 20_000
+_MAX_ADMISSION_WEBHOOK_ANNOTATIONS = 256
+_MAX_ADMISSION_WEBHOOK_ANNOTATION_VALUE = 4_096
+_ADMISSION_MUTATION_ANNOTATION = re.compile(
+    r"^mutation\.webhook\.admission\.k8s\.io/round_(\d+)_index_(\d+)$"
+)
 _AUDIT_WORKLOAD_RESOURCES = {
     ("apps", "deployments"): "Deployment",
     ("apps", "statefulsets"): "StatefulSet",
@@ -92,9 +97,21 @@ _AUDIT_WORKLOAD_RESOURCES = {
 
 
 @dataclass(frozen=True)
+class KubernetesAdmissionWebhookObservation:
+    """Allowlisted webhook invocation metadata; never contains a patch payload."""
+
+    round_index: int
+    order_index: int
+    configuration: str
+    webhook: str
+    mutated: bool
+
+
+@dataclass(frozen=True)
 class KubernetesAuditEvent:
     """Secret-minimized Kubernetes audit event fields relevant to workload changes."""
 
+    admission_webhooks: tuple[KubernetesAdmissionWebhookObservation, ...]
     audit_id: str | None
     stage: str
     timestamp: str
@@ -210,7 +227,55 @@ def parse_kubernetes_audit_events_json(text: str) -> tuple[KubernetesAuditEvent,
             response_code = None
         user = _mapping(raw.get("user"))
         username = _text(user.get("username"), 256)
+        admission_webhooks: list[KubernetesAdmissionWebhookObservation] = []
+        annotations = _mapping(raw.get("annotations"))
+        for annotation_key, annotation_value in annotations.items():
+            if not isinstance(annotation_key, str):
+                continue
+            match = _ADMISSION_MUTATION_ANNOTATION.fullmatch(annotation_key)
+            if match is None:
+                # In particular, patch.webhook.admission.k8s.io annotations can
+                # contain base64/JSON patches and are deliberately never retained.
+                continue
+            if len(admission_webhooks) >= _MAX_ADMISSION_WEBHOOK_ANNOTATIONS:
+                raise ScanParseError(
+                    f"Kubernetes audit event {index} exceeds the admission webhook "
+                    "annotation limit."
+                )
+            if (
+                not isinstance(annotation_value, str)
+                or len(annotation_value) > _MAX_ADMISSION_WEBHOOK_ANNOTATION_VALUE
+            ):
+                raise ScanParseError(
+                    f"Kubernetes audit event {index} has an invalid admission webhook annotation."
+                )
+            try:
+                webhook_data = json.loads(annotation_value)
+            except json.JSONDecodeError as exc:
+                raise ScanParseError(
+                    f"Kubernetes audit event {index} has malformed admission webhook metadata."
+                ) from exc
+            if not isinstance(webhook_data, dict):
+                raise ScanParseError(
+                    f"Kubernetes audit event {index} has malformed admission webhook metadata."
+                )
+            configuration = _text(webhook_data.get("configuration"), 256)
+            webhook = _text(webhook_data.get("webhook"), 256)
+            mutated = webhook_data.get("mutated")
+            if configuration is None or webhook is None or not isinstance(mutated, bool):
+                raise ScanParseError(
+                    f"Kubernetes audit event {index} has incomplete admission webhook metadata."
+                )
+            admission_webhooks.append(KubernetesAdmissionWebhookObservation(
+                round_index=int(match.group(1)),
+                order_index=int(match.group(2)),
+                configuration=configuration,
+                webhook=webhook,
+                mutated=mutated,
+            ))
+        admission_webhooks.sort(key=lambda item: (item.round_index, item.order_index))
         events.append(KubernetesAuditEvent(
+            admission_webhooks=tuple(admission_webhooks),
             audit_id=_text(raw.get("auditID"), 128),
             stage=stage,
             timestamp=timestamp,
