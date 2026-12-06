@@ -424,6 +424,189 @@ def test_sbom_subject_links_to_oci_image_only_by_exact_digest() -> None:
     assert any(item["asset"].asset_type == "sbom_document" for item in assets)
 
 
+
+def test_runtime_attribution_persists_after_imports_in_any_order_and_is_idempotent() -> None:
+    import hashlib
+
+    from vre.core.models import SBOMDocumentMetadata
+    from vre.input.docker import parse_docker_inspect_json
+    from vre.input.docker_image import parse_docker_image_inspect_json
+    from vre.storage import (
+        import_docker_image_inventory,
+        import_docker_inventory,
+        recompute_runtime_component_attributions,
+    )
+
+    project = create_project("Runtime attribution persistence")
+    engagement = create_engagement(project.project_id, "Runtime attribution")
+    manifest = "sha256:" + "b" * 64
+    config = "sha256:" + "a" * 64
+    container_id = "c" * 64
+    component = ComponentFingerprint(
+        bom_ref="pkg-ref-1",
+        name="openssl",
+        version="3.0.2",
+        purl="pkg:deb/debian/openssl@3.0.2",
+        ecosystem="Debian",
+        source_format="cyclonedx",
+    )
+    sbom_source = json.dumps({
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "metadata": {"component": {"name": "payments-api"}},
+        "components": [{
+            "type": "library",
+            "bom-ref": "pkg-ref-1",
+            "name": "openssl",
+            "version": "3.0.2",
+            "purl": "pkg:deb/debian/openssl@3.0.2",
+        }],
+    })
+    report_id = save_report(ResearchReport(
+        parser="cyclonedx_json",
+        engagement_id=engagement.engagement_id,
+        services=[],
+        components=[component],
+        sbom_document=SBOMDocumentMetadata(
+            format="cyclonedx",
+            name="payments-api",
+            image_digests=[f"registry.example.test/api@{manifest}"],
+        ),
+        source_content=sbom_source,
+        source_sha256=hashlib.sha256(sbom_source.encode("utf-8")).hexdigest(),
+        source_name="payments.cdx.json",
+    ))
+
+    container_source = json.dumps([{
+        "Id": container_id,
+        "Image": config,
+        "Config": {"Image": "registry.example.test/api:latest"},
+        "State": {"Status": "running"},
+    }])
+    container_import = import_docker_inventory(
+        engagement.engagement_id,
+        parse_docker_inspect_json(container_source),
+        source_name="docker-containers.json",
+    )
+    assert container_import["runtime_attributions_created"] == 0
+
+    image_source = json.dumps([{
+        "Id": config,
+        "RepoTags": ["registry.example.test/api:latest"],
+        "RepoDigests": [f"registry.example.test/api@{manifest}"],
+    }])
+    image_import = import_docker_image_inventory(
+        engagement.engagement_id,
+        parse_docker_image_inspect_json(image_source),
+        source_name="docker-images.json",
+    )
+    assert image_import["runtime_attributions_created"] == 1
+
+    links = [
+        item for item in list_asset_relationships(engagement.engagement_id)
+        if item.relationship_type == "runs_component"
+    ]
+    assert len(links) == 1
+    link = links[0]
+    assert link.source == "runtime_attribution"
+    assert link.evidence["sbom_report_id"] == report_id
+    assert link.evidence["sbom_source_sha256"] == hashlib.sha256(
+        sbom_source.encode("utf-8")
+    ).hexdigest()
+    assert link.evidence["docker_image_import_id"] == image_import["import_id"]
+    assert link.evidence["docker_container_import_id"] == container_import["import_id"]
+    assert link.evidence["manifest_digest"] == manifest
+    assert link.evidence["image_config_digest"] == config
+    assert link.evidence["container_id"] == container_id
+    assert link.evidence["inference"] is False
+    assert link.evidence["exploitability_confirmed"] is False
+
+    # Identical re-imports create new import records, but the same source evidence
+    # remains one derived relationship with its original provenance references.
+    import_docker_inventory(
+        engagement.engagement_id,
+        parse_docker_inspect_json(container_source),
+        source_name="docker-containers-repeat.json",
+    )
+    repeated = import_docker_image_inventory(
+        engagement.engagement_id,
+        parse_docker_image_inspect_json(image_source),
+        source_name="docker-images-repeat.json",
+    )
+    assert repeated["runtime_attributions_created"] == 0
+    recomputed = recompute_runtime_component_attributions(engagement.engagement_id)
+    assert recomputed["relationships_created"] == 0
+    links_after_repeat = [
+        item for item in list_asset_relationships(engagement.engagement_id)
+        if item.relationship_type == "runs_component"
+    ]
+    assert len(links_after_repeat) == 1
+
+
+@pytest.mark.parametrize(
+    ("container_state", "repo_digests"),
+    [
+        ("running", []),
+        ("exited", ["registry.example.test/api@sha256:" + "b" * 64]),
+    ],
+)
+def test_runtime_attribution_does_not_link_tags_or_stopped_containers(
+    container_state: str, repo_digests: list[str]
+) -> None:
+    import hashlib
+
+    from vre.core.models import SBOMDocumentMetadata
+    from vre.input.docker import parse_docker_inspect_json
+    from vre.input.docker_image import parse_docker_image_inspect_json
+    from vre.storage import import_docker_image_inventory, import_docker_inventory
+
+    project = create_project("Runtime attribution negative cases")
+    engagement = create_engagement(project.project_id, "No false runtime link")
+    manifest = "sha256:" + "b" * 64
+    config = "sha256:" + "a" * 64
+    sbom_source = '{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}'
+    save_report(ResearchReport(
+        parser="cyclonedx_json",
+        engagement_id=engagement.engagement_id,
+        services=[],
+        components=[ComponentFingerprint(
+            bom_ref="pkg-ref",
+            name="openssl",
+            version="3.0.2",
+            purl="pkg:deb/debian/openssl@3.0.2",
+            ecosystem="Debian",
+            source_format="cyclonedx",
+        )],
+        sbom_document=SBOMDocumentMetadata(
+            format="cyclonedx",
+            image_digests=[f"registry.example.test/api@{manifest}"],
+        ),
+        source_content=sbom_source,
+        source_sha256=hashlib.sha256(sbom_source.encode("utf-8")).hexdigest(),
+    ))
+    import_docker_image_inventory(
+        engagement.engagement_id,
+        parse_docker_image_inspect_json(json.dumps([{
+            "Id": config,
+            "RepoTags": ["registry.example.test/api:latest"],
+            "RepoDigests": repo_digests,
+        }])),
+    )
+    import_docker_inventory(
+        engagement.engagement_id,
+        parse_docker_inspect_json(json.dumps([{
+            "Id": "d" * 64,
+            "Image": config,
+            "Config": {"Image": "registry.example.test/api:latest"},
+            "State": {"Status": container_state},
+        }])),
+    )
+    assert not [
+        item for item in list_asset_relationships(engagement.engagement_id)
+        if item.relationship_type == "runs_component"
+    ]
+
+
 def test_finding_events_are_append_only() -> None:
     from sqlalchemy.exc import DBAPIError
 
