@@ -255,7 +255,7 @@ def test_context_cli_rejects_engagement_from_another_project(
         main.run(["context", "use", "--project-id", "project-1", "--engagement-id", "engagement-2"])
 
     assert exc_info.value.code == 2
-    assert "not found in the selected project" in capsys.readouterr().err
+    assert "not found in the selected Project" in capsys.readouterr().err
 
 
 def test_context_cli_clear_removes_selected_context(tmp_path, monkeypatch, capsys) -> None:
