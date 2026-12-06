@@ -1475,3 +1475,15 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - Remaining: CLI history retrieval, provenance verification on read, and deterministic Core Planner evidence/coverage integration. Static and temporal candidates remain unconfirmed and are not Attack Graph edges.
 
 - Added canonical result SHA-256 integrity verification on full history retrieval; CLI can optionally persist analyses and list/show saved records.
+
+
+### Kubernetes deterministic follow-up planning
+
+- [x] Add a deterministic Kubernetes evidence-gap planner over persisted assessment result structures.
+- [x] Group equivalent potential RBAC paths while preserving binding/role/rule provenance and missing evidence.
+- [x] Keep controller/audit/runtime temporal gaps separate from static RBAC privilege candidates.
+- [x] Return bounded operator-facing recommendations without executable commands, task creation, or action dispatch.
+- [x] Embed planner output in the unified Kubernetes assessment result and persist it under the existing immutable result hash.
+- [ ] Integrate Kubernetes evidence gaps into the engagement-wide Core Planner and shared coverage model.
+- [ ] Add operator-approved conversion from a selected evidence recommendation into a normal task, preserving Scope, impact, mode, approval, audit, and cancellation controls.
+- [ ] Correlate independently observed authorization decisions, admission outcomes, runtime identity, and actual access before any candidate can be considered confirmed.
