@@ -198,6 +198,43 @@ class ServiceResearch(BaseModel):
 
 
 
+class EvidenceGapRecord(BaseModel):
+    """Canonical unresolved evidence requirement shared by Planner domains."""
+
+    gap_id: str = Field(min_length=1, max_length=64)
+    engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
+    domain: str = Field(min_length=1, max_length=64)
+    source_type: str = Field(min_length=1, max_length=64)
+    source_record_id: str = Field(min_length=1, max_length=128)
+    gap_type: str = Field(min_length=1, max_length=128)
+    subject_refs: list[str] = Field(default_factory=list, max_length=100)
+    status: Literal["unresolved", "in_progress", "resolved", "inconclusive"] = "unresolved"
+    required_evidence: list[str] = Field(default_factory=list, max_length=100)
+    conditions: list[str] = Field(default_factory=list, max_length=100)
+    provenance: dict[str, object] = Field(default_factory=dict)
+    confirmation_status: Literal["not_confirmed"] = "not_confirmed"
+
+
+class CoverageDimension(BaseModel):
+    """Bounded coverage statement for one assessment domain."""
+
+    domain: str = Field(min_length=1, max_length=64)
+    status: Literal["not_assessed", "partial", "assessed_with_gaps", "assessed"] 
+    evidence_record_count: int = Field(default=0, ge=0)
+    unresolved_gap_count: int = Field(default=0, ge=0)
+    notes: list[str] = Field(default_factory=list, max_length=50)
+
+
+class CoverageSummary(BaseModel):
+    """Engagement-level coverage projection, not a claim of exhaustive testing."""
+
+    dimensions: list[CoverageDimension] = Field(default_factory=list, max_length=100)
+    overall_status: Literal["not_assessed", "partial", "assessed_with_gaps", "assessed"]
+    assessed_domains: list[str] = Field(default_factory=list, max_length=100)
+    domains_with_gaps: list[str] = Field(default_factory=list, max_length=100)
+    interpretation: str
+
+
 class FollowUpRecommendation(BaseModel):
     """Deterministic next-step recommendation derived from an evidence gap."""
 
