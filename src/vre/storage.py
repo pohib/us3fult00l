@@ -203,6 +203,7 @@ def verify_database_connection() -> None:
             "task_artifacts",
             "sbom_artifacts",
             "sbom_report_artifacts",
+            "report_source_artifacts",
             "container_inventory_artifacts",
             "container_inventory_imports",
             "kubernetes_inventory_imports",
@@ -526,6 +527,34 @@ def save_report(report: ResearchReport) -> int:
         )
         report_id = int(cursor.fetchone()["id"])
         report.report_id = report_id
+        if (
+            report.sbom_document is None
+            and report.source_content is not None
+            and report.source_sha256 is not None
+        ):
+            source_bytes = report.source_content.encode("utf-8")
+            if len(source_bytes) > 64_000_000:
+                raise ValueError("Report source content exceeds the 64 MB artifact limit.")
+            digest = hashlib.sha256(source_bytes).hexdigest()
+            if report.source_sha256 != digest:
+                raise ValueError("Report source content does not match the report SHA-256.")
+            media_type = (
+                "application/xml" if report.parser.endswith("_xml")
+                else "application/json" if report.parser.endswith("_json") or report.parser == "json"
+                else "text/plain"
+            )
+            connection.execute(
+                """
+                INSERT INTO report_source_artifacts (
+                    report_id, sha256, media_type, source_name, content, size_bytes, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    report_id, digest, media_type, report.source_name, source_bytes,
+                    len(source_bytes), datetime.now(UTC).isoformat(),
+                ),
+            )
+
         if report.sbom_document is not None and report.source_content is not None:
             source_bytes = report.source_content.encode("utf-8")
             if len(source_bytes) > 64_000_000:
@@ -4395,6 +4424,43 @@ def get_engagement_sbom_document(
         "components": _json_load(row["report_json"]).get("components", []),
     }
 
+
+
+def get_engagement_network_report(
+    engagement_id: str, report_id: int
+) -> dict[str, object] | None:
+    """Load a network scan report and its original bytes within one engagement."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT report.id AS report_id, report.engagement_id, report.report_json,
+                   artifact.sha256, artifact.media_type, artifact.source_name,
+                   artifact.content, artifact.size_bytes
+            FROM reports AS report
+            JOIN report_source_artifacts AS artifact ON artifact.report_id = report.id
+            WHERE report.engagement_id = ? AND report.id = ?
+            """,
+            (engagement_id, report_id),
+        ).fetchone()
+    if row is None:
+        return None
+    content = row["content"]
+    if (
+        not isinstance(content, (bytes, bytearray, memoryview))
+        or len(content) != row["size_bytes"]
+        or hashlib.sha256(bytes(content)).hexdigest() != row["sha256"]
+    ):
+        raise RuntimeError("Stored engagement network report failed its SHA-256 integrity check.")
+    return {
+        "report_id": row["report_id"],
+        "engagement_id": row["engagement_id"],
+        "sha256": row["sha256"],
+        "media_type": row["media_type"],
+        "source_name": row["source_name"],
+        "content": bytes(content),
+        "size_bytes": row["size_bytes"],
+        "report": _json_load(row["report_json"]),
+    }
 
 def get_sbom_document(report_id: int) -> dict[str, object] | None:
     """Retrieve original SBOM bytes and verify their content-addressed integrity."""
