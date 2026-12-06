@@ -725,3 +725,11 @@ The `impersonate:associated-node` identity mode is now modeled only for ServiceA
 - Does not infer that a template mutation caused a Pod creation, that admission accepted a change, that a controller reconciled it, or that a Pod credential was available/used. No findings or Attack Graph edges are created. Audit-event and admission/controller evidence correlation remains future work.
 - CLI: `aptt assets diff-kubernetes-templates --cluster-id ... --previous-captured-at ... --current-captured-at ... before.json after.json`. Both capture timestamps must be supplied together and include a timezone.
 - Regression coverage includes owner-chain correlation, old-versus-new Pod UID handling, retained Pods after template changes, in-window versus pre-window creation timestamps, ServiceAccount comparison, and timezone validation.
+
+## 2026-12-06 Kubernetes Audit Event correlation
+
+- Added bounded parser for Kubernetes `audit.k8s.io/v1` and `v1beta1` Event/EventList JSON. It retains audit ID, stage, timestamp, verb, username, object reference (API group/version/resource/subresource, namespace, name, optional UID), and numeric response code.
+- Request/response bodies, request URI, source IPs, user extra data, annotations, and arbitrary audit metadata are excluded from normalized records. Input is capped at 8 MB and 20,000 events.
+- Snapshot-diff CLI accepts optional `--audit-events audit.json`; this requires both explicit snapshot capture timestamps. Correlation is limited to known workload resources (Deployments, StatefulSets, DaemonSets, ReplicaSets, Jobs, CronJobs), matching API group/resource, namespace/name, compatible operation, and optional UID.
+- Each candidate separately reports identity match (`uid`, `namespace_name_only`, or `uid_mismatch`), whether event time falls within the capture window, audit stage, and response outcome. A 2xx response at `ResponseComplete` indicates a successful API response only.
+- Audit event presence does not prove that the event caused the normalized template delta: request/response bodies are deliberately not retained, and admission/controller reconciliation are not represented. No finding or Attack Graph edge is created. Exact patch-field attribution, admission webhook decisions, controller events, and runtime access evidence remain TODO.
