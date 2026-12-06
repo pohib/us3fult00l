@@ -2024,7 +2024,8 @@ def test_kubernetes_workload_template_snapshot_diff_tracks_identity_and_containe
     )
     assert change.previous_fingerprint != change.current_fingerprint
     assert "must-not-be-retained" not in json.dumps(change.__dict__)
-    assert "auth-token" not in json.dumps(previous.objects[0].spec)
+    assert "must-not-be-retained" not in json.dumps(previous.objects[0].spec)
+    assert previous.objects[0].spec["template_labels"]["auth-token"] == "[REDACTED]"
     assert previous.objects[0].spec["template_host_network"] is True
     assert previous.objects[0].spec["template_security_context"]["runAsNonRoot"] is True
 
