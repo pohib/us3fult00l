@@ -4,7 +4,12 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from vre.core.models import CoverageDimension, CoverageSummary, EvidenceGapRecord
+from vre.core.models import (
+    CoverageDimension,
+    CoverageSummary,
+    EvidenceGapRecord,
+    FollowUpRecommendation,
+)
 
 
 _MAX_PLANNER_GAPS = 500
@@ -121,6 +126,9 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
         target_label = target + (f" in namespace {namespace}" if namespace else "")
         recommendations.append({
             "recommendation_id": gap_id,
+            "evidence_gap_id": gap_id,
+            "source_domain": "kubernetes_rbac",
+            "source_ref": f"kubernetes://{cluster_id}/assessment",
             "reason": (
                 f"Static Kubernetes RBAC analysis identified a potential {path_kind} "
                 f"capability for {actor} targeting {target_label}. Configuration alone "
@@ -208,6 +216,9 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
         })
         recommendations.append({
             "recommendation_id": chain_id,
+            "evidence_gap_id": chain_id,
+            "source_domain": "kubernetes_controller_runtime",
+            "source_ref": f"kubernetes://{cluster_id}/assessment",
             "reason": (
                 "Kubernetes audit and ownerReference observations do not establish "
                 "controller causation or runtime access; required evidence is missing."
@@ -243,6 +254,10 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
 
     gaps.sort(key=lambda item: item["gap_id"])
     recommendations.sort(key=lambda item: item["recommendation_id"])
+    recommendations = [
+        FollowUpRecommendation(**item).model_dump(mode="json")
+        for item in recommendations
+    ]
     truncated = max(0, len(gaps) - _MAX_PLANNER_GAPS)
     gaps = gaps[:_MAX_PLANNER_GAPS]
     recommendations = recommendations[:_MAX_PLANNER_GAPS]
