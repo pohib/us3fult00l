@@ -383,6 +383,34 @@ def test_rocky_linux_osv_ranges_use_release_bound_rpm_evr(
     assert evaluate_osv_advisory(advisory, component)[0] == expected
 
 
+
+def test_rpm_explicit_versions_compare_epoch_as_zero_when_omitted() -> None:
+    component = ComponentFingerprint(
+        name="openssl",
+        version="1.2.3-4.el9",
+        purl=(
+            "pkg:rpm/rocky-linux/openssl@1.2.3-4.el9"
+            "?arch=x86_64&distro=rocky-9"
+        ),
+        ecosystem="Rocky Linux:9",
+        source_format="cyclonedx",
+    )
+    advisory = ComponentAdvisory(
+        advisory_id="RLSA-example",
+        queried_version="1.2.3-4.el9",
+        affected_packages=[
+            ComponentAffectedPackage(
+                ecosystem="Rocky Linux:9",
+                name="openssl",
+                purl="pkg:rpm/rocky-linux/openssl?arch=source",
+                versions=["1.2.3-4.el9"],
+            )
+        ],
+    )
+    assert evaluate_osv_advisory(advisory, component)[0] == "affected"
+
+
+
 def test_rpm_release_mismatch_and_red_hat_product_stream_require_explicit_scope() -> None:
     rocky = ComponentFingerprint(
         name="openssl",
