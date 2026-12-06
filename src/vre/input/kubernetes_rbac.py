@@ -1,7 +1,7 @@
 """Deterministic, evidence-preserving Kubernetes RBAC and privilege-path analysis."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from vre.input.kubernetes import KubernetesInventory, KubernetesInventoryItem
 
@@ -604,8 +604,15 @@ def analyze_kubernetes_privilege_paths(
                             )
                             for identity_name in identity_names:
                                 for action_name in action_names:
+                                    # The RBAC rule stores the constrained verb as
+                                    # impersonate-on:<mode>:<verb>. Evaluate the resource
+                                    # request against its decoded Kubernetes verb while
+                                    # retaining the original grant for provenance.
+                                    effective_action_grant = replace(
+                                        action_grant, verbs=(action_verb,)
+                                    )
                                     if not grant_allows_resource(
-                                        action_grant,
+                                        effective_action_grant,
                                         verb=action_verb,
                                         api_group=action_api_group,
                                         resource=action_resource,
