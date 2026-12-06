@@ -2269,8 +2269,7 @@ def test_kubernetes_workload_runtime_correlation_does_not_call_old_pods_new() ->
     assert deployment.temporal_assessment == "no_new_owned_pods_observed"
 
 
-def test_kubernetes_workload_runtime_correlation_marks_inventory_gaps_and_rejects_naive_times(
-) -> None:
+def test_kubernetes_workload_runtime_correlation_handles_gaps_and_naive_times() -> None:
     from datetime import datetime, timezone
 
     from vre.input.kubernetes import correlate_kubernetes_workload_changes
