@@ -18,8 +18,8 @@ from vre.core.models import (
     VulnerabilityCandidate,
 )
 from vre.correlation.cpe import to_cpe23
-from vre.correlation.purl import canonicalize_purl
 from vre.correlation.identity import normalize_cpe_identity, normalize_product_identity
+from vre.correlation.purl import canonicalize_purl
 from vre.correlation.osv_applicability import (
     _component_osv_ecosystem,
     evaluate_osv_advisory,
