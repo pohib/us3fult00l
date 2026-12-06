@@ -1804,7 +1804,8 @@ def run(argv: Sequence[str] | None = None) -> None:
                 project is not None and engagement.project_id != project.project_id
             ):
                 if selected.engagement_id:
-                    selected = WorkspaceContext(project_id=project.project_id if project else None)
+                    restored_project_id = project.project_id if project else None
+                    selected = WorkspaceContext(project_id=restored_project_id)
                     store.save(selected)
                 engagement = None
             print(

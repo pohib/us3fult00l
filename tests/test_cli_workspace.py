@@ -185,3 +185,86 @@ def test_workspace_restores_saved_context_and_clear_removes_it(tmp_path, monkeyp
     answers = iter(["4", "0"])
     run_interactive_workspace(input_fn=lambda _prompt: next(answers), output_fn=output.append)
     assert store.load() == WorkspaceContext()
+
+
+
+def test_context_cli_selects_and_shows_project_and_engagement(tmp_path, monkeypatch, capsys) -> None:
+    from types import SimpleNamespace
+
+    from vre import main
+    from vre.cli.context import WorkspaceContextStore
+
+    project = SimpleNamespace(project_id="project-1", name="Demo Project")
+    engagement = SimpleNamespace(
+        engagement_id="engagement-1",
+        project_id="project-1",
+        name="Demo Engagement",
+    )
+    monkeypatch.setattr(
+        WorkspaceContextStore,
+        "default_path",
+        staticmethod(lambda: tmp_path / "context.json"),
+    )
+    monkeypatch.setattr(main, "get_project", lambda project_id: project if project_id == "project-1" else None)
+    monkeypatch.setattr(
+        main,
+        "get_engagement",
+        lambda engagement_id: engagement if engagement_id == "engagement-1" else None,
+    )
+
+    main.run(["context", "use", "--project-id", "project-1", "--engagement-id", "engagement-1"])
+    assert "Demo Project" in capsys.readouterr().out
+
+    main.run(["context", "show"])
+    shown = capsys.readouterr().out
+    assert "Project: Demo Project" in shown
+    assert "Engagement: Demo Engagement" in shown
+
+
+def test_context_cli_rejects_engagement_from_another_project(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    from types import SimpleNamespace
+
+    import pytest
+
+    from vre import main
+    from vre.cli.context import WorkspaceContextStore
+
+    project = SimpleNamespace(project_id="project-1", name="Demo Project")
+    engagement = SimpleNamespace(
+        engagement_id="engagement-2",
+        project_id="project-2",
+        name="Other Project Engagement",
+    )
+    monkeypatch.setattr(
+        WorkspaceContextStore,
+        "default_path",
+        staticmethod(lambda: tmp_path / "context.json"),
+    )
+    monkeypatch.setattr(main, "get_project", lambda _project_id: project)
+    monkeypatch.setattr(main, "get_engagement", lambda _engagement_id: engagement)
+
+    with pytest.raises(SystemExit) as exc_info:
+        main.run(["context", "use", "--project-id", "project-1", "--engagement-id", "engagement-2"])
+
+    assert exc_info.value.code == 2
+    assert "not found in the selected project" in capsys.readouterr().err
+
+
+def test_context_cli_clear_removes_selected_context(tmp_path, monkeypatch, capsys) -> None:
+    from vre.cli.context import WorkspaceContext, WorkspaceContextStore
+    from vre.main import run
+
+    monkeypatch.setattr(
+        WorkspaceContextStore,
+        "default_path",
+        staticmethod(lambda: tmp_path / "context.json"),
+    )
+    store = WorkspaceContextStore()
+    store.save(WorkspaceContext(project_id="project-1"))
+
+    run(["context", "clear"])
+
+    assert store.load() == WorkspaceContext()
+    assert "cleared" in capsys.readouterr().out

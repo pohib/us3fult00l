@@ -1331,3 +1331,8 @@ The workspace remains a standard-library interactive baseline with session-local
 The interactive workspace now saves the selected Project and optional Engagement identifiers to a local configuration file and restores them on the next launch. Default paths use APPDATA on Windows and XDG_CONFIG_HOME (or ~/.config) on Linux; `APTT_WORKSPACE_CONTEXT_FILE` permits per-workspace isolation. Writes are atomic and POSIX permissions are owner-only. Startup re-resolves IDs against PostgreSQL and rejects stale or cross-Project Engagement references. The store contains identifiers only, not secrets or policy settings.
 
 Regression coverage was added for round-trip persistence, clearing, malformed schema, invalid context shape, restore-on-launch, and clearing from the workspace. The PostgreSQL test isolation fixture now includes `test_cli_workspace`. This change is not yet CI-verified; no readiness percentage change is claimed. A shared application-level context service and explicit command equivalents remain open.
+
+
+## Explicit context command interface — implementation added, CI pending (2026-12-07)
+
+Added `aptt context show`, `aptt context use --project-id ... [--engagement-id ...]`, and `aptt context clear`. The commands share the interactive workspace context file. Selection checks Project existence and verifies that the optional Engagement belongs to the selected Project. Regression tests cover select/show, cross-Project rejection, and clear. The command surface is implemented, but the context logic is still wired at the CLI boundary rather than a reusable application service. CI for this combined change is pending; no readiness percentage change is claimed.

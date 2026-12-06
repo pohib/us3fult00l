@@ -1807,3 +1807,11 @@ The parser computes a canonical JSON SHA-256 for the validated payload. This is 
 - [x] Validate restored IDs against PostgreSQL and ensure the Engagement belongs to the selected Project; clear stale or malformed context safely.
 - [ ] Extract a reusable application context service for both CLI and GUI rather than keeping file persistence as a CLI presentation concern.
 - [ ] Add scriptable `aptt context show/use/clear` commands over the same service.
+
+
+### Active context command interface (2026-12-07)
+
+- [x] Add `aptt context show`, `aptt context use`, and `aptt context clear` using the same persisted context file as the interactive workspace.
+- [x] Validate Project existence and Engagement-to-Project ownership before changing active context.
+- [ ] Move context resolution and persistence behind a reusable application service, then make CLI and GUI consume that service.
+- [ ] Support human-readable Project/Engagement selection for scripts without requiring UUIDs.

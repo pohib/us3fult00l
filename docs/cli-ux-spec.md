@@ -103,3 +103,8 @@ The first workspace slice now has automated launch-contract coverage for TTY, no
 ## Context persistence implementation note — 2026-12-07
 
 The interactive workspace now persists only the selected Project and optional Engagement IDs in a user-local configuration file. The default location follows APPDATA on Windows and XDG_CONFIG_HOME (or ~/.config) on Linux. Set `APTT_WORKSPACE_CONTEXT_FILE` to isolate a workspace or choose another location. Writes use atomic replacement; POSIX files are created with owner-only permissions. This file contains no credentials or campaign policy. On startup, IDs are resolved against PostgreSQL and an Engagement is restored only when it belongs to the restored Project. Missing or malformed context is reported and cleared rather than silently selecting another Engagement.
+
+
+## Scriptable active-context commands — implementation added (2026-12-07)
+
+The command interface now exposes `aptt context show`, `aptt context use --project-id ... [--engagement-id ...]`, and `aptt context clear`. Selection validates that the Project exists and that an optional Engagement belongs to that Project. The commands operate on the same local context file as the interactive workspace. This provides a non-interactive automation path; human-readable selectors and a shared application service remain future work.
