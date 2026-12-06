@@ -3023,6 +3023,27 @@ def create_engagement(
                 engagement.updated_at.isoformat(),
             ),
         )
+    with _connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO engagement_stealth_strategy_events (
+                engagement_id, version, actor, change_reason,
+                previous_strategy_json, strategy_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                engagement.engagement_id,
+                engagement.stealth_strategy_version,
+                "operator",
+                "Initial campaign strategy",
+                None,
+                json.dumps(
+                    engagement.stealth_strategy.model_dump(mode="json"),
+                    ensure_ascii=False,
+                ),
+                now.isoformat(),
+            ),
+        )
     return engagement
 
 
