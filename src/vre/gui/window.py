@@ -158,7 +158,6 @@ class MainWindow(QMainWindow):
             setattr(self, f"_nav_{page_id}", button)
         navigation_layout.addStretch(1)
         navigation_layout.activate()
-        navigation_content.setMinimumHeight(navigation_layout.sizeHint().height())
         self.navigation_scroll.setWidget(navigation_content)
         # Preserve the navigation content minimum size so a short viewport scrolls
         # instead of allowing the resizable scroll-area child to collapse its items.

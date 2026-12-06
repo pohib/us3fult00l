@@ -46,8 +46,8 @@ from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
 from vre.core.operations import build_operation_plan, list_core_operations
 from vre.core.planner import build_engagement_follow_up_plan
-from vre.core.task_handoff import handoff_core_operation_plan
 from vre.core.scope import ScopePolicy, ScopeRequest
+from vre.core.task_handoff import handoff_core_operation_plan
 from vre.core.tasks import TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
