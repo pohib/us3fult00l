@@ -1763,6 +1763,7 @@ def test_kubernetes_workload_template_service_account_and_runtime_pod_correlatio
                 "template": {
                     "spec": {
                         "serviceAccountName": "desired-runtime",
+                        "automountServiceAccountToken": True,
                         "containers": [{
                             "name": "api",
                             "image": "example/api:1",
@@ -1804,6 +1805,15 @@ def test_kubernetes_workload_template_service_account_and_runtime_pod_correlatio
                 "serviceAccountName": "actual-runtime",
                 "containers": [{"name": "api", "image": "example/api:1"}],
             },
+        },
+        {
+            "kind": "ServiceAccount",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000401",
+                "name": "actual-runtime",
+                "namespace": "production",
+            },
+            "automountServiceAccountToken": False,
         },
         {
             "kind": "Role",
@@ -1848,8 +1858,10 @@ def test_kubernetes_workload_template_service_account_and_runtime_pod_correlatio
         if path.path_kind == "workload_pod_template_control"
     )
     assert candidate.configured_service_account_name == "desired-runtime"
+    assert candidate.configured_automount_service_account_token is True
     assert candidate.observed_pod_uids == (pod_uid,)
     assert candidate.observed_pod_service_account_refs == ("production/actual-runtime",)
+    assert candidate.observed_pod_token_mount_states == (f"{pod_uid}=disabled",)
     assert candidate.status == "potential"
     assert any("does not prove" in item for item in candidate.conditions)
 
