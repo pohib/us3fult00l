@@ -104,7 +104,8 @@ from vre.storage import (
     update_finding_status,
     update_recommendation_status,
     verify_database_connection,
-)from vre.tools.registry import create_default_tool_registry
+)
+from vre.tools.registry import create_default_tool_registry
 
 
 @asynccontextmanager
