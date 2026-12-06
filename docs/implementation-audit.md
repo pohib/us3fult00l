@@ -1315,3 +1315,12 @@ CLI-UX-1 implementation update: bare `aptt` now opens an initial interactive wor
 
 
 CLI workspace CI follow-up: run [47715647212](https://github.com/pohib/us3fult00l/actions/runs/47715647212) passed PostgreSQL schema, Windows installer, and fuzz-smoke. Quality stopped at Ruff because the tool-catalog summary line in `src/vre/cli/workspace.py:162` was 101 characters; pytest did not run. The line has been wrapped in the follow-up commit. Full CLI workspace test verification remains pending.
+
+
+## Interactive CLI workspace verification — 2026-12-07
+
+The CLI workspace foundation now has regression tests for the bare-command launch contract: a TTY on both stdin and stdout launches the interactive workspace; a non-TTY invocation prints help and does not prompt; explicit `--help` remains conventional and non-interactive. The tool catalog now supports filtering by name/ID/domain/action/platform/import format and an individual capability detail view. Details distinguish declared integration from an actual execution adapter and expose supported actions, platforms, formats, and limitations.
+
+CI run [47715874948](https://github.com/pohib/us3fult00l/actions/runs/47715874948), commit `d371e71e21ddae2b7185f7afdddfde3b393c9d7d`, completed successfully: Ruff and pytest (**835 passed, 3 warnings**), PostgreSQL migration upgrade/downgrade/re-upgrade, Windows installer checks, property-based tests, bounded fuzz-smoke, and non-root container builds passed. GUI package/preview jobs and scheduled fuzz campaign were skipped by workflow conditions. The launch-contract and searchable-catalog changes described above are subsequent work and are not covered by that run until a new CI run completes.
+
+The workspace remains a standard-library interactive baseline with session-local context. Persistent context, Planner and Task Manager workflows, progress/event/artifact views, and full CLI/GUI parity remain unimplemented; no readiness percentage increase is claimed.

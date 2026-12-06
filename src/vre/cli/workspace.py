@@ -154,16 +154,59 @@ def run_interactive_workspace(
             write("Choose a listed engagement, N, or 0.")
 
     def browse_tools() -> None:
-        tools = registry.list()
-        write("\nTOOL CATALOG")
-        for item in tools:
-            state = "execution adapter" if item.execution_adapter else item.integration_level
-            write(f"  {item.display_name} ({item.tool_id}) — {state}")
-        write(
-            f"{len(tools)} declared capabilities. "
-            "Catalog entries do not imply execution support."
-        )
-        read("Press Enter to return: ")
+        while True:
+            write("\nTOOL CATALOG")
+            query = read(
+                "Search name, ID, domain, action, platform or import format "
+                "(Enter for all, 0 to return): "
+            ).strip().casefold()
+            if query == "0":
+                return
+            tools = registry.list()
+            if query:
+                tools = [
+                    item
+                    for item in tools
+                    if query in item.display_name.casefold()
+                    or query in item.tool_id.casefold()
+                    or any(query in value for value in item.domains)
+                    or any(query in value for value in item.actions)
+                    or any(query in value for value in item.supported_platforms)
+                    or any(query in value.casefold() for value in item.import_formats)
+                ]
+            if not tools:
+                write("No matching tools. Try another search.")
+                continue
+            for index, item in enumerate(tools, start=1):
+                state = (
+                    "EXECUTABLE"
+                    if item.execution_adapter
+                    else item.integration_level.replace("_", " ").upper()
+                )
+                write(
+                    f"  {index}. {item.display_name} [{state}] "
+                    f"— {', '.join(item.domains)}"
+                )
+            write(
+                f"{len(tools)} matching capabilities. "
+                "Catalog presence does not imply execution support."
+            )
+            choice = read("Tool number for details, S to search again, Enter to return: ")
+            if choice.casefold() == "s":
+                continue
+            if choice.isdigit() and 1 <= int(choice) <= len(tools):
+                item = tools[int(choice) - 1]
+                write(f"\n{item.display_name} ({item.tool_id})")
+                write(f"Integration: {item.integration_level}")
+                write(f"Execution adapter: {'yes' if item.execution_adapter else 'no'}")
+                write(f"Domains: {', '.join(item.domains)}")
+                write(f"Actions: {', '.join(item.actions)}")
+                write(f"Platforms: {', '.join(item.supported_platforms)}")
+                write(f"Import formats: {', '.join(item.import_formats) or 'None'}")
+                write(f"Output formats: {', '.join(item.output_formats) or 'Not declared'}")
+                write(f"Notes: {item.notes or 'No additional notes.'}")
+                read("Press Enter to return to the catalog: ")
+            return
 
     write("\nAPTT — Operator Workspace")
     write("Interactive terminal workspace · shared APTT Core")

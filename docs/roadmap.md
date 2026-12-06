@@ -1785,3 +1785,16 @@ The parser computes a canonical JSON SHA-256 for the validated payload. This is 
 - [x] Verify normalized Docker artifact bytes and persisted SBOM raw/normalized metadata before using the internal persisted-input resolver; skip legacy SBOM rows lacking integrity hashes.
 - [x] Cover storage-level order independence, repeat-import idempotency, mutable-tag rejection, and stopped-container rejection with PostgreSQL regression tests.
 - [ ] Connect persisted runtime attribution relationships to Attack Graph and Planner; do not interpret these inventory links as proof of process-level package loading or exploitability.
+
+
+### Interactive CLI workspace — verified foundation update (2026-12-07)
+
+- [x] Bare `aptt` opens the interactive workspace only when both stdin and stdout are TTYs.
+- [x] Non-TTY bare invocation prints concise conventional help and never waits for input; explicit `--help` remains non-interactive.
+- [x] Project and Engagement selection/creation is available through guided menus, with independent assessment, operating, Scope, and execution-impact choices.
+- [x] Tool catalog supports search across tool identity, domain, action, platform, and import format, plus a capability detail view that explicitly distinguishes declared integration from an executable adapter.
+- [ ] Persist and restore active Project/Engagement context through an explicit, user-controlled context service shared by CLI and GUI.
+- [ ] Add lifecycle-independent tool selection and launch through shared Core planning/Task Manager services, with real prerequisite and policy feedback.
+- [ ] Implement Planner preview and explicit Task Manager handoff in the workspace; keep saving a plan separate from task creation.
+- [ ] Implement reconnectable Task Manager views with real progress, events, attempts, artifacts, and lifecycle actions.
+- [ ] Complete Windows/Kali interactive navigation, accessibility, resizing, packaging, and parity acceptance before selecting the final TUI framework.

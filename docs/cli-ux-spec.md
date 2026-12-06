@@ -94,3 +94,7 @@ Neither surface is allowed to be a second-class implementation. Interactive acti
 - **CLI-UX-6 — Parity and release:** GUI/CLI Core parity suite, accessibility/fallback, Windows/Kali packaging and clean-install qualification.
 
 No delivery gate is complete merely because a menu or screen renders. Each gate requires working Core-backed behavior, negative/boundary tests, documentation, and CI evidence.
+
+## Verified foundation status — 2026-12-07
+
+The first workspace slice now has automated launch-contract coverage for TTY, non-TTY, and explicit help behavior. The tool catalog has searchable filters for identity/domain/action/platform/import format and a detail view that reports adapter availability and declared limitations. These are foundation capabilities only; the acceptance gates for persistent context, Core-backed Planner/Task Manager flows, progress recovery, accessibility, and Windows/Kali release parity remain open.
