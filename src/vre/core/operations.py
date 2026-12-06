@@ -117,7 +117,9 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         entry_points=("source_file", "source_repository", "source_archive"),
         prerequisites=(
             OperationPrerequisite(
-                "input", "source_ref", "The exact report reference for the imported source artifact."
+                "input",
+                "source_ref",
+                "The exact report reference for the imported source artifact.",
             ),
             OperationPrerequisite(
                 "evidence",
