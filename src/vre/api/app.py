@@ -75,7 +75,6 @@ from vre.storage import (
     get_asset,
     get_core_operation_plan,
     get_engagement,
-    get_engagement_sbom_document,
     get_engagement_cwe_hypotheses,
     get_engagement_evidence_gap,
     get_engagement_findings,
