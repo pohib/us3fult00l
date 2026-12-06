@@ -75,6 +75,7 @@ from vre.storage import (
     get_asset,
     get_core_operation_plan,
     get_engagement,
+    get_engagement_sbom_document,
     get_engagement_cwe_hypotheses,
     get_engagement_evidence_gap,
     get_engagement_findings,
@@ -989,6 +990,7 @@ def engagement_operation_plan_endpoint(
             engagement_id,
             [item.model_dump(mode="json") for item in request.evidence_sources],
             load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+            load_sbom_document=get_engagement_sbom_document,
         )
         reviewed_artifact_evidence = resolve_core_task_artifact_evidence(engagement_id)
         for category, record in reviewed_artifact_evidence.items():
