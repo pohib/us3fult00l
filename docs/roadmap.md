@@ -1693,7 +1693,8 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Evaluate Debian/Ubuntu OSV `ECOSYSTEM` ranges using dpkg-compatible epoch, upstream, revision, and tilde ordering.
 - [x] Keep unsupported/malformed versions and unrecognized distro releases fail-closed.
 - [x] Add Alpine APK version/release semantics and vendor release binding: require an explicit Alpine release branch, compare APK version tokens/suffixes/revisions, and keep missing or conflicting distro identity unknown.
-- [ ] Add RPM EVR comparison and distribution-specific release binding for Fedora/RHEL-family ecosystems.
+- [x] Add conservative RPM EVR comparison and release binding for supported RPM PURLs: AlmaLinux, Azure Linux, Mageia, openEuler and Rocky Linux require matching distro release qualifiers; Red Hat requires an explicit matching CPE product stream; SUSE/openSUSE require explicit product ecosystem metadata. Unsupported or conflicting identity remains unknown.
+- [ ] Complete RPM source-to-binary package mapping, vendor backport/build provenance and remaining distribution-specific release normalization; never infer vendor-fixed status from upstream versions alone.
 - [ ] Attribute packages to runtime assets only through explicit, evidence-backed mappings.
 
 
