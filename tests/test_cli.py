@@ -779,6 +779,7 @@ def test_assets_import_docker_cli_accepts_stdin_and_file_input() -> None:
 
 def test_assets_import_kubernetes_cli_prints_candidate_analysis(tmp_path, capsys) -> None:
     from vre.main import run
+    from vre.storage import list_asset_relationships
 
     run(["projects", "create", "--name", "Kubernetes RBAC CLI workspace"])
     project = json.loads(capsys.readouterr().out)
@@ -838,3 +839,12 @@ def test_assets_import_kubernetes_cli_prints_candidate_analysis(tmp_path, capsys
     assert analysis["privilege_paths"][0]["path_kind"] == "sensitive_secret_read"
     assert analysis["privilege_paths"][0]["status"] == "potential"
     assert analysis["hypotheses_persisted_as_attack_graph_edges"] is False
+
+    relationships = list_asset_relationships(engagement["engagement_id"])
+    relationship_types = [item.relationship_type for item in relationships]
+    assert "grants_role" in relationship_types
+    assert "binds_subject" in relationship_types
+    assert not any(
+        "privilege" in relationship_type or "escalation" in relationship_type
+        for relationship_type in relationship_types
+    )
