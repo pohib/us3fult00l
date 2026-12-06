@@ -2826,7 +2826,9 @@ def test_kubernetes_rbac_snapshot_delta_tracks_added_removed_and_modified_grants
     binding_uid = "00000000-0000-0000-0000-000000000802"
     pod_uid = "00000000-0000-0000-0000-000000000803"
 
-    def snapshot(*, include_exec: bool, expanded_read: bool = False):
+    def snapshot(
+        *, include_exec: bool, expanded_read: bool = False, include_binding: bool = True
+    ):
         rules = [{
             "apiGroups": [""],
             "resources": ["secrets"],
