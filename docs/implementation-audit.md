@@ -759,7 +759,7 @@ For each newly observed owner-chain Pod, the correlator compares its creation ti
 - Regression tests cover Deployment → ReplicaSet → Pod, CronJob → Job → Pod, standalone Job → Pod, direct StatefulSet → Pod and DaemonSet → Pod, multiple Pods per controller, ambiguous/missing controller ownerReferences, missing intermediate events, denied/UID-mismatched creation, wrong resource/namespace, out-of-window events, non-controller usernames, and retained Pod UIDs.
 
 
-The expanded regression set also verifies that a child event with the right UID but the wrong API resource or namespace is not accepted, and that an ordinary human username remains metadata rather than controller identity evidence. Direct StatefulSet ownership is tested without inventing an intermediate ReplicaSet. DaemonSet and standalone Job owner chains remain explicit follow-up coverage.
+The expanded regression set also verifies that a child event with the right UID but the wrong API resource or namespace is not accepted, and that an ordinary human username remains metadata rather than controller identity evidence. Direct StatefulSet and DaemonSet ownership are tested without inventing an intermediate ReplicaSet; standalone Job → Pod also has dedicated coverage.
 
 ### Kubernetes controller audit-chain regression coverage — 2026-12-06
 
@@ -777,3 +777,11 @@ The expanded regression set also verifies that a child event with the right UID 
 - Static RBAC paths and temporal/audit correlations are returned as analysis evidence only. The aggregate explicitly reports `findings_created=false` and `attack_graph_edges_created=false`; only previously imported explicit inventory relationships remain persisted.
 - This is not yet Core Planner integration, persisted hypothesis lifecycle, or confirmation of authorization, causation, controller identity, runtime access, or privilege escalation.
 
+
+
+## Kubernetes RBAC snapshot delta — 2026-12-06
+
+- The unified analysis now evaluates RBAC grants and derived privilege-path candidates independently against both inventory snapshots.
+- Stable identities distinguish a record's binding, subject, role/rule and (for paths) actor, target and action-grant provenance. Permission/rule changes under the same identity are reported as `modified`; new and disappeared records as `added` / `removed`; unchanged records remain visible.
+- Each delta reports previous/current counts and per-status counts, with normalized previous/current records. Duplicate identities and cross-cluster comparisons are rejected rather than silently merged.
+- These are configuration deltas, not proof of effective authorization, credential availability, exploitation or privilege escalation. No findings or Attack Graph edges are created.
