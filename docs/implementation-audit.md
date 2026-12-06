@@ -946,7 +946,7 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Kubernetes evidence sources include the originating cluster ID; the Core operation planner requires a matching cluster context before satisfying Kubernetes prerequisites.
 - Tests exercise accepted evidence enabling a dependent operation and a subsequent rejection removing that prerequisite.
 - CLI provides `operations review-artifact` and `operations reviews`; plan evaluation in CLI and API consumes the same accepted evidence resolver.
-- Not yet complete: CLI review actions, GUI workflow, operation-specific target/context binding across all domains, and evidence-category resolvers for other domains.
+- The CLI already exposes `operations review-artifact` and `operations reviews`, and the transitional PySide6 client has a narrow artifact-review panel. These are implemented slices, not full CLI/GUI parity or completion of the GUI product. Remaining Core work includes operation-specific target/context binding beyond Kubernetes cluster identity, trusted evidence resolvers for network/web/source/SBOM/report domains, and stronger end-to-end planner/task/result/review/replanning coverage.
 
 
 ## GUI evidence-review workflow — 2026-12-06
@@ -969,3 +969,12 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - `resolve_core_task_artifact_evidence` now reloads each accepted artifact's persisted Core plan through the digest-verifying plan reader.
 - Evidence promotion requires exact equality between the Task's stored Core lineage and the plan's immutable ID/digest/operation/entry point.
 - Broken plan references or altered Task lineage raise a provenance error rather than silently promoting evidence.
+
+
+## 2026-12-06 — Roadmap sequencing correction: defer GUI expansion
+
+- Reconciled the implementation audit with the current repository: CLI artifact-review submission/history commands are present, and a narrow transitional PySide6 artifact-review workflow is present. Older audit wording that called these wholly missing was stale.
+- Clarified that these partial client integrations do not establish full CLI/GUI parity and do not close Milestone 7.
+- Reaffirmed the delivery order: finish Milestone 7, complete remaining required Milestones 0–6, complete standalone/autonomous desktop delivery, and implement optional local LLM integration last.
+- Broad GUI feature work and Tauri migration are explicitly deferred until Core exit gates, headless CLI parity, PostgreSQL/recovery/security gates, and documentation accuracy are satisfied. Existing PySide6 is retained as a transitional fallback and receives only critical fixes/maintenance meanwhile.
+- The Tauri 2 + React + TypeScript target architecture remains selected; no Core logic is to be ported into the frontend.

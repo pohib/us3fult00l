@@ -483,7 +483,9 @@ This section resolves cross-section ambiguities found during the roadmap audit. 
 
 ### Dependency-aware implementation order
 
-The agreed strategic order remains **Milestone 7 → remaining Milestones 0–6 → Milestone 8**. This is a delivery priority, not permission to implement Milestone 7 against missing or unsafe foundations.
+The agreed strategic order remains **Milestone 7 → remaining Milestones 0–6 → standalone platform completion (including the full native GUI migration and autonomous desktop delivery) → Milestone 8**. This is a delivery priority, not permission to implement Milestone 7 against missing or unsafe foundations.
+
+**GUI sequencing is explicit:** the existing PySide6 GUI is a transitional client and may receive critical fixes or the minimum maintenance needed to preserve already implemented workflows. Do not start broad GUI feature development, migrate screens to Tauri, or treat a partial GUI workflow as evidence that the Core is complete while Milestone 7 or required Milestones 0–6 remain open. First finish and validate deterministic Core workflows, persistent data contracts, policy enforcement, CLI/headless parity, integration tests, and recovery behavior. Only then resume the planned Tauri 2 + React + TypeScript migration and autonomous desktop packaging. The GUI is a product deliverable, but it is not the current development track and must not pull engineering effort away from unfinished Core capabilities.
 
 - Before expanding a Milestone 7 workflow, identify its concrete prerequisites in the dependency register: persistent engagement/target context, evidence and provenance model, deterministic policy decision interface, recommendation/task lifecycle, adapter capability metadata, and test fixtures.
 - If a prerequisite is missing, implement the smallest reusable Core foundation required by the active Milestone 7 slice. Record that work as a prerequisite slice linked to the corresponding unchecked item in its owning milestone; do not build a parallel temporary implementation.
@@ -1011,7 +1013,7 @@ below remain the source of truth for individual acceptance items.
 
 The complete mandatory target design, screen-by-screen workflow, result presentation, visual system, and acceptance criteria are maintained in [docs/gui-design-spec.md](gui-design-spec.md). Implementations and previews must follow this specification; it describes the target product and must not be presented as already implemented.
 
-The GUI specification uses Open WebUI as the reference for the graphite visual language and [Sliver GUI](https://github.com/sliverarmory/sliver-gui) as a secondary reference for operational workspace patterns (dedicated session/interaction views, live status surfaces, contextual panels, terminal workflows, and command-palette navigation). These references guide different aspects of the design; APTT retains its own Qt/PySide6 architecture, information hierarchy, neutral graphite palette, and product-specific workflows. Do not copy Sliver branding, colors, assets, implementation, or interaction constraints.
+The GUI specification uses Open WebUI as the reference for the graphite visual language and [Sliver GUI](https://github.com/sliverarmory/sliver-gui) as a secondary reference for operational workspace patterns (dedicated session/interaction views, live status surfaces, contextual panels, terminal workflows, and command-palette navigation). These references guide different aspects of the design; APTT retains its own information hierarchy, neutral graphite palette, and product-specific workflows. The selected target desktop architecture is Tauri 2 + React + TypeScript; PySide6 is transitional only. Do not copy Sliver branding, colors, assets, implementation, or interaction constraints.
 
 ## Autonomous Desktop Deployment (APTT GUI)
 
@@ -1066,7 +1068,7 @@ This is a mandatory platform foundation and takes priority over adding further p
 - [ ] Add automated backup/restore and recovery procedures beyond the currently documented manual PostgreSQL operations.
 - [x] Provide a Compose CLI profile for headless CLI execution against the same PostgreSQL instance.
 - [ ] Add dedicated Compose development/test profiles and complete shared Core service orchestration.
-- [ ] Ship native GUI and CLI distributions for Windows x64, Kali Linux x64, mainstream Debian/Ubuntu x64, and macOS (Apple Silicon and Intel where supported). The GUI must satisfy the Autonomous Desktop Deployment requirements above: Local Autonomous Mode is a first-class, self-managed desktop experience; Remote Server Mode is an additional option. Maintain one shared PySide6 GUI codebase and one CLI/Core codebase; packaging and local service supervision are platform-specific.
+- [ ] Ship native GUI and CLI distributions for Windows x64, Kali Linux x64, mainstream Debian/Ubuntu x64, and macOS (Apple Silicon and Intel where supported). The GUI must satisfy the Autonomous Desktop Deployment requirements above: Local Autonomous Mode is a first-class, self-managed desktop experience; Remote Server Mode is an additional option. Maintain one shared target GUI codebase (Tauri 2 + React + TypeScript) and one Python Core/CLI codebase; PySide6 remains a transitional fallback until migration acceptance. Packaging and local service supervision are platform-specific.
 - [ ] Provide container images for server/API, worker, and CLI. GUI remains a native desktop application for reliable cross-platform window-system integration; do not claim that a headless container itself provides a portable desktop GUI.
 - [ ] Define a stable remote connection profile for GUI/CLI: API URL, TLS policy, authentication, user/project authorization, timeout, and server compatibility. In a shared/containerized deployment, GUI and CLI connect to the authenticated API; neither client connects directly to the remote PostgreSQL port. Never expose PostgreSQL directly to untrusted networks. For a local single-user deployment, the Core may connect directly to a local PostgreSQL instance.
 - [x] Add PostgreSQL integration tests to CI using a real PostgreSQL 19.0 service/container. SQLite-based unit-test substitutes are not acceptable for database correctness or migration coverage.
@@ -1594,7 +1596,7 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - Kubernetes evidence is cluster-context-bound: reviewed evidence for one cluster cannot satisfy prerequisites for another cluster.
 - API tests cover acceptance, review history, evidence promotion into replanning, and revocation after a later rejection.
 - CLI exposes `operations review-artifact` and `operations reviews` for the same append-only review lifecycle.
-- Still open: CLI commands for review submission/history, GUI review workflow, stricter operation-specific context validation beyond Kubernetes cluster identity, and additional evidence resolvers for network/web/source domains.
+- Still open: stricter operation-specific target/context validation beyond Kubernetes cluster identity, additional evidence resolvers for network/web/source domains, and completion of the full Core-to-CLI parity contract. The existing GUI artifact-review panel is a narrow transitional PySide6 integration; it does not authorize broader GUI feature work or count as completion of GUI migration.
 
 
 ### GUI evidence-review workflow — 2026-12-06
@@ -1618,3 +1620,22 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - Before accepted Task artifacts can satisfy a Core prerequisite, the resolver now reloads the immutable persisted plan and revalidates its digest.
 - It compares the Task's stored Core lineage against the exact plan ID, plan digest, operation ID and entry point. Missing/corrupt plans or mismatched Task lineage fail closed.
 - Artifact byte digest, byte length and succeeded Task status continue to be rechecked at resolution time.
+
+
+## 2026-12-06 — Delivery gate clarification: Core before GUI expansion
+
+This section is an explicit sequencing decision and resolves ambiguity created by partial GUI features already present in the repository.
+
+- **Current development priority remains Core-first.** Complete Milestone 7, then close the remaining required items in Milestones 0–6 in dependency-aware order. The exact unfinished checklist items in those milestones remain authoritative; a milestone is not complete because a later GUI/API screen can display a partial result.
+- **Do not begin broad GUI feature work or the Tauri migration yet.** The existing PySide6 desktop client is transitional. Keep it buildable and preserve existing workflows; make only critical fixes or the smallest maintenance changes needed to validate Core contracts. Do not add new GUI-only business logic.
+- The already implemented GUI Task Results/artifact-review panel is a limited integration slice, not GUI milestone completion and not a reason to continue expanding the GUI now. It must remain a thin client of the Core review API.
+- **Before GUI migration resumes**, these Core exit gates must be met:
+  1. Milestone 7 acceptance checklist is complete, including selected-operation prerequisite evaluation, trusted evidence resolution for supported domains, result-to-evidence-to-replanning feedback, deterministic branching/resume, and policy-aware operation eligibility.
+  2. Required Milestones 0–6 have no unresolved foundational blocker for supported end-to-end workflows; CVE/CWE and PoC lifecycles, Scope/Policy, tool capability/adapter contracts, task/result recovery, reporting, and persistence have implementation-backed tests.
+  3. CLI can exercise every currently supported Core workflow headlessly, with API/CLI parity tests and no GUI/API-server dependency for ordinary local operation.
+  4. PostgreSQL migration, restart/recovery, artifact integrity, cross-engagement isolation, and security gates pass in CI.
+  5. Documentation and implementation audit accurately identify supported, partial, unsupported, and deferred capabilities.
+- After those gates, resume the target **Tauri 2 + React + TypeScript** desktop migration incrementally. Preserve PySide6 as fallback until feature parity, packaging, lifecycle, accessibility, and data-preservation acceptance pass.
+- Complete autonomous desktop deployment and platform packaging before optional Milestone 8. Milestone 8 remains the final optional LLM integration and must not be a dependency of the standalone product.
+- Until the gates are met, the next engineering work should be Core, CLI/API contracts, tests, security/reliability, and documentation—not new GUI screens.
+
