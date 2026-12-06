@@ -504,21 +504,25 @@ def analyze_kubernetes_privilege_paths(
                     continue
                 permission_namespace = None
                 if target_kind == "ServiceAccount":
-                    # The RoleBinding namespace scopes the identity permission,
-                    # but it is not evidence of the impersonated ServiceAccount's
-                    # namespace. Kubernetes' constrained-impersonation example
-                    # intentionally binds the permission in "default" while the
-                    # target ServiceAccount may live in "production".
+                    # Both legacy and constrained ServiceAccount impersonation
+                    # permissions are evaluated in the RoleBinding namespace.
+                    # Only legacy core-API impersonation retains that namespace
+                    # as the target namespace; constrained impersonation's
+                    # identity grant scope does not identify the target SA namespace.
                     permission_namespace = (
                         grant.binding_namespace
                         if grant.binding_kind == "RoleBinding" else None
                     )
                 target_names = list(grant.resource_names) or [None]
-                target_namespaces = [None] * len(target_names)
+                target_namespace = (
+                    grant.binding_namespace
+                    if target_kind == "ServiceAccount"
+                    and api_group == ""
+                    and grant.binding_kind == "RoleBinding"
+                    else None
+                )
 
-                for target_name, target_namespace in zip(
-                    target_names, target_namespaces, strict=True
-                ):
+                for target_name in target_names:
                     if not grant_allows_resource(
                         grant, verb=verb, api_group=api_group, resource=resource,
                         namespace=(
