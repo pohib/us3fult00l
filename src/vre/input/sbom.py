@@ -7,6 +7,7 @@ CVE applicability is evaluated later from component identifiers and version evid
 import json
 import re
 from typing import Any
+from urllib.parse import parse_qsl
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ComponentFingerprint, ParseResult, SBOMDocumentMetadata
@@ -163,6 +164,61 @@ def _cyclonedx_hashes(value: Any) -> dict[str, str]:
     return hashes
 
 
+def _rpm_source_purl(value: Any, binary_purl: str | None) -> str | None:
+    """Accept only an explicit RPM source PURL matching the binary vendor namespace."""
+    candidate = _text(value)
+    if candidate is None or not candidate.startswith("pkg:rpm/"):
+        return None
+    if not isinstance(binary_purl, str) or not binary_purl.startswith("pkg:rpm/"):
+        return None
+
+    def parts(purl: str) -> tuple[str, str, dict[str, str], bool]:
+        path, separator, query = purl[4:].partition("?")
+        package_path = path.split("#", 1)[0]
+        if "/" not in package_path:
+            return "", "", {}, False
+        namespace, package_name = package_path.split("/", 1)
+        package_name = package_name.rsplit("@", 1)[0]
+        qualifiers = (
+            dict(parse_qsl(query.split("#", 1)[0], keep_blank_values=True))
+            if separator else {}
+        )
+        versioned = "@" in path.rsplit("/", 1)[-1]
+        return namespace.casefold(), package_name, qualifiers, versioned
+
+    source_namespace, source_name, source_qualifiers, source_versioned = parts(candidate)
+    binary_namespace, _, binary_qualifiers, _ = parts(binary_purl)
+    if (
+        not source_namespace
+        or source_namespace != binary_namespace
+        or not source_name
+        or not source_versioned
+        or source_qualifiers.get("arch", "").casefold() not in {"src", "nosrc"}
+    ):
+        return None
+    binary_distro = binary_qualifiers.get("distro")
+    source_distro = source_qualifiers.get("distro")
+    if binary_distro and source_distro and binary_distro.casefold() != source_distro.casefold():
+        return None
+    return candidate
+
+
+def _cyclonedx_rpm_source_purls(value: Any, binary_purl: str | None) -> list[str]:
+    references = value.get("externalReferences") if isinstance(value, dict) else None
+    if not isinstance(references, list):
+        return []
+    result: list[str] = []
+    for reference in references[:100]:
+        if not isinstance(reference, dict):
+            continue
+        if _text(reference.get("type")) != "source-distribution":
+            continue
+        source_purl = _rpm_source_purl(reference.get("url"), binary_purl)
+        if source_purl and source_purl not in result:
+            result.append(source_purl)
+    return result
+
+
 def _cyclonedx_component(
     value: Any,
     *,
@@ -194,6 +250,7 @@ def _cyclonedx_component(
             and item["url"].startswith(("https://", "http://"))
         ] if isinstance(value.get("externalReferences") or [], list) else [],
         dependencies=dependencies.get(bom_ref or "", []),
+        source_purls=_cyclonedx_rpm_source_purls(value, _text(value.get("purl"))),
         source_format="cyclonedx",
         raw={
             key: value[key][:_MAX_TEXT]
