@@ -5,7 +5,10 @@ import json
 import pytest
 
 from vre.core.exceptions import ScanParseError
-from vre.input.kubernetes import parse_kubernetes_inventory_json
+from vre.input.kubernetes import (
+    diff_kubernetes_workload_templates,
+    parse_kubernetes_inventory_json,
+)
 
 
 def test_kubernetes_list_parser_preserves_uid_and_redacts_sensitive_labels() -> None:
@@ -1957,3 +1960,110 @@ def test_kubernetes_cluster_role_workload_targets_span_namespaces() -> None:
         ("api", "team-a"),
         ("api", "team-b"),
     }
+
+
+
+def test_kubernetes_workload_template_snapshot_diff_tracks_identity_and_containers() -> None:
+    uid = "00000000-0000-0000-0000-000000000411"
+
+    def snapshot(*, resource_version: str, service_account: str, image: str):
+        workload = {
+            "kind": "Deployment",
+            "metadata": {
+                "uid": uid,
+                "name": "api",
+                "namespace": "production",
+                "resourceVersion": resource_version,
+            },
+            "spec": {
+                "template": {
+                    "spec": {
+                        "serviceAccountName": service_account,
+                        "automountServiceAccountToken": False,
+                        "containers": [{
+                            "name": "api",
+                            "image": image,
+                            "env": [{
+                                "name": "DATABASE_PASSWORD",
+                                "value": "must-not-be-retained",
+                            }],
+                        }],
+                    },
+                },
+            },
+        }
+        return parse_kubernetes_inventory_json(
+            json.dumps(workload), cluster_id="template-diff-cluster"
+        )
+
+    previous = snapshot(
+        resource_version="10", service_account="api-readonly", image="example/api:1"
+    )
+    current = snapshot(
+        resource_version="11", service_account="api-admin", image="example/api:2"
+    )
+    changes = diff_kubernetes_workload_templates(previous, current)
+
+    assert len(changes) == 1
+    change = changes[0]
+    assert change.change_kind == "modified"
+    assert change.workload_uid == uid
+    assert change.previous_resource_version == "10"
+    assert change.current_resource_version == "11"
+    assert change.changed_fields == (
+        "template_containers",
+        "template_service_account_name",
+    )
+    assert change.previous_fingerprint != change.current_fingerprint
+    assert "must-not-be-retained" not in json.dumps(change.__dict__)
+
+
+def test_kubernetes_workload_template_snapshot_diff_ignores_resource_version_only() -> None:
+    uid = "00000000-0000-0000-0000-000000000412"
+
+    def snapshot(resource_version: str):
+        return parse_kubernetes_inventory_json(json.dumps({
+            "kind": "Deployment",
+            "metadata": {
+                "uid": uid,
+                "name": "api",
+                "namespace": "production",
+                "resourceVersion": resource_version,
+            },
+            "spec": {
+                "template": {
+                    "spec": {
+                        "serviceAccountName": "api-runtime",
+                        "containers": [{"name": "api", "image": "example/api:1"}],
+                    },
+                },
+            },
+        }), cluster_id="template-diff-cluster")
+
+    assert diff_kubernetes_workload_templates(
+        snapshot("20"), snapshot("21")
+    ) == ()
+
+
+def test_kubernetes_workload_template_snapshot_diff_rejects_cross_cluster_input() -> None:
+    first = parse_kubernetes_inventory_json(json.dumps({
+        "kind": "Deployment",
+        "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000413",
+            "name": "api",
+            "namespace": "production",
+        },
+        "spec": {"template": {"spec": {"containers": []}}},
+    }), cluster_id="cluster-a")
+    second = parse_kubernetes_inventory_json(json.dumps({
+        "kind": "Deployment",
+        "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000413",
+            "name": "api",
+            "namespace": "production",
+        },
+        "spec": {"template": {"spec": {"containers": []}}},
+    }), cluster_id="cluster-b")
+
+    with pytest.raises(ValueError, match="same cluster"):
+        diff_kubernetes_workload_templates(first, second)
