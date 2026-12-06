@@ -329,3 +329,39 @@ def test_reviewed_evidence_is_bound_to_the_selected_operation_context(
     )
     verified = {item["key"] for item in plan["verified_evidence"]}
     assert (evidence_key in verified) is expected_present
+
+@pytest.mark.parametrize(
+    ("operation_id", "entry_point", "evidence_key", "source_context_key"),
+    [
+        ("network.service_inventory", "ip", "network.hosts", "target"),
+        ("web.endpoint_inventory", "web_url", "web.endpoints", "base_url"),
+        ("source.sbom_import", "sbom", "source.components", "source_ref"),
+    ],
+)
+def test_contextual_evidence_is_not_promoted_without_explicit_operation_context(
+    operation_id: str,
+    entry_point: str,
+    evidence_key: str,
+    source_context_key: str,
+) -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-missing-context",
+            "assessment_profile": "black_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "manual",
+        },
+        operation_id=operation_id,
+        entry_point=entry_point,
+        inputs={},
+        verified_evidence={
+            evidence_key: {
+                "resolver": "operator_reviewed_core_task_artifact",
+                "sources": [
+                    {source_context_key: "context-from-another-task", "integrity_verified": True}
+                ],
+            },
+        },
+    )
+    verified = {item["key"] for item in plan["verified_evidence"]}
+    assert evidence_key not in verified
