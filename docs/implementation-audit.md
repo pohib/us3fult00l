@@ -714,3 +714,12 @@ The `impersonate:associated-node` identity mode is now modeled only for ServiceA
 - This is snapshot-difference evidence only. It does not identify the actor or mutation request, prove admission acceptance, establish controller reconciliation, or correlate a changed template to a newly created Pod. No automatic Attack Graph edge or confirmed escalation is emitted.
 
 - The snapshot diff is now exposed as `aptt assets diff-kubernetes-templates --cluster-id <id> <before.json> <after.json>`; it emits structured JSON with explicit interpretation limits. It is an offline analysis command and does not mutate engagement assets, create findings, or write Attack Graph edges.
+
+## 2026-12-06 Kubernetes workload snapshot/runtime correlation
+
+- Added an offline correlation pass for changed workload templates and Pod observations across two snapshots. Pod-to-workload attribution follows only explicit controller ownerReferences resolved by immutable UID and validated kind, with a bounded 16-hop chain; names and labels are not used to infer ownership.
+- Requires operator/collector-supplied timezone-aware snapshot capture times. Kubernetes object `resourceVersion` remains opaque and is never treated as a timestamp.
+- Separates Pods retained across both snapshots, newly observed Pod UIDs, and Pods no longer observed. Pod `creationTimestamp` is classified relative to the observation window; a Pod created inside the window is temporally compatible with the template change but event ordering remains ambiguous.
+- Reports observed Pod ServiceAccount references and a bounded comparison against the selected workload template identity. Missing identity/timestamp evidence remains unknown rather than being inferred.
+- Does not infer that a template mutation caused a Pod creation, that admission accepted a change, that a controller reconciled it, or that a Pod credential was available/used. No findings or Attack Graph edges are created. Audit-event and admission/controller evidence correlation remains future work.
+- CLI: `aptt assets diff-kubernetes-templates --cluster-id ... --previous-captured-at ... --current-captured-at ... before.json after.json`. Both capture timestamps must be supplied together and include a timezone.
