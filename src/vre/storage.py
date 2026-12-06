@@ -4365,7 +4365,8 @@ def get_engagement_sbom_document(
             """
             SELECT artifact.sha256, artifact.media_type, artifact.content,
                    artifact.size_bytes, link.source_name, link.document_json,
-                   report.id AS report_id, report.engagement_id
+                   report.id AS report_id, report.engagement_id,
+                   report.report_json
             FROM reports AS report
             JOIN sbom_report_artifacts AS link ON link.report_id = report.id
             JOIN sbom_artifacts AS artifact ON artifact.sha256 = link.sha256
@@ -4391,6 +4392,7 @@ def get_engagement_sbom_document(
         "size_bytes": row["size_bytes"],
         "source_name": row["source_name"],
         "document": _json_load(row["document_json"]),
+        "components": _json_load(row["report_json"]).get("components", []),
     }
 
 
