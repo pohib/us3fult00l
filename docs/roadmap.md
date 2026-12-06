@@ -1499,3 +1499,16 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [ ] Generalize evidence-gap producers beyond the initial network adapter to web/API, source, dependency, cloud, Windows/Linux, and other assessment domains.
 - [x] Implement operator-selected recommendation-to-task conversion through the existing task creation and policy enforcement path for Kubernetes analysis and saved network scan-report gaps.
 - [ ] Add evidence ingestion that can resolve a gap only when independently sourced evidence satisfies its explicit requirement.
+
+
+### Evidence Gap lifecycle foundation
+
+- [x] Persistent engagement-wide Evidence Gap registry and append-only observation/status events.
+- [x] Snapshot ingestion from saved network reports and newest Kubernetes assessment per cluster.
+- [x] Deduplicate repeated ingestion of the same immutable source record.
+- [x] Reopen previously resolved/inconclusive gaps when a later source record re-observes them.
+- [x] API for analyst status updates and event history; unresolved/in-progress/inconclusive states remain separate from vulnerability confirmation.
+- [x] Evidence-gap task bridge reads canonical state and source provenance from the registry.
+- [ ] Content-addressed evidence attachment ingestion and independent provenance records.
+- [ ] Evidence review rules and controlled transition to resolved.
+- [ ] Generalized evidence ingestion from web/API, source, dependencies, cloud, Windows/Linux and other domains.
