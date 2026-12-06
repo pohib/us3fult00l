@@ -172,6 +172,7 @@ def parse_scan(scan: ScanInput) -> ParseResult:
                 warnings.append("JSON was valid, but no services or findings were recognized.")
             return ParseResult(
                 parser="json",
+                source_content=original_raw,
                 source_name=scan.source_name,
                 source_sha256=source_sha256,
                 services=services,
