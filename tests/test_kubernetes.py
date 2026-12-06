@@ -1055,8 +1055,7 @@ def test_kubernetes_ephemeral_container_injection_respects_subresource_and_resou
     )
 
 
-def test_kubernetes_ephemeral_container_injection_without_pod_inventory_keeps_named_target(
-) -> None:
+def test_kubernetes_ephemeral_container_without_pod_inventory_keeps_named_target() -> None:
     from vre.input.kubernetes_rbac import (
         analyze_kubernetes_privilege_paths,
         analyze_kubernetes_rbac,
