@@ -23,6 +23,7 @@ from vre.api.schemas import (
     DockerInventoryImportRequest,
     EngagementCreateRequest,
     EngagementStatusUpdate,
+    EvidenceGapStatusUpdate,
     FindingStatusUpdate,
     KubernetesAssessmentAnalysisRequest,
     KubernetesInventoryImportRequest,
@@ -64,6 +65,7 @@ from vre.storage import (
     create_task,
     get_asset,
     get_engagement,
+    get_engagement_evidence_gap,
     get_engagement_cwe_hypotheses,
     get_engagement_findings,
     get_engagement_recommendations,
@@ -97,12 +99,14 @@ from vre.storage import (
     record_scope_decision,
     save_kubernetes_assessment_analysis,
     save_report,
+    sync_engagement_evidence_gaps,
     save_scope_policy,
     set_engagement_status,
     set_project_status,
     transition_task_record,
     update_cwe_hypothesis,
     update_finding_status,
+    update_engagement_evidence_gap_status,
     update_recommendation_status,
     verify_database_connection,
 )
@@ -646,67 +650,130 @@ def _engagement_saved_reports(engagement_id: str) -> list[ResearchReport]:
     return reports
 
 
+def _refresh_engagement_evidence_gaps(engagement_id: str) -> list[dict[str, object]]:
+    """Ingest bounded immutable source snapshots into the persistent gap registry."""
+    for record in _latest_kubernetes_assessment_records(engagement_id):
+        analysis = record.get("analysis") or {}
+        planner = analysis.get("planner_analysis") or {}
+        gaps = planner.get("evidence_gaps", [])
+        if gaps:
+            sync_engagement_evidence_gaps(
+                engagement_id,
+                gaps,
+                source_record_type="kubernetes_assessment_analysis",
+                source_record_id=str(record["analysis_id"]),
+                source_record_sha256=str(record["analysis_sha256"]),
+            )
+    for report in _engagement_saved_reports(engagement_id):
+        if not report.source_sha256:
+            continue
+        gaps = [item.model_dump(mode="json") for item in report.evidence_gaps]
+        if gaps:
+            sync_engagement_evidence_gaps(
+                engagement_id,
+                gaps,
+                source_record_type="scan_report",
+                source_record_id=str(report.report_id),
+                source_record_sha256=report.source_sha256,
+            )
+    return list_engagement_evidence_gaps(engagement_id, limit=2000)
+
+
 @app.get("/v1/engagements/{engagement_id}/evidence-gaps")
 def engagement_evidence_gaps_endpoint(
     engagement_id: str, cluster_id: str | None = None, limit: int = 500
 ) -> dict[str, object]:
-    """List bounded Kubernetes-analysis and saved network-report evidence gaps."""
+    """List persistent engagement-wide gap state after refreshing bounded source snapshots."""
     if get_engagement(engagement_id) is None:
         raise HTTPException(status_code=404, detail="Engagement not found")
     if not 1 <= limit <= 2000:
         raise HTTPException(status_code=422, detail="Evidence gap limit must be 1..2000")
-    records = _latest_kubernetes_assessment_records(
-        engagement_id, cluster_id=cluster_id
-    )
-    gaps = []
-    for record in records:
-        analysis = record.get("analysis") or {}
-        planner = analysis.get("planner_analysis") or {}
-        for gap in planner.get("evidence_gaps", []):
-            gaps.append({
-                **gap,
-                "engagement_id": engagement_id,
-                "source_record_type": "kubernetes_assessment_analysis",
-                "source_record_id": record["analysis_id"],
-                "source_record_sha256": record["analysis_sha256"],
-                "analysis_id": record["analysis_id"],
-                "cluster_id": record["cluster_id"],
-                "analysis_created_at": record["created_at"],
-            })
-    saved_reports = _engagement_saved_reports(engagement_id) if cluster_id is None else []
-    for report in saved_reports:
-        for gap in report.evidence_gaps:
-            gaps.append({
-                **gap.model_dump(mode="json"),
-                "engagement_id": engagement_id,
-                "source_record_type": "scan_report",
-                "source_record_id": str(report.report_id),
-                "source_record_sha256": report.source_sha256,
-                "report_id": report.report_id,
-                "report_parser": report.parser,
-                "report_created_at": report.generated_at.isoformat(),
-            })
+    if cluster_id is None:
+        gaps = _refresh_engagement_evidence_gaps(engagement_id)
+    else:
+        records = _latest_kubernetes_assessment_records(
+            engagement_id, cluster_id=cluster_id
+        )
+        gaps = []
+        for record in records:
+            analysis = record.get("analysis") or {}
+            planner = analysis.get("planner_analysis") or {}
+            for gap in planner.get("evidence_gaps", []):
+                gaps.append({
+                    **gap,
+                    "engagement_id": engagement_id,
+                    "latest_source_record_type": "kubernetes_assessment_analysis",
+                    "latest_source_record_id": record["analysis_id"],
+                    "latest_source_record_sha256": record["analysis_sha256"],
+                })
     gaps.sort(
         key=lambda item: (
-            str(item.get("analysis_created_at") or item.get("report_created_at") or ""),
+            str(item.get("last_seen_at") or item.get("updated_at") or ""),
             str(item.get("gap_id") or ""),
         ),
         reverse=True,
     )
     return {
         "engagement_id": engagement_id,
-        "cluster_count": len(records),
-        "report_count": len(saved_reports),
         "gap_count": len(gaps),
         "returned_count": min(len(gaps), limit),
         "truncated_count": max(0, len(gaps) - limit),
         "gaps": gaps[:limit],
         "interpretation": (
-            "Kubernetes gaps come from the newest integrity-verified analysis per "
-            "cluster; network gaps come from saved scan-report snapshots. Report "
-            "snapshots are historical evidence and are not automatically superseded "
-            "or resolved by later reports. Gaps are requirements, not confirmed "
-            "vulnerabilities or Attack Graph relationships."
+            "Gap lifecycle state is persistent and engagement-wide. Source snapshots "
+            "update provenance and occurrence counts without silently resolving gaps. "
+            "A later observation reopens a previously resolved or inconclusive gap. "
+            "All gaps remain not_confirmed; status describes evidence collection, not "
+            "vulnerability confirmation or Attack Graph relationships."
+        ),
+    }
+
+
+@app.post("/v1/engagements/{engagement_id}/evidence-gaps/{gap_id}/status")
+def update_evidence_gap_status_endpoint(
+    engagement_id: str, gap_id: str, request: EvidenceGapStatusUpdate
+) -> dict[str, object]:
+    """Append an analyst status event without claiming vulnerability confirmation."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    _refresh_engagement_evidence_gaps(engagement_id)
+    try:
+        gap = update_engagement_evidence_gap_status(
+            engagement_id,
+            gap_id,
+            status=request.status,
+            actor=request.actor,
+            note=request.note,
+        )
+    except ValueError as exc:
+        status_code = 404 if "not found" in str(exc).lower() else 409
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "gap": gap,
+        "events": list_engagement_evidence_gap_events(engagement_id, gap_id),
+        "interpretation": (
+            "This is an evidence-collection lifecycle update only. Gaps cannot be "
+            "marked resolved until independently sourced evidence attachments and "
+            "review are available; no vulnerability or Attack Graph state is changed."
+        ),
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/evidence-gaps/{gap_id}/events")
+def evidence_gap_events_endpoint(
+    engagement_id: str, gap_id: str, limit: int = 500
+) -> dict[str, object]:
+    """Return append-only history for one engagement evidence gap."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    gap = get_engagement_evidence_gap(engagement_id, gap_id)
+    if gap is None:
+        raise HTTPException(status_code=404, detail="Evidence gap not found")
+    return {
+        "engagement_id": engagement_id,
+        "gap_id": gap_id,
+        "events": list_engagement_evidence_gap_events(
+            engagement_id, gap_id, limit=limit
         ),
     }
 
@@ -725,46 +792,26 @@ def create_task_from_evidence_gap_endpoint(
     """
     if get_engagement(engagement_id) is None:
         raise HTTPException(status_code=404, detail="Engagement not found")
-    records = _latest_kubernetes_assessment_records(engagement_id)
-    selected: dict[str, object] | None = None
+    _refresh_engagement_evidence_gaps(engagement_id)
+    selected = get_engagement_evidence_gap(engagement_id, gap_id)
     selected_record: dict[str, object] | None = None
-    for record in records:
-        analysis = record.get("analysis") or {}
-        planner = analysis.get("planner_analysis") or {}
-        for gap in planner.get("evidence_gaps", []):
-            if (
-                gap.get("gap_id") == gap_id
-                and gap.get("status") in {"unresolved", "in_progress"}
-                and gap.get("confirmation_status") == "not_confirmed"
-            ):
-                selected = gap
-                selected_record = {
-                    "source_record_type": "kubernetes_assessment_analysis",
-                    "source_record_id": record["analysis_id"],
-                    "source_record_sha256": record["analysis_sha256"],
-                    "source_digest_kind": "analysis_result",
-                }
-                break
-        if selected is not None:
-            break
-    if selected is None:
-        for report in _engagement_saved_reports(engagement_id):
-            for gap in report.evidence_gaps:
-                if (
-                    gap.gap_id == gap_id
-                    and gap.status in {"unresolved", "in_progress"}
-                    and gap.confirmation_status == "not_confirmed"
-                ):
-                    selected = gap.model_dump(mode="json")
-                    selected_record = {
-                        "source_record_type": "scan_report",
-                        "source_record_id": str(report.report_id),
-                        "source_record_sha256": report.source_sha256,
-                        "source_digest_kind": "source_artifact",
-                    }
-                    break
-            if selected is not None:
-                break
+    if (
+        selected is not None
+        and selected.get("status") in {"unresolved", "in_progress"}
+        and selected.get("confirmation_status") == "not_confirmed"
+    ):
+        selected_record = {
+            "source_record_type": selected["latest_source_record_type"],
+            "source_record_id": selected["latest_source_record_id"],
+            "source_record_sha256": selected["latest_source_record_sha256"],
+            "source_digest_kind": (
+                "analysis_result"
+                if selected["latest_source_record_type"] == "kubernetes_assessment_analysis"
+                else "source_artifact"
+            ),
+        }
+    else:
+        selected = None
     if selected is None or selected_record is None:
         raise HTTPException(status_code=404, detail="Unresolved evidence gap not found")
 
