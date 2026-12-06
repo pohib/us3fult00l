@@ -101,6 +101,188 @@ def _debian_version_compare(left: str, right: str) -> int | None:
     return _debian_part_compare(left_parts[2], right_parts[2])
 
 
+
+_APK_SUFFIX_ORDER = {
+    "alpha": 0,
+    "beta": 1,
+    "pre": 2,
+    "rc": 3,
+    "cvs": 5,
+    "svn": 6,
+    "git": 7,
+    "hg": 8,
+    "p": 9,
+}
+_APK_SUFFIX_ORDER[""] = 4
+
+
+def _apk_tokens(version: str) -> list[tuple[str, str | int]] | None:
+    """Parse the documented APK version grammar into comparison tokens."""
+    if not version or len(version) > 256:
+        return None
+    index = 0
+    tokens: list[tuple[str, str | int]] = []
+
+    def take_digits() -> str | None:
+        nonlocal index
+        start = index
+        while index < len(version) and version[index].isdigit():
+            index += 1
+        value = version[start:index]
+        if not value or len(value) > 19:
+            return None
+        return value
+
+    initial = take_digits()
+    if initial is None:
+        return None
+    tokens.append(("initial", int(initial)))
+    previous = "initial"
+
+    while index < len(version):
+        char = version[index]
+        if "a" <= char <= "z":
+            if previous not in {"initial", "digit"}:
+                return None
+            tokens.append(("letter", ord(char)))
+            index += 1
+            previous = "letter"
+        elif char == "." or char.isdigit():
+            if char == ".":
+                if previous not in {"initial", "digit"}:
+                    return None
+                index += 1
+                kind = "digit"
+            elif previous in {"initial", "digit"}:
+                kind = "digit"
+            elif previous == "suffix":
+                kind = "suffix_number"
+            else:
+                return None
+            digits = take_digits()
+            if digits is None:
+                return None
+            tokens.append((kind, digits if kind == "digit" else int(digits)))
+            previous = kind
+        elif char == "_":
+            if previous not in {"initial", "digit", "letter", "suffix", "suffix_number"}:
+                return None
+            index += 1
+            start = index
+            while index < len(version) and "a" <= version[index] <= "z":
+                index += 1
+            suffix = version[start:index]
+            if suffix not in _APK_SUFFIX_ORDER:
+                return None
+            tokens.append(("suffix", _APK_SUFFIX_ORDER[suffix]))
+            previous = "suffix"
+        elif char == "~":
+            if previous in {"commit", "revision"}:
+                return None
+            index += 1
+            start = index
+            while index < len(version) and (
+                "0" <= version[index] <= "9" or "a" <= version[index] <= "f"
+            ):
+                index += 1
+            commit = version[start:index]
+            if not commit:
+                return None
+            tokens.append(("commit", commit))
+            previous = "commit"
+        elif char == "-":
+            if previous == "revision" or not version.startswith("-r", index):
+                return None
+            index += 2
+            revision = take_digits()
+            if revision is None:
+                return None
+            tokens.append(("revision", int(revision)))
+            previous = "revision"
+        else:
+            return None
+    return tokens
+
+
+def _apk_version_compare(left: str, right: str) -> int | None:
+    """Compare Alpine APK versions using apk-tools token and suffix ordering."""
+    left_tokens = _apk_tokens(left)
+    right_tokens = _apk_tokens(right)
+    if left_tokens is None or right_tokens is None:
+        return None
+
+    for left_token, right_token in zip(left_tokens, right_tokens):
+        left_kind, left_value = left_token
+        right_kind, right_value = right_token
+        if left_kind != right_kind:
+            break
+        if left_kind == "digit":
+            left_text, right_text = str(left_value), str(right_value)
+            if left_text.startswith("0") or right_text.startswith("0"):
+                result = (left_text > right_text) - (left_text < right_text)
+            else:
+                result = (int(left_text) > int(right_text)) - (
+                    int(left_text) < int(right_text)
+                )
+        else:
+            result = (left_value > right_value) - (left_value < right_value)
+        if result:
+            return result
+    else:
+        if len(left_tokens) == len(right_tokens):
+            return 0
+        left_kind = left_tokens[len(right_tokens)][0] if len(left_tokens) > len(right_tokens) else "end"
+        right_kind = (
+            right_tokens[len(left_tokens)][0]
+            if len(right_tokens) > len(left_tokens)
+            else "end"
+        )
+        left_value = (
+            left_tokens[len(right_tokens)][1]
+            if len(left_tokens) > len(right_tokens)
+            else None
+        )
+        right_value = (
+            right_tokens[len(left_tokens)][1]
+            if len(right_tokens) > len(left_tokens)
+            else None
+        )
+        if left_kind == "suffix" and int(left_value) < _APK_SUFFIX_ORDER[""]:
+            return -1
+        if right_kind == "suffix" and int(right_value) < _APK_SUFFIX_ORDER[""]:
+            return 1
+        token_order = {
+            "initial": 0,
+            "digit": 1,
+            "letter": 2,
+            "suffix": 3,
+            "suffix_number": 4,
+            "commit": 5,
+            "revision": 6,
+            "end": 7,
+        }
+        left_order = token_order[left_kind]
+        right_order = token_order[right_kind]
+        return -1 if left_order > right_order else 1
+
+    # The first differing token kinds use apk-tools' reverse token ordering.
+    token_order = {
+        "initial": 0,
+        "digit": 1,
+        "letter": 2,
+        "suffix": 3,
+        "suffix_number": 4,
+        "commit": 5,
+        "revision": 6,
+        "end": 7,
+    }
+    if left_kind == "suffix" and int(left_value) < _APK_SUFFIX_ORDER[""]:
+        return -1
+    if right_kind == "suffix" and int(right_value) < _APK_SUFFIX_ORDER[""]:
+        return 1
+    return -1 if token_order[left_kind] > token_order[right_kind] else 1
+
+
 def _purl_distro_ecosystem(value: str | None) -> str | None:
     if not isinstance(value, str) or not value.startswith("pkg:deb/"):
         return None
