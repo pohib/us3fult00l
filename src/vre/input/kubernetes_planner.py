@@ -1,7 +1,7 @@
 """Deterministic follow-up planning for persisted Kubernetes assessment evidence."""
 from __future__ import annotations
 
-import hashlib
+from hashlib import sha256
 from typing import Any
 
 from vre.core.models import (
@@ -25,7 +25,7 @@ def _identity(path: dict[str, Any]) -> tuple[str, str, str | None, str | None]:
 
 
 def _stable_id(material: str) -> str:
-    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:20]
+    return sha256(material.encode("utf-8")).hexdigest()[:20]
 
 
 def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
@@ -167,7 +167,6 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
                 "unavailable, and inconclusive observations as such; do not promote "
                 "this candidate to confirmed from static RBAC configuration."
             ),
-            "evidence_gap_id": gap_id,
         })
 
     # Temporal evidence is planned as a separate gap class. It must not be
@@ -248,7 +247,6 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
                 "Obtain the missing evidence and rerun the Kubernetes assessment; "
                 "keep unresolved links as hypotheses."
             ),
-            "evidence_gap_id": chain_id,
         })
         temporal_gaps += 1
 
@@ -295,7 +293,8 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
             evidence_record_count=evidence_count,
             unresolved_gap_count=gap_count,
             notes=[
-                "Coverage is limited to objects and relationships present in the supplied snapshots.",
+                "Coverage is limited to objects and relationships present in "
+                "the supplied snapshots.",
                 "An assessed dimension does not imply exhaustive Kubernetes testing.",
             ],
         ))
