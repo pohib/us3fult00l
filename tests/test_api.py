@@ -2550,8 +2550,7 @@ def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
 def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifacts() -> None:
     from sqlalchemy.exc import DBAPIError
 
-    from vre.storage import _connect
-    from vre.storage import save_task_artifact
+    from vre.storage import _connect, save_task_artifact
 
     project = client.post("/v1/projects", json={"name": "Core result provenance"}).json()
     engagement = client.post(
