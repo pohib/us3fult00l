@@ -1851,6 +1851,33 @@ def test_evidence_gap_task_bridge_rejects_missing_or_reserved_provenance(
     )
     assert missing.status_code == 404
 
+    monkeypatch.setattr(
+        "vre.api.app._latest_kubernetes_assessment_records",
+        lambda engagement_id, cluster_id=None: [{
+            "analysis": {"planner_analysis": {"evidence_gaps": [{
+                "gap_id": "gap-k8s-002",
+                "domain": "kubernetes_rbac",
+                "source_ref": "kubernetes://cluster-a/assessment",
+                "status": "unresolved",
+                "confirmation_status": "not_confirmed",
+            }]}},
+            "analysis_id": "analysis-002",
+            "analysis_sha256": "b" * 64,
+            "cluster_id": "cluster-a",
+        }],
+    )
+    reserved = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps/"
+        "gap-k8s-002/tasks",
+        json={
+            **payload,
+            "idempotency_key": "gap-task-003",
+            "input_data": {"aptt_evidence_gap": {"gap_id": "forged"}},
+        },
+    )
+    assert reserved.status_code == 422
+
+
 def test_kubernetes_unified_analysis_api_rejects_naive_capture_times() -> None:
     from vre.storage import create_engagement, create_project
 

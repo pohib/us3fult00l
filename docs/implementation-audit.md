@@ -834,6 +834,8 @@ The expanded regression set also verifies that a child event with the right UID 
   - GET /v1/engagements/{engagement_id}/coverage
 - Projections use only the newest integrity-verified immutable Kubernetes analysis per cluster, avoiding accidental aggregation of stale historical gaps as current state.
 - Coverage counts are evidence counts and unresolved gaps, not percentages or claims of exhaustive testing. The projection preserves per-cluster analysis IDs and result hashes.
-- No gap status is changed by retrieval. No task is created, no command is executed, and no Finding or Attack Graph edge is materialized.
-- Regression tests cover the canonical schema, recommendation linkage, latest-analysis projection, and API aggregation.
-- Remaining: generalize evidence-gap producers across non-Kubernetes domains; add an explicit operator-selected recommendation-to-task bridge that delegates all decisions to the normal task, Scope, impact, mode, approval, and audit lifecycle.
+- Retrieval is read-only and never changes gap status. A separate POST /v1/engagements/{engagement_id}/evidence-gaps/{gap_id}/tasks endpoint now supports an explicit operator-selected task handoff.
+- The handoff requires the operator to provide the concrete target, action, tool ID, actor, and idempotency key. It links immutable gap/analysis provenance into task input, reserves that provenance field against caller spoofing, and delegates creation to the existing create_task path.
+- Scope mode, allowlist evaluation, execution-impact ceiling, operating mode, approval requirements, idempotency, and task audit events are therefore evaluated by the same lifecycle as ordinary tasks. The bridge does not dispatch a command, create an executable recommendation, or silently resolve the source gap.
+- Regression tests cover missing/stale gaps, reserved provenance, task provenance, and the normal task policy decision.
+- Remaining: generalize evidence-gap producers across non-Kubernetes domains and ingest independent evidence to resolve gaps only when explicit requirements are satisfied.
