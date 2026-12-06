@@ -978,3 +978,12 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Reaffirmed the delivery order: finish Milestone 7, complete remaining required Milestones 0–6, complete standalone/autonomous desktop delivery, and implement optional local LLM integration last.
 - Broad GUI feature work and Tauri migration are explicitly deferred until Core exit gates, headless CLI parity, PostgreSQL/recovery/security gates, and documentation accuracy are satisfied. Existing PySide6 is retained as a transitional fallback and receives only critical fixes/maintenance meanwhile.
 - The Tauri 2 + React + TypeScript target architecture remains selected; no Core logic is to be ported into the frontend.
+
+
+## Headless CLI Task handoff and result inspection — 2026-12-06
+
+- Added shared `vre.core.task_handoff.handoff_core_operation_plan`, used by both the API endpoint and CLI.
+- `aptt operations handoff` requires engagement, plan, target, tool, idempotency key and actor. Optional approval and third-party flags are explicit. It creates a Task but never dispatches it.
+- `aptt operations task-results` returns the plan-scoped Task results and artifact integrity metadata.
+- CLI regression coverage verifies Task lineage, `awaiting_operator` status, no automatic execution and result retrieval.
+- This is headless CLI parity for plan handoff/result inspection, not completion of all Milestone 7 parity requirements.

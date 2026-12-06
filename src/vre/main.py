@@ -24,6 +24,7 @@ from vre.core.exceptions import ScanParseError
 from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport, ServiceResearch
 from vre.core.operations import build_operation_plan, list_core_operations
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
+from vre.core.task_handoff import handoff_core_operation_plan
 from vre.core.tasks import TaskAction, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
@@ -69,6 +70,7 @@ from vre.storage import (
     list_asset_relationships,
     list_assets,
     list_core_operation_plans,
+    list_core_operation_task_results,
     list_core_task_artifact_reviews,
     list_engagements,
     list_finding_events,
@@ -265,6 +267,22 @@ def _build_parser() -> argparse.ArgumentParser:
     operation_history.add_argument("--engagement-id", required=True)
     operation_history.add_argument("--operation-id")
     operation_history.add_argument("--limit", type=int, default=100)
+    operation_handoff = operation_sub.add_parser(
+        "handoff", help="Create a Task from a ready Core plan without dispatching it."
+    )
+    operation_handoff.add_argument("--engagement-id", required=True)
+    operation_handoff.add_argument("--plan-id", required=True)
+    operation_handoff.add_argument("--target", required=True)
+    operation_handoff.add_argument("--tool-id", required=True)
+    operation_handoff.add_argument("--idempotency-key", required=True)
+    operation_handoff.add_argument("--created-by", required=True)
+    operation_handoff.add_argument("--approval-required", action="store_true")
+    operation_handoff.add_argument("--third-party", choices=("true", "false"))
+    operation_results = operation_sub.add_parser(
+        "task-results", help="Show Task results and artifact integrity for one Core plan."
+    )
+    operation_results.add_argument("--engagement-id", required=True)
+    operation_results.add_argument("--plan-id", required=True)
     operation_review = operation_sub.add_parser(
         "review-artifact", help="Accept or reject one Core Task artifact as evidence."
     )
@@ -1152,6 +1170,42 @@ def run(argv: Sequence[str] | None = None) -> None:
                     limit=args.limit,
                 )
                 print(json.dumps(plans, ensure_ascii=False, indent=2))
+            elif args.operation_action == "task-results":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                results = list_core_operation_task_results(
+                    args.engagement_id, args.plan_id
+                )
+                print(json.dumps(
+                    {"task_results": results, "evidence_promotion": "requires_semantic_review"},
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ))
+            elif args.operation_action == "handoff":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                stored_plan = get_core_operation_plan(args.engagement_id, args.plan_id)
+                if stored_plan is None:
+                    raise ValueError("Core operation plan was not found in this engagement.")
+                handoff = handoff_core_operation_plan(
+                    engagement_id=args.engagement_id,
+                    engagement=engagement,
+                    stored_plan=stored_plan,
+                    target=args.target,
+                    tool_id=args.tool_id,
+                    idempotency_key=args.idempotency_key,
+                    created_by=args.created_by,
+                    approval_required=args.approval_required,
+                    third_party=(
+                        None if args.third_party is None else args.third_party == "true"
+                    ),
+                )
+                print(json.dumps(
+                    handoff, ensure_ascii=False, indent=2, default=str
+                ))
             elif args.operation_action == "reviews":
                 engagement = get_engagement(args.engagement_id)
                 if engagement is None:

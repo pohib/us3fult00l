@@ -1640,3 +1640,11 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - Complete autonomous desktop deployment and platform packaging before optional Milestone 8. Milestone 8 remains the final optional LLM integration and must not be a dependency of the standalone product.
 - Until the gates are met, the next engineering work should be Core, CLI/API contracts, tests, security/reliability, and documentation—not new GUI screens.
 
+
+
+### Headless CLI Task handoff and result inspection — 2026-12-06
+
+- Added `aptt operations handoff` to create a Task from an integrity-verified ready Core plan without dispatching it.
+- API and CLI now share one Core handoff service, preventing policy and lineage behavior from diverging between clients.
+- Added `aptt operations task-results` to inspect lifecycle-persisted results and integrity-checked artifact metadata for the exact plan.
+- Both commands preserve the existing Task Manager gates; result artifacts remain ineligible as Evidence until the append-only semantic review accepts an operation-declared category.

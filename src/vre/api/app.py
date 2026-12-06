@@ -46,6 +46,7 @@ from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
 from vre.core.operations import build_operation_plan, list_core_operations
 from vre.core.planner import build_engagement_follow_up_plan
+from vre.core.task_handoff import handoff_core_operation_plan
 from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
@@ -1117,11 +1118,7 @@ def core_operation_plan_task_results_endpoint(
         "engagement_id": engagement_id,
         "plan_id": plan_id,
         "task_results": results,
-        "evidence_promotion": "requires_semantic_review",
-    }
-
-
-@app.post(
+    @app.post(
     "/v1/engagements/{engagement_id}/operation-plans/{plan_id}/tasks"
 )
 def core_operation_plan_task_handoff_endpoint(
@@ -1129,83 +1126,28 @@ def core_operation_plan_task_handoff_endpoint(
     plan_id: str,
     request: CoreOperationTaskHandoffRequest,
 ) -> dict[str, object]:
-    """Create an explicitly requested Task from a ready immutable Core plan.
-
-    The operation's action category is server-derived. The normal Task Manager
-    rechecks engagement state, Scope, impact ceiling, and operating-mode gates.
-    This endpoint never starts or dispatches the task.
-    """
+    """Create an explicitly requested Task from a ready immutable Core plan."""
     engagement = get_engagement(engagement_id)
     if engagement is None:
         raise HTTPException(status_code=404, detail="Engagement not found")
-    if engagement.status != "active":
-        raise HTTPException(status_code=409, detail="Engagement is not active")
     stored = get_core_operation_plan(engagement_id, plan_id)
     if stored is None:
         raise HTTPException(status_code=404, detail="Core operation plan not found")
-    plan = stored.get("plan")
-    if not isinstance(plan, dict) or plan.get("status") != "ready_for_analysis":
-        raise HTTPException(
-            status_code=409,
-            detail="Only a ready Core operation plan can be handed to Task Manager.",
-        )
-    operation_id = str(stored.get("operation_id") or "")
-    operation = next(
-        (
-            item for item in list_core_operations()
-            if item.get("operation_id") == operation_id
-        ),
-        None,
-    )
-    if operation is None or stored.get("entry_point") not in operation["entry_points"]:
-        raise HTTPException(
-            status_code=409,
-            detail="Stored plan no longer matches a registered Core operation.",
-        )
-    saved_request = stored.get("request")
-    operator_inputs = (
-        saved_request.get("inputs", {})
-        if isinstance(saved_request, dict)
-        else {}
-    )
-    if not isinstance(operator_inputs, dict):
-        operator_inputs = {}
-    task_input = {
-        "aptt_core_operation": {
-            "plan_id": plan_id,
-            "plan_sha256": stored["plan_sha256"],
-            "operation_id": operation_id,
-            "entry_point": stored["entry_point"],
-        },
-        "operator_inputs": operator_inputs,
-    }
     try:
-        task = create_task(
+        return handoff_core_operation_plan(
             engagement_id=engagement_id,
-            task_type="core_operation",
+            engagement=engagement,
+            stored_plan=stored,
             target=request.target,
-            action=operation["action_category"],
             tool_id=request.tool_id,
             idempotency_key=request.idempotency_key,
             created_by=request.created_by,
-            input_data=task_input,
             approval_required=request.approval_required,
             third_party=request.third_party,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return {
-        "task": task.model_dump(mode="json"),
-        "plan": {
-            "plan_id": plan_id,
-            "plan_sha256": stored["plan_sha256"],
-            "operation_id": operation_id,
-            "entry_point": stored["entry_point"],
-        },
-        "handoff": {
-            "scope_rechecked": True,
-            "impact_profile_rechecked": True,
-            "operating_mode_applied": True,
+e,
             "automatic_execution": False,
         },
     }

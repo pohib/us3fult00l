@@ -73,6 +73,38 @@ def test_cli_core_operation_registry_and_selected_operation_plan(capsys, monkeyp
     assert plan["selected_operation"] == "kubernetes.rbac_path_review"
     assert plan["execution_gate"]["automatic_execution"] is False
     assert plan["plan_id"]
+
+    run([
+        "operations", "handoff",
+        "--engagement-id", engagement.engagement_id,
+        "--plan-id", plan["plan_id"],
+        "--target", "198.51.100.60",
+        "--tool-id", "kubectl",
+        "--idempotency-key", "cli-core-handoff-001",
+        "--created-by", "cli-operator",
+    ])
+    handoff = json.loads(capsys.readouterr().out)
+    assert handoff["task"]["status"] == "awaiting_operator"
+    assert handoff["task"]["action"] == "passive_collection"
+    assert handoff["task"]["input"]["aptt_core_operation"] == {
+        "plan_id": plan["plan_id"],
+        "plan_sha256": plan["plan_sha256"],
+        "operation_id": "kubernetes.rbac_path_review",
+        "entry_point": "kubernetes_inventory",
+    }
+    assert handoff["handoff"]["automatic_execution"] is False
+
+    run([
+        "operations", "task-results",
+        "--engagement-id", engagement.engagement_id,
+        "--plan-id", plan["plan_id"],
+    ])
+    task_results = json.loads(capsys.readouterr().out)
+    assert task_results["evidence_promotion"] == "requires_semantic_review"
+    assert [item["task_id"] for item in task_results["task_results"]] == [
+        handoff["task"]["task_id"]
+    ]
+
     run(["operations", "history", "--engagement-id", engagement.engagement_id])
     history = json.loads(capsys.readouterr().out)
     assert [item["plan_id"] for item in history] == [plan["plan_id"]]
