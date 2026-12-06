@@ -1086,6 +1086,8 @@ def test_cli_unified_kubernetes_analysis_combines_rbac_changes_and_audit(
     assert output["rbac_analysis"]["analysis_kind"] == "static_inventory_rbac"
     assert output["rbac_analysis"]["snapshot_delta"]["analysis_kind"] == "rbac_snapshot_delta"
     assert output["workload_changes"]["count"] == 1
+    assert output["workload_service_account_analysis"]["workload_count"] == 1
+    assert output["workload_service_account_analysis"]["attack_graph_edges_created"] is False
     assert output["audit_analysis"]["correlation_count"] == 1
     assert output["runtime_analysis"]["correlation_count"] == 1
     assert output["controller_analysis"]["chain_count"] == 1
