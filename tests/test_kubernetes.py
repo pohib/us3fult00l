@@ -549,6 +549,8 @@ def test_rolebinding_cannot_create_cluster_scoped_rbac_mutation_candidates() -> 
     } == {
         ("rbac_role_mutation", "Role", "team-a"),
         ("rbac_binding_mutation", "RoleBinding", "team-a"),
+        ("rbac_bind", "Role", "team-a"),
+        ("rbac_escalate", "Role", "team-a"),
     }
 
 
