@@ -13,7 +13,7 @@ import httpx
 
 from vre.cache import get_cached_payload, set_cached_payload
 from vre.config import settings
-from vre.core.exceptions import SourceUnavailableError
+from vre.core.exceptions import SourceNotFoundError, SourceUnavailableError
 from vre.sources.http import request_json
 
 RED_HAT_VEX_FEED = "https://security.access.redhat.com/data/csaf/v2/vex-feed"
@@ -346,19 +346,23 @@ class RedHatVexClient:
             f"cve-{match.group('year')}-{match.group('number')}.json"
         )
 
-    def fetch_by_cve(self, cve_id: str) -> RedHatVexDocument:
+    def fetch_by_cve(self, cve_id: str) -> RedHatVexDocument | None:
+        """Return None only when Red Hat confirms that no per-CVE document exists."""
         url = self.document_url(cve_id)
         cache_key = "redhat:csaf:vex:" + cve_id.upper()
         cached = get_cached_payload(cache_key)
         if isinstance(cached, dict):
             payload = cached
         else:
-            payload = request_json(
-                self._client,
-                url,
-                source="Red Hat CSAF VEX",
-                max_response_bytes=_MAX_DOCUMENT_BYTES,
-            )
+            try:
+                payload = request_json(
+                    self._client,
+                    url,
+                    source="Red Hat CSAF VEX",
+                    max_response_bytes=_MAX_DOCUMENT_BYTES,
+                )
+            except SourceNotFoundError:
+                return None
             set_cached_payload(cache_key, payload, 6 * 60 * 60)
         return parse_redhat_vex(payload, cve_id, source_url=url)
 
