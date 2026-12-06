@@ -666,3 +666,8 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Action grants now preserve resourceNames only for request verbs where Kubernetes can apply a name constraint. Collection `create` and `deletecollection` candidates remain unbound to a specific object name; named operations retain exact names.
 - Name-restricted `list`/`watch` action candidates explicitly record the requirement for a matching `metadata.name` field selector.
 - Regression tests cover create-versus-update behavior and name-restricted list/watch action grants. The identity and action grants remain independent; Kubernetes' constrained impersonation model does not pair a specific action grant with one particular impersonated identity.
+
+
+### Constrained ServiceAccount identity namespace semantics (2026-12-06)
+
+For `authentication.k8s.io` `impersonate:serviceaccount`, evaluate the identity permission against the RoleBinding's namespace (or cluster scope for ClusterRoleBinding), while keeping the impersonated ServiceAccount namespace unresolved unless independently evidenced. The RoleBinding namespace is the scope of the grant, not proof of the target ServiceAccount's namespace. The analyzer therefore preserves an explicit `resourceNames` target name without assigning the binding namespace to the target identity. This distinction follows the Kubernetes constrained-impersonation example where the identity Role/RoleBinding is in `default` and the target ServiceAccount may be in `production`. Candidate status remains `potential`.
