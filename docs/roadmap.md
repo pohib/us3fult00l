@@ -1415,3 +1415,10 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Evaluate constrained ServiceAccount identity permissions in the RoleBinding's grant namespace without incorrectly assigning that namespace to the target ServiceAccount; retain the target namespace as unknown absent separate evidence.
 - [x] Re-evaluate constrained action grants against their own RoleBinding/ClusterRoleBinding scope and resourceNames before emitting candidate paths.
 - [x] Restrict `impersonate:associated-node` candidates to ServiceAccount subjects; retain the node-name extra and matching Node identity as explicit missing runtime evidence.
+
+### Kubernetes workload Pod-template control — 2026-12-06
+
+- [x] Detect create/update/patch grants on supported workload resources in the correct API groups.
+- [x] Preserve collection-create name semantics, exact update/patch resourceNames, and RoleBinding/ClusterRoleBinding scope.
+- [x] Emit potential paths for workload Pod-template control without asserting a chosen ServiceAccount or successful runtime identity change.
+- [ ] Add workload-template diffing and correlate accepted mutations with controller-created Pods, admission decisions, and runtime identity evidence.
