@@ -345,7 +345,8 @@ def analyze_kubernetes_privilege_paths(
                 for target_name in (None, *grant.resource_names):
                     allowed_verbs = tuple(
                         verb for verb in ("create", "update", "patch")
-                        if grant_allows_resource(
+                        if (verb != "create" or target_name is None)
+                        and grant_allows_resource(
                             grant, verb=verb, api_group="rbac.authorization.k8s.io",
                             resource=resource, namespace=target_namespace,
                             resource_name=target_name,

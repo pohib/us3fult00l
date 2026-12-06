@@ -621,13 +621,13 @@ def test_kubernetes_rbac_mutation_paths_preserve_resource_name_targets() -> None
                     "apiGroups": ["rbac.authorization.k8s.io"],
                     "resources": ["roles"],
                     "resourceNames": ["payments-admin"],
-                    "verbs": ["update", "bind"],
+                    "verbs": ["create", "update", "bind"],
                 },
                 {
                     "apiGroups": ["rbac.authorization.k8s.io"],
                     "resources": ["rolebindings"],
                     "resourceNames": ["payments-binding"],
-                    "verbs": ["patch"],
+                    "verbs": ["create", "patch"],
                 },
             ],
         },
@@ -651,10 +651,12 @@ def test_kubernetes_rbac_mutation_paths_preserve_resource_name_targets() -> None
     role_binds = [path for path in paths if path.path_kind == "rbac_bind"]
     binding_mutations = [path for path in paths if path.path_kind == "rbac_binding_mutation"]
     assert [(path.target_name, path.required_permissions) for path in role_mutations] == [
+        (None, ("create roles",)),
         ("payments-admin", ("update roles",)),
     ]
     assert [path.target_name for path in role_binds] == ["payments-admin"]
     assert [(path.target_name, path.required_permissions) for path in binding_mutations] == [
+        (None, ("create rolebindings",)),
         ("payments-binding", ("patch rolebindings",)),
     ]
 

@@ -622,3 +622,6 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 
 
 - A ServiceAccount impersonation candidate with no imported ServiceAccount object retains the RoleBinding namespace instead of losing its namespace boundary; cluster-bound candidates remain explicitly unscoped by namespace.
+
+
+- Collection-create RBAC candidates are emitted once with an unknown target name even when the rule also carries resourceNames; name-bound update/patch/bind/escalate candidates remain separate and exact.
