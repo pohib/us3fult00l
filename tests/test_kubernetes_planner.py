@@ -25,7 +25,10 @@ def _analysis() -> dict[str, object]:
                     "role_uid": "role-1",
                     "rule_index": 0,
                     "conditions": ["API server authorization must allow the request"],
-                    "missing_evidence": ["observed authorization decision", "credential possession"],
+                    "missing_evidence": [
+                        "observed authorization decision",
+                        "credential possession",
+                    ],
                 },
                 {
                     "path_kind": "read_secrets",
