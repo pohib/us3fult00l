@@ -8,11 +8,13 @@ from vre.sources.redhat_csaf import RedHatVexStatus
 
 
 def component(
-    purl="pkg:rpm/redhat/kernel@5.14.0-1.el9?arch=x86_64&epoch=0",
+    purl=None,
     *,
     cpe="cpe:/o:redhat:enterprise_linux:9",
     version="5.14.0-1.el9",
 ):
+    if purl is None:
+        purl = f"pkg:rpm/redhat/kernel@{version}?arch=x86_64&epoch=0"
     return ComponentFingerprint(
         name="kernel",
         version=version,
