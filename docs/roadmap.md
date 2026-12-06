@@ -1710,6 +1710,7 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 
 - [x] Implement deterministic exact-digest joins from SBOM-declared image digests through Docker image RepoDigests and image config IDs to running container Image IDs.
 - [x] Require SHA-256 verification of the original Docker image and container inventory bytes before deriving attributions.
-- [x] Preserve the component reference, exact manifest/config/container identities, source digests, and explicit evidence-chain description in each result.
+- [x] Preserve the component reference, exact manifest/config/container identities, Docker inventory source digests, and explicit evidence-chain description in each result.
+- [x] Keep SBOM artifact provenance out of the resolver result until it can be bound to the integrity-verified persisted SBOM document; do not trust arbitrary metadata.raw fields as source hashes.
 - [x] Reject mutable tags, non-running containers, mismatched manifest digests, mismatched config IDs, and tampered inventory payloads.
 - [ ] Persist results as idempotent engagement-scoped `runs_component` relationships and trigger recomputation on either evidence arrival.

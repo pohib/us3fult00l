@@ -28,7 +28,6 @@ class RuntimeComponentAttribution(BaseModel):
     manifest_digest: str
     image_config_digest: str
     container_id: str
-    sbom_source_sha256: str
     image_inventory_sha256: str
     container_inventory_sha256: str
     evidence_chain: list[str]
@@ -123,8 +122,6 @@ def derive_runtime_component_attributions(
                     manifest_digest=manifest,
                     image_config_digest=container.image_config_digest,
                     container_id=container.container_id,
-                    sbom_source_sha256=sbom_document.raw.get("source_sha256", "")
-                    if isinstance(sbom_document.raw.get("source_sha256"), str) else "",
                     image_inventory_sha256=image_inventory.source_sha256,
                     container_inventory_sha256=container_inventory.source_sha256,
                     evidence_chain=[

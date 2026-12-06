@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 
 from vre.core.models import ComponentFingerprint, SBOMDocumentMetadata
@@ -18,8 +17,7 @@ def _sbom(*digests: str) -> SBOMDocumentMetadata:
     return SBOMDocumentMetadata(
         format="cyclonedx",
         image_digests=list(digests),
-        raw={"source_sha256": "sbom-artifact-sha"},
-    )
+        )
 
 
 def _images(repo_digests: list[str] | None = None):

@@ -1159,3 +1159,11 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Both Docker inventory payloads are re-hashed and checked against their parser-provided SHA-256 before correlation. Each derived result retains component identity, manifest/config/container IDs, inventory source hashes, and the explicit evidence chain.
 - Added regression coverage for the positive exact chain and negative tag-only, non-running, manifest mismatch, config mismatch, and tampered-source cases.
 - This commit adds the deterministic resolver only. Engagement persistence as stable, append-only `runs_component` relationships and order-independent recomputation remain open; the resolver does not claim process-level package loading or runtime exploitability.
+
+
+## 2026-12-06 — Correct runtime attribution lint and SBOM provenance boundary
+
+- Fixed the import ordering and unused import reported by the `quality` job's Ruff step, which had prevented the test suite from running on commit `33a37ba5`.
+- Removed the resolver's unverified `sbom_source_sha256` value: `SBOMDocumentMetadata.raw` is normalized document metadata, not an integrity-backed artifact record, and the previous test fixture demonstrated that an arbitrary string could be presented as a source hash.
+- The resolver continues to verify the exact original bytes of both Docker inventories. SBOM artifact digest binding is explicitly deferred to the engagement persistence layer, which must load the trusted report/source-artifact record rather than accept a caller-provided metadata field.
+- This is a correctness and CI-gate repair; it does not claim that runtime attribution is persisted or that tests passed before CI reruns.
