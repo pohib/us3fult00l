@@ -5,11 +5,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from vre.core.operating import StealthStrategy
-
 from vre.core.assets import AssetConfidence, AssetType
 from vre.core.findings import FindingStatus
 from vre.core.models import ResearchReport, ScanInput
+from vre.core.operating import StealthStrategy
 from vre.core.scope import ScopeAction, ScopeMode, ScopeRule
 from vre.core.tasks import TaskAction
 
