@@ -278,8 +278,8 @@ def build_operation_plan(
         context_bindings = (
             ("kubernetes.", "cluster_id", "cluster_id"),
             ("network.", "target", "target"),
-            ("web.", "base_url", "target"),
-            ("source.", "source_ref", "target"),
+            ("web.", "base_url", "base_url"),
+            ("source.", "source_ref", "source_ref"),
         )
         binding = next(
             (item for item in context_bindings if key.startswith(item[0])),
