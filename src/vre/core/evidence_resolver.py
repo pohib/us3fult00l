@@ -51,17 +51,11 @@ def resolve_core_evidence_sources(
             ):
                 raise ValueError("SBOM evidence failed ownership or integrity validation.")
             document_format = str(document.get("format", "")).lower()
-            raw_document = document.get("raw")
-            if not isinstance(raw_document, dict):
-                raise ValueError("SBOM evidence has no preserved source document.")
-            components = raw_document.get("components")
-            packages = raw_document.get("packages")
-            if document_format == "cyclonedx" and not isinstance(components, list):
-                raise ValueError("CycloneDX evidence has no normalized component inventory.")
-            if document_format == "spdx" and not isinstance(packages, list):
-                raise ValueError("SPDX evidence has no normalized package inventory.")
+            components = record.get("components")
             if document_format not in {"cyclonedx", "spdx"}:
                 raise ValueError("SBOM evidence uses an unsupported normalized format.")
+            if not isinstance(components, list):
+                raise ValueError("SBOM evidence has no normalized component inventory.")
             item = resolved.setdefault(
                 "source.components",
                 {"resolver": "engagement_sbom_artifact", "sources": []},
@@ -76,9 +70,7 @@ def resolve_core_evidence_sources(
                 "media_type": record.get("media_type"),
                 "source_name": record.get("source_name"),
                 "document_format": document_format,
-                "component_count": (
-                    len(components) if isinstance(components, list) else len(packages)
-                ),
+                "component_count": len(components),
                 "integrity_verified": True,
                 "ownership_verified": True,
             })
