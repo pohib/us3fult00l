@@ -335,7 +335,7 @@ def resolve_core_evidence_sources(
                 or hashlib.sha256(content).hexdigest() != digest
                 or record.get("size_bytes") != len(content)
                 or not isinstance(report, dict)
-                or report.get("parser") != "source_code"
+                or report.get("parser") not in {"source_code", "sarif"}
                 or report.get("source_sha256") != digest
                 or source_ref != expected_source_ref
             ):
@@ -347,58 +347,110 @@ def resolve_core_evidence_sources(
                 content.decode("utf-8")
             except UnicodeDecodeError as exc:
                 raise ValueError("Source-code report artifact is not valid UTF-8.") from exc
+            parser_name = str(report["parser"])
             findings = report.get("findings")
             if not isinstance(findings, list) or not findings:
                 raise ValueError("Source-code report has no normalized security findings.")
             normalized_findings: list[dict[str, object]] = []
             all_cwe_ids: set[str] = set()
+            tool_names: set[str] = set()
             for finding in findings:
                 if (
                     not isinstance(finding, dict)
-                    or finding.get("source") != "aptt_source_analysis"
+                    or not isinstance(finding.get("source"), str)
+                    or not finding["source"].strip()
                     or not isinstance(finding.get("finding_id"), str)
                     or not finding["finding_id"].strip()
-                    or not isinstance(finding.get("matched_at"), str)
                     or not isinstance(finding.get("cwe_ids"), list)
-                    or not finding["cwe_ids"]
                     or not isinstance(finding.get("raw"), dict)
                 ):
                     raise ValueError("Source-code report contains an invalid normalized finding.")
                 raw = finding["raw"]
-                location = raw.get("location")
-                if (
-                    not isinstance(location, dict)
-                    or not isinstance(location.get("file"), str)
-                    or not isinstance(location.get("line"), int)
-                    or location["line"] < 1
-                    or not isinstance(location.get("column"), int)
-                    or location["column"] < 0
-                ):
-                    raise ValueError("Source-code finding has invalid file/line provenance.")
                 cwe_ids = finding["cwe_ids"]
                 if not all(
                     isinstance(value, str) and re.fullmatch(r"CWE-[0-9]+", value)
                     for value in cwe_ids
                 ):
                     raise ValueError("Source-code finding contains an invalid CWE identifier.")
+                if parser_name == "source_code":
+                    if (
+                        finding["source"] != "aptt_source_analysis"
+                        or not cwe_ids
+                        or not isinstance(finding.get("matched_at"), str)
+                    ):
+                        raise ValueError(
+                            "Internal source-analysis finding is missing its analyzer identity."
+                        )
+                    location = raw.get("location")
+                    if (
+                        not isinstance(location, dict)
+                        or not isinstance(location.get("file"), str)
+                        or not isinstance(location.get("line"), int)
+                        or location["line"] < 1
+                        or not isinstance(location.get("column"), int)
+                        or location["column"] < 0
+                    ):
+                        raise ValueError(
+                            "Source-code finding has invalid file/line provenance."
+                        )
+                    normalized_location = dict(location)
+                else:
+                    locations = raw.get("sarif_locations")
+                    location = locations[0] if isinstance(locations, list) and locations else None
+                    if (
+                        not isinstance(location, dict)
+                        or not isinstance(location.get("uri"), str)
+                        or not location["uri"].strip()
+                        or not isinstance(location.get("startLine"), int)
+                        or location["startLine"] < 1
+                    ):
+                        raise ValueError(
+                            "SARIF source finding has no valid physical file/line location."
+                        )
+                    start_column = location.get("startColumn", 1)
+                    if not isinstance(start_column, int) or start_column < 1:
+                        raise ValueError("SARIF source finding has an invalid start column.")
+                    normalized_location = {
+                        "file": location["uri"],
+                        "line": location["startLine"],
+                        "column": start_column - 1,
+                        "column_base": "zero",
+                    }
+                    if isinstance(location.get("snippet"), str):
+                        normalized_location["snippet"] = location["snippet"]
+                    if not isinstance(finding.get("matched_at"), str):
+                        raise ValueError("SARIF source finding is missing its artifact URI.")
                 all_cwe_ids.update(cwe_ids)
-                normalized_findings.append({
+                tool_names.add(finding["source"])
+                normalized: dict[str, object] = {
                     "finding_id": finding["finding_id"],
+                    "source": finding["source"],
                     "title": finding.get("title"),
                     "description": finding.get("description"),
                     "severity": finding.get("severity"),
-                    "matched_at": finding["matched_at"],
+                    "matched_at": finding.get("matched_at"),
                     "cwe_ids": list(cwe_ids),
+                    "cve_ids": finding.get("cve_ids", []),
                     "tags": finding.get("tags", []),
-                    "location": dict(location),
+                    "location": normalized_location,
                     "confidence": raw.get("confidence"),
                     "status": raw.get("status"),
-                    "validation_guidance": raw.get("validation_guidance"),
-                    "django_route_context": raw.get("django_route_context"),
-                    "django_security_context": raw.get("django_security_context"),
-                    "django_object_access_context": raw.get("django_object_access_context"),
-                    "drf_object_access_chain": raw.get("drf_object_access_chain"),
-                })
+                }
+                if parser_name == "source_code":
+                    for key in (
+                        "validation_guidance",
+                        "django_route_context",
+                        "django_security_context",
+                        "django_object_access_context",
+                        "drf_object_access_chain",
+                    ):
+                        if key in raw:
+                            normalized[key] = raw[key]
+                else:
+                    for key in ("sarif_rule", "sarif_code_flows", "sarif_related_locations"):
+                        if key in raw:
+                            normalized[key] = raw[key]
+                normalized_findings.append(normalized)
             provenance = {
                 "source_type": "source_code_report_artifact",
                 "source_id": str(report_id),
@@ -408,8 +460,13 @@ def resolve_core_evidence_sources(
                 "artifact_size_bytes": len(content),
                 "media_type": record.get("media_type"),
                 "source_name": record.get("source_name") or report.get("source_name"),
-                "parser": "source_code",
-                "analysis_kind": "deterministic_static_source_analysis",
+                "parser": parser_name,
+                "analysis_kind": (
+                    "deterministic_static_source_analysis"
+                    if parser_name == "source_code"
+                    else "sarif_static_analysis"
+                ),
+                "tools": sorted(tool_names),
                 "finding_count": len(normalized_findings),
                 "cwe_ids": sorted(all_cwe_ids),
                 "findings": normalized_findings,

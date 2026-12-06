@@ -1081,8 +1081,8 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 ## 2026-12-06 — Source Code report Evidence resolver
 
 - Added `source.code_review` to the deterministic Core operation registry. It requires an explicit `source_ref` and trusted `source.findings`; it is analysis-only and does not execute target code.
-- Added the `source_code_report_artifact` source type. Resolution is limited to a source-code report owned by the active Engagement, with exact report reference, original source-byte SHA-256/size, normalized report metadata digest, and parser identity checks.
-- Every normalized finding must retain its source analyzer identity, finding ID, CWE identifier, and valid file/line/column provenance. Empty, malformed, cross-Engagement, or incorrectly bound reports fail closed.
+- Added the `source_code_report_artifact` source type for the native `source_code` analyzer and SARIF 2.1.0 imports. Resolution is limited to a report owned by the active Engagement, with exact report reference, original source-byte SHA-256/size, normalized report metadata digest, and parser identity checks.
+- Native analyzer findings retain their analyzer identity, finding ID, CWE identifier, and file/line/column provenance. SARIF findings retain tool/rule metadata, CWE tags, and physical source locations; SARIF one-based columns are normalized to zero-based offsets. Empty, malformed, locationless, cross-Engagement, or incorrectly bound reports fail closed.
 - The resolver exposes candidate findings and bounded Django/DRF route/security/object-access context as `source.findings`. Provenance explicitly marks the findings as unconfirmed; static-analysis output is not proof of exploitability or authorization failure.
 - The non-SBOM report loader is now named `get_engagement_report_source`; the former Network-specific function remains as a compatibility alias. Network, Web/API, and Source Code resolvers share the generic engagement-scoped loader.
-- Added API integration coverage for a source-code CWE-78 candidate, exact source-ref binding, cross-Engagement rejection, and normalized metadata tamper detection.
+- Added API integration coverage for native source-code CWE-78 and SARIF CWE-89 reports, exact source-ref binding, cross-Engagement rejection, and normalized metadata tamper detection.

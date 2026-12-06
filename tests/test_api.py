@@ -3440,6 +3440,96 @@ def test_core_planner_resolves_source_code_report_only_within_engagement() -> No
             )
 
 
+def test_core_planner_resolves_sarif_source_code_report() -> None:
+    raw_sarif = json.dumps({
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "Semgrep",
+                "rules": [{
+                    "id": "python.lang.security.audit.sql-injection",
+                    "shortDescription": {"text": "Potential SQL injection"},
+                    "properties": {
+                        "tags": ["security", "external/cwe/cwe-89"],
+                        "security-severity": "8.1",
+                    },
+                }],
+            }},
+            "results": [{
+                "ruleId": "python.lang.security.audit.sql-injection",
+                "level": "error",
+                "message": {"text": "Untrusted request data reaches a SQL query."},
+                "locations": [{
+                    "physicalLocation": {
+                        "artifactLocation": {"uri": "src/views.py"},
+                        "region": {
+                            "startLine": 41,
+                            "startColumn": 9,
+                            "snippet": {"text": "cursor.execute(query)"},
+                        },
+                    },
+                }],
+            }],
+        }],
+    })
+    project = client.post(
+        "/v1/projects", json={"name": "SARIF source evidence"}
+    ).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "SARIF source report owner",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    imported = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": raw_sarif,
+            "format": "sarif",
+            "source_name": "semgrep.sarif",
+            "enrich": False,
+            "store": True,
+            "engagement_id": engagement["engagement_id"],
+        },
+    )
+    assert imported.status_code == 200, imported.text
+    report_id = imported.json()["report_id"]
+    assert imported.json()["parser"] == "sarif"
+    assert imported.json()["findings"][0]["cwe_ids"] == ["CWE-89"]
+
+    accepted = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/operation-plan",
+        json={
+            "operation_id": "source.code_review",
+            "entry_point": "source_file",
+            "inputs": {"source_ref": f"report:{report_id}"},
+            "evidence_sources": [{
+                "source_type": "source_code_report_artifact",
+                "source_id": str(report_id),
+            }],
+        },
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["status"] == "ready_for_analysis"
+    verified = {
+        item["key"]: item for item in accepted.json()["verified_evidence"]
+    }
+    source = verified["source.findings"]["sources"][0]
+    assert source["parser"] == "sarif"
+    assert source["tools"] == ["semgrep"]
+    assert source["cwe_ids"] == ["CWE-89"]
+    assert source["findings"][0]["location"] == {
+        "file": "src/views.py",
+        "line": 41,
+        "column": 8,
+        "column_base": "zero",
+        "snippet": "cursor.execute(query)",
+    }
+    assert source["confirmation_status"] == "not_confirmed"
+
+
 def test_web_report_resolver_rejects_mixed_origins_and_relative_urls() -> None:
     import hashlib
 
