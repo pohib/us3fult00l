@@ -762,7 +762,10 @@ def correlate_kubernetes_workload_changes(
                 sequence = "pod_creation_time_unknown"
             elif not successful_audit_times:
                 sequence = "no_successful_uid_matched_audit_response"
-            elif any(audit_time < created_at <= current_time for audit_time in successful_audit_times):
+            elif any(
+                audit_time < created_at <= current_time
+                for audit_time in successful_audit_times
+            ):
                 sequence = "successful_uid_matched_audit_response_precedes_pod_creation"
             elif any(audit_time == created_at for audit_time in successful_audit_times):
                 sequence = "audit_response_and_pod_creation_same_timestamp_order_unknown"
