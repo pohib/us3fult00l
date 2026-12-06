@@ -174,3 +174,53 @@ def test_osv_client_uses_ubuntu_ecosystem_for_ubuntu_distro_purl() -> None:
         "package": {"name": "openssl", "ecosystem": "Ubuntu"},
         "version": "3.0.2-0ubuntu1",
     }
+
+
+
+@pytest.mark.parametrize(
+    ("purl", "ecosystem", "expected_ecosystem"),
+    [
+        (
+            "pkg:rpm/rocky-linux/openssl@1.2.3-4.el9?arch=x86_64&distro=rocky-9",
+            "Rocky Linux:9",
+            "Rocky Linux:9",
+        ),
+        (
+            "pkg:apk/alpine/openssl@3.1.4-r5?arch=x86_64&distro=alpine-3.20",
+            None,
+            "Alpine:v3.20",
+        ),
+    ],
+)
+def test_osv_client_queries_supported_distro_packages_by_ecosystem(
+    purl: str, ecosystem: str | None, expected_ecosystem: str
+) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"vulns": []})
+
+    with OSVClient(transport=httpx.MockTransport(handler)) as client:
+        assert client.fetch_by_purl(purl, ecosystem=ecosystem) == []
+
+    package_name = "openssl"
+    version = purl.split("@", 1)[1].split("?", 1)[0]
+    assert json.loads(requests[0].content) == {
+        "package": {"name": package_name, "ecosystem": expected_ecosystem},
+        "version": version,
+    }
+
+
+def test_osv_client_rejects_rpm_release_or_product_stream_conflicts() -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"vulns": []}))
+    with OSVClient(transport=transport) as client:
+        with pytest.raises(ValueError, match="release/product ecosystem metadata"):
+            client.fetch_by_purl(
+                "pkg:rpm/rocky-linux/openssl@1.2.3-4.el9?distro=rocky-9",
+                ecosystem="Rocky Linux:8",
+            )
+        with pytest.raises(ValueError, match="release/product ecosystem metadata"):
+            client.fetch_by_purl(
+                "pkg:rpm/redhat/openssl@1.2.3-4.el9?distro=rhel-9"
+            )
