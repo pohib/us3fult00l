@@ -45,6 +45,7 @@ from vre.storage import (
     list_asset_relationships,
     list_assets,
     list_engagements,
+    list_engagement_stealth_strategy_events,
     list_finding_events,
     list_reports,
     list_scope_decisions,
@@ -56,8 +57,54 @@ from vre.storage import (
     set_engagement_status,
     set_project_status,
     update_finding_status,
+    update_engagement_stealth_strategy,
     update_recommendation_status,
 )
+
+
+def test_stealth_strategy_updates_are_versioned_and_history_is_immutable() -> None:
+    project = create_project("Stealth strategy version history")
+    engagement = create_engagement(
+        project.project_id,
+        "Controlled visibility assessment",
+        stealth_strategy={
+            "profile": "low_observability",
+            "execution_mode": "controlled_validation",
+            "request_rate_per_second": 3,
+        },
+    )
+    assert engagement.stealth_strategy_version == 1
+    initial = list_engagement_stealth_strategy_events(engagement.engagement_id)
+    assert len(initial) == 1
+    assert initial[0].version == 1
+    assert initial[0].previous_strategy is None
+
+    updated = update_engagement_stealth_strategy(
+        engagement.engagement_id,
+        {
+            "profile": "controlled_detection_validation",
+            "execution_mode": "simulation",
+            "expected_telemetry": ["SIEM event"],
+        },
+        expected_version=1,
+        actor="test-analyst",
+        change_reason="Validate telemetry in a lab harness",
+    )
+    assert updated.stealth_strategy_version == 2
+    assert updated.stealth_strategy.profile == "controlled_detection_validation"
+    events = list_engagement_stealth_strategy_events(engagement.engagement_id)
+    assert [item.version for item in events] == [1, 2]
+    assert events[1].previous_strategy == engagement.stealth_strategy
+    assert events[1].strategy == updated.stealth_strategy
+
+    with pytest.raises(ValueError, match="Stale Stealth Strategy version"):
+        update_engagement_stealth_strategy(
+            engagement.engagement_id,
+            {"profile": "standard"},
+            expected_version=1,
+            actor="test-analyst",
+            change_reason="Stale update must not overwrite newer configuration",
+        )
 
 
 def test_storage_rejects_sqlite_runtime_urls(monkeypatch) -> None:
