@@ -18,6 +18,7 @@ from vre.core.models import (
     VulnerabilityCandidate,
 )
 from vre.correlation.cpe import to_cpe23
+from vre.correlation.purl import canonicalize_purl
 from vre.correlation.identity import normalize_cpe_identity, normalize_product_identity
 from vre.correlation.osv_applicability import (
     _component_osv_ecosystem,
@@ -581,7 +582,9 @@ def research_components(
                         exact_statuses = [
                             item
                             for item in vex_document.statuses
-                            if item.component_purl == component.purl
+                            if canonicalize_purl(item.component_purl)
+                            == canonicalize_purl(component.purl)
+                            and canonicalize_purl(component.purl) is not None
                             and item.product_cpe is not None
                             and to_cpe23(item.product_cpe) in component_cpes
                         ]
