@@ -502,6 +502,7 @@ def analyze_kubernetes_privilege_paths(
                     continue
                 if target_kind in {"User", "Group", "Node"} and not grant.cluster_scoped:
                     continue
+                permission_namespace = None
                 if target_kind == "ServiceAccount":
                     # The RoleBinding namespace scopes the identity permission,
                     # but it is not evidence of the impersonated ServiceAccount's
@@ -512,27 +513,19 @@ def analyze_kubernetes_privilege_paths(
                         grant.binding_namespace
                         if grant.binding_kind == "RoleBinding" else None
                     )
-                    if not grant_allows_resource(
-                        grant, verb=verb, api_group=api_group, resource=resource,
-                        namespace=permission_namespace,
-                    ):
-                        continue
-                    target_names = list(grant.resource_names) or [None]
-                    target_namespaces = [None] * len(target_names)
-                else:
-                    target_names = list(grant.resource_names) or [None]
-                    target_namespaces = [None] * len(target_names)
+                target_names = list(grant.resource_names) or [None]
+                target_namespaces = [None] * len(target_names)
 
                 for target_name, target_namespace in zip(
                     target_names, target_namespaces, strict=True
                 ):
-                    if target_kind != "ServiceAccount" and not grant_allows_resource(
+                    if not grant_allows_resource(
                         grant, verb=verb, api_group=api_group, resource=resource,
-                        namespace=target_namespace, resource_name=target_name,
-                    ):
-                        continue
-                    if target_kind == "ServiceAccount" and grant.resource_names and (
-                        target_name not in grant.resource_names
+                        namespace=(
+                            permission_namespace
+                            if target_kind == "ServiceAccount" else target_namespace
+                        ),
+                        resource_name=target_name,
                     ):
                         continue
                     add("identity_impersonation", target_kind, target_name, target_namespace,
