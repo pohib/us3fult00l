@@ -1141,3 +1141,12 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Added a deliberately scoped dpkg version comparator for OSV `ECOSYSTEM` ranges on Debian and Ubuntu, including epochs, Debian revisions, and tilde ordering. Unsupported syntax remains `unknown`.
 - Alpine APK and RPM package PURLs remain deferred; their release and version semantics are not approximated by Debian rules.
 - Regression tests cover the OSV request body, release qualification, Debian version ordering, fixed boundaries, malformed versions, and research-level advisory enrichment. Advisory applicability remains separate from runtime asset attribution and vulnerability confirmation.
+
+
+
+## 2026-12-06 — Persist explicit SBOM document membership edges
+
+- Every integrity-backed SBOM import in an engagement now creates/reuses an engagement-scoped `sbom_document` asset, even when the BOM does not declare an OCI image digest.
+- Each normalized SBOM component is linked from its source document using a high-confidence `contains_component` relationship with exact report reference, source digest, component identity/PURL/version, and declared membership semantics.
+- These edges represent only what the imported SBOM explicitly contains. They do not claim that a component is installed on a runtime host or container; runtime attribution still requires the separate exact OCI manifest/container relationship chain.
+- Added an API/storage regression test for document and component asset creation when no image digest is declared.

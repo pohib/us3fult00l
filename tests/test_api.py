@@ -3594,3 +3594,76 @@ def test_web_report_resolver_rejects_mixed_origins_and_relative_urls() -> None:
         assert "absolute endpoint URL" in str(exc)
     else:
         raise AssertionError("Relative endpoints must not become trusted evidence.")
+
+
+
+def test_sbom_import_persists_document_to_component_membership_without_image_digest() -> None:
+    import json
+
+    from vre.storage import create_engagement, create_project, _connect
+
+    project = create_project("SBOM membership graph")
+    engagement = create_engagement(project.project_id, "SBOM component inventory")
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [{
+            "type": "library",
+            "bom-ref": "pkg:pypi/requests@2.31.0",
+            "name": "requests",
+            "version": "2.31.0",
+            "purl": "pkg:pypi/requests@2.31.0",
+        }],
+    }
+    response = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": json.dumps(document),
+            "format": "cyclonedx_json",
+            "source_name": "membership.cdx.json",
+            "enrich": False,
+            "store": True,
+            "engagement_id": engagement.engagement_id,
+        },
+    )
+    assert response.status_code == 200
+    report_id = response.json()["report_id"]
+    source_sha256 = response.json()["source_sha256"]
+
+    with _connect() as connection:
+        sbom_asset = connection.execute(
+            """
+            SELECT a.asset_id
+            FROM assets AS a
+            JOIN engagement_assets AS ea ON ea.asset_id = a.asset_id
+            WHERE ea.engagement_id = ? AND a.asset_type = 'sbom_document'
+              AND a.canonical_value = ?
+            """,
+            (engagement.engagement_id, f"sbom:sha256:{source_sha256}"),
+        ).fetchone()
+        assert sbom_asset is not None
+        relationship = connection.execute(
+            """
+            SELECT ar.source_ref, ar.confidence, ar.evidence_json,
+                   source.asset_type AS source_type, target.asset_type AS target_type,
+                   target.display_name AS component_name
+            FROM asset_relationships AS ar
+            JOIN assets AS source ON source.asset_id = ar.source_asset_id
+            JOIN assets AS target ON target.asset_id = ar.target_asset_id
+            WHERE ar.engagement_id = ? AND ar.source_asset_id = ?
+              AND ar.relationship_type = 'contains_component'
+            """,
+            (engagement.engagement_id, sbom_asset["asset_id"]),
+        ).fetchone()
+
+    assert relationship is not None
+    assert relationship["source_ref"] == f"report:{report_id}"
+    assert relationship["confidence"] == "high"
+    assert relationship["source_type"] == "sbom_document"
+    assert relationship["target_type"] == "software_component"
+    assert relationship["component_name"] == "requests"
+    assert relationship["evidence_json"]["sbom_source_sha256"] == source_sha256
+    assert relationship["evidence_json"]["relationship_semantics"] == (
+        "declared_sbom_membership"
+    )
+    assert relationship["evidence_json"]["inference"] is False

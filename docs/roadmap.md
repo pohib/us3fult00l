@@ -1695,3 +1695,12 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [ ] Add Alpine APK version/release semantics and vendor release binding.
 - [ ] Add RPM EVR comparison and distribution-specific release binding for Fedora/RHEL-family ecosystems.
 - [ ] Attribute packages to runtime assets only through explicit, evidence-backed mappings.
+
+
+
+### SBOM document-to-component provenance graph — 2026-12-06
+
+- [x] Persist an engagement-scoped SBOM document asset for every integrity-backed SBOM import, not only BOMs that declare image digests.
+- [x] Persist explicit `sbom_document --contains_component--> software_component` relationships with report/source digest and component identity provenance.
+- [ ] Correlate SBOM document → exact OCI manifest → Docker image config → running container into derived `runs_component` relationships.
+- [ ] Recompute idempotently when either SBOM or Docker inventory arrives later; never infer from tags or mutable image references.

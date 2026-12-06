@@ -618,10 +618,10 @@ def save_report(report: ResearchReport) -> int:
                 (_json_text_sha256(document_row["document_json_text"]), report_id),
             )
 
+        sbom_asset_id: str | None = None
         if (
             report.engagement_id is not None
             and report.sbom_document is not None
-            and report.sbom_document.image_digests
             and report.source_sha256 is not None
         ):
             sbom_asset, _ = _persist_asset_observation(
@@ -648,6 +648,7 @@ def save_report(report: ResearchReport) -> int:
                 created_by="sbom_import",
                 created_at=report.generated_at,
             )
+            sbom_asset_id = sbom_asset.asset_id
             image_rows = connection.execute(
                 """
                 SELECT a.asset_id, a.canonical_value
@@ -785,6 +786,37 @@ def save_report(report: ResearchReport) -> int:
                     created_at=datetime.now(UTC),
                 )
                 component_asset_ids[identity] = asset.asset_id
+                if sbom_asset_id is not None:
+                    component_references = [
+                        reference.strip()
+                        for reference in (component.get("bom_ref"), component.get("spdx_id"))
+                        if isinstance(reference, str) and reference.strip()
+                    ]
+                    connection.execute(
+                        """
+                        INSERT INTO asset_relationships (
+                            relationship_id, engagement_id, source_asset_id, target_asset_id,
+                            relationship_type, source, source_ref, confidence, evidence_json,
+                            observed_at, created_at, created_by
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            str(uuid4()), report.engagement_id, sbom_asset_id,
+                            asset.asset_id, "contains_component", "sbom_import",
+                            f"report:{report_id}", "high",
+                            json.dumps({
+                                "sbom_source_sha256": report.source_sha256,
+                                "component_identity": identity,
+                                "component_name": component.get("name"),
+                                "component_version": component.get("version"),
+                                "component_purl": component.get("purl"),
+                                "component_references": component_references,
+                                "relationship_semantics": "declared_sbom_membership",
+                                "inference": False,
+                            }, ensure_ascii=False),
+                            report.generated_at, report.generated_at, "sbom_import",
+                        ),
+                    )
             for component in report.components:
                 identity = _component_asset_identity(component)
                 asset_id = component_asset_ids.get(identity)
