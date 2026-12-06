@@ -179,7 +179,9 @@ def parse_kubernetes_audit_events_json(text: str) -> tuple[KubernetesAuditEvent,
         raw_events = payload.get("items")
     elif isinstance(payload, list):
         raw_events = payload
-    elif isinstance(payload, dict) and payload.get("kind") == "Event":
+    elif isinstance(payload, dict):
+        # Validate dict payloads in the per-event path so malformed kind/version
+        # values receive the same precise diagnostic as malformed EventList items.
         raw_events = [payload]
     else:
         raise ScanParseError("Kubernetes audit input must be an Event, EventList, or event array.")
