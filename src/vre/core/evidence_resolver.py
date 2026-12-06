@@ -51,8 +51,11 @@ def resolve_core_evidence_sources(
             ):
                 raise ValueError("SBOM evidence failed ownership or integrity validation.")
             document_format = str(document.get("format", "")).lower()
-            components = document.get("components")
-            packages = document.get("packages")
+            raw_document = document.get("raw")
+            if not isinstance(raw_document, dict):
+                raise ValueError("SBOM evidence has no preserved source document.")
+            components = raw_document.get("components")
+            packages = raw_document.get("packages")
             if document_format == "cyclonedx" and not isinstance(components, list):
                 raise ValueError("CycloneDX evidence has no normalized component inventory.")
             if document_format == "spdx" and not isinstance(packages, list):
