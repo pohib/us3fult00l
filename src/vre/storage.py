@@ -698,6 +698,15 @@ def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, in
         already_present = 0
         missing_asset_bindings = 0
         for sbom in sboms:
+            component_identities = {
+                (
+                    component.bom_ref or component.spdx_id
+                    or "|".join((
+                        component.purl or "", component.name, component.version or ""
+                    ))
+                ): _component_asset_identity(component)
+                for component in sbom["components"]
+            }
             for image_import in image_imports:
                 for container_import in container_imports:
                     attributions = _derive_runtime_component_attributions_from_verified_sources(
@@ -710,20 +719,12 @@ def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, in
                     )
                     for attribution in attributions:
                         source_asset_id = container_assets.get(attribution.container_id)
-                        target_asset_id = component_assets.get(
-                            _component_asset_identity(
-                                next(
-                                    component for component in sbom["components"]
-                                    if (
-                                        component.bom_ref or component.spdx_id
-                                        or "|".join((
-                                            component.purl or "",
-                                            component.name,
-                                            component.version or "",
-                                        ))
-                                    ) == attribution.component_ref
-                                )
-                            )
+                        component_identity = component_identities.get(
+                            attribution.component_ref
+                        )
+                        target_asset_id = (
+                            component_assets.get(component_identity)
+                            if component_identity is not None else None
                         )
                         if source_asset_id is None or target_asset_id is None:
                             missing_asset_bindings += 1
