@@ -1095,3 +1095,11 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - The resolver still binds the inventory to the exact Engagement/report, verifies original artifact bytes and SHA-256, and relies on the normalized report/document metadata digests checked by storage. The raw artifact remains separate from the normalized projection.
 - API regression coverage now asserts component name, version, PURL, and artifact digest in trusted `source.components` evidence.
 - This is a prerequisite correction for cross-domain evidence correlation, not completion of M7: component-to-runtime attribution, advisory applicability, persistent correlation history, and result-to-replanning remain open.
+
+
+## 2026-12-06 — Reject empty and malformed SBOM inventories at the Core boundary
+
+- Tightened the SBOM evidence resolver after reviewing the normalized importer contract: CycloneDX and SPDX adapters emit component records with a non-empty package name and an explicit source format.
+- An empty component list previously passed the generic list/dict check and could satisfy the `source.components` prerequisite despite containing no dependency inventory. The resolver now rejects empty inventories, nameless records, and records whose declared source format does not match the normalized document format.
+- Added focused resolver unit tests for empty inventories, missing/blank names, format mismatch, and preservation of valid package identity data.
+- This remains inventory validation only. It does not infer a runtime asset match, vulnerability, or advisory applicability.

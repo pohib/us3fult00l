@@ -1665,3 +1665,11 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [ ] Correlate SBOM components with runtime assets/services only through explicit, evidence-backed identity mappings; retain candidate confidence and source lineage.
 - [ ] Correlate component PURLs/CPEs with advisory and vulnerability applicability evidence without treating an inventory match as a confirmed vulnerability.
 - [ ] Persist correlation results and feed accepted/rejected review outcomes into deterministic replanning.
+
+
+### SBOM evidence quality gate — 2026-12-06
+
+- [x] Reject empty SBOM component inventories as insufficient to satisfy dependency-review evidence prerequisites.
+- [x] Require every normalized component to carry a non-empty package name and a source-format marker matching its CycloneDX/SPDX document.
+- [x] Cover empty, malformed, and valid normalized inventories with resolver unit tests.
+- [ ] Add evidence-backed runtime attribution and package/advisory applicability correlation; inventory presence alone must not create a confirmed finding.

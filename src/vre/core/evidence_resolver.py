@@ -290,10 +290,20 @@ def resolve_core_evidence_sources(
             components = record.get("components")
             if document_format not in {"cyclonedx", "spdx"}:
                 raise ValueError("SBOM evidence uses an unsupported normalized format.")
-            if not isinstance(components, list) or not all(
-                isinstance(component, dict) for component in components
+            if (
+                not isinstance(components, list)
+                or not components
+                or not all(
+                    isinstance(component, dict)
+                    and isinstance(component.get("name"), str)
+                    and bool(component["name"].strip())
+                    and component.get("source_format") == document_format
+                    for component in components
+                )
             ):
-                raise ValueError("SBOM evidence has no valid normalized component inventory.")
+                raise ValueError(
+                    "SBOM evidence has no valid, non-empty normalized component inventory."
+                )
             item = resolved.setdefault(
                 "source.components",
                 {"resolver": "engagement_sbom_artifact", "sources": []},
