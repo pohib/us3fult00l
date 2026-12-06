@@ -145,6 +145,7 @@ class KubernetesAuditCorrelation:
     identity_match: str
     event_outcome: str
     temporal_match: bool
+    admission_webhooks: tuple[KubernetesAdmissionWebhookObservation, ...] = ()
     causal_link_established: bool = False
 
 
@@ -375,6 +376,7 @@ def correlate_kubernetes_audit_events(
                 identity_match=identity_match,
                 event_outcome=outcome,
                 temporal_match=temporal_match,
+                admission_webhooks=event.admission_webhooks,
             ))
     matched.sort(
         key=lambda item: (
