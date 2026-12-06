@@ -683,3 +683,12 @@ Constrained identity/action candidate construction now re-evaluates each action 
 ### Constrained associated-node impersonation subject validation — 2026-12-06
 
 The `impersonate:associated-node` identity mode is now modeled only for ServiceAccount subjects. User and Group subjects cannot produce associated-node identity or constrained-action candidates. ServiceAccount candidates remain `potential` and explicitly require runtime evidence that the authenticated ServiceAccount carries the `authentication.kubernetes.io/node-name` extra matching the target Node; inventory RBAC bindings alone do not prove that association.
+
+
+### Kubernetes workload Pod-template mutation analysis — 2026-12-06
+
+- Added static candidates for `create`, `update`, and `patch` permissions on Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, and CronJob resources in their respective `apps` or `batch` API groups.
+- Collection-create candidates intentionally have no target object name: Kubernetes RBAC resourceNames cannot constrain collection creation. Update/patch candidates retain exact resourceNames and the RoleBinding namespace; ClusterRoleBinding remains cluster-scoped.
+- Candidate paths describe potential control over Pod templates and future workload Pods. They do not prove admission acceptance, controller reconciliation, a selected ServiceAccount, runtime identity, or access to existing Pods.
+- Runtime verification, workload template diffing, admission evidence, and Planner integration remain unimplemented.
+- Regression tests cover create-vs-named-mutation behavior, API-group separation, and RoleBinding namespace scope.
