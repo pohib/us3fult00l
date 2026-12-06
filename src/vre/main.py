@@ -51,6 +51,7 @@ from vre.storage import (
     create_task,
     get_asset,
     get_engagement,
+    get_core_operation_plan,
     get_engagement_findings,
     get_engagement_recommendations,
     get_engagement_timeline,
@@ -81,6 +82,8 @@ from vre.storage import (
     recommendation_exists,
     record_scope_decision,
     save_core_operation_plan,
+    list_core_task_artifact_reviews,
+    review_core_task_artifact,
     resolve_core_task_artifact_evidence,
     save_kubernetes_assessment_analysis,
     save_report,
@@ -262,6 +265,21 @@ def _build_parser() -> argparse.ArgumentParser:
     operation_history.add_argument("--engagement-id", required=True)
     operation_history.add_argument("--operation-id")
     operation_history.add_argument("--limit", type=int, default=100)
+    operation_review = operation_sub.add_parser(
+        "review-artifact", help="Accept or reject one Core Task artifact as evidence."
+    )
+    operation_review.add_argument("--engagement-id", required=True)
+    operation_review.add_argument("--plan-id", required=True)
+    operation_review.add_argument("--artifact-id", required=True)
+    operation_review.add_argument("--decision", choices=("accepted", "rejected"), required=True)
+    operation_review.add_argument("--evidence-category")
+    operation_review.add_argument("--actor", required=True)
+    operation_review.add_argument("--rationale", required=True)
+    operation_reviews = operation_sub.add_parser(
+        "reviews", help="Show append-only artifact review history for one Core plan."
+    )
+    operation_reviews.add_argument("--engagement-id", required=True)
+    operation_reviews.add_argument("--plan-id", required=True)
 
     tools = subparsers.add_parser("tools", help="Inspect declared tool capabilities.")
     tool_sub = tools.add_subparsers(dest="tools_action")
@@ -1134,6 +1152,33 @@ def run(argv: Sequence[str] | None = None) -> None:
                     limit=args.limit,
                 )
                 print(json.dumps(plans, ensure_ascii=False, indent=2))
+            elif args.operation_action == "reviews":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                reviews = list_core_task_artifact_reviews(args.engagement_id, args.plan_id)
+                print(json.dumps(reviews, ensure_ascii=False, indent=2, default=str))
+            elif args.operation_action == "review-artifact":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None or engagement.status != "active":
+                    raise ValueError("Engagement was not found or is not active.")
+                stored_plan = get_core_operation_plan(args.engagement_id, args.plan_id)
+                if stored_plan is None:
+                    raise ValueError("Core operation plan was not found in this engagement.")
+                operation = next(
+                    (item for item in list_core_operations()
+                     if item["operation_id"] == stored_plan["operation_id"]),
+                    None,
+                )
+                if operation is None:
+                    raise ValueError("Core operation is no longer registered.")
+                review = review_core_task_artifact(
+                    args.engagement_id, args.plan_id, args.artifact_id,
+                    decision=args.decision, evidence_category=args.evidence_category,
+                    allowed_categories=operation["expected_evidence"],
+                    actor=args.actor, rationale=args.rationale,
+                )
+                print(json.dumps(review, ensure_ascii=False, indent=2, default=str))
             elif args.operation_action == "plan":
                 engagement = get_engagement(args.engagement_id)
                 if engagement is None:
@@ -1198,7 +1243,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                 }, ensure_ascii=False, indent=2))
             else:
                 parser.parse_args(["operations", "--help"])
-        except (ValueError, json.JSONDecodeError) as exc:
+        except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
             print(f"aptt: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
         return

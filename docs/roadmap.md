@@ -1593,4 +1593,5 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - Core API and CLI planning now resolve accepted artifact reviews into trusted evidence records; raw caller-supplied evidence labels remain untrusted.
 - Kubernetes evidence is cluster-context-bound: reviewed evidence for one cluster cannot satisfy prerequisites for another cluster.
 - API tests cover acceptance, review history, evidence promotion into replanning, and revocation after a later rejection.
+- CLI exposes `operations review-artifact` and `operations reviews` for the same append-only review lifecycle.
 - Still open: CLI commands for review submission/history, GUI review workflow, stricter operation-specific context validation beyond Kubernetes cluster identity, and additional evidence resolvers for network/web/source domains.

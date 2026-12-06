@@ -945,4 +945,5 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - API and CLI Core planning merge these reviewed records with the existing Kubernetes assessment resolver.
 - Kubernetes evidence sources include the originating cluster ID; the Core operation planner requires a matching cluster context before satisfying Kubernetes prerequisites.
 - Tests exercise accepted evidence enabling a dependent operation and a subsequent rejection removing that prerequisite.
+- CLI provides `operations review-artifact` and `operations reviews`; plan evaluation in CLI and API consumes the same accepted evidence resolver.
 - Not yet complete: CLI review actions, GUI workflow, operation-specific target/context binding across all domains, and evidence-category resolvers for other domains.

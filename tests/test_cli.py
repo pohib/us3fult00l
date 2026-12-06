@@ -73,6 +73,13 @@ def test_cli_core_operation_registry_and_selected_operation_plan(capsys, monkeyp
     run(["operations", "history", "--engagement-id", engagement.engagement_id])
     history = json.loads(capsys.readouterr().out)
     assert [item["plan_id"] for item in history] == [plan["plan_id"]]
+    run([
+        "operations", "reviews",
+        "--engagement-id", engagement.engagement_id,
+        "--plan-id", plan["plan_id"],
+    ])
+    reviews = json.loads(capsys.readouterr().out)
+    assert reviews == {"history": [], "current_evidence_grants": []}
 
 def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys, monkeypatch) -> None:
     _disable_external_research(monkeypatch, tmp_path)
