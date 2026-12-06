@@ -44,8 +44,8 @@ from vre.storage import (
     list_asset_observations,
     list_asset_relationships,
     list_assets,
-    list_engagements,
     list_engagement_stealth_strategy_events,
+    list_engagements,
     list_finding_events,
     list_reports,
     list_scope_decisions,
@@ -56,8 +56,8 @@ from vre.storage import (
     save_scope_policy,
     set_engagement_status,
     set_project_status,
-    update_finding_status,
     update_engagement_stealth_strategy,
+    update_finding_status,
     update_recommendation_status,
 )
 

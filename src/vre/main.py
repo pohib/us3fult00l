@@ -72,8 +72,8 @@ from vre.storage import (
     list_core_operation_plans,
     list_core_operation_task_results,
     list_core_task_artifact_reviews,
-    list_engagements,
     list_engagement_stealth_strategy_events,
+    list_engagements,
     list_finding_events,
     list_kubernetes_assessment_analyses,
     list_projects,
@@ -94,8 +94,8 @@ from vre.storage import (
     set_engagement_status,
     set_project_status,
     transition_task_record,
-    update_finding_status,
     update_engagement_stealth_strategy,
+    update_finding_status,
     update_recommendation_status,
 )
 from vre.tools.registry import create_default_tool_registry
