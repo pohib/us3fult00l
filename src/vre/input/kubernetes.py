@@ -9,6 +9,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import unquote
 
 from pydantic import BaseModel, Field
 
@@ -77,6 +78,235 @@ class KubernetesInventory(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+
+
+_MAX_AUDIT_INPUT_CHARS = 8_000_000
+_MAX_AUDIT_EVENTS = 20_000
+_AUDIT_WORKLOAD_RESOURCES = {
+    ("apps", "deployments"): "Deployment",
+    ("apps", "statefulsets"): "StatefulSet",
+    ("apps", "daemonsets"): "DaemonSet",
+    ("apps", "replicasets"): "ReplicaSet",
+    ("batch", "jobs"): "Job",
+    ("batch", "cronjobs"): "CronJob",
+}
+
+
+@dataclass(frozen=True)
+class KubernetesAuditEvent:
+    """Secret-minimized Kubernetes audit event fields relevant to workload changes."""
+
+    audit_id: str | None
+    stage: str
+    timestamp: str
+    verb: str
+    username: str | None
+    api_group: str
+    api_version: str | None
+    resource: str
+    subresource: str | None
+    namespace: str | None
+    name: str | None
+    uid: str | None
+    response_code: int | None
+
+
+@dataclass(frozen=True)
+class KubernetesAuditCorrelation:
+    """An audit event candidate matching a workload snapshot change."""
+
+    cluster_id: str
+    workload_uid: str
+    workload_kind: str
+    workload_name: str
+    namespace: str | None
+    change_kind: str
+    audit_id: str | None
+    event_timestamp: str
+    verb: str
+    username: str | None
+    response_code: int | None
+    identity_match: str
+    event_outcome: str
+    temporal_match: bool
+    causal_link_established: bool = False
+
+
+def _audit_timestamp(value: Any) -> str | None:
+    raw = _text(value, 64)
+    if raw is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed.astimezone(UTC).isoformat()
+
+
+def parse_kubernetes_audit_events_json(text: str) -> tuple[KubernetesAuditEvent, ...]:
+    """Parse Kubernetes audit logs while excluding request/response bodies and IP data."""
+    if not isinstance(text, str) or not text.strip():
+        raise ScanParseError("Kubernetes audit input must be non-empty text.")
+    if len(text) > _MAX_AUDIT_INPUT_CHARS:
+        raise ScanParseError("Kubernetes audit input exceeds the 8,000,000-character limit.")
+    try:
+        payload: Any = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ScanParseError(f"Invalid Kubernetes audit JSON: {exc}") from exc
+    if isinstance(payload, dict) and payload.get("kind") == "EventList":
+        raw_events = payload.get("items")
+    elif isinstance(payload, list):
+        raw_events = payload
+    elif isinstance(payload, dict) and payload.get("kind") == "Event":
+        raw_events = [payload]
+    else:
+        raise ScanParseError("Kubernetes audit input must be an Event, EventList, or event array.")
+    if (
+        not isinstance(raw_events, list)
+        or not raw_events
+        or len(raw_events) > _MAX_AUDIT_EVENTS
+    ):
+        raise ScanParseError("Kubernetes audit input must contain between 1 and 20,000 events.")
+
+    events: list[KubernetesAuditEvent] = []
+    for index, raw in enumerate(raw_events):
+        if not isinstance(raw, dict) or raw.get("apiVersion") not in {
+            "audit.k8s.io/v1", "audit.k8s.io/v1beta1"
+        }:
+            raise ScanParseError(
+                f"Kubernetes audit event {index} must use audit.k8s.io/v1 or v1beta1."
+            )
+        timestamp = _audit_timestamp(raw.get("stageTimestamp") or raw.get("requestReceivedTimestamp"))
+        stage = _text(raw.get("stage"), 64)
+        verb = _text(raw.get("verb"), 64)
+        reference = _mapping(raw.get("objectRef"))
+        resource = _text(reference.get("resource"), 128)
+        if timestamp is None or stage is None or verb is None or resource is None:
+            raise ScanParseError(
+                f"Kubernetes audit event {index} is missing stage, timestamp, verb, or objectRef.resource."
+            )
+        api_group = _text(reference.get("apiGroup"), 256) or ""
+        api_version = _text(reference.get("apiVersion"), 64)
+        uid = _uid(reference.get("uid"))
+        response = _mapping(raw.get("responseStatus"))
+        response_code = response.get("code")
+        if isinstance(response_code, bool) or not isinstance(response_code, int):
+            response_code = None
+        user = _mapping(raw.get("user"))
+        username = _text(user.get("username"), 256)
+        events.append(KubernetesAuditEvent(
+            audit_id=_text(raw.get("auditID"), 128),
+            stage=stage,
+            timestamp=timestamp,
+            verb=verb.lower(),
+            username=username,
+            api_group=api_group,
+            api_version=api_version,
+            resource=resource,
+            subresource=_text(reference.get("subresource"), 128),
+            namespace=_text(reference.get("namespace"), 256),
+            name=_text(reference.get("name"), 256),
+            uid=uid,
+            response_code=response_code,
+        ))
+    return tuple(events)
+
+
+def correlate_kubernetes_audit_events(
+    changes: tuple[KubernetesWorkloadTemplateChange, ...],
+    events: tuple[KubernetesAuditEvent, ...],
+    *,
+    cluster_id: str,
+    previous_captured_at: datetime,
+    current_captured_at: datetime,
+) -> tuple[KubernetesAuditCorrelation, ...]:
+    """Match successful workload API audit events to snapshot changes.
+
+    A matching audit event is corroborating evidence, not proof that the event caused
+    the observed template difference or that admission/controller reconciliation succeeded.
+    """
+    normalized_cluster_id = _text(cluster_id, 256)
+    if normalized_cluster_id is None:
+        raise ValueError("An explicit Kubernetes cluster_id is required.")
+    previous_time = _aware_utc(previous_captured_at, "previous_captured_at")
+    current_time = _aware_utc(current_captured_at, "current_captured_at")
+    if current_time <= previous_time:
+        raise ValueError("current_captured_at must be later than previous_captured_at.")
+    if any(change.cluster_id != normalized_cluster_id for change in changes):
+        raise ValueError("Kubernetes workload changes must belong to the selected cluster.")
+
+    matched: list[KubernetesAuditCorrelation] = []
+    expected_verbs = {
+        "added": {"create"},
+        "modified": {"update", "patch"},
+        "removed": {"delete", "deletecollection"},
+    }
+    for change in changes:
+        expected = next(
+            (
+                key for (group, resource), key in _AUDIT_WORKLOAD_RESOURCES.items()
+                if key == change.workload_kind
+            ),
+            None,
+        )
+        if expected is None:
+            continue
+        resource_key = next(
+            (key for key, kind in _AUDIT_WORKLOAD_RESOURCES.items() if kind == expected),
+            None,
+        )
+        if resource_key is None:
+            continue
+        for event in events:
+            if (
+                event.api_group != resource_key[0]
+                or event.resource != resource_key[1]
+                or event.subresource is not None
+                or event.namespace != change.namespace
+                or event.name != change.workload_name
+                or event.verb not in expected_verbs.get(change.change_kind, set())
+            ):
+                continue
+            event_time = datetime.fromisoformat(event.timestamp)
+            temporal_match = previous_time <= event_time <= current_time
+            if event.stage != "ResponseComplete":
+                outcome = "stage_not_response_complete"
+            elif event.response_code is None:
+                outcome = "response_code_unknown"
+            elif 200 <= event.response_code < 300:
+                outcome = "successful_api_response"
+            else:
+                outcome = "api_request_not_successful"
+            if event.uid and event.uid == change.workload_uid:
+                identity_match = "uid"
+            elif event.uid and event.uid != change.workload_uid:
+                identity_match = "uid_mismatch"
+            else:
+                identity_match = "namespace_name_only"
+            matched.append(KubernetesAuditCorrelation(
+                cluster_id=normalized_cluster_id,
+                workload_uid=change.workload_uid,
+                workload_kind=change.workload_kind,
+                workload_name=change.workload_name,
+                namespace=change.namespace,
+                change_kind=change.change_kind,
+                audit_id=event.audit_id,
+                event_timestamp=event.timestamp,
+                verb=event.verb,
+                username=event.username,
+                response_code=event.response_code,
+                identity_match=identity_match,
+                event_outcome=outcome,
+                temporal_match=temporal_match,
+            ))
+    matched.sort(
+        key=lambda item: (
+            item.event_timestamp, item.workload_uid, item.audit_id or ""
+        )
+    )
+    return tuple(matched)
 
 
 @dataclass(frozen=True)
