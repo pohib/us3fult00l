@@ -1575,3 +1575,163 @@ def test_kubernetes_associated_node_impersonation_requires_service_account_subje
     assert any("node-name extra" in item for item in identity_paths[0].missing_evidence)
     assert any("node-name extra" in item for item in constrained_paths[0].missing_evidence)
 
+
+
+def test_kubernetes_workload_pod_template_mutation_paths_preserve_resource_names() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "Deployment",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000371",
+                "name": "web",
+                "namespace": "production",
+            },
+            "spec": {
+                "replicas": 2,
+                "selector": {"matchLabels": {"app": "web"}},
+                "template": {
+                    "metadata": {"labels": {"app": "web"}},
+                    "spec": {
+                        "serviceAccountName": "web-runtime",
+                        "containers": [{"name": "web", "image": "example/web:1"}],
+                    },
+                },
+            },
+        },
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000372",
+                "name": "workload-editor",
+                "namespace": "production",
+            },
+            "rules": [{
+                "apiGroups": ["apps"],
+                "resources": ["deployments"],
+                "resourceNames": ["web"],
+                "verbs": ["create", "update", "patch"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000373",
+                "name": "workload-editor-binding",
+                "namespace": "production",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "workload-editor",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="workload-template-control"
+    )
+    paths = analyze_kubernetes_privilege_paths(
+        inventory, analyze_kubernetes_rbac(inventory)
+    )
+    candidates = [
+        path for path in paths
+        if path.path_kind == "workload_pod_template_control"
+    ]
+
+    create_paths = [path for path in candidates if "create deployments" in
+                    path.required_permissions[0]]
+    update_paths = [path for path in candidates if "update deployments" in
+                    path.required_permissions]
+    patch_paths = [path for path in candidates if "patch deployments" in
+                   path.required_permissions]
+
+    assert len(create_paths) == 1
+    assert create_paths[0].target_name is None
+    assert create_paths[0].target_namespace == "production"
+    assert len(update_paths) == 1
+    assert len(patch_paths) == 1
+    assert update_paths[0].target_name == "web"
+    assert patch_paths[0].target_name == "web"
+    assert all(path.status == "potential" for path in candidates)
+    assert all("resulting Pod identity and runtime access" in path.missing_evidence
+               for path in candidates)
+
+
+def test_kubernetes_workload_template_control_respects_api_group_and_namespace() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000381",
+                "name": "workload-editor",
+                "namespace": "team-a",
+            },
+            "rules": [{
+                "apiGroups": ["apps"],
+                "resources": ["deployments"],
+                "verbs": ["update", "patch"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000382",
+                "name": "workload-editor-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "workload-editor",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000383",
+                "name": "wrong-api-group",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["deployments"],
+                "verbs": ["create", "update", "patch"],
+            }],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000384",
+                "name": "wrong-api-group-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "wrong-api-group",
+            },
+            "subjects": [{"kind": "User", "name": "other-operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="workload-template-scope"
+    )
+    paths = analyze_kubernetes_privilege_paths(
+        inventory, analyze_kubernetes_rbac(inventory)
+    )
+
+    assert [
+        (path.actor_name, path.path_kind, path.target_namespace)
+        for path in paths if path.path_kind == "workload_pod_template_control"
+    ] == [
+        ("operator", "workload_pod_template_control", "team-a"),
+    ]
