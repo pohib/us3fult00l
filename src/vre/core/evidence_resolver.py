@@ -69,6 +69,7 @@ def resolve_core_evidence_sources(
             item["sources"].append({
                 "source_type": "sbom_report_artifact",
                 "source_id": str(report_id),
+                "source_ref": f"report:{report_id}",
                 "engagement_id": engagement_id,
                 "artifact_sha256": digest,
                 "artifact_size_bytes": len(content),
