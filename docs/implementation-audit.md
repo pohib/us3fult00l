@@ -597,3 +597,12 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Binding mutation candidates require create, update, or patch; delete-only permissions do not create privilege-increasing candidates. Role rule mutation candidates explicitly retain Kubernetes privilege-escalation prevention caveats.
 - Analysis is bounded at 100,000 normalized grants and 50,000 candidate paths; exceeding either bound raises an explicit error rather than silently truncating output.
 - API and CLI regression tests verify candidate visibility and ensure static hypotheses do not increase Attack Graph relationship counts.
+
+
+### Kubernetes RBAC scope and resource-name semantics — 2026-12-06
+
+- Candidate RBAC mutation targets are now evaluated against the actual granted API resource, verb, API group, and binding scope. A RoleBinding referencing a ClusterRole still cannot mutate cluster-scoped ClusterRoles or ClusterRoleBindings.
+- Role, ClusterRole, RoleBinding, and ClusterRoleBinding mutation candidates are emitted as distinct target kinds instead of inheriting the kind of the role referenced by the source binding.
+- Kubernetes resourceNames behavior is operation-sensitive: it does not constrain collection create requests or deletecollection; named subresource create requests such as serviceaccounts/token and pods/exec retain exact parent-resource-name matching; named read/update/delete operations require an exact name.
+- Regression tests cover namespace scope, distinct RBAC target kinds, and resourceNames behavior for ordinary create versus named subresource create.
+- These remain potential capability paths. They do not prove an RBAC mutation, bypass of Kubernetes escalation checks, or successful privilege gain.
