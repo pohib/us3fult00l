@@ -1535,3 +1535,63 @@ def test_kubernetes_inventory_requires_explicit_cluster_and_valid_uids() -> None
     with pytest.raises(ScanParseError, match="valid metadata.uid"):
         parse_kubernetes_inventory_json(invalid_uid, cluster_id="cluster-a")
 
+
+
+
+def test_kubernetes_rbac_inventory_persists_role_bindings_and_pod_identity_edges() -> None:
+    from vre.input.kubernetes import parse_kubernetes_inventory_json
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        import_kubernetes_inventory,
+        list_asset_relationships,
+    )
+
+    project = create_project("Kubernetes RBAC")
+    engagement = create_engagement(project.project_id, "RBAC assessment")
+    objects = [
+        {"kind": "Role", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000051",
+            "name": "secret-reader", "namespace": "payments",
+        }, "rules": [{
+            "apiGroups": [""], "resources": ["secrets"], "verbs": ["get", "list"],
+        }]},
+        {"kind": "RoleBinding", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000052",
+            "name": "secret-reader-binding", "namespace": "payments",
+        }, "roleRef": {
+            "apiGroup": "rbac.authorization.k8s.io", "kind": "Role",
+            "name": "secret-reader",
+        }, "subjects": [
+            {"kind": "ServiceAccount", "name": "payments-api", "namespace": "payments"},
+            {"kind": "User", "name": "operator@example.test"},
+        ]},
+        {"kind": "ServiceAccount", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000053",
+            "name": "payments-api", "namespace": "payments",
+        }, "automountServiceAccountToken": True},
+        {"kind": "Pod", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000054",
+            "name": "payments-api-0", "namespace": "payments",
+        }, "spec": {
+            "serviceAccountName": "payments-api",
+            "containers": [{"name": "api", "image": "payments:latest"}],
+        }},
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="rbac-test-cluster"
+    )
+    result = import_kubernetes_inventory(engagement.engagement_id, inventory)
+    assert result["object_count"] == 4
+    relationships = list_asset_relationships(engagement.engagement_id)
+    kinds = {item.relationship_type for item in relationships}
+    assert {"grants_role", "binds_subject", "uses_service_account"} <= kinds
+    grant = next(item for item in relationships if item.relationship_type == "grants_role")
+    assert grant.evidence["role_ref"]["name"] == "secret-reader"
+    assert grant.evidence["inference"] is False
+    principal_edge = next(
+        item for item in relationships
+        if item.relationship_type == "binds_subject"
+        and item.evidence["subject"]["kind"] == "User"
+    )
+    assert principal_edge.evidence["subject"]["name"] == "operator@example.test"
