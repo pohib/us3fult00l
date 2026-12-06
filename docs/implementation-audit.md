@@ -987,3 +987,12 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - `aptt operations task-results` returns the plan-scoped Task results and artifact integrity metadata.
 - CLI regression coverage verifies Task lineage, `awaiting_operator` status, no automatic execution and result retrieval.
 - This is headless CLI parity for plan handoff/result inspection, not completion of all Milestone 7 parity requirements.
+
+
+## 2026-12-06 — Operation-context binding for reviewed Core evidence
+
+- Reviewed Task artifact evidence now carries the authoritative target from the persisted Task row, alongside its exact plan/operation lineage and semantic-review provenance.
+- Core planning filters contextual evidence before satisfying prerequisites: Kubernetes evidence is matched to the selected cluster ID; network evidence to the selected target; web/API evidence to the selected base URL; and source evidence to the selected source reference.
+- Context comparisons are exact and fail closed when a contextual source is absent or does not match. This prevents a reviewed artifact from one target or source from being reused to satisfy another operation context.
+- Added regression coverage for matching and mismatching network targets. The same context-binding path is shared by web/API and source evidence categories.
+- This is a context-integrity improvement, not a trusted resolver for imported network reports, web/API artifacts, source repositories, SBOMs, or report snapshots. Those resolvers and their immutable provenance checks remain open.
