@@ -2882,8 +2882,6 @@ def test_core_operation_plan_history_is_engagement_scoped() -> None:
 
 
 def test_core_network_artifact_evidence_rejects_task_target_tampering() -> None:
-    import json
-
     from vre.storage import _connect, resolve_core_task_artifact_evidence, save_task_artifact
 
     project = client.post("/v1/projects", json={"name": "Network evidence target binding"}).json()
