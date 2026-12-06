@@ -12,7 +12,6 @@ from vre.core.models import (
     FollowUpRecommendation,
 )
 
-
 _MAX_PLANNER_GAPS = 500
 
 
