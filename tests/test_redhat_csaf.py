@@ -61,7 +61,8 @@ def vex_payload() -> dict:
                                                 "product_id": "kernel-0:5.14.0-1.el9.src",
                                                 "product_identification_helper": {
                                                     "purl": (
-                                                        "pkg:rpm/redhat/kernel@5.14.0-1.el9?arch=src"
+                                                        "pkg:rpm/redhat/kernel@5.14.0-1.el9?"
+                                                        "arch=src"
                                                     )
                                                 },
                                             },
@@ -80,7 +81,8 @@ def vex_payload() -> dict:
                                                 "product_id": "kernel-0:5.14.0-1.el9.x86_64",
                                                 "product_identification_helper": {
                                                     "purl": (
-                                                        "pkg:rpm/redhat/kernel@5.14.0-1.el9?arch=x86_64"
+                                                        "pkg:rpm/redhat/kernel@5.14.0-1.el9?"
+                                                        "arch=x86_64"
                                                     )
                                                 },
                                             },
