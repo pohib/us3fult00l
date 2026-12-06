@@ -892,3 +892,6 @@ Implemented a first data-driven operation registry for network service inventory
 The API now exposes registry discovery and an engagement-scoped selected-operation plan. A selected operation can be evaluated directly without completing unrelated prior phases. Missing evidence creates deterministic backward branches; independent prerequisites can be collected in parallel; a completed prerequisite operation exposes forward candidates with their remaining evidence requirements. The plan is advisory only and does not create tasks, execute tools, or bypass the ordinary task policy gates.
 
 Tests cover the pure Core planner and API entry points, including profile/impact rejection and branching. Remaining work includes persisted operation/run state, linking task results and attached artifacts back into replanning, broader operation coverage, richer assessment-profile constraints, and GUI/CLI parity. Milestone 7 remains in progress.
+
+
+The operation registry is now also exposed through the headless CLI (aptt operations list and aptt operations plan). CLI and API both call the same pure Core builder; CLI tests verify a direct Kubernetes entry point and confirm that planning does not automatically execute work. GUI selection remains outstanding.

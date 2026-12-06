@@ -15,6 +15,41 @@ def _disable_external_research(monkeypatch, tmp_path: Path) -> None:
     )
 
 
+
+def test_cli_core_operation_registry_and_selected_operation_plan(capsys) -> None:
+    from vre.main import run
+    from vre.storage import create_engagement, create_project
+
+    run(["operations", "list", "--domain", "kubernetes"])
+    registry = json.loads(capsys.readouterr().out)
+    assert any(
+        item["operation_id"] == "kubernetes.rbac_path_review"
+        for item in registry
+    )
+
+    project = create_project("CLI arbitrary operation")
+    engagement = create_engagement(
+        project.project_id,
+        "CLI Kubernetes review",
+        assessment_profile="gray_box",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    run([
+        "operations", "plan",
+        "--engagement-id", engagement.engagement_id,
+        "--operation-id", "kubernetes.rbac_path_review",
+        "--entry-point", "kubernetes_inventory",
+        "--inputs-json", '{"cluster_id":"cluster-cli"}',
+        "--evidence-json",
+        '["kubernetes.inventory","kubernetes.rbac_bindings","kubernetes.audit_events"]',
+    ])
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["status"] == "ready_for_analysis"
+    assert plan["selected_operation"] == "kubernetes.rbac_path_review"
+    assert plan["execution_gate"]["automatic_execution"] is False
+
 def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys, monkeypatch) -> None:
     _disable_external_research(monkeypatch, tmp_path)
     scan_file = tmp_path / "scan.txt"
