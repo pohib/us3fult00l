@@ -2050,7 +2050,7 @@ def test_core_operation_plan_api_returns_parallel_and_forward_branches() -> None
         f"/v1/projects/{project['project_id']}/engagements",
         json={
             "name": "Kubernetes branch planning",
-            "assessment_profile": "black_box",
+            "assessment_profile": "gray_box",
             "operating_mode": "assisted",
             "scope_mode": "unscoped",
             "execution_impact_profile": "passive",

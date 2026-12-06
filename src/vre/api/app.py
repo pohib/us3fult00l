@@ -18,8 +18,8 @@ from vre.api.schemas import (
     AnalyzeResponse,
     AssetCreateRequest,
     AssetRelationshipCreateRequest,
-    CweHypothesisCreateRequest,
     CoreOperationPlanRequest,
+    CweHypothesisCreateRequest,
     CweHypothesisUpdateRequest,
     DockerInventoryImportRequest,
     EngagementCreateRequest,
@@ -41,8 +41,8 @@ from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
-from vre.core.planner import build_engagement_follow_up_plan
 from vre.core.operations import build_operation_plan, list_core_operations
+from vre.core.planner import build_engagement_follow_up_plan
 from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskStatus
 from vre.follow_up import generate_follow_up_recommendations

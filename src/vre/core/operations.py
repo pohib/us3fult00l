@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any, Mapping, Sequence
 
-from vre.core.operating import ExecutionImpactProfile, impact_profile_allows_action
+from vre.core.operating import impact_profile_allows_action
 from vre.core.scope import ScopeAction
 
 
@@ -134,6 +134,7 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
                 ("kubernetes.audit_import",),
             ),
         ),
+        assessment_profiles=("gray_box", "white_box", "mixed"),
         expected_evidence=(
             "kubernetes.rbac_paths",
             "kubernetes.actor_target_links",
@@ -204,6 +205,7 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
                 ("kubernetes.audit_import",),
             ),
         ),
+        assessment_profiles=("gray_box", "white_box", "mixed"),
         expected_evidence=(
             "kubernetes.workload_changes",
             "kubernetes.audit_correlations",
@@ -395,8 +397,15 @@ def build_operation_plan(
             forward_candidates, key=lambda item: str(item["operation_id"])
         ),
         "expected_evidence": list(operation.expected_evidence),
+        "orchestration_context": {
+            "operating_mode": engagement.get("operating_mode"),
+            "operator_start_required": engagement.get("operating_mode") == "manual",
+            "operator_approval_required": engagement.get("operating_mode") == "assisted",
+            "automated_mode_still_requires_policy_gates": True,
+        },
         "execution_gate": {
             "action_category": operation.action_category.value,
+            "scope_mode": engagement.get("scope_mode"),
             "scope_recheck_required": True,
             "approval_policy_recheck_required": True,
             "automatic_task_creation": False,

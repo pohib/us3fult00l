@@ -50,7 +50,7 @@ def test_missing_kubernetes_sources_create_parallel_backward_branches() -> None:
     plan = build_operation_plan(
         engagement={
             "engagement_id": "engagement-2",
-            "assessment_profile": "black_box",
+            "assessment_profile": "gray_box",
             "execution_impact_profile": "passive",
             "operating_mode": "assisted",
         },
@@ -140,3 +140,28 @@ def test_ready_inventory_import_exposes_forward_workflow_candidates() -> None:
         and item["automatic_execution"] is False
         for item in candidates.values()
     )
+
+
+
+def test_kubernetes_rbac_review_respects_assessment_profile_and_mode_context() -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-6",
+            "assessment_profile": "black_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "manual",
+            "scope_mode": "scoped",
+        },
+        operation_id="kubernetes.rbac_path_review",
+        entry_point="kubernetes_cluster",
+        inputs={"cluster_id": "cluster-d"},
+        evidence=[
+            "kubernetes.inventory",
+            "kubernetes.rbac_bindings",
+            "kubernetes.audit_events",
+        ],
+    )
+    assert plan["status"] == "profile_incompatible"
+    assert plan["assessment_profile_compatible"] is False
+    assert plan["orchestration_context"]["operator_start_required"] is True
+    assert plan["execution_gate"]["scope_mode"] == "scoped"
