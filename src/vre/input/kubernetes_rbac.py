@@ -351,8 +351,8 @@ def analyze_kubernetes_privilege_paths(
                             ("Kubernetes prevents unauthorized privilege escalation through "
                              "role-rule changes unless the actor has sufficient existing rights "
                              "or the escalate verb.",
-                             ("Permission does not prove a role mutation was "
-                              "attempted or accepted.")),
+                             "Permission does not prove a role mutation was "
+                             "attempted or accepted."),
                             ("target role rules before and after mutation",
                              "effective authorization and admission decision"))
 
@@ -376,8 +376,8 @@ def analyze_kubernetes_privilege_paths(
                             tuple(f"{verb} {resource}" for verb in allowed_verbs),
                             ("Additional bind authorization may be required to grant permissions "
                              "beyond current rights.",
-                             ("RoleBinding is namespace-scoped; "
-                              "ClusterRoleBinding is cluster-scoped.")),
+                             "RoleBinding is namespace-scoped; "
+                             "ClusterRoleBinding is cluster-scoped."),
                             ("target roleRef and subjects",
                              "bind authorization and admission result"))
 
@@ -447,6 +447,8 @@ def analyze_kubernetes_privilege_paths(
                          "impersonate-on action permission; feature-gate state is not imported."),
                         ("successful request using impersonation headers",
                          "effective permissions of the impersonated identity"))
+
+    return paths
 
 
 def summarize_kubernetes_privilege_analysis(
