@@ -273,7 +273,24 @@ def build_operation_plan(
     supplied_inputs = inputs or {}
     supplied_evidence = set(evidence)
     verified_records = dict(verified_evidence or {})
-    verified_keys = set(verified_records)
+
+    def evidence_matches_context(key: str, record: Mapping[str, Any]) -> bool:
+        if not key.startswith("kubernetes.") or not supplied_inputs.get("cluster_id"):
+            return True
+        sources = record.get("sources")
+        if not isinstance(sources, list):
+            return False
+        expected_cluster = str(supplied_inputs["cluster_id"])
+        return any(
+            isinstance(source, Mapping)
+            and str(source.get("cluster_id") or "") == expected_cluster
+            for source in sources
+        )
+
+    verified_keys = {
+        key for key, record in verified_records.items()
+        if isinstance(record, Mapping) and evidence_matches_context(key, record)
+    }
     unverified_claims = sorted(supplied_evidence - verified_keys)
     missing: list[dict[str, str]] = []
     branch_candidates: dict[str, dict[str, object]] = {}

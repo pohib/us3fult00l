@@ -208,6 +208,7 @@ def verify_database_connection() -> None:
             "kubernetes_inventory_imports",
             "kubernetes_assessment_analyses",
             "core_operation_plans",
+            "core_task_artifact_reviews",
             "engagement_evidence_gaps",
             "evidence_gap_events",
             "assets",
@@ -4671,6 +4672,163 @@ def list_core_operation_plans(
                 (engagement_id, operation_id, bounded_limit),
             ).fetchall()
     return [_core_operation_plan_record(row) for row in rows]
+
+
+def review_core_task_artifact(
+    engagement_id: str, plan_id: str, artifact_id: str, *,
+    decision: str, evidence_category: str | None,
+    allowed_categories: Sequence[str], actor: str, rationale: str,
+) -> dict[str, object]:
+    """Append an operator review after validating exact plan/task/artifact lineage."""
+    normalized_actor, normalized_rationale = actor.strip(), rationale.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Review actor must contain 1 to 256 characters.")
+    if not normalized_rationale or len(normalized_rationale) > 4000:
+        raise ValueError("Review rationale must contain 1 to 4000 characters.")
+    if decision not in {"accepted", "rejected"}:
+        raise ValueError("Review decision must be accepted or rejected.")
+    if decision == "accepted" and evidence_category not in set(allowed_categories):
+        raise ValueError("Accepted artifact requires an evidence category produced by this operation.")
+    if decision == "rejected" and evidence_category is not None:
+        raise ValueError("Rejected artifact cannot be assigned an evidence category.")
+    plan = get_core_operation_plan(engagement_id, plan_id)
+    if plan is None:
+        raise ValueError("Core operation plan was not found in this engagement.")
+    expected_lineage = {
+        "plan_id": plan_id, "plan_sha256": plan["plan_sha256"],
+        "operation_id": plan["operation_id"], "entry_point": plan["entry_point"],
+    }
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT a.artifact_id, a.task_id, a.engagement_id, a.content, a.sha256, "
+            "a.size_bytes, t.status, t.input_json FROM task_artifacts a "
+            "JOIN tasks t ON t.task_id = a.task_id "
+            "WHERE a.artifact_id = ? AND a.engagement_id = ?",
+            (artifact_id, engagement_id),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Task artifact was not found in this engagement.")
+        task_input = _json_load(row["input_json"])
+        if not isinstance(task_input, dict) or task_input.get("aptt_core_operation") != expected_lineage:
+            raise ValueError("Task artifact does not belong to the selected Core plan.")
+        if row["status"] != TaskStatus.SUCCEEDED.value:
+            raise ValueError("Only artifacts from succeeded Tasks can be reviewed.")
+        content = row["content"]
+        if not isinstance(content, (bytes, bytearray, memoryview)):
+            raise RuntimeError("Core Task artifact content is unavailable.")
+        raw_content = bytes(content)
+        digest = hashlib.sha256(raw_content).hexdigest()
+        if digest != row["sha256"] or len(raw_content) != row["size_bytes"]:
+            raise RuntimeError("Core operation Task artifact failed SHA-256 integrity.")
+        review_id, now = str(uuid4()), datetime.now(UTC)
+        connection.execute(
+            "INSERT INTO core_task_artifact_reviews "
+            "(review_id, engagement_id, plan_id, task_id, artifact_id, decision, "
+            "evidence_category, artifact_sha256, actor, rationale, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (review_id, engagement_id, plan_id, row["task_id"], artifact_id,
+             decision, evidence_category, digest, normalized_actor,
+             normalized_rationale, now.isoformat()),
+        )
+    return {
+        "review_id": review_id, "engagement_id": engagement_id, "plan_id": plan_id,
+        "task_id": row["task_id"], "artifact_id": artifact_id, "decision": decision,
+        "evidence_category": evidence_category, "artifact_sha256": digest,
+        "actor": normalized_actor, "rationale": normalized_rationale,
+        "created_at": now.isoformat(), "integrity_verified": True,
+    }
+
+
+def list_core_task_artifact_reviews(
+    engagement_id: str, plan_id: str
+) -> dict[str, object]:
+    """Return append-only review history and current category grants for one plan."""
+    if get_core_operation_plan(engagement_id, plan_id) is None:
+        raise ValueError("Core operation plan was not found in this engagement.")
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT review_id, engagement_id, plan_id, task_id, artifact_id, decision, "
+            "evidence_category, artifact_sha256, actor, rationale, created_at "
+            "FROM core_task_artifact_reviews WHERE engagement_id = ? AND plan_id = ? "
+            "ORDER BY created_at, review_id", (engagement_id, plan_id),
+        ).fetchall()
+    history: list[dict[str, object]] = []
+    latest: dict[str, dict[str, object]] = {}
+    for row in rows:
+        item = dict(row)
+        if isinstance(item["created_at"], datetime):
+            item["created_at"] = item["created_at"].isoformat()
+        history.append(item)
+        latest[str(item["artifact_id"])] = item
+    grants = [
+        {
+            "evidence_category": item["evidence_category"], "artifact_id": item["artifact_id"],
+            "artifact_sha256": item["artifact_sha256"], "task_id": item["task_id"],
+            "review_id": item["review_id"], "reviewed_by": item["actor"],
+            "reviewed_at": item["created_at"], "review_status": "operator_accepted",
+        }
+        for item in latest.values()
+        if item["decision"] == "accepted" and item["evidence_category"]
+    ]
+    return {"history": history, "current_evidence_grants": grants}
+
+
+def resolve_core_task_artifact_evidence(
+    engagement_id: str,
+) -> dict[str, dict[str, object]]:
+    """Resolve only latest accepted, integrity-checked artifact reviews to evidence."""
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT r.review_id, r.plan_id, r.task_id, r.artifact_id, r.evidence_category, "
+            "r.artifact_sha256, r.actor, r.created_at, a.content, a.sha256, a.size_bytes, "
+            "t.status, t.input_json FROM core_task_artifact_reviews r "
+            "JOIN task_artifacts a ON a.artifact_id = r.artifact_id "
+            "JOIN tasks t ON t.task_id = r.task_id WHERE r.engagement_id = ? "
+            "ORDER BY r.created_at, r.review_id", (engagement_id,),
+        ).fetchall()
+    latest: dict[str, Any] = {}
+    for row in rows:
+        latest[str(row["artifact_id"])] = row
+    resolved: dict[str, dict[str, object]] = {}
+    for artifact_id, row in latest.items():
+        if not row["evidence_category"]:
+            continue
+        content = row["content"]
+        if not isinstance(content, (bytes, bytearray, memoryview)):
+            raise RuntimeError("Reviewed Core Task artifact content is unavailable.")
+        raw_content = bytes(content)
+        digest = hashlib.sha256(raw_content).hexdigest()
+        if (
+            digest != row["sha256"] or digest != row["artifact_sha256"]
+            or len(raw_content) != row["size_bytes"]
+            or row["status"] != TaskStatus.SUCCEEDED.value
+        ):
+            raise RuntimeError("Reviewed Core Task artifact failed provenance integrity checks.")
+        task_input = _json_load(row["input_json"])
+        lineage = task_input.get("aptt_core_operation") if isinstance(task_input, dict) else None
+        if not isinstance(lineage, dict):
+            continue
+        category = str(row["evidence_category"])
+        record = resolved.setdefault(
+            category, {"resolver": "operator_reviewed_core_task_artifact", "sources": []}
+        )
+        record["sources"].append({
+            "engagement_id": engagement_id, "plan_id": row["plan_id"],
+            "task_id": row["task_id"], "artifact_id": artifact_id,
+            "artifact_sha256": digest, "review_id": row["review_id"],
+            "reviewed_by": row["actor"],
+            "reviewed_at": row["created_at"].isoformat()
+            if isinstance(row["created_at"], datetime) else row["created_at"],
+            "operation_id": lineage.get("operation_id"),
+            "entry_point": lineage.get("entry_point"),
+            "cluster_id": (
+                task_input.get("operator_inputs", {}).get("cluster_id")
+                if isinstance(task_input.get("operator_inputs"), dict)
+                else None
+            ),
+            "integrity_verified": True, "semantic_review_status": "operator_accepted",
+        })
+    return resolved
 
 
 def list_core_operation_task_results(

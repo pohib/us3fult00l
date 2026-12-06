@@ -2644,6 +2644,68 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     }]
     assert result["evidence_eligible"] is False
 
+    accepted = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/artifacts/{artifact['artifact_id']}/review",
+        json={
+            "decision": "accepted",
+            "evidence_category": "kubernetes.inventory",
+            "actor": "review-operator",
+            "rationale": "Artifact contents and source context were manually checked.",
+        },
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["integrity_verified"] is True
+    assert accepted.json()["decision"] == "accepted"
+
+    reviews = client.get(
+        f"{base}/operation-plans/{plan['plan_id']}/artifact-reviews"
+    )
+    assert reviews.status_code == 200
+    assert len(reviews.json()["history"]) == 1
+    assert reviews.json()["current_evidence_grants"][0]["evidence_category"] == (
+        "kubernetes.inventory"
+    )
+
+    replanned = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "kubernetes.rbac_path_review",
+            "entry_point": "kubernetes_inventory",
+            "inputs": {"cluster_id": "result-cluster"},
+        },
+    )
+    assert replanned.status_code == 200
+    missing_keys = {
+        item["key"] for item in replanned.json()["missing_prerequisites"]
+    }
+    assert "kubernetes.inventory" not in missing_keys
+    assert "kubernetes.rbac_bindings" in missing_keys
+    assert "kubernetes.audit_events" in missing_keys
+
+    rejected = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/artifacts/{artifact['artifact_id']}/review",
+        json={
+            "decision": "rejected",
+            "actor": "second-reviewer",
+            "rationale": "A later review found the supplied inventory incomplete.",
+        },
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["decision"] == "rejected"
+    after_rejection = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "kubernetes.rbac_path_review",
+            "entry_point": "kubernetes_inventory",
+            "inputs": {"cluster_id": "result-cluster"},
+        },
+    )
+    assert after_rejection.status_code == 200
+    rejected_missing = {
+        item["key"] for item in after_rejection.json()["missing_prerequisites"]
+    }
+    assert "kubernetes.inventory" in rejected_missing
+
 
 def test_core_operation_plan_handoff_rejects_unready_plan() -> None:
     project = client.post("/v1/projects", json={"name": "Unready Core handoff"}).json()

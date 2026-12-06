@@ -20,6 +20,7 @@ from vre.api.schemas import (
     AssetRelationshipCreateRequest,
     CoreOperationPlanRequest,
     CoreOperationTaskHandoffRequest,
+    CoreTaskArtifactReviewRequest,
     CweHypothesisCreateRequest,
     CweHypothesisUpdateRequest,
     DockerInventoryImportRequest,
@@ -94,6 +95,9 @@ from vre.storage import (
     list_assets,
     list_core_operation_plans,
     list_core_operation_task_results,
+    list_core_task_artifact_reviews,
+    resolve_core_task_artifact_evidence,
+    review_core_task_artifact,
     list_cwe_hypothesis_events,
     list_engagement_evidence_gap_events,
     list_engagement_evidence_gaps,
@@ -980,17 +984,24 @@ def engagement_operation_plan_endpoint(
     if engagement.status != "active":
         raise HTTPException(status_code=409, detail="Engagement is not active")
     try:
+        verified_evidence = resolve_core_evidence_sources(
+            engagement_id,
+            [item.model_dump(mode="json") for item in request.evidence_sources],
+            load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+        )
+        reviewed_artifact_evidence = resolve_core_task_artifact_evidence(engagement_id)
+        for category, record in reviewed_artifact_evidence.items():
+            current = verified_evidence.setdefault(
+                category, {"resolver": "combined_verified_sources", "sources": []}
+            )
+            current["sources"].extend(record["sources"])
         plan = build_operation_plan(
             engagement=engagement.model_dump(mode="json"),
             operation_id=request.operation_id,
             entry_point=request.entry_point,
             inputs=request.inputs,
             evidence=request.evidence,
-            verified_evidence=resolve_core_evidence_sources(
-                engagement_id,
-                [item.model_dump(mode="json") for item in request.evidence_sources],
-                load_kubernetes_analysis=get_kubernetes_assessment_analysis,
-            ),
+            verified_evidence=verified_evidence,
         )
         stored = save_core_operation_plan(
             engagement_id,
@@ -1036,6 +1047,55 @@ def engagement_operation_plan_history_item_endpoint(
     if plan is None:
         raise HTTPException(status_code=404, detail="Core operation plan not found")
     return plan
+
+
+@app.get(
+    "/v1/engagements/{engagement_id}/operation-plans/{plan_id}/artifact-reviews"
+)
+def core_operation_plan_artifact_reviews_endpoint(
+    engagement_id: str, plan_id: str
+) -> dict[str, object]:
+    """Return append-only semantic review history for this plan's artifacts."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if get_core_operation_plan(engagement_id, plan_id) is None:
+        raise HTTPException(status_code=404, detail="Core operation plan not found")
+    return list_core_task_artifact_reviews(engagement_id, plan_id)
+
+
+@app.post(
+    "/v1/engagements/{engagement_id}/operation-plans/{plan_id}/artifacts/{artifact_id}/review"
+)
+def review_core_operation_task_artifact_endpoint(
+    engagement_id: str, plan_id: str, artifact_id: str,
+    request: CoreTaskArtifactReviewRequest,
+) -> dict[str, object]:
+    """Append a semantic review; accepted categories are constrained by the operation."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    stored = get_core_operation_plan(engagement_id, plan_id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail="Core operation plan not found")
+    operation = next(
+        (item for item in list_core_operations()
+         if item.get("operation_id") == stored["operation_id"]),
+        None,
+    )
+    if operation is None:
+        raise HTTPException(status_code=409, detail="Core operation is no longer registered")
+    try:
+        return review_core_task_artifact(
+            engagement_id, plan_id, artifact_id,
+            decision=request.decision,
+            evidence_category=request.evidence_category,
+            allowed_categories=operation["expected_evidence"],
+            actor=request.actor,
+            rationale=request.rationale,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get(

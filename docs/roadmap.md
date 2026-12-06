@@ -1582,3 +1582,15 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - Artifact integrity does not imply semantic correctness. Results are marked ineligible as Core prerequisite evidence until semantic review is implemented.
 - API regression test covers successful Task completion, exact plan lineage and immutable artifact digest/size verification.
 - Still open: append-only semantic review records, mapping reviewed artifacts to operation evidence categories, resolver integration for replanning, and CLI/GUI parity.
+
+
+### Operator review of Core Task artifacts and evidence-backed replanning — 2026-12-06
+
+- Added append-only `core_task_artifact_reviews` history with accepted/rejected decisions, reviewer, rationale, artifact digest and optional evidence category.
+- Reviews require exact engagement → plan digest → Task lineage → artifact linkage, a succeeded Task, and a fresh SHA-256/size verification.
+- Accepted evidence categories are constrained to the selected operation's declared `expected_evidence`; rejected artifacts cannot carry a category.
+- The latest review per artifact is authoritative: a later rejection revokes the earlier evidence grant without deleting history.
+- Core API and CLI planning now resolve accepted artifact reviews into trusted evidence records; raw caller-supplied evidence labels remain untrusted.
+- Kubernetes evidence is cluster-context-bound: reviewed evidence for one cluster cannot satisfy prerequisites for another cluster.
+- API tests cover acceptance, review history, evidence promotion into replanning, and revocation after a later rejection.
+- Still open: CLI commands for review submission/history, GUI review workflow, stricter operation-specific context validation beyond Kubernetes cluster identity, and additional evidence resolvers for network/web/source domains.

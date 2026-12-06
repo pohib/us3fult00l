@@ -934,3 +934,15 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - The response labels artifacts `semantic_review_status=not_reviewed` and `evidence_eligible=false`. This intentionally prevents mere artifact upload or a worker result from satisfying Core prerequisites.
 - Tests exercise plan-to-task lineage, completed result retrieval, artifact integrity metadata and the semantic-review gate.
 - Remaining: append-only semantic review, evidence-category mapping, actual evidence promotion/replanning, CLI/GUI parity, and trusted evidence resolution for other domains.
+
+
+## Operator review of Core Task artifacts and evidence-backed replanning — 2026-12-06
+
+- Migration `0023_core_task_artifact_reviews` adds append-only semantic review events.
+- Review writes validate active persisted plan identity, exact Task lineage, Task success, artifact ownership, byte integrity and operation-declared evidence category.
+- Review history is never overwritten. The latest review per artifact controls current eligibility; rejection revokes the grant while retaining prior decisions.
+- `resolve_core_task_artifact_evidence` rechecks artifact digest, byte length and Task status before producing evidence records.
+- API and CLI Core planning merge these reviewed records with the existing Kubernetes assessment resolver.
+- Kubernetes evidence sources include the originating cluster ID; the Core operation planner requires a matching cluster context before satisfying Kubernetes prerequisites.
+- Tests exercise accepted evidence enabling a dependent operation and a subsequent rejection removing that prerequisite.
+- Not yet complete: CLI review actions, GUI workflow, operation-specific target/context binding across all domains, and evidence-category resolvers for other domains.

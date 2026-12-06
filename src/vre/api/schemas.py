@@ -183,6 +183,15 @@ class CoreOperationPlanRequest(BaseModel):
     )
 
 
+class CoreTaskArtifactReviewRequest(BaseModel):
+    """Record an operator's semantic decision for one immutable Task artifact."""
+
+    decision: Literal["accepted", "rejected"]
+    evidence_category: str | None = Field(default=None, min_length=1, max_length=128)
+    actor: str = Field(min_length=1, max_length=256)
+    rationale: str = Field(min_length=1, max_length=4000)
+
+
 class CoreOperationTaskHandoffRequest(BaseModel):
     """Explicitly hand one ready Core plan to the normal Task Manager."""
 

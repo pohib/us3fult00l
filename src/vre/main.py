@@ -81,6 +81,7 @@ from vre.storage import (
     recommendation_exists,
     record_scope_decision,
     save_core_operation_plan,
+    resolve_core_task_artifact_evidence,
     save_kubernetes_assessment_analysis,
     save_report,
     save_scope_policy,
@@ -1159,6 +1160,15 @@ def run(argv: Sequence[str] | None = None) -> None:
                     evidence_sources,
                     load_kubernetes_analysis=get_kubernetes_assessment_analysis,
                 )
+                reviewed_artifact_evidence = resolve_core_task_artifact_evidence(
+                    args.engagement_id
+                )
+                for category, record in reviewed_artifact_evidence.items():
+                    current = verified_evidence.setdefault(
+                        category,
+                        {"resolver": "combined_verified_sources", "sources": []},
+                    )
+                    current["sources"].extend(record["sources"])
                 plan = build_operation_plan(
                     engagement=engagement.model_dump(mode="json"),
                     operation_id=args.operation_id,
