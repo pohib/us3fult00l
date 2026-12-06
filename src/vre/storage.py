@@ -141,7 +141,7 @@ class _ConnectionAdapter:
                 + statement[insert_match.end(2) :]
             )
         statement = re.sub(
-            r"\b(report_json|recommendation_json|scope_json|result_json)\s*=\s*\?",
+            r"\b(report_json|recommendation_json|scope_json|stealth_strategy_json|result_json)\s*=\s*\?",
             lambda match: f"{match.group(1)} = CAST(? AS JSONB)",
             statement,
             flags=re.IGNORECASE,
@@ -3011,7 +3011,10 @@ def create_engagement(
                 engagement.operating_mode,
                 engagement.scope_mode,
                 engagement.execution_impact_profile,
-                json.dumps(engagement.stealth_strategy.model_dump(mode="json"), ensure_ascii=False),
+                json.dumps(
+                    engagement.stealth_strategy.model_dump(mode="json"),
+                    ensure_ascii=False,
+                ),
                 json.dumps(engagement.scope, ensure_ascii=False)
                 if engagement.scope is not None else None,
                 engagement.created_at.isoformat(),
@@ -3600,7 +3603,9 @@ def create_task(
                 task.tool_id,
                 task.operating_mode,
                 task.execution_impact_profile,
-                json.dumps(task.stealth_strategy.model_dump(mode="json"), ensure_ascii=False),
+                json.dumps(
+                    task.stealth_strategy.model_dump(mode="json"), ensure_ascii=False
+                ),
                 task.status.value,
                 task.scope_decision_id,
                 task.idempotency_key,
