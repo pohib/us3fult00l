@@ -1010,3 +1010,13 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Previously, an absent operation context acted as a wildcard and allowed any source record with a context field to remain in the verified-evidence set. It now fails closed; the caller must explicitly provide the matching target, base URL, source reference or cluster ID.
 - Added regression coverage for contextless Network, Web/API and Source operations. Existing positive and negative exact-match cases remain in place.
 - This is a prerequisite-integrity fix, not a substitute for dedicated persisted Network/Web/Source/SBOM/report resolvers.
+
+
+### 2026-12-06 — Full lineage revalidation at Evidence resolution
+
+- The reviewed Task-artifact resolver now joins review, artifact, Task, and immutable Core plan records within the same engagement; the artifact must also belong to the exact Task named by the review.
+- Only the latest review for an artifact is authoritative. A later rejection revokes an earlier acceptance.
+- Before promotion, the resolver rechecks artifact digest/size and succeeded Task status, recomputes the immutable plan snapshot digest, and compares all four Task lineage fields (plan ID, plan digest, operation ID, entry point) against the persisted plan.
+- A missing or mismatched Task lineage is excluded from trusted Evidence rather than being accepted because a prior review exists.
+- Added an API/storage regression path that tampers with the Task's plan digest after review, verifies that no Evidence is resolved, and restores the original lineage for the remaining lifecycle assertions.
+- This strengthens the Task → Artifact → Review → Evidence trust boundary. It does not yet implement dedicated imported Network/Web/API/Source/SBOM/report resolvers or full cross-domain replanning.
