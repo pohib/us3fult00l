@@ -266,3 +266,20 @@ def test_redhat_vex_client_does_not_hide_server_errors(monkeypatch) -> None:
     ) as client:
         with pytest.raises(SourceUnavailableError, match="Red Hat CSAF VEX"):
             client.fetch_by_cve("CVE-2025-12345")
+
+
+def test_redhat_vex_client_does_not_cache_unvalidated_payload(monkeypatch) -> None:
+    cache_writes: list[tuple[object, ...]] = []
+    monkeypatch.setattr("vre.sources.redhat_csaf.get_cached_payload", lambda _: None)
+    monkeypatch.setattr(
+        "vre.sources.redhat_csaf.set_cached_payload",
+        lambda *args: cache_writes.append(args),
+    )
+    with RedHatVexClient(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"document": {"category": "invalid"}})
+        )
+    ) as client:
+        with pytest.raises(SourceUnavailableError, match="metadata is missing"):
+            client.fetch_by_cve("CVE-2025-12345")
+    assert cache_writes == []
