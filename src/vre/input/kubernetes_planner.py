@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
+from vre.core.models import CoverageDimension, CoverageSummary, EvidenceGapRecord
+
 
 _MAX_PLANNER_GAPS = 500
 
@@ -98,6 +100,13 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
             "gap_id": gap_id,
             "cluster_id": cluster_id,
             "gap_type": "kubernetes_privilege_path_validation",
+            "domain": "kubernetes_rbac",
+            "source_type": "kubernetes_assessment",
+            "source_ref": f"kubernetes://{cluster_id}/assessment",
+            "subject_refs": [
+                *sorted(item["binding_uids"]),
+                *sorted(item["role_uids"]),
+            ],
             "path_kind": path_kind,
             "actor": actor,
             "target": target,
@@ -174,6 +183,15 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
             "gap_id": chain_id,
             "cluster_id": cluster_id,
             "gap_type": "kubernetes_controller_runtime_correlation",
+            "domain": "kubernetes_controller_runtime",
+            "source_type": "kubernetes_assessment",
+            "source_ref": f"kubernetes://{cluster_id}/assessment",
+            "subject_refs": [
+                str(value) for value in (
+                    chain.get("workload_uid"), chain.get("pod_uid"),
+                    chain.get("intermediate_uid"),
+                ) if value
+            ],
             "path_kind": "controller_audit_chain",
             "actor": None,
             "target": f"Pod:{chain.get('pod_name') or '*'}",
@@ -228,6 +246,60 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
     truncated = max(0, len(gaps) - _MAX_PLANNER_GAPS)
     gaps = gaps[:_MAX_PLANNER_GAPS]
     recommendations = recommendations[:_MAX_PLANNER_GAPS]
+
+    canonical_gaps: list[dict[str, Any]] = []
+    for gap in gaps:
+        canonical = EvidenceGapRecord(
+            gap_id=gap["gap_id"],
+            domain=gap["domain"],
+            source_type=gap["source_type"],
+            source_ref=gap["source_ref"],
+            gap_type=gap["gap_type"],
+            subject_refs=gap["subject_refs"],
+            status="unresolved",
+            required_evidence=gap["missing_evidence"],
+            conditions=gap["conditions"],
+            provenance={
+                "cluster_id": cluster_id,
+                "evidence_refs": gap["evidence_refs"],
+            },
+        ).model_dump(mode="json")
+        canonical_gaps.append({**canonical, **gap})
+
+    raw_rbac_path_count = len(raw_paths)
+    controller_chain_count = len(controller.get("chains", []))
+    coverage_dimensions = []
+    for domain, evidence_count in (
+        ("kubernetes_rbac", raw_rbac_path_count),
+        ("kubernetes_controller_runtime", controller_chain_count),
+    ):
+        gap_count = sum(item["domain"] == domain for item in canonical_gaps)
+        coverage_dimensions.append(CoverageDimension(
+            domain=domain,
+            status="assessed_with_gaps" if gap_count else "assessed",
+            evidence_record_count=evidence_count,
+            unresolved_gap_count=gap_count,
+            notes=[
+                "Coverage is limited to objects and relationships present in the supplied snapshots.",
+                "An assessed dimension does not imply exhaustive Kubernetes testing.",
+            ],
+        ))
+    overall_status = (
+        "assessed_with_gaps" if canonical_gaps else "assessed"
+    )
+    coverage = CoverageSummary(
+        dimensions=coverage_dimensions,
+        overall_status=overall_status,
+        assessed_domains=[item.domain for item in coverage_dimensions],
+        domains_with_gaps=[
+            item.domain for item in coverage_dimensions if item.unresolved_gap_count
+        ],
+        interpretation=(
+            "Coverage summarizes only the evidence represented in this Kubernetes "
+            "assessment. It does not imply exhaustive cluster coverage, effective "
+            "authorization, exploitability, or confirmation."
+        ),
+    )
     return {
         "planner": "deterministic_kubernetes_follow_up",
         "planner_version": "1.0",
@@ -236,7 +308,8 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
         "recommendation_count": len(recommendations),
         "temporal_gap_count": temporal_gaps,
         "truncated_gap_count": truncated,
-        "evidence_gaps": gaps,
+        "evidence_gaps": canonical_gaps,
+        "coverage": coverage.model_dump(mode="json"),
         "recommendations": recommendations,
         "execution": {
             "commands_generated": False,
