@@ -2681,6 +2681,21 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     # A reviewed artifact must stop satisfying prerequisites if its Task
     # lineage is later found to differ from the immutable plan snapshot.
     original_task_input = handoff.json()["task"]["input"]
+
+    tampered_context_input = json.loads(json.dumps(original_task_input))
+    tampered_context_input["operator_inputs"]["cluster_id"] = "different-cluster"
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET input_json = CAST(? AS JSONB) WHERE task_id = ?",
+            (json.dumps(tampered_context_input), task_id),
+        )
+    assert resolve_core_task_artifact_evidence(engagement["engagement_id"]) == {}
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET input_json = CAST(? AS JSONB) WHERE task_id = ?",
+            (json.dumps(original_task_input), task_id),
+        )
+
     tampered_task_input = json.loads(json.dumps(original_task_input))
     tampered_task_input["aptt_core_operation"]["plan_sha256"] = "0" * 64
     with _connect() as connection:
