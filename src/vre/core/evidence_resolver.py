@@ -56,7 +56,7 @@ def resolve_core_evidence_sources(
                     "Network report evidence failed ownership or integrity validation."
                 )
             if report.get("parser") not in {
-                "nmap", "nmap_xml", "nmap_grepable", "masscan_json", "json"
+                "nmap", "nmap_text", "nmap_xml", "nmap_grepable", "masscan_json", "json"
             }:
                 raise ValueError("Network report evidence uses an unsupported scanner format.")
             services = report.get("services")
@@ -71,18 +71,28 @@ def resolve_core_evidence_sources(
                 raise ValueError(
                     "Network report evidence has no valid normalized host/service inventory."
                 )
-            observed_hosts: set[str] = set()
+            host_identity_groups: list[set[str]] = []
             for host in hosts:
-                value = host.get("address")
-                if isinstance(value, str) and value.strip():
-                    observed_hosts.add(value.strip())
+                aliases = {
+                    value.strip()
+                    for value in (host.get("address"), host.get("hostname"))
+                    if isinstance(value, str) and value.strip()
+                }
+                if aliases:
+                    host_identity_groups.append(aliases)
             for service in services:
                 fingerprint = service.get("fingerprint")
                 service_record = fingerprint if isinstance(fingerprint, dict) else service
                 value = service_record.get("host")
                 if isinstance(value, str) and value.strip():
-                    observed_hosts.add(value.strip())
-            if not observed_hosts:
+                    normalized_host = value.strip()
+                    matching_group = next(
+                        (group for group in host_identity_groups if normalized_host in group),
+                        None,
+                    )
+                    if matching_group is None:
+                        host_identity_groups.append({normalized_host})
+            if not host_identity_groups:
                 raise ValueError("Network report evidence has no target-bound host identity.")
             expected_target = source.get("target")
             if not isinstance(expected_target, str) or not expected_target.strip():
@@ -92,18 +102,22 @@ def resolve_core_evidence_sources(
                 if "/" in target:
                     network = ipaddress.ip_network(target, strict=False)
                     matched = all(
-                        ipaddress.ip_address(value) in network for value in observed_hosts
+                        any(ipaddress.ip_address(alias) in network for alias in aliases)
+                        for aliases in host_identity_groups
                     )
                 else:
                     address = ipaddress.ip_address(target)
                     matched = all(
-                        ipaddress.ip_address(value) == address for value in observed_hosts
+                        any(ipaddress.ip_address(alias) == address for alias in aliases)
+                        for aliases in host_identity_groups
                     )
             except ValueError:
                 normalized_target = target.rstrip(".").casefold()
                 matched = all(
-                    value.rstrip(".").casefold() == normalized_target
-                    for value in observed_hosts
+                    normalized_target in {
+                        alias.rstrip(".").casefold() for alias in aliases
+                    }
+                    for aliases in host_identity_groups
                 )
             if not matched:
                 raise ValueError(
