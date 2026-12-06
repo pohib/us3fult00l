@@ -679,3 +679,7 @@ Legacy core-API `impersonate serviceaccounts` candidates retain the RoleBinding 
 ### Constrained impersonation action-scope evaluation — 2026-12-06
 
 Constrained identity/action candidate construction now re-evaluates each action rule through the same resource authorization predicate used by the RBAC analyzer, including the action grant's own RoleBinding namespace or ClusterRoleBinding scope and resourceNames semantics. Action grants remain independently scoped: a single authenticated subject may have separate constrained action candidates in multiple namespaces. Name-restricted list/watch candidates retain the required `metadata.name` field-selector condition; create and deletecollection retain their non-addressable resourceNames behavior. All results remain static potential candidates, not proof of API-server authorization or successful requests.
+
+### Constrained associated-node impersonation subject validation — 2026-12-06
+
+The `impersonate:associated-node` identity mode is now modeled only for ServiceAccount subjects. User and Group subjects cannot produce associated-node identity or constrained-action candidates. ServiceAccount candidates remain `potential` and explicitly require runtime evidence that the authenticated ServiceAccount carries the `authentication.kubernetes.io/node-name` extra matching the target Node; inventory RBAC bindings alone do not prove that association.
