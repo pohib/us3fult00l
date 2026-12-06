@@ -40,6 +40,7 @@ from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
+from vre.core.planner import build_engagement_follow_up_plan
 from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
@@ -922,6 +923,32 @@ def create_task_from_evidence_gap_endpoint(
             "assessment with independent evidence to update its status."
         ),
     }
+
+
+@app.get("/v1/engagements/{engagement_id}/follow-up-plan")
+def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
+    """Build one deterministic, read-only plan from current engagement evidence gaps."""
+    engagement = get_engagement(engagement_id)
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    gaps = _refresh_engagement_evidence_gaps(engagement_id)
+    source_recommendations: list[dict[str, object]] = []
+    for record in _latest_kubernetes_assessment_records(engagement_id):
+        analysis = record.get("analysis") or {}
+        planner = analysis.get("planner_analysis") or {}
+        source_recommendations.extend(
+            item for item in planner.get("recommendations", [])
+            if isinstance(item, dict)
+        )
+    for report in _engagement_saved_reports(engagement_id):
+        source_recommendations.extend(
+            item.model_dump(mode="json") for item in report.recommendations
+        )
+    return build_engagement_follow_up_plan(
+        engagement=engagement.model_dump(mode="json"),
+        gaps=gaps,
+        recommendations=source_recommendations,
+    )
 
 
 @app.get("/v1/engagements/{engagement_id}/coverage")

@@ -2007,6 +2007,95 @@ def test_evidence_gap_accepts_only_integrity_checked_same_engagement_artifacts()
     )
 
 
+def test_engagement_follow_up_plan_unifies_kubernetes_gap_and_preserves_task_gates(
+    monkeypatch,
+) -> None:
+    project = client.post("/v1/projects", json={"name": "Unified follow-up plan"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Unified follow-up plan",
+            "assessment_profile": "gray_box",
+            "operating_mode": "assisted",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "active",
+        },
+    ).json()
+    gap = {
+        "gap_id": "gap-core-k8s-001",
+        "domain": "kubernetes_rbac",
+        "source_type": "kubernetes_assessment",
+        "source_ref": "kubernetes://cluster-core/assessment",
+        "gap_type": "kubernetes_privilege_path_validation",
+        "cluster_id": "cluster-core",
+        "path_kind": "read_secrets",
+        "actor": "system:serviceaccount:apps:worker",
+        "target": "secrets",
+        "target_namespace": "apps",
+        "evidence_refs": {"binding_uids": ["binding-core-1"]},
+        "missing_evidence": ["independent authorization decision"],
+        "conditions": ["static RBAC configuration only"],
+        "subject_refs": ["binding-core-1"],
+        "status": "unresolved",
+        "confirmation_status": "not_confirmed",
+    }
+    recommendation = {
+        "recommendation_id": "gap-core-k8s-001",
+        "evidence_gap_id": "gap-core-k8s-001",
+        "source_domain": "kubernetes_rbac",
+        "source_ref": "kubernetes://cluster-core/assessment",
+        "reason": "Validate the candidate using independent evidence.",
+        "target": "kubernetes://cluster-core/secrets in namespace apps",
+        "missing_data": ["independent authorization decision"],
+        "objective": "Validate Kubernetes RBAC evidence",
+        "tool": "kubernetes-evidence-review",
+        "command": "No command generated.",
+        "tool_executable": False,
+        "expected_evidence": "Observed authorization decision",
+        "priority": "high",
+        "status": "suggested",
+        "next_action": "Collect an independent authorization decision.",
+    }
+    monkeypatch.setattr(
+        "vre.api.app._latest_kubernetes_assessment_records",
+        lambda engagement_id, cluster_id=None: [{
+            "analysis": {"planner_analysis": {
+                "evidence_gaps": [gap],
+                "recommendations": [recommendation],
+            }},
+            "analysis_id": "analysis-core-001",
+            "analysis_sha256": "c" * 64,
+            "cluster_id": "cluster-core",
+        }],
+    )
+    response = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}/follow-up-plan"
+    )
+    assert response.status_code == 200
+    plan = response.json()
+    assert plan["entry_point"] == "evidence_gaps"
+    assert plan["engagement_context"]["assessment_profile"] == "gray_box"
+    assert plan["engagement_context"]["operating_mode"] == "assisted"
+    assert plan["summary"]["gap_count"] == 1
+    assert plan["summary"]["actionable_gap_count"] == 1
+    action = plan["actions"][0]
+    assert action["gap_id"] == gap["gap_id"]
+    assert action["required_evidence"] == gap["missing_evidence"]
+    assert action["recommendation"]["tool"] == "kubernetes-evidence-review"
+    assert action["next_action"] == recommendation["next_action"]
+    assert action["task_handoff"]["available"] is True
+    assert action["task_handoff"]["automatic_task_creation"] is False
+    assert action["task_handoff"]["automatic_execution"] is False
+    assert action["confirmation_status"] == "not_confirmed"
+
+
+def test_engagement_follow_up_plan_returns_404_for_unknown_engagement() -> None:
+    response = client.get(
+        "/v1/engagements/00000000-0000-0000-0000-000000000000/follow-up-plan"
+    )
+    assert response.status_code == 404
+
+
 def test_network_evidence_gaps_are_projected_and_can_create_tasks() -> None:
     project = client.post("/v1/projects", json={"name": "Network evidence gaps"}).json()
     engagement = client.post(

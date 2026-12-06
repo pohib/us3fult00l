@@ -871,3 +871,15 @@ The expanded regression set also verifies that a child event with the right UID 
 - Rejects malformed non-object provenance and non-list evidence requirements rather than serializing invalid shapes.
 - Added an API regression fixture that verifies canonical registry retrieval retains the requirements and provenance before the normal operator-selected Task bridge is used.
 - This is a prerequisite for the still-open engagement-wide Core Planner integration; it does not yet implement cross-domain recommendation arbitration, arbitrary entry-point planning, scope enforcement, or task automation.
+
+
+## Initial engagement-wide Core follow-up projection — 2026-12-06
+
+- Added `GET /v1/engagements/{engagement_id}/follow-up-plan` as a read-only Core-facing projection over the persistent engagement Evidence Gap registry.
+- Correlates canonical gaps with the latest persisted Kubernetes planner recommendations per cluster and saved network-report recommendations using stable `evidence_gap_id` values.
+- Retains gaps with no source recommendation as explicit manual evidence requests instead of dropping them.
+- Includes assessment profile, operating mode, execution-impact profile and scope mode as context; this first slice does not yet evaluate per-operation prerequisites or filter actions by those settings.
+- Exposes required evidence, source-record provenance, status, priority, recommendation and the normal task handoff requirements.
+- Task creation remains operator-selected and goes through the existing task API, which performs the normal Scope/impact/mode/approval/audit checks. The plan never creates or dispatches tasks.
+- Added API tests for Kubernetes source correlation, canonical missing-evidence normalization, engagement context, and non-automatic task/execution guarantees, plus unknown-engagement handling.
+- This is not completion of Milestone 7 Core Planner: arbitrary entry-point selection, selected-operation prerequisite evaluation, backward/forward/parallel branching, profile-aware recommendation eligibility, and CLI/GUI parity remain open.

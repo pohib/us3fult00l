@@ -1519,3 +1519,6 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 
 
 > **Implementation progress (2026-12-06, Kubernetes evidence normalization):** The persistent engagement Evidence Gap ingestion boundary now maps Kubernetes `missing_evidence` into canonical `required_evidence` and preserves cluster, RBAC path, actor/target and exact evidence-reference provenance. API regression coverage verifies the canonical record before task handoff. This closes a data-loss defect in the Kubernetes → shared registry adapter; the engagement-wide Core Planner, cross-domain arbitration and arbitrary-entry workflow remain open.
+
+
+> **Implementation progress (2026-12-06, initial engagement Core follow-up projection):** Added a read-only engagement-level follow-up plan that correlates canonical persisted Evidence Gaps with source recommendations from the latest Kubernetes assessment per cluster and saved network reports. The plan carries engagement assessment profile/operating mode/impact/scope metadata, required evidence, source lineage and explicit operator task-handoff requirements. It does not create tasks, execute tools, or authorize scope. This is the first shared projection over network and Kubernetes sources; arbitrary lifecycle entry points, prerequisite evaluation, cross-domain branching and policy-aware recommendation filtering remain open.
