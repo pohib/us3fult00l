@@ -579,7 +579,7 @@ The public identity has already moved to APTT, but the internal src/vre namespac
 
 Do not expand GUI features or begin the Tauri migration before steps 1–2 and the documented Core exit gates are met. The existing PySide6 client is transitional and receives only critical fixes/maintenance until then. Milestone 8 must not become a prerequisite for any core APTT capability.
 
-## Implementation snapshot — 2026-12-04
+## Historical implementation snapshot — 2026-12-04
 
 This section records the current implementation boundary; milestone checkboxes
 below remain the source of truth for individual acceptance items.
@@ -622,6 +622,33 @@ below remain the source of truth for individual acceptance items.
   responsibility remains with the operator and is documented separately.
 - LLM integration remains the final optional layer and must not become a
   dependency of Core, CLI, GUI, or deterministic planning.
+
+## Project readiness snapshot — 2026-12-07
+
+**Общая оценка: 33%**. Это взвешенная оценка готовности продукта к целевому состоянию, а не процент написанного кода. Веса фиксированы и в сумме составляют 100%; проценты этапов округляются до целых. Оценка учитывает только работающую функциональность, интеграцию, негативные/граничные тесты, документацию и подтверждение CI. Каталоги возможностей, roadmap-only пункты и UI-заглушки не засчитываются как реализация.
+
+| Этап | Вес | Готовность | Обоснование текущей оценки |
+|---|---:|---:|---|
+| Самостоятельная основа и архитектура | 8% | 60% | CLI, PostgreSQL, миграции, API, Worker и базовая установка работают; остаются внутренняя миграция namespace, эксплуатационная устойчивость, восстановление и полная platform/release qualification. |
+| Разведка и vulnerability intelligence | 8% | 65% | Работают NVD, CISA KEV, OSV, metadata-источники PoC, кэш и часть vendor-aware SBOM research; не завершены дополнительные официальные источники и полнота доменных исследований. |
+| Нормализация, корреляция и evidence | 10% | 55% | Реализованы нормализованные модели, CPE/OSV applicability, finding registry, provenance, SBOM graph и точная OCI/Docker runtime attribution; остаются универсальная asset correlation, vendor applicability и Attack Graph. |
+| Project/Engagement и исследовательское workspace | 12% | 35% | Есть проекты, engagements, активы/наблюдения, findings, рекомендации, timeline, часть Scope и task/evidence views; нет полного workspace и полной изоляции/управления всеми сущностями. |
+| Сканеры и предметные области | 10% | 35% | Поддержан импорт множества форматов и каталог более 60 инструментов; исполняемый Worker пока ограничен Nmap, дополнительные адаптеры и доменные workflows не завершены. |
+| Task Manager, execution и integrations | 12% | 25% | Реализованы задачи, события, leases, отмена, immutable artifacts и Scope revalidation в Nmap path; остаются полноценные очереди, универсальные gates, дополнительные адаптеры, terminal/session management и recovery. |
+| Детерминированный Core, Discovery и Planner | 20% | 30% | Есть capability registry, evidence-gap follow-up, persistent Core plans, Task handoff и часть Kubernetes/SBOM planning; остаются универсальные Discovery/Classification, Attack Surface Mapper, генерация следующих задач/команд из evidence gaps, Attack Graph и coverage loop. |
+| PoC Engine и exploit engineering | 12% | 10% | Есть поиск и ссылки на публичные PoC; полноценные review, applicability ranking, generation/adaptation, lab validation, diagnostics, revisioning и подтверждение результата отсутствуют. |
+| Post-access lifecycle | 5% | 0% | Access Context, sessions/shells, privilege escalation, internal reconnaissance, persistence, post-exploitation, lateral movement, cleanup/recovery как интегрированный lifecycle ещё не реализованы. |
+| GUI и optional LLM layer | 3% | 0% | Существует ранняя PySide6-оболочка; целевой Tauri 2 + React + TypeScript GUI и LLM client layer не готовы. GUI expansion остаётся после завершения Core, LLM — необязательный последний слой. |
+
+Общий показатель рассчитывается так: сумма `вес этапа × готовность этапа`, делённая на 100. На текущих оценках результат — 33.4%, отображается как **33%**. Проценты пересматриваются только при существенном изменении подтверждённого набора критериев. README содержит пользовательское краткое представление этой же таблицы; этот раздел roadmap является источником истины для оценки и весов.
+
+### Правила обновления готовности
+
+- Не повышать процент из-за одного документационного изменения, добавления каталожной записи, прототипа или теста, который не подтверждает пользовательский сценарий.
+- Для повышения этапа должны быть закрыты согласованные функциональные критерии, включая интеграцию с Core и необходимые негативные/граничные сценарии; при необходимости — persistence/recovery и клиентские интерфейсы.
+- При обнаружении регрессии или снятии ранее подтверждённой реализации процент может снижаться.
+- После каждого существенного пересмотра синхронно обновлять этот раздел и блок «Готовность проекта» в README; дату среза менять только при реальном пересчёте.
+- Milestone checkbox остаётся детализацией критериев и не является автоматическим числителем процента: крупные этапы могут включать связанные реализации, описанные в более поздних implementation slices.
 
 ## Milestone 0 — Standalone foundation
 - [x] Python package and installable CLI
