@@ -1684,6 +1684,29 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
     assert chain["causal_link_established"] is False
     assert body["findings_created"] is False
     assert body["attack_graph_edges_created"] is False
+    import hashlib
+
+    assert body["analysis_id"]
+    assert body["provenance"]["previous_source_sha256"] == hashlib.sha256(
+        snapshot("web:v1", False).encode("utf-8")
+    ).hexdigest()
+    assert body["provenance"]["audit_source_sha256"] == hashlib.sha256(
+        json.dumps(audit).encode("utf-8")
+    ).hexdigest()
+    assert body["provenance"]["analyzer_version"] == "1.0"
+    history = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/kubernetes-analyses"
+    )
+    assert history.status_code == 200
+    assert len(history.json()["analyses"]) == 1
+    assert "analysis" not in history.json()["analyses"][0]
+    detail = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/kubernetes-analyses/"
+        f"{body['analysis_id']}"
+    )
+    assert detail.status_code == 200
+    assert detail.json()["analysis"]["analysis_type"] == body["analysis_type"]
+    assert detail.json()["analysis"]["findings_created"] is False
 
 
 def test_kubernetes_unified_analysis_api_rejects_naive_capture_times() -> None:
