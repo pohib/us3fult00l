@@ -1466,3 +1466,10 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 
 - Completed read-only joining of desired workload ServiceAccount settings, observed Pod identities via explicit ownerReference UID chains, and RBAC grant snapshot deltas.
 - Remaining: persist the unified analysis/provenance, expose lifecycle-managed hypotheses, and feed evidence/coverage gaps into the deterministic Core Planner. No static or temporal hypothesis becomes a confirmed Attack Graph edge.
+
+
+### Persistent Kubernetes assessment history
+
+- Implemented append-only Engagement-scoped PostgreSQL storage for unified Kubernetes assessment results and provenance hashes, source sizes, capture window, analyzer version and actor.
+- Added API create/list/retrieve operations; raw Audit Event source is not duplicated and history is not mutable through the API.
+- Remaining: CLI history retrieval, provenance verification on read, and deterministic Core Planner evidence/coverage integration. Static and temporal candidates remain unconfirmed and are not Attack Graph edges.
