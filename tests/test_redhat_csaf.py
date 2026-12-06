@@ -51,6 +51,23 @@ def vex_payload() -> dict:
                                 },
                                 {
                                     "category": "architecture",
+                                    "name": "src",
+                                    "branches": [
+                                        {
+                                            "category": "product_version",
+                                            "name": "kernel-0:5.14.0-1.el9.src",
+                                            "product": {
+                                                "name": "kernel-0:5.14.0-1.el9.src",
+                                                "product_id": "kernel-0:5.14.0-1.el9.src",
+                                                "product_identification_helper": {
+                                                    "purl": "pkg:rpm/redhat/kernel@5.14.0-1.el9?arch=src"
+                                                },
+                                            },
+                                        }
+                                    ],
+                                },
+                                {
+                                    "category": "architecture",
                                     "name": "x86_64",
                                     "branches": [
                                         {
@@ -80,6 +97,15 @@ def vex_payload() -> dict:
                     },
                     "product_reference": "kernel-0:5.14.0-1.el9.x86_64",
                     "relates_to_product_reference": "rhel_9",
+                },
+                {
+                    "category": "default_component_of",
+                    "full_product_name": {
+                        "name": "kernel source as a component of RHEL 9",
+                        "product_id": "rhel_9:kernel-0:5.14.0-1.el9.src",
+                    },
+                    "product_reference": "kernel-0:5.14.0-1.el9.src",
+                    "relates_to_product_reference": "rhel_9",
                 }
             ],
         },
@@ -88,7 +114,7 @@ def vex_payload() -> dict:
                 "cve": "CVE-2025-12345",
                 "product_status": {
                     "fixed": ["rhel_9:kernel-0:5.14.0-1.el9.x86_64"],
-                    "known_affected": ["kernel-0:5.14.0-1.el9.x86_64"],
+                    "known_affected": ["rhel_9:kernel-0:5.14.0-1.el9.src"],
                     "known_not_affected": [],
                     "under_investigation": [],
                 },
@@ -127,7 +153,7 @@ def test_parse_redhat_vex_maps_binary_product_through_exact_relationship() -> No
     )
 
 
-def test_parse_redhat_vex_keeps_source_and_binary_statuses_separate() -> None:
+def test_parse_redhat_vex_keeps_srpm_and_binary_rpm_statuses_separate() -> None:
     result = parse_redhat_vex(
         vex_payload(),
         "CVE-2025-12345",
@@ -137,7 +163,8 @@ def test_parse_redhat_vex_keeps_source_and_binary_statuses_separate() -> None:
     fixed = next(item for item in result.statuses if item.status == "fixed")
     affected = next(item for item in result.statuses if item.status == "known_affected")
     assert fixed.component_product_id != affected.component_product_id
-    assert affected.component_purl is not None
+    assert fixed.component_purl.endswith("arch=x86_64")
+    assert affected.component_purl.endswith("arch=src")
     assert affected.product_id != fixed.product_id
 
 
