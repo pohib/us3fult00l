@@ -153,3 +153,88 @@ def test_kubernetes_rbac_parser_does_not_accept_invalid_role_refs_or_subjects() 
     assert parsed.objects[0].rbac_subjects == [
         {"kind": "ServiceAccount", "name": "valid", "namespace": "default"}
     ]
+
+
+
+def test_kubernetes_rbac_analyzer_resolves_explicit_grants_and_risk_indicators() -> None:
+    from vre.input.kubernetes import parse_kubernetes_inventory_json
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_rbac,
+        grant_allows_resource,
+    )
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000061",
+                "name": "secret-auditor",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["secrets"],
+                "resourceNames": ["production-config"],
+                "verbs": ["get"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000062",
+                "name": "auditor-binding",
+                "namespace": "payments",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "secret-auditor",
+            },
+            "subjects": [{"kind": "User", "name": "auditor"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="analysis-cluster"
+    )
+    grants = analyze_kubernetes_rbac(inventory)
+    assert len(grants) == 1
+    grant = grants[0]
+    assert grant.risk_indicators == ("read_secrets",)
+    assert grant_allows_resource(
+        grant, verb="get", api_group="", resource="secrets",
+        namespace="payments", resource_name="production-config",
+    )
+    assert not grant_allows_resource(
+        grant, verb="get", api_group="", resource="secrets",
+        namespace="other", resource_name="production-config",
+    )
+    assert not grant_allows_resource(
+        grant, verb="get", api_group="", resource="secrets",
+        namespace="payments", resource_name="another-secret",
+    )
+    assert not grant_allows_resource(
+        grant, verb="list", api_group="", resource="secrets",
+        namespace="payments", resource_name="production-config",
+    )
+
+
+def test_kubernetes_rbac_analyzer_does_not_infer_missing_role_or_subject_access() -> None:
+    from vre.input.kubernetes import parse_kubernetes_inventory_json
+    from vre.input.kubernetes_rbac import analyze_kubernetes_rbac
+
+    binding = {
+        "kind": "ClusterRoleBinding",
+        "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000071",
+            "name": "unresolved",
+        },
+        "roleRef": {
+            "apiGroup": "rbac.authorization.k8s.io",
+            "kind": "ClusterRole",
+            "name": "not-imported",
+        },
+        "subjects": [{"kind": "ServiceAccount", "name": "missing", "namespace": "default"}],
+    }
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(binding), cluster_id="analysis-cluster"
+    )
+    assert analyze_kubernetes_rbac(inventory) == []
