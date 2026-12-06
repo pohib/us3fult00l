@@ -123,6 +123,7 @@ class _ConnectionAdapter:
                     "payload_json",
                     "details_json",
                     "finding_json",
+                    "analysis_json",
                 }:
                     values[index] = f"CAST({values[index]} AS JSONB)"
             statement = (
@@ -3945,3 +3946,162 @@ def get_sbom_document(report_id: int) -> dict[str, object] | None:
         "source_name": row["source_name"],
         "document": _json_load(row["document_json"]),
     }
+
+
+def save_kubernetes_assessment_analysis(
+    engagement_id: str,
+    *,
+    cluster_id: str,
+    previous_source_sha256: str,
+    current_source_sha256: str,
+    audit_source_sha256: str,
+    previous_source_size_bytes: int,
+    current_source_size_bytes: int,
+    audit_source_size_bytes: int,
+    previous_captured_at: datetime,
+    current_captured_at: datetime,
+    analyzer_version: str,
+    analysis: dict[str, object],
+    created_by: str = "operator",
+) -> dict[str, object]:
+    """Append one immutable, provenance-backed Kubernetes assessment result."""
+    actor = created_by.strip()
+    if not actor or len(actor) > 256:
+        raise ValueError("Kubernetes analysis actor must contain 1 to 256 characters.")
+    if not cluster_id.strip() or len(cluster_id) > 256:
+        raise ValueError("Kubernetes analysis cluster ID must contain 1 to 256 characters.")
+    for digest in (previous_source_sha256, current_source_sha256, audit_source_sha256):
+        if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+            raise ValueError("Kubernetes analysis source hashes must be lowercase SHA-256.")
+    if min(
+        previous_source_size_bytes, current_source_size_bytes, audit_source_size_bytes
+    ) <= 0:
+        raise ValueError("Kubernetes analysis source sizes must be positive.")
+    if (
+        previous_captured_at.tzinfo is None or previous_captured_at.utcoffset() is None
+        or current_captured_at.tzinfo is None or current_captured_at.utcoffset() is None
+        or current_captured_at <= previous_captured_at
+    ):
+        raise ValueError("Kubernetes analysis requires an increasing timezone-aware capture window.")
+    if not analyzer_version.strip() or len(analyzer_version) > 32:
+        raise ValueError("Kubernetes analyzer version must contain 1 to 32 characters.")
+    if analysis.get("analysis_type") != "kubernetes_inventory_rbac_temporal":
+        raise ValueError("Unsupported Kubernetes assessment analysis type.")
+    if analysis.get("cluster_id") != cluster_id:
+        raise ValueError("Kubernetes analysis cluster identity does not match provenance.")
+    if analysis.get("findings_created") is not False or analysis.get(
+        "attack_graph_edges_created"
+    ) is not False:
+        raise ValueError("Kubernetes analysis persistence cannot accept promoted hypotheses.")
+
+    analysis_id = str(uuid4())
+    created_at = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None or engagement["status"] != "active":
+            raise ValueError("Kubernetes assessment history requires an active engagement.")
+        connection.execute(
+            """
+            INSERT INTO kubernetes_assessment_analyses (
+                analysis_id, engagement_id, cluster_id,
+                previous_source_sha256, current_source_sha256, audit_source_sha256,
+                previous_source_size_bytes, current_source_size_bytes, audit_source_size_bytes,
+                previous_captured_at, current_captured_at, analyzer_version,
+                analysis_json, created_by, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                analysis_id, engagement_id, cluster_id,
+                previous_source_sha256, current_source_sha256, audit_source_sha256,
+                previous_source_size_bytes, current_source_size_bytes, audit_source_size_bytes,
+                previous_captured_at, current_captured_at, analyzer_version,
+                json.dumps(analysis, ensure_ascii=False), actor, created_at,
+            ),
+        )
+    return {
+        "analysis_id": analysis_id,
+        "engagement_id": engagement_id,
+        "cluster_id": cluster_id,
+        "previous_source_sha256": previous_source_sha256,
+        "current_source_sha256": current_source_sha256,
+        "audit_source_sha256": audit_source_sha256,
+        "previous_source_size_bytes": previous_source_size_bytes,
+        "current_source_size_bytes": current_source_size_bytes,
+        "audit_source_size_bytes": audit_source_size_bytes,
+        "previous_captured_at": previous_captured_at,
+        "current_captured_at": current_captured_at,
+        "analyzer_version": analyzer_version,
+        "created_by": actor,
+        "created_at": created_at,
+        "analysis": analysis,
+    }
+
+
+def _kubernetes_analysis_record(row: Any, *, include_analysis: bool) -> dict[str, object]:
+    record: dict[str, object] = {
+        "analysis_id": row["analysis_id"],
+        "engagement_id": row["engagement_id"],
+        "cluster_id": row["cluster_id"],
+        "previous_source_sha256": row["previous_source_sha256"],
+        "current_source_sha256": row["current_source_sha256"],
+        "audit_source_sha256": row["audit_source_sha256"],
+        "previous_source_size_bytes": row["previous_source_size_bytes"],
+        "current_source_size_bytes": row["current_source_size_bytes"],
+        "audit_source_size_bytes": row["audit_source_size_bytes"],
+        "previous_captured_at": row["previous_captured_at"],
+        "current_captured_at": row["current_captured_at"],
+        "analyzer_version": row["analyzer_version"],
+        "created_by": row["created_by"],
+        "created_at": row["created_at"],
+    }
+    if include_analysis:
+        record["analysis"] = _json_load(row["analysis_json"])
+    return record
+
+
+def list_kubernetes_assessment_analyses(
+    engagement_id: str, *, cluster_id: str | None = None, limit: int = 100
+) -> list[dict[str, object]]:
+    """List immutable Kubernetes analysis metadata in one engagement."""
+    bounded_limit = max(1, min(limit, 500))
+    with _connect() as connection:
+        if cluster_id is None:
+            rows = connection.execute(
+                """
+                SELECT * FROM kubernetes_assessment_analyses
+                WHERE engagement_id = ?
+                ORDER BY created_at DESC, analysis_id DESC LIMIT ?
+                """,
+                (engagement_id, bounded_limit),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT * FROM kubernetes_assessment_analyses
+                WHERE engagement_id = ? AND cluster_id = ?
+                ORDER BY created_at DESC, analysis_id DESC LIMIT ?
+                """,
+                (engagement_id, cluster_id, bounded_limit),
+            ).fetchall()
+    return [_kubernetes_analysis_record(row, include_analysis=False) for row in rows]
+
+
+def get_kubernetes_assessment_analysis(
+    engagement_id: str, analysis_id: str
+) -> dict[str, object] | None:
+    """Load one full immutable Kubernetes assessment result within its engagement."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT * FROM kubernetes_assessment_analyses
+            WHERE engagement_id = ? AND analysis_id = ?
+            """,
+            (engagement_id, analysis_id),
+        ).fetchone()
+    return (
+        _kubernetes_analysis_record(row, include_analysis=True)
+        if row is not None else None
+    )
