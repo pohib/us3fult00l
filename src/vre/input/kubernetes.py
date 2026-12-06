@@ -293,7 +293,12 @@ def correlate_kubernetes_workload_changes(
     if current_time <= previous_time:
         raise ValueError("current_captured_at must be later than previous_captured_at.")
 
-    selected_changes = changes or diff_kubernetes_workload_templates(previous, current)
+    selected_changes = (
+        diff_kubernetes_workload_templates(previous, current)
+        if changes is None else changes
+    )
+    if any(change.cluster_id != previous.cluster_id for change in selected_changes):
+        raise ValueError("Kubernetes workload changes must belong to the selected cluster.")
     previous_pods = _pod_owners_by_workload(previous, current)
     current_pods = _pod_owners_by_workload(current, previous)
     previous_workloads = {
