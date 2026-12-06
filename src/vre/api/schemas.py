@@ -216,3 +216,12 @@ class KubernetesAssessmentAnalysisRequest(BaseModel):
     previous_captured_at: datetime
     current_captured_at: datetime
     created_by: str = Field(default="operator", min_length=1, max_length=256)
+
+
+
+class EvidenceGapStatusUpdate(BaseModel):
+    """Append an analyst-reviewed status event for an engagement evidence gap."""
+
+    status: Literal["unresolved", "in_progress", "inconclusive"]
+    actor: str = Field(default="operator", min_length=1, max_length=256)
+    note: str = Field(min_length=1, max_length=2000)
