@@ -10,7 +10,7 @@ from typing import Any, Literal
 import httpx
 
 from vre.config import settings
-from vre.core.exceptions import SourceUnavailableError
+from vre.core.exceptions import SourceNotFoundError, SourceUnavailableError
 
 _LAST_REQUEST_AT: dict[str, float] = {}
 _RATE_LIMIT_LOCK = Lock()
@@ -95,6 +95,12 @@ def request_json(
                 raise SourceUnavailableError(f"{source} request failed: {exc}") from exc
             delay = settings.source_retry_backoff_seconds * (2**attempt)
             time.sleep(min(max(delay, 0.0), 30.0))
-        except (httpx.HTTPStatusError, ValueError) as exc:
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                raise SourceNotFoundError(
+                    f"{source} has no record at the requested URL."
+                ) from exc
             raise SourceUnavailableError(f"{source} request failed: {exc}") from exc
+        except ValueError as exc:
+            raise SourceUnavailableError(f"{source} returned invalid JSON: {exc}") from exc
     raise SourceUnavailableError(f"{source} request failed after {attempts} attempts.")
