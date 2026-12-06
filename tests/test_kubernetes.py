@@ -1181,6 +1181,33 @@ def test_kubernetes_constrained_impersonation_pairs_exact_subject_and_action_sco
         {
             "kind": "Role",
             "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000327",
+                "name": "out-of-namespace-action-grant",
+                "namespace": "team-b",
+            },
+            "rules": [{
+                "apiGroups": [""],
+                "resources": ["pods"],
+                "verbs": ["impersonate-on:user-info:list"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000328",
+                "name": "out-of-namespace-action-grant-binding",
+                "namespace": "team-b",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "out-of-namespace-action-grant",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+        {
+            "kind": "Role",
+            "metadata": {
                 "uid": "00000000-0000-0000-0000-000000000325",
                 "name": "unrelated-action-grant",
                 "namespace": "team-a",
