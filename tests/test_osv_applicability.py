@@ -212,6 +212,98 @@ def test_debian_ecosystem_range_rejects_malformed_version() -> None:
 
 
 
+
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        ("1.0_alpha1", "1.0_beta1", -1),
+        ("1.0_rc1", "1.0", -1),
+        ("1.0", "1.0_cvs1", -1),
+        ("1.0-r1", "1.0-r2", -1),
+        ("1.0.2-r0", "1.0.10-r0", -1),
+        ("1.0.02-r0", "1.0.2-r0", -1),
+        ("1.0/invalid", "1.0", None),
+        ("1.0_RC1", "1.0", None),
+    ],
+)
+def test_apk_version_compare_uses_apk_tools_token_order(
+    left: str, right: str, expected: int | None
+) -> None:
+    from vre.correlation.osv_applicability import _apk_version_compare
+
+    assert _apk_version_compare(left, right) == expected
+
+
+@pytest.mark.parametrize(
+    ("version", "introduced", "fixed", "expected"),
+    [
+        ("1.2.3-r4", "1.2.3-r0", "1.2.3-r5", "affected"),
+        ("1.2.3-r5", "1.2.3-r0", "1.2.3-r5", "not_affected"),
+        ("1.2.3_rc1-r0", "1.2.3_rc1-r0", "1.2.3-r0", "affected"),
+    ],
+)
+def test_alpine_ecosystem_ranges_use_release_bound_apk_versions(
+    version: str, introduced: str, fixed: str, expected: str
+) -> None:
+    component = ComponentFingerprint(
+        name="openssl",
+        version=version,
+        purl=(
+            f"pkg:apk/alpine/openssl@{version}"
+            "?arch=x86_64&distro=alpine-3.20.2"
+        ),
+        ecosystem="Alpine:v3.20",
+        source_format="cyclonedx",
+    )
+    advisory = ComponentAdvisory(
+        advisory_id="ALPINE-example",
+        queried_version=version,
+        affected_packages=[
+            ComponentAffectedPackage(
+                ecosystem="Alpine:v3.20",
+                name="openssl",
+                purl="pkg:apk/alpine/openssl?arch=source",
+                ranges=[{
+                    "type": "ECOSYSTEM",
+                    "events": [{"introduced": introduced}, {"fixed": fixed}],
+                }],
+            )
+        ],
+    )
+    assert evaluate_osv_advisory(advisory, component)[0] == expected
+
+
+def test_alpine_release_mismatch_and_unqualified_purl_remain_unknown() -> None:
+    component = ComponentFingerprint(
+        name="openssl",
+        version="1.2.3-r4",
+        purl="pkg:apk/alpine/openssl@1.2.3-r4?arch=x86_64&distro=alpine-3.21.1",
+        ecosystem="Alpine:v3.20",
+        source_format="cyclonedx",
+    )
+    advisory = ComponentAdvisory(
+        advisory_id="ALPINE-example",
+        queried_version="1.2.3-r4",
+        affected_packages=[
+            ComponentAffectedPackage(
+                ecosystem="Alpine:v3.20",
+                name="openssl",
+                ranges=[{
+                    "type": "ECOSYSTEM",
+                    "events": [{"introduced": "1.0-r0"}, {"fixed": "2.0-r0"}],
+                }],
+            )
+        ],
+    )
+    assert evaluate_osv_advisory(advisory, component)[0] == "unknown"
+
+    unqualified = component.model_copy(update={
+        "purl": "pkg:apk/alpine/openssl@1.2.3-r4?arch=x86_64",
+        "ecosystem": "Alpine",
+    })
+    assert evaluate_osv_advisory(advisory, unqualified)[0] == "unknown"
+
+
 def test_debian_and_ubuntu_package_ecosystems_do_not_cross_match() -> None:
     component = ComponentFingerprint(
         name="openssl",
