@@ -172,7 +172,9 @@ def _rpm_source_component(
     source = parse(source_purl)
     if binary is None or source is None:
         return None
-    binary_namespace, _, _, binary_qualifiers = binary
+    binary_namespace, _, binary_version, binary_qualifiers = binary
+    if component.version and component.version != binary_version:
+        return None
     source_namespace, source_name, source_version, source_qualifiers = source
     if (
         source_namespace != binary_namespace
@@ -201,9 +203,7 @@ def _rpm_source_component(
     return source_component
 
 
-def _source_component_ref(
-    component: ComponentFingerprint, source_purl: str
-) -> str | None:
+def _source_component_ref(component: ComponentFingerprint) -> str | None:
     if len(component.source_purls) != 1 or len(component.source_component_refs) != 1:
         return None
     return component.source_component_refs[0]
@@ -481,7 +481,7 @@ def research_components(
                             else components[index]
                         )
                         source_ref = (
-                            _source_component_ref(components[index], purl)
+                            _source_component_ref(components[index])
                             if query_origin == "source_package"
                             else None
                         )
