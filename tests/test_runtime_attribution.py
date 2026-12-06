@@ -7,7 +7,6 @@ from vre.core.runtime_attribution import derive_runtime_component_attributions
 from vre.input.docker import parse_docker_inspect_json
 from vre.input.docker_image import parse_docker_image_inspect_json
 
-
 MANIFEST = "sha256:" + "b" * 64
 CONFIG = "sha256:" + "a" * 64
 CONTAINER = "c" * 64
