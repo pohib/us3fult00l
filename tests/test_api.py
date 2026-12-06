@@ -2550,7 +2550,7 @@ def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
 def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifacts() -> None:
     from sqlalchemy.exc import DBAPIError
 
-    from vre.storage import _connect, save_task_artifact
+    from vre.storage import _connect, resolve_core_task_artifact_evidence, save_task_artifact
 
     project = client.post("/v1/projects", json={"name": "Core result provenance"}).json()
     engagement = client.post(
@@ -2672,6 +2672,11 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     assert accepted.status_code == 200
     assert accepted.json()["integrity_verified"] is True
     assert accepted.json()["decision"] == "accepted"
+
+    resolved_evidence = resolve_core_task_artifact_evidence(engagement["engagement_id"])
+    assert resolved_evidence["kubernetes.inventory"]["sources"][0]["target"] == (
+        "198.51.100.58"
+    )
 
     with pytest.raises(
         DBAPIError,
