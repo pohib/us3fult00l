@@ -3149,3 +3149,177 @@ def test_core_planner_resolves_network_report_only_for_matching_engagement_and_t
     restored = plan(engagement["engagement_id"], "192.0.2.44")
     assert restored.status_code == 200, restored.text
 
+
+
+
+def test_core_planner_resolves_web_report_only_within_engagement_and_origin() -> None:
+    from vre.storage import _connect, get_engagement_network_report
+
+    project = client.post(
+        "/v1/projects", json={"name": "Engagement-scoped web evidence"}
+    ).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Web report owner",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    other_project = client.post(
+        "/v1/projects", json={"name": "Foreign web evidence"}
+    ).json()
+    other_engagement = client.post(
+        f"/v1/projects/{other_project['project_id']}/engagements",
+        json={
+            "name": "Different web report owner",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    raw_report = """<OWASPZAPReport>
+      <site name="https://app.example.test">
+        <alerts>
+          <alertitem>
+            <pluginid>100</pluginid>
+            <alert>Exposed API endpoint</alert>
+            <riskcode>2</riskcode>
+            <desc>API endpoint observed during authorized scan.</desc>
+            <instances>
+              <instance>
+                <uri>https://app.example.test/api/v1/users</uri>
+              </instance>
+            </instances>
+          </alertitem>
+        </alerts>
+      </site>
+    </OWASPZAPReport>"""
+    imported = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": raw_report,
+            "format": "zap_xml",
+            "source_name": "zap-report.xml",
+            "enrich": False,
+            "store": True,
+            "engagement_id": engagement["engagement_id"],
+        },
+    )
+    assert imported.status_code == 200, imported.text
+    report_id = imported.json()["report_id"]
+    assert isinstance(report_id, int)
+
+    def plan(engagement_id: str, base_url: str):
+        return client.post(
+            f"/v1/engagements/{engagement_id}/operation-plan",
+            json={
+                "operation_id": "web.endpoint_inventory",
+                "entry_point": "web_url",
+                "inputs": {"base_url": base_url},
+                "evidence_sources": [{
+                    "source_type": "web_report_artifact",
+                    "source_id": str(report_id),
+                }],
+            },
+        )
+
+    accepted = plan(engagement["engagement_id"], "https://app.example.test")
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["status"] == "ready_for_analysis"
+    verified = {item["key"]: item for item in accepted.json()["verified_evidence"]}
+    endpoint_source = verified["web.endpoints"]["sources"][0]
+    assert endpoint_source["artifact_sha256"] == imported.json()["source_sha256"]
+    assert endpoint_source["base_url"] == "https://app.example.test"
+    assert endpoint_source["base_url_binding_verified"] is True
+    assert endpoint_source["endpoint_count"] == 1
+    api_source = verified["web.api_surface"]["sources"][0]
+    assert api_source["endpoints"][0]["path"] == "/api/v1/users"
+
+    wrong_origin = plan(engagement["engagement_id"], "https://other.example.test")
+    assert wrong_origin.status_code == 422
+    foreign = plan(other_engagement["engagement_id"], "https://app.example.test")
+    assert foreign.status_code == 422
+
+    original = get_engagement_network_report(engagement["engagement_id"], report_id)
+    assert original is not None
+    tampered = original["content"].replace(b"OWASPZAPReport", b"XWASPZAPReport", 1)
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE report_source_artifacts SET content = ? WHERE report_id = ?",
+            (tampered, report_id),
+        )
+    try:
+        try:
+            get_engagement_network_report(engagement["engagement_id"], report_id)
+        except RuntimeError as exc:
+            assert "SHA-256" in str(exc)
+        else:
+            raise AssertionError("Tampered web source bytes must fail integrity validation.")
+    finally:
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE report_source_artifacts SET content = ? WHERE report_id = ?",
+                (original["content"], report_id),
+            )
+    restored = plan(engagement["engagement_id"], "https://app.example.test")
+    assert restored.status_code == 200, restored.text
+
+
+def test_web_report_resolver_rejects_mixed_origins_and_relative_urls() -> None:
+    import hashlib
+
+    from vre.core.evidence_resolver import resolve_core_evidence_sources
+
+    content = b"immutable-web-report"
+    digest = hashlib.sha256(content).hexdigest()
+    record = {
+        "report_id": 7,
+        "engagement_id": "engagement-1",
+        "sha256": digest,
+        "content": content,
+        "size_bytes": len(content),
+        "report": {
+            "source_sha256": digest,
+            "parser": "nuclei_json",
+            "findings": [
+                {
+                    "matched_at": "https://app.example.test/api/users",
+                    "raw": {},
+                    "title": "first",
+                },
+                {
+                    "matched_at": "https://evil.example.test/api/admin",
+                    "raw": {},
+                    "title": "second",
+                },
+            ],
+        },
+    }
+
+    def resolve():
+        return resolve_core_evidence_sources(
+            "engagement-1",
+            [{"source_type": "web_report_artifact", "source_id": "7",
+              "base_url": "https://app.example.test"}],
+            load_kubernetes_analysis=lambda *_: None,
+            load_web_report=lambda *_: record,
+        )
+
+    try:
+        resolve()
+    except ValueError as exc:
+        assert "outside the selected base URL origin" in str(exc)
+    else:
+        raise AssertionError("Mixed-origin findings must never become trusted evidence.")
+
+    record["report"]["findings"] = [{
+        "matched_at": "/api/users",
+        "raw": {},
+        "title": "relative endpoint",
+    }]
+    try:
+        resolve()
+    except ValueError as exc:
+        assert "absolute endpoint URL" in str(exc)
+    else:
+        raise AssertionError("Relative endpoints must not become trusted evidence.")
