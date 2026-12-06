@@ -784,9 +784,7 @@ def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, in
                             "exploitability_confirmed": False,
                         }
                         observed_at = max(
-                            sbom["report_id"] and datetime.now(UTC),
-                            image_import["imported_at"],
-                            container_import["imported_at"],
+                            image_import["imported_at"], container_import["imported_at"]
                         )
                         connection.execute(
                             """
@@ -1396,7 +1394,9 @@ def save_report(report: ResearchReport) -> int:
                         report_id,
                     ),
                 )
-        return report_id
+    if report.engagement_id is not None and report.sbom_document is not None:
+        recompute_runtime_component_attributions(report.engagement_id)
+    return report_id
 
 
 def list_reports(
@@ -2076,12 +2076,14 @@ def import_docker_inventory(
                 container_result["host_asset_id"] = host_asset.asset_id
             imported_containers.append(container_result)
 
+    runtime_attribution = recompute_runtime_component_attributions(engagement_id)
     return {
         "import_id": import_id,
         "engagement_id": engagement_id,
         "source_sha256": source_sha256,
         "artifact_sha256": artifact_sha256,
         "source_name": normalized_source_name,
+        "runtime_attributions_created": runtime_attribution["relationships_created"],
         "container_count": len(inventory.containers),
         "asset_observations": asset_count,
         "relationships_created": relationship_count,
@@ -2236,12 +2238,14 @@ def import_docker_image_inventory(
                 "manifest_asset_ids": manifest_ids,
             })
 
+    runtime_attribution = recompute_runtime_component_attributions(engagement_id)
     return {
         "import_id": import_id,
         "engagement_id": engagement_id,
         "source_sha256": source_sha256,
         "artifact_sha256": artifact_sha256,
         "source_name": normalized_source,
+        "runtime_attributions_created": runtime_attribution["relationships_created"],
         "image_count": len(inventory.images),
         "asset_observations": asset_count,
         "relationships_created": relationship_count,
