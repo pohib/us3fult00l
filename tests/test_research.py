@@ -1008,6 +1008,7 @@ def test_research_components_attaches_redhat_vex_only_on_exact_purl_and_product_
     monkeypatch,
 ) -> None:
     from vre.core.models import ComponentFingerprint
+    from vre.research import research_components
     from vre.sources.redhat_csaf import (
         RedHatProduct,
         RedHatVexDocument,
@@ -1115,10 +1116,11 @@ def test_research_components_attaches_redhat_vex_only_on_exact_purl_and_product_
     assert warnings == []
 
 
-def test_research_components_does_not_attach_redhat_vex_on_purl_or_cpe_mismatch(
+def test_research_components_does_not_attach_redhat_vex_on_cpe_mismatch(
     monkeypatch,
 ) -> None:
     from vre.core.models import ComponentFingerprint
+    from vre.research import research_components
     from vre.sources.redhat_csaf import (
         RedHatProduct,
         RedHatVexDocument,
