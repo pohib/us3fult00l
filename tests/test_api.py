@@ -692,7 +692,7 @@ def test_task_manager_blocks_action_above_impact_profile() -> None:
         json={
             "name": "Passive-only engagement",
             "scope_mode": "unscoped",
-            "execution_impact_profile": "passive",
+            "execution_impact_profile": "active",
         },
     ).json()
     created = client.post(

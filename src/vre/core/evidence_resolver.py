@@ -196,7 +196,9 @@ def resolve_core_evidence_sources(
                 if not isinstance(candidate, str) or not candidate.strip():
                     raise ValueError("Every web finding must identify an absolute endpoint URL.")
                 parsed = _web_url(candidate)
-                if parsed is None or parsed[0] != expected_origin:
+                if parsed is None:
+                    raise ValueError("Every web finding must identify an absolute endpoint URL.")
+                if parsed[0] != expected_origin:
                     raise ValueError(
                         "Web report contains an endpoint outside the selected base URL origin."
                     )
