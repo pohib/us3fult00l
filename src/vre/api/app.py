@@ -80,6 +80,7 @@ from vre.storage import (
     get_engagement_findings,
     get_engagement_recommendations,
     get_engagement_sbom_document,
+    get_engagement_network_report,
     get_engagement_timeline,
     get_kubernetes_assessment_analysis,
     get_project,
@@ -258,7 +259,7 @@ def analyze_endpoint(request: AnalyzeRequest) -> AnalyzeResponse:
         parser=parsed.parser,
         source_name=parsed.source_name,
         source_sha256=parsed.source_sha256,
-        source_content=parsed.source_content if parsed.sbom_document is not None else None,
+        source_content=parsed.source_content,
         sbom_document=parsed.sbom_document,
         services=service_results,
         hosts=parsed.hosts,
@@ -992,6 +993,7 @@ def engagement_operation_plan_endpoint(
             [item.model_dump(mode="json") for item in request.evidence_sources],
             load_kubernetes_analysis=get_kubernetes_assessment_analysis,
             load_sbom_document=get_engagement_sbom_document,
+            load_network_report=get_engagement_network_report,
         )
         reviewed_artifact_evidence = resolve_core_task_artifact_evidence(engagement_id)
         for category, record in reviewed_artifact_evidence.items():
