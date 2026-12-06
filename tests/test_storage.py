@@ -29,8 +29,10 @@ from vre.storage import (
     add_asset_relationship,
     create_engagement,
     create_project,
+    create_task,
     get_asset,
     get_engagement,
+    get_task,
     get_engagement_findings,
     get_engagement_recommendations,
     get_engagement_timeline,
@@ -120,6 +122,14 @@ def test_projects_engagements_and_recommendations_are_isolated() -> None:
         "External assessment",
         assessment_profile="black_box",
         operating_mode="assisted",
+        scope_mode="unscoped",
+        stealth_strategy={
+            "profile": "low_observability",
+            "execution_mode": "analysis",
+            "request_rate_per_second": 3,
+            "max_concurrency": 2,
+            "collection_depth": "minimal",
+        },
         scope={"include": ["example.test"], "exclude": ["admin.example.test"]},
     )
     second = create_engagement(project.project_id, "Retest")
@@ -171,6 +181,19 @@ def test_projects_engagements_and_recommendations_are_isolated() -> None:
     assert len(second_records) == 1
     assert second_records[0].occurrence_count == 1
     assert get_engagement(first.engagement_id) == first
+    assert get_engagement(first.engagement_id).stealth_strategy == first.stealth_strategy
+    task = create_task(
+        engagement_id=first.engagement_id,
+        task_type="evidence_capture",
+        target="https://example.test",
+        action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="test-fixture",
+        idempotency_key="stealth-strategy-snapshot",
+        created_by="test-analyst",
+    )
+    restored_task = get_task(task.task_id)
+    assert restored_task is not None
+    assert restored_task.stealth_strategy == first.stealth_strategy
     assert get_project(project.project_id) == project
     assert {item.engagement_id for item in list_engagements(project.project_id)} == {
         first.engagement_id,
