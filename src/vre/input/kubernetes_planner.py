@@ -35,7 +35,10 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Kubernetes planner requires an explicit cluster identity.")
     if analysis.get("confirmation_status") != "not_confirmed":
         raise ValueError("Kubernetes planner refuses analysis with an invalid confirmation state.")
-    if analysis.get("findings_created") is not False or analysis.get("attack_graph_edges_created") is not False:
+    if (
+        analysis.get("findings_created") is not False
+        or analysis.get("attack_graph_edges_created") is not False
+    ):
         raise ValueError("Kubernetes planner input must not claim finding or graph mutation.")
 
     rbac = analysis.get("rbac_analysis") or {}
