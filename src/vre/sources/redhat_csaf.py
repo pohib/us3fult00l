@@ -352,19 +352,19 @@ class RedHatVexClient:
         cache_key = "redhat:csaf:vex:" + cve_id.upper()
         cached = get_cached_payload(cache_key)
         if isinstance(cached, dict):
-            payload = cached
-        else:
-            try:
-                payload = request_json(
-                    self._client,
-                    url,
-                    source="Red Hat CSAF VEX",
-                    max_response_bytes=_MAX_DOCUMENT_BYTES,
-                )
-            except SourceNotFoundError:
-                return None
-            set_cached_payload(cache_key, payload, 6 * 60 * 60)
-        return parse_redhat_vex(payload, cve_id, source_url=url)
+            return parse_redhat_vex(cached, cve_id, source_url=url)
+        try:
+            payload = request_json(
+                self._client,
+                url,
+                source="Red Hat CSAF VEX",
+                max_response_bytes=_MAX_DOCUMENT_BYTES,
+            )
+        except SourceNotFoundError:
+            return None
+        document = parse_redhat_vex(payload, cve_id, source_url=url)
+        set_cached_payload(cache_key, payload, 6 * 60 * 60)
+        return document
 
     def close(self) -> None:
         self._client.close()
