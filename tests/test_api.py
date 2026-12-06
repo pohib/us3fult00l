@@ -1671,6 +1671,7 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
         "Deployment": 1, "Pod": 1,
     }
     assert body["rbac_analysis"]["analysis_kind"] == "static_inventory_rbac"
+    assert body["rbac_analysis"]["snapshot_delta"]["analysis_kind"] == "rbac_snapshot_delta"
     assert body["workload_changes"]["count"] == 1
     assert body["audit_analysis"]["correlation_count"] == 1
     assert body["runtime_analysis"]["correlation_count"] == 1
