@@ -1089,6 +1089,10 @@ def test_research_components_attaches_redhat_vex_only_on_exact_purl_and_product_
     monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
     monkeypatch.setattr("vre.research.OSVClient", FakeOSVClient)
     monkeypatch.setattr("vre.research.RedHatVexClient", FakeRedHatClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
     component = ComponentFingerprint(
         name="kernel",
         version="5.14.0-1.el9",
@@ -1191,6 +1195,10 @@ def test_research_components_does_not_attach_redhat_vex_on_purl_or_cpe_mismatch(
     monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
     monkeypatch.setattr("vre.research.OSVClient", FakeOSVClient)
     monkeypatch.setattr("vre.research.RedHatVexClient", FakeRedHatClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
     component = ComponentFingerprint(
         name="kernel",
         version="5.14.0-1.el9",
