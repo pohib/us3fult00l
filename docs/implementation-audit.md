@@ -704,3 +704,11 @@ The `impersonate:associated-node` identity mode is now modeled only for ServiceA
 - Tests cover transitive owner-reference correlation, differing desired/current ServiceAccounts, CronJob template extraction, and environment-value minimization.
 
 - Workload mutation candidates additionally retain an explicitly configured template `automountServiceAccountToken` boolean and report the current token-mount state for owner-correlated Pods using the same Pod-over-ServiceAccount precedence as Pod-exec analysis. This is configuration evidence only: it does not prove a token file exists, is readable, or has been used.
+
+
+### Kubernetes workload template snapshot comparison — 2026-12-06
+
+- Added a pure, deterministic `diff_kubernetes_workload_templates(previous, current)` function. It requires matching explicit cluster IDs, correlates workload objects by stable UID, and reports added, removed, or modified workloads with previous/current resourceVersions and SHA-256 fingerprints of a bounded normalized Pod-template projection.
+- The projection covers configured ServiceAccount, token automount, Pod-level security context, hostNetwork/hostPID/hostIPC, sanitized Pod-template labels, and normalized container/init/ephemeral-container configuration including image and container security context.
+- ResourceVersion-only changes do not create a template diff. Sensitive label keys remain redacted; arbitrary annotations, environment values, Secret contents, and raw API objects are not copied into the diff.
+- This is snapshot-difference evidence only. It does not identify the actor or mutation request, prove admission acceptance, establish controller reconciliation, or correlate a changed template to a newly created Pod. No automatic Attack Graph edge or confirmed escalation is emitted.
