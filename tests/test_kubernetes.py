@@ -2330,3 +2330,197 @@ def test_kubernetes_workload_runtime_correlation_handles_gaps_and_naive_times() 
             previous_captured_at=datetime(2026, 12, 6, 5, 0),
             current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
         )
+
+
+def test_kubernetes_audit_parser_minimizes_sensitive_request_response_data() -> None:
+    from vre.input.kubernetes import parse_kubernetes_audit_events_json
+
+    raw = json.dumps({
+        "apiVersion": "audit.k8s.io/v1",
+        "kind": "EventList",
+        "items": [{
+            "auditID": "audit-001",
+            "stage": "ResponseComplete",
+            "stageTimestamp": "2026-12-06T05:30:00Z",
+            "verb": "patch",
+            "user": {"username": "system:serviceaccount:ops:deployer"},
+            "objectRef": {
+                "apiGroup": "apps",
+                "apiVersion": "v1",
+                "resource": "deployments",
+                "namespace": "production",
+                "name": "api",
+                "uid": "00000000-0000-0000-0000-000000000501",
+            },
+            "responseStatus": {"code": 200},
+            "requestObject": {"spec": {"template": {"spec": {
+                "containers": [{"env": [{"name": "TOKEN", "value": "must-not-retain"}]}],
+            }}}},
+            "responseObject": {"data": {"password": "also-must-not-retain"}},
+            "sourceIPs": ["192.0.2.10"],
+            "requestURI": "/apis/apps/v1/namespaces/production/deployments/api",
+        }],
+    })
+    events = parse_kubernetes_audit_events_json(raw)
+    assert len(events) == 1
+    event = events[0]
+    assert event.audit_id == "audit-001"
+    assert event.verb == "patch"
+    assert event.username == "system:serviceaccount:ops:deployer"
+    assert event.uid == "00000000-0000-0000-0000-000000000501"
+    assert event.response_code == 200
+    serialized = repr(event)
+    assert "must-not-retain" not in serialized
+    assert "also-must-not-retain" not in serialized
+    assert "192.0.2.10" not in serialized
+    assert "requestURI" not in serialized
+
+
+def test_kubernetes_audit_correlation_matches_identity_time_and_api_outcome() -> None:
+    from datetime import UTC, datetime
+
+    from vre.input.kubernetes import (
+        correlate_kubernetes_audit_events,
+        diff_kubernetes_workload_templates,
+        parse_kubernetes_audit_events_json,
+    )
+
+    uid = "00000000-0000-0000-0000-000000000511"
+    before = parse_kubernetes_inventory_json(json.dumps([{
+        "kind": "Deployment",
+        "metadata": {"uid": uid, "name": "api", "namespace": "production"},
+        "spec": {"template": {"spec": {
+            "containers": [{"name": "api", "image": "example/api:1"}],
+        }}},
+    }]), cluster_id="audit-correlation")
+    after = parse_kubernetes_inventory_json(json.dumps([{
+        "kind": "Deployment",
+        "metadata": {"uid": uid, "name": "api", "namespace": "production"},
+        "spec": {"template": {"spec": {
+            "containers": [{"name": "api", "image": "example/api:2"}],
+        }}},
+    }]), cluster_id="audit-correlation")
+    changes = diff_kubernetes_workload_templates(before, after)
+    audit = parse_kubernetes_audit_events_json(json.dumps([
+        {
+            "apiVersion": "audit.k8s.io/v1", "kind": "Event",
+            "auditID": "in-window", "stage": "ResponseComplete",
+            "stageTimestamp": "2026-12-06T05:30:00Z", "verb": "patch",
+            "user": {"username": "operator"},
+            "objectRef": {
+                "apiGroup": "apps", "resource": "deployments",
+                "namespace": "production", "name": "api", "uid": uid,
+            },
+            "responseStatus": {"code": 200},
+        },
+        {
+            "apiVersion": "audit.k8s.io/v1", "kind": "Event",
+            "auditID": "outside-window", "stage": "ResponseComplete",
+            "stageTimestamp": "2026-12-06T04:30:00Z", "verb": "patch",
+            "user": {"username": "operator"},
+            "objectRef": {
+                "apiGroup": "apps", "resource": "deployments",
+                "namespace": "production", "name": "api", "uid": uid,
+            },
+            "responseStatus": {"code": 200},
+        },
+        {
+            "apiVersion": "audit.k8s.io/v1", "kind": "Event",
+            "auditID": "denied", "stage": "ResponseComplete",
+            "stageTimestamp": "2026-12-06T05:40:00Z", "verb": "patch",
+            "user": {"username": "operator"},
+            "objectRef": {
+                "apiGroup": "apps", "resource": "deployments",
+                "namespace": "production", "name": "api", "uid": uid,
+            },
+            "responseStatus": {"code": 403},
+        },
+    ]))
+    correlations = correlate_kubernetes_audit_events(
+        changes, audit, cluster_id="audit-correlation",
+        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=UTC),
+        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
+    )
+    assert [item.audit_id for item in correlations] == [
+        "in-window", "outside-window", "denied"
+    ]
+    assert [item.temporal_match for item in correlations] == [True, False, True]
+    assert [item.event_outcome for item in correlations] == [
+        "successful_api_response", "successful_api_response",
+        "api_request_not_successful",
+    ]
+    assert all(item.identity_match == "uid" for item in correlations)
+    assert all(item.causal_link_established is False for item in correlations)
+
+
+def test_kubernetes_audit_correlation_does_not_promote_name_only_or_uid_mismatch() -> None:
+    from datetime import UTC, datetime
+
+    from vre.input.kubernetes import (
+        KubernetesWorkloadTemplateChange,
+        correlate_kubernetes_audit_events,
+        parse_kubernetes_audit_events_json,
+    )
+
+    uid = "00000000-0000-0000-0000-000000000521"
+    change = KubernetesWorkloadTemplateChange(
+        cluster_id="audit-identity",
+        workload_uid=uid,
+        workload_kind="Deployment",
+        workload_name="api",
+        namespace="production",
+        change_kind="modified",
+        previous_resource_version="1",
+        current_resource_version="2",
+        previous_fingerprint="a",
+        current_fingerprint="b",
+        changed_fields=("template_containers",),
+    )
+    audit = parse_kubernetes_audit_events_json(json.dumps([
+        {
+            "apiVersion": "audit.k8s.io/v1", "kind": "Event",
+            "auditID": "name-only", "stage": "ResponseComplete",
+            "stageTimestamp": "2026-12-06T05:30:00Z", "verb": "update",
+            "objectRef": {
+                "apiGroup": "apps", "resource": "deployments",
+                "namespace": "production", "name": "api",
+            },
+            "responseStatus": {"code": 200},
+        },
+        {
+            "apiVersion": "audit.k8s.io/v1", "kind": "Event",
+            "auditID": "wrong-uid", "stage": "ResponseComplete",
+            "stageTimestamp": "2026-12-06T05:31:00Z", "verb": "update",
+            "objectRef": {
+                "apiGroup": "apps", "resource": "deployments",
+                "namespace": "production", "name": "api",
+                "uid": "00000000-0000-0000-0000-000000000522",
+            },
+            "responseStatus": {"code": 200},
+        },
+    ]))
+    correlations = correlate_kubernetes_audit_events(
+        (change,), audit, cluster_id="audit-identity",
+        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=UTC),
+        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
+    )
+    assert [item.identity_match for item in correlations] == [
+        "namespace_name_only", "uid_mismatch"
+    ]
+    assert all(item.causal_link_established is False for item in correlations)
+
+
+def test_kubernetes_audit_parser_rejects_missing_timestamp_and_unsupported_version() -> None:
+    from vre.input.kubernetes import parse_kubernetes_audit_events_json
+
+    base = {
+        "kind": "Event", "apiVersion": "audit.k8s.io/v1",
+        "stage": "ResponseComplete", "verb": "patch",
+        "objectRef": {"resource": "deployments"},
+    }
+    with pytest.raises(ScanParseError, match="missing stage, timestamp"):
+        parse_kubernetes_audit_events_json(json.dumps(base))
+    invalid = {**base, "apiVersion": "audit.k8s.io/v2",
+               "stageTimestamp": "2026-12-06T05:30:00Z"}
+    with pytest.raises(ScanParseError, match="audit.k8s.io/v1"):
+        parse_kubernetes_audit_events_json(json.dumps(invalid))
