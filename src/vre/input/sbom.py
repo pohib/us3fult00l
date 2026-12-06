@@ -442,6 +442,7 @@ def parse_spdx_json(text: str) -> ParseResult:
         raise ScanParseError("SPDX JSON must contain a 'packages' array")
 
     dependencies: dict[str, list[str]] = {}
+    generated_from: dict[str, list[str]] = {}
     relationships = payload.get("relationships")
     if isinstance(relationships, list):
         for relationship in relationships[:_MAX_COMPONENTS * 4]:
@@ -450,9 +451,12 @@ def parse_spdx_json(text: str) -> ParseResult:
             source = _text(relationship.get("spdxElementId"))
             target = _text(relationship.get("relatedSpdxElement"))
             kind = _text(relationship.get("relationshipType"))
-            if not source or not target or kind != "DEPENDS_ON":
+            if not source or not target:
                 continue
-            dependencies.setdefault(source, []).append(target)
+            if kind == "DEPENDS_ON":
+                dependencies.setdefault(source, []).append(target)
+            elif kind == "GENERATED_FROM":
+                generated_from.setdefault(source, []).append(target)
 
     components: list[ComponentFingerprint] = []
     truncated = False
@@ -496,6 +500,7 @@ def parse_spdx_json(text: str) -> ParseResult:
             hashes=checksums,
             external_references=refs,
             dependencies=list(dict.fromkeys(dependencies.get(spdx_id or "", []))),
+            source_component_refs=list(dict.fromkeys(generated_from.get(spdx_id or "", []))),
             source_format="spdx",
             raw={
                 key: (
@@ -506,6 +511,21 @@ def parse_spdx_json(text: str) -> ParseResult:
                 for key in ("filesAnalyzed", "packageFileName", "sourceInfo")
                 if isinstance(package.get(key), (str, bool))
             },
+        ))
+    purls_by_spdx_id = {
+        component.spdx_id: component.purl
+        for component in components
+        if component.spdx_id and component.purl
+    }
+    for component in components:
+        if not component.source_component_refs or not component.purl:
+            continue
+        component.source_purls = list(dict.fromkeys(
+            source_purl
+            for source_ref in component.source_component_refs
+            if (source_purl := _rpm_source_purl(
+                purls_by_spdx_id.get(source_ref), component.purl
+            )) is not None
         ))
     if len(raw_packages) > _MAX_COMPONENTS:
         truncated = True
