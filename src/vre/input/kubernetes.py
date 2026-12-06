@@ -629,6 +629,8 @@ def correlate_kubernetes_workload_changes(
     changes_by_uid = {change.workload_uid: change for change in selected_changes}
     audit_by_workload: dict[str, list[KubernetesAuditCorrelation]] = {}
     for item in audit_correlations:
+        if _audit_timestamp(item.event_timestamp) is None:
+            raise ValueError("Kubernetes audit correlation timestamps must be timezone-aware.")
         change = changes_by_uid.get(item.workload_uid)
         if (
             change is None
@@ -728,6 +730,8 @@ def correlate_kubernetes_workload_changes(
                 if item.identity_match == "uid"
                 and item.temporal_match
                 and item.event_outcome == "successful_api_response"
+                and item.response_code is not None
+                and 200 <= item.response_code < 300
             ),
             key=lambda item: (item.event_timestamp, item.audit_id or ""),
         )
