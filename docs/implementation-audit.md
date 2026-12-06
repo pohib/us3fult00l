@@ -808,3 +808,5 @@ The expanded regression set also verifies that a child event with the right UID 
 - Storage rejects non-active engagements, mismatched cluster identities, malformed hashes, invalid capture windows, unsupported result types and any result claiming findings/Attack Graph edges were created.
 - Startup schema verification includes the Kubernetes inventory-import and assessment-history tables.
 - Migration downgrade removes only the history table and its indexes; no findings or graph relationships are touched.
+
+- Each stored normalized result also receives its own canonical JSON SHA-256 digest; full retrieval recomputes and verifies this digest before returning the result. A corrupted stored analysis fails closed.
