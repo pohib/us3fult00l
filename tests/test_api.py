@@ -2965,3 +2965,83 @@ def test_core_network_artifact_evidence_rejects_task_target_tampering() -> None:
             ("198.51.100.59", task_id),
         )
     assert resolve_core_task_artifact_evidence(engagement["engagement_id"]) == resolved
+
+
+def test_core_planner_resolves_sbom_only_within_owning_engagement() -> None:
+    import json
+
+    project = client.post(
+        "/v1/projects", json={"name": "Engagement-scoped SBOM evidence"}
+    ).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "SBOM evidence owner",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    other_project = client.post(
+        "/v1/projects", json={"name": "Foreign SBOM evidence"}
+    ).json()
+    other_engagement = client.post(
+        f"/v1/projects/{other_project['project_id']}/engagements",
+        json={
+            "name": "Different SBOM owner",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    document = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [{
+            "type": "library",
+            "name": "requests",
+            "version": "2.31.0",
+            "purl": "pkg:pypi/requests@2.31.0",
+        }],
+    }
+    imported = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": json.dumps(document),
+            "format": "auto",
+            "source_name": "requirements.cdx.json",
+            "enrich": False,
+            "store": True,
+            "engagement_id": engagement["engagement_id"],
+        },
+    )
+    assert imported.status_code == 200
+    report_id = imported.json()["report_id"]
+
+    accepted = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/operation-plan",
+        json={
+            "operation_id": "source.dependency_review",
+            "entry_point": "sbom",
+            "evidence_sources": [{
+                "source_type": "sbom_report_artifact",
+                "source_id": str(report_id),
+            }],
+        },
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["status"] == "ready_for_analysis"
+    assert accepted.json()["verified_evidence"]["source.components"]["sources"][0][
+        "artifact_sha256"
+    ] == imported.json()["source_sha256"]
+
+    rejected = client.post(
+        f"/v1/engagements/{other_engagement['engagement_id']}/operation-plan",
+        json={
+            "operation_id": "source.dependency_review",
+            "entry_point": "sbom",
+            "evidence_sources": [{
+                "source_type": "sbom_report_artifact",
+                "source_id": str(report_id),
+            }],
+        },
+    )
+    assert rejected.status_code == 422
