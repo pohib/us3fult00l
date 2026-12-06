@@ -730,7 +730,9 @@ def test_runtime_attribution_rejects_tampered_persisted_docker_artifact() -> Non
             (bytes(damaged), image_import["artifact_sha256"]),
         )
 
-    with pytest.raises(RuntimeError, match="Stored Docker inventory artifact failed integrity checks"):
+    with pytest.raises(
+        RuntimeError, match="Stored Docker inventory artifact failed integrity checks"
+    ):
         recompute_runtime_component_attributions(engagement.engagement_id)
 
 
