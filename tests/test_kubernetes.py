@@ -241,7 +241,10 @@ def test_kubernetes_rbac_analyzer_does_not_infer_missing_role_or_subject_access(
 
 
 def test_kubernetes_privilege_paths_respect_namespace_and_record_evidence() -> None:
-    from vre.input.kubernetes_rbac import analyze_kubernetes_privilege_paths, analyze_kubernetes_rbac
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
     objects = [
         {"kind": "Role", "metadata": {"uid": "00000000-0000-0000-0000-000000000101",
          "name": "pod-builder", "namespace": "team-a"},
@@ -269,7 +272,10 @@ def test_kubernetes_privilege_paths_respect_namespace_and_record_evidence() -> N
 
 
 def test_kubernetes_tokenrequest_paths_obey_exact_resource_names() -> None:
-    from vre.input.kubernetes_rbac import analyze_kubernetes_privilege_paths, analyze_kubernetes_rbac
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
     objects = [
         {"kind": "Role", "metadata": {"uid": "00000000-0000-0000-0000-000000000111",
          "name": "token-requester", "namespace": "payments"},
@@ -277,7 +283,9 @@ def test_kubernetes_tokenrequest_paths_obey_exact_resource_names() -> None:
                     "resourceNames": ["billing-api"], "verbs": ["create"]}]},
         {"kind": "RoleBinding", "metadata": {"uid": "00000000-0000-0000-0000-000000000112",
          "name": "token-binding", "namespace": "payments"},
-         "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "token-requester"},
+         "roleRef": {
+             "apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "token-requester",
+         },
          "subjects": [{"kind": "ServiceAccount", "name": "runner", "namespace": "payments"}]},
         {"kind": "ServiceAccount", "metadata": {"uid": "00000000-0000-0000-0000-000000000113",
          "name": "billing-api", "namespace": "payments"}},
@@ -293,7 +301,10 @@ def test_kubernetes_tokenrequest_paths_obey_exact_resource_names() -> None:
 
 
 def test_kubernetes_pod_exec_does_not_assume_service_account_token_mount() -> None:
-    from vre.input.kubernetes_rbac import analyze_kubernetes_privilege_paths, analyze_kubernetes_rbac
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
     objects = [
         {"kind": "Role", "metadata": {"uid": "00000000-0000-0000-0000-000000000121",
          "name": "exec-role", "namespace": "default"},
@@ -334,14 +345,19 @@ def test_kubernetes_pod_token_mount_pod_override_wins_and_unknown_is_explicit() 
 
 
 def test_kubernetes_secret_read_path_is_not_labelled_privilege_escalation() -> None:
-    from vre.input.kubernetes_rbac import analyze_kubernetes_privilege_paths, analyze_kubernetes_rbac
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
     objects = [
         {"kind": "Role", "metadata": {"uid": "00000000-0000-0000-0000-000000000141",
          "name": "secret-reader", "namespace": "default"},
          "rules": [{"apiGroups": [""], "resources": ["secrets"], "verbs": ["get"]}]},
         {"kind": "RoleBinding", "metadata": {"uid": "00000000-0000-0000-0000-000000000142",
          "name": "secret-binding", "namespace": "default"},
-         "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "secret-reader"},
+         "roleRef": {
+             "apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "secret-reader",
+         },
          "subjects": [{"kind": "User", "name": "analyst"}]},
     ]
     inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="secret-path")

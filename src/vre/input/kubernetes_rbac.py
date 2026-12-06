@@ -1,6 +1,8 @@
 """Deterministic, evidence-preserving Kubernetes RBAC and privilege-path analysis."""
 from __future__ import annotations
+
 from dataclasses import dataclass
+
 from vre.input.kubernetes import KubernetesInventory, KubernetesInventoryItem
 
 @dataclass(frozen=True)
@@ -66,7 +68,9 @@ def grant_allows_resource(grant: KubernetesRBACGrant, *, verb: str, api_group: s
         return False
     if not _matches(grant.resources, resource):
         return False
-    if grant.resource_names and (resource_name is None or resource_name not in grant.resource_names):
+    if grant.resource_names and (
+        resource_name is None or resource_name not in grant.resource_names
+    ):
         return False
     if grant.cluster_scoped:
         return True
@@ -178,9 +182,10 @@ def analyze_kubernetes_privilege_paths(
 
         def add(kind: str, target_kind: str | None, target_name: str | None,
                 target_ns: str | None, permissions: tuple[str, ...],
-                conditions: tuple[str, ...], missing: tuple[str, ...] = ()) -> None:
+                conditions: tuple[str, ...], missing: tuple[str, ...] = (),
+                actor_data: dict[str, object] = actor) -> None:
             paths.append(KubernetesPrivilegePath(
-                **actor, path_kind=kind, target_kind=target_kind, target_name=target_name,
+                **actor_data, path_kind=kind, target_kind=target_kind, target_name=target_name,
                 target_namespace=target_ns, required_permissions=permissions,
                 conditions=conditions, missing_evidence=missing))
 
@@ -191,13 +196,15 @@ def analyze_kubernetes_privilege_paths(
                 add("pod_creation_with_service_account", "ServiceAccount", None,
                     grant.binding_namespace, ("create pods (core API group)",),
                     ("A target ServiceAccount must exist in the granted namespace.",
-                     "Admission policy, quota, scheduling, image availability and workload controls may block creation."),
+                     "Admission policy, quota, scheduling, image availability and workload controls "
+                     "may block creation."),
                     ("target ServiceAccount inventory",))
             for account in candidates:
                 add("pod_creation_with_service_account", "ServiceAccount", account.name,
                     account.namespace, ("create pods (core API group)",),
                     ("Pod creation can select this existing namespace-local ServiceAccount.",
-                     "Admission policy, quota, scheduling, image availability and workload controls are unverified."),
+                     "Admission policy, quota, scheduling, image availability and workload controls "
+                     "are unverified."),
                     ("admission policy decision", "quota and scheduling feasibility",
                      "runtime Pod creation and resulting identity"))
 
@@ -214,7 +221,8 @@ def analyze_kubernetes_privilege_paths(
                 add("service_account_token_request", "ServiceAccount", account.name,
                     account.namespace, ("create serviceaccounts/token (core API group)",),
                     ("A TokenRequest may issue an audience/expiration-scoped token.",
-                     "Token issuance, audience, expiration, authentication and token use are not verified."),
+                     "Token issuance, audience, expiration, authentication and token use "
+                     "are not verified."),
                     ("TokenRequest response", "token audience and expiration",
                      "successful authentication with the issued token"))
 
@@ -241,7 +249,8 @@ def analyze_kubernetes_privilege_paths(
             add("sensitive_secret_read", "Secret", None, grant.binding_namespace,
                 ("get secrets (core API group)",),
                 ("Secret data is not imported or exposed by this analyzer.",
-                 "Secret read permission is sensitive access, not by itself proof of privilege escalation."),
+                 "Secret read permission is sensitive access, not by itself "
+                 "proof of privilege escalation."),
                 ("specific Secret identity and runtime read evidence",))
 
         if "rbac_mutation" in grant.risk_indicators:
@@ -250,7 +259,8 @@ def analyze_kubernetes_privilege_paths(
                     add(f"rbac_{verb}", grant.role_kind, grant.role_name,
                         grant.role_namespace, (f"{verb} {grant.role_kind.lower()}",
                         "create/update/patch on relevant RBAC object, as applicable"),
-                        ("Kubernetes RBAC privilege-escalation checks and target role permissions must be evaluated.",
+                        ("Kubernetes RBAC privilege-escalation checks and target role "
+                         "permissions must be evaluated.",
                          "The bind/escalate verb alone does not establish a successful bypass."),
                         ("target role and effective permission comparison",
                          "authorization/admission decision for attempted RBAC change"))
@@ -258,8 +268,10 @@ def analyze_kubernetes_privilege_paths(
         if "rbac_binding_mutation" in grant.risk_indicators:
             add("rbac_binding_mutation", "RoleBinding", None, grant.binding_namespace,
                 ("create/update/patch rolebindings",),
-                ("Additional bind authorization may be required to grant permissions beyond current rights.",
-                 "RoleBinding remains namespace-scoped; ClusterRoleBinding mutation is cluster-scoped."),
+                ("Additional bind authorization may be required to grant permissions "
+                 "beyond current rights.",
+                 "RoleBinding remains namespace-scoped; ClusterRoleBinding mutation "
+                 "is cluster-scoped."),
                 ("target roleRef and subjects", "bind authorization and admission result"))
 
         if "impersonation" in grant.risk_indicators:
@@ -279,7 +291,8 @@ def analyze_kubernetes_privilege_paths(
                     add("identity_impersonation", target_kind, name, namespace,
                         (f"impersonate {resource}",),
                         ("Impersonation is an API request identity override, not token theft.",
-                         "Target identity, request headers and Kubernetes authorization remain unverified."),
+                         "Target identity, request headers and Kubernetes authorization "
+                         "remain unverified."),
                         ("successful request using impersonation headers",))
 
     unique = {(p.path_kind, p.actor_kind, p.actor_name, p.actor_namespace, p.target_kind,
