@@ -49,6 +49,7 @@ from vre.core.models import (
 )
 from vre.core.operating import (
     DispatchState,
+    StealthStrategy,
     decide_task_dispatch,
     impact_profile_allows_action,
 )
@@ -124,6 +125,7 @@ class _ConnectionAdapter:
                     "scope_request_json",
                     "scope_decision_json",
                     "input_json",
+                    "stealth_strategy_json",
                     "result_json",
                     "payload_json",
                     "details_json",
@@ -2959,6 +2961,7 @@ def create_engagement(
     operating_mode: Literal["manual", "assisted", "automated"] = "manual",
     scope_mode: Literal["scoped", "unscoped"] = "scoped",
     execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"] = "passive",
+    stealth_strategy: StealthStrategy | dict[str, object] | None = None,
     scope: dict[str, list[str]] | None = None,
 ) -> EngagementRecord:
     """Create an engagement under an existing, active project."""
@@ -2980,6 +2983,11 @@ def create_engagement(
         operating_mode=operating_mode,
         scope_mode=scope_mode,
         execution_impact_profile=execution_impact_profile,
+        stealth_strategy=(
+            stealth_strategy
+            if isinstance(stealth_strategy, StealthStrategy)
+            else StealthStrategy.model_validate(stealth_strategy or {})
+        ),
         scope=scope,
         created_at=now,
         updated_at=now,
@@ -2990,8 +2998,8 @@ def create_engagement(
             INSERT INTO engagements (
                 engagement_id, project_id, name, objective, status,
                 assessment_profile, operating_mode, scope_mode, execution_impact_profile,
-                scope_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                stealth_strategy_json, scope_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 engagement.engagement_id,
@@ -3003,6 +3011,7 @@ def create_engagement(
                 engagement.operating_mode,
                 engagement.scope_mode,
                 engagement.execution_impact_profile,
+                json.dumps(engagement.stealth_strategy.model_dump(mode="json"), ensure_ascii=False),
                 json.dumps(engagement.scope, ensure_ascii=False)
                 if engagement.scope is not None else None,
                 engagement.created_at.isoformat(),
@@ -3030,6 +3039,9 @@ def get_engagement(engagement_id: str) -> EngagementRecord | None:
         operating_mode=row["operating_mode"],
         scope_mode=row["scope_mode"],
         execution_impact_profile=row["execution_impact_profile"],
+        stealth_strategy=StealthStrategy.model_validate(
+            _json_load(row["stealth_strategy_json"]) if row["stealth_strategy_json"] else {}
+        ),
         scope=_json_load(row["scope_json"]) if row["scope_json"] else None,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
@@ -3555,6 +3567,7 @@ def create_task(
         tool_id=tool_id,
         operating_mode=engagement.operating_mode,
         execution_impact_profile=engagement.execution_impact_profile,
+        stealth_strategy=engagement.stealth_strategy,
         status=status_map[dispatch.state],
         scope_decision_id=decision.decision_id,
         idempotency_key=key,
@@ -3570,11 +3583,11 @@ def create_task(
             """
             INSERT INTO tasks (
                 task_id, engagement_id, task_type, target, action, tool_id,
-                operating_mode, execution_impact_profile, status, scope_decision_id,
-                idempotency_key, input_json, result_json, error_text, attempt,
+                operating_mode, execution_impact_profile, stealth_strategy_json,
+                status, scope_decision_id, idempotency_key, input_json, result_json, error_text, attempt,
                 approval_required, created_by, created_at, updated_at,
                 started_at, finished_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (engagement_id, idempotency_key) DO NOTHING
             RETURNING task_id
             """,
@@ -3587,6 +3600,7 @@ def create_task(
                 task.tool_id,
                 task.operating_mode,
                 task.execution_impact_profile,
+                json.dumps(task.stealth_strategy.model_dump(mode="json"), ensure_ascii=False),
                 task.status.value,
                 task.scope_decision_id,
                 task.idempotency_key,
@@ -3627,6 +3641,8 @@ def create_task(
                             "scope_decision_id": decision.decision_id,
                             "scope_mode": decision.scope_mode,
                             "dispatch_reason": dispatch.reason,
+                            "stealth_profile": task.stealth_strategy.profile,
+                            "stealth_execution_mode": task.stealth_strategy.execution_mode,
                         },
                         ensure_ascii=False,
                     ),
@@ -3667,6 +3683,9 @@ def get_task(task_id: str) -> TaskRecord | None:
         tool_id=row["tool_id"],
         operating_mode=row["operating_mode"],
         execution_impact_profile=row["execution_impact_profile"],
+        stealth_strategy=StealthStrategy.model_validate(
+            _json_load(row["stealth_strategy_json"]) if row["stealth_strategy_json"] else {}
+        ),
         status=row["status"],
         scope_decision_id=row["scope_decision_id"],
         idempotency_key=row["idempotency_key"],
