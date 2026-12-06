@@ -1436,6 +1436,7 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Parse bounded Kubernetes Audit Event/EventList records with secret-minimized fields and correlate workload API operations to snapshot template changes by API resource, namespace/name, optional UID, operation, outcome, and explicit capture window.
 - [x] Parse bounded mutating admission webhook audit annotations (round/order, configuration, webhook, mutated flag) while discarding patch payloads and arbitrary annotations.
 - [x] Join exact-UID successful in-window Audit Event correlations and mutating-webhook invocation metadata into workload-to-Pod temporal sequence analysis; reject name-only, UID-mismatch, denied, and out-of-window evidence from the strong sequence.
+- [x] Correlate exact-UID successful Audit Events for intermediate ReplicaSet/Job and Pod creation along explicit controller ownerReference chains.
 - [ ] Correlate audit request patch semantics, admission webhook decisions, controller reconciliation events, and runtime access before making causal claims or promoting any path to confirmed.
 
 - [x] Expose workload template snapshot comparison through the standalone CLI without persisting unconfirmed changes as findings or Attack Graph edges.
@@ -1447,3 +1448,9 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Classify Pod creation timestamps against explicit timezone-aware snapshot capture times; keep in-window ordering ambiguous and never interpret resourceVersion as time.
 - [x] Compare observed Pod ServiceAccount references with the selected workload template identity without asserting credential availability or use.
 - [ ] Correlate exact workload mutation time, API audit records, admission decisions, and controller reconciliation before making causal claims or promoting any path to confirmed.
+
+
+- [x] Trace changed Deployment → ReplicaSet → Pod and CronJob → Job → Pod structures using exact ownerReference UIDs; also support Job → Pod and direct StatefulSet/DaemonSet → Pod chains.
+- [x] Require exact-UID, in-window, ResponseComplete 2xx audit events for changed workload, intermediate object creation, and Pod creation; preserve missing events as gaps.
+- [x] Retain actor usernames as metadata only; do not infer controller identity or causal linkage from usernames or event order.
+- [ ] Correlate admission patch semantics, controller reconciliation decisions, and runtime access before confirming any causal or privilege-escalation path.

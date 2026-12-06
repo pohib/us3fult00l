@@ -32,6 +32,7 @@ from vre.input.kubernetes import (
     parse_kubernetes_audit_events_json,
     parse_kubernetes_inventory_json,
 )
+from vre.input.kubernetes_audit_chain import correlate_kubernetes_controller_audit_chains
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
@@ -1281,6 +1282,31 @@ def run(argv: Sequence[str] | None = None) -> None:
                         "temporally compatible, not proof of controller causation, webhook "
                         "effect on a particular field, or runtime access. No findings or "
                         "Attack Graph edges are created."
+                    )
+                    controller_chains = correlate_kubernetes_controller_audit_chains(
+                        changes,
+                        audit_correlations,
+                        snapshots[1],
+                        audit_events,
+                        cluster_id=args.cluster_id,
+                        previous_captured_at=datetime.fromisoformat(
+                            args.previous_captured_at.replace("Z", "+00:00")
+                        ),
+                        current_captured_at=datetime.fromisoformat(
+                            args.current_captured_at.replace("Z", "+00:00")
+                        ),
+                    )
+                    result["controller_audit_chain_count"] = len(controller_chains)
+                    result["controller_audit_chains"] = [
+                        item.__dict__ for item in controller_chains
+                    ]
+                    result["controller_audit_chain_interpretation"] = (
+                        "Controller chains are resolved only through exact ownerReference "
+                        "UIDs and exact object UID audit events for ReplicaSet, Job, and Pod "
+                        "creation. Audit usernames are descriptive actor metadata, not proof "
+                        "that the actor is a Kubernetes controller. Missing events remain "
+                        "gaps; temporal order is not causation. No findings or Attack Graph "
+                        "edges are created."
                     )
                 print(json.dumps(result, ensure_ascii=False, indent=2))
             elif args.asset_action == "list":

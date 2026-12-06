@@ -1,0 +1,123 @@
+import json
+from datetime import datetime, timezone
+
+from vre.input.kubernetes import (
+    correlate_kubernetes_audit_events,
+    diff_kubernetes_workload_templates,
+    parse_kubernetes_audit_events_json,
+    parse_kubernetes_inventory_json,
+)
+from vre.input.kubernetes_audit_chain import correlate_kubernetes_controller_audit_chains
+
+
+def uid(n):
+    return f"00000000-0000-0000-0000-{n:012d}"
+
+
+def event(object_uid, name, resource, group, stamp, audit_id, verb="create", code=201):
+    return {
+        "kind": "Event", "apiVersion": "audit.k8s.io/v1", "auditID": audit_id,
+        "stage": "ResponseComplete", "stageTimestamp": stamp, "verb": verb,
+        "user": {"username": "system:serviceaccount:kube-system:replicaset-controller"},
+        "objectRef": {"apiGroup": group, "resource": resource, "namespace": "apps",
+                      "name": name, "uid": object_uid},
+        "responseStatus": {"code": code},
+    }
+
+
+def inventory(children, image):
+    objects = [{
+        "kind": "Deployment",
+        "metadata": {"uid": uid(1), "name": "web", "namespace": "apps"},
+        "spec": {"template": {"spec": {"containers": [{"name": "web", "image": image}]}}},
+    }]
+    if children:
+        objects.extend([
+            {
+                "kind": "ReplicaSet",
+                "metadata": {"uid": uid(2), "name": "web-rs", "namespace": "apps",
+                             "ownerReferences": [{"kind": "Deployment", "name": "web",
+                                                  "uid": uid(1), "controller": True}]},
+                "spec": {"template": {"spec": {"containers": [{"name": "web", "image": image}]}}},
+            },
+            {
+                "kind": "Pod",
+                "metadata": {"uid": uid(3), "name": "web-pod", "namespace": "apps",
+                             "ownerReferences": [{"kind": "ReplicaSet", "name": "web-rs",
+                                                  "uid": uid(2), "controller": True}]},
+                "spec": {"containers": [{"name": "web", "image": image}]},
+            },
+        ])
+    return parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="cluster-a")
+
+
+def correlate(before, after, events_raw):
+    changes = diff_kubernetes_workload_templates(before, after)
+    events = parse_kubernetes_audit_events_json(json.dumps(events_raw))
+    start = datetime(2026, 12, 6, 5, 0, tzinfo=timezone.utc)
+    end = datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc)
+    parents = correlate_kubernetes_audit_events(
+        changes, events, cluster_id="cluster-a",
+        previous_captured_at=start, current_captured_at=end,
+    )
+    result = correlate_kubernetes_controller_audit_chains(
+        changes, parents, after, events, cluster_id="cluster-a",
+        previous_captured_at=start, current_captured_at=end,
+    )
+    return result
+
+
+def test_deployment_replicaset_pod_exact_uid_audit_sequence():
+    before, after = inventory(False, "web:v1"), inventory(True, "web:v2")
+    raw = [
+        event(uid(1), "web", "deployments", "apps", "2026-12-06T05:30:00Z", "a1", "patch"),
+        event(uid(2), "web-rs", "replicasets", "apps", "2026-12-06T05:30:01Z", "a2"),
+        event(uid(3), "web-pod", "pods", "", "2026-12-06T05:30:02Z", "a3"),
+    ]
+    chains = correlate(before, after, raw)
+    assert len(chains) == 1
+    assert [part.split("[")[0] for part in chains[0].object_chain] == [
+        "Deployment/web", "ReplicaSet/web-rs", "Pod/web-pod"
+    ]
+    assert chains[0].audit_event_ids == ("a1", "a2", "a3")
+    assert chains[0].sequence_assessment == "exact_uid_audit_sequence_temporally_compatible"
+    assert not chains[0].controller_identity_verified
+    assert not chains[0].causal_link_established
+
+
+def test_missing_intermediate_event_remains_an_evidence_gap():
+    before, after = inventory(False, "web:v1"), inventory(True, "web:v2")
+    raw = [
+        event(uid(1), "web", "deployments", "apps", "2026-12-06T05:30:00Z", "a1", "patch"),
+        event(uid(3), "web-pod", "pods", "", "2026-12-06T05:30:02Z", "a3"),
+    ]
+    chains = correlate(before, after, raw)
+    assert chains[0].sequence_assessment == "incomplete_audit_sequence"
+    assert chains[0].missing_audit_objects == ("ReplicaSet/web-rs",)
+
+
+def test_denied_uid_mismatched_pod_event_is_not_correlated():
+    before, after = inventory(False, "web:v1"), inventory(True, "web:v2")
+    raw = [
+        event(uid(1), "web", "deployments", "apps", "2026-12-06T05:30:00Z", "a1", "patch"),
+        event(uid(2), "web-rs", "replicasets", "apps", "2026-12-06T05:30:01Z", "a2"),
+        event(uid(99), "web-pod", "pods", "", "2026-12-06T05:30:02Z", "a3", code=403),
+    ]
+    chains = correlate(before, after, raw)
+    assert chains[0].sequence_assessment == "incomplete_audit_sequence"
+    assert "Pod/web-pod" in chains[0].missing_audit_objects
+
+
+def test_audit_sequence_order_is_checked_in_owner_chain_order():
+    before, after = inventory(False, "web:v1"), inventory(True, "web:v2")
+    raw = [
+        event(uid(1), "web", "deployments", "apps",
+              "2026-12-06T05:30:02Z", "a1", "patch"),
+        event(uid(2), "web-rs", "replicasets", "apps",
+              "2026-12-06T05:30:01Z", "a2"),
+        event(uid(3), "web-pod", "pods", "",
+              "2026-12-06T05:30:03Z", "a3"),
+    ]
+    chains = correlate(before, after, raw)
+    assert chains[0].sequence_assessment == "audit_sequence_not_monotonic"
+    assert chains[0].audit_event_ids == ("a1", "a2", "a3")
