@@ -9,6 +9,12 @@ Project readiness snapshot: **33%** as of 2026-12-07; see [README](../README.md#
 
 This audit checks the code that exists today against the product architecture and acceptance rules in [the roadmap](roadmap.md). It does not treat roadmap-only features as implemented merely because they are described there. The repository is still an early CLI/API foundation; it is not yet the complete GUI-and-CLI penetration-testing platform.
 
+## Unverified implementation slice — 2026-12-07
+
+A first isolated Red Hat binary-RPM-aware CSAF VEX client/parser has been added under `src/vre/sources/redhat_csaf.py`. It validates Red Hat publisher and per-CVE tracking metadata, parses exact product-tree component relationships, preserves four vendor status categories and RHSA vendor-fix URLs, keeps SRPM/binary RPM status records separate, and applies a bounded streaming response limit. Regression tests are present in `tests/test_redhat_csaf.py`; shared HTTP body-limit tests are in `tests/test_source_http.py`.
+
+**This slice is not yet counted as verified Core functionality.** Its CI run is pending/in progress, it is not yet wired into the component research pipeline, vendor statuses are not yet persisted as assessment evidence, and missing-document versus unavailable-source states remain to be implemented. The canonical JSON SHA-256 is a content identity, not a vendor signature or original wire-byte digest. See the [roadmap implementation slice](roadmap.md#red-hat-csaf-vex-client-foundation--2026-12-07).
+
 ## Current implemented surface
 
 - Python package and installable `aptt` CLI entry point, with the public `aptt` namespace temporarily delegating to the legacy internal `vre` implementation.
