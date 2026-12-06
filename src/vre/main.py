@@ -21,6 +21,7 @@ from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
 from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport, ServiceResearch
+from vre.core.operations import build_operation_plan, list_core_operations
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
 from vre.core.tasks import TaskAction, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
@@ -232,6 +233,24 @@ def _build_parser() -> argparse.ArgumentParser:
         "--engagement-id",
         help="Update the status only within this engagement.",
     )
+
+    operations = subparsers.add_parser(
+        "operations", help="Inspect and plan deterministic Core operations."
+    )
+    operation_sub = operations.add_subparsers(dest="operation_action")
+    operation_list = operation_sub.add_parser(
+        "list", help="List selectable Core operations and prerequisites."
+    )
+    operation_list.add_argument("--domain")
+    operation_list.add_argument("--json", action="store_true", help="Print JSON.")
+    operation_plan = operation_sub.add_parser(
+        "plan", help="Evaluate one selected operation from an explicit entry point."
+    )
+    operation_plan.add_argument("--engagement-id", required=True)
+    operation_plan.add_argument("--operation-id", required=True)
+    operation_plan.add_argument("--entry-point", required=True)
+    operation_plan.add_argument("--inputs-json", default="{}")
+    operation_plan.add_argument("--evidence-json", default="[]")
 
     tools = subparsers.add_parser("tools", help="Inspect declared tool capabilities.")
     tool_sub = tools.add_subparsers(dest="tools_action")
@@ -1082,6 +1101,43 @@ def run(argv: Sequence[str] | None = None) -> None:
             )
         else:
             parser.parse_args(["recommendations", "--help"])
+        return
+    if args.command == "operations":
+        try:
+            if args.operation_action == "list":
+                operations_found = list_core_operations(domain=args.domain)
+                print(json.dumps(
+                    operations_found,
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif args.operation_action == "plan":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                if engagement.status != "active":
+                    raise ValueError("Engagement is not active.")
+                inputs = json.loads(args.inputs_json)
+                evidence = json.loads(args.evidence_json)
+                if not isinstance(inputs, dict):
+                    raise ValueError("--inputs-json must contain a JSON object.")
+                if not isinstance(evidence, list) or any(
+                    not isinstance(item, str) for item in evidence
+                ):
+                    raise ValueError("--evidence-json must contain a JSON string list.")
+                plan = build_operation_plan(
+                    engagement=engagement.model_dump(mode="json"),
+                    operation_id=args.operation_id,
+                    entry_point=args.entry_point,
+                    inputs=inputs,
+                    evidence=evidence,
+                )
+                print(json.dumps(plan, ensure_ascii=False, indent=2))
+            else:
+                parser.parse_args(["operations", "--help"])
+        except (ValueError, json.JSONDecodeError) as exc:
+            print(f"aptt: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
         return
     if args.command == "tools":
         if args.tools_action == "list":
