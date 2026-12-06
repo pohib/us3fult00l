@@ -59,6 +59,14 @@ def test_osv_client_queries_versioned_purl_and_normalizes_advisory() -> None:
     assert advisories[0].advisory_id == "GHSA-abcd-1234-efgh"
     assert advisories[0].aliases == ["CVE-2025-12345"]
     assert advisories[0].queried_version == "1.2.3"
+    assert advisories[0].queried_purl == "pkg:pypi/example@1.2.3"
+    assert advisories[0].affected_packages[0].ecosystem == "PyPI"
+    assert advisories[0].affected_packages[0].name == "example"
+    assert advisories[0].affected_packages[0].versions == ["1.2.3", "1.2.4"]
+    assert advisories[0].affected_packages[0].ranges == [{
+        "type": "ECOSYSTEM",
+        "events": [{"introduced": "0"}, {"fixed": "2.0.0"}],
+    }]
     assert advisories[0].references[0] == (
         "https://osv.dev/vulnerability/GHSA-abcd-1234-efgh"
     )
@@ -120,4 +128,5 @@ def test_osv_parser_tolerates_malformed_optional_advisory_fields() -> None:
     assert advisory is not None
     assert advisory.references == ["https://osv.dev/vulnerability/OSV-2025-123"]
     assert advisory.affected_ranges == []
+    assert advisory.affected_packages == []
     assert advisory.aliases == ["CVE-2025-12345"]

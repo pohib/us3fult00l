@@ -373,7 +373,7 @@ The planned product includes a GUI and CLI backed by the same Core and database;
 - NVD reference entries tagged Exploit (implemented, unvalidated references)
 - Exploit-DB CSV index lookup by CVE (implemented, metadata only; no exploit downloads)
 - Bounded NVD keyword search for service product/version fingerprints without CPE (implemented, low-confidence research leads)
-- OSV API for exact-version package/ecosystem advisory lookup (implemented)
+- OSV API for exact-version package/ecosystem advisory lookup (implemented; preserves queried PURL, affected package identity, explicit versions, and structured range events)
 - GitHub Security Advisories (public data where available; planned)
 
 Availability, rate limits, and coverage vary by source. An API key may improve NVD rate limits but is not mandatory for basic use.

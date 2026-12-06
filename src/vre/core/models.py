@@ -157,6 +157,16 @@ class VulnerabilityCandidate(BaseModel):
     evidence: list[SourceEvidence] = Field(default_factory=list)
 
 
+class ComponentAffectedPackage(BaseModel):
+    """Bounded OSV package identity and affected-version evidence."""
+
+    ecosystem: str | None = None
+    name: str | None = None
+    purl: str | None = None
+    ranges: list[dict[str, object]] = Field(default_factory=list)
+    versions: list[str] = Field(default_factory=list)
+
+
 class ComponentAdvisory(BaseModel):
     """Ecosystem advisory returned for an exact package URL and version query."""
 
@@ -170,6 +180,8 @@ class ComponentAdvisory(BaseModel):
     references: list[str] = Field(default_factory=list)
     affected_ranges: list[str] = Field(default_factory=list)
     affected_versions: list[str] = Field(default_factory=list)
+    affected_packages: list[ComponentAffectedPackage] = Field(default_factory=list)
+    queried_purl: str | None = None
     queried_version: str
 
 

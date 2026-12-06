@@ -1103,3 +1103,12 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - An empty component list previously passed the generic list/dict check and could satisfy the `source.components` prerequisite despite containing no dependency inventory. The resolver now rejects empty inventories, nameless records, and records whose declared source format does not match the normalized document format.
 - Added focused resolver unit tests for empty inventories, missing/blank names, format mismatch, and preservation of valid package identity data.
 - This remains inventory validation only. It does not infer a runtime asset match, vulnerability, or advisory applicability.
+
+
+## 2026-12-06 — Preserve structured OSV affected-package evidence
+
+- Extended OSV advisory normalization to retain each affected package ecosystem, package name, package PURL when supplied, explicit affected-version list, and bounded range/event records (introduced, fixed, last_affected, and limit).
+- Each advisory now also retains the exact PURL used for the lookup alongside the queried version. Existing flattened range/version fields remain for compatibility with current CLI/API consumers.
+- Range events are preserved as structured records instead of being available only as display strings. This supports later deterministic version-range evaluation without trying to reverse-parse prose.
+- Added regression assertions for ecosystem/package identity, exact queried PURL, version list, and introduced/fixed event preservation; malformed optional affected metadata remains tolerated.
+- This is structured advisory evidence from an exact OSV package/version query, not runtime attribution or a final applicability verdict. Vendor backports and distribution package revisions still require separate evidence.

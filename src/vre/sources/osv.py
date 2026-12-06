@@ -9,7 +9,7 @@ import httpx
 from vre.cache import get_cached_payload, set_cached_payload
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
-from vre.core.models import ComponentAdvisory
+from vre.core.models import ComponentAdvisory, ComponentAffectedPackage
 from vre.sources.http import request_json
 
 OSV_QUERY_URL = "https://api.osv.dev/v1/query"
@@ -82,7 +82,68 @@ def _affected_versions(value: Any) -> list[str]:
     return list(dict.fromkeys(versions))[:500]
 
 
-def _to_advisory(value: Any, queried_version: str) -> ComponentAdvisory | None:
+def _affected_packages(value: Any) -> list[ComponentAffectedPackage]:
+    """Preserve OSV package identity and range events without retaining unbounded data."""
+    if not isinstance(value, list):
+        return []
+    packages: list[ComponentAffectedPackage] = []
+    for affected in value[:20]:
+        if not isinstance(affected, dict):
+            continue
+        package = affected.get("package")
+        if not isinstance(package, dict):
+            package = {}
+        name = package.get("name")
+        ecosystem = package.get("ecosystem")
+        purl = package.get("purl")
+        normalized_ranges: list[dict[str, object]] = []
+        raw_ranges = affected.get("ranges")
+        if isinstance(raw_ranges, list):
+            for version_range in raw_ranges[:10]:
+                if not isinstance(version_range, dict):
+                    continue
+                events: list[dict[str, str]] = []
+                raw_events = version_range.get("events")
+                if isinstance(raw_events, list):
+                    for event in raw_events[:30]:
+                        if not isinstance(event, dict):
+                            continue
+                        normalized_event = {
+                            key: item[:128]
+                            for key in ("introduced", "fixed", "last_affected", "limit")
+                            if isinstance((item := event.get(key)), str)
+                        }
+                        if normalized_event:
+                            events.append(normalized_event)
+                normalized_range: dict[str, object] = {"events": events}
+                range_type = version_range.get("type")
+                repo = version_range.get("repo")
+                if isinstance(range_type, str):
+                    normalized_range["type"] = range_type[:32]
+                if isinstance(repo, str):
+                    normalized_range["repo"] = repo[:512]
+                if events or "type" in normalized_range or "repo" in normalized_range:
+                    normalized_ranges.append(normalized_range)
+        versions = _bounded_strings(affected.get("versions"), limit=200, length=256)
+        if not any(isinstance(item, str) and item.strip() for item in (name, ecosystem, purl)):
+            continue
+        packages.append(
+            ComponentAffectedPackage(
+                ecosystem=ecosystem[:128] if isinstance(ecosystem, str) else None,
+                name=name[:512] if isinstance(name, str) else None,
+                purl=purl[:2048] if isinstance(purl, str) else None,
+                ranges=normalized_ranges,
+                versions=versions,
+            )
+        )
+    return packages
+
+
+def _to_advisory(
+    value: Any,
+    queried_version: str,
+    queried_purl: str | None = None,
+) -> ComponentAdvisory | None:
     if not isinstance(value, dict):
         return None
     advisory_id = value.get("id")
@@ -124,6 +185,8 @@ def _to_advisory(value: Any, queried_version: str) -> ComponentAdvisory | None:
         references=list(dict.fromkeys(references))[:30],
         affected_ranges=_affected_ranges(value.get("affected")),
         affected_versions=_affected_versions(value.get("affected")),
+        affected_packages=_affected_packages(value.get("affected")),
+        queried_purl=queried_purl[:2048] if isinstance(queried_purl, str) else None,
         queried_version=queried_version[:256],
     )
 
@@ -197,7 +260,7 @@ class OSVClient:
         advisories = [
             advisory
             for item in vulnerabilities[:1000]
-            if (advisory := _to_advisory(item, queried_version)) is not None
+            if (advisory := _to_advisory(item, queried_version, normalized)) is not None
         ]
         return advisories
 
