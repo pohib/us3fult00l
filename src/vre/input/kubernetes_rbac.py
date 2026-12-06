@@ -302,18 +302,6 @@ def analyze_kubernetes_privilege_paths(
                     grant, verb="create", api_group=api_group, resource=resource,
                     namespace=target_namespace,
                 )
-                named_verbs = tuple(
-                    verb for verb in ("update", "patch")
-                    if grant_allows_resource(
-                        grant, verb=verb, api_group=api_group, resource=resource,
-                        namespace=target_namespace,
-                        resource_name=grant.resource_names[0] if len(grant.resource_names) == 1
-                        else None,
-                    )
-                ) if not grant.resource_names else tuple(
-                    verb for verb in ("update", "patch")
-                    if _matches(grant.verbs, verb)
-                )
                 # A collection create cannot be constrained by resourceNames.
                 if create_allowed:
                     add(
