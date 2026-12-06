@@ -15,6 +15,58 @@ def test_api_startup_validates_postgresql_schema() -> None:
     assert response.status_code == 200
 
 
+def test_engagement_stealth_strategy_api_updates_with_versioned_history() -> None:
+    from vre.storage import create_project
+
+    project = create_project("API stealth strategy lifecycle")
+    created = client.post(
+        f"/v1/projects/{project.project_id}/engagements",
+        json={
+            "name": "Visibility assessment",
+            "stealth_strategy": {
+                "profile": "low_observability",
+                "execution_mode": "controlled_validation",
+            },
+        },
+    )
+    assert created.status_code == 200
+    engagement = created.json()
+    assert engagement["stealth_strategy_version"] == 1
+
+    updated = client.put(
+        f"/v1/engagements/{engagement['engagement_id']}/stealth-strategy",
+        json={
+            "strategy": {
+                "profile": "controlled_detection_validation",
+                "execution_mode": "simulation",
+                "expected_telemetry": ["EDR alert"],
+            },
+            "expected_version": 1,
+            "actor": "api-test",
+            "change_reason": "Validate expected telemetry in a lab harness",
+        },
+    )
+    assert updated.status_code == 200
+    assert updated.json()["stealth_strategy_version"] == 2
+
+    stale = client.put(
+        f"/v1/engagements/{engagement['engagement_id']}/stealth-strategy",
+        json={
+            "strategy": {"profile": "standard"},
+            "expected_version": 1,
+            "actor": "api-test",
+            "change_reason": "Stale version conflict",
+        },
+    )
+    assert stale.status_code == 409
+
+    history = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}/stealth-strategy/events"
+    )
+    assert history.status_code == 200
+    assert [item["version"] for item in history.json()["events"]] == [1, 2]
+
+
 def test_health() -> None:
     response = client.get("/health")
     assert response.status_code == 200
