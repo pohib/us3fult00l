@@ -596,6 +596,143 @@ def get_engagement_kubernetes_analysis_endpoint(
     return result
 
 
+def _latest_kubernetes_assessment_records(
+    engagement_id: str, *, cluster_id: str | None = None
+) -> list[dict[str, object]]:
+    """Load the newest integrity-verified assessment result per cluster."""
+    metadata = list_kubernetes_assessment_analyses(
+        engagement_id, cluster_id=cluster_id, limit=500
+    )
+    latest_by_cluster: dict[str, dict[str, object]] = {}
+    for item in metadata:
+        cluster = str(item["cluster_id"])
+        latest_by_cluster.setdefault(cluster, item)
+    records = []
+    for item in latest_by_cluster.values():
+        detail = get_kubernetes_assessment_analysis(
+            engagement_id, str(item["analysis_id"])
+        )
+        if detail is not None:
+            records.append(detail)
+    return sorted(
+        records,
+        key=lambda item: (
+            str(item.get("created_at") or ""),
+            str(item.get("cluster_id") or ""),
+        ),
+        reverse=True,
+    )
+
+
+@app.get("/v1/engagements/{engagement_id}/evidence-gaps")
+def engagement_evidence_gaps_endpoint(
+    engagement_id: str, cluster_id: str | None = None, limit: int = 500
+) -> dict[str, object]:
+    """List current unresolved evidence gaps from the newest Kubernetes analysis per cluster."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if not 1 <= limit <= 2000:
+        raise HTTPException(status_code=422, detail="Evidence gap limit must be 1..2000")
+    records = _latest_kubernetes_assessment_records(
+        engagement_id, cluster_id=cluster_id
+    )
+    gaps = []
+    for record in records:
+        analysis = record.get("analysis") or {}
+        planner = analysis.get("planner_analysis") or {}
+        for gap in planner.get("evidence_gaps", []):
+            gaps.append({
+                **gap,
+                "engagement_id": engagement_id,
+                "analysis_id": record["analysis_id"],
+                "cluster_id": record["cluster_id"],
+                "analysis_created_at": record["created_at"],
+                "analysis_sha256": record["analysis_sha256"],
+            })
+    gaps.sort(
+        key=lambda item: (
+            str(item.get("analysis_created_at") or ""),
+            str(item.get("gap_id") or ""),
+        ),
+        reverse=True,
+    )
+    return {
+        "engagement_id": engagement_id,
+        "cluster_count": len(records),
+        "gap_count": len(gaps[:limit]),
+        "gaps": gaps[:limit],
+        "interpretation": (
+            "Only the latest immutable assessment per cluster is represented. "
+            "Unresolved gaps are evidence requirements, not confirmed vulnerabilities "
+            "or Attack Graph relationships."
+        ),
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/coverage")
+def engagement_coverage_endpoint(
+    engagement_id: str, cluster_id: str | None = None
+) -> dict[str, object]:
+    """Aggregate bounded coverage summaries from the newest analysis per cluster."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    records = _latest_kubernetes_assessment_records(
+        engagement_id, cluster_id=cluster_id
+    )
+    aggregates: dict[str, dict[str, object]] = {}
+    cluster_summaries = []
+    for record in records:
+        analysis = record.get("analysis") or {}
+        planner = analysis.get("planner_analysis") or {}
+        coverage = planner.get("coverage") or {}
+        cluster_summaries.append({
+            "cluster_id": record["cluster_id"],
+            "analysis_id": record["analysis_id"],
+            "analysis_sha256": record["analysis_sha256"],
+            "coverage": coverage,
+        })
+        for dimension in coverage.get("dimensions", []):
+            domain = str(dimension["domain"])
+            aggregate = aggregates.setdefault(domain, {
+                "domain": domain,
+                "evidence_record_count": 0,
+                "unresolved_gap_count": 0,
+                "cluster_count": 0,
+                "status": "assessed",
+            })
+            aggregate["evidence_record_count"] = (
+                int(aggregate["evidence_record_count"])
+                + int(dimension.get("evidence_record_count", 0))
+            )
+            aggregate["unresolved_gap_count"] = (
+                int(aggregate["unresolved_gap_count"])
+                + int(dimension.get("unresolved_gap_count", 0))
+            )
+            aggregate["cluster_count"] = int(aggregate["cluster_count"]) + 1
+            if int(dimension.get("unresolved_gap_count", 0)):
+                aggregate["status"] = "assessed_with_gaps"
+    dimensions = [aggregates[key] for key in sorted(aggregates)]
+    overall_status = (
+        "not_assessed" if not dimensions
+        else "assessed_with_gaps" if any(
+            item["status"] == "assessed_with_gaps" for item in dimensions
+        )
+        else "assessed"
+    )
+    return {
+        "engagement_id": engagement_id,
+        "overall_status": overall_status,
+        "dimensions": dimensions,
+        "clusters": cluster_summaries,
+        "interpretation": (
+            "Coverage is derived from the newest integrity-verified Kubernetes "
+            "assessment per cluster. It describes only the inventory and evidence "
+            "represented in those snapshots; it is not a claim of exhaustive testing "
+            "or effective authorization."
+        ),
+    }
+
+
 @app.get("/v1/engagements/{engagement_id}/assets")
 def engagement_assets_endpoint(engagement_id: str) -> dict[str, object]:
     """List only assets linked to the requested engagement."""
