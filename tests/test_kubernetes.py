@@ -2902,3 +2902,106 @@ def test_kubernetes_rbac_snapshot_delta_tracks_added_removed_and_modified_grants
             ),
         )
 
+
+
+def test_kubernetes_workload_service_account_analysis_joins_runtime_identity_and_rbac_delta() -> None:
+    from vre.input.kubernetes_analysis import (
+        correlate_kubernetes_workload_service_accounts,
+        diff_kubernetes_rbac_analysis,
+    )
+
+    workload_uid = "00000000-0000-0000-0000-000000000901"
+    pod_before_uid = "00000000-0000-0000-0000-000000000902"
+    pod_after_uid = "00000000-0000-0000-0000-000000000903"
+    role_uid = "00000000-0000-0000-0000-000000000904"
+    binding_uid = "00000000-0000-0000-0000-000000000905"
+
+    def snapshot(service_account: str, pod_uid: str):
+        objects = [
+            {
+                "kind": "Deployment",
+                "metadata": {
+                    "uid": workload_uid, "name": "api", "namespace": "apps",
+                },
+                "spec": {"template": {"spec": {
+                    "serviceAccountName": service_account,
+                    "containers": [{"name": "api", "image": "example/api:v1"}],
+                }}},
+            },
+            {
+                "kind": "Pod",
+                "metadata": {
+                    "uid": pod_uid, "name": f"api-{service_account}", "namespace": "apps",
+                    "ownerReferences": [{
+                        "uid": workload_uid, "kind": "Deployment", "name": "api",
+                        "controller": True,
+                    }],
+                },
+                "spec": {
+                    "serviceAccountName": service_account,
+                    "containers": [{"name": "api", "image": "example/api:v1"}],
+                },
+            },
+            {
+                "kind": "ServiceAccount",
+                "metadata": {"uid": "00000000-0000-0000-0000-000000000906",
+                             "name": service_account, "namespace": "apps"},
+            },
+            {
+                "kind": "Role",
+                "metadata": {"uid": role_uid, "name": "reader", "namespace": "apps"},
+                "rules": [{
+                    "apiGroups": [""], "resources": ["secrets"], "verbs": ["get"],
+                }],
+            },
+            {
+                "kind": "RoleBinding",
+                "metadata": {
+                    "uid": binding_uid, "name": "reader-binding", "namespace": "apps",
+                },
+                "roleRef": {
+                    "apiGroup": "rbac.authorization.k8s.io",
+                    "kind": "Role", "name": "reader",
+                },
+                "subjects": [{
+                    "kind": "ServiceAccount", "name": service_account, "namespace": "apps",
+                }],
+            },
+        ]
+        return parse_kubernetes_inventory_json(
+            json.dumps(objects), cluster_id="workload-sa-rbac"
+        )
+
+    previous = snapshot("old-runtime", pod_before_uid)
+    current = snapshot("new-runtime", pod_after_uid)
+    delta = diff_kubernetes_rbac_analysis(previous, current)
+    result = correlate_kubernetes_workload_service_accounts(previous, current, delta)
+
+    assert result["workload_count"] == 1
+    workload = result["items"][0]
+    assert workload["workload_uid"] == workload_uid
+    assert workload["previous_template_service_account"] == "apps/old-runtime"
+    assert workload["current_template_service_account"] == "apps/new-runtime"
+    assert workload["template_service_account_changed"] is True
+    assert workload["previous_runtime_pods"] == [{
+        "pod_uid": pod_before_uid,
+        "pod_name": "api-old-runtime",
+        "service_account_name": "old-runtime",
+        "service_account_ref": "apps/old-runtime",
+    }]
+    assert workload["current_runtime_pods"] == [{
+        "pod_uid": pod_after_uid,
+        "pod_name": "api-new-runtime",
+        "service_account_name": "new-runtime",
+        "service_account_ref": "apps/new-runtime",
+    }]
+    changes = {
+        item["service_account_ref"]: item["grant_changes"]
+        for item in workload["related_service_account_rbac_deltas"]
+    }
+    assert changes["apps/old-runtime"][0]["status"] == "removed"
+    assert changes["apps/new-runtime"][0]["status"] == "added"
+    assert result["confirmation_status"] == "not_confirmed"
+    assert result["findings_created"] is False
+    assert result["attack_graph_edges_created"] is False
+
