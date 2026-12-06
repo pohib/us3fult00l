@@ -2000,6 +2000,86 @@ def import_kubernetes_inventory(
                 "asset_id": asset.asset_id,
             })
 
+        # RBAC subjects are explicit API references. User/Group principals are
+        # represented as identities, not treated as authenticated or compromised accounts.
+        for binding in (
+            item for item in inventory.objects
+            if item.kind in {"RoleBinding", "ClusterRoleBinding"}
+        ):
+            binding_asset = assets_by_uid.get(binding.uid)
+            if binding_asset is None:
+                continue
+            role = binding.role_ref
+            role_namespace = None if role.get("kind") == "ClusterRole" else binding.namespace
+            role_asset = assets_by_kind_name.get(
+                (role.get("kind", ""), role.get("name", ""), role_namespace)
+            )
+            if role_asset is not None:
+                persist_edge(
+                    binding_asset, role_asset, "grants_role",
+                    f"kubernetes-inventory:{import_id}:{binding.uid}",
+                    {"role_ref": role, "binding_uid": binding.uid, "inference": False},
+                )
+            for subject in binding.rbac_subjects:
+                subject_kind = subject["kind"]
+                subject_namespace = (
+                    subject.get("namespace") or binding.namespace
+                    if subject_kind == "ServiceAccount" else None
+                )
+                if subject_kind == "ServiceAccount":
+                    subject_asset = assets_by_kind_name.get(
+                        ("ServiceAccount", subject["name"], subject_namespace)
+                    )
+                else:
+                    principal_key = f"k8s-principal:{inventory.cluster_id}:{subject_kind}:{subject.get('namespace', '')}:{subject['name']}"
+                    subject_asset, _ = _persist_asset_observation(
+                        connection,
+                        engagement_id=engagement_id,
+                        project_id=engagement["project_id"],
+                        asset_type="k8s_principal",
+                        canonical_value=principal_key,
+                        display_name=f"{subject_kind}:{subject['name']}",
+                        source="kubernetes_api_inventory",
+                        source_ref=f"kubernetes-inventory:{import_id}:principal:{binding.uid}:{subject_kind}:{subject['name']}",
+                        confidence="high",
+                        details={
+                            "principal_kind": subject_kind,
+                            "name": subject["name"],
+                            "namespace": subject.get("namespace"),
+                            "cluster_id": inventory.cluster_id,
+                        },
+                        observed_at=imported_at,
+                        created_by=actor,
+                        created_at=imported_at,
+                    )
+                    asset_count += 1
+                if subject_asset is not None:
+                    persist_edge(
+                        binding_asset, subject_asset, "binds_subject",
+                        f"kubernetes-inventory:{import_id}:{binding.uid}",
+                        {"subject": subject, "binding_uid": binding.uid, "inference": False},
+                    )
+
+        # Pod serviceAccountName is an explicit workload identity assignment.
+        for pod in (item for item in inventory.objects if item.kind == "Pod"):
+            pod_asset = assets_by_uid.get(pod.uid)
+            account_name = pod.spec.get("serviceAccountName")
+            if pod_asset is None or not isinstance(account_name, str):
+                continue
+            account_asset = assets_by_kind_name.get(
+                ("ServiceAccount", account_name, pod.namespace)
+            )
+            if account_asset is not None:
+                persist_edge(
+                    pod_asset, account_asset, "uses_service_account",
+                    f"kubernetes-inventory:{import_id}:{pod.uid}",
+                    {
+                        "pod_service_account_name": account_name,
+                        "pod_namespace": pod.namespace,
+                        "inference": False,
+                    },
+                )
+
         # Cluster and namespace containment are based on explicit object namespace identity.
         for item in inventory.objects:
             asset = assets_by_uid.get(item.uid)
