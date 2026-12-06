@@ -3021,6 +3021,7 @@ def test_core_planner_resolves_sbom_only_within_owning_engagement() -> None:
         json={
             "operation_id": "source.dependency_review",
             "entry_point": "sbom",
+            "inputs": {"source_ref": f"report:{report_id}"},
             "evidence_sources": [{
                 "source_type": "sbom_report_artifact",
                 "source_id": str(report_id),
@@ -3029,15 +3030,18 @@ def test_core_planner_resolves_sbom_only_within_owning_engagement() -> None:
     )
     assert accepted.status_code == 200
     assert accepted.json()["status"] == "ready_for_analysis"
-    assert accepted.json()["verified_evidence"]["source.components"]["sources"][0][
-        "artifact_sha256"
-    ] == imported.json()["source_sha256"]
+    verified = next(
+        item for item in accepted.json()["verified_evidence"]
+        if item["key"] == "source.components"
+    )
+    assert verified["sources"][0]["artifact_sha256"] == imported.json()["source_sha256"]
 
     rejected = client.post(
         f"/v1/engagements/{other_engagement['engagement_id']}/operation-plan",
         json={
             "operation_id": "source.dependency_review",
             "entry_point": "sbom",
+            "inputs": {"source_ref": f"report:{report_id}"},
             "evidence_sources": [{
                 "source_type": "sbom_report_artifact",
                 "source_id": str(report_id),
