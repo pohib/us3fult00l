@@ -53,7 +53,7 @@ def grant_allows_resource(
     if not _matches(grant.resources, resource):
         return False
     if grant.resource_names and (
-        resource_name is None or not _matches(grant.resource_names, resource_name)
+        resource_name is None or resource_name not in grant.resource_names
     ):
         return False
     if grant.cluster_scoped:
