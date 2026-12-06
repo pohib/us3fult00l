@@ -1183,5 +1183,13 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - Recalculation is invoked after SBOM report persistence and after either Docker image or container inventory import. This makes the join independent of evidence arrival order.
 - Derived links are engagement-scoped `container_instance --runs_component--> software_component` relationships. Their evidence records the SBOM report/source/document/normalized-report hashes, Docker image/container import IDs and source/artifact hashes, component identity, manifest digest, image config digest, container ID, and the explicit evidence chain. A deterministic provenance key prevents duplicate edges when the same SBOM content/component inventory and Docker inventory artifacts are imported again.
 - Legacy SBOM rows without the normalized report/document integrity hashes introduced by the later schema migration are excluded from runtime attribution rather than treated as verified evidence. Integrity mismatches in records that claim to have hashes fail closed.
-- Added PostgreSQL storage regression coverage for SBOM-first/container-second/image-last arrival, repeat Docker import idempotency, exact provenance retention, tag-only image inventory rejection, and stopped-container rejection. The new tests have been authored but remain subject to the current CI run; no test-pass claim is made here.
+- Added PostgreSQL storage regression coverage for both evidence arrival orders, repeated SBOM and Docker import idempotency, exact provenance retention, tag-only image inventory rejection, stopped-container rejection, and rejection of tampered persisted Docker artifacts. The full CI run on commit `e5c3777e` passed the Ruff gate and all 706 tests (3 warnings; 86% coverage).
 - This remains inventory-level runtime attribution. It does not prove that a package is loaded by a process, that the component is reachable, or that any advisory/CVE is exploitable. Attack Graph/Planner consumption, vendor-specific package applicability, remediation/retest lifecycle, and the PoC Engine remain separate roadmap work.
+
+
+## 2026-12-06 — Runtime attribution CI verification
+
+- Verified commit `e5c3777e70933a11416cd564fc282684d5413449` with GitHub Actions run [47688528248](https://github.com/pohib/us3fult00l/actions/runs/47688528248).
+- `quality`: Ruff passed; pytest completed with **706 passed, 3 warnings** in 61.75 seconds; measured coverage was 86%.
+- `postgres-schema`, `fuzz-smoke`, `windows-installer`, and `container-build` all passed.
+- The GUI build and fuzz campaign jobs were skipped by workflow conditions; they are not represented as passing.
