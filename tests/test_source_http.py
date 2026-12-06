@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from vre.core.exceptions import SourceUnavailableError
+from vre.core.exceptions import SourceNotFoundError, SourceUnavailableError
 from vre.sources.http import request_json
 
 
@@ -38,7 +38,7 @@ def test_request_json_does_not_retry_permanent_client_errors(monkeypatch) -> Non
         return httpx.Response(404, json={"error": "not found"})
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        with pytest.raises(SourceUnavailableError, match="Test source request failed"):
+        with pytest.raises(SourceNotFoundError, match="no record"):
             request_json(client, "https://source.example/api", source="Test source")
 
     assert calls == 1
@@ -96,3 +96,17 @@ def test_request_json_rejects_non_positive_response_limit() -> None:
                 source="Test source",
                 max_response_bytes=0,
             )
+
+
+def test_request_json_classifies_404_without_retrying() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(404, json={"error": "missing"})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(SourceNotFoundError):
+            request_json(client, "https://source.example/api", source="Test source")
+    assert calls == 1
