@@ -3075,6 +3075,31 @@ def test_core_planner_resolves_sbom_only_within_owning_engagement() -> None:
                 (json.dumps(original_report), report_id),
             )
 
+    with _connect() as connection:
+        stored_document = connection.execute(
+            "SELECT document_json FROM sbom_report_artifacts WHERE report_id = ?",
+            (report_id,),
+        ).fetchone()
+        original_document = stored_document["document_json"]
+        tampered_document = dict(original_document)
+        tampered_document["name"] = "tampered-metadata"
+        connection.execute(
+            "UPDATE sbom_report_artifacts SET document_json = CAST(? AS JSONB) "
+            "WHERE report_id = ?",
+            (json.dumps(tampered_document), report_id),
+        )
+    try:
+        with pytest.raises(RuntimeError, match="normalized metadata integrity"):
+            get_engagement_sbom_document(engagement["engagement_id"], report_id)
+    finally:
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE sbom_report_artifacts SET document_json = CAST(? AS JSONB) "
+                "WHERE report_id = ?",
+                (json.dumps(original_document), report_id),
+            )
+
+
 def test_core_planner_resolves_network_report_only_for_matching_engagement_and_target() -> None:
     from vre.storage import _connect, get_engagement_network_report
 
@@ -3165,7 +3190,9 @@ def test_core_planner_resolves_network_report_only_for_matching_engagement_and_t
         except RuntimeError as exc:
             assert "normalized metadata" in str(exc)
         else:
-            raise AssertionError("Tampered normalized report metadata must fail integrity validation.")
+            raise AssertionError(
+                "Tampered normalized report metadata must fail integrity validation."
+            )
     finally:
         with _connect() as connection:
             connection.execute(
