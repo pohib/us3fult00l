@@ -606,3 +606,6 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Kubernetes resourceNames behavior is operation-sensitive: it does not constrain collection create requests or deletecollection; named subresource create requests such as serviceaccounts/token and pods/exec retain exact parent-resource-name matching; named read/update/delete operations require an exact name.
 - Regression tests cover namespace scope, distinct RBAC target kinds, and resourceNames behavior for ordinary create versus named subresource create.
 - These remain potential capability paths. They do not prove an RBAC mutation, bypass of Kubernetes escalation checks, or successful privilege gain.
+
+
+- RBAC mutation candidates now retain exact target names when update/patch/bind/escalate rules use resourceNames. Create requests remain name-unrestricted where Kubernetes authorization cannot apply resourceNames to collection creation; the analyzer does not duplicate those create candidates as name-bound operations.
