@@ -126,7 +126,7 @@ APTT is an orchestration, evidence, and vulnerability-intelligence platform. It 
 
 Acceptance requires tested import/normalization and provenance for representative SAST/SCA/DAST sources, including CycloneDX JSON and SPDX 2.2/2.3 component inventories; preservation of raw artifacts; component identity, version, PURL/CPE, license/hash and dependency-relationship normalization; CPE-based NVD CVE candidate correlation with conservative applicability; versioned PURL-based OSV advisory lookups with preserved aliases, affected-package ecosystem/name/PURL identity, explicit affected versions, structured range events, and conservative tri-state component-version applicability; distro-aware advisory/backport correlation for Debian, Alpine, and RPM-family packages; and Planner follow-up from missing evidence. Component inventory must remain distinct from vulnerability findings, and an SBOM component or CPE lookup hit alone must not establish CVE applicability. It does **not** require APTT to match the detection coverage of dedicated SAST/DAST/SCA products.
 
-**Implemented Planner slice:** deterministic component evidence-gap recommendations consume normalized `ComponentResearch` and distinguish missing identity/version, NVD/OSV lookup states, advisory matches, unresolved CVE applicability, runtime mapping, and vendor backport evidence. Evidence-backed runtime host/container/application correlation and attack-surface/attack-path integration remain open. Component history is used to compare assessment observations, not to manage remediation.
+**Implemented Planner slice:** deterministic component evidence-gap recommendations consume normalized `ComponentResearch` and distinguish missing identity/version, NVD/OSV lookup states, advisory matches, unresolved CVE applicability, runtime mapping, and vendor backport evidence. Exact SBOM → OCI manifest → Docker image config → running-container component relationships are persisted with integrity-checked provenance; mapping packages to host processes, applications, and services, plus Attack Graph/attack-path integration, remain open. Component history is used to compare assessment observations, not to manage remediation.
 
 
 ## Plugin, Tool Adapter, and Protocol Extensibility
@@ -1695,7 +1695,8 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - [x] Add Alpine APK version/release semantics and vendor release binding: require an explicit Alpine release branch, compare APK version tokens/suffixes/revisions, and keep missing or conflicting distro identity unknown.
 - [x] Add conservative RPM EVR comparison and release binding for supported RPM PURLs: AlmaLinux, Azure Linux, Mageia, openEuler and Rocky Linux require matching distro release qualifiers; Red Hat requires an explicit matching CPE product stream; SUSE/openSUSE require explicit product ecosystem metadata. Unsupported or conflicting identity remains unknown.
 - [ ] Complete RPM source-to-binary package mapping, vendor backport/build provenance and remaining distribution-specific release normalization; never infer vendor-fixed status from upstream versions alone.
-- [ ] Attribute packages to runtime assets only through explicit, evidence-backed mappings.
+- [x] Persist Docker runtime package attribution only through exact SBOM manifest → Docker config digest → running container evidence, with idempotent provenance and import-order-independent recomputation.
+- [ ] Extend evidence-backed attribution to host processes, applications, and services; never infer installation or loading from package name/PURL/version alone.
 
 
 
