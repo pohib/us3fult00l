@@ -692,7 +692,7 @@ def test_task_manager_blocks_action_above_impact_profile() -> None:
         json={
             "name": "Passive-only engagement",
             "scope_mode": "unscoped",
-            "execution_impact_profile": "active",
+            "execution_impact_profile": "passive",
         },
     ).json()
     created = client.post(
@@ -3163,7 +3163,7 @@ def test_core_planner_resolves_web_report_only_within_engagement_and_origin() ->
         json={
             "name": "Web report owner",
             "scope_mode": "unscoped",
-            "execution_impact_profile": "passive",
+            "execution_impact_profile": "active",
         },
     ).json()
     other_project = client.post(
