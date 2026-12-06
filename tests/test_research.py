@@ -443,7 +443,7 @@ def test_research_components_queries_exact_cpe_and_keeps_applicability_unknown(m
         def __exit__(self, *_):
             return None
 
-        def fetch_by_purl(self, purl, version=None):
+        def fetch_by_purl(self, purl, version=None, ecosystem=None):
             return []
 
     monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
@@ -597,7 +597,7 @@ def test_research_components_uses_osv_for_purl_only_inventory_and_deduplicates(
         def __exit__(self, *_):
             return None
 
-        def fetch_by_purl(self, purl, version=None):
+        def fetch_by_purl(self, purl, version=None, ecosystem=None):
             calls.append((purl, version))
             return [
                 ComponentAdvisory(
@@ -688,7 +688,7 @@ def test_research_components_skips_distro_purls_and_requires_exact_versions(
     )
 
     assert all(item.osv_lookup_status == "not_attempted" for item in results)
-    assert any("distro package PURL" in note for note in results[0].notes)
+    assert any("release/product ecosystem metadata" in note for note in results[0].notes)
     assert any("no exact version" in note for note in results[1].notes)
     assert any("conflicts with the SBOM component version" in note for note in results[2].notes)
     assert warnings == []
@@ -710,7 +710,7 @@ def test_research_components_records_osv_source_failure(monkeypatch) -> None:
         def __exit__(self, *_):
             return None
 
-        def fetch_by_purl(self, purl, version=None):
+        def fetch_by_purl(self, purl, version=None, ecosystem=None):
             raise SourceUnavailableError("OSV unavailable")
 
     monkeypatch.setattr("vre.research.OSVClient", UnavailableOSVClient)
@@ -756,7 +756,7 @@ def test_research_components_queries_debian_vendor_advisories(monkeypatch) -> No
         def __exit__(self, *_):
             return None
 
-        def fetch_by_purl(self, purl, version=None):
+        def fetch_by_purl(self, purl, version=None, ecosystem=None):
             calls.append((purl, version))
             return [
                 ComponentAdvisory(
@@ -792,6 +792,75 @@ def test_research_components_queries_debian_vendor_advisories(monkeypatch) -> No
     results, warnings, sources = research_components([component])
 
     assert calls == [(component.purl, None)]
+    assert results[0].osv_lookup_status == "completed"
+    assert results[0].advisories[0].component_applicability == "affected"
+    assert warnings == []
+    assert sources == ["OSV"]
+
+
+def test_research_components_queries_rpm_advisories_with_release_bound_evr(
+    monkeypatch,
+) -> None:
+    from vre.core.models import (
+        ComponentAdvisory,
+        ComponentAffectedPackage,
+        ComponentFingerprint,
+    )
+    from vre.research import research_components
+
+    calls: list[tuple[str, str | None, str | None]] = []
+
+    class FakeOSVClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_purl(self, purl, version=None, ecosystem=None):
+            calls.append((purl, version, ecosystem))
+            return [
+                ComponentAdvisory(
+                    advisory_id="RLSA-example",
+                    queried_version="1.2.3-1.el9",
+                    affected_packages=[
+                        ComponentAffectedPackage(
+                            ecosystem="Rocky Linux:9",
+                            name="openssl",
+                            purl="pkg:rpm/rocky-linux/openssl?arch=source",
+                            ranges=[{
+                                "type": "ECOSYSTEM",
+                                "events": [
+                                    {"introduced": "0"},
+                                    {"fixed": "2:1.2.3-1.el9"},
+                                ],
+                            }],
+                        )
+                    ],
+                )
+            ]
+
+    monkeypatch.setattr("vre.research.OSVClient", FakeOSVClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    component = ComponentFingerprint(
+        name="openssl",
+        version="1.2.3-1.el9",
+        purl=(
+            "pkg:rpm/rocky-linux/openssl@1.2.3-1.el9"
+            "?arch=x86_64&epoch=1&distro=rocky-9"
+        ),
+        source_format="cyclonedx",
+    )
+
+    results, warnings, sources = research_components([component])
+
+    assert calls == [(component.purl, None, "Rocky Linux:9")]
     assert results[0].osv_lookup_status == "completed"
     assert results[0].advisories[0].component_applicability == "affected"
     assert warnings == []
