@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from hashlib import sha256
+import hashlib
 from typing import Any
 
 from vre.core.models import (
@@ -26,7 +26,7 @@ def _identity(path: dict[str, Any]) -> tuple[str, str, str | None, str | None]:
 
 
 def _stable_id(material: str) -> str:
-    return sha256(material.encode("utf-8")).hexdigest()[:20]
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:20]
 
 
 def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
