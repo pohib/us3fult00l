@@ -548,6 +548,12 @@ class KubernetesWorkloadRuntimeCorrelation:
     current_pod_service_account_refs: tuple[str, ...]
     runtime_service_account_comparisons: tuple[str, ...]
     temporal_assessment: str
+    matching_audit_event_count: int = 0
+    successful_uid_audit_event_ids: tuple[str, ...] = ()
+    successful_uid_audit_webhook_observations: tuple[
+        tuple[str, int, int, str, str, bool], ...
+    ] = ()
+    pod_audit_sequence_assessments: tuple[str, ...] = ()
     causal_link_established: bool = False
 
 
@@ -598,6 +604,7 @@ def correlate_kubernetes_workload_changes(
     *,
     previous_captured_at: datetime,
     current_captured_at: datetime,
+    audit_correlations: tuple[KubernetesAuditCorrelation, ...] = (),
 ) -> tuple[KubernetesWorkloadRuntimeCorrelation, ...]:
     """Correlate changed workload snapshots with explicit Pod owner chains.
 
@@ -619,6 +626,11 @@ def correlate_kubernetes_workload_changes(
     )
     if any(change.cluster_id != previous.cluster_id for change in selected_changes):
         raise ValueError("Kubernetes workload changes must belong to the selected cluster.")
+    if any(item.cluster_id != previous.cluster_id for item in audit_correlations):
+        raise ValueError("Kubernetes audit correlations must belong to the selected cluster.")
+    audit_by_workload: dict[str, list[KubernetesAuditCorrelation]] = {}
+    for item in audit_correlations:
+        audit_by_workload.setdefault(item.workload_uid, []).append(item)
     previous_pods = _pod_owners_by_workload(previous, current)
     current_pods = _pod_owners_by_workload(current, previous)
     previous_workloads = {
@@ -699,6 +711,58 @@ def correlate_kubernetes_workload_changes(
         else:
             assessment = "mixed_creation_timing"
 
+        workload_audit = audit_by_workload.get(change.workload_uid, [])
+        successful_uid_audit = sorted(
+            (
+                item for item in workload_audit
+                if item.identity_match == "uid"
+                and item.temporal_match
+                and item.event_outcome == "successful_api_response"
+            ),
+            key=lambda item: (item.event_timestamp, item.audit_id or ""),
+        )
+        successful_audit_times = [
+            datetime.fromisoformat(item.event_timestamp)
+            for item in successful_uid_audit
+        ]
+        webhook_observations = tuple(
+            (
+                item.audit_id or "",
+                observation.round_index,
+                observation.order_index,
+                observation.configuration,
+                observation.webhook,
+                observation.mutated,
+            )
+            for item in successful_uid_audit
+            for observation in item.admission_webhooks
+        )
+        pod_audit_sequences: list[str] = []
+        for pod_uid in newly_observed:
+            pod = new_by_uid[pod_uid]
+            created_at = None
+            if pod.created_at:
+                try:
+                    parsed = datetime.fromisoformat(pod.created_at.replace("Z", "+00:00"))
+                    if parsed.tzinfo is not None and parsed.utcoffset() is not None:
+                        created_at = parsed.astimezone(UTC)
+                except ValueError:
+                    created_at = None
+            if created_at is None:
+                sequence = "pod_creation_time_unknown"
+            elif not successful_audit_times:
+                sequence = "no_successful_uid_matched_audit_response"
+            elif any(
+                audit_time <= created_at <= current_time
+                for audit_time in successful_audit_times
+            ):
+                sequence = "successful_uid_matched_audit_response_precedes_pod_creation"
+            elif created_at < min(successful_audit_times):
+                sequence = "pod_predates_all_successful_uid_matched_audit_responses"
+            else:
+                sequence = "pod_creation_after_current_capture"
+            pod_audit_sequences.append(f"{pod_uid}={sequence}")
+
         correlations.append(KubernetesWorkloadRuntimeCorrelation(
             cluster_id=change.cluster_id,
             workload_uid=change.workload_uid,
@@ -717,6 +781,12 @@ def correlate_kubernetes_workload_changes(
             current_pod_service_account_refs=tuple(service_accounts),
             runtime_service_account_comparisons=tuple(identity_comparisons),
             temporal_assessment=assessment,
+            matching_audit_event_count=len(workload_audit),
+            successful_uid_audit_event_ids=tuple(
+                item.audit_id or "<missing-audit-id>" for item in successful_uid_audit
+            ),
+            successful_uid_audit_webhook_observations=webhook_observations,
+            pod_audit_sequence_assessments=tuple(pod_audit_sequences),
         ))
     return tuple(correlations)
 
