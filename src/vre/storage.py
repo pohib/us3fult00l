@@ -3984,7 +3984,9 @@ def save_kubernetes_assessment_analysis(
         or current_captured_at.tzinfo is None or current_captured_at.utcoffset() is None
         or current_captured_at <= previous_captured_at
     ):
-        raise ValueError("Kubernetes analysis requires an increasing timezone-aware capture window.")
+        raise ValueError(
+            "Kubernetes analysis requires an increasing timezone-aware capture window."
+        )
     if not analyzer_version.strip() or len(analyzer_version) > 32:
         raise ValueError("Kubernetes analyzer version must contain 1 to 32 characters.")
     if analysis.get("analysis_type") != "kubernetes_inventory_rbac_temporal":
