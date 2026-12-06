@@ -85,7 +85,8 @@ from vre.storage import (
     transition_task_record,
     update_finding_status,
     update_recommendation_status,
-)from vre.tools.registry import create_default_tool_registry
+)
+from vre.tools.registry import create_default_tool_registry
 from vre.worker import TaskWorker, WorkerConfig
 
 
