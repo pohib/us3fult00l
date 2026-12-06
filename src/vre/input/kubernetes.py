@@ -99,6 +99,11 @@ class KubernetesWorkloadTemplateChange:
 _WORKLOAD_TEMPLATE_FIELDS = (
     "template_service_account_name",
     "template_automount_service_account_token",
+    "template_security_context",
+    "template_host_network",
+    "template_host_pid",
+    "template_host_ipc",
+    "template_labels",
     "template_containers",
 )
 
@@ -364,12 +369,27 @@ def _workload_spec(kind: str, spec: dict[str, Any]) -> tuple[dict[str, object], 
         if schedule:
             result["schedule"] = schedule
         selector = {}
+    template_metadata = _mapping(template.get("metadata"))
+    template_labels = _safe_map(template_metadata.get("labels"))
+    if template_labels:
+        result["template_labels"] = template_labels
     service_account_name = _text(template_spec.get("serviceAccountName"), 256)
     if service_account_name:
         result["template_service_account_name"] = service_account_name
     automount = template_spec.get("automountServiceAccountToken")
     if isinstance(automount, bool):
         result["template_automount_service_account_token"] = automount
+    for source, target in (
+        ("hostNetwork", "template_host_network"),
+        ("hostPID", "template_host_pid"),
+        ("hostIPC", "template_host_ipc"),
+    ):
+        value = template_spec.get(source)
+        if isinstance(value, bool):
+            result[target] = value
+    pod_security_context = _security_context(template_spec.get("securityContext"))
+    if pod_security_context:
+        result["template_security_context"] = pod_security_context
     containers = _containers(template_spec, {})
     if containers:
         result["template_containers"] = [
