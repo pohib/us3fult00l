@@ -442,3 +442,162 @@ def test_kubernetes_rbac_delete_only_is_not_a_privilege_increasing_binding_path(
     grants = analyze_kubernetes_rbac(inventory)
     assert grants[0].risk_indicators == ()
     assert analyze_kubernetes_privilege_paths(inventory, grants) == []
+
+
+def test_kubernetes_rbac_resource_names_follow_create_and_subresource_semantics() -> None:
+    from vre.input.kubernetes_rbac import analyze_kubernetes_rbac, grant_allows_resource
+
+    objects = [
+        {
+            "kind": "Role",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000171",
+                "name": "named-create",
+                "namespace": "team-a",
+            },
+            "rules": [
+                {
+                    "apiGroups": [""],
+                    "resources": ["pods"],
+                    "resourceNames": ["fixed-pod"],
+                    "verbs": ["create"],
+                },
+                {
+                    "apiGroups": [""],
+                    "resources": ["serviceaccounts/token"],
+                    "resourceNames": ["fixed-account"],
+                    "verbs": ["create"],
+                },
+            ],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000172",
+                "name": "named-create-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "named-create",
+            },
+            "subjects": [{"kind": "User", "name": "builder"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="resource-name")
+    grants = analyze_kubernetes_rbac(inventory)
+    pod_grant, token_grant = grants
+    assert grant_allows_resource(
+        pod_grant, verb="create", api_group="", resource="pods",
+        namespace="team-a",
+    )
+    assert grant_allows_resource(
+        token_grant, verb="create", api_group="", resource="serviceaccounts/token",
+        namespace="team-a", resource_name="fixed-account",
+    )
+    assert not grant_allows_resource(
+        token_grant, verb="create", api_group="", resource="serviceaccounts/token",
+        namespace="team-a", resource_name="other-account",
+    )
+    assert not grant_allows_resource(
+        token_grant, verb="create", api_group="", resource="serviceaccounts/token",
+        namespace="team-a",
+    )
+
+
+def test_rolebinding_cannot_create_cluster_scoped_rbac_mutation_candidates() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000181",
+                "name": "cluster-role-editor",
+            },
+            "rules": [{
+                "apiGroups": ["rbac.authorization.k8s.io"],
+                "resources": ["roles", "clusterroles", "rolebindings", "clusterrolebindings"],
+                "verbs": ["create", "update", "patch", "bind", "escalate"],
+            }],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000182",
+                "name": "cluster-role-editor-binding",
+                "namespace": "team-a",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "cluster-role-editor",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="rolebinding-scope")
+    grants = analyze_kubernetes_rbac(inventory)
+    paths = analyze_kubernetes_privilege_paths(inventory, grants)
+    assert {
+        (path.path_kind, path.target_kind, path.target_namespace)
+        for path in paths
+    } == {
+        ("rbac_role_mutation", "Role", "team-a"),
+        ("rbac_binding_mutation", "RoleBinding", "team-a"),
+    }
+
+
+def test_clusterrolebinding_rbac_mutation_candidates_keep_target_resource_kinds_distinct() -> None:
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    objects = [
+        {
+            "kind": "ClusterRole",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000191",
+                "name": "rbac-admin",
+            },
+            "rules": [{
+                "apiGroups": ["rbac.authorization.k8s.io"],
+                "resources": ["roles", "clusterroles", "rolebindings", "clusterrolebindings"],
+                "verbs": ["create", "update", "patch", "bind", "escalate"],
+            }],
+        },
+        {
+            "kind": "ClusterRoleBinding",
+            "metadata": {
+                "uid": "00000000-0000-0000-0000-000000000192",
+                "name": "rbac-admin-binding",
+            },
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "ClusterRole",
+                "name": "rbac-admin",
+            },
+            "subjects": [{"kind": "User", "name": "operator"}],
+        },
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="clusterrole-scope")
+    paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
+    target_pairs = {
+        (path.path_kind, path.target_kind)
+        for path in paths
+    }
+    assert target_pairs == {
+        ("rbac_role_mutation", "Role"),
+        ("rbac_role_mutation", "ClusterRole"),
+        ("rbac_binding_mutation", "RoleBinding"),
+        ("rbac_binding_mutation", "ClusterRoleBinding"),
+        ("rbac_bind", "Role"),
+        ("rbac_bind", "ClusterRole"),
+        ("rbac_escalate", "Role"),
+        ("rbac_escalate", "ClusterRole"),
+    }
