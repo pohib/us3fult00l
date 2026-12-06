@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
-from urllib.parse import urlsplit
 from collections.abc import Callable, Mapping, Sequence
+from urllib.parse import urlsplit
 
 
 def resolve_core_evidence_sources(
@@ -197,10 +197,16 @@ def resolve_core_evidence_sources(
                     raise ValueError("Every web finding must identify an absolute endpoint URL.")
                 parsed = _web_url(candidate)
                 if parsed is None or parsed[0] != expected_origin:
-                    raise ValueError("Web report contains an endpoint outside the selected base URL origin.")
+                    raise ValueError(
+                        "Web report contains an endpoint outside the selected base URL origin."
+                    )
                 _origin, normalized_url, path = parsed
                 method = raw.get("method")
-                method_value = str(method).upper() if isinstance(method, str) and method.strip() else None
+                method_value = (
+                    str(method).upper()
+                    if isinstance(method, str) and method.strip()
+                    else None
+                )
                 identity_key = (method_value or "", normalized_url)
                 if identity_key in seen_endpoints:
                     continue
