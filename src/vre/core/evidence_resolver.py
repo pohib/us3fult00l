@@ -73,7 +73,9 @@ def resolve_core_evidence_sources(
                 if isinstance(value, str) and value.strip():
                     observed_hosts.add(value.strip())
             for service in services:
-                value = service.get("host")
+                fingerprint = service.get("fingerprint")
+                service_record = fingerprint if isinstance(fingerprint, dict) else service
+                value = service_record.get("host")
                 if isinstance(value, str) and value.strip():
                     observed_hosts.add(value.strip())
             if not observed_hosts:
