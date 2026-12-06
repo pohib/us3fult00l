@@ -805,6 +805,14 @@ def test_kubernetes_constrained_impersonation_uses_authentication_api_group() ->
             "subjects": [{"kind": "User", "name": "operator"}],
         },
     ]
+    objects.append({
+        "kind": "ServiceAccount",
+        "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000245",
+            "name": "app-sa",
+            "namespace": "production",
+        },
+    })
     inventory = parse_kubernetes_inventory_json(
         json.dumps(objects), cluster_id="constrained-impersonation"
     )
