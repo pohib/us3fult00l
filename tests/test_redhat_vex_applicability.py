@@ -1,6 +1,7 @@
 from vre.core.models import ComponentFingerprint
 from vre.correlation.redhat_vex import (
     evaluate_redhat_vex_status,
+    evaluate_redhat_vex_statuses,
     redhat_vex_status_matches_component,
 )
 from vre.sources.redhat_csaf import RedHatVexStatus
@@ -114,3 +115,57 @@ def test_versioned_known_affected_requires_exact_evr():
         status("known_affected", "pkg:rpm/redhat/kernel@5.14.0-2.el9?arch=x86_64"),
     )
     assert result.applicability == "unknown"
+
+
+def test_conflicting_product_stream_outcomes_are_unknown():
+    local = component(
+        cpe="cpe:/o:redhat:enterprise_linux:9",
+    ).model_copy(
+        update={
+            "cpe": [
+                "cpe:/o:redhat:enterprise_linux:8",
+                "cpe:/o:redhat:enterprise_linux:9",
+            ]
+        }
+    )
+    statuses = [
+        status(
+            "known_affected",
+            "pkg:rpm/redhat/kernel?arch=x86_64",
+            cpe="cpe:/o:redhat:enterprise_linux:9",
+        ),
+        status(
+            "known_not_affected",
+            "pkg:rpm/redhat/kernel?arch=x86_64",
+            cpe="cpe:/o:redhat:enterprise_linux:8",
+        ),
+    ]
+    evaluated = evaluate_redhat_vex_statuses(local, statuses)
+    assert len(evaluated) == 2
+    assert {result.applicability for _, result in evaluated} == {"unknown"}
+    assert all("conflicting" in result.reason for _, result in evaluated)
+
+
+def test_under_investigation_in_one_stream_prevents_cross_stream_promotion():
+    local = component().model_copy(
+        update={
+            "cpe": [
+                "cpe:/o:redhat:enterprise_linux:8",
+                "cpe:/o:redhat:enterprise_linux:9",
+            ]
+        }
+    )
+    statuses = [
+        status(
+            "known_affected",
+            "pkg:rpm/redhat/kernel?arch=x86_64",
+            cpe="cpe:/o:redhat:enterprise_linux:9",
+        ),
+        status(
+            "under_investigation",
+            "pkg:rpm/redhat/kernel?arch=x86_64",
+            cpe="cpe:/o:redhat:enterprise_linux:8",
+        ),
+    ]
+    evaluated = evaluate_redhat_vex_statuses(local, statuses)
+    assert {result.applicability for _, result in evaluated} == {"unknown"}
