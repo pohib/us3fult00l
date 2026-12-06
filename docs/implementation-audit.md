@@ -628,3 +628,12 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 
 
 - Secret-read, Pod-exec, and TokenRequest candidates now preserve resourceNames even when the target object is absent from the imported snapshot. Secret list/watch candidates explicitly require a matching metadata.name field selector when name-restricted.
+
+
+### Kubernetes RBAC analysis evidence labeling — 2026-12-06
+
+- API and CLI analysis summaries explicitly identify the result as `static_inventory_rbac`, mark the evidence level as `configuration_derived`, and state `confirmation_status=not_confirmed`.
+- The response explicitly reports `planner_integration=not_connected`; exposing analysis through import responses does not imply deterministic Core Planner integration.
+- Fixed constrained User/Group impersonation evaluation so exact `resourceNames` are passed into the authorization check. Previously, a name-restricted grant was rejected because the check omitted the target name.
+- Corrected the RoleBinding scope regression expectation: namespace-scoped Role bind/escalate candidates remain valid, while cluster-scoped targets remain excluded.
+- Regression tests cover the exact named User/Group impersonation targets and the namespace-scoped bind/escalate distinction. Full CI is pending for these changes.
