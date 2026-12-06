@@ -3980,10 +3980,18 @@ def sync_engagement_evidence_gaps(
                 for key, value in payloads.items()
             }
             existing = connection.execute(
-                "SELECT status FROM engagement_evidence_gaps "
+                "SELECT status, latest_source_record_type, latest_source_record_id, "
+                "latest_source_record_sha256 FROM engagement_evidence_gaps "
                 "WHERE engagement_id = ? AND gap_id = ? FOR UPDATE",
                 (engagement_id, gap_id),
             ).fetchone()
+            if (
+                existing is not None
+                and existing["latest_source_record_type"] == source_record_type
+                and existing["latest_source_record_id"] == source_record_id
+                and existing["latest_source_record_sha256"] == source_record_sha256
+            ):
+                continue
             if existing is None:
                 connection.execute(
                     """
