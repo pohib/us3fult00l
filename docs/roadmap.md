@@ -1439,6 +1439,10 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Correlate exact-UID successful Audit Events for intermediate ReplicaSet/Job and Pod creation along explicit controller ownerReference chains.
 - [ ] Correlate audit request patch semantics, admission webhook decisions, controller reconciliation events, and runtime access before making causal claims or promoting any path to confirmed.
 
+- [x] Add a unified read-only Kubernetes assessment result combining snapshot inventory, RBAC privilege candidates, workload template changes, Audit Event correlations, runtime temporal evidence, and controller audit chains.
+- [x] Expose the aggregate through a CLI command and engagement-scoped API endpoint without persisting hypotheses as Attack Graph edges.
+- [ ] Add persisted analysis/evidence lifecycle and deterministic Core Planner consumption; retain explicit confirmation requirements and never promote static/temporal hypotheses automatically.
+
 - [x] Expose workload template snapshot comparison through the standalone CLI without persisting unconfirmed changes as findings or Attack Graph edges.
 
 ### Kubernetes workload temporal evidence — 2026-12-06
