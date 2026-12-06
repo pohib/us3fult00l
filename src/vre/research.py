@@ -135,13 +135,87 @@ def _enrich_candidates(
     return enriched, warnings, sources
 
 
+def _rpm_source_component(
+    component: ComponentFingerprint, source_purl: str
+) -> ComponentFingerprint | None:
+    """Build a source-package view only from a matching explicit RPM source PURL."""
+    binary_purl = component.purl
+    if (
+        not isinstance(binary_purl, str)
+        or not binary_purl.startswith("pkg:rpm/")
+        or not source_purl.startswith("pkg:rpm/")
+    ):
+        return None
+
+    def parse(value: str) -> tuple[str, str, str, dict[str, str]] | None:
+        path, separator, query = value[4:].partition("?")
+        package_path = path.split("#", 1)[0]
+        parts = package_path.split("/")
+        if len(parts) != 3 or parts[0].casefold() != "rpm":
+            return None
+        package_segment = parts[2]
+        if "@" not in package_segment:
+            return None
+        name, version = package_segment.rsplit("@", 1)
+        if not name or not version or ":" in version:
+            return None
+        pairs = (
+            parse_qsl(query.split("#", 1)[0], keep_blank_values=True)
+            if separator else []
+        )
+        if len({key.casefold() for key, _ in pairs}) != len(pairs):
+            return None
+        qualifiers = {key.casefold(): value for key, value in pairs}
+        return parts[1].casefold(), name, version, qualifiers
+
+    binary = parse(binary_purl)
+    source = parse(source_purl)
+    if binary is None or source is None:
+        return None
+    binary_namespace, _, _, binary_qualifiers = binary
+    source_namespace, source_name, source_version, source_qualifiers = source
+    if (
+        source_namespace != binary_namespace
+        or source_qualifiers.get("arch", "").casefold() not in {"src", "nosrc"}
+        or bool(binary_qualifiers.get("distro")) != bool(source_qualifiers.get("distro"))
+        or (
+            binary_qualifiers.get("distro", "").casefold()
+            != source_qualifiers.get("distro", "").casefold()
+        )
+    ):
+        return None
+    epoch = source_qualifiers.get("epoch", "0")
+    if not epoch.isdigit():
+        return None
+    source_component = component.model_copy(
+        update={
+            "name": source_name,
+            "version": source_version,
+            "purl": source_purl,
+            "source_purls": [],
+            "source_component_refs": [],
+        }
+    )
+    if _component_osv_ecosystem(source_component) is None:
+        return None
+    return source_component
+
+
+def _source_component_ref(
+    component: ComponentFingerprint, source_purl: str
+) -> str | None:
+    if len(component.source_purls) != 1 or len(component.source_component_refs) != 1:
+        return None
+    return component.source_component_refs[0]
+
+
 def research_components(
     components: Sequence[ComponentFingerprint],
 ) -> tuple[list[ComponentResearch], list[str], list[str]]:
     """Correlate SBOM components with NVD CPE candidates and OSV ecosystem advisories."""
     notes_by_component: dict[int, list[str]] = {}
     cpe_groups: dict[str, list[int]] = {}
-    osv_groups: dict[str, tuple[str, str | None, list[int], str | None]] = {}
+    osv_groups: dict[str, tuple[str, str | None, list[int], str | None, str]] = {}
     osv_supported_types = {
         "pypi", "npm", "maven", "cargo", "golang", "nuget", "gem",
         "hex", "pub", "swift", "cocoapods", "composer", "cran", "hackage",
@@ -208,6 +282,7 @@ def research_components(
                             None if purl_versioned else component.version,
                             [],
                             None,
+                            "component",
                         )
                     osv_groups[query_key][2].append(index)
             elif purl_type in {"apk", "rpm"}:
@@ -236,6 +311,7 @@ def research_components(
                                 None if purl_versioned else component.version,
                                 [],
                                 ecosystem,
+                                "component",
                             )
                         osv_groups[query_key][2].append(index)
             elif purl_type not in osv_supported_types:
@@ -257,12 +333,42 @@ def research_components(
                         None if purl_versioned else component.version,
                         [],
                         None,
+                        "component",
                     )
                 osv_groups[query_key][2].append(index)
         elif not component.cpe:
             notes_by_component.setdefault(index, []).append(
                 "No CPE or PURL identifier is available; CVE lookup was not attempted."
             )
+
+        if component.source_purls:
+            if not isinstance(component.purl, str) or not component.purl.startswith("pkg:rpm/"):
+                notes_by_component.setdefault(index, []).append(
+                    "Source-package OSV lookup skipped: explicit RPM binary PURL is missing."
+                )
+            else:
+                for source_purl in component.source_purls[:20]:
+                    source_component = _rpm_source_component(component, source_purl)
+                    if source_component is None:
+                        notes_by_component.setdefault(index, []).append(
+                            "Source-package OSV lookup skipped: source PURL does not preserve "
+                            "a matching RPM vendor namespace, distro release, source architecture, "
+                            "exact version, and supported ecosystem."
+                        )
+                        continue
+                    source_ecosystem = _component_osv_ecosystem(source_component)
+                    query_key = (
+                        f"source:{source_purl}|ecosystem={source_ecosystem}"
+                    )
+                    if query_key not in osv_groups:
+                        osv_groups[query_key] = (
+                            source_purl,
+                            None,
+                            [],
+                            source_ecosystem,
+                            "source_package",
+                        )
+                    osv_groups[query_key][2].append(index)
 
     warnings: list[str] = []
     sources: list[str] = []
@@ -344,9 +450,9 @@ def research_components(
                 timeout=settings.http_timeout_seconds,
                 user_agent=settings.http_user_agent,
             ) as client:
-                for query_position, (query_key, (purl, version, indexes, ecosystem)) in enumerate(
-                    selected_osv_queries
-                ):
+                for query_position, (
+                    query_key, (purl, version, indexes, ecosystem, query_origin)
+                ) in enumerate(selected_osv_queries):
                     try:
                         advisories = (
                             client.fetch_by_purl(purl, version)
@@ -356,7 +462,7 @@ def research_components(
                     except (SourceUnavailableError, ValueError) as exc:
                         warnings.append(f"OSV lookup failed for {query_key}: {exc}")
                         osv_failed.update(indexes)
-                        for _, (_, _, remaining_indexes, _) in selected_osv_queries[
+                        for _, (_, _, remaining_indexes, _, _) in selected_osv_queries[
                             query_position + 1:
                         ]:
                             osv_deferred.update(remaining_indexes)
@@ -364,29 +470,51 @@ def research_components(
                     osv_completed.update(indexes)
                     for index in indexes:
                         target = advisories_by_component.setdefault(index, {})
+                        source_component = (
+                            _rpm_source_component(components[index], purl)
+                            if query_origin == "source_package"
+                            else None
+                        )
+                        applicability_subject = (
+                            source_component
+                            if source_component is not None
+                            else components[index]
+                        )
+                        source_ref = (
+                            _source_component_ref(components[index], purl)
+                            if query_origin == "source_package"
+                            else None
+                        )
                         for advisory in advisories:
                             applicability, reason = evaluate_osv_advisory(
-                                advisory, components[index]
+                                advisory, applicability_subject
                             )
                             assessed = advisory.model_copy(
                                 update={
+                                    "queried_purl": advisory.queried_purl or purl,
+                                    "applicability_subject": query_origin,
+                                    "source_component_ref": source_ref,
                                     "component_applicability": applicability,
                                     "component_applicability_reason": reason,
                                 }
                             )
-                            target.setdefault(advisory.advisory_id, assessed)
+                            advisory_key = (
+                                f"{query_origin}:{assessed.advisory_id}:"
+                                f"{assessed.queried_purl or purl}"
+                            )
+                            target.setdefault(advisory_key, assessed)
         except SourceUnavailableError as exc:
             warnings.append(str(exc))
             osv_failed.update(
                 index
-                for _, (_, _, indexes, _) in selected_osv_queries
+                for _, (_, _, indexes, _, _) in selected_osv_queries
                 for index in indexes
             )
-    for _, (_, _, indexes, _) in osv_queries[osv_limit:]:
+    for _, (_, _, indexes, _, _) in osv_queries[osv_limit:]:
         osv_deferred.update(indexes)
     selected_osv_indexes = {
         index
-        for _, (_, _, indexes, _) in selected_osv_queries
+        for _, (_, _, indexes, _, _) in selected_osv_queries
         for index in indexes
     }
     osv_deferred.update(selected_osv_indexes - osv_completed - osv_failed)
