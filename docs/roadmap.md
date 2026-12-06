@@ -1655,3 +1655,13 @@ This section is an explicit sequencing decision and resolves ambiguity created b
 - The shared API/CLI handoff now binds the concrete Task target to the context used to evaluate the selected operation: network target, web/API base URL, or source reference.
 - A mismatched target is rejected before Task creation. Kubernetes cluster context continues to be carried separately through the operator-supplied cluster ID.
 - Regression coverage verifies a network plan cannot be handed to a Task for a different host.
+
+
+### SBOM normalized-component handoff — 2026-12-06
+
+- [x] Preserve the complete validated normalized component list in engagement-scoped trusted `source.components` evidence, including component identity fields such as name, version, and PURL.
+- [x] Reject malformed normalized component entries rather than reducing the inventory to a count or silently dropping entries.
+- [x] Verify the API operation-plan response carries the component records and original artifact digest.
+- [ ] Correlate SBOM components with runtime assets/services only through explicit, evidence-backed identity mappings; retain candidate confidence and source lineage.
+- [ ] Correlate component PURLs/CPEs with advisory and vulnerability applicability evidence without treating an inventory match as a confirmed vulnerability.
+- [ ] Persist correlation results and feed accepted/rejected review outcomes into deterministic replanning.

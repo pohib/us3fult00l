@@ -3037,6 +3037,12 @@ def test_core_planner_resolves_sbom_only_within_owning_engagement() -> None:
         if item["key"] == "source.components"
     )
     assert verified["sources"][0]["artifact_sha256"] == imported.json()["source_sha256"]
+    assert verified["sources"][0]["component_count"] == 1
+    assert verified["sources"][0]["components"][0]["name"] == "requests"
+    assert verified["sources"][0]["components"][0]["version"] == "2.31.0"
+    assert verified["sources"][0]["components"][0]["purl"] == (
+        "pkg:pypi/requests@2.31.0"
+    )
 
     rejected = client.post(
         f"/v1/engagements/{other_engagement['engagement_id']}/operation-plan",

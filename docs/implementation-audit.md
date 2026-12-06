@@ -1086,3 +1086,12 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - The resolver exposes candidate findings and bounded Django/DRF route/security/object-access context as `source.findings`. Provenance explicitly marks the findings as unconfirmed; static-analysis output is not proof of exploitability or authorization failure.
 - The non-SBOM report loader is now named `get_engagement_report_source`; the former Network-specific function remains as a compatibility alias. Network, Web/API, and Source Code resolvers share the generic engagement-scoped loader.
 - Added API integration coverage for native source-code CWE-78 and SARIF CWE-89 reports, exact source-ref binding, cross-Engagement rejection, and normalized metadata tamper detection.
+
+
+## 2026-12-06 — Preserve normalized SBOM components in trusted Core evidence
+
+- The engagement-scoped SBOM resolver now returns the validated normalized component records alongside count and provenance metadata. Previously the storage loader exposed the component list, but the Core resolver discarded the records and retained only the count; this made the downstream dependency-review operation unable to consume the actual inventory.
+- Each component must be a normalized object. Malformed component collections fail closed instead of being silently filtered or coerced.
+- The resolver still binds the inventory to the exact Engagement/report, verifies original artifact bytes and SHA-256, and relies on the normalized report/document metadata digests checked by storage. The raw artifact remains separate from the normalized projection.
+- API regression coverage now asserts component name, version, PURL, and artifact digest in trusted `source.components` evidence.
+- This is a prerequisite correction for cross-domain evidence correlation, not completion of M7: component-to-runtime attribution, advisory applicability, persistent correlation history, and result-to-replanning remain open.
