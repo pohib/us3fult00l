@@ -1969,6 +1969,47 @@ def test_network_evidence_gaps_are_projected_and_can_create_tasks() -> None:
     assert task_gap["operator_target"] == "192.0.2.77"
     assert task_gap["gap_id"] == gap["gap_id"]
 
+    status_response = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps/"
+        f"{gap['gap_id']}/status",
+        json={
+            "status": "in_progress",
+            "actor": "api-test-analyst",
+            "note": "Collecting the requested service evidence.",
+        },
+    )
+    assert status_response.status_code == 200
+    assert status_response.json()["gap"]["status"] == "in_progress"
+    assert status_response.json()["gap"]["confirmation_status"] == "not_confirmed"
+    assert len(status_response.json()["events"]) == 2
+
+    # Reading the same source record again must not create duplicate observation events.
+    refreshed = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps"
+    ).json()
+    refreshed_gap = next(
+        item for item in refreshed["gaps"] if item["gap_id"] == gap["gap_id"]
+    )
+    assert refreshed_gap["status"] == "in_progress"
+    assert refreshed_gap["occurrence_count"] == 1
+    events = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps/"
+        f"{gap['gap_id']}/events"
+    )
+    assert events.status_code == 200
+    assert len(events.json()["events"]) == 2
+
+    cannot_resolve = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps/"
+        f"{gap['gap_id']}/status",
+        json={
+            "status": "resolved",
+            "actor": "api-test-analyst",
+            "note": "Attempt to resolve without attached evidence.",
+        },
+    )
+    assert cannot_resolve.status_code == 422
+
 
 def test_kubernetes_unified_analysis_api_rejects_naive_capture_times() -> None:
     from vre.storage import create_engagement, create_project
