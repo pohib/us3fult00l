@@ -12,6 +12,7 @@ from uuid import uuid4
 from PySide6.QtCore import QDateTime, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
+    QAbstractScrollArea,
     QCheckBox,
     QComboBox,
     QDateTimeEdit,
@@ -481,6 +482,21 @@ class MainWindow(QMainWindow):
 
     def _build_core_planner_page(self, page_layout: QVBoxLayout) -> None:
         """Build a guided operation selector backed by the shared Core API."""
+        scroll = QScrollArea()
+        scroll.setObjectName("corePlannerScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustIgnored)
+        scroll.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
+        content = QWidget()
+        core_layout = QVBoxLayout(content)
+        core_layout.setContentsMargins(0, 0, 0, 0)
+        scroll.setWidget(content)
+        page_layout.addWidget(scroll, 1)
+        page_layout = core_layout
+
         intro = QLabel(
             "Choose any registered operation and an explicit entry point. "
             "The planner evaluates only that operation's prerequisites; it does not "
