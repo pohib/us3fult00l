@@ -332,7 +332,7 @@ class EngagementRecord(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     objective: str = Field(default="", max_length=2000)
     status: Literal["active", "closed", "archived"] = "active"
-    assessment_profile: Literal["black_box", "gray_box", "white_box", "mixed"] = "black_box"
+    assessment_profile: Literal["black_box", "gray_box", "white_box", "hybrid"] = "black_box"
     operating_mode: Literal["manual", "assisted", "automated"] = "manual"
     scope_mode: Literal["scoped", "unscoped"] = "scoped"
     execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"] = "passive"

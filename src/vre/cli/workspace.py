@@ -142,7 +142,7 @@ def run_interactive_workspace(
                 name = _prompt_nonempty("Engagement name: ", input_fn=read, output_fn=write)
                 profile = _choose_value(
                     "Assessment profile:",
-                    ("black_box", "gray_box", "white_box", "mixed"),
+                    ("black_box", "gray_box", "white_box", "hybrid"),
                     input_fn=read,
                     output_fn=write,
                 )

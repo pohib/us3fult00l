@@ -23,7 +23,7 @@ APTT uses a **project-first workspace**, not one independent chat per target. Th
 - **Project:** the durable top-level folder for one assessed organization, product, environment, or coordinated assessment effort. It contains project metadata, notes, reusable non-secret context, linked engagements, shared asset identities, historical reports, and project-level activity. Projects can be archived/exported independently.
 - **Engagement:** one assessment campaign within a project. It owns objectives, assessment profiles, entry points, technical Scope inclusions/exclusions, permitted action categories, time windows, operating mode, execution-impact profile, task policies, visibility settings, and engagement-specific evidence/coverage. Legal permission is the operator's responsibility; APTT does not collect or confirm legal authorization. A normal new pentest creates a new project and its first engagement; a repeat assessment or a later campaign against the same environment may create another engagement inside the existing project.
 - **Targets and assets:** targets are operator-supplied starting references and scope objects; discovered assets are normalized entities linked to evidence and one or more engagements. One engagement may contain many targets and assets, and one asset may be referenced by multiple engagements without merging their authorization or evidence state.
-- **Assessment profile:** Black-box, Gray-box, or White-box describes the information/access available to the assessment; it is independent of the operating mode and execution-impact profile. Profiles may differ by asset or workflow inside one engagement.
+- **Assessment profile:** Black-box, Gray-box, White-box, or Hybrid describes the information/access and evidence model available to the assessment; it is independent of the operating mode and execution-impact profile. Hybrid combines externally observable Black-box evidence with available internal/privileged White-box evidence while preserving provenance, confidence, and contradictions. Profiles may differ by asset or workflow inside one engagement.
 - **Operating mode:** Manual, Assisted, or Automated describes how APTT proposes, queues, and carries out eligible work. It does not change authorization or grant additional permissions.
 
 #### Operating modes (independent of Scope and impact)
@@ -1824,3 +1824,10 @@ The parser computes a canonical JSON SHA-256 for the validated payload. This is 
 - [x] Route interactive workspace and `aptt context` commands through the shared service.
 - [ ] Add GUI consumption when the Core and CLI operator workflows are ready.
 - [ ] Add name-based selection and context-aware defaults for all applicable CLI operations.
+
+
+### Assessment profile setup consistency — 2026-12-07
+
+- [x] Define the canonical profiles as `black_box`, `gray_box`, `white_box`, and `hybrid` in the Engagement model and interactive CLI setup.
+- [x] Preserve compatibility when reading legacy persisted `mixed` values by presenting them as `hybrid`.
+- [ ] Extend the same profile selector to future per-asset/workflow overrides and the GUI setup flow; keep profile selection independent from Operating Mode, Scope Mode, Execution-Impact Profile, and Stealth Strategy.

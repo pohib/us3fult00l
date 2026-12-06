@@ -2958,7 +2958,7 @@ def create_engagement(
     project_id: str,
     name: str,
     objective: str = "",
-    assessment_profile: Literal["black_box", "gray_box", "white_box", "mixed"] = "black_box",
+    assessment_profile: Literal["black_box", "gray_box", "white_box", "hybrid"] = "black_box",
     operating_mode: Literal["manual", "assisted", "automated"] = "manual",
     scope_mode: Literal["scoped", "unscoped"] = "scoped",
     execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"] = "passive",
@@ -3061,7 +3061,9 @@ def get_engagement(engagement_id: str) -> EngagementRecord | None:
         name=row["name"],
         objective=row["objective"],
         status=row["status"],
-        assessment_profile=row["assessment_profile"],
+        assessment_profile=(
+            "hybrid" if row["assessment_profile"] == "mixed" else row["assessment_profile"]
+        ),
         operating_mode=row["operating_mode"],
         scope_mode=row["scope_mode"],
         execution_impact_profile=row["execution_impact_profile"],

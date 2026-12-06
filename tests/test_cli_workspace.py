@@ -350,3 +350,20 @@ def test_application_context_service_rejects_missing_project(tmp_path) -> None:
 
     with pytest.raises(ValueError, match="Project was not found"):
         service.select("missing-project")
+
+
+
+def test_campaign_setup_offers_hybrid_assessment_profile(monkeypatch) -> None:
+    from vre.cli.workspace import _choose_value
+
+    messages: list[str] = []
+    answers = iter(["4"])
+    selected = _choose_value(
+        "Assessment profile:",
+        ("black_box", "gray_box", "white_box", "hybrid"),
+        input_fn=lambda _prompt: next(answers),
+        output_fn=messages.append,
+    )
+
+    assert selected == "hybrid"
+    assert any("Hybrid" in message for message in messages)
