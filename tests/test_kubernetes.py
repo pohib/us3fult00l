@@ -2332,6 +2332,212 @@ def test_kubernetes_workload_runtime_correlation_handles_gaps_and_naive_times() 
         )
 
 
+def test_kubernetes_runtime_correlation_joins_exact_audit_and_webhook_to_pod_timing() -> None:
+    from datetime import UTC, datetime
+
+    from vre.input.kubernetes import (
+        correlate_kubernetes_audit_events,
+        correlate_kubernetes_workload_changes,
+        diff_kubernetes_workload_templates,
+        parse_kubernetes_audit_events_json,
+        parse_kubernetes_inventory_json,
+    )
+
+    workload_uid = "00000000-0000-0000-0000-000000000561"
+    replica_uid = "00000000-0000-0000-0000-000000000562"
+    pod_uid = "00000000-0000-0000-0000-000000000563"
+
+    def snapshot(*, image: str, include_pod: bool):
+        objects = [
+            {
+                "kind": "Deployment",
+                "metadata": {
+                    "uid": workload_uid, "name": "api", "namespace": "production",
+                },
+                "spec": {"template": {"spec": {
+                    "serviceAccountName": "api-admin",
+                    "containers": [{"name": "api", "image": image}],
+                }}},
+            },
+            {
+                "kind": "ReplicaSet",
+                "metadata": {
+                    "uid": replica_uid, "name": "api-rs", "namespace": "production",
+                    "ownerReferences": [{
+                        "uid": workload_uid, "kind": "Deployment", "name": "api",
+                        "controller": True,
+                    }],
+                },
+                "spec": {},
+            },
+        ]
+        if include_pod:
+            objects.append({
+                "kind": "Pod",
+                "metadata": {
+                    "uid": pod_uid, "name": "api-new", "namespace": "production",
+                    "creationTimestamp": "2026-12-06T05:40:00Z",
+                    "ownerReferences": [{
+                        "uid": replica_uid, "kind": "ReplicaSet", "name": "api-rs",
+                        "controller": True,
+                    }],
+                },
+                "spec": {"serviceAccountName": "api-admin"},
+            })
+        return parse_kubernetes_inventory_json(
+            json.dumps(objects), cluster_id="audit-runtime-join"
+        )
+
+    previous = snapshot(image="example/api:1", include_pod=False)
+    current = snapshot(image="example/api:2", include_pod=True)
+    changes = diff_kubernetes_workload_templates(previous, current)
+    audit_events = parse_kubernetes_audit_events_json(json.dumps([{
+        "apiVersion": "audit.k8s.io/v1",
+        "kind": "Event",
+        "auditID": "audit-runtime-join-001",
+        "stage": "ResponseComplete",
+        "stageTimestamp": "2026-12-06T05:30:00Z",
+        "verb": "patch",
+        "objectRef": {
+            "apiGroup": "apps",
+            "resource": "deployments",
+            "namespace": "production",
+            "name": "api",
+            "uid": workload_uid,
+        },
+        "responseStatus": {"code": 200},
+        "annotations": {
+            "mutation.webhook.admission.k8s.io/round_0_index_0": json.dumps({
+                "configuration": "security-mutators",
+                "webhook": "inject-runtime-identity.example.test",
+                "mutated": True,
+            }),
+        },
+    }]))
+    audit_correlations = correlate_kubernetes_audit_events(
+        changes,
+        audit_events,
+        cluster_id="audit-runtime-join",
+        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=UTC),
+        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
+    )
+    runtime = correlate_kubernetes_workload_changes(
+        previous,
+        current,
+        changes,
+        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=UTC),
+        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
+        audit_correlations=audit_correlations,
+    )
+    deployment = next(item for item in runtime if item.workload_uid == workload_uid)
+    assert deployment.matching_audit_event_count == 1
+    assert deployment.successful_uid_audit_event_ids == ("audit-runtime-join-001",)
+    assert deployment.successful_uid_audit_webhook_observations == ((
+        "audit-runtime-join-001",
+        0,
+        0,
+        "security-mutators",
+        "inject-runtime-identity.example.test",
+        True,
+    ),)
+    assert deployment.pod_audit_sequence_assessments == (
+        f"{pod_uid}=successful_uid_matched_audit_response_precedes_pod_creation",
+    )
+    assert deployment.causal_link_established is False
+
+
+def test_kubernetes_runtime_correlation_rejects_untrusted_audit_sequence_evidence() -> None:
+    from datetime import UTC, datetime
+
+    from vre.input.kubernetes import (
+        KubernetesAuditCorrelation,
+        correlate_kubernetes_workload_changes,
+        diff_kubernetes_workload_templates,
+        parse_kubernetes_inventory_json,
+    )
+
+    workload_uid = "00000000-0000-0000-0000-000000000571"
+    pod_uid = "00000000-0000-0000-0000-000000000572"
+    previous = parse_kubernetes_inventory_json(json.dumps([{
+        "kind": "Deployment",
+        "metadata": {"uid": workload_uid, "name": "api", "namespace": "production"},
+        "spec": {"template": {"spec": {
+            "containers": [{"name": "api", "image": "example/api:1"}],
+        }}},
+    }]), cluster_id="audit-runtime-negative")
+    current = parse_kubernetes_inventory_json(json.dumps([
+        {
+            "kind": "Deployment",
+            "metadata": {"uid": workload_uid, "name": "api", "namespace": "production"},
+            "spec": {"template": {"spec": {
+                "containers": [{"name": "api", "image": "example/api:2"}],
+            }}},
+        },
+        {
+            "kind": "Pod",
+            "metadata": {
+                "uid": pod_uid, "name": "api-new", "namespace": "production",
+                "creationTimestamp": "2026-12-06T05:40:00Z",
+                "ownerReferences": [{
+                    "uid": workload_uid, "kind": "Deployment", "name": "api",
+                    "controller": True,
+                }],
+            },
+            "spec": {},
+        },
+    ]), cluster_id="audit-runtime-negative")
+    changes = diff_kubernetes_workload_templates(previous, current)
+    untrusted = (
+        KubernetesAuditCorrelation(
+            cluster_id="audit-runtime-negative",
+            workload_uid=workload_uid,
+            workload_kind="Deployment",
+            workload_name="api",
+            namespace="production",
+            change_kind="modified",
+            audit_id="name-only",
+            event_timestamp="2026-12-06T05:20:00+00:00",
+            verb="patch",
+            username="operator",
+            response_code=200,
+            identity_match="namespace_name_only",
+            event_outcome="successful_api_response",
+            temporal_match=True,
+        ),
+        KubernetesAuditCorrelation(
+            cluster_id="audit-runtime-negative",
+            workload_uid=workload_uid,
+            workload_kind="Deployment",
+            workload_name="api",
+            namespace="production",
+            change_kind="modified",
+            audit_id="denied",
+            event_timestamp="2026-12-06T05:25:00+00:00",
+            verb="patch",
+            username="operator",
+            response_code=403,
+            identity_match="uid",
+            event_outcome="api_request_not_successful",
+            temporal_match=True,
+        ),
+    )
+    runtime = correlate_kubernetes_workload_changes(
+        previous,
+        current,
+        changes,
+        previous_captured_at=datetime(2026, 12, 6, 5, 0, tzinfo=UTC),
+        current_captured_at=datetime(2026, 12, 6, 6, 0, tzinfo=UTC),
+        audit_correlations=untrusted,
+    )
+    deployment = next(item for item in runtime if item.workload_uid == workload_uid)
+    assert deployment.matching_audit_event_count == 2
+    assert deployment.successful_uid_audit_event_ids == ()
+    assert deployment.successful_uid_audit_webhook_observations == ()
+    assert deployment.pod_audit_sequence_assessments == (
+        f"{pod_uid}=no_successful_uid_matched_audit_response",
+    )
+
+
 def test_kubernetes_audit_parser_minimizes_sensitive_request_response_data() -> None:
     from vre.input.kubernetes import parse_kubernetes_audit_events_json
 
