@@ -3363,9 +3363,9 @@ def test_core_planner_resolves_source_code_report_only_within_engagement() -> No
         },
     ).json()
     raw_source = (
-        "def view(request):\\n"
-        "    command = request.GET.get('cmd')\\n"
-        "    subprocess.run(command, shell=True)\\n"
+        "def view(request):\n"
+        "    command = request.GET.get('cmd')\n"
+        "    subprocess.run(command, shell=True)\n"
     )
     imported = client.post(
         "/v1/analyze",
