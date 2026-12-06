@@ -18,7 +18,6 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
-from vre.core.exceptions import ScanParseError
 from vre.core.assets import (
     AssetObservationRecord,
     AssetRecord,
@@ -26,6 +25,7 @@ from vre.core.assets import (
     AssetType,
     normalize_asset_value,
 )
+from vre.core.exceptions import ScanParseError
 from vre.core.cwe_records import (
     CweComponentContext,
     CweHypothesisEventRecord,

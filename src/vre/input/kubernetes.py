@@ -362,7 +362,8 @@ def parse_kubernetes_inventory_json(
         name = _text(metadata.get("name"), 256)
         if uid is None or name is None:
             raise ScanParseError(
-                f"Kubernetes {kind} object {index} must have a valid metadata.uid and metadata.name."
+                f"Kubernetes {kind} object {index} must have a valid metadata.uid "
+                "and metadata.name."
             )
         if uid in seen_uids:
             raise ScanParseError(f"Kubernetes inventory contains duplicate object UID {uid}.")

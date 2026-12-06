@@ -1455,8 +1455,12 @@ def test_kubernetes_inventory_persists_cluster_graph_and_exact_runtime_image_lin
         {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {
             "uid": "00000000-0000-0000-0000-000000000003", "name": "api",
             "namespace": "payments"
-        }, "spec": {"selector": {"matchLabels": {"app": "payments"}},
-                    "template": {"spec": {"containers": [{"name": "api", "image": "payments:latest"}]}}}},
+        }, "spec": {
+            "selector": {"matchLabels": {"app": "payments"}},
+            "template": {"spec": {"containers": [
+                {"name": "api", "image": "payments:latest"}
+            ]}},
+        }},
         {"apiVersion": "apps/v1", "kind": "ReplicaSet", "metadata": {
             "uid": "00000000-0000-0000-0000-000000000004", "name": "api-123",
             "namespace": "payments", "ownerReferences": [{

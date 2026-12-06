@@ -1407,9 +1407,8 @@ def test_kubernetes_inventory_api_requires_cluster_id_and_imports_snapshot() -> 
     assert response.status_code == 200
     assert response.json()["cluster_id"] == "cluster-test"
     assert response.json()["object_count"] == 1
-    assert [item.relationship_type for item in list_asset_relationships(engagement.engagement_id)] == [
-        "contains_namespace"
-    ]
+    relationships = list_asset_relationships(engagement.engagement_id)
+    assert [item.relationship_type for item in relationships] == ["contains_namespace"]
 
 
 def test_kubernetes_inventory_api_rejects_malformed_and_closed_engagement() -> None:
