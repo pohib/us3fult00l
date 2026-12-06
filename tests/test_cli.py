@@ -989,7 +989,7 @@ def test_cli_diff_kubernetes_workload_templates(tmp_path: Path, capsys) -> None:
     ]]
     assert correlation["pod_audit_sequence_assessments"] == [
         "00000000-0000-0000-0000-000000000423="
-        "successful_uid_matched_audit_response_precedes_pod_creation"
+        "audit_response_and_pod_creation_same_timestamp_order_unknown"
     ]
     assert "resourceVersion is not a timestamp" in (
         output["runtime_correlation_interpretation"]
