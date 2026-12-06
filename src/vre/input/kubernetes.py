@@ -239,6 +239,12 @@ def _workload_spec(kind: str, spec: dict[str, Any]) -> tuple[dict[str, object], 
         if schedule:
             result["schedule"] = schedule
         selector = {}
+    service_account_name = _text(template_spec.get("serviceAccountName"), 256)
+    if service_account_name:
+        result["template_service_account_name"] = service_account_name
+    automount = template_spec.get("automountServiceAccountToken")
+    if isinstance(automount, bool):
+        result["template_automount_service_account_token"] = automount
     containers = _containers(template_spec, {})
     if containers:
         result["template_containers"] = [
