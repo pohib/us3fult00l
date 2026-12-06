@@ -810,3 +810,15 @@ The expanded regression set also verifies that a child event with the right UID 
 - Migration downgrade removes only the history table and its indexes; no findings or graph relationships are touched.
 
 - Each stored normalized result also receives its own canonical JSON SHA-256 digest; full retrieval recomputes and verifies this digest before returning the result. A corrupted stored analysis fails closed.
+
+
+## Deterministic Kubernetes evidence-gap planning
+
+- Added a deterministic planner that consumes the unified Kubernetes assessment result and emits bounded, stable evidence-gap records for potential RBAC privilege paths.
+- Groups equivalent actor/target/path candidates while retaining the originating binding UIDs, role UIDs, rule indices, conditions, and deduplicated missing-evidence requirements.
+- Separately emits controller/runtime correlation gaps from missing exact-UID audit objects; temporal gaps are not merged into static RBAC capability claims.
+- The planner emits operator-facing evidence requests only. It does not generate executable commands, create tasks, execute actions, alter findings, or create Attack Graph edges.
+- Recommendations explicitly retain the normal Scope, impact, operating-mode, approval, audit, and task lifecycle requirements for any later operator-created task.
+- The unified analyze_kubernetes_assessment() result now includes planner_analysis; API and CLI consumers receive the same deterministic plan and persisted assessment history includes it in the canonical result digest.
+- Regression tests cover grouping, determinism, invalid confirmation state, exclusion of non-potential paths, temporal evidence gaps, and end-to-end embedding into unified Kubernetes assessment output.
+- Remaining: connect evidence-gap records to the engagement-wide Core Planner/coverage model and task creation workflow. This initial Kubernetes planner is deliberately a read-only evidence-planning adapter, not yet the full cross-domain Core Planner.
