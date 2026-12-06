@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
 import hashlib
+from collections.abc import Callable, Mapping, Sequence
 
 
 def resolve_core_evidence_sources(
