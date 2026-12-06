@@ -2511,6 +2511,72 @@ def test_kubernetes_audit_correlation_does_not_promote_name_only_or_uid_mismatch
     assert all(item.causal_link_established is False for item in correlations)
 
 
+def test_kubernetes_audit_parser_retains_only_mutation_webhook_metadata() -> None:
+    from vre.input.kubernetes import parse_kubernetes_audit_events_json
+
+    event = {
+        "apiVersion": "audit.k8s.io/v1",
+        "kind": "Event",
+        "stage": "ResponseComplete",
+        "stageTimestamp": "2026-12-06T05:30:00Z",
+        "verb": "patch",
+        "objectRef": {"apiGroup": "apps", "resource": "deployments"},
+        "annotations": {
+            "mutation.webhook.admission.k8s.io/round_1_index_2": json.dumps({
+                "configuration": "policy-mutator",
+                "webhook": "mutate.example.test",
+                "mutated": True,
+            }),
+            "mutation.webhook.admission.k8s.io/round_0_index_0": json.dumps({
+                "configuration": "defaults",
+                "webhook": "default.example.test",
+                "mutated": False,
+            }),
+            "patch.webhook.admission.k8s.io/round_1_index_2": json.dumps({
+                "configuration": "policy-mutator",
+                "webhook": "mutate.example.test",
+                "patch": [{"op": "add", "path": "/spec/token", "value": "do-not-retain"}],
+                "patchType": "JSONPatch",
+            }),
+            "arbitrary.annotation": "sensitive-arbitrary-value",
+        },
+    }
+    parsed = parse_kubernetes_audit_events_json(json.dumps(event))[0]
+    assert [
+        (item.round_index, item.order_index, item.configuration, item.webhook, item.mutated)
+        for item in parsed.admission_webhooks
+    ] == [
+        (0, 0, "defaults", "default.example.test", False),
+        (1, 2, "policy-mutator", "mutate.example.test", True),
+    ]
+    serialized = repr(parsed)
+    assert "do-not-retain" not in serialized
+    assert "sensitive-arbitrary-value" not in serialized
+    assert "patch.webhook.admission.k8s.io" not in serialized
+
+
+def test_kubernetes_audit_parser_rejects_malformed_mutation_webhook_metadata() -> None:
+    from vre.input.kubernetes import parse_kubernetes_audit_events_json
+
+    event = {
+        "apiVersion": "audit.k8s.io/v1",
+        "kind": "Event",
+        "stage": "ResponseComplete",
+        "stageTimestamp": "2026-12-06T05:30:00Z",
+        "verb": "patch",
+        "objectRef": {"resource": "deployments"},
+        "annotations": {
+            "mutation.webhook.admission.k8s.io/round_0_index_0": json.dumps({
+                "configuration": "mutator",
+                "webhook": "mutate.example.test",
+                "mutated": "true",
+            }),
+        },
+    }
+    with pytest.raises(ScanParseError, match="incomplete admission webhook metadata"):
+        parse_kubernetes_audit_events_json(json.dumps(event))
+
+
 def test_kubernetes_audit_parser_rejects_missing_timestamp_and_unsupported_version() -> None:
     from vre.input.kubernetes import parse_kubernetes_audit_events_json
 
