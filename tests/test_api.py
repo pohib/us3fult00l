@@ -1741,12 +1741,16 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
         for item in planner["recommendations"]
     )
     gaps_response = client.get(
-        f"/v1/engagements/{engagement.engagement_id}/evidence-gaps"
+        f"/v1/engagements/{engagement.engagement_id}/evidence-gaps?limit=1"
     )
     assert gaps_response.status_code == 200
-    assert gaps_response.json()["cluster_count"] == 1
-    assert gaps_response.json()["gaps"][0]["analysis_id"] == body["analysis_id"]
-    assert gaps_response.json()["gaps"][0]["confirmation_status"] == "not_confirmed"
+    gaps_body = gaps_response.json()
+    assert gaps_body["cluster_count"] == 1
+    assert gaps_body["gap_count"] >= gaps_body["returned_count"] == 1
+    assert gaps_body["truncated_count"] == gaps_body["gap_count"] - 1
+    assert len(gaps_body["gaps"]) == gaps_body["returned_count"]
+    assert gaps_body["gaps"][0]["analysis_id"] == body["analysis_id"]
+    assert gaps_body["gaps"][0]["confirmation_status"] == "not_confirmed"
     coverage_response = client.get(
         f"/v1/engagements/{engagement.engagement_id}/coverage"
     )
