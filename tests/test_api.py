@@ -1508,6 +1508,10 @@ def test_kubernetes_api_returns_candidate_paths_without_persisting_them_as_graph
     assert path["status"] == "potential"
     assert path["binding_uid"] == objects[2]["metadata"]["uid"]
     assert path["role_uid"] == objects[1]["metadata"]["uid"]
+    assert analysis["analysis_kind"] == "static_inventory_rbac"
+    assert analysis["evidence_level"] == "configuration_derived"
+    assert analysis["confirmation_status"] == "not_confirmed"
+    assert analysis["planner_integration"] == "not_connected"
     assert analysis["graph_persistence"] == "inventory_relationships_only"
     assert analysis["hypotheses_persisted_as_attack_graph_edges"] is False
 
