@@ -4356,6 +4356,44 @@ def list_engagement_evidence_gap_events(
     return [dict(row) for row in rows]
 
 
+def get_engagement_sbom_document(
+    engagement_id: str, report_id: int
+) -> dict[str, object] | None:
+    """Load an SBOM artifact only through a report owned by this engagement."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT artifact.sha256, artifact.media_type, artifact.content,
+                   artifact.size_bytes, link.source_name, link.document_json,
+                   report.id AS report_id, report.engagement_id
+            FROM reports AS report
+            JOIN sbom_report_artifacts AS link ON link.report_id = report.id
+            JOIN sbom_artifacts AS artifact ON artifact.sha256 = link.sha256
+            WHERE report.engagement_id = ? AND report.id = ?
+            """,
+            (engagement_id, report_id),
+        ).fetchone()
+    if row is None:
+        return None
+    content = row["content"]
+    if (
+        not isinstance(content, (bytes, bytearray, memoryview))
+        or len(content) != row["size_bytes"]
+        or hashlib.sha256(bytes(content)).hexdigest() != row["sha256"]
+    ):
+        raise RuntimeError("Stored engagement SBOM failed its SHA-256 integrity check.")
+    return {
+        "report_id": row["report_id"],
+        "engagement_id": row["engagement_id"],
+        "sha256": row["sha256"],
+        "media_type": row["media_type"],
+        "content": bytes(content),
+        "size_bytes": row["size_bytes"],
+        "source_name": row["source_name"],
+        "document": _json_load(row["document_json"]),
+    }
+
+
 def get_sbom_document(report_id: int) -> dict[str, object] | None:
     """Retrieve original SBOM bytes and verify their content-addressed integrity."""
     with _connect() as connection:
