@@ -183,10 +183,13 @@ def _rpm_source_purl(value: Any, binary_purl: str | None) -> str | None:
         package_name, version = (
             package_name.rsplit("@", 1) if version_separator else (package_name, "")
         )
-        qualifiers = (
-            dict(parse_qsl(query.split("#", 1)[0], keep_blank_values=True))
-            if separator else {}
+        qualifier_pairs = (
+            parse_qsl(query.split("#", 1)[0], keep_blank_values=True)
+            if separator else []
         )
+        if len({key.casefold() for key, _ in qualifier_pairs}) != len(qualifier_pairs):
+            return "", "", {}, False
+        qualifiers = {key.casefold(): item for key, item in qualifier_pairs}
         versioned = version_separator and bool(version)
         return namespace.casefold(), package_name, qualifiers, versioned
 
