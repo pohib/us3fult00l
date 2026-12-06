@@ -117,7 +117,8 @@ def diff_kubernetes_rbac_analysis(
             "path_kind", "actor_kind", "actor_name", "actor_namespace",
             "target_kind", "target_name", "target_namespace", "binding_uid",
             "role_uid", "rule_index", "action_binding_uid", "action_role_uid",
-            "action_rule_index",
+            "action_rule_index", "action_api_group", "action_resource", "action_verb",
+            "action_namespace", "action_resource_name",
         ),
     )
     return {
