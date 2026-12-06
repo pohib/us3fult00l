@@ -306,24 +306,6 @@ def _rpm_label_compare(left: str, right: str) -> int | None:
     if not allowed.fullmatch(left) or not allowed.fullmatch(right):
         return None
 
-    def segments(value: str) -> list[tuple[str, str]]:
-        result: list[tuple[str, str]] = []
-        index = 0
-        while index < len(value):
-            char = value[index]
-            if not char.isascii() or not char.isalnum():
-                index += 1
-                continue
-            numeric = char.isdigit()
-            end = index + 1
-            while end < len(value) and value[end].isascii() and (
-                value[end].isdigit() if numeric else value[end].isalpha()
-            ):
-                end += 1
-            result.append(("num" if numeric else "alpha", value[index:end]))
-            index = end
-        return result
-
     # Mirror rpmvercmp's handling of separators, tilde and caret. Tokenize
     # operators separately so their ordering is not lost with ordinary separators.
     def tokens(value: str) -> list[tuple[str, str]]:
@@ -471,7 +453,7 @@ def _rpm_component_osv_ecosystem(component: ComponentFingerprint) -> str | None:
         match = re.fullmatch(pattern, distro) if pattern else None
         if match:
             release = match.group(1)
-        elif namespace not in {"redhat", "suse", "opensuse"}:
+        else:
             return None
 
     if explicit:
@@ -676,7 +658,7 @@ def _package_matches(affected: ComponentAffectedPackage, component: ComponentFin
         if component_purl == affected_purl:
             if (
                 isinstance(component.purl, str)
-                and component.purl.startswith("pkg:apk/alpine/")
+                and component.purl.startswith(("pkg:apk/alpine/", "pkg:rpm/"))
             ):
                 expected_ecosystem = _component_osv_ecosystem(component)
                 return (
@@ -687,9 +669,13 @@ def _package_matches(affected: ComponentAffectedPackage, component: ComponentFin
             return True
         if (
             isinstance(component.purl, str)
-            and component.purl.startswith("pkg:apk/alpine/")
             and isinstance(affected.purl, str)
-            and affected.purl.startswith("pkg:apk/alpine/")
+            and (
+                component.purl.startswith("pkg:apk/alpine/")
+                and affected.purl.startswith("pkg:apk/alpine/")
+                or component.purl.startswith("pkg:rpm/")
+                and affected.purl.startswith("pkg:rpm/")
+            )
         ):
             expected_ecosystem = _component_osv_ecosystem(component)
             return (
@@ -727,6 +713,18 @@ def _component_version(component: ComponentFingerprint) -> str | None:
     explicit_version = component.version.strip() if component.version else None
     if explicit_version and purl_version and explicit_version != purl_version:
         return None
+    if isinstance(purl, str) and purl.startswith("pkg:rpm/"):
+        query = purl[4:].partition("?")[2].split("#", 1)[0]
+        qualifiers = dict(parse_qsl(query, keep_blank_values=True))
+        epoch = qualifiers.get("epoch", "0")
+        if not epoch.isdigit():
+            return None
+        version = purl_version or explicit_version
+        if version is None:
+            return None
+        if ":" in version:
+            return None
+        return f"{epoch}:{version}"
     return explicit_version or purl_version
 
 
