@@ -2524,3 +2524,25 @@ def test_kubernetes_audit_parser_rejects_missing_timestamp_and_unsupported_versi
                "stageTimestamp": "2026-12-06T05:30:00Z"}
     with pytest.raises(ScanParseError, match="audit.k8s.io/v1"):
         parse_kubernetes_audit_events_json(json.dumps(invalid))
+
+
+def test_kubernetes_audit_parser_rejects_invalid_object_uid_and_event_kind() -> None:
+    from vre.input.kubernetes import parse_kubernetes_audit_events_json
+
+    event = {
+        "apiVersion": "audit.k8s.io/v1",
+        "kind": "Event",
+        "stage": "ResponseComplete",
+        "stageTimestamp": "2026-12-06T05:30:00Z",
+        "verb": "patch",
+        "objectRef": {
+            "resource": "deployments",
+            "uid": "not-a-kubernetes-uid",
+        },
+    }
+    with pytest.raises(ScanParseError, match="invalid objectRef.uid"):
+        parse_kubernetes_audit_events_json(json.dumps(event))
+    event["objectRef"] = {"resource": "deployments"}
+    event["kind"] = "NotEvent"
+    with pytest.raises(ScanParseError, match="audit.k8s.io/v1"):
+        parse_kubernetes_audit_events_json(json.dumps(event))
