@@ -1098,3 +1098,66 @@ def test_cli_unified_kubernetes_analysis_combines_rbac_changes_and_audit(
     assert output["findings_created"] is False
     assert output["attack_graph_edges_created"] is False
 
+
+
+def test_cli_persists_and_retrieves_kubernetes_assessment_history(tmp_path, capsys) -> None:
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("CLI Kubernetes history")
+    engagement = create_engagement(project.project_id, "Persisted assessment")
+    previous = tmp_path / "previous.json"
+    current = tmp_path / "current.json"
+    audit = tmp_path / "audit.json"
+    snapshot = {
+        "apiVersion": "v1",
+        "kind": "Namespace",
+        "metadata": {
+            "uid": "00000000-0000-0000-0000-000000000811",
+            "name": "apps",
+        },
+    }
+    previous.write_text(json.dumps(snapshot), encoding="utf-8")
+    current.write_text(json.dumps(snapshot), encoding="utf-8")
+    audit.write_text(json.dumps([{
+        "apiVersion": "audit.k8s.io/v1",
+        "kind": "Event",
+        "auditID": "history-event",
+        "stage": "ResponseComplete",
+        "stageTimestamp": "2026-12-06T05:30:00Z",
+        "verb": "get",
+        "objectRef": {"resource": "namespaces", "name": "apps"},
+        "responseStatus": {"code": 200},
+    }]), encoding="utf-8")
+
+    run([
+        "assets", "analyze-kubernetes",
+        "--cluster-id", "cli-history-cluster",
+        "--previous-captured-at", "2026-12-06T05:00:00Z",
+        "--current-captured-at", "2026-12-06T06:00:00Z",
+        "--audit-events", str(audit),
+        "--engagement-id", engagement.engagement_id,
+        str(previous), str(current),
+    ])
+    created = json.loads(capsys.readouterr().out)
+    analysis_id = created["analysis_id"]
+    assert created["engagement_id"] == engagement.engagement_id
+    assert created["provenance"]["analyzer_version"] == "1.0"
+
+    run([
+        "assets", "list-kubernetes-analyses",
+        "--engagement-id", engagement.engagement_id,
+    ])
+    listed = json.loads(capsys.readouterr().out)
+    assert len(listed) == 1
+    assert listed[0]["analysis_id"] == analysis_id
+    assert "analysis" not in listed[0]
+
+    run([
+        "assets", "show-kubernetes-analysis",
+        "--engagement-id", engagement.engagement_id,
+        analysis_id,
+    ])
+    detail = json.loads(capsys.readouterr().out)
+    assert detail["analysis_id"] == analysis_id
+    assert detail["analysis"]["analysis_type"] == "kubernetes_inventory_rbac_temporal"
+
