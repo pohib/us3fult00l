@@ -733,3 +733,10 @@ The `impersonate:associated-node` identity mode is now modeled only for ServiceA
 - Snapshot-diff CLI accepts optional `--audit-events audit.json`; this requires both explicit snapshot capture timestamps. Correlation is limited to known workload resources (Deployments, StatefulSets, DaemonSets, ReplicaSets, Jobs, CronJobs), matching API group/resource, namespace/name, compatible operation, and optional UID.
 - Each candidate separately reports identity match (`uid`, `namespace_name_only`, or `uid_mismatch`), whether event time falls within the capture window, audit stage, and response outcome. A 2xx response at `ResponseComplete` indicates a successful API response only.
 - Audit event presence does not prove that the event caused the normalized template delta: request/response bodies are deliberately not retained, and admission/controller reconciliation are not represented. No finding or Attack Graph edge is created. Exact patch-field attribution, admission webhook decisions, controller events, and runtime access evidence remain TODO.
+
+
+## Kubernetes mutating admission webhook audit evidence
+
+The Kubernetes audit importer now extracts only allowlisted `mutation.webhook.admission.k8s.io/round_<n>_index_<n>` annotations. It retains the invocation round/order, webhook configuration name, webhook name, and the boolean indicating whether that invocation mutated the request object. Annotation values are size-bounded and validated; extracted observations are sorted deterministically.
+
+`patch.webhook.admission.k8s.io/...` annotations are deliberately discarded because their payloads contain patch documents and may carry sensitive object values. All arbitrary annotations are discarded as well. A `mutated: true` observation means that the named webhook invocation changed the admission request object; it does not prove that the API request was ultimately admitted, that the resulting object matches a later snapshot, or that a controller reconciled it. A matching audit event remains corroborating evidence only. No finding or Attack Graph edge is created.
