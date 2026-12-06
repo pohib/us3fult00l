@@ -127,6 +127,16 @@ def _risk_indicators(*, api_groups: tuple[str, ...], resources: tuple[str, ...],
         risks.append("pod_ephemeral_container_injection")
     if core_api and _matches(resources, "pods") and _matches(verbs, "create"):
         risks.append("create_pods")
+    workload_resources = {
+        ("apps", "deployments"), ("apps", "statefulsets"),
+        ("apps", "daemonsets"), ("apps", "replicasets"),
+        ("batch", "jobs"), ("batch", "cronjobs"),
+    }
+    if any(_has_api_group(api_groups, group) and _matches(resources, resource)
+           for group, resource in workload_resources) and any(
+        _matches(verbs, verb) for verb in ("create", "update", "patch")
+    ):
+        risks.append("workload_template_mutation")
     if core_api and _matches(resources, "serviceaccounts/token") and _matches(verbs, "create"):
         risks.append("service_account_token_creation")
     if rbac_api and (
@@ -269,6 +279,99 @@ def analyze_kubernetes_privilege_paths(
                      "workload controls are unverified."),
                     ("admission policy decision", "quota and scheduling feasibility",
                      "runtime Pod creation and resulting identity"))
+
+        if "workload_template_mutation" in grant.risk_indicators:
+            workload_resources = (
+                ("apps", "deployments", "Deployment"),
+                ("apps", "statefulsets", "StatefulSet"),
+                ("apps", "daemonsets", "DaemonSet"),
+                ("apps", "replicasets", "ReplicaSet"),
+                ("batch", "jobs", "Job"),
+                ("batch", "cronjobs", "CronJob"),
+            )
+            for api_group, resource, target_kind in workload_resources:
+                if not _matches(grant.api_groups, api_group) or not _matches(
+                    grant.resources, resource
+                ):
+                    continue
+                if grant.cluster_scoped:
+                    target_namespace = None
+                else:
+                    target_namespace = grant.binding_namespace
+                create_allowed = grant_allows_resource(
+                    grant, verb="create", api_group=api_group, resource=resource,
+                    namespace=target_namespace,
+                )
+                named_verbs = tuple(
+                    verb for verb in ("update", "patch")
+                    if grant_allows_resource(
+                        grant, verb=verb, api_group=api_group, resource=resource,
+                        namespace=target_namespace,
+                        resource_name=grant.resource_names[0] if len(grant.resource_names) == 1
+                        else None,
+                    )
+                ) if not grant.resource_names else tuple(
+                    verb for verb in ("update", "patch")
+                    if _matches(grant.verbs, verb)
+                )
+                # A collection create cannot be constrained by resourceNames.
+                if create_allowed:
+                    add(
+                        "workload_pod_template_control", target_kind, None,
+                        target_namespace,
+                        (f"create {resource} ({api_group} API group)",),
+                        ("A newly created workload may define its Pod template and "
+                         "select a namespace-local ServiceAccount.",
+                         "Admission policy, quota, scheduling, image availability and "
+                         "controller reconciliation are not established by RBAC inventory."),
+                        ("chosen Pod template and ServiceAccount",
+                         "admission decision and resulting workload/Pod",
+                         "runtime identity and effective permissions"),
+                    )
+                for target_name in grant.resource_names or (None,):
+                    allowed_verbs = tuple(
+                        verb for verb in ("update", "patch")
+                        if grant_allows_resource(
+                            grant, verb=verb, api_group=api_group, resource=resource,
+                            namespace=target_namespace, resource_name=target_name,
+                        )
+                    )
+                    if not allowed_verbs:
+                        continue
+                    targets = [
+                        item for item in objects
+                        if item.kind == target_kind
+                        and item.namespace == target_namespace
+                        and (target_name is None or item.name == target_name)
+                    ]
+                    if not targets:
+                        add(
+                            "workload_pod_template_control", target_kind, target_name,
+                            target_namespace,
+                            tuple(f"{verb} {resource} ({api_group} API group)"
+                                  for verb in allowed_verbs),
+                            ("Updating a workload Pod template may change the identity "
+                             "and execution context of subsequently created Pods.",
+                             "Controller reconciliation and admission may prevent or "
+                             "delay the change."),
+                            ("target workload and current Pod template",
+                             "accepted mutation and controller reconciliation",
+                             "resulting Pod identity and runtime access"),
+                        )
+                    for target in targets:
+                        add(
+                            "workload_pod_template_control", target_kind, target.name,
+                            target.namespace,
+                            tuple(f"{verb} {resource} ({api_group} API group)"
+                                  for verb in allowed_verbs),
+                            ("The imported workload is a candidate target; the analyzer "
+                             "does not infer write acceptance or controller reconciliation.",
+                             "Pod-template changes can affect future Pods, not necessarily "
+                             "already-running Pods."),
+                            ("current Pod template and ServiceAccount",
+                             "accepted mutation and controller reconciliation",
+                             "resulting Pod identity and runtime access"),
+                        )
 
         if "service_account_token_creation" in grant.risk_indicators:
             targets = [sa for sa in accounts.values() if grant_allows_resource(
