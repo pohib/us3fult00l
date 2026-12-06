@@ -538,7 +538,9 @@ def _version_key(value: str, ecosystem: str, range_type: str) -> tuple[int, ...]
 
 def _compare_versions(left: str, right: str, ecosystem: str, range_type: str) -> int | None:
     if range_type == "ECOSYSTEM" and (
-        ecosystem.split(":", 1)[0].casefold() in _RPM_NAMESPACE_ECOSYSTEMS.values()
+        ecosystem.split(":", 1)[0].casefold() in {
+            value.casefold() for value in _RPM_NAMESPACE_ECOSYSTEMS.values()
+        }
     ):
         return _rpm_evr_compare(left, right)
     if range_type == "ECOSYSTEM" and ecosystem.casefold() in {"debian", "ubuntu"}:
