@@ -777,7 +777,7 @@ def test_assets_import_docker_cli_accepts_stdin_and_file_input() -> None:
 
 
 
-def test_assets_import_kubernetes_cli_prints_candidate_analysis(capsys) -> None:
+def test_assets_import_kubernetes_cli_prints_candidate_analysis(tmp_path, capsys) -> None:
     from vre.main import run
 
     run(["projects", "create", "--name", "Kubernetes RBAC CLI workspace"])
@@ -822,17 +822,14 @@ def test_assets_import_kubernetes_cli_prints_candidate_analysis(capsys) -> None:
             },
         ],
     }
-    import_file = Path("kubernetes-rbac-cli-test.json")
-    try:
-        import_file.write_text(json.dumps(inventory), encoding="utf-8")
-        run([
-            "assets", "import-kubernetes",
-            "--engagement-id", engagement["engagement_id"],
-            "--cluster-id", "cluster-cli",
-            str(import_file),
-        ])
-    finally:
-        import_file.unlink(missing_ok=True)
+    import_file = tmp_path / "kubernetes-rbac-cli-test.json"
+    import_file.write_text(json.dumps(inventory), encoding="utf-8")
+    run([
+        "assets", "import-kubernetes",
+        "--engagement-id", engagement["engagement_id"],
+        "--cluster-id", "cluster-cli",
+        str(import_file),
+    ])
 
     output = json.loads(capsys.readouterr().out)
     analysis = output["rbac_analysis"]
