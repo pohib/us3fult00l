@@ -1029,3 +1029,10 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - For Network, Web/API, and Source operations, the persisted Task target is independently compared with the corresponding planned `target`, `base_url`, or `source_ref` value before Evidence is promoted.
 - Added a regression case that tampers with the Task's operator context after an accepted review and verifies that the resolver returns no Evidence; the original context is restored before the separate lineage-tampering assertion.
 - Kubernetes Task target is deliberately not equated with `cluster_id`: it is a separate Task Manager target field, while the stable cluster identity is bound through the exact planner-input comparison.
+
+### 2026-12-06 — Network Task artifact target revalidation
+
+- Added an end-to-end regression for the Network service-inventory path: create a ready plan, hand it to Task Manager, complete the Task, store an artifact, and accept its declared `network.services` evidence category.
+- The test verifies that the accepted artifact is initially resolved with the planned target, then changes the persisted Task target and confirms that the resolver returns no Evidence. Restoring the original target restores the same resolved Evidence.
+- This exercises the independent Task-target binding at the final Evidence promotion boundary, not only the earlier handoff validation. A Task retaining the original planner inputs and plan lineage cannot promote reviewed evidence after its target is changed.
+- CI run `47646248384` passed: Ruff, full quality test suite, PostgreSQL migration/downgrade/re-upgrade, fuzz-smoke, Windows installer checks, Compose validation, and both non-root container image builds.
