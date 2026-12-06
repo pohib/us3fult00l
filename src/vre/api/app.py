@@ -671,6 +671,86 @@ def engagement_evidence_gaps_endpoint(
     }
 
 
+@app.post(
+    "/v1/engagements/{engagement_id}/evidence-gaps/{gap_id}/tasks"
+)
+def create_task_from_evidence_gap_endpoint(
+    engagement_id: str, gap_id: str, request: TaskCreateRequest
+) -> dict[str, object]:
+    """Create an operator-selected task linked to a current evidence gap.
+
+    The caller must provide the concrete target, action, tool, and idempotency
+    key. Task creation is delegated to the ordinary lifecycle so Scope, impact,
+    operating mode, approval, and audit decisions are unchanged.
+    """
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    records = _latest_kubernetes_assessment_records(engagement_id)
+    selected: dict[str, object] | None = None
+    selected_record: dict[str, object] | None = None
+    for record in records:
+        analysis = record.get("analysis") or {}
+        planner = analysis.get("planner_analysis") or {}
+        for gap in planner.get("evidence_gaps", []):
+            if (
+                gap.get("gap_id") == gap_id
+                and gap.get("status") in {"unresolved", "in_progress"}
+                and gap.get("confirmation_status") == "not_confirmed"
+            ):
+                selected = gap
+                selected_record = record
+                break
+        if selected is not None:
+            break
+    if selected is None or selected_record is None:
+        raise HTTPException(status_code=404, detail="Current unresolved evidence gap not found")
+
+    task_input = dict(request.input_data)
+    if "aptt_evidence_gap" in task_input:
+        raise HTTPException(
+            status_code=422,
+            detail="input_data.aptt_evidence_gap is reserved for evidence-gap provenance",
+        )
+    task_input["aptt_evidence_gap"] = {
+        "gap_id": gap_id,
+        "domain": selected.get("domain"),
+        "source_ref": selected.get("source_ref"),
+        "analysis_id": selected_record.get("analysis_id"),
+        "analysis_sha256": selected_record.get("analysis_sha256"),
+        "confirmation_status": "not_confirmed",
+    }
+    try:
+        task = create_task(
+            engagement_id=engagement_id,
+            task_type=request.task_type,
+            target=request.target,
+            action=request.action,
+            tool_id=request.tool_id,
+            idempotency_key=request.idempotency_key,
+            created_by=request.created_by,
+            input_data=task_input,
+            approval_required=request.approval_required,
+            third_party=request.third_party,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "task": task.model_dump(mode="json"),
+        "evidence_gap": {
+            "gap_id": gap_id,
+            "domain": selected.get("domain"),
+            "analysis_id": selected_record.get("analysis_id"),
+            "confirmation_status": "not_confirmed",
+            "status": selected.get("status"),
+        },
+        "interpretation": (
+            "The task was created through the normal task lifecycle. Creating a task "
+            "does not resolve the evidence gap or confirm a vulnerability; rerun the "
+            "assessment with independent evidence to update its status."
+        ),
+    }
+
+
 @app.get("/v1/engagements/{engagement_id}/coverage")
 def engagement_coverage_endpoint(
     engagement_id: str, cluster_id: str | None = None

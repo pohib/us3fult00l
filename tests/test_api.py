@@ -1762,6 +1762,95 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
     }
 
 
+def test_evidence_gap_task_bridge_uses_normal_task_policy(monkeypatch) -> None:
+    project = client.post("/v1/projects", json={"name": "Evidence gap task bridge"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Evidence gap task bridge",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "active",
+        },
+    ).json()
+    gap = {
+        "gap_id": "gap-k8s-001",
+        "domain": "kubernetes_rbac",
+        "source_ref": "kubernetes://cluster-a/assessment",
+        "status": "unresolved",
+        "confirmation_status": "not_confirmed",
+    }
+    monkeypatch.setattr(
+        "vre.api.app._latest_kubernetes_assessment_records",
+        lambda engagement_id, cluster_id=None: [{
+            "analysis": {"planner_analysis": {"evidence_gaps": [gap]}},
+            "analysis_id": "analysis-001",
+            "analysis_sha256": "a" * 64,
+            "cluster_id": "cluster-a",
+        }],
+    )
+    payload = {
+        "task_type": "kubernetes_evidence_collection",
+        "target": "198.51.100.55",
+        "action": "active_scanning",
+        "tool_id": "kubectl",
+        "idempotency_key": "gap-task-001",
+        "created_by": "api-test-operator",
+        "input_data": {"requested_evidence": ["authorization decision"]},
+    }
+    response = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps/"
+        "gap-k8s-001/tasks",
+        json=payload,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    task = body["task"]
+    assert task["status"] == "awaiting_operator"
+    assert task["scope_decision_id"]
+    assert task["input"]["aptt_evidence_gap"] == {
+        "gap_id": "gap-k8s-001",
+        "domain": "kubernetes_rbac",
+        "source_ref": "kubernetes://cluster-a/assessment",
+        "analysis_id": "analysis-001",
+        "analysis_sha256": "a" * 64,
+        "confirmation_status": "not_confirmed",
+    }
+    assert body["evidence_gap"]["status"] == "unresolved"
+    assert "does not resolve" in body["interpretation"]
+
+
+def test_evidence_gap_task_bridge_rejects_missing_or_reserved_provenance(
+    monkeypatch,
+) -> None:
+    project = client.post("/v1/projects", json={"name": "Missing evidence gap"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Missing evidence gap",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "active",
+        },
+    ).json()
+    monkeypatch.setattr(
+        "vre.api.app._latest_kubernetes_assessment_records",
+        lambda engagement_id, cluster_id=None: [],
+    )
+    payload = {
+        "task_type": "kubernetes_evidence_collection",
+        "target": "198.51.100.56",
+        "action": "active_scanning",
+        "tool_id": "kubectl",
+        "idempotency_key": "gap-task-002",
+        "created_by": "api-test-operator",
+    }
+    missing = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps/"
+        "unknown-gap/tasks",
+        json=payload,
+    )
+    assert missing.status_code == 404
+
 def test_kubernetes_unified_analysis_api_rejects_naive_capture_times() -> None:
     from vre.storage import create_engagement, create_project
 
