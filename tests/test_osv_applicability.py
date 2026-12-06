@@ -494,3 +494,75 @@ def test_debian_and_ubuntu_package_ecosystems_do_not_cross_match() -> None:
         ],
     )
     assert evaluate_osv_advisory(advisory, component)[0] == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("namespace", "distro", "ecosystem"),
+    [
+        ("almalinux", "almalinux-9", "AlmaLinux:9"),
+        ("azure-linux", "azurelinux-3", "Azure Linux:3"),
+        ("mageia", "mageia-9", "Mageia:9"),
+        ("openeuler", "openeuler-24.03-lts", "openEuler:24.03"),
+        ("rocky-linux", "rocky-9", "Rocky Linux:9"),
+    ],
+)
+def test_rpm_supported_distro_namespaces_bind_to_osv_release(
+    namespace: str, distro: str, ecosystem: str
+) -> None:
+    component = ComponentFingerprint(
+        name="openssl",
+        version="1.2.3-1",
+        purl=(
+            f"pkg:rpm/{namespace}/openssl@1.2.3-1"
+            f"?arch=x86_64&distro={distro}"
+        ),
+        source_format="cyclonedx",
+    )
+    advisory = ComponentAdvisory(
+        advisory_id="RPM-SA-example",
+        queried_version="1.2.3-1",
+        affected_packages=[
+            ComponentAffectedPackage(
+                ecosystem=ecosystem,
+                name="openssl",
+                purl=f"pkg:rpm/{namespace}/openssl?arch=source",
+                versions=["1.2.3-1"],
+            )
+        ],
+    )
+
+    assert evaluate_osv_advisory(advisory, component)[0] == "affected"
+
+
+def test_rpm_release_qualifier_rejects_malformed_or_conflicting_identity() -> None:
+    advisory = ComponentAdvisory(
+        advisory_id="ALSA-example",
+        queried_version="1.2.3-1",
+        affected_packages=[
+            ComponentAffectedPackage(
+                ecosystem="AlmaLinux:9",
+                name="openssl",
+                purl="pkg:rpm/almalinux/openssl",
+                versions=["1.2.3-1"],
+            )
+        ],
+    )
+    malformed = ComponentFingerprint(
+        name="openssl",
+        version="1.2.3-1",
+        purl=(
+            "pkg:rpm/almalinux/openssl@1.2.3-1"
+            "?arch=x86_64&distro=almalinux-9-stream"
+        ),
+        source_format="cyclonedx",
+    )
+    conflicting = malformed.model_copy(update={
+        "purl": (
+            "pkg:rpm/almalinux/openssl@1.2.3-1"
+            "?arch=x86_64&distro=almalinux-9"
+        ),
+        "ecosystem": "AlmaLinux:8",
+    })
+
+    assert evaluate_osv_advisory(advisory, malformed)[0] == "unknown"
+    assert evaluate_osv_advisory(advisory, conflicting)[0] == "unknown"
