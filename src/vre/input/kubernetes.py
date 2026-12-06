@@ -425,7 +425,7 @@ def parse_kubernetes_inventory_json(
             raise ScanParseError(f"Kubernetes inventory contains duplicate object UID {uid}.")
         seen_uids.add(uid)
         namespace = _text(metadata.get("namespace"), 256)
-        if kind not in {"Node", "Namespace"} and namespace is None:
+        if kind not in {"Node", "Namespace", "ClusterRole", "ClusterRoleBinding"} and namespace is None:
             raise ScanParseError(f"Kubernetes {kind} {name!r} is missing metadata.namespace.")
         resource_version = _text(metadata.get("resourceVersion"), 128)
         created_at = _text(metadata.get("creationTimestamp"), 64)
