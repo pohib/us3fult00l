@@ -1999,6 +1999,26 @@ def test_network_evidence_gaps_are_projected_and_can_create_tasks() -> None:
     assert events.status_code == 200
     assert len(events.json()["events"]) == 2
 
+    inconclusive = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps/"
+        f"{gap['gap_id']}/status",
+        json={
+            "status": "inconclusive",
+            "actor": "api-test-analyst",
+            "note": "The requested evidence is not currently obtainable.",
+        },
+    )
+    assert inconclusive.status_code == 200
+    assert inconclusive.json()["gap"]["status"] == "inconclusive"
+    coverage_after_review = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}/coverage"
+    ).json()
+    network_after_review = next(
+        item for item in coverage_after_review["dimensions"]
+        if item["domain"] == "network"
+    )
+    assert network_after_review["unresolved_gap_count"] == 0
+
     cannot_resolve = client.post(
         f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps/"
         f"{gap['gap_id']}/status",
