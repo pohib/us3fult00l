@@ -1003,3 +1003,10 @@ The operation registry is now also exposed through the headless CLI (aptt operat
 - The shared Task handoff service now enforces exact target consistency for network, web/API and source operations.
 - It compares the Task target against the immutable plan request's `target`, `base_url` or `source_ref`, respectively; mismatch returns a policy conflict and creates no Task.
 - Kubernetes remains bound by the separately supplied cluster ID, which is already checked during evidence resolution.
+
+## 2026-12-06 — Fail-closed contextual evidence promotion
+
+- Tightened the shared Core operation planner: Network, Web/API, Source and Kubernetes evidence can no longer be promoted when the selected operation omits its required context identifier.
+- Previously, an absent operation context acted as a wildcard and allowed any source record with a context field to remain in the verified-evidence set. It now fails closed; the caller must explicitly provide the matching target, base URL, source reference or cluster ID.
+- Added regression coverage for contextless Network, Web/API and Source operations. Existing positive and negative exact-match cases remain in place.
+- This is a prerequisite-integrity fix, not a substitute for dedicated persisted Network/Web/Source/SBOM/report resolvers.
