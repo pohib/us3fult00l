@@ -1,9 +1,14 @@
 """Deterministic, evidence-preserving Kubernetes RBAC and privilege-path analysis."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from vre.input.kubernetes import KubernetesInventory, KubernetesInventoryItem
+
+
+_MAX_RBAC_GRANTS = 100_000
+_MAX_PRIVILEGE_PATHS = 50_000
+
 
 @dataclass(frozen=True)
 class KubernetesRBACGrant:
@@ -60,6 +65,10 @@ class KubernetesPrivilegePath:
 def _matches(values: tuple[str, ...], requested: str) -> bool:
     return "*" in values or requested in values
 
+
+def _has_api_group(values: tuple[str, ...], requested: str) -> bool:
+    return _matches(values, requested)
+
 def grant_allows_resource(grant: KubernetesRBACGrant, *, verb: str, api_group: str,
                           resource: str, namespace: str | None,
                           resource_name: str | None = None) -> bool:
@@ -89,25 +98,34 @@ def _risk_indicators(*, api_groups: tuple[str, ...], resources: tuple[str, ...],
     risks: list[str] = []
     if "*" in api_groups or "*" in resources or "*" in verbs:
         risks.append("wildcard_authorization")
-    if _matches(resources, "secrets") and _matches(verbs, "get"):
+    core_api = _has_api_group(api_groups, "")
+    rbac_api = _has_api_group(api_groups, "rbac.authorization.k8s.io")
+    if core_api and _matches(resources, "secrets") and any(
+        _matches(verbs, verb) for verb in ("get", "list", "watch")
+    ):
         risks.append("read_secrets")
-    if _matches(resources, "pods/exec") and _matches(verbs, "create"):
+    if core_api and _matches(resources, "pods/exec") and _matches(verbs, "create"):
         risks.append("pod_exec")
-    if _matches(resources, "pods") and _matches(verbs, "create"):
+    if core_api and _matches(resources, "pods") and _matches(verbs, "create"):
         risks.append("create_pods")
-    if _matches(resources, "serviceaccounts/token") and _matches(verbs, "create"):
+    if core_api and _matches(resources, "serviceaccounts/token") and _matches(verbs, "create"):
         risks.append("service_account_token_creation")
-    if (_matches(resources, "roles") or _matches(resources, "clusterroles")) and any(
+    if rbac_api and (
+        _matches(resources, "roles") or _matches(resources, "clusterroles")
+    ) and any(
         _matches(verbs, verb) for verb in ("bind", "escalate", "create", "update", "patch")
     ):
         risks.append("rbac_mutation")
-    if (_matches(resources, "rolebindings") or _matches(resources, "clusterrolebindings")) and any(
-        _matches(verbs, verb) for verb in ("create", "update", "patch", "delete")
+    if rbac_api and (
+        _matches(resources, "rolebindings") or _matches(resources, "clusterrolebindings")
+    ) and any(
+        _matches(verbs, verb) for verb in ("create", "update", "patch")
     ):
         risks.append("rbac_binding_mutation")
-    if any(_matches(resources, resource) for resource in ("users", "groups", "serviceaccounts")):
-        if _matches(verbs, "impersonate"):
-            risks.append("impersonation")
+    if core_api and any(
+        _matches(resources, resource) for resource in ("users", "groups", "serviceaccounts")
+    ) and _matches(verbs, "impersonate"):
+        risks.append("impersonation")
     return tuple(dict.fromkeys(risks))
 
 def analyze_kubernetes_rbac(inventory: KubernetesInventory) -> list[KubernetesRBACGrant]:
@@ -130,6 +148,11 @@ def analyze_kubernetes_rbac(inventory: KubernetesInventory) -> list[KubernetesRB
                 resources = tuple(rule.get("resources", []))
                 resource_names = tuple(rule.get("resourceNames", []))
                 verbs = tuple(rule.get("verbs", []))
+                if len(grants) >= _MAX_RBAC_GRANTS:
+                    raise ValueError(
+                        "Kubernetes RBAC analysis exceeded 100,000 grants; "
+                        "split the inventory into smaller snapshots."
+                    )
                 grants.append(KubernetesRBACGrant(
                     cluster_id=inventory.cluster_id, binding_uid=binding.uid,
                     binding_kind=binding.kind, subject_kind=subject["kind"],
@@ -184,6 +207,11 @@ def analyze_kubernetes_privilege_paths(
                 target_ns: str | None, permissions: tuple[str, ...],
                 conditions: tuple[str, ...], missing: tuple[str, ...] = (),
                 actor_data: dict[str, object] = actor) -> None:
+            if len(paths) >= _MAX_PRIVILEGE_PATHS:
+                raise ValueError(
+                    "Kubernetes privilege-path analysis exceeded 50,000 candidates; "
+                    "split the inventory into smaller snapshots."
+                )
             paths.append(KubernetesPrivilegePath(
                 **actor_data, path_kind=kind, target_kind=target_kind, target_name=target_name,
                 target_namespace=target_ns, required_permissions=permissions,
@@ -196,15 +224,15 @@ def analyze_kubernetes_privilege_paths(
                 add("pod_creation_with_service_account", "ServiceAccount", None,
                     grant.binding_namespace, ("create pods (core API group)",),
                     ("A target ServiceAccount must exist in the granted namespace.",
-                     "Admission policy, quota, scheduling, image availability and workload controls "
-                     "may block creation."),
+                     "Admission policy, quota, scheduling, image availability and "
+                     "workload controls may block creation."),
                     ("target ServiceAccount inventory",))
             for account in candidates:
                 add("pod_creation_with_service_account", "ServiceAccount", account.name,
                     account.namespace, ("create pods (core API group)",),
                     ("Pod creation can select this existing namespace-local ServiceAccount.",
-                     "Admission policy, quota, scheduling, image availability and workload controls "
-                     "are unverified."),
+                     "Admission policy, quota, scheduling, image availability and "
+                     "workload controls are unverified."),
                     ("admission policy decision", "quota and scheduling feasibility",
                      "runtime Pod creation and resulting identity"))
 
@@ -247,7 +275,7 @@ def analyze_kubernetes_privilege_paths(
 
         if "read_secrets" in grant.risk_indicators:
             add("sensitive_secret_read", "Secret", None, grant.binding_namespace,
-                ("get secrets (core API group)",),
+                ("read secrets (core API group; get/list/watch)",),
                 ("Secret data is not imported or exposed by this analyzer.",
                  "Secret read permission is sensitive access, not by itself "
                  "proof of privilege escalation."),
@@ -257,17 +285,35 @@ def analyze_kubernetes_privilege_paths(
             for verb in ("bind", "escalate"):
                 if _matches(grant.verbs, verb):
                     add(f"rbac_{verb}", grant.role_kind, grant.role_name,
-                        grant.role_namespace, (f"{verb} {grant.role_kind.lower()}",
-                        "create/update/patch on relevant RBAC object, as applicable"),
+                        grant.role_namespace, (f"{verb} {grant.role_kind.lower()}",),
                         ("Kubernetes RBAC privilege-escalation checks and target role "
                          "permissions must be evaluated.",
                          "The bind/escalate verb alone does not establish a successful bypass."),
                         ("target role and effective permission comparison",
                          "authorization/admission decision for attempted RBAC change"))
+            if any(_matches(grant.verbs, verb) for verb in ("create", "update", "patch")):
+                add("rbac_role_mutation", grant.role_kind, grant.role_name,
+                    grant.role_namespace, ("create/update/patch RBAC roles",),
+                    ("Kubernetes prevents unauthorized privilege escalation through "
+                     "role-rule changes unless the actor has sufficient existing rights "
+                     "or the escalate verb.",
+                     "The permission does not prove that a role mutation was attempted "
+                     "or accepted."),
+                    ("target role rules before and after mutation",
+                     "effective authorization and admission decision"))
 
         if "rbac_binding_mutation" in grant.risk_indicators:
-            add("rbac_binding_mutation", "RoleBinding", None, grant.binding_namespace,
-                ("create/update/patch rolebindings",),
+            binding_resource = (
+                "clusterrolebindings"
+                if _matches(grant.resources, "clusterrolebindings")
+                else "rolebindings"
+            )
+            target_kind = (
+                "ClusterRoleBinding" if binding_resource == "clusterrolebindings" else "RoleBinding"
+            )
+            target_namespace = None if target_kind == "ClusterRoleBinding" else grant.binding_namespace
+            add("rbac_binding_mutation", target_kind, None, target_namespace,
+                (f"create/update/patch {binding_resource}",),
                 ("Additional bind authorization may be required to grant permissions "
                  "beyond current rights.",
                  "RoleBinding remains namespace-scoped; ClusterRoleBinding mutation "
@@ -301,3 +347,19 @@ def analyze_kubernetes_privilege_paths(
     return sorted(unique.values(), key=lambda p: (
         p.path_kind, p.actor_kind, p.actor_namespace or "", p.actor_name,
         p.target_namespace or "", p.target_name or "", p.binding_uid, p.rule_index))
+
+
+def summarize_kubernetes_privilege_analysis(
+    inventory: KubernetesInventory,
+) -> dict[str, object]:
+    """Return JSON-ready RBAC grants and candidates without persisting graph edges."""
+    grants = analyze_kubernetes_rbac(inventory)
+    paths = analyze_kubernetes_privilege_paths(inventory, grants)
+    return {
+        "grant_count": len(grants),
+        "grants": [asdict(grant) for grant in grants],
+        "privilege_path_count": len(paths),
+        "privilege_paths": [asdict(path) for path in paths],
+        "graph_persistence": "inventory_relationships_only",
+        "hypotheses_persisted_as_attack_graph_edges": False,
+    }
