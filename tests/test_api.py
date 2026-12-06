@@ -2507,7 +2507,7 @@ def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
     assert plan["status"] == "ready_for_analysis"
 
     payload = {
-        "target": "kubernetes://handoff-cluster",
+        "target": "198.51.100.57",
         "tool_id": "kubectl",
         "idempotency_key": "core-plan-handoff-001",
         "created_by": "handoff-operator",
@@ -2548,7 +2548,11 @@ def test_core_operation_plan_handoff_rejects_unready_plan() -> None:
     project = client.post("/v1/projects", json={"name": "Unready Core handoff"}).json()
     engagement = client.post(
         f"/v1/projects/{project['project_id']}/engagements",
-        json={"name": "Missing prerequisites", "scope_mode": "unscoped"},
+        json={
+            "name": "Missing prerequisites",
+            "scope_mode": "unscoped",
+            "assessment_profile": "gray_box",
+        },
     ).json()
     base = f"/v1/engagements/{engagement['engagement_id']}"
     planned = client.post(
