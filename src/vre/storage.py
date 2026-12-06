@@ -676,7 +676,7 @@ def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, in
         )
         container_imports = load_docker_imports(
             table="container_inventory_imports",
-            expected_media_type="application/vnd.appt.docker-inventory+json",
+            expected_media_type="application/vnd.aptt.docker-inventory+json",
             count_column="container_count",
             model_type=DockerInventory,
         )
