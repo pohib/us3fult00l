@@ -493,11 +493,17 @@ class MainWindow(QMainWindow):
         self.core_evidence_json.setPlaceholderText(
             '["kubernetes.inventory", "kubernetes.audit_events"]'
         )
-        self.core_evidence_json.setMaximumHeight(110)
+        self.core_evidence_json.setMaximumHeight(90)
+        self.core_evidence_sources_json = QPlainTextEdit()
+        self.core_evidence_sources_json.setPlaceholderText(
+            '[{"source_type": "kubernetes_assessment_analysis", "source_id": "..."}]'
+        )
+        self.core_evidence_sources_json.setMaximumHeight(90)
+        form.addRow("Unverified evidence labels (JSON)", self.core_evidence_json)
+        form.addRow("Canonical evidence sources (JSON)", self.core_evidence_sources_json)
         form.addRow("Operation", self.core_operation_combo)
         form.addRow("Entry point", self.core_entry_point_input)
         form.addRow("Operator inputs (JSON)", self.core_inputs_json)
-        form.addRow("Available evidence (JSON)", self.core_evidence_json)
         page_layout.addLayout(form)
 
         self.core_operation_help = QLabel(
@@ -575,12 +581,19 @@ class MainWindow(QMainWindow):
         try:
             inputs = json.loads(self.core_inputs_json.toPlainText() or "{}")
             evidence = json.loads(self.core_evidence_json.toPlainText() or "[]")
+            evidence_sources = json.loads(
+                self.core_evidence_sources_json.toPlainText() or "[]"
+            )
             if not isinstance(inputs, dict):
                 raise ValueError("Operator inputs must be a JSON object.")
             if not isinstance(evidence, list) or any(
                 not isinstance(item, str) for item in evidence
             ):
-                raise ValueError("Available evidence must be a JSON string list.")
+                raise ValueError("Evidence labels must be a JSON string list.")
+            if not isinstance(evidence_sources, list) or any(
+                not isinstance(item, dict) for item in evidence_sources
+            ):
+                raise ValueError("Canonical evidence sources must be a JSON object list.")
         except (ValueError, json.JSONDecodeError) as exc:
             QMessageBox.warning(self, "Core Planner input", str(exc))
             return
@@ -594,6 +607,7 @@ class MainWindow(QMainWindow):
                 "entry_point": self.core_entry_point_input.text().strip(),
                 "inputs": inputs,
                 "evidence": evidence,
+                "evidence_sources": evidence_sources,
             },
         )
 

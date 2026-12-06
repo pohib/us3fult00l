@@ -16,7 +16,7 @@ def _disable_external_research(monkeypatch, tmp_path: Path) -> None:
 
 
 
-def test_cli_core_operation_registry_and_selected_operation_plan(capsys) -> None:
+def test_cli_core_operation_registry_and_selected_operation_plan(capsys, monkeypatch) -> None:
     from vre.main import run
     from vre.storage import create_engagement, create_project
 
@@ -36,18 +36,33 @@ def test_cli_core_operation_registry_and_selected_operation_plan(capsys) -> None
         scope_mode="unscoped",
         execution_impact_profile="passive",
     )
+    monkeypatch.setattr(
+        "vre.main.resolve_core_evidence_sources",
+        lambda engagement_id, sources, load_kubernetes_analysis: {
+            "kubernetes.inventory": {
+                "resolver": "test", "sources": [{"source_id": "analysis-cli"}]
+            },
+            "kubernetes.rbac_bindings": {
+                "resolver": "test", "sources": [{"source_id": "analysis-cli"}]
+            },
+            "kubernetes.audit_events": {
+                "resolver": "test", "sources": [{"source_id": "analysis-cli"}]
+            },
+        },
+    )
     run([
         "operations", "plan",
         "--engagement-id", engagement.engagement_id,
         "--operation-id", "kubernetes.rbac_path_review",
         "--entry-point", "kubernetes_inventory",
         "--inputs-json", '{"cluster_id":"cluster-cli"}',
-        "--evidence-json",
-        '["kubernetes.inventory","kubernetes.rbac_bindings","kubernetes.audit_events"]',
+        "--evidence-json", "[]",
+        "--evidence-sources-json",
+        '[{"source_type":"kubernetes_assessment_analysis","source_id":"analysis-cli"}]',
     ])
     plan = json.loads(capsys.readouterr().out)
-    assert plan["status"] == "needs_prerequisites"
-    assert {item["key"] for item in plan["unverified_evidence_claims"]} == {
+    assert plan["status"] == "ready_for_analysis"
+    assert {item["key"] for item in plan["verified_evidence"]} == {
         "kubernetes.inventory",
         "kubernetes.rbac_bindings",
         "kubernetes.audit_events",

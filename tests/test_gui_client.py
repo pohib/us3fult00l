@@ -269,7 +269,11 @@ def test_gui_core_planner_loads_registry_and_accepts_arbitrary_operation(monkeyp
     from vre.gui.window import MainWindow
 
     application = QApplication.instance() or QApplication([])
-    monkeypatch.setattr(MainWindow, "_request", lambda *_args, **_kwargs: None)
+    requests = []
+    monkeypatch.setattr(
+        MainWindow, "_request",
+        lambda *args, **kwargs: requests.append((args, kwargs)),
+    )
     window = MainWindow(base_url="http://127.0.0.1:8765", token="test-token")
     window._core_operations_received({
         "operations": [{
@@ -294,6 +298,14 @@ def test_gui_core_planner_loads_registry_and_accepts_arbitrary_operation(monkeyp
     assert window.core_entry_point_input.text() == "kubernetes_cluster"
     assert "kubernetes.audit_events" in window.core_operation_help.text()
     assert window.core_plan_button.text() == "Evaluate selected operation"
+    assert window.core_evidence_sources_json is not None
+    window.core_evidence_sources_json.setPlainText(
+        '[{"source_type":"kubernetes_assessment_analysis","source_id":"analysis-gui"}]'
+    )
+    window._evaluate_core_operation()
+    assert requests[-1][1]["payload"]["evidence_sources"][0]["source_id"] == (
+        "analysis-gui"
+    )
     window.close()
     assert application is not None
 

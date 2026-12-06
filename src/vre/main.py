@@ -20,6 +20,7 @@ from vre.api.schemas import AnalyzeRequest
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
+from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport, ServiceResearch
 from vre.core.operations import build_operation_plan, list_core_operations
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
@@ -251,6 +252,7 @@ def _build_parser() -> argparse.ArgumentParser:
     operation_plan.add_argument("--entry-point", required=True)
     operation_plan.add_argument("--inputs-json", default="{}")
     operation_plan.add_argument("--evidence-json", default="[]")
+    operation_plan.add_argument("--evidence-sources-json", default="[]")
 
     tools = subparsers.add_parser("tools", help="Inspect declared tool capabilities.")
     tool_sub = tools.add_subparsers(dest="tools_action")
@@ -1119,18 +1121,31 @@ def run(argv: Sequence[str] | None = None) -> None:
                     raise ValueError("Engagement is not active.")
                 inputs = json.loads(args.inputs_json)
                 evidence = json.loads(args.evidence_json)
+                evidence_sources = json.loads(args.evidence_sources_json)
                 if not isinstance(inputs, dict):
                     raise ValueError("--inputs-json must contain a JSON object.")
                 if not isinstance(evidence, list) or any(
                     not isinstance(item, str) for item in evidence
                 ):
                     raise ValueError("--evidence-json must contain a JSON string list.")
+                if not isinstance(evidence_sources, list) or any(
+                    not isinstance(item, dict) for item in evidence_sources
+                ):
+                    raise ValueError(
+                        "--evidence-sources-json must contain a JSON object list."
+                    )
+                verified_evidence = resolve_core_evidence_sources(
+                    args.engagement_id,
+                    evidence_sources,
+                    load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+                )
                 plan = build_operation_plan(
                     engagement=engagement.model_dump(mode="json"),
                     operation_id=args.operation_id,
                     entry_point=args.entry_point,
                     inputs=inputs,
                     evidence=evidence,
+                    verified_evidence=verified_evidence,
                 )
                 print(json.dumps(plan, ensure_ascii=False, indent=2))
             else:

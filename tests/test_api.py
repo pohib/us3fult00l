@@ -2354,3 +2354,95 @@ def test_kubernetes_unified_analysis_api_rejects_naive_capture_times() -> None:
     )
     assert response.status_code == 409
 
+
+
+def test_core_operation_plan_resolves_engagement_scoped_kubernetes_analysis(monkeypatch) -> None:
+    project = client.post("/v1/projects", json={"name": "Verified Core evidence"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Verified Kubernetes evidence",
+            "assessment_profile": "gray_box",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    analysis_id = "analysis-core-evidence-001"
+    record = {
+        "analysis_id": analysis_id,
+        "engagement_id": engagement["engagement_id"],
+        "cluster_id": "cluster-core-evidence",
+        "analysis_sha256": "a" * 64,
+        "previous_source_sha256": "b" * 64,
+        "current_source_sha256": "c" * 64,
+        "audit_source_sha256": "d" * 64,
+        "analyzer_version": "1.0",
+        "analysis": {
+            "analysis_type": "kubernetes_inventory_rbac_temporal",
+            "inventory": {"previous": {}, "current": {}},
+            "rbac_analysis": {},
+            "audit_analysis": {},
+            "workload_changes": {},
+            "findings_created": False,
+            "attack_graph_edges_created": False,
+        },
+    }
+    monkeypatch.setattr(
+        "vre.api.app.get_kubernetes_assessment_analysis",
+        lambda engagement_id, requested_id: (
+            record if engagement_id == record["engagement_id"]
+            and requested_id == analysis_id else None
+        ),
+    )
+    response = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/operation-plan",
+        json={
+            "operation_id": "kubernetes.rbac_path_review",
+            "entry_point": "kubernetes_cluster",
+            "inputs": {"cluster_id": "cluster-core-evidence"},
+            "evidence_sources": [{
+                "source_type": "kubernetes_assessment_analysis",
+                "source_id": analysis_id,
+            }],
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ready_for_analysis"
+    assert body["missing_prerequisites"] == []
+    assert {item["key"] for item in body["verified_evidence"]} == {
+        "kubernetes.inventory",
+        "kubernetes.rbac_bindings",
+        "kubernetes.audit_events",
+        "kubernetes.workload_snapshots",
+    }
+    assert all(
+        item["sources"][0]["analysis_integrity_verified"] is True
+        for item in body["verified_evidence"]
+    )
+
+
+def test_core_operation_plan_rejects_cross_engagement_evidence_source(monkeypatch) -> None:
+    project = client.post("/v1/projects", json={"name": "Foreign evidence"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={"name": "Evidence isolation", "scope_mode": "unscoped"},
+    ).json()
+    monkeypatch.setattr(
+        "vre.api.app.get_kubernetes_assessment_analysis",
+        lambda _engagement_id, _analysis_id: None,
+    )
+    response = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/operation-plan",
+        json={
+            "operation_id": "kubernetes.rbac_path_review",
+            "entry_point": "kubernetes_cluster",
+            "inputs": {"cluster_id": "foreign-cluster"},
+            "evidence_sources": [{
+                "source_type": "kubernetes_assessment_analysis",
+                "source_id": "foreign-analysis",
+            }],
+        },
+    )
+    assert response.status_code == 422

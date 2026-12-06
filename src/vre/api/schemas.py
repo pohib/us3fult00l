@@ -163,6 +163,13 @@ class TaskTransitionRequest(BaseModel):
 
 
 
+class CoreEvidenceSourceReference(BaseModel):
+    """Reference one immutable, engagement-scoped source record."""
+
+    source_type: Literal["kubernetes_assessment_analysis"]
+    source_id: str = Field(min_length=1, max_length=128)
+
+
 class CoreOperationPlanRequest(BaseModel):
     """Select one Core operation from an arbitrary lifecycle entry point."""
 
@@ -171,6 +178,9 @@ class CoreOperationPlanRequest(BaseModel):
     inputs: dict[str, object] = Field(default_factory=dict)
     # Compatibility labels are not trusted evidence and cannot satisfy prerequisites.
     evidence: list[str] = Field(default_factory=list, max_length=500)
+    evidence_sources: list[CoreEvidenceSourceReference] = Field(
+        default_factory=list, max_length=100
+    )
 
 
 class CweHypothesisCreateRequest(BaseModel):

@@ -1543,3 +1543,12 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - Backward provider branches disclose accepted entry points and the provider operation's own missing input/evidence prerequisites.
 - Added regression coverage for caller-asserted evidence, trusted evidence, and provider prerequisite disclosure.
 - Remaining: implement canonical resolver adapters for task artifacts, Kubernetes inventory/analysis, saved reports and SBOM records; persist plans and connect Task → Result → Evidence → Replanning.
+
+
+### Canonical Kubernetes evidence resolution for Core Planner — 2026-12-06
+
+- Added an engagement-scoped evidence-source reference for immutable Kubernetes assessment analyses. The API and CLI use the same resolver; the GUI submits the same source-reference structure through the API.
+- The resolver accepts no caller-selected evidence key. It derives supported keys only from the persisted analysis shape and storage lookup scoped to the current engagement.
+- The storage retrieval path verifies the persisted analysis JSON digest. The resolver preserves the original inventory/audit source digests and explicitly records that those raw digests were verified at ingestion rather than recomputed (raw source documents are not retained in the analysis history).
+- Inventory, RBAC bindings, audit events and workload snapshots can now satisfy corresponding planner prerequisites when present in the persisted analysis.
+- Task artifacts, saved reports, SBOM artifacts and other domains remain unsupported as trusted Core evidence sources until their own semantic mapping and provenance rules are implemented.

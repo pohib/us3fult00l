@@ -40,6 +40,7 @@ from vre.api.schemas import (
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.exceptions import ScanParseError
+from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.models import ResearchReport, ServiceResearch
 from vre.core.operations import build_operation_plan, list_core_operations
 from vre.core.planner import build_engagement_follow_up_plan
@@ -980,6 +981,11 @@ def engagement_operation_plan_endpoint(
             entry_point=request.entry_point,
             inputs=request.inputs,
             evidence=request.evidence,
+            verified_evidence=resolve_core_evidence_sources(
+                engagement_id,
+                [item.model_dump(mode="json") for item in request.evidence_sources],
+                load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+            ),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

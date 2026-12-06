@@ -895,3 +895,12 @@ Tests cover the pure Core planner and API entry points, including profile/impact
 
 
 The operation registry is now also exposed through the headless CLI (aptt operations list and aptt operations plan). CLI and API both call the same pure Core builder; CLI tests verify a direct Kubernetes entry point and confirm that planning does not automatically execute work. GUI selection remains outstanding.
+
+
+## Canonical Kubernetes evidence resolution for Core Planner — 2026-12-06
+
+- Added a shared resolver for engagement-scoped immutable Kubernetes assessment-analysis references.
+- The resolver does not accept a caller-selected evidence key. It derives inventory, RBAC-binding, audit-event and workload-snapshot keys from the stored analysis structure, after the storage loader has enforced engagement ownership and verified the stored analysis digest.
+- The returned provenance distinguishes integrity of the persisted analysis result from raw source digest handling: source document digests were recorded at ingestion and are not recomputed because raw documents are not retained in the history table.
+- API, CLI and GUI now expose the same source-reference flow. Legacy evidence labels remain unverified and cannot satisfy prerequisites.
+- Still open: trusted resolution for task artifacts (including semantic review), saved scan reports, SBOMs and additional domains; persistent operation plans; Task → Result → Evidence → Replanning.
