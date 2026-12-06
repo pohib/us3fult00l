@@ -706,6 +706,15 @@ def engagement_evidence_gaps_endpoint(
                     "latest_source_record_id": record["analysis_id"],
                     "latest_source_record_sha256": record["analysis_sha256"],
                 })
+    for gap in gaps:
+        if "latest_source_record_type" in gap:
+            gap["source_record_type"] = gap["latest_source_record_type"]
+            gap["source_record_id"] = gap["latest_source_record_id"]
+            gap["source_record_sha256"] = gap["latest_source_record_sha256"]
+            if gap["latest_source_record_type"] == "scan_report":
+                gap["report_id"] = int(gap["latest_source_record_id"])
+        elif "latest_source_record_type" not in gap and cluster_id is None:
+            continue
     gaps.sort(
         key=lambda item: (
             str(item.get("last_seen_at") or item.get("updated_at") or ""),
