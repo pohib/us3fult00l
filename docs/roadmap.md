@@ -1428,3 +1428,4 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Correlate imported Pods to workload candidates through explicit UID ownerReference chains and retain observed Pod ServiceAccount references separately from the desired template identity.
 - [x] Resolve known workload targets across namespaces for ClusterRoleBinding grants while retaining RoleBinding namespace boundaries.
 - [ ] Diff workload templates across snapshots and correlate accepted mutations with admission decisions, controller reconciliation, newly created Pods, and runtime identity evidence.
+- [x] Preserve template `automountServiceAccountToken` and report current owner-correlated Pod token-mount configuration without inferring token availability or use.
