@@ -958,6 +958,14 @@ def _is_loopback_host(host: str) -> bool:
 def run(argv: Sequence[str] | None = None) -> None:
     parser = _build_parser()
     args = parser.parse_args(argv)
+    if args.command is None:
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            from vre.cli.workspace import run_interactive_workspace
+
+            run_interactive_workspace()
+        else:
+            parser.print_help()
+        return
     if args.command == "kb":
         from vre.knowledge_base_cli import run_kb_cli
 

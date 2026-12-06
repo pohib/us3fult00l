@@ -1309,3 +1309,6 @@ CI run [47714545784](https://github.com/pohib/us3fult00l/actions/runs/4771454578
 
 
 CI follow-up: run [47715160277](https://github.com/pohib/us3fult00l/actions/runs/47715160277) passed PostgreSQL schema, Windows installer, and fuzz-smoke. Quality reached pytest and reported **832 passed, 1 failed, 3 warnings**. The sole failure was the Stealth Strategy snapshot test creating a default scoped Engagement without a Scope policy before creating a task; the fixture now explicitly uses unscoped mode because this storage test is isolating strategy snapshot/version behavior, not Scope enforcement. Full quality rerun is pending.
+
+
+CLI-UX-1 implementation update: bare `aptt` now opens an initial interactive workspace only when both stdin and stdout are TTYs; non-TTY invocations retain argparse help and never block. The workspace supports Project selection/creation, Engagement selection/creation with independent assessment/operating/scope/impact choices, and read-only tool capability browsing. It calls existing storage and registry services and does not start the API. Active context is currently session-local and resets on exit; persistent context, Scope policy editor, Planner, task operations, and richer terminal UI are not yet implemented. Tests cover the menu exit path and initial Project/Engagement flow.
