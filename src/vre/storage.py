@@ -545,6 +545,13 @@ def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, in
                 or hashlib.sha256(bytes(raw_content)).hexdigest() != row["sbom_sha256"]
             ):
                 raise RuntimeError("Stored SBOM artifact failed runtime attribution integrity checks.")
+            # Legacy SBOM rows created before normalized metadata integrity
+            # hashes were introduced remain readable but cannot be used for joins.
+            if (
+                row["normalized_report_sha256"] is None
+                or row["document_sha256"] is None
+            ):
+                continue
             if (
                 not isinstance(row["sbom_sha256"], str)
                 or not digest_pattern.fullmatch(row["sbom_sha256"])
@@ -729,10 +736,20 @@ def recompute_runtime_component_attributions(engagement_id: str) -> dict[str, in
                         if source_asset_id is None or target_asset_id is None:
                             missing_asset_bindings += 1
                             continue
+                        components_sha256 = hashlib.sha256(
+                            json.dumps(
+                                [
+                                    component.model_dump(mode="json")
+                                    for component in sbom["components"]
+                                ],
+                                sort_keys=True,
+                                separators=(",", ":"),
+                            ).encode("utf-8")
+                        ).hexdigest()
                         provenance_key = {
                             "sbom_source_sha256": sbom["source_sha256"],
                             "sbom_document_sha256": sbom["document_sha256"],
-                            "sbom_normalized_report_sha256": sbom["normalized_report_sha256"],
+                            "sbom_components_sha256": components_sha256,
                             "image_source_sha256": image_import["source_sha256"],
                             "image_artifact_sha256": image_import["artifact_sha256"],
                             "container_source_sha256": container_import["source_sha256"],
