@@ -4789,7 +4789,7 @@ def resolve_core_task_artifact_evidence(
         rows = connection.execute(
             "SELECT r.review_id, r.plan_id, r.task_id, r.artifact_id, r.evidence_category, "
             "r.artifact_sha256, r.actor, r.created_at, a.content, a.sha256, a.size_bytes, "
-            "t.status, t.input_json FROM core_task_artifact_reviews r "
+            "t.status, t.target, t.input_json FROM core_task_artifact_reviews r "
             "JOIN task_artifacts a ON a.artifact_id = r.artifact_id "
             "JOIN tasks t ON t.task_id = r.task_id WHERE r.engagement_id = ? "
             "ORDER BY r.created_at, r.review_id", (engagement_id,),
@@ -4829,6 +4829,7 @@ def resolve_core_task_artifact_evidence(
             if isinstance(row["created_at"], datetime) else row["created_at"],
             "operation_id": lineage.get("operation_id"),
             "entry_point": lineage.get("entry_point"),
+            "target": row["target"],
             "cluster_id": (
                 task_input.get("operator_inputs", {}).get("cluster_id")
                 if isinstance(task_input.get("operator_inputs"), dict)
