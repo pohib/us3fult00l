@@ -1516,3 +1516,6 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 
 - [x] Add integrity-checked, append-only attachment of same-engagement immutable Task artifacts to Evidence Gaps.
 - [ ] Implement evidence sufficiency evaluation against each gap's required-evidence list and analyst review before allowing `resolved`.
+
+
+> **Implementation progress (2026-12-06, Kubernetes evidence normalization):** The persistent engagement Evidence Gap ingestion boundary now maps Kubernetes `missing_evidence` into canonical `required_evidence` and preserves cluster, RBAC path, actor/target and exact evidence-reference provenance. API regression coverage verifies the canonical record before task handoff. This closes a data-loss defect in the Kubernetes → shared registry adapter; the engagement-wide Core Planner, cross-domain arbitration and arbitrary-entry workflow remain open.

@@ -861,3 +861,13 @@ The expanded regression set also verifies that a child event with the right UID 
 - Attachment verifies the artifact belongs to a task in the same engagement and recomputes SHA-256 over stored bytes before recording the reference.
 - Each attachment is an `evidence_attached` event carrying task/artifact identity, source digest, actor, and review note. It does not mutate gap status, satisfy required-evidence semantics automatically, confirm a vulnerability, or create Attack Graph edges.
 - Evidence sufficiency review and a controlled `resolved` transition remain intentionally unimplemented; a human or future review policy must evaluate whether attached material actually satisfies each required evidence item.
+
+
+## Kubernetes → shared Evidence Gap normalization — 2026-12-06
+
+- Fixed the ingestion boundary between the Kubernetes deterministic planner and the engagement-wide Evidence Gap registry.
+- Kubernetes planner records express evidence requirements as `missing_evidence`; the canonical registry contract uses `required_evidence`. Ingestion now normalizes both forms instead of silently persisting an empty requirement list.
+- Preserved Kubernetes-specific provenance fields (cluster, path kind, actor, target, namespace and exact binding/role/rule references) inside the canonical provenance object.
+- Rejects malformed non-object provenance and non-list evidence requirements rather than serializing invalid shapes.
+- Added an API regression fixture that verifies canonical registry retrieval retains the requirements and provenance before the normal operator-selected Task bridge is used.
+- This is a prerequisite for the still-open engagement-wide Core Planner integration; it does not yet implement cross-domain recommendation arbitration, arbitrary entry-point planning, scope enforcement, or task automation.

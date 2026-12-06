@@ -3977,11 +3977,26 @@ def sync_engagement_evidence_gaps(
                 raise ValueError("Evidence gap status is invalid.")
             if gap.get("confirmation_status", "not_confirmed") != "not_confirmed":
                 raise ValueError("Evidence gap ingestion cannot confirm vulnerabilities.")
+            source_provenance = gap.get("provenance", {})
+            if not isinstance(source_provenance, dict):
+                raise ValueError("Evidence gap provenance must be a JSON object.")
+            normalized_provenance = dict(source_provenance)
+            for field in (
+                "cluster_id", "path_kind", "actor", "target",
+                "target_namespace", "evidence_refs",
+            ):
+                if field in gap:
+                    normalized_provenance.setdefault(field, gap[field])
+            required_evidence = gap.get(
+                "required_evidence", gap.get("missing_evidence", [])
+            )
+            if not isinstance(required_evidence, list):
+                raise ValueError("Evidence gap required evidence must be a list.")
             payloads = {
                 "subject_refs_json": gap.get("subject_refs", []),
-                "required_evidence_json": gap.get("required_evidence", []),
+                "required_evidence_json": required_evidence,
                 "conditions_json": gap.get("conditions", []),
-                "provenance_json": gap.get("provenance", {}),
+                "provenance_json": normalized_provenance,
             }
             encoded = {
                 key: json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

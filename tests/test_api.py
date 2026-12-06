@@ -1788,6 +1788,17 @@ def test_evidence_gap_task_bridge_uses_normal_task_policy(monkeypatch) -> None:
         "gap_id": "gap-k8s-001",
         "domain": "kubernetes_rbac",
         "source_ref": "kubernetes://cluster-a/assessment",
+        "cluster_id": "cluster-a",
+        "path_kind": "read_secrets",
+        "actor": "system:serviceaccount:apps:worker",
+        "target": "secrets",
+        "target_namespace": "apps",
+        "evidence_refs": {"binding_uids": ["binding-uid-1"]},
+        "missing_evidence": [
+            "independent authorization decision",
+            "runtime ServiceAccount identity",
+        ],
+        "conditions": ["static RBAC configuration only"],
         "status": "unresolved",
         "confirmation_status": "not_confirmed",
     }
@@ -1800,6 +1811,19 @@ def test_evidence_gap_task_bridge_uses_normal_task_policy(monkeypatch) -> None:
             "cluster_id": "cluster-a",
         }],
     )
+    projected = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}/evidence-gaps"
+    )
+    assert projected.status_code == 200
+    canonical_gap = next(
+        item for item in projected.json()["gaps"]
+        if item["gap_id"] == "gap-k8s-001"
+    )
+    assert canonical_gap["required_evidence"] == gap["missing_evidence"]
+    assert canonical_gap["provenance"]["cluster_id"] == "cluster-a"
+    assert canonical_gap["provenance"]["path_kind"] == "read_secrets"
+    assert canonical_gap["provenance"]["evidence_refs"] == gap["evidence_refs"]
+
     payload = {
         "task_type": "kubernetes_evidence_collection",
         "target": "198.51.100.55",
