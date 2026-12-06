@@ -216,3 +216,19 @@ def test_kubernetes_assessment_embeds_planner_output_from_current_rbac_snapshot(
     assert planner["attack_graph_edges_created"] is False
     assert result["findings_created"] is False
     assert result["attack_graph_edges_created"] is False
+
+
+def test_kubernetes_planner_does_not_claim_coverage_from_empty_evidence() -> None:
+    analysis = _analysis()
+    analysis["rbac_analysis"]["privilege_paths"] = []
+    analysis["controller_analysis"]["chains"] = []
+
+    result = build_kubernetes_follow_up_plan(analysis)
+
+    assert result["gap_count"] == 0
+    assert result["coverage"]["overall_status"] == "partial"
+    assert all(
+        item["status"] == "partial"
+        and item["evidence_record_count"] == 0
+        for item in result["coverage"]["dimensions"]
+    )
