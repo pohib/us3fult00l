@@ -1650,6 +1650,7 @@ def test_kubernetes_assessment_history_is_immutable_and_engagement_scoped() -> N
     )
     assert loaded is not None
     assert loaded["analysis"] == analysis
+    assert loaded["analysis_sha256"] == saved["analysis_sha256"]
     assert loaded["created_by"] == "analyst"
     assert get_kubernetes_assessment_analysis(
         str(uuid4()), saved["analysis_id"]
