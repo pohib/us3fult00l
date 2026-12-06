@@ -3600,7 +3600,7 @@ def test_web_report_resolver_rejects_mixed_origins_and_relative_urls() -> None:
 def test_sbom_import_persists_document_to_component_membership_without_image_digest() -> None:
     import json
 
-    from vre.storage import create_engagement, create_project, _connect
+    from vre.storage import _connect, create_engagement, create_project
 
     project = create_project("SBOM membership graph")
     engagement = create_engagement(project.project_id, "SBOM component inventory")

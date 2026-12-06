@@ -622,6 +622,7 @@ def save_report(report: ResearchReport) -> int:
         if (
             report.engagement_id is not None
             and report.sbom_document is not None
+            and report.source_content is not None
             and report.source_sha256 is not None
         ):
             sbom_asset, _ = _persist_asset_observation(
