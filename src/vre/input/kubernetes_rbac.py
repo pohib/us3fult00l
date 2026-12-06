@@ -111,6 +111,10 @@ def _risk_indicators(*, api_groups: tuple[str, ...], resources: tuple[str, ...],
         risks.append("read_secrets")
     if core_api and _matches(resources, "pods/exec") and _matches(verbs, "create"):
         risks.append("pod_exec")
+    if core_api and _matches(resources, "pods/ephemeralcontainers") and any(
+        _matches(verbs, verb) for verb in ("update", "patch")
+    ):
+        risks.append("pod_ephemeral_container_injection")
     if core_api and _matches(resources, "pods") and _matches(verbs, "create"):
         risks.append("create_pods")
     if core_api and _matches(resources, "serviceaccounts/token") and _matches(verbs, "create"):
@@ -293,6 +297,62 @@ def analyze_kubernetes_privilege_paths(
                      "Command execution does not itself prove access to the Pod's API token."),
                     ("runtime Pod/container state at assessment time",
                      "exec authorization/admission and execution result") + token_missing)
+
+        if "pod_ephemeral_container_injection" in grant.risk_indicators:
+            targets = [pod for pod in pods if any(
+                grant_allows_resource(
+                    grant, verb=verb, api_group="", resource="pods/ephemeralcontainers",
+                    namespace=pod.namespace, resource_name=pod.name,
+                )
+                for verb in ("update", "patch")
+            )]
+            if not targets:
+                for target_name in grant.resource_names or (None,):
+                    allowed_verbs = tuple(
+                        verb for verb in ("update", "patch")
+                        if grant_allows_resource(
+                            grant, verb=verb, api_group="", resource="pods/ephemeralcontainers",
+                            namespace=grant.binding_namespace, resource_name=target_name,
+                        )
+                    )
+                    if allowed_verbs:
+                        add(
+                            "pod_ephemeral_container_injection", "Pod", target_name,
+                            grant.binding_namespace,
+                            tuple(f"{verb} pods/ephemeralcontainers (core API group)"
+                                  for verb in allowed_verbs),
+                            ("A matching existing Pod is required; ephemeral containers are "
+                             "added through a dedicated Pod subresource.",
+                             "Admission policy and Pod Security admission may reject the "
+                             "ephemeral container specification.",
+                             "An injected container can inspect the Pod's shared namespaces "
+                             "or mounted resources depending on Pod configuration."),
+                            ("target Pod identity and current runtime state",
+                             "ephemeral container specification and admission result",
+                             "successful container start and resulting access"),
+                        )
+            for pod in targets:
+                allowed_verbs = tuple(
+                    verb for verb in ("update", "patch")
+                    if grant_allows_resource(
+                        grant, verb=verb, api_group="", resource="pods/ephemeralcontainers",
+                        namespace=pod.namespace, resource_name=pod.name,
+                    )
+                )
+                add(
+                    "pod_ephemeral_container_injection", "Pod", pod.name, pod.namespace,
+                    tuple(f"{verb} pods/ephemeralcontainers (core API group)"
+                          for verb in allowed_verbs),
+                    ("Ephemeral containers can be added to an existing Pod without changing "
+                     "the ordinary Pod update permissions.",
+                     "Admission policy, Pod Security admission, container runtime, and "
+                     "the requested debug-container configuration determine feasibility.",
+                     "Process visibility and access to mounted resources depend on Pod "
+                     "namespace sharing and volume configuration."),
+                    ("current Pod runtime state",
+                     "ephemeral container specification and admission result",
+                     "successful container start and resulting access"),
+                )
 
         if "read_secrets" in grant.risk_indicators:
             target_namespace = (
