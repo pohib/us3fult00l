@@ -1222,7 +1222,7 @@ def test_kubernetes_constrained_impersonation_pairs_exact_subject_and_action_sco
     assert all(path.status == "potential" for path in candidates)
 
 
-def test_kubernetes_constrained_serviceaccount_identity_and_action_use_distinct_namespaces() -> None:
+def test_kubernetes_constrained_sa_identity_action_namespaces() -> None:
     from vre.input.kubernetes_rbac import (
         analyze_kubernetes_privilege_paths,
         analyze_kubernetes_rbac,
