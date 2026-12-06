@@ -573,10 +573,11 @@ The public identity has already moved to APTT, but the internal src/vre namespac
 
 ## Implementation order
 1. Complete Milestone 7 (Guided follow-up reconnaissance) in APTT Core.
-2. Revisit and complete every remaining unchecked item in Milestones 0–6 in dependency order.
-3. Complete Milestone 8 (local LLM integration) only after the standalone application, its workflows, reports, and tests are stable and polished.
+2. Revisit and complete every remaining required unchecked item in Milestones 0–6 in dependency order.
+3. Complete the standalone product gates: Core/CLI headless parity, supported workflow integration and recovery, then the deferred Tauri 2 + React + TypeScript GUI migration and autonomous native desktop packaging.
+4. Complete Milestone 8 (optional local LLM integration) only after the standalone application, its Core workflows, CLI, GUI, reports, security gates, and tests are stable and accepted.
 
-Milestone 8 must not become a prerequisite for any core APTT capability.
+Do not expand GUI features or begin the Tauri migration before steps 1–2 and the documented Core exit gates are met. The existing PySide6 client is transitional and receives only critical fixes/maintenance until then. Milestone 8 must not become a prerequisite for any core APTT capability.
 
 ## Implementation snapshot — 2026-12-04
 
