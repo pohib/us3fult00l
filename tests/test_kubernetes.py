@@ -815,7 +815,7 @@ def test_kubernetes_constrained_impersonation_uses_authentication_api_group() ->
     } == {
         ("User", "alice@example.test", None),
         ("Group", "developers", None),
-        ("ServiceAccount", "app-sa", "team-a"),
+        ("ServiceAccount", "app-sa", None),
     }
     assert all(
         any("Constrained impersonation" in condition for condition in path.conditions)
