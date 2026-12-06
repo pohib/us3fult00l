@@ -310,6 +310,18 @@ def _build_parser() -> argparse.ArgumentParser:
     tool_list.add_argument("--import-format")
     tool_list.add_argument("--json", action="store_true", help="Print JSON.")
 
+    context = subparsers.add_parser(
+        "context", help="Show, select, or clear the active local workspace context."
+    )
+    context_sub = context.add_subparsers(dest="context_action")
+    context_sub.add_parser("show", help="Show the active Project and Engagement.")
+    context_use = context_sub.add_parser(
+        "use", help="Select an active Project and optional Engagement."
+    )
+    context_use.add_argument("--project-id", required=True)
+    context_use.add_argument("--engagement-id")
+    context_sub.add_parser("clear", help="Clear the active local workspace context.")
+
     projects = subparsers.add_parser("projects", help="Manage project workspaces.")
     project_sub = projects.add_subparsers(dest="project_action")
     project_create = project_sub.add_parser("create", help="Create a project.")
@@ -1747,6 +1759,60 @@ def run(argv: Sequence[str] | None = None) -> None:
         except (OSError, UnicodeError, ScanParseError, ValueError, json.JSONDecodeError) as exc:
             print(f"aptt: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
+        return
+    if args.command == "context":
+        from vre.cli.context import WorkspaceContext, WorkspaceContextStore
+
+        store = WorkspaceContextStore()
+        if args.context_action == "clear":
+            store.clear()
+            print("Active workspace context cleared.")
+        elif args.context_action == "use":
+            project = get_project(args.project_id)
+            if project is None:
+                print("aptt: project was not found", file=sys.stderr)
+                raise SystemExit(2)
+            engagement = None
+            if args.engagement_id:
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None or engagement.project_id != project.project_id:
+                    print(
+                        "aptt: engagement was not found in the selected project",
+                        file=sys.stderr,
+                    )
+                    raise SystemExit(2)
+            store.save(
+                WorkspaceContext(
+                    project_id=project.project_id,
+                    engagement_id=engagement.engagement_id if engagement else None,
+                )
+            )
+            print(
+                f"Active Project: {project.name}"
+                + (f" | Engagement: {engagement.name}" if engagement else "")
+            )
+        elif args.context_action == "show":
+            selected = store.load()
+            project = get_project(selected.project_id) if selected.project_id else None
+            engagement = (
+                get_engagement(selected.engagement_id) if selected.engagement_id else None
+            )
+            if project is None and selected.project_id:
+                store.clear()
+                selected = WorkspaceContext()
+            elif engagement is None or (
+                project is not None and engagement.project_id != project.project_id
+            ):
+                if selected.engagement_id:
+                    selected = WorkspaceContext(project_id=project.project_id if project else None)
+                    store.save(selected)
+                engagement = None
+            print(
+                f"Project: {project.name if project else 'Not selected'}"
+                f" | Engagement: {engagement.name if engagement else 'Not selected'}"
+            )
+        else:
+            parser.parse_args(["context", "--help"])
         return
     if args.command == "projects":
         if args.project_action == "create":
