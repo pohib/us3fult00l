@@ -3928,7 +3928,7 @@ def sync_engagement_evidence_gaps(
     source_record_id: str,
     source_record_sha256: str,
     actor: str = "evidence_ingestion",
-) -> list[dict[str, object]]:
+) -> None:
     """Upsert observed gap snapshots without overwriting analyst lifecycle decisions."""
     normalized_actor = actor.strip()
     if not normalized_actor or len(normalized_actor) > 256:
@@ -4070,9 +4070,6 @@ def sync_engagement_evidence_gaps(
                     source_record_sha256, now,
                 ),
             )
-    return list_engagement_evidence_gaps(engagement_id, limit=2000)
-
-
 def list_engagement_evidence_gaps(
     engagement_id: str, *, status: str | None = None, limit: int = 500
 ) -> list[dict[str, object]]:
