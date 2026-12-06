@@ -4691,7 +4691,9 @@ def review_core_task_artifact(
         decision == "accepted"
         and evidence_category not in set(allowed_categories)
     ):
-        raise ValueError("Accepted artifact requires an evidence category produced by this operation.")
+        raise ValueError(
+            "Accepted artifact requires an evidence category produced by this operation."
+        )
     if decision == "rejected" and evidence_category is not None:
         raise ValueError("Rejected artifact cannot be assigned an evidence category.")
     plan = get_core_operation_plan(engagement_id, plan_id)
