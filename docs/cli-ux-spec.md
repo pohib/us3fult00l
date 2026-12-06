@@ -108,3 +108,8 @@ The interactive workspace now persists only the selected Project and optional En
 ## Scriptable active-context commands — implementation added (2026-12-07)
 
 The command interface now exposes `aptt context show`, `aptt context use --project-id ... [--engagement-id ...]`, and `aptt context clear`. Selection validates that the Project exists and that an optional Engagement belongs to that Project. The commands operate on the same local context file as the interactive workspace. This provides a non-interactive automation path; human-readable selectors and a shared application service remain future work.
+
+
+## Shared application context service — implementation added (2026-12-07)
+
+The persisted context model and atomic local store now live in `vre.application.context_store`. `WorkspaceContextService` resolves stored IDs against Projects and Engagements, validates ownership on selection, repairs stale Engagement references, and exposes clear/select/restore operations. The interactive CLI and explicit `aptt context` commands both consume this service; the old CLI module remains a compatibility re-export. This service is the intended reuse point for the future GUI.

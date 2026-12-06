@@ -1815,3 +1815,12 @@ The parser computes a canonical JSON SHA-256 for the validated payload. This is 
 - [x] Validate Project existence and Engagement-to-Project ownership before changing active context.
 - [ ] Move context resolution and persistence behind a reusable application service, then make CLI and GUI consume that service.
 - [ ] Support human-readable Project/Engagement selection for scripts without requiring UUIDs.
+
+
+### Shared workspace context service (2026-12-07)
+
+- [x] Move persisted context model/store into the application layer.
+- [x] Add shared service for select, restore, stale-reference repair, and clear.
+- [x] Route interactive workspace and `aptt context` commands through the shared service.
+- [ ] Add GUI consumption when the Core and CLI operator workflows are ready.
+- [ ] Add name-based selection and context-aware defaults for all applicable CLI operations.

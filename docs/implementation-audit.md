@@ -1336,3 +1336,8 @@ Regression coverage was added for round-trip persistence, clearing, malformed sc
 ## Explicit context command interface — implementation added, CI pending (2026-12-07)
 
 Added `aptt context show`, `aptt context use --project-id ... [--engagement-id ...]`, and `aptt context clear`. The commands share the interactive workspace context file. Selection checks Project existence and verifies that the optional Engagement belongs to the selected Project. Regression tests cover select/show, cross-Project rejection, and clear. The command surface is implemented, but the context logic is still wired at the CLI boundary rather than a reusable application service. CI for this combined change is pending; no readiness percentage change is claimed.
+
+
+## Shared application workspace context service — implementation added, CI pending (2026-12-07)
+
+Added `vre.application.context_store` and `vre.application.context.WorkspaceContextService`. Both interactive workspace restoration/persistence and `aptt context show/use/clear` now use the same application service. The service validates Project and Engagement ownership and repairs stale persisted Engagement references. Regression coverage added for selection/restoration, stale Engagement repair, and missing Project rejection. CLI compatibility exports remain in place. CI is pending; this is an interface foundation, not a GUI milestone or Core readiness increase.

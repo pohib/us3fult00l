@@ -274,3 +274,79 @@ def test_context_cli_clear_removes_selected_context(tmp_path, monkeypatch, capsy
 
     assert store.load() == WorkspaceContext()
     assert "cleared" in capsys.readouterr().out
+
+
+
+def test_application_context_service_selects_and_restores_context(tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from vre.application.context import WorkspaceContextService
+    from vre.application.context_store import WorkspaceContextStore
+
+    project = SimpleNamespace(project_id="project-a", name="Project A")
+    engagement = SimpleNamespace(
+        engagement_id="engagement-a",
+        project_id="project-a",
+        name="Engagement A",
+    )
+    service = WorkspaceContextService(
+        store=WorkspaceContextStore(tmp_path / "context.json"),
+        get_project=lambda identifier: project if identifier == "project-a" else None,
+        get_engagement=lambda identifier: (
+            engagement if identifier == "engagement-a" else None
+        ),
+    )
+
+    selected = service.select("project-a", "engagement-a")
+    restored = service.restore()
+
+    assert selected.project is project
+    assert selected.engagement is engagement
+    assert restored.context == selected.context
+    assert restored.project is project
+    assert restored.engagement is engagement
+
+
+def test_application_context_service_repairs_stale_engagement(tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from vre.application.context import WorkspaceContextService
+    from vre.application.context_store import WorkspaceContext, WorkspaceContextStore
+
+    project = SimpleNamespace(project_id="project-a", name="Project A")
+    other_engagement = SimpleNamespace(
+        engagement_id="engagement-b",
+        project_id="project-b",
+        name="Wrong Project",
+    )
+    store = WorkspaceContextStore(tmp_path / "context.json")
+    store.save(WorkspaceContext("project-a", "engagement-b"))
+    service = WorkspaceContextService(
+        store=store,
+        get_project=lambda _identifier: project,
+        get_engagement=lambda _identifier: other_engagement,
+    )
+
+    restored = service.restore()
+
+    assert restored.project is project
+    assert restored.engagement is None
+    assert restored.context == WorkspaceContext("project-a")
+    assert restored.notice is not None
+    assert store.load() == WorkspaceContext("project-a")
+
+
+def test_application_context_service_rejects_missing_project(tmp_path) -> None:
+    import pytest
+
+    from vre.application.context import WorkspaceContextService
+    from vre.application.context_store import WorkspaceContextStore
+
+    service = WorkspaceContextService(
+        store=WorkspaceContextStore(tmp_path / "context.json"),
+        get_project=lambda _identifier: None,
+        get_engagement=lambda _identifier: None,
+    )
+
+    with pytest.raises(ValueError, match="Project was not found"):
+        service.select("missing-project")

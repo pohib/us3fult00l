@@ -59,7 +59,7 @@ def run_interactive_workspace(
     registry = create_default_tool_registry()
 
     def persist_context() -> None:
-        context_store.save(
+        context_service.save(
             WorkspaceContext(
                 project_id=active_project.project_id if active_project else None,
                 engagement_id=(
@@ -76,7 +76,7 @@ def run_interactive_workspace(
             write(restored.notice)
     except ValueError as exc:
         write(f"Workspace context could not be restored: {exc}")
-        context_store.clear()
+        context_service.clear()
 
     def show_context() -> None:
         project_name = getattr(active_project, "name", None) or "Not selected"
