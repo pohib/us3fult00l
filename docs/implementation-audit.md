@@ -1312,3 +1312,6 @@ CI follow-up: run [47715160277](https://github.com/pohib/us3fult00l/actions/runs
 
 
 CLI-UX-1 implementation update: bare `aptt` now opens an initial interactive workspace only when both stdin and stdout are TTYs; non-TTY invocations retain argparse help and never block. The workspace supports Project selection/creation, Engagement selection/creation with independent assessment/operating/scope/impact choices, and read-only tool capability browsing. It calls existing storage and registry services and does not start the API. Active context is currently session-local and resets on exit; persistent context, Scope policy editor, Planner, task operations, and richer terminal UI are not yet implemented. Tests cover the menu exit path and initial Project/Engagement flow.
+
+
+CLI workspace CI follow-up: run [47715647212](https://github.com/pohib/us3fult00l/actions/runs/47715647212) passed PostgreSQL schema, Windows installer, and fuzz-smoke. Quality stopped at Ruff because the tool-catalog summary line in `src/vre/cli/workspace.py:162` was 101 characters; pytest did not run. The line has been wrapped in the follow-up commit. Full CLI workspace test verification remains pending.

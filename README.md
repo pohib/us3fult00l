@@ -98,7 +98,7 @@ This percentage represents APTT's readiness as a complete product, not the volum
 
 ## Current interfaces
 
-### 1. CLI (command interface available; interactive workspace planned)
+### 1. CLI (interactive workspace foundation and command interface available)
 
 The current CLI provides explicit commands for analysis, workspaces, Scope, Core planning, tasks, tools, and reports. The CLI now has an initial cross-platform interactive workspace: bare `aptt` opens a guided terminal menu when stdin/stdout are TTYs, with Project and Engagement selection/creation and a tool capability browser. The explicit command interface remains available for scripts and CI. This is the first CLI-UX foundation, not the finished operator workspace; Planner, Scope, task queue, progress, reports, and persistent context navigation are still planned. See the [CLI interaction specification](docs/cli-ux-spec.md) for the intended navigation, context handling, guided workflows, and acceptance gates.
 

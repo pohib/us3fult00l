@@ -159,7 +159,10 @@ def run_interactive_workspace(
         for item in tools:
             state = "execution adapter" if item.execution_adapter else item.integration_level
             write(f"  {item.display_name} ({item.tool_id}) — {state}")
-        write(f"{len(tools)} declared capabilities. Catalog entries do not imply execution support.")
+        write(
+            f"{len(tools)} declared capabilities. "
+            "Catalog entries do not imply execution support."
+        )
         read("Press Enter to return: ")
 
     write("\nAPTT — Operator Workspace")
