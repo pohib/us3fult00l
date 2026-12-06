@@ -26,6 +26,7 @@ from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
 from vre.input.docker_image import parse_docker_image_inspect_json
 from vre.input.kubernetes import (
+    correlate_kubernetes_workload_changes,
     diff_kubernetes_workload_templates,
     parse_kubernetes_inventory_json,
 )
@@ -338,6 +339,14 @@ def _build_parser() -> argparse.ArgumentParser:
     asset_diff_kubernetes.add_argument("--cluster-id", required=True)
     asset_diff_kubernetes.add_argument("previous")
     asset_diff_kubernetes.add_argument("current")
+    asset_diff_kubernetes.add_argument(
+        "--previous-captured-at",
+        help="Timezone-aware ISO-8601 capture time for the previous snapshot.",
+    )
+    asset_diff_kubernetes.add_argument(
+        "--current-captured-at",
+        help="Timezone-aware ISO-8601 capture time for the current snapshot.",
+    )
     asset_list = asset_sub.add_parser("list", help="List assets linked to an engagement.")
     asset_list.add_argument("--engagement-id", required=True)
     asset_show = asset_sub.add_parser("show", help="Show an asset in an engagement context.")
@@ -1163,19 +1172,46 @@ def run(argv: Sequence[str] | None = None) -> None:
                 changes = diff_kubernetes_workload_templates(
                     snapshots[0], snapshots[1]
                 )
-                print(json.dumps(
-                    {
-                        "cluster_id": args.cluster_id,
-                        "change_count": len(changes),
-                        "changes": [change.__dict__ for change in changes],
-                        "interpretation": (
-                            "Snapshot differences only; not proof of actor, accepted "
-                            "mutation, admission, reconciliation, or resulting runtime access."
-                        ),
-                    },
-                    ensure_ascii=False,
-                    indent=2,
-                ))
+                if bool(args.previous_captured_at) != bool(args.current_captured_at):
+                    raise ValueError(
+                        "Both --previous-captured-at and --current-captured-at are required "
+                        "when temporal runtime correlation is requested."
+                    )
+                result = {
+                    "cluster_id": args.cluster_id,
+                    "change_count": len(changes),
+                    "changes": [change.__dict__ for change in changes],
+                    "interpretation": (
+                        "Snapshot differences only; not proof of actor, accepted "
+                        "mutation, admission, reconciliation, or resulting runtime access."
+                    ),
+                }
+                if args.previous_captured_at and args.current_captured_at:
+                    previous_captured_at = datetime.fromisoformat(
+                        args.previous_captured_at.replace("Z", "+00:00")
+                    )
+                    current_captured_at = datetime.fromisoformat(
+                        args.current_captured_at.replace("Z", "+00:00")
+                    )
+                    correlations = correlate_kubernetes_workload_changes(
+                        snapshots[0],
+                        snapshots[1],
+                        changes,
+                        previous_captured_at=previous_captured_at,
+                        current_captured_at=current_captured_at,
+                    )
+                    result["runtime_correlation_count"] = len(correlations)
+                    result["runtime_correlations"] = [
+                        item.__dict__ for item in correlations
+                    ]
+                    result["runtime_correlation_interpretation"] = (
+                        "Pods are linked only through explicit controller owner UID chains. "
+                        "Creation timestamps classify observation-window timing; they do "
+                        "not establish that a workload change caused Pod creation. "
+                        "resourceVersion is not a timestamp. No findings or Attack Graph "
+                        "edges are created."
+                    )
+                print(json.dumps(result, ensure_ascii=False, indent=2))
             elif args.asset_action == "list":
                 engagement = get_engagement(args.engagement_id)
                 if engagement is None:
