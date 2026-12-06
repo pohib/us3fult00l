@@ -7,7 +7,7 @@ import json
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -205,6 +205,195 @@ def diff_kubernetes_workload_templates(
             changed_fields=changed,
         ))
     return tuple(changes)
+
+
+@dataclass(frozen=True)
+class KubernetesWorkloadRuntimeCorrelation:
+    """Snapshot comparison plus owner- and time-bounded Pod observations."""
+
+    cluster_id: str
+    workload_uid: str
+    workload_kind: str
+    workload_name: str
+    namespace: str | None
+    change_kind: str
+    previous_snapshot_captured_at: str
+    current_snapshot_captured_at: str
+    previous_pod_uids: tuple[str, ...]
+    current_pod_uids: tuple[str, ...]
+    newly_observed_pod_uids: tuple[str, ...]
+    retained_pod_uids: tuple[str, ...]
+    no_longer_observed_pod_uids: tuple[str, ...]
+    pod_creation_timing: tuple[str, ...]
+    current_pod_service_account_refs: tuple[str, ...]
+    runtime_service_account_comparisons: tuple[str, ...]
+    temporal_assessment: str
+    causal_link_established: bool = False
+
+
+def _aware_utc(value: datetime, field_name: str) -> datetime:
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError(f"{field_name} must be a timezone-aware datetime.")
+    return value.astimezone(timezone.utc)
+
+
+def _pod_owners_by_workload(
+    inventory: KubernetesInventory,
+    fallback: KubernetesInventory,
+) -> dict[str, dict[str, KubernetesInventoryItem]]:
+    """Resolve controller-owner chains by immutable UID, never by names or labels."""
+    objects_by_uid = {item.uid: item for item in inventory.objects}
+    for item in fallback.objects:
+        objects_by_uid.setdefault(item.uid, item)
+    result: dict[str, dict[str, KubernetesInventoryItem]] = {}
+    for pod in (item for item in inventory.objects if item.kind == "Pod"):
+        current = pod
+        visited = {pod.uid}
+        for _ in range(16):
+            controllers = [
+                reference for reference in current.owner_references
+                if reference.get("controller") == "true"
+            ]
+            if len(controllers) != 1:
+                break
+            reference = controllers[0]
+            owner = objects_by_uid.get(reference.get("uid", ""))
+            if (
+                owner is None
+                or owner.uid in visited
+                or owner.kind != reference.get("kind")
+            ):
+                break
+            visited.add(owner.uid)
+            if owner.kind in _WORKLOAD_KINDS:
+                result.setdefault(owner.uid, {})[pod.uid] = pod
+            current = owner
+    return result
+
+
+def correlate_kubernetes_workload_changes(
+    previous: KubernetesInventory,
+    current: KubernetesInventory,
+    changes: tuple[KubernetesWorkloadTemplateChange, ...] | None = None,
+    *,
+    previous_captured_at: datetime,
+    current_captured_at: datetime,
+) -> tuple[KubernetesWorkloadRuntimeCorrelation, ...]:
+    """Correlate changed workload snapshots with explicit Pod owner chains.
+
+    Capture times are supplied by the collector/operator; object resourceVersion values
+    are never interpreted as timestamps. Pod creation inside the observation window is
+    temporally compatible with a workload change, but cannot establish causation because
+    the exact mutation time, admission decision, and controller reconciliation are absent.
+    """
+    if previous.cluster_id != current.cluster_id:
+        raise ValueError("Kubernetes workload snapshots must belong to the same cluster.")
+    previous_time = _aware_utc(previous_captured_at, "previous_captured_at")
+    current_time = _aware_utc(current_captured_at, "current_captured_at")
+    if current_time <= previous_time:
+        raise ValueError("current_captured_at must be later than previous_captured_at.")
+
+    selected_changes = changes or diff_kubernetes_workload_templates(previous, current)
+    previous_pods = _pod_owners_by_workload(previous, current)
+    current_pods = _pod_owners_by_workload(current, previous)
+    previous_workloads = {
+        item.uid: item for item in previous.objects if item.kind in _WORKLOAD_KINDS
+    }
+    current_workloads = {
+        item.uid: item for item in current.objects if item.kind in _WORKLOAD_KINDS
+    }
+    correlations: list[KubernetesWorkloadRuntimeCorrelation] = []
+
+    for change in selected_changes:
+        old_by_uid = previous_pods.get(change.workload_uid, {})
+        new_by_uid = current_pods.get(change.workload_uid, {})
+        old_uids = set(old_by_uid)
+        new_uids = set(new_by_uid)
+        newly_observed = sorted(new_uids - old_uids)
+        timing: list[str] = []
+        service_accounts: list[str] = []
+        identity_comparisons: list[str] = []
+        workload = current_workloads.get(change.workload_uid) or previous_workloads.get(
+            change.workload_uid
+        )
+        desired_service_account = (
+            workload.spec.get("template_service_account_name") if workload else None
+        )
+
+        timing_categories: set[str] = set()
+        for pod_uid in newly_observed:
+            pod = new_by_uid[pod_uid]
+            created_at = None
+            if pod.created_at:
+                try:
+                    parsed = datetime.fromisoformat(pod.created_at.replace("Z", "+00:00"))
+                    if parsed.tzinfo is not None and parsed.utcoffset() is not None:
+                        created_at = parsed.astimezone(timezone.utc)
+                except ValueError:
+                    created_at = None
+            if created_at is None:
+                category = "creation_time_unknown"
+            elif created_at <= previous_time:
+                category = "created_at_or_before_previous_capture"
+            elif created_at <= current_time:
+                category = "created_within_observation_window"
+            else:
+                category = "creation_timestamp_after_current_capture"
+            timing_categories.add(category)
+            timing.append(f"{pod_uid}={category}")
+
+        for pod_uid in sorted(new_uids):
+            pod = new_by_uid[pod_uid]
+            service_account = pod.spec.get("serviceAccountName")
+            if isinstance(service_account, str) and service_account:
+                reference = f"{pod.namespace or '<unknown>'}/{service_account}"
+                service_accounts.append(f"{pod_uid}={reference}")
+            else:
+                service_accounts.append(f"{pod_uid}=<not-present-in-snapshot>")
+            if isinstance(desired_service_account, str) and desired_service_account:
+                if isinstance(service_account, str) and service_account:
+                    comparison = (
+                        "matches" if service_account == desired_service_account else "differs"
+                    )
+                else:
+                    comparison = "unknown"
+                identity_comparisons.append(f"{pod_uid}={comparison}")
+            else:
+                identity_comparisons.append(f"{pod_uid}=template_identity_unknown")
+
+        if not newly_observed:
+            assessment = "no_new_owned_pods_observed"
+        elif timing_categories == {"created_within_observation_window"}:
+            assessment = "created_within_window_order_ambiguous"
+        elif timing_categories == {"created_at_or_before_previous_capture"}:
+            assessment = "newly_observed_pods_predate_previous_capture"
+        elif timing_categories == {"creation_timestamp_after_current_capture"}:
+            assessment = "creation_timestamp_after_snapshot_capture"
+        elif "creation_time_unknown" in timing_categories:
+            assessment = "creation_time_incomplete"
+        else:
+            assessment = "mixed_creation_timing"
+
+        correlations.append(KubernetesWorkloadRuntimeCorrelation(
+            cluster_id=change.cluster_id,
+            workload_uid=change.workload_uid,
+            workload_kind=change.workload_kind,
+            workload_name=change.workload_name,
+            namespace=change.namespace,
+            change_kind=change.change_kind,
+            previous_snapshot_captured_at=previous_time.isoformat(),
+            current_snapshot_captured_at=current_time.isoformat(),
+            previous_pod_uids=tuple(sorted(old_uids)),
+            current_pod_uids=tuple(sorted(new_uids)),
+            newly_observed_pod_uids=tuple(newly_observed),
+            retained_pod_uids=tuple(sorted(old_uids & new_uids)),
+            no_longer_observed_pod_uids=tuple(sorted(old_uids - new_uids)),
+            pod_creation_timing=tuple(timing),
+            current_pod_service_account_refs=tuple(service_accounts),
+            runtime_service_account_comparisons=tuple(identity_comparisons),
+            temporal_assessment=assessment,
+        ))
+    return tuple(correlations)
 
 def _mapping(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
@@ -585,7 +774,11 @@ def parse_kubernetes_inventory_json(
         created_at = _text(metadata.get("creationTimestamp"), 64)
         if created_at:
             try:
-                datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+                parsed_created_at = datetime.fromisoformat(
+                    created_at.replace("Z", "+00:00")
+                )
+                if parsed_created_at.tzinfo is None:
+                    raise ValueError("creationTimestamp must include a timezone")
             except ValueError:
                 warnings.append(f"Kubernetes {kind} {name} has an invalid creationTimestamp.")
                 created_at = None
