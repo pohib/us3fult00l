@@ -274,7 +274,7 @@ def analyze_kubernetes_privilege_paths(
                 actor_data: dict[str, object] = actor,
                 configured_service_account_name: str | None = None,
                 observed_pod_uids: tuple[str, ...] = (),
-                observed_pod_service_account_refs: tuple[str, ...] = ()) -> None
+                observed_pod_service_account_refs: tuple[str, ...] = ()) -> None:
             if len(paths) >= _MAX_PRIVILEGE_PATHS:
                 raise ValueError(
                     "Kubernetes privilege-path analysis exceeded 50,000 candidates; "
