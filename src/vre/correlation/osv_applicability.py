@@ -439,6 +439,7 @@ def _rpm_component_osv_ecosystem(component: ComponentFingerprint) -> str | None:
     explicit = component.ecosystem.strip() if component.ecosystem else None
 
     release: str | None = None
+    redhat_release: str | None = None
     if distro:
         patterns = {
             "almalinux": r"almalinux-(\d+(?:\.\d+)?)",
@@ -451,6 +452,11 @@ def _rpm_component_osv_ecosystem(component: ComponentFingerprint) -> str | None:
         match = re.fullmatch(pattern, distro) if pattern else None
         if match:
             release = match.group(1)
+        elif namespace == "redhat":
+            redhat_match = re.fullmatch(r"(?:rhel|redhat)-(\d+(?:\.\d+)?)", distro)
+            if redhat_match is None:
+                return None
+            redhat_release = redhat_match.group(1)
         else:
             return None
 
@@ -461,6 +467,10 @@ def _rpm_component_osv_ecosystem(component: ComponentFingerprint) -> str | None:
             return None
         if release is not None and explicit != f"{base}:{release}":
             return None
+        if redhat_release is not None:
+            cpe_suffix = explicit.partition(":")[2].split(":")
+            if len(cpe_suffix) < 2 or cpe_suffix[1] != redhat_release:
+                return None
         if namespace in {"redhat", "suse", "opensuse"} and ":" not in explicit:
             return None
         return explicit
