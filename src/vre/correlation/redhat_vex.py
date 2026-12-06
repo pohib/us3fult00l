@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 from urllib.parse import parse_qsl, unquote
 
 from vre.core.models import ComponentFingerprint
@@ -21,12 +22,12 @@ class RpmPurl:
 
 @dataclass(frozen=True, slots=True)
 class RedHatApplicability:
-    applicability: str
+    applicability: Literal["affected", "not_affected", "unknown"]
     reason: str
 
 
 def _parse_rpm_purl(value: str | None) -> RpmPurl | None:
-    if not isinstance(value, str) or not value.startswith("pkg:rpm/"):
+    if not isinstance(value, str) or not value.startswith("pkg:"):
         return None
     package, separator, query = value[4:].partition("?")
     package = package.split("#", 1)[0]
@@ -147,7 +148,8 @@ def evaluate_redhat_vex_status(
     if not redhat_vex_status_matches_component(component, status):
         return RedHatApplicability(
             "unknown",
-            "RPM package identity, architecture, or Red Hat product stream is not sufficiently matched.",
+            "RPM package identity, architecture, or Red Hat product stream is "
+            "not sufficiently matched.",
         )
     local = _parse_rpm_purl(component.purl)
     vendor = _parse_rpm_purl(status.component_purl)
@@ -175,7 +177,8 @@ def evaluate_redhat_vex_status(
         result = "affected" if status.status == "known_affected" else "not_affected"
         return RedHatApplicability(
             result,
-            f"Red Hat explicitly reports {status.status} for the matched product/component relationship.",
+            "Red Hat explicitly reports "
+            f"{status.status} for the matched product/component relationship.",
         )
     if status.status == "fixed":
         installed = _installed_evr(component, local)
