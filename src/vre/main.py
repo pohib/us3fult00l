@@ -1241,7 +1241,14 @@ def run(argv: Sequence[str] | None = None) -> None:
                     result["audit_event_count"] = len(audit_events)
                     result["audit_correlation_count"] = len(audit_correlations)
                     result["audit_correlations"] = [
-                        item.__dict__ for item in audit_correlations
+                        {
+                            **item.__dict__,
+                            "admission_webhooks": [
+                                observation.__dict__
+                                for observation in item.admission_webhooks
+                            ],
+                        }
+                        for item in audit_correlations
                     ]
                     result["audit_correlation_interpretation"] = (
                         "Audit events are matched by API group/resource, namespace, name, "
