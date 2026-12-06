@@ -18,7 +18,10 @@ from vre.core.models import (
 )
 from vre.correlation.cpe import to_cpe23
 from vre.correlation.identity import normalize_cpe_identity, normalize_product_identity
-from vre.correlation.osv_applicability import evaluate_osv_advisory
+from vre.correlation.osv_applicability import (
+    _component_osv_ecosystem,
+    evaluate_osv_advisory,
+)
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.exploitdb import ExploitDBClient
 from vre.sources.github_poc import GitHubPoCClient
@@ -138,7 +141,7 @@ def research_components(
     """Correlate SBOM components with NVD CPE candidates and OSV ecosystem advisories."""
     notes_by_component: dict[int, list[str]] = {}
     cpe_groups: dict[str, list[int]] = {}
-    osv_groups: dict[str, tuple[str, str | None, list[int]]] = {}
+    osv_groups: dict[str, tuple[str, str | None, list[int], str | None]] = {}
     osv_supported_types = {
         "pypi", "npm", "maven", "cargo", "golang", "nuget", "gem",
         "hex", "pub", "swift", "cocoapods", "composer", "cran", "hackage",
@@ -204,13 +207,37 @@ def research_components(
                             purl,
                             None if purl_versioned else component.version,
                             [],
+                            None,
                         )
                     osv_groups[query_key][2].append(index)
             elif purl_type in {"apk", "rpm"}:
-                notes_by_component.setdefault(index, []).append(
-                    "OSV lookup skipped for Alpine/RPM distro package PURL until "
-                    "ecosystem-specific version comparison and release binding are supported."
-                )
+                if (purl_versioned and not purl_version) or (
+                    not purl_versioned and not component.version
+                ):
+                    notes_by_component.setdefault(index, []).append(
+                        "OSV lookup not attempted: distro package PURL and component record "
+                        "contain no exact version."
+                    )
+                else:
+                    ecosystem = _component_osv_ecosystem(component)
+                    if ecosystem is None:
+                        notes_by_component.setdefault(index, []).append(
+                            "OSV lookup skipped: distro PURL requires supported, "
+                            "non-conflicting release/product ecosystem metadata."
+                        )
+                    else:
+                        query_key = (
+                            f"{purl if purl_versioned else f'{purl}@{component.version}'}"
+                            f"|ecosystem={ecosystem}"
+                        )
+                        if query_key not in osv_groups:
+                            osv_groups[query_key] = (
+                                purl,
+                                None if purl_versioned else component.version,
+                                [],
+                                ecosystem,
+                            )
+                        osv_groups[query_key][2].append(index)
             elif purl_type not in osv_supported_types:
                 notes_by_component.setdefault(index, []).append(
                     "OSV lookup skipped: unsupported or unrecognized PURL type "
@@ -229,6 +256,7 @@ def research_components(
                         purl,
                         None if purl_versioned else component.version,
                         [],
+                        None,
                     )
                 osv_groups[query_key][2].append(index)
         elif not component.cpe:
@@ -316,15 +344,19 @@ def research_components(
                 timeout=settings.http_timeout_seconds,
                 user_agent=settings.http_user_agent,
             ) as client:
-                for query_position, (query_key, (purl, version, indexes)) in enumerate(
+                for query_position, (query_key, (purl, version, indexes, ecosystem)) in enumerate(
                     selected_osv_queries
                 ):
                     try:
-                        advisories = client.fetch_by_purl(purl, version)
+                        advisories = (
+                            client.fetch_by_purl(purl, version)
+                            if ecosystem is None
+                            else client.fetch_by_purl(purl, version, ecosystem=ecosystem)
+                        )
                     except (SourceUnavailableError, ValueError) as exc:
                         warnings.append(f"OSV lookup failed for {query_key}: {exc}")
                         osv_failed.update(indexes)
-                        for _, (_, _, remaining_indexes) in selected_osv_queries[
+                        for _, (_, _, remaining_indexes, _) in selected_osv_queries[
                             query_position + 1:
                         ]:
                             osv_deferred.update(remaining_indexes)
@@ -347,14 +379,14 @@ def research_components(
             warnings.append(str(exc))
             osv_failed.update(
                 index
-                for _, (_, _, indexes) in selected_osv_queries
+                for _, (_, _, indexes, _) in selected_osv_queries
                 for index in indexes
             )
-    for _, (_, _, indexes) in osv_queries[osv_limit:]:
+    for _, (_, _, indexes, _) in osv_queries[osv_limit:]:
         osv_deferred.update(indexes)
     selected_osv_indexes = {
         index
-        for _, (_, _, indexes) in selected_osv_queries
+        for _, (_, _, indexes, _) in selected_osv_queries
         for index in indexes
     }
     osv_deferred.update(selected_osv_indexes - osv_completed - osv_failed)
