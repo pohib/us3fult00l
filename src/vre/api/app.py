@@ -990,7 +990,17 @@ def engagement_operation_plan_endpoint(
     try:
         verified_evidence = resolve_core_evidence_sources(
             engagement_id,
-            [item.model_dump(mode="json") for item in request.evidence_sources],
+            [
+                {
+                    **item.model_dump(mode="json"),
+                    **(
+                        {"target": request.inputs.get("target")}
+                        if item.source_type == "network_report_artifact"
+                        else {}
+                    ),
+                }
+                for item in request.evidence_sources
+            ],
             load_kubernetes_analysis=get_kubernetes_assessment_analysis,
             load_sbom_document=get_engagement_sbom_document,
             load_network_report=get_engagement_network_report,
