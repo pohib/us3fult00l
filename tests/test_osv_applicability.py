@@ -149,3 +149,63 @@ def test_osv_explicit_component_version_must_match_versioned_purl() -> None:
     )
     assert status == "unknown"
     assert "no exact version" in reason
+
+
+
+@pytest.mark.parametrize(
+    ("version", "introduced", "fixed", "expected"),
+    [
+        ("1.0~rc2-1", "1.0~rc1-1", "1.0-1", "affected"),
+        ("1.0-1", "1.0~rc1-1", "1.0-1", "not_affected"),
+        ("1:1.0-1", "2.0-1", "3.0-1", "not_affected"),
+        ("1.0-2", "1.0-1", "1.0-3", "affected"),
+    ],
+)
+def test_debian_ecosystem_ranges_use_dpkg_version_order(
+    version: str, introduced: str, fixed: str, expected: str
+) -> None:
+    component = ComponentFingerprint(
+        name="openssl",
+        version=version,
+        purl=f"pkg:deb/debian/openssl@{version}?distro=debian-12",
+        source_format="cyclonedx",
+    )
+    advisory = ComponentAdvisory(
+        advisory_id="DSA-example",
+        queried_version=version,
+        affected_packages=[
+            ComponentAffectedPackage(
+                ecosystem="Debian",
+                name="openssl",
+                ranges=[{
+                    "type": "ECOSYSTEM",
+                    "events": [{"introduced": introduced}, {"fixed": fixed}],
+                }],
+            )
+        ],
+    )
+    assert evaluate_osv_advisory(advisory, component)[0] == expected
+
+
+def test_debian_ecosystem_range_rejects_malformed_version() -> None:
+    component = ComponentFingerprint(
+        name="openssl",
+        version="1.0/invalid",
+        purl="pkg:deb/debian/openssl?distro=debian-12",
+        source_format="cyclonedx",
+    )
+    advisory = ComponentAdvisory(
+        advisory_id="DSA-example",
+        queried_version="1.0/invalid",
+        affected_packages=[
+            ComponentAffectedPackage(
+                ecosystem="Debian",
+                name="openssl",
+                ranges=[{
+                    "type": "ECOSYSTEM",
+                    "events": [{"introduced": "1.0-1"}, {"fixed": "2.0-1"}],
+                }],
+            )
+        ],
+    )
+    assert evaluate_osv_advisory(advisory, component)[0] == "unknown"

@@ -670,7 +670,7 @@ def test_research_components_skips_distro_purls_and_requires_exact_versions(
             ComponentFingerprint(
                 name="openssl",
                 version="3.0.2",
-                purl="pkg:deb/debian/openssl@3.0.2?distro=debian-12",
+                purl="pkg:rpm/redhat/openssl@3.0.2?distro=rhel-9",
                 source_format="cyclonedx",
             ),
             ComponentFingerprint(
@@ -732,4 +732,67 @@ def test_research_components_records_osv_source_failure(monkeypatch) -> None:
     assert results[0].osv_lookup_status == "failed"
     assert results[0].advisories == []
     assert any("OSV unavailable" in warning for warning in warnings)
+    assert sources == ["OSV"]
+
+
+
+def test_research_components_queries_debian_vendor_advisories(monkeypatch) -> None:
+    from vre.core.models import (
+        ComponentAdvisory,
+        ComponentAffectedPackage,
+        ComponentFingerprint,
+    )
+    from vre.research import research_components
+
+    calls: list[tuple[str, str | None]] = []
+
+    class FakeOSVClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_purl(self, purl, version=None):
+            calls.append((purl, version))
+            return [
+                ComponentAdvisory(
+                    advisory_id="DSA-example",
+                    queried_version="1.2.3-1",
+                    affected_packages=[
+                        ComponentAffectedPackage(
+                            ecosystem="Debian",
+                            name="openssl",
+                            ranges=[{
+                                "type": "ECOSYSTEM",
+                                "events": [
+                                    {"introduced": "1.0-1"},
+                                    {"fixed": "1.2.3-2"},
+                                ],
+                            }],
+                        )
+                    ],
+                )
+            ]
+
+    monkeypatch.setattr("vre.research.OSVClient", FakeOSVClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    component = ComponentFingerprint(
+        name="openssl",
+        version="1.2.3-1",
+        purl="pkg:deb/debian/openssl@1.2.3-1?distro=debian-12",
+        source_format="cyclonedx",
+    )
+    results, warnings, sources = research_components([component])
+
+    assert calls == [(component.purl, None)]
+    assert results[0].osv_lookup_status == "completed"
+    assert results[0].advisories[0].component_applicability == "affected"
+    assert warnings == []
     assert sources == ["OSV"]

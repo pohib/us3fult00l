@@ -130,3 +130,28 @@ def test_osv_parser_tolerates_malformed_optional_advisory_fields() -> None:
     assert advisory.affected_ranges == []
     assert advisory.affected_packages == []
     assert advisory.aliases == ["CVE-2025-12345"]
+
+
+
+def test_osv_client_queries_debian_package_by_ecosystem_and_distro_release() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"vulns": []})
+
+    purl = "pkg:deb/debian/openssl@3.0.11-1~deb12u2?arch=amd64&distro=debian-12"
+    with OSVClient(transport=httpx.MockTransport(handler)) as client:
+        assert client.fetch_by_purl(purl) == []
+
+    assert json.loads(requests[0].content) == {
+        "package": {"name": "openssl", "ecosystem": "Debian"},
+        "version": "3.0.11-1~deb12u2",
+    }
+
+
+def test_osv_client_rejects_unrecognized_distro_release_for_deb_purl() -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"vulns": []}))
+    with OSVClient(transport=transport) as client:
+        with pytest.raises(ValueError, match="recognized distro qualifier"):
+            client.fetch_by_purl("pkg:deb/debian/openssl@3.0.11-1")
