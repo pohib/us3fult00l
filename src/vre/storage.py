@@ -203,6 +203,8 @@ def verify_database_connection() -> None:
             "sbom_report_artifacts",
             "container_inventory_artifacts",
             "container_inventory_imports",
+            "kubernetes_inventory_imports",
+            "kubernetes_assessment_analyses",
             "assets",
             "engagement_assets",
             "asset_observations",
