@@ -492,10 +492,12 @@ def parse_kubernetes_inventory_json(
             rbac_subjects = _rbac_subjects(raw.get("subjects"))
             role_ref = _role_ref(raw.get("roleRef"))
         elif kind == "ServiceAccount":
-            automount = spec.get("automountServiceAccountToken")
+            # ServiceAccount is a core/v1 resource: these fields are top-level
+            # in the API object, unlike Pod fields which live under spec.
+            automount = raw.get("automountServiceAccountToken")
             if isinstance(automount, bool):
                 normalized_spec["automountServiceAccountToken"] = automount
-            pull_secrets = spec.get("imagePullSecrets")
+            pull_secrets = raw.get("imagePullSecrets")
             if isinstance(pull_secrets, list):
                 normalized_spec["image_pull_secret_names"] = [
                     name[:256] for entry in pull_secrets[:64]
