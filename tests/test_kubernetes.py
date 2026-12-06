@@ -719,7 +719,9 @@ def test_kubernetes_legacy_impersonation_respects_cluster_and_namespace_scope() 
             },
         },
     ]
-    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="legacy-impersonation")
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="legacy-impersonation"
+    )
     paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
     assert [(path.target_kind, path.target_name, path.target_namespace) for path in paths] == [
         ("ServiceAccount", "app-sa", "team-a"),
@@ -801,7 +803,9 @@ def test_kubernetes_constrained_impersonation_uses_authentication_api_group() ->
             "subjects": [{"kind": "User", "name": "operator"}],
         },
     ]
-    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="constrained-impersonation")
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="constrained-impersonation"
+    )
     paths = analyze_kubernetes_privilege_paths(inventory, analyze_kubernetes_rbac(inventory))
     assert {
         (path.target_kind, path.target_name, path.target_namespace)
@@ -817,7 +821,7 @@ def test_kubernetes_constrained_impersonation_uses_authentication_api_group() ->
     )
 
 
-def test_kubernetes_serviceaccount_impersonation_without_inventory_keeps_binding_namespace() -> None:
+def test_kubernetes_serviceaccount_impersonation_without_inventory_keeps_namespace() -> None:
     from vre.input.kubernetes_rbac import (
         analyze_kubernetes_privilege_paths,
         analyze_kubernetes_rbac,
