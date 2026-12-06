@@ -1271,7 +1271,11 @@ def test_kubernetes_constrained_sa_identity_action_namespaces() -> None:
             "rules": [{
                 "apiGroups": ["apps"],
                 "resources": ["deployments"],
-                "verbs": ["impersonate-on:serviceaccount:update"],
+                "resourceNames": ["deploy-a"],
+                "verbs": [
+                    "impersonate-on:serviceaccount:create",
+                    "impersonate-on:serviceaccount:update",
+                ],
             }],
         },
         {
@@ -1304,16 +1308,18 @@ def test_kubernetes_constrained_sa_identity_action_namespaces() -> None:
         if path.path_kind == "constrained_impersonation_action"
     ]
 
-    assert len(candidates) == 1
-    candidate = candidates[0]
-    assert candidate.target_kind == "ServiceAccount"
-    assert candidate.target_name == "app-sa"
-    assert candidate.target_namespace is None
-    assert candidate.actor_namespace == "default"
-    assert candidate.action_resource == "deployments"
-    assert candidate.action_api_group == "apps"
-    assert candidate.action_verb == "update"
-    assert candidate.action_namespace == "production"
+    assert len(candidates) == 2
+    assert {
+        (candidate.action_verb, candidate.action_resource_name)
+        for candidate in candidates
+    } == {("create", None), ("update", "deploy-a")}
+    assert all(candidate.target_kind == "ServiceAccount" for candidate in candidates)
+    assert all(candidate.target_name == "app-sa" for candidate in candidates)
+    assert all(candidate.target_namespace is None for candidate in candidates)
+    assert all(candidate.actor_namespace == "default" for candidate in candidates)
+    assert all(candidate.action_resource == "deployments" for candidate in candidates)
+    assert all(candidate.action_api_group == "apps" for candidate in candidates)
+    assert all(candidate.action_namespace == "production" for candidate in candidates)
 
 
 def test_kubernetes_nodes_proxy_get_is_sensitive_kubelet_access() -> None:
