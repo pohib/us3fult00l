@@ -53,9 +53,11 @@ class WorkspaceContextStore:
         try:
             payload: Any = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-            raise ValueError(f"Cannot read workspace context at {self.path}: {exc}") from exc
+            message = f"Cannot read workspace context at {self.path}: {exc}"
+            raise ValueError(message) from exc
         if not isinstance(payload, dict) or payload.get("schema_version") != _CONTEXT_SCHEMA_VERSION:
-            raise ValueError("Unsupported or malformed APTT workspace context file.")
+            message = "Unsupported or malformed APTT workspace context file."
+            raise ValueError(message)
         project_id = payload.get("project_id")
         engagement_id = payload.get("engagement_id")
         if project_id is not None and not isinstance(project_id, str):

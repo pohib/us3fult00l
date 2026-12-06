@@ -11,7 +11,13 @@ from vre.config import settings
 @pytest.fixture(autouse=True)
 def isolate_postgresql_database(request):
     """Reset PostgreSQL only for tests that exercise persisted application state."""
-    persistence_modules = {"test_api", "test_cli", "test_cli_workspace", "test_storage", "test_sqlite_import"}
+    persistence_modules = {
+        "test_api",
+        "test_cli",
+        "test_cli_workspace",
+        "test_storage",
+        "test_sqlite_import",
+    }
     if request.module.__name__ not in persistence_modules:
         yield
         return
