@@ -19,7 +19,7 @@ def upgrade() -> None:
         "'application', 'cloud_resource', 'device', 'software_component', "
         "'host', 'container_instance', 'container_image', 'oci_image', 'sbom_document', "
         "'k8s_cluster', 'k8s_node', 'k8s_namespace', 'k8s_workload', 'k8s_pod', "
-        "'k8s_service', 'k8s_rbac_role', 'k8s_rbac_binding', 'k8s_service_account')",
+        "'k8s_service', 'k8s_rbac_role', 'k8s_rbac_binding', 'k8s_service_account', 'k8s_principal')",
     )
     op.drop_constraint("ck_asset_relationship_type", "asset_relationships", type_="check")
     op.create_check_constraint(
