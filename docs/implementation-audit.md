@@ -637,3 +637,13 @@ Next implementation focus: strengthen SCA/SBOM component inventory ingestion (Cy
 - Fixed constrained User/Group impersonation evaluation so exact `resourceNames` are passed into the authorization check. Previously, a name-restricted grant was rejected because the check omitted the target name.
 - Corrected the RoleBinding scope regression expectation: namespace-scoped Role bind/escalate candidates remain valid, while cluster-scoped targets remain excluded.
 - Regression tests cover the exact named User/Group impersonation targets and the namespace-scoped bind/escalate distinction. Full CI is pending for these changes.
+
+
+### Kubernetes ephemeral-container injection analysis — 2026-12-06
+
+- Added static detection of explicit `update`/`patch` permissions on the core API `pods/ephemeralcontainers` subresource.
+- Candidate paths are limited by the actual Pod namespace and exact `resourceNames`; the analyzer does not treat ordinary Pod patch permission as ephemeral-container permission.
+- Existing Pod inventory is correlated where available. If the Pod is absent, a name-restricted candidate retains the exact name and unresolved namespace rather than inventing a target object.
+- Results remain `potential` configuration-derived candidates. Admission / Pod Security decisions, debug-container configuration, runtime start, namespace sharing, mounted-resource visibility, and resulting access are not inferred.
+- Regression tests cover subresource-specific permission, namespace isolation, exact target names, and missing Pod inventory.
+- Semantics reference: Kubernetes documentation for [ephemeral container permissions](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/) and [ephemeral containers](https://kubernetes.io/docs/concepts/workloads/pods/ephemeral-containers/).
