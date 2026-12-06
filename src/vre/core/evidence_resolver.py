@@ -76,7 +76,9 @@ def resolve_core_evidence_sources(
                 "media_type": record.get("media_type"),
                 "source_name": record.get("source_name"),
                 "document_format": document_format,
-                "component_count": len(components) if isinstance(components, list) else len(packages),
+                "component_count": (
+                    len(components) if isinstance(components, list) else len(packages)
+                ),
                 "integrity_verified": True,
                 "ownership_verified": True,
             })
