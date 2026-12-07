@@ -1266,7 +1266,7 @@ def run_interactive_workspace(
 
         from vre.main import _analyze
 
-        write("\\nSCAN ANALYSIS")
+        write("\nSCAN ANALYSIS")
         write("  1. Analyze a scanner output file")
         write("  2. Paste scanner output")
         write("  0. Back")
@@ -1301,7 +1301,7 @@ def run_interactive_workspace(
                 line = read("")
                 if line.strip() == ".end":
                     break
-                pasted_lines.append(line + "\\n")
+                pasted_lines.append(line + "\n")
             raw_text = "".join(pasted_lines)
 
         input_format = _choose_value(

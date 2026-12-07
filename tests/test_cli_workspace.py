@@ -876,7 +876,7 @@ def test_workspace_pastes_scanner_output_and_selects_format(monkeypatch) -> None
     args = captured["args"]
     assert args[0] == "interactive paste"
     assert args[1] == "nmap"
-    assert args[8] == "<nmaprun />\\n"
+    assert args[8] == "<nmaprun />\n"
     assert args[5] is False
     assert args[7] is None
     assert any("Analysis completed." in line for line in output)

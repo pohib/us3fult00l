@@ -149,8 +149,8 @@ def test_cli_analyze_accepts_interactive_raw_text_without_stdin(
 ) -> None:
     _disable_external_research(monkeypatch, tmp_path)
     raw_text = (
-        "Nmap scan report for 192.0.2.44\\n"
-        "PORT   STATE SERVICE VERSION\\n"
+        "Nmap scan report for 192.0.2.44\n"
+        "PORT   STATE SERVICE VERSION\n"
         "443/tcp open https nginx 1.24.0"
     )
 
