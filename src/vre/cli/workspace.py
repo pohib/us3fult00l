@@ -47,6 +47,7 @@ def run_interactive_workspace(
     from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest, ScopeRule
     from vre.storage import (
         add_asset_observation,
+        add_asset_relationship,
         create_engagement,
         create_project,
         get_asset,
@@ -54,6 +55,7 @@ def run_interactive_workspace(
         get_project,
         get_scope_policy,
         list_asset_observations,
+        list_asset_relationships,
         list_assets,
         list_engagement_stealth_strategy_events,
         list_engagements,
@@ -586,6 +588,9 @@ def run_interactive_workspace(
             write("  2. Add asset and observation")
             write("  3. Show asset details")
             write("  4. Show asset observations")
+            write("  5. Create evidence-backed relationship")
+            write("  6. Show relationships for an asset")
+            write("  7. Show all Engagement relationships")
             write("  0. Back")
             choice = read("Asset action: ").strip()
             if choice == "0":
@@ -632,6 +637,117 @@ def run_interactive_workspace(
                         f"Linked {asset.asset_type} {asset.canonical_value}; "
                         f"observation {observation.observation_id} recorded."
                     )
+                elif choice == "5":
+                    if len(items) < 2:
+                        write("At least two assets must be linked before creating a relationship.")
+                        continue
+                    for index, item in enumerate(items, start=1):
+                        asset = item["asset"]
+                        write(f"{index}. {asset.asset_type}: {asset.canonical_value}")
+                    source_choice = read("Source asset number: ").strip()
+                    if not source_choice.isdigit() or not 1 <= int(source_choice) <= len(items):
+                        write("Choose a listed source asset number.")
+                        continue
+                    source_asset = items[int(source_choice) - 1]["asset"]
+                    target_choice = read("Target asset number: ").strip()
+                    if not target_choice.isdigit() or not 1 <= int(target_choice) <= len(items):
+                        write("Choose a listed target asset number.")
+                        continue
+                    target_asset = items[int(target_choice) - 1]["asset"]
+                    if source_asset.asset_id == target_asset.asset_id:
+                        write("A relationship must connect two different assets.")
+                        continue
+                    relationship_types = (
+                        "contains_component", "runs_component", "serves_application",
+                        "hosts_service", "depends_on", "runs_image", "runs_on_host",
+                        "has_manifest", "describes_image", "contains_node",
+                        "contains_namespace", "contains_resource", "owns_workload",
+                        "manages_pod", "schedules_pod", "selects_pod", "routes_to_pod",
+                    )
+                    relationship_type = _choose_value(
+                        "Relationship type (source asset → target asset):",
+                        relationship_types, input_fn=read, output_fn=write,
+                    )
+                    source = _prompt_nonempty(
+                        "Evidence source (e.g. nmap, Docker, manual): ",
+                        input_fn=read, output_fn=write,
+                    )
+                    source_ref = _prompt_nonempty(
+                        "Evidence reference (URL, artifact ID, or location): ",
+                        input_fn=read, output_fn=write,
+                    )
+                    confidence = _choose_value(
+                        "Confidence:", ("high", "medium", "low", "unverified"),
+                        input_fn=read, output_fn=write,
+                    )
+                    evidence_note = read("Evidence note (optional): ").strip()
+                    actor = _prompt_nonempty(
+                        "Recorded by: ", input_fn=read, output_fn=write
+                    )
+                    write(
+                        f"Proposed: {source_asset.canonical_value} "
+                        f"--{relationship_type}--> {target_asset.canonical_value}"
+                    )
+                    write(f"Evidence: {source} · {source_ref} · {confidence}")
+                    if read("Type SAVE to record this relationship: ").strip() != "SAVE":
+                        write("Relationship creation cancelled.")
+                        continue
+                    relationship = add_asset_relationship(
+                        active_engagement.engagement_id,
+                        source_asset.asset_id,
+                        target_asset.asset_id,
+                        relationship_type,
+                        source=source,
+                        source_ref=source_ref,
+                        confidence=confidence,
+                        evidence={"note": evidence_note} if evidence_note else {},
+                        created_by=actor,
+                    )
+                    write(
+                        f"Relationship recorded: {relationship.relationship_id} "
+                        f"({relationship.relationship_type})."
+                    )
+                elif choice in {"6", "7"}:
+                    selected_asset_id = None
+                    if choice == "6":
+                        if not items:
+                            write("No assets are available.")
+                            continue
+                        for index, item in enumerate(items, start=1):
+                            asset = item["asset"]
+                            write(f"{index}. {asset.asset_type}: {asset.canonical_value}")
+                        selected = read("Asset number: ").strip()
+                        if not selected.isdigit() or not 1 <= int(selected) <= len(items):
+                            write("Choose a listed asset number.")
+                            continue
+                        selected_asset_id = items[int(selected) - 1]["asset"].asset_id
+                    relationships = list_asset_relationships(
+                        active_engagement.engagement_id, asset_id=selected_asset_id
+                    )
+                    if not relationships:
+                        write("No evidence-backed relationships recorded.")
+                    asset_names = {
+                        item["asset"].asset_id: item["asset"].canonical_value
+                        for item in items
+                    }
+                    for relationship in relationships:
+                        source_name = asset_names.get(
+                            relationship.source_asset_id, relationship.source_asset_id
+                        )
+                        target_name = asset_names.get(
+                            relationship.target_asset_id, relationship.target_asset_id
+                        )
+                        write(
+                            f"{source_name} --{relationship.relationship_type}--> "
+                            f"{target_name}"
+                        )
+                        write(
+                            f"  Evidence: {relationship.source} · {relationship.source_ref} "
+                            f"· confidence={relationship.confidence} "
+                            f"· by {relationship.created_by}"
+                        )
+                        if relationship.evidence:
+                            write(f"  Details: {relationship.evidence}")
                 elif choice in {"3", "4"}:
                     if not items:
                         write("No assets are available.")

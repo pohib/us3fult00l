@@ -24,7 +24,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `context` | `show`, `use`, `clear` | Partial: restored/current context display and clear; selection is available indirectly through Project/Engagement pickers; no dedicated searchable context switcher |
 | `projects` | `create`, `list`, `show`, `set-status` | Partial: create, list, select; no detail view or archive/status workflow |
 | `engagements` | `create`, `set-stealth-strategy`, `stealth-history`, `list`, `show`, `set-status` | Partial: create, list, select with campaign profile/mode/scope/impact/lifecycle/stealth setup; no edit strategy, history, detail, or status workflow |
-| `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Partial: guided add with provenance, list, detail, and observation history; imports, Kubernetes analysis, and relationship authoring remain explicit-only |
+| `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Partial: guided add with provenance, list, detail, observation history, evidence-backed relationship creation, per-asset relationship inspection, and Engagement-wide relationship listing; imports and Kubernetes analysis remain explicit-only |
 | `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Not surfaced |
 | `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Partial: guided single-inclusion policy authoring, current policy, immutable history, persisted evaluation and decision history; advanced multi-rule editing remains explicit-only |
 | `worker` | Worker execution/operation controls and diagnostics | Not surfaced |
