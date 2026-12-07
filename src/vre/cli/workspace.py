@@ -887,7 +887,9 @@ def run_interactive_workspace(
                     f"Approval required: {approval_required}; "
                     f"third-party: {third_party_value}; idempotency key: {idempotency_key}"
                 )
-                confirmation = read("Type CREATE to submit through Scope/impact preflight: ").strip()
+                confirmation = read(
+                    "Type CREATE to submit through Scope/impact preflight: "
+                ).strip()
                 if confirmation != "CREATE":
                     write("Task creation cancelled.")
                     continue
