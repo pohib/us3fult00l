@@ -7,7 +7,7 @@ Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at `6
 
 The inventory counts every top-level argparse command family and every registered nested subcommand in the explicit CLI. A capability is considered available in the interactive workspace only when an operator can reach it through a guided workflow without manually composing the corresponding explicit command. Merely having a menu, a tool catalog entry, or a Core/storage function does not count as workflow coverage.
 
-The explicit CLI currently declares **16 top-level command families and 54 nested subcommands** (70 parser entry points in total, including the 16 roots). The current interactive workspace exposes only partial workflows in four families: Projects, Engagements, Tools, and Context. None of those four families is yet complete. Therefore, the earlier 20–25% estimate is a rough interface-surface estimate, not a measured feature-parity percentage. A defensible overall parity percentage must be calculated after each workflow is mapped to its inputs, actions, state transitions, outputs, and tests.
+The explicit CLI currently declares **16 top-level command families and 58 nested subcommands** (74 parser entry points in total, including the 16 roots). The current interactive workspace exposes only partial workflows in four families: Projects, Engagements, Tools, and Context. None of those four families is yet complete. Therefore, the earlier 20–25% estimate is a rough interface-surface estimate, not a measured feature-parity percentage. A defensible overall parity percentage must be calculated after each workflow is mapped to its inputs, actions, state transitions, outputs, and tests.
 
 ## Explicit CLI inventory and interactive status
 
