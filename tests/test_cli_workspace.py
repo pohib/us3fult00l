@@ -731,6 +731,34 @@ def test_workspace_reviews_and_updates_engagement_recommendations() -> None:
     assert any("Recommendation status updated to executed" in line for line in output)
     assert any("Identify the exposed service version" in line for line in output)
 
+def test_workspace_browses_engagement_timeline_and_event_details() -> None:
+    from vre.core.models import ResearchReport
+    from vre.storage import get_engagement_timeline, save_report
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    save_report(
+        ResearchReport(
+            parser="nmap",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=[],
+        )
+    )
+    output: list[str] = []
+    answers = iter(["10", "2", "1", "", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    events = get_engagement_timeline(engagement.engagement_id)
+    assert len(events) == 1
+    assert events[0].event_type == "report_saved"
+    assert any("ENGAGEMENT TIMELINE" in line for line in output)
+    assert any("Report saved (nmap)" in line for line in output)
+    assert any("Event ID:" in line for line in output)
+    assert any('"parser": "nmap"' in line for line in output)
+
+
 def test_workspace_rejects_non_object_task_input_json() -> None:
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
     output: list[str] = []

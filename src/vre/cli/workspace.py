@@ -54,6 +54,7 @@ def run_interactive_workspace(
         get_engagement,
         get_engagement_findings,
         get_engagement_recommendations,
+        get_engagement_timeline,
         get_project,
         get_scope_policy,
         list_asset_observations,
@@ -1259,6 +1260,60 @@ def run_interactive_workspace(
                 continue
             write("Choose one of the displayed recommendation actions.")
 
+    def browse_timeline() -> None:
+        import json
+
+        if active_engagement is None:
+            write("Select an active Engagement before opening its Timeline.")
+            return
+        limit = 50
+        while True:
+            events = get_engagement_timeline(
+                active_engagement.engagement_id, limit=limit
+            )
+            write("\nENGAGEMENT TIMELINE")
+            write(f"Recent events: {len(events)} (limit {limit})")
+            if not events:
+                write("No timeline events are recorded for this Engagement.")
+            for index, event in enumerate(events, start=1):
+                write(
+                    f"  {index}. {event.occurred_at} · {event.event_type} · "
+                    f"{event.summary} · {event.actor}"
+                )
+            write("  1. Refresh event list")
+            write("  2. Show event details")
+            write("  3. Change event limit")
+            write("  0. Back")
+            choice = read("Timeline action: ").strip()
+            if choice == "0":
+                return
+            if choice == "1":
+                continue
+            if choice == "2":
+                selected = read("Event number for details: ").strip()
+                if not selected.isdigit() or not 1 <= int(selected) <= len(events):
+                    write("Choose a listed event number.")
+                    continue
+                event = events[int(selected) - 1]
+                write(f"Event ID: {event.event_id}")
+                write(f"Occurred at: {event.occurred_at}")
+                write(f"Type: {event.event_type}")
+                write(f"Entity: {event.entity_type} / {event.entity_id}")
+                write(f"Actor: {event.actor}")
+                write(f"Summary: {event.summary}")
+                write("Details:")
+                write(json.dumps(event.details, ensure_ascii=False, indent=2, default=str))
+                read("Press Enter to return to the Timeline: ")
+                continue
+            if choice == "3":
+                raw_limit = read("Maximum events to show (1–500): ").strip()
+                if not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 500:
+                    write("Enter a whole number from 1 to 500.")
+                    continue
+                limit = int(raw_limit)
+                continue
+            write("Choose one of the displayed Timeline actions.")
+
     def browse_tools() -> None:
         while True:
             write("\nTOOL CATALOG")
@@ -1328,6 +1383,7 @@ def run_interactive_workspace(
         write("  7. Clear active context")
         write("  8. Findings")
         write("  9. Recommendations")
+        write("  10. Timeline")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -1349,6 +1405,8 @@ def run_interactive_workspace(
             manage_findings()
         elif choice == "9":
             manage_recommendations()
+        elif choice == "10":
+            browse_timeline()
         elif choice == "7":
             active_project = None
             active_engagement = None

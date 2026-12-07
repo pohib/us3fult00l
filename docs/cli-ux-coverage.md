@@ -1,13 +1,13 @@
 # CLI UX feature coverage inventory
 
 Snapshot: 2026-12-08  
-Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at the Task Manager regression-fix commit (pending CI verification).
+Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at the Findings/Recommendations regression-fix commit; Timeline workspace is being added in this iteration.
 
 ## Audit method
 
 The inventory counts every top-level argparse command family and every registered nested subcommand in the explicit CLI. A capability is considered available in the interactive workspace only when an operator can reach it through a guided workflow without manually composing the corresponding explicit command. Merely having a menu, a tool catalog entry, or a Core/storage function does not count as workflow coverage.
 
-The explicit CLI currently declares **16 top-level command families and 58 nested subcommands** (74 parser entry points in total, including the 16 roots). The current interactive workspace exposes only partial workflows in four families: Projects, Engagements, Tools, and Context. None of those four families is yet complete. Therefore, the earlier 20–25% estimate is a rough interface-surface estimate, not a measured feature-parity percentage. A defensible overall parity percentage must be calculated after each workflow is mapped to its inputs, actions, state transitions, outputs, and tests.
+The explicit CLI currently declares **16 top-level command families and 58 nested subcommands** (74 parser entry points in total, including the 16 roots). The interactive workspace now has guided workflows for Projects, Engagements, Scope, Assets, Tasks, Findings, Recommendations, and Timeline, plus partial Tools and Context workflows. These are not all complete command-level parity; see the family-specific limitations below. Therefore, the earlier 20–25% estimate is a rough interface-surface estimate, not a measured feature-parity percentage. A defensible overall parity percentage must be calculated after each workflow is mapped to its inputs, actions, state transitions, outputs, and tests.
 
 ## Explicit CLI inventory and interactive status
 
@@ -16,14 +16,14 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `kb` | `categories`, `search`, `show`, `sources`, `validate` | Not surfaced |
 | `analyze` | Parse/import scanner output; format selection; paste mode; enrichment controls; report output/history controls | Not surfaced |
 | `history` | `list`, `show`, `compare` | Not surfaced |
-| `timeline` | Engagement event timeline | Not surfaced |
+| `timeline` | Engagement event timeline | Guided workspace: recent events, details, adjustable limit |
 | `findings` | `list`, details, `set-status`, immutable `events` history | Guided workspace |
 | `recommendations` | `list`, details, engagement-scoped `set-status` | Guided workspace |
 | `operations` | `list`, `plan`, `history`, `handoff`, `task-results`, `review-artifact`, `reviews` | Not surfaced |
 | `tools` | `list` with domain/action/platform/import-format filters and JSON output | Partial: searchable catalog and capability details; no contextual selection/launch workflow |
 | `context` | `show`, `use`, `clear` | Partial: restored/current context display and clear; selection is available indirectly through Project/Engagement pickers; no dedicated searchable context switcher |
-| `projects` | `create`, `list`, `show`, `set-status` | Partial: create, list, select; no detail view or archive/status workflow |
-| `engagements` | `create`, `set-stealth-strategy`, `stealth-history`, `list`, `show`, `set-status` | Partial: create, list, select with campaign profile/mode/scope/impact/lifecycle/stealth setup; no edit strategy, history, detail, or status workflow |
+| `projects` | `create`, `list`, `show`, `set-status` | Guided: create, list, select, details, archive with confirmation and active-context cleanup |
+| `engagements` | `create`, `set-stealth-strategy`, `stealth-history`, `list`, `show`, `set-status` | Guided: create/list/select, campaign setup, details, status changes with confirmation, Stealth Strategy editing and history |
 | `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Partial: guided add with provenance, list, detail, observation history, evidence-backed relationship creation, per-asset relationship inspection, and Engagement-wide relationship listing; imports and Kubernetes analysis remain explicit-only |
 | `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Partial: guided creation with generated/optional idempotency key and JSON-object validation, task list/detail, operator-safe start/approve/cancel/retry transitions, immutable event history, and artifact metadata; worker-owned dispatch/completion and artifact download remain explicit/worker-only |
 | `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Partial: guided single-inclusion policy authoring, current policy, immutable history, persisted evaluation and decision history; advanced multi-rule editing remains explicit-only |
@@ -45,7 +45,7 @@ Implemented in `src/vre/cli/workspace.py`:
 - Search the tool catalog by name/ID/domain/action/platform/import format and inspect declared integration/adapter capabilities.
 - Manage Scope through a guided policy editor, current-policy view, immutable version history, target/action evaluation, and persisted decision history.
 - Manage engagement assets through guided identity creation with provenance, listing, detail inspection, and observation history.\n- Manage tasks through a guided Task Manager: creation always invokes persisted Scope/impact preflight, generated idempotency keys avoid routine UUID handling, operator transitions are limited to valid human actions, and event/artifact metadata is inspectable.
-- Clear the active context.
+- Review Findings and Recommendations, inspect details, and update supported lifecycle statuses.\n- Browse the Engagement Timeline, inspect event details, and adjust the result limit.\n- Clear the active context.
 
 Important gaps even in these areas:
 
@@ -53,7 +53,7 @@ Important gaps even in these areas:
 - Engagement detail/edit/status, strategy version history and safe strategy updates.
 - Searchable context switching and clear confirmation when a pending action would change engagement.
 - Scope authoring, preview/evaluation, decision history and enforcement explanations.
-- Tool selection in a Planner flow, input collection and execution/availability validation.
+- Tool selection in a Planner flow, input collection and execution/availability validation.\n- Timeline currently aggregates report, task, scope, asset-observation, and finding events; asset-relationship and recommendation lifecycle events are not yet represented by the underlying aggregator.
 - No dashboard, unified navigation tree, global search, settings/diagnostics or report views yet.
 
 ## Delivery order for parity
