@@ -7,7 +7,7 @@ Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at `6
 
 The inventory counts every top-level argparse command family and every registered nested subcommand in the explicit CLI. A capability is considered available in the interactive workspace only when an operator can reach it through a guided workflow without manually composing the corresponding explicit command. Merely having a menu, a tool catalog entry, or a Core/storage function does not count as workflow coverage.
 
-The explicit CLI currently declares **16 top-level command families and 58 nested subcommands** (74 parser entry points in total, including the 16 roots). The interactive workspace now has guided workflows for Projects, Engagements, Scope, Assets, Tasks, Findings, Recommendations, and Timeline, plus partial Tools and Context workflows. These are not all complete command-level parity; see the family-specific limitations below. Therefore, the earlier 20–25% estimate is a rough interface-surface estimate, not a measured feature-parity percentage. A defensible overall parity percentage must be calculated after each workflow is mapped to its inputs, actions, state transitions, outputs, and tests.
+The explicit CLI currently declares **16 top-level command families and 58 nested subcommands** (74 parser entry points in total, including the 16 roots). The interactive workspace now has guided workflows for Projects, Engagements, Scope, Assets, Tasks, Findings, Recommendations, Timeline, Operations, and Knowledge Base, plus partial Tools and Context workflows. These are not all complete command-level parity; see the family-specific limitations below. Therefore, the earlier 20–25% estimate is a rough interface-surface estimate, not a measured feature-parity percentage. A defensible overall parity percentage must be calculated after each workflow is mapped to its inputs, actions, state transitions, outputs, and tests.
 
 ## Explicit CLI inventory and interactive status
 
@@ -44,16 +44,23 @@ Implemented in `src/vre/cli/workspace.py`:
 - Guided Engagement setup for Assessment Profile (Black-box, Gray-box, White-box, Hybrid), Operating Mode, Scope Mode, Execution-Impact Profile, lifecycle entry point, and the current Stealth Strategy fields.
 - Search the tool catalog by name/ID/domain/action/platform/import format and inspect declared integration/adapter capabilities.
 - Manage Scope through a guided policy editor, current-policy view, immutable version history, target/action evaluation, and persisted decision history.
-- Manage engagement assets through guided identity creation with provenance, listing, detail inspection, and observation history.\n- Manage tasks through a guided Task Manager: creation always invokes persisted Scope/impact preflight, generated idempotency keys avoid routine UUID handling, operator transitions are limited to valid human actions, and event/artifact metadata is inspectable.
-- Review Findings and Recommendations, inspect details, and update supported lifecycle statuses.\n- Browse the Engagement Timeline, inspect event details, and adjust the result limit.\n- Browse the Core operation catalog; build and persist prerequisite-aware plans; inspect plan history and Task results; hand off ready plans without dispatch; review artifacts and inspect append-only review history.\n- Clear the active context.
+- Manage engagement assets through guided identity creation with provenance, listing, detail inspection, and observation history.
+- Manage tasks through a guided Task Manager: creation always invokes persisted Scope/impact preflight, generated idempotency keys avoid routine UUID handling, operator transitions are limited to valid human actions, and event/artifact metadata is inspectable.
+- Review Findings and Recommendations, inspect details, and update supported lifecycle statuses.
+- Browse the Engagement Timeline, inspect event details, and adjust the result limit.
+- Browse the Core operation catalog; build and persist prerequisite-aware plans; inspect plan history and Task results; hand off ready plans without dispatch; review artifacts and inspect append-only review history.
+- Browse and search the offline Knowledge Base; inspect article content and source provenance; validate corpus metadata and local links.
+- Clear the active context.
 
 Important gaps even in these areas:
 
-- Project detail, archive, duplicate/template/export/import and richer lifecycle operations.
-- Engagement detail/edit/status, strategy version history and safe strategy updates.
-- Searchable context switching and clear confirmation when a pending action would change engagement.
-- Scope authoring, preview/evaluation, decision history and enforcement explanations.
-- Tool selection in a Planner flow, input collection and execution/availability validation.\n- Operations planning accepts operator-supplied evidence-source records through the same trusted resolver as the explicit CLI; arbitrary caller evidence claims remain unverified. Handoff creates a Task only and never dispatches it.
+- Project duplication, templates, export/import and richer lifecycle operations.
+- Full editing of campaign parameters after Engagement creation; setup currently covers the independent campaign dimensions and Stealth Strategy.
+- Searchable context switching and clear confirmation when a pending action would change Engagement.
+- Advanced multi-rule Scope policy authoring; the guided editor currently covers a safe single-inclusion-rule workflow.
+- Docker/Kubernetes asset imports and Kubernetes analysis; guided asset workflows cover manual identity, observations and relationships.
+- Tool selection in a Planner flow, input collection and execution/availability validation.
+- Operations planning accepts operator-supplied evidence-source records through the same trusted resolver as the explicit CLI; arbitrary caller evidence claims remain unverified. Handoff creates a Task only and never dispatches it.
 - No dashboard, unified navigation tree, global search, settings/diagnostics or report views yet.
 
 ## Delivery order for parity

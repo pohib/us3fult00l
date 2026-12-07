@@ -1270,7 +1270,7 @@ def run_interactive_workspace(
             return
 
         def show_article(article: Any) -> None:
-            write(f"\\n{article.title}")
+            write(f"\n{article.title}")
             write(f"KB ID: {article.kb_id or 'index'}")
             write(f"Category: {article.category}")
             write(f"Status: {article.status}")
@@ -1280,7 +1280,7 @@ def run_interactive_workspace(
             write("")
             write(article.content.rstrip())
             while True:
-                write("\\n  S. Show source records")
+                write("\n  S. Show source records")
                 write("  0. Back to Knowledge Base")
                 action = read("Article action: ").strip().casefold()
                 if action == "0":
@@ -1322,7 +1322,7 @@ def run_interactive_workspace(
                 write("Choose one of the listed article numbers.")
 
         while True:
-            write("\\nKNOWLEDGE BASE")
+            write("\nKNOWLEDGE BASE")
             write("  1. Browse categories")
             write("  2. Search articles")
             write("  3. Open article by KB ID or relative path")
