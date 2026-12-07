@@ -1,7 +1,7 @@
 # CLI UX feature coverage inventory
 
 Snapshot: 2026-12-08  
-Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at the Scope/Assets workflow commit (2026-12-08).
+Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at `f974982e5b4c4c4414154a5ef44f14a278e20d89`.
 
 ## Audit method
 

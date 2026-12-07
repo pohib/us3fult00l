@@ -449,7 +449,7 @@ def test_workspace_edits_stealth_strategy_and_shows_version_history() -> None:
     assert any("Version 2" in line for line in output)
 
 
-def _workspace_with_active_engagement(monkeypatch, *, impact="active"):
+def _workspace_with_active_engagement(*, impact="active"):
     from vre.application.context import WorkspaceContext, WorkspaceContextService
     from vre.storage import create_engagement, create_project
 
@@ -472,7 +472,7 @@ def _workspace_with_active_engagement(monkeypatch, *, impact="active"):
 def test_workspace_creates_scope_policy_and_records_allowed_decision(monkeypatch) -> None:
     from vre.storage import get_scope_policy, list_scope_decisions
 
-    engagement = _workspace_with_active_engagement(monkeypatch)
+    engagement = _workspace_with_active_engagement()
     output: list[str] = []
     answers = iter([
         "4", "2", "1", "192.0.2.0/24", "3", "tester@example.test",
@@ -497,7 +497,7 @@ def test_workspace_creates_scope_policy_and_records_allowed_decision(monkeypatch
 def test_workspace_adds_and_lists_engagement_asset() -> None:
     from vre.storage import list_assets
 
-    engagement = _workspace_with_active_engagement(None)
+    engagement = _workspace_with_active_engagement()
     output: list[str] = []
     answers = iter([
         "5", "2", "1", "192.0.2.10", "", "manual",

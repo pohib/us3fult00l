@@ -43,7 +43,6 @@ def run_interactive_workspace(
     from datetime import UTC, datetime, timedelta
 
     from vre.application.context import WorkspaceContext, WorkspaceContextService
-
     from vre.core.operating import LifecycleEntryPoint, StealthStrategy
     from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest, ScopeRule
     from vre.storage import (
