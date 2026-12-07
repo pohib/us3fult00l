@@ -533,7 +533,7 @@ def test_workspace_creates_and_inspects_evidence_backed_asset_relationships() ->
     )
     output: list[str] = []
     answers = iter([
-        "5", "5", "1", "2", "4", "nmap", "scan-02", "1",
+        "5", "5", "2", "1", "4", "nmap", "scan-02", "1",
         "Observed service host mapping", "tester@example.test", "SAVE",
         "7", "6", "1", "0", "0",
     ])
@@ -563,6 +563,10 @@ def test_workspace_rejects_self_relationship_before_persistence() -> None:
     engagement = _workspace_with_active_engagement()
     asset, _ = add_asset_observation(
         engagement.engagement_id, "ip_address", "192.0.2.20",
+        source="manual", created_by="tester",
+    )
+    add_asset_observation(
+        engagement.engagement_id, "hostname", "same.example.test",
         source="manual", created_by="tester",
     )
     output: list[str] = []
