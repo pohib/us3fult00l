@@ -683,10 +683,13 @@ def test_workspace_reviews_updates_and_audits_engagement_findings() -> None:
     assert len(records) == 1
     assert records[0].status == "confirmed"
     events = list_finding_events(engagement.engagement_id, records[0].finding_id)
-    assert len(events) == 1
-    assert events[0].to_status == "confirmed"
-    assert events[0].actor == "tester@example.test"
-    assert events[0].note == "Verified manually"
+    assert len(events) == 2
+    assert events[0].from_status is None
+    assert events[0].to_status == "new"
+    assert events[1].from_status == "new"
+    assert events[1].to_status == "confirmed"
+    assert events[1].actor == "tester@example.test"
+    assert events[1].note == "Verified manually"
     assert any("Finding status updated to confirmed" in line for line in output)
     assert any("new → confirmed" in line for line in output)
 

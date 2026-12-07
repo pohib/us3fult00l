@@ -1053,7 +1053,8 @@ def run_interactive_workspace(
                     location += f":{finding.port}"
                 write(
                     f"  {index}. [{record.status}] {finding.severity or 'unknown'} · "
-                    f"{finding.title} · {location} · seen {record.occurrence_count} time(s)"
+                    f"{finding.title} · {location} · "
+                    f"seen {record.occurrence_count} time(s)"
                 )
             selected = read(prompt).strip()
             if not selected.isdigit() or not 1 <= int(selected) <= len(records):
@@ -1083,7 +1084,8 @@ def run_interactive_workspace(
                         location += f":{finding.port}"
                     write(
                         f"{index}. [{record.status}] {finding.severity or 'unknown'} · "
-                        f"{finding.title} · {location} · occurrences {record.occurrence_count}"
+                        f"{finding.title} · {location} · "
+                        f"occurrences {record.occurrence_count}"
                     )
                 continue
             if choice == "2":
@@ -1200,8 +1202,9 @@ def run_interactive_workspace(
                 for index, record in enumerate(records, start=1):
                     item = record.recommendation
                     write(
-                        f"{index}. [{item.status}] {item.priority} · {item.objective} · "
-                        f"{item.target} · {item.tool} · occurrences {record.occurrence_count}"
+                        f"{index}. [{item.status}] {item.priority} · "
+                        f"{item.objective} · {item.target} · {item.tool} · "
+                        f"occurrences {record.occurrence_count}"
                     )
                 continue
             if choice == "2":
@@ -1220,7 +1223,10 @@ def run_interactive_workspace(
                 write(f"Expected evidence: {item.expected_evidence}")
                 write(f"Next action: {item.next_action}")
                 write(f"Missing data: {', '.join(item.missing_data) or 'None'}")
-                write(f"Knowledge references: {', '.join(item.knowledge_base_refs) or 'None'}")
+                write(
+                    f"Knowledge references: "
+                    f"{', '.join(item.knowledge_base_refs) or 'None'}"
+                )
                 write(f"First seen: {record.first_seen}")
                 write(f"Last seen: {record.last_seen}")
                 write(f"Occurrences: {record.occurrence_count}")
