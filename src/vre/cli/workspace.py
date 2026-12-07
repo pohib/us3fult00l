@@ -47,8 +47,8 @@ def run_interactive_workspace(
         create_project,
         get_engagement,
         get_project,
-        list_engagements,
         list_engagement_stealth_strategy_events,
+        list_engagements,
         list_projects,
         set_engagement_status,
         set_project_status,
@@ -313,7 +313,9 @@ def run_interactive_workspace(
                     "operator_pause_between_phases": pause,
                 })
                 actor = _prompt_nonempty("Change author/operator: ", input_fn=read, output_fn=write)
-                reason = _prompt_nonempty("Reason for this strategy change: ", input_fn=read, output_fn=write)
+                reason = _prompt_nonempty(
+                    "Reason for this strategy change: ", input_fn=read, output_fn=write
+                )
                 confirmation = read(
                     f"Save Stealth Strategy version "
                     f"{engagement.stealth_strategy_version + 1}? Type SAVE: "
