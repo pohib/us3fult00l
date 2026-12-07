@@ -646,6 +646,88 @@ def test_workspace_task_creation_persists_scope_denial_without_bypassing_policy(
     assert any("blocked by the persisted Scope or impact decision" in line for line in output)
 
 
+
+
+def test_workspace_reviews_updates_and_audits_engagement_findings() -> None:
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import get_engagement_findings, list_finding_events, save_report
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    save_report(
+        ResearchReport(
+            parser="nmap",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=[
+                Finding(
+                    source="nmap",
+                    title="Unexpected exposed service",
+                    severity="high",
+                    host="192.0.2.10",
+                    port=8080,
+                    description="A test service is reachable.",
+                )
+            ],
+        )
+    )
+    output: list[str] = []
+    answers = iter([
+        "8", "3", "1", "2", "tester@example.test", "Verified manually", "UPDATE",
+        "4", "1", "", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    records = get_engagement_findings(engagement.engagement_id)
+    assert len(records) == 1
+    assert records[0].status == "confirmed"
+    events = list_finding_events(engagement.engagement_id, records[0].finding_id)
+    assert len(events) == 1
+    assert events[0].to_status == "confirmed"
+    assert events[0].actor == "tester@example.test"
+    assert events[0].note == "Verified manually"
+    assert any("Finding status updated to confirmed" in line for line in output)
+    assert any("new → confirmed" in line for line in output)
+
+
+def test_workspace_reviews_and_updates_engagement_recommendations() -> None:
+    from vre.core.models import FollowUpRecommendation, ResearchReport
+    from vre.storage import get_engagement_recommendations, save_report
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    recommendation = FollowUpRecommendation(
+        recommendation_id="interactive-recommendation-01",
+        reason="The service version is not known.",
+        target="192.0.2.10:443/tcp",
+        objective="Identify the exposed service version",
+        tool="nmap",
+        command="nmap -sV -p 443 192.0.2.10",
+        expected_evidence="A verified service and version fingerprint",
+        next_action="Import the scan result",
+    )
+    save_report(
+        ResearchReport(
+            parser="nmap",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            recommendations=[recommendation],
+        )
+    )
+    output: list[str] = []
+    answers = iter([
+        "9", "2", "1", "", "3", "1", "2", "UPDATE", "1", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    records = get_engagement_recommendations(engagement.engagement_id)
+    assert len(records) == 1
+    assert records[0].recommendation.status == "executed"
+    assert any("Recommendation status updated to executed" in line for line in output)
+    assert any("Identify the exposed service version" in line for line in output)
+
 def test_workspace_rejects_non_object_task_input_json() -> None:
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
     output: list[str] = []

@@ -17,8 +17,8 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `analyze` | Parse/import scanner output; format selection; paste mode; enrichment controls; report output/history controls | Not surfaced |
 | `history` | `list`, `show`, `compare` | Not surfaced |
 | `timeline` | Engagement event timeline | Not surfaced |
-| `findings` | `list`, `set-status`, `events` | Not surfaced |
-| `recommendations` | `list`, `set-status` | Not surfaced |
+| `findings` | `list`, details, `set-status`, immutable `events` history | Guided workspace |
+| `recommendations` | `list`, details, engagement-scoped `set-status` | Guided workspace |
 | `operations` | `list`, `plan`, `history`, `handoff`, `task-results`, `review-artifact`, `reviews` | Not surfaced |
 | `tools` | `list` with domain/action/platform/import-format filters and JSON output | Partial: searchable catalog and capability details; no contextual selection/launch workflow |
 | `context` | `show`, `use`, `clear` | Partial: restored/current context display and clear; selection is available indirectly through Project/Engagement pickers; no dedicated searchable context switcher |

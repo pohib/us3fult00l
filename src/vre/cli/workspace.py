@@ -52,6 +52,8 @@ def run_interactive_workspace(
         create_project,
         get_asset,
         get_engagement,
+        get_engagement_findings,
+        get_engagement_recommendations,
         get_project,
         get_scope_policy,
         list_asset_observations,
@@ -59,6 +61,7 @@ def run_interactive_workspace(
         list_assets,
         list_engagement_stealth_strategy_events,
         list_engagements,
+        list_finding_events,
         list_projects,
         list_scope_decisions,
         list_scope_policy_history,
@@ -67,6 +70,8 @@ def run_interactive_workspace(
         set_engagement_status,
         set_project_status,
         update_engagement_stealth_strategy,
+        update_finding_status,
+        update_recommendation_status,
     )
     from vre.tools.registry import create_default_tool_registry
 
@@ -1028,6 +1033,226 @@ def run_interactive_workspace(
                 continue
             write("Choose one of the displayed task actions.")
 
+
+    def manage_findings() -> None:
+        if active_engagement is None:
+            write("Select an Engagement before reviewing findings.")
+            return
+
+        statuses = ("new", "confirmed", "false_positive", "accepted", "fixed")
+
+        def select_finding(prompt: str) -> Any | None:
+            records = get_engagement_findings(active_engagement.engagement_id)
+            if not records:
+                write("No findings are recorded for this Engagement.")
+                return None
+            for index, record in enumerate(records, start=1):
+                finding = record.finding
+                location = finding.host or "unknown host"
+                if finding.port is not None:
+                    location += f":{finding.port}"
+                write(
+                    f"  {index}. [{record.status}] {finding.severity or 'unknown'} · "
+                    f"{finding.title} · {location} · seen {record.occurrence_count} time(s)"
+                )
+            selected = read(prompt).strip()
+            if not selected.isdigit() or not 1 <= int(selected) <= len(records):
+                write("Choose a listed finding number.")
+                return None
+            return records[int(selected) - 1]
+
+        while True:
+            records = get_engagement_findings(active_engagement.engagement_id)
+            write("\nFINDINGS")
+            write(f"Findings in this Engagement: {len(records)}")
+            write("  1. List findings")
+            write("  2. Show finding details")
+            write("  3. Change finding status")
+            write("  4. Show finding event history")
+            write("  0. Back")
+            choice = read("Finding action: ").strip()
+            if choice == "0":
+                return
+            if choice == "1":
+                if not records:
+                    write("No findings are recorded for this Engagement.")
+                for index, record in enumerate(records, start=1):
+                    finding = record.finding
+                    location = finding.host or "unknown host"
+                    if finding.port is not None:
+                        location += f":{finding.port}"
+                    write(
+                        f"{index}. [{record.status}] {finding.severity or 'unknown'} · "
+                        f"{finding.title} · {location} · occurrences {record.occurrence_count}"
+                    )
+                continue
+            if choice == "2":
+                record = select_finding("Finding number for details: ")
+                if record is None:
+                    continue
+                finding = record.finding
+                write(f"Finding ID: {record.finding_id}")
+                write(f"Title: {finding.title}")
+                write(f"Status: {record.status}")
+                write(f"Severity: {finding.severity or 'Not provided'}")
+                write(f"Source: {finding.source}")
+                write(f"Target: {finding.host or 'Not provided'}")
+                write(f"Port: {finding.port or 'Not provided'}")
+                write(f"Description: {finding.description or 'Not provided'}")
+                write(f"CVE: {', '.join(finding.cve_ids) or 'None'}")
+                write(f"CWE: {', '.join(finding.cwe_ids) or 'None'}")
+                write(f"References: {', '.join(finding.references) or 'None'}")
+                write(f"First seen: {record.first_seen}")
+                write(f"Last seen: {record.last_seen}")
+                write(f"Occurrences: {record.occurrence_count}")
+                write(f"Last report ID: {record.last_report_id}")
+                read("Press Enter to return: ")
+                continue
+            if choice == "3":
+                record = select_finding("Finding number to update: ")
+                if record is None:
+                    continue
+                status = _choose_value(
+                    "New finding status:",
+                    statuses,
+                    input_fn=read,
+                    output_fn=write,
+                )
+                actor = _prompt_nonempty(
+                    "Changed by/operator: ", input_fn=read, output_fn=write
+                )
+                note = read("Audit note (optional): ").strip() or None
+                if read("Type UPDATE to confirm: ").strip() != "UPDATE":
+                    write("Finding status change cancelled.")
+                    continue
+                try:
+                    update_finding_status(
+                        active_engagement.engagement_id,
+                        record.finding_id,
+                        status,
+                        actor=actor,
+                        note=note,
+                    )
+                except ValueError as exc:
+                    write(f"Finding status update rejected: {exc}")
+                    continue
+                write(f"Finding status updated to {status}.")
+                continue
+            if choice == "4":
+                record = select_finding("Finding number for event history: ")
+                if record is None:
+                    continue
+                events = list_finding_events(
+                    active_engagement.engagement_id, record.finding_id
+                )
+                if not events:
+                    write("No lifecycle events are recorded for this finding.")
+                for event in events:
+                    previous = event.from_status or "—"
+                    write(
+                        f"#{event.event_id} {previous} → {event.to_status} · "
+                        f"{event.actor} · {event.created_at}"
+                    )
+                    if event.note:
+                        write(f"  Note: {event.note}")
+                read("Press Enter to return: ")
+                continue
+            write("Choose one of the displayed finding actions.")
+
+    def manage_recommendations() -> None:
+        if active_engagement is None:
+            write("Select an Engagement before reviewing recommendations.")
+            return
+
+        statuses = ("suggested", "executed", "inconclusive", "completed")
+
+        def select_recommendation(prompt: str) -> Any | None:
+            records = get_engagement_recommendations(active_engagement.engagement_id)
+            if not records:
+                write("No recommendations are recorded for this Engagement.")
+                return None
+            for index, record in enumerate(records, start=1):
+                item = record.recommendation
+                write(
+                    f"  {index}. [{item.status}] {item.priority} · {item.objective} · "
+                    f"{item.target} · {item.tool}"
+                )
+            selected = read(prompt).strip()
+            if not selected.isdigit() or not 1 <= int(selected) <= len(records):
+                write("Choose a listed recommendation number.")
+                return None
+            return records[int(selected) - 1]
+
+        while True:
+            records = get_engagement_recommendations(active_engagement.engagement_id)
+            write("\nRECOMMENDATIONS")
+            write(f"Recommendations in this Engagement: {len(records)}")
+            write("  1. List recommendations")
+            write("  2. Show recommendation details")
+            write("  3. Change recommendation status")
+            write("  0. Back")
+            choice = read("Recommendation action: ").strip()
+            if choice == "0":
+                return
+            if choice == "1":
+                if not records:
+                    write("No recommendations are recorded for this Engagement.")
+                for index, record in enumerate(records, start=1):
+                    item = record.recommendation
+                    write(
+                        f"{index}. [{item.status}] {item.priority} · {item.objective} · "
+                        f"{item.target} · {item.tool} · occurrences {record.occurrence_count}"
+                    )
+                continue
+            if choice == "2":
+                record = select_recommendation("Recommendation number for details: ")
+                if record is None:
+                    continue
+                item = record.recommendation
+                write(f"Recommendation ID: {record.recommendation_id}")
+                write(f"Status: {item.status}")
+                write(f"Priority: {item.priority}")
+                write(f"Reason: {item.reason}")
+                write(f"Target: {item.target}")
+                write(f"Objective: {item.objective}")
+                write(f"Tool: {item.tool}")
+                write(f"Command guidance: {item.command}")
+                write(f"Expected evidence: {item.expected_evidence}")
+                write(f"Next action: {item.next_action}")
+                write(f"Missing data: {', '.join(item.missing_data) or 'None'}")
+                write(f"Knowledge references: {', '.join(item.knowledge_base_refs) or 'None'}")
+                write(f"First seen: {record.first_seen}")
+                write(f"Last seen: {record.last_seen}")
+                write(f"Occurrences: {record.occurrence_count}")
+                write(f"Last report ID: {record.last_report_id}")
+                read("Press Enter to return: ")
+                continue
+            if choice == "3":
+                record = select_recommendation("Recommendation number to update: ")
+                if record is None:
+                    continue
+                status = _choose_value(
+                    "New recommendation status:",
+                    statuses,
+                    input_fn=read,
+                    output_fn=write,
+                )
+                if read("Type UPDATE to confirm: ").strip() != "UPDATE":
+                    write("Recommendation status change cancelled.")
+                    continue
+                try:
+                    update_recommendation_status(
+                        record.recommendation_id,
+                        status,
+                        active_engagement.engagement_id,
+                    )
+                except ValueError as exc:
+                    write(f"Recommendation status update rejected: {exc}")
+                    continue
+                write(f"Recommendation status updated to {status}.")
+                continue
+            write("Choose one of the displayed recommendation actions.")
+
     def browse_tools() -> None:
         while True:
             write("\nTOOL CATALOG")
@@ -1095,6 +1320,8 @@ def run_interactive_workspace(
         write("  5. Assets")
         write("  6. Tasks")
         write("  7. Clear active context")
+        write("  8. Findings")
+        write("  9. Recommendations")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -1112,6 +1339,10 @@ def run_interactive_workspace(
             manage_assets()
         elif choice == "6":
             manage_tasks()
+        elif choice == "8":
+            manage_findings()
+        elif choice == "9":
+            manage_recommendations()
         elif choice == "7":
             active_project = None
             active_engagement = None
