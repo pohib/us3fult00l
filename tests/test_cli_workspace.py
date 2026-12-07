@@ -880,3 +880,102 @@ def test_workspace_pastes_scanner_output_and_selects_format(monkeypatch) -> None
     assert args[5] is False
     assert args[7] is None
     assert any("Analysis completed." in line for line in output)
+
+
+def test_workspace_browses_report_history_details_and_comparisons() -> None:
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import save_report
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    earlier = save_report(
+        ResearchReport(
+            parser="nmap",
+            engagement_id=engagement.engagement_id,
+            source_name="baseline.xml",
+            services=[],
+            findings=[
+                Finding(
+                    source="nmap",
+                    title="Baseline exposed service",
+                    severity="medium",
+                    host="192.0.2.10",
+                    port=8080,
+                    description="Baseline finding.",
+                )
+            ],
+        )
+    )
+    later = save_report(
+        ResearchReport(
+            parser="nmap",
+            engagement_id=engagement.engagement_id,
+            source_name="follow-up.xml",
+            services=[],
+            findings=[
+                Finding(
+                    source="nmap",
+                    title="Baseline exposed service",
+                    severity="medium",
+                    host="192.0.2.10",
+                    port=8080,
+                    description="Baseline finding.",
+                ),
+                Finding(
+                    source="nmap",
+                    title="New exposed service",
+                    severity="high",
+                    host="192.0.2.10",
+                    port=8443,
+                    description="New finding.",
+                ),
+            ],
+        )
+    )
+    output: list[str] = []
+    answers = iter([
+        "14", "1", "1", "n", "",
+        "2", "2", "1", "n", "",
+        "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    assert earlier.report_id is not None
+    assert later.report_id is not None
+    assert any("REPORT HISTORY" in line for line in output)
+    assert any("baseline.xml" in line for line in output)
+    assert any("Baseline exposed service" in line for line in output)
+    assert any("COMPARISON:" in line for line in output)
+    assert any("Findings: +1 added" in line for line in output)
+
+
+def test_workspace_history_can_toggle_between_engagement_and_global_reports() -> None:
+    from vre.core.models import ResearchReport
+    from vre.storage import save_report
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    save_report(
+        ResearchReport(
+            parser="nmap",
+            engagement_id=engagement.engagement_id,
+            source_name="engagement-scan.xml",
+            services=[],
+        )
+    )
+    save_report(
+        ResearchReport(
+            parser="nmap",
+            source_name="standalone-scan.xml",
+            services=[],
+        )
+    )
+    output: list[str] = []
+    answers = iter(["14", "3", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    assert any("Filtered to active Engagement" in line for line in output)
+    assert any("Showing reports across all Engagements" in line for line in output)
+    assert any("standalone-scan.xml" not in line for line in output)

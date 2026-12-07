@@ -54,6 +54,7 @@ def run_interactive_workspace(
         get_engagement,
         get_engagement_findings,
         get_engagement_recommendations,
+        get_report,
         get_engagement_timeline,
         get_project,
         get_scope_policy,
@@ -64,6 +65,7 @@ def run_interactive_workspace(
         list_engagements,
         list_finding_events,
         list_projects,
+        list_reports,
         list_scope_decisions,
         list_scope_policy_history,
         record_scope_decision,
@@ -1984,6 +1986,176 @@ def run_interactive_workspace(
                 read("Press Enter to return to the catalog: ")
             return
 
+    def manage_history() -> None:
+        import json
+
+        from vre.comparison import compare_reports
+
+        limit = 50
+        engagement_filter = (
+            active_engagement.engagement_id if active_engagement else None
+        )
+        while True:
+            reports = list_reports(limit=limit, engagement_id=engagement_filter)
+            write("\nREPORT HISTORY")
+            if engagement_filter:
+                write(f"Filtered to active Engagement: {active_engagement.name}")
+            else:
+                write("Showing reports across all Engagements and standalone analyses.")
+            write(f"Saved reports: {len(reports)} (limit {limit})")
+            if not reports:
+                write("No saved reports match this history view.")
+            for index, item in enumerate(reports, start=1):
+                created_at = item["created_at"]
+                created_text = (
+                    created_at.strftime("%Y-%m-%d %H:%M:%S %Z").strip()
+                    if hasattr(created_at, "strftime")
+                    else str(created_at).replace("T", " ", 1)[:26]
+                )
+                write(
+                    f"  {index}. Report #{item['id']} · {created_text} · "
+                    f"{item['parser']} · services {item['service_count']} · "
+                    f"findings {item['finding_count']} · CVEs {item['vulnerability_count']}"
+                )
+            write("  1. Show report details")
+            write("  2. Compare two reports")
+            write("  3. Toggle active-Engagement filter")
+            write("  4. Change history limit")
+            write("  5. Refresh")
+            write("  0. Back")
+            choice = read("History action: ").strip()
+            if choice == "0":
+                return
+            if choice == "1":
+                selected = read("Report number for details: ").strip()
+                if not selected.isdigit() or not 1 <= int(selected) <= len(reports):
+                    write("Choose a listed report number.")
+                    continue
+                summary = reports[int(selected) - 1]
+                report = get_report(int(summary["id"]))
+                if report is None:
+                    write("That report is no longer available in local history.")
+                    continue
+                write(f"\nREPORT #{summary['id']}")
+                write(f"Parser: {report.parser}")
+                write(f"Source: {report.source_name or 'Not recorded'}")
+                write(f"Generated: {report.generated_at}")
+                write(f"Engagement: {report.engagement_id or 'Standalone'}")
+                write(f"Hosts: {len(report.hosts)}")
+                write(f"Services: {len(report.services)}")
+                write(f"Findings: {len(report.findings)}")
+                write(f"Components: {len(report.components)}")
+                write(f"Vulnerability candidates: {len(report.vulnerabilities)}")
+                if report.hosts:
+                    write("Hosts:")
+                    for host in report.hosts:
+                        write(f"  · {host.address}")
+                if report.services:
+                    write("Services:")
+                    for service in report.services:
+                        item = service.fingerprint
+                        write(
+                            f"  · {item.host}:{item.port}/{item.protocol} "
+                            f"{item.service or 'unknown'} {item.version or ''}".rstrip()
+                        )
+                if report.findings:
+                    write("Findings:")
+                    for finding in report.findings:
+                        location = finding.matched_at or finding.host or "location unknown"
+                        write(f"  · [{finding.severity}] {finding.title} — {location}")
+                if report.vulnerabilities:
+                    write("Vulnerability candidates:")
+                    for candidate in report.vulnerabilities:
+                        write(f"  · {candidate.cve_id} — {candidate.title}")
+                if report.warnings:
+                    write("Warnings:")
+                    for warning in report.warnings:
+                        write(f"  · {warning}")
+                if read("Print complete report JSON? (y/N): ").strip().casefold() == "y":
+                    write(json.dumps(
+                        report.model_dump(mode="json"),
+                        ensure_ascii=False,
+                        indent=2,
+                        default=str,
+                    ))
+                read("Press Enter to return to History: ")
+                continue
+            if choice == "2":
+                if len(reports) < 2:
+                    write("At least two saved reports are required for comparison.")
+                    continue
+                before_raw = read("Earlier report number: ").strip()
+                after_raw = read("Later report number: ").strip()
+                if (
+                    not before_raw.isdigit()
+                    or not after_raw.isdigit()
+                    or not 1 <= int(before_raw) <= len(reports)
+                    or not 1 <= int(after_raw) <= len(reports)
+                ):
+                    write("Choose two listed report numbers.")
+                    continue
+                if before_raw == after_raw:
+                    write("Choose two different reports.")
+                    continue
+                before_summary = reports[int(before_raw) - 1]
+                after_summary = reports[int(after_raw) - 1]
+                before = get_report(int(before_summary["id"]))
+                after = get_report(int(after_summary["id"]))
+                if before is None or after is None:
+                    write("One of the selected reports is no longer available.")
+                    continue
+                result = compare_reports(before, after)
+                write(
+                    f"\nCOMPARISON: report #{before_summary['id']} → "
+                    f"report #{after_summary['id']}"
+                )
+                for section in (
+                    "hosts", "services", "findings", "components",
+                    "component_research", "vulnerabilities",
+                ):
+                    item = result[section]
+                    write(
+                        f"{section.replace('_', ' ').title()}: "
+                        f"+{len(item['added'])} added · "
+                        f"-{len(item['removed'])} removed · "
+                        f"~{len(item['changed'])} changed · "
+                        f"={item['unchanged']} unchanged"
+                    )
+                    for change in item["changed"]:
+                        before_item = change["before"]
+                        after_item = change["after"]
+                        label = (
+                            after_item.get("title")
+                            or after_item.get("cve_id")
+                            or after_item.get("address")
+                            or after_item.get("host")
+                            or after_item.get("name")
+                            or "record"
+                        )
+                        write(f"  Changed: {label}")
+                if read("Print complete comparison JSON? (y/N): ").strip().casefold() == "y":
+                    write(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+                read("Press Enter to return to History: ")
+                continue
+            if choice == "3":
+                if active_engagement is None:
+                    write("Select an active Engagement first to enable this filter.")
+                else:
+                    engagement_filter = (
+                        None if engagement_filter else active_engagement.engagement_id
+                    )
+                continue
+            if choice == "4":
+                raw_limit = read("Maximum reports to show (1–200): ").strip()
+                if not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 200:
+                    write("Enter a whole number from 1 to 200.")
+                    continue
+                limit = int(raw_limit)
+                continue
+            if choice == "5":
+                continue
+            write("Choose one of the displayed History actions.")
+
     write("\nAPTT — Operator Workspace")
     write("Interactive terminal workspace · shared APTT Core")
     while True:
@@ -2002,6 +2174,7 @@ def run_interactive_workspace(
         write("  11. Operations")
         write("  12. Knowledge Base")
         write("  13. Analyze scanner output")
+        write("  14. Report history")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -2031,6 +2204,8 @@ def run_interactive_workspace(
             manage_knowledge_base()
         elif choice == "13":
             manage_analysis()
+        elif choice == "14":
+            manage_history()
         elif choice == "7":
             active_project = None
             active_engagement = None

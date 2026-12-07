@@ -1,6 +1,7 @@
 # CLI UX feature coverage inventory
 
 Snapshot: 2026-12-08  
+Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main`; Report History workflow added alongside scanner analysis.  
 Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main`; Knowledge Base and guided scanner-analysis workflows added in this iteration.
 
 ## Audit method
@@ -15,7 +16,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 |---|---|---|
 | `kb` | `categories`, `search`, `show`, `sources`, `validate` | Guided Knowledge Base workspace: category browsing, ranked search with optional category/tag filters, article display by result or ID/path, source provenance inspection, and corpus validation |
 | `analyze` | Parse/import scanner output; format selection; paste mode; enrichment controls; report output/history controls | Guided workspace: file or multiline paste input, scanner-format selection, optional active-Engagement association, online enrichment and local-history controls, text/JSON output; output-file export remains explicit-only |
-| `history` | `list`, `show`, `compare` | Not surfaced |
+| `history` | `list`, `show`, `compare` | Guided Report History: recent reports, active-Engagement/global filtering, report details with optional full JSON, and two-report comparison across hosts, services, findings, components, component research, and vulnerability candidates |
 | `timeline` | Engagement event timeline | Guided workspace: recent events, details, adjustable limit |
 | `findings` | `list`, details, `set-status`, immutable `events` history | Guided workspace |
 | `recommendations` | `list`, details, engagement-scoped `set-status` | Guided workspace |
