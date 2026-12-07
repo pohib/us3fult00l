@@ -343,7 +343,7 @@ def _build_parser() -> argparse.ArgumentParser:
     engagement_create.add_argument("--name", required=True)
     engagement_create.add_argument("--objective", default="")
     engagement_create.add_argument(
-        "--profile", choices=("black_box", "gray_box", "white_box", "mixed"),
+        "--profile", choices=("black_box", "gray_box", "white_box", "hybrid"),
         default="black_box",
     )
     engagement_create.add_argument(
@@ -356,6 +356,16 @@ def _build_parser() -> argparse.ArgumentParser:
     engagement_create.add_argument(
         "--impact-profile", choices=("passive", "low_impact", "active", "intrusive"),
         default="passive", help="Execution-impact profile, independent of automation mode.",
+    )
+    engagement_create.add_argument(
+        "--lifecycle-entry-point",
+        choices=("campaign_planning", "external_reconnaissance", "enumeration",
+                 "vulnerability_assessment", "vulnerability_research", "exploit_research",
+                 "exploit_poc", "initial_access", "internal_reconnaissance",
+                 "privilege_escalation", "persistence_assessment", "lateral_movement",
+                 "post_exploitation", "cleanup_recovery", "reporting"),
+        default="external_reconnaissance",
+        help="Campaign starting phase, independent of operation-specific input entry points.",
     )
     engagement_create.add_argument(
         "--stealth-strategy-json", default="{}",
@@ -1857,6 +1867,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                     scope_mode=args.scope_mode,
                     execution_impact_profile=args.impact_profile,
                     stealth_strategy=stealth_strategy,
+                    lifecycle_entry_point=args.lifecycle_entry_point,
                     scope=scope,
                 )
             except (ValueError, json.JSONDecodeError) as exc:

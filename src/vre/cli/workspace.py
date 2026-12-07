@@ -41,6 +41,7 @@ def run_interactive_workspace(
 ) -> None:
     """Run the portable operator workspace backed by shared APTT services."""
     from vre.application.context import WorkspaceContext, WorkspaceContextService
+    from vre.core.operating import LifecycleEntryPoint, StealthStrategy
     from vre.storage import (
         create_engagement,
         create_project,
@@ -164,6 +165,53 @@ def run_interactive_workspace(
                     input_fn=read,
                     output_fn=write,
                 )
+                lifecycle_entry = _choose_value(
+                    "Campaign lifecycle starting phase (any phase is valid):",
+                    tuple(item.value for item in LifecycleEntryPoint),
+                    input_fn=read,
+                    output_fn=write,
+                )
+                stealth_profile = _choose_value(
+                    "Stealth visibility profile:",
+                    ("standard", "low_observability", "controlled_detection_validation"),
+                    input_fn=read,
+                    output_fn=write,
+                )
+                stealth_execution = _choose_value(
+                    "Stealth execution approach:",
+                    ("controlled_validation", "simulation", "analysis"),
+                    input_fn=read,
+                    output_fn=write,
+                )
+                rate = _choose_value(
+                    "Request rate per second:", ("1", "3", "5", "10", "25"),
+                    input_fn=read, output_fn=write,
+                )
+                concurrency = _choose_value(
+                    "Maximum concurrency:", ("1", "2", "4", "8"),
+                    input_fn=read, output_fn=write,
+                )
+                depth = _choose_value(
+                    "Collection depth:", ("minimal", "standard", "comprehensive"),
+                    input_fn=read, output_fn=write,
+                )
+                retries = _choose_value(
+                    "Retry budget:", ("0", "1", "2", "3", "4", "5"),
+                    input_fn=read, output_fn=write,
+                )
+                pause = _choose_value(
+                    "Pause between lifecycle phases:", ("no", "yes"),
+                    input_fn=read, output_fn=write,
+                ) == "yes"
+                strategy = StealthStrategy(
+                    profile=stealth_profile,
+                    execution_mode=stealth_execution,
+                    request_rate_per_second=int(rate),
+                    max_concurrency=int(concurrency),
+                    collection_depth=depth,
+                    retry_budget=int(retries),
+                    operator_pause_between_phases=pause,
+                )
                 active_engagement = create_engagement(
                     active_project.project_id,
                     name,
@@ -171,6 +219,8 @@ def run_interactive_workspace(
                     operating_mode=operating_mode,
                     scope_mode=scope_mode,
                     execution_impact_profile=impact,
+                    lifecycle_entry_point=lifecycle_entry,
+                    stealth_strategy=strategy,
                 )
                 persist_context()
                 write(f"Created engagement: {active_engagement.name}")

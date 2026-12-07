@@ -36,7 +36,7 @@ def test_workspace_guides_project_and_engagement_creation() -> None:
     answers = iter([
         "1", "n", "CLI workspace project", "0",
         "2", "n", "External assessment",
-        "1", "1", "1", "1", "0", "0",
+        "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "0", "0",
     ])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers),
@@ -45,6 +45,8 @@ def test_workspace_guides_project_and_engagement_creation() -> None:
     projects = list_projects()
     assert any(item.name == "CLI workspace project" for item in projects)
     assert any("Created engagement: External assessment" in line for line in output)
+    assert any("Campaign lifecycle starting phase" in line for line in output)
+    assert any("Stealth visibility profile" in line for line in output)
     assert any("Project: CLI workspace project" in line for line in output)
 
 
