@@ -1,7 +1,7 @@
 # CLI UX feature coverage inventory
 
 Snapshot: 2026-12-08  
-Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at `f974982e5b4c4c4414154a5ef44f14a278e20d89`.
+Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at the Task Manager regression-fix commit (pending CI verification).
 
 ## Audit method
 
@@ -33,6 +33,8 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 The `analyze` command is a root command with a substantial option surface rather than a nested subcommand. The `worker` and `serve` families also have operational flags that must be included in the detailed argument-level audit before the parity milestone is declared complete.
 
 ## Current interactive workspace
+
+Task Manager regression coverage uses the numbered choices displayed by the workspace for enum-backed prompts, including approval, third-party classification, and operator transition actions.
 
 Implemented in `src/vre/cli/workspace.py`:
 
