@@ -933,7 +933,7 @@ def test_workspace_browses_report_history_details_and_comparisons() -> None:
     )
     output: list[str] = []
     answers = iter([
-        "14", "1", "1", "n", "",
+        "14", "1", "2", "n", "",
         "2", "2", "1", "n", "",
         "0", "0",
     ])
@@ -941,8 +941,8 @@ def test_workspace_browses_report_history_details_and_comparisons() -> None:
         input_fn=lambda _prompt: next(answers), output_fn=output.append,
     )
 
-    assert earlier.report_id is not None
-    assert later.report_id is not None
+    assert earlier > 0
+    assert later > earlier
     assert any("REPORT HISTORY" in line for line in output)
     assert any("baseline.xml" in line for line in output)
     assert any("Baseline exposed service" in line for line in output)
@@ -978,4 +978,5 @@ def test_workspace_history_can_toggle_between_engagement_and_global_reports() ->
 
     assert any("Filtered to active Engagement" in line for line in output)
     assert any("Showing reports across all Engagements" in line for line in output)
-    assert any("standalone-scan.xml" not in line for line in output)
+    assert any("Saved reports: 1" in line for line in output)
+    assert any("Saved reports: 2" in line for line in output)

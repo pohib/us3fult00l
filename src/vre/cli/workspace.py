@@ -54,9 +54,9 @@ def run_interactive_workspace(
         get_engagement,
         get_engagement_findings,
         get_engagement_recommendations,
-        get_report,
         get_engagement_timeline,
         get_project,
+        get_report,
         get_scope_policy,
         list_asset_observations,
         list_asset_relationships,
@@ -2122,7 +2122,6 @@ def run_interactive_workspace(
                         f"={item['unchanged']} unchanged"
                     )
                     for change in item["changed"]:
-                        before_item = change["before"]
                         after_item = change["after"]
                         label = (
                             after_item.get("title")
