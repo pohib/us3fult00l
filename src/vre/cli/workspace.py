@@ -887,7 +887,8 @@ def run_interactive_workspace(
                     f"Approval required: {approval_required}; "
                     f"third-party: {third_party_value}; idempotency key: {idempotency_key}"
                 )
-                if read("Type CREATE to submit through Scope/impact preflight: ").strip() != "CREATE":
+                confirmation = read("Type CREATE to submit through Scope/impact preflight: ").strip()
+                if confirmation != "CREATE":
                     write("Task creation cancelled.")
                     continue
                 try:
@@ -972,7 +973,10 @@ def run_interactive_workspace(
                     output_fn=write,
                 )
                 actor = _prompt_nonempty("Operator: ", input_fn=read, output_fn=write)
-                if read(f"Type {action.value.upper()} to confirm: ").strip() != action.value.upper():
+                confirmation = read(
+                    f"Type {action.value.upper()} to confirm: "
+                ).strip()
+                if confirmation != action.value.upper():
                     write("Task transition cancelled.")
                     continue
                 try:
