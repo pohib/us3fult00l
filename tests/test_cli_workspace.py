@@ -649,7 +649,7 @@ def test_workspace_task_creation_persists_scope_denial_without_bypassing_policy(
 
 
 def test_workspace_reviews_updates_and_audits_engagement_findings() -> None:
-    from vre.core.models import Finding, ResearchReport, VulnerabilityCandidate
+    from vre.core.models import Finding, ResearchReport
     from vre.storage import get_engagement_findings, list_finding_events, save_report
 
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
@@ -883,7 +883,7 @@ def test_workspace_pastes_scanner_output_and_selects_format(monkeypatch) -> None
 
 
 def test_workspace_browses_report_history_details_and_comparisons() -> None:
-    from vre.core.models import Finding, ResearchReport
+    from vre.core.models import Finding, ResearchReport, VulnerabilityCandidate
     from vre.storage import save_report
 
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
