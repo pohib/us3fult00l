@@ -19,7 +19,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `timeline` | Engagement event timeline | Guided workspace: recent events, details, adjustable limit |
 | `findings` | `list`, details, `set-status`, immutable `events` history | Guided workspace |
 | `recommendations` | `list`, details, engagement-scoped `set-status` | Guided workspace |
-| `operations` | `list`, `plan`, `history`, `handoff`, `task-results`, `review-artifact`, `reviews` | Not surfaced |
+| `operations` | `list`, `plan`, `history`, `handoff`, `task-results`, `review-artifact`, `reviews` | Guided Operations workspace: catalog, prerequisite-aware plan authoring with trusted evidence resolution, history, non-executing handoff, integrity-checked results, artifact review and review history |
 | `tools` | `list` with domain/action/platform/import-format filters and JSON output | Partial: searchable catalog and capability details; no contextual selection/launch workflow |
 | `context` | `show`, `use`, `clear` | Partial: restored/current context display and clear; selection is available indirectly through Project/Engagement pickers; no dedicated searchable context switcher |
 | `projects` | `create`, `list`, `show`, `set-status` | Guided: create, list, select, details, archive with confirmation and active-context cleanup |
@@ -45,7 +45,7 @@ Implemented in `src/vre/cli/workspace.py`:
 - Search the tool catalog by name/ID/domain/action/platform/import format and inspect declared integration/adapter capabilities.
 - Manage Scope through a guided policy editor, current-policy view, immutable version history, target/action evaluation, and persisted decision history.
 - Manage engagement assets through guided identity creation with provenance, listing, detail inspection, and observation history.\n- Manage tasks through a guided Task Manager: creation always invokes persisted Scope/impact preflight, generated idempotency keys avoid routine UUID handling, operator transitions are limited to valid human actions, and event/artifact metadata is inspectable.
-- Review Findings and Recommendations, inspect details, and update supported lifecycle statuses.\n- Browse the Engagement Timeline, inspect event details, and adjust the result limit.\n- Clear the active context.
+- Review Findings and Recommendations, inspect details, and update supported lifecycle statuses.\n- Browse the Engagement Timeline, inspect event details, and adjust the result limit.\n- Browse the Core operation catalog; build and persist prerequisite-aware plans; inspect plan history and Task results; hand off ready plans without dispatch; review artifacts and inspect append-only review history.\n- Clear the active context.
 
 Important gaps even in these areas:
 
@@ -53,7 +53,7 @@ Important gaps even in these areas:
 - Engagement detail/edit/status, strategy version history and safe strategy updates.
 - Searchable context switching and clear confirmation when a pending action would change engagement.
 - Scope authoring, preview/evaluation, decision history and enforcement explanations.
-- Tool selection in a Planner flow, input collection and execution/availability validation.\n- Timeline currently aggregates report, task, scope, asset-observation, and finding events; asset-relationship and recommendation lifecycle events are not yet represented by the underlying aggregator.
+- Tool selection in a Planner flow, input collection and execution/availability validation.\n- Operations planning accepts operator-supplied evidence-source records through the same trusted resolver as the explicit CLI; arbitrary caller evidence claims remain unverified. Handoff creates a Task only and never dispatches it.
 - No dashboard, unified navigation tree, global search, settings/diagnostics or report views yet.
 
 ## Delivery order for parity

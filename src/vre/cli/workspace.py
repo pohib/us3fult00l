@@ -1260,6 +1260,330 @@ def run_interactive_workspace(
                 continue
             write("Choose one of the displayed recommendation actions.")
 
+    def manage_operations() -> None:
+        import json
+        from uuid import uuid4
+
+        from vre.core.evidence_resolver import resolve_core_evidence_sources
+        from vre.core.operations import build_operation_plan, list_core_operations
+        from vre.core.task_handoff import handoff_core_operation_plan
+        from vre.storage import (
+            get_core_operation_plan,
+            get_kubernetes_assessment_analysis,
+            list_core_operation_plans,
+            list_core_operation_task_results,
+            list_core_task_artifact_reviews,
+            resolve_core_task_artifact_evidence,
+            review_core_task_artifact,
+            save_core_operation_plan,
+        )
+
+        if active_engagement is None:
+            write("Select an active Engagement before using Operations.")
+            return
+        if active_engagement.status != "active":
+            write("Operations require an active Engagement.")
+            return
+
+        def choose_plan(plans: list[dict[str, Any]]) -> dict[str, Any] | None:
+            if not plans:
+                write("No saved operation plans are available.")
+                return None
+            for index, item in enumerate(plans, start=1):
+                write(
+                    f"  {index}. {item['operation_id']} · {item['entry_point']} · "
+                    f"{item['created_at']} · {item['plan'].get('status', 'unknown')}"
+                )
+            selected = read("Plan number: ").strip()
+            if not selected.isdigit() or not 1 <= int(selected) <= len(plans):
+                write("Choose a listed plan number.")
+                return None
+            return plans[int(selected) - 1]
+
+        while True:
+            write("\nOPERATIONS")
+            write("  1. Browse operation catalog")
+            write("  2. Build and save an operation plan")
+            write("  3. View plan history")
+            write("  4. Inspect Task results and artifact integrity")
+            write("  5. Hand off a ready plan to Task Manager")
+            write("  6. Review artifact history")
+            write("  7. Review a Task artifact")
+            write("  0. Back")
+            choice = read("Operations action: ").strip()
+            if choice == "0":
+                return
+            try:
+                if choice == "1":
+                    operations = list_core_operations()
+                    for index, item in enumerate(operations, start=1):
+                        write(f"  {index}. {item['title']} [{item['operation_id']}]")
+                        write(
+                            f"     Domain: {item['domain']} · Phase: {item['phase']} · "
+                            f"Action: {item['action_category']}"
+                        )
+                        write(f"     {item['summary']}")
+                        write("     Entry points: " + ", ".join(item["entry_points"]))
+                        for requirement in item["prerequisites"]:
+                            write(
+                                f"     Requires {requirement['kind']}: "
+                                f"{requirement['key']} — {requirement['description']}"
+                            )
+                    continue
+
+                if choice == "2":
+                    operations = list_core_operations()
+                    for index, item in enumerate(operations, start=1):
+                        write(f"  {index}. {item['title']} [{item['operation_id']}]")
+                    selected = read("Operation number: ").strip()
+                    if not selected.isdigit() or not 1 <= int(selected) <= len(operations):
+                        write("Choose a listed operation number.")
+                        continue
+                    operation = operations[int(selected) - 1]
+                    entry_point = _choose_value(
+                        "Select the assessment entry point:",
+                        tuple(operation["entry_points"]),
+                        input_fn=read,
+                        output_fn=write,
+                    )
+                    inputs: dict[str, Any] = {}
+                    for requirement in operation["prerequisites"]:
+                        if requirement["kind"] == "input":
+                            value = read(
+                                f"{requirement['description']} "
+                                f"({requirement['key']}; Enter to leave missing): "
+                            ).strip()
+                            if value:
+                                inputs[requirement["key"]] = value
+                    raw_sources = read(
+                        "Trusted evidence source records as JSON list (Enter for none): "
+                    ).strip()
+                    evidence_sources = json.loads(raw_sources or "[]")
+                    if not isinstance(evidence_sources, list) or any(
+                        not isinstance(item, dict) for item in evidence_sources
+                    ):
+                        raise ValueError("Evidence sources must be a JSON list of objects.")
+                    raw_claims = read(
+                        "Unverified evidence claims as JSON string list (Enter for none): "
+                    ).strip()
+                    evidence_claims = json.loads(raw_claims or "[]")
+                    if not isinstance(evidence_claims, list) or any(
+                        not isinstance(item, str) for item in evidence_claims
+                    ):
+                        raise ValueError("Evidence claims must be a JSON list of strings.")
+                    verified = resolve_core_evidence_sources(
+                        active_engagement.engagement_id,
+                        evidence_sources,
+                        load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+                    )
+                    reviewed = resolve_core_task_artifact_evidence(
+                        active_engagement.engagement_id
+                    )
+                    for category, record in reviewed.items():
+                        current = verified.setdefault(
+                            category,
+                            {"resolver": "combined_verified_sources", "sources": []},
+                        )
+                        current["sources"].extend(record["sources"])
+                    plan = build_operation_plan(
+                        engagement=active_engagement.model_dump(mode="json"),
+                        operation_id=operation["operation_id"],
+                        entry_point=entry_point,
+                        inputs=inputs,
+                        evidence=evidence_claims,
+                        verified_evidence=verified,
+                    )
+                    stored = save_core_operation_plan(
+                        active_engagement.engagement_id,
+                        request={
+                            "operation_id": operation["operation_id"],
+                            "entry_point": entry_point,
+                            "inputs": inputs,
+                            "evidence": evidence_claims,
+                            "evidence_sources": evidence_sources,
+                        },
+                        plan=plan,
+                        created_by="operator",
+                    )
+                    write(f"Saved plan: {stored['plan_id']}")
+                    write(f"Integrity SHA-256: {stored['plan_sha256']}")
+                    write(f"Plan status: {plan.get('status', 'unknown')}")
+                    missing = plan.get("missing_prerequisites", [])
+                    write("Missing prerequisites:")
+                    if missing:
+                        for item in missing:
+                            write(
+                                f"  - {item.get('kind')}: {item.get('key')} — "
+                                f"{item.get('description')}"
+                            )
+                    else:
+                        write("  None")
+                    for item in plan.get("branch_candidates", []):
+                        write(
+                            f"Suggested prerequisite operation: {item.get('title')} "
+                            f"[{item.get('operation_id')}]"
+                        )
+                    if plan.get("unverified_evidence_claims"):
+                        write(
+                            "Unverified claims (not accepted as evidence): "
+                            + ", ".join(plan["unverified_evidence_claims"])
+                        )
+                    continue
+
+                if choice == "3":
+                    selected_plan = choose_plan(
+                        list_core_operation_plans(active_engagement.engagement_id, limit=100)
+                    )
+                    if selected_plan is not None:
+                        write(json.dumps(selected_plan, ensure_ascii=False, indent=2, default=str))
+                    continue
+
+                if choice == "4":
+                    selected_plan = choose_plan(
+                        list_core_operation_plans(active_engagement.engagement_id, limit=100)
+                    )
+                    if selected_plan is None:
+                        continue
+                    results = list_core_operation_task_results(
+                        active_engagement.engagement_id, str(selected_plan["plan_id"])
+                    )
+                    if not results:
+                        write("No Task results are linked to this plan.")
+                    for result in results:
+                        write(
+                            f"Task {result['task_id']} · {result['status']} · "
+                            f"{result['target']} · {result['tool_id']}"
+                        )
+                        write(f"Result provenance: {result['result_provenance_status']}")
+                        for artifact in result["artifacts"]:
+                            write(
+                                f"  Artifact {artifact['artifact_id']} · {artifact['name']} "
+                                "· SHA-256 verified"
+                            )
+                        write("Evidence eligible: no — semantic operator review is required.")
+                        if result.get("error"):
+                            write(f"  Error: {result['error']}")
+                    continue
+
+                if choice == "5":
+                    selected_plan = choose_plan(
+                        list_core_operation_plans(active_engagement.engagement_id, limit=100)
+                    )
+                    if selected_plan is None:
+                        continue
+                    stored = get_core_operation_plan(
+                        active_engagement.engagement_id, str(selected_plan["plan_id"])
+                    )
+                    if stored is None:
+                        write("Selected plan could not be loaded.")
+                        continue
+                    saved_request = stored.get("request", {})
+                    saved_inputs = saved_request.get("inputs", {}) if isinstance(saved_request, dict) else {}
+                    domain = str(stored.get("plan", {}).get("domain", ""))
+                    target_key = {"network": "target", "web_api": "base_url", "source": "source_ref"}.get(domain)
+                    default_target = str(saved_inputs.get(target_key, "")) if isinstance(saved_inputs, dict) and target_key else ""
+                    target = read(f"Task target [{default_target or 'required'}]: ").strip() or default_target
+                    if not target:
+                        write("A Task target is required.")
+                        continue
+                    tool_id = _prompt_nonempty("Tool ID from the APTT catalog: ", input_fn=read, output_fn=write)
+                    actor = _prompt_nonempty("Created by: ", input_fn=read, output_fn=write)
+                    approval = read("Require operator approval before dispatch? [y/N]: ").strip().casefold() == "y"
+                    third_party_raw = read("Is the target a third party? [y/N/Enter unknown]: ").strip().casefold()
+                    if third_party_raw not in {"", "y", "n"}:
+                        write("Enter y, n, or leave blank.")
+                        continue
+                    third_party = True if third_party_raw == "y" else False if third_party_raw == "n" else None
+                    idempotency_key = f"aptt-workspace-{uuid4()}"
+                    if read(f"Type HANDOFF to create a Task (not execute it), key {idempotency_key}: ").strip() != "HANDOFF":
+                        write("Handoff cancelled.")
+                        continue
+                    result = handoff_core_operation_plan(
+                        engagement_id=active_engagement.engagement_id,
+                        engagement=active_engagement,
+                        stored_plan=stored,
+                        target=target,
+                        tool_id=tool_id,
+                        idempotency_key=idempotency_key,
+                        created_by=actor,
+                        approval_required=approval,
+                        third_party=third_party,
+                    )
+                    write(f"Task created: {result['task']['task_id']}")
+                    write(f"Task status: {result['task']['status']}")
+                    write("Automatic execution: disabled; manage the Task in Task Manager.")
+                    continue
+
+                if choice == "6":
+                    selected_plan = choose_plan(
+                        list_core_operation_plans(active_engagement.engagement_id, limit=100)
+                    )
+                    if selected_plan is not None:
+                        reviews = list_core_task_artifact_reviews(
+                            active_engagement.engagement_id, str(selected_plan["plan_id"])
+                        )
+                        write(json.dumps(reviews, ensure_ascii=False, indent=2, default=str))
+                    continue
+
+                if choice == "7":
+                    selected_plan = choose_plan(
+                        list_core_operation_plans(active_engagement.engagement_id, limit=100)
+                    )
+                    if selected_plan is None:
+                        continue
+                    results = list_core_operation_task_results(
+                        active_engagement.engagement_id, str(selected_plan["plan_id"])
+                    )
+                    artifacts = [a for result in results for a in result["artifacts"]]
+                    if not artifacts:
+                        write("This plan has no integrity-verified Task artifacts to review.")
+                        continue
+                    for index, artifact in enumerate(artifacts, start=1):
+                        write(f"  {index}. {artifact['name']} · {artifact['artifact_id']} · SHA-256 verified")
+                    selected = read("Artifact number: ").strip()
+                    if not selected.isdigit() or not 1 <= int(selected) <= len(artifacts):
+                        write("Choose a listed artifact number.")
+                        continue
+                    artifact = artifacts[int(selected) - 1]
+                    decision = _choose_value(
+                        "Review decision:", ("accepted", "rejected"),
+                        input_fn=read, output_fn=write,
+                    )
+                    evidence_category = None
+                    allowed_categories: tuple[str, ...] = ()
+                    if decision == "accepted":
+                        operation = next(
+                            item for item in list_core_operations()
+                            if item["operation_id"] == selected_plan["operation_id"]
+                        )
+                        allowed_categories = tuple(operation["expected_evidence"])
+                        evidence_category = _choose_value(
+                            "Evidence category to grant:", allowed_categories,
+                            input_fn=read, output_fn=write,
+                        )
+                    actor = _prompt_nonempty("Reviewer: ", input_fn=read, output_fn=write)
+                    rationale = _prompt_nonempty("Review rationale: ", input_fn=read, output_fn=write)
+                    if read("Type REVIEW to append this review: ").strip() != "REVIEW":
+                        write("Artifact review cancelled.")
+                        continue
+                    review = review_core_task_artifact(
+                        active_engagement.engagement_id,
+                        str(selected_plan["plan_id"]),
+                        str(artifact["artifact_id"]),
+                        decision=decision,
+                        evidence_category=evidence_category,
+                        allowed_categories=allowed_categories,
+                        actor=actor,
+                        rationale=rationale,
+                    )
+                    write(f"Review recorded: {review['review_id']}")
+                    write("Reviewed evidence is reusable only while its lineage and integrity remain valid.")
+                    continue
+
+                write("Choose one of the displayed Operations actions.")
+            except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
+                write(f"Operation could not be completed: {exc}")
+
     def browse_timeline() -> None:
         import json
 
@@ -1384,6 +1708,7 @@ def run_interactive_workspace(
         write("  8. Findings")
         write("  9. Recommendations")
         write("  10. Timeline")
+        write("  11. Operations")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -1407,6 +1732,8 @@ def run_interactive_workspace(
             manage_recommendations()
         elif choice == "10":
             browse_timeline()
+        elif choice == "11":
+            manage_operations()
         elif choice == "7":
             active_project = None
             active_engagement = None

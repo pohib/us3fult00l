@@ -759,6 +759,29 @@ def test_workspace_browses_engagement_timeline_and_event_details() -> None:
     assert any('"parser": "nmap"' in line for line in output)
 
 
+def test_workspace_browses_operations_and_builds_a_guided_plan() -> None:
+    from vre.storage import list_core_operation_plans
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter([
+        "11", "1", "0",
+        "11", "2", "1", "1", "192.0.2.10", "", "", "0",
+        "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    plans = list_core_operation_plans(engagement.engagement_id)
+    assert len(plans) == 1
+    assert plans[0]["operation_id"] == "network.service_inventory"
+    assert plans[0]["request"]["inputs"]["target"] == "192.0.2.10"
+    assert any("Network service inventory" in line for line in output)
+    assert any("Saved plan:" in line for line in output)
+    assert any("Plan status:" in line for line in output)
+
+
 def test_workspace_rejects_non_object_task_input_json() -> None:
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
     output: list[str] = []
