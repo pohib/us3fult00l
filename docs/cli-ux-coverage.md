@@ -1,7 +1,7 @@
 # CLI UX feature coverage inventory
 
 Snapshot: 2026-12-08  
-Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at `661372b`; Knowledge Base workspace added in this iteration.
+Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main`; Knowledge Base and guided scanner-analysis workflows added in this iteration.
 
 ## Audit method
 
@@ -14,7 +14,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | Command family | Explicit CLI capabilities | Interactive workspace status |
 |---|---|---|
 | `kb` | `categories`, `search`, `show`, `sources`, `validate` | Guided Knowledge Base workspace: category browsing, ranked search with optional category/tag filters, article display by result or ID/path, source provenance inspection, and corpus validation |
-| `analyze` | Parse/import scanner output; format selection; paste mode; enrichment controls; report output/history controls | Not surfaced |
+| `analyze` | Parse/import scanner output; format selection; paste mode; enrichment controls; report output/history controls | Guided workspace: file or multiline paste input, scanner-format selection, optional active-Engagement association, online enrichment and local-history controls, text/JSON output; output-file export remains explicit-only |
 | `history` | `list`, `show`, `compare` | Not surfaced |
 | `timeline` | Engagement event timeline | Guided workspace: recent events, details, adjustable limit |
 | `findings` | `list`, details, `set-status`, immutable `events` history | Guided workspace |
@@ -50,6 +50,7 @@ Implemented in `src/vre/cli/workspace.py`:
 - Browse the Engagement Timeline, inspect event details, and adjust the result limit.
 - Browse the Core operation catalog; build and persist prerequisite-aware plans; inspect plan history and Task results; hand off ready plans without dispatch; review artifacts and inspect append-only review history.
 - Browse and search the offline Knowledge Base; inspect article content and source provenance; validate corpus metadata and local links.
+- Analyze scanner output through a guided file/paste flow with format selection, optional enrichment, optional report persistence, and text/JSON display.
 - Clear the active context.
 
 Important gaps even in these areas:

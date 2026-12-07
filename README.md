@@ -73,7 +73,7 @@ to work around an authentication error.
 
 ## CLI and interactive workspace
 
-The explicit command inventory, current guided-workflow coverage, and CLI UX completion criteria are tracked in [CLI UX feature coverage](docs/cli-ux-coverage.md) and [the interaction specification](docs/cli-ux-spec.md). After CLI UX parity is complete, new product capabilities will be delivered in the CLI and interactive TUI together.
+The explicit command inventory, current guided-workflow coverage, and CLI UX completion criteria are tracked in [CLI UX feature coverage](docs/cli-ux-coverage.md) and [the interaction specification](docs/cli-ux-spec.md). The interactive workspace now guides scanner analysis from a file or pasted output, including format selection and enrichment/history controls. After CLI UX parity is complete, new product capabilities will be delivered in the CLI and interactive TUI together.
 
 ## Project Readiness
 

@@ -1260,6 +1260,103 @@ def run_interactive_workspace(
                 continue
             write("Choose one of the displayed recommendation actions.")
 
+    def manage_analysis() -> None:
+        import contextlib
+        import io
+
+        from vre.main import _analyze
+
+        write("\\nSCAN ANALYSIS")
+        write("  1. Analyze a scanner output file")
+        write("  2. Paste scanner output")
+        write("  0. Back")
+        mode = read("Input method: ").strip()
+        if mode == "0":
+            return
+        if mode not in {"1", "2"}:
+            write("Choose 1, 2 or 0.")
+            return
+
+        formats = (
+            "auto", "source_code", "nmap", "nmap_xml", "nmap_grepable",
+            "nessus_xml", "zap_xml", "nuclei_jsonl", "nuclei_json",
+            "nuclei_text", "sarif", "trivy_json", "sqlmap_text",
+            "whatweb_json", "masscan_json", "openvas_xml", "nikto_text",
+            "burp_xml", "grype_json", "osv_scanner_json",
+            "cyclonedx_json", "spdx_json", "json",
+        )
+        if mode == "1":
+            input_name = _prompt_nonempty(
+                "Scanner output file path: ", input_fn=read, output_fn=write
+            )
+            raw_text = None
+        else:
+            input_name = "interactive paste"
+            write(
+                "Paste the complete scanner output. "
+                "Enter .end on a separate line when finished."
+            )
+            pasted_lines: list[str] = []
+            while True:
+                line = read("")
+                if line.strip() == ".end":
+                    break
+                pasted_lines.append(line + "\\n")
+            raw_text = "".join(pasted_lines)
+
+        input_format = _choose_value(
+            "Select the scanner format (Auto-detect is recommended):",
+            formats,
+            input_fn=read,
+            output_fn=write,
+        )
+        engagement_id = None
+        if active_engagement is not None and active_engagement.status == "active":
+            attach = read(
+                f"Attach this report to '{active_engagement.name}'? [Y/n]: "
+            ).strip().casefold()
+            if attach not in {"n", "no"}:
+                engagement_id = active_engagement.engagement_id
+        enrich = (
+            read("Run online CVE/service/component enrichment? [Y/n]: ")
+            .strip()
+            .casefold() not in {"n", "no"}
+        )
+        store = (
+            read("Save the report in local history? [Y/n]: ")
+            .strip()
+            .casefold() not in {"n", "no"}
+        )
+        as_json = (
+            read("Display the full JSON report? [y/N]: ").strip().casefold()
+            in {"y", "yes"}
+        )
+
+        stdout_buffer = io.StringIO()
+        stderr_buffer = io.StringIO()
+        with (
+            contextlib.redirect_stdout(stdout_buffer),
+            contextlib.redirect_stderr(stderr_buffer),
+        ):
+            result = _analyze(
+                input_name,
+                input_format,
+                None,
+                as_json,
+                enrich,
+                store,
+                False,
+                engagement_id,
+                raw_text,
+            )
+        for stream in (stdout_buffer, stderr_buffer):
+            for line in stream.getvalue().splitlines():
+                write(line)
+        if result == 0:
+            write("Analysis completed.")
+        else:
+            write(f"Analysis failed (exit code {result}).")
+
     def manage_knowledge_base() -> None:
         from vre.knowledge_base import KnowledgeBase, KnowledgeBaseError
 
@@ -1904,6 +2001,7 @@ def run_interactive_workspace(
         write("  10. Timeline")
         write("  11. Operations")
         write("  12. Knowledge Base")
+        write("  13. Analyze scanner output")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -1931,6 +2029,8 @@ def run_interactive_workspace(
             manage_operations()
         elif choice == "12":
             manage_knowledge_base()
+        elif choice == "13":
+            manage_analysis()
         elif choice == "7":
             active_project = None
             active_engagement = None

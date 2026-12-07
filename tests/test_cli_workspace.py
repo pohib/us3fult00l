@@ -829,3 +829,54 @@ def test_workspace_browses_knowledge_base_categories_and_validates_corpus() -> N
 
     assert any("articles)" in line for line in output)
     assert any("Knowledge Base validation passed" in line for line in output)
+
+
+
+def test_workspace_guides_scanner_file_analysis_options(monkeypatch, tmp_path) -> None:
+    captured = {}
+
+    def fake_analyze(*args):
+        captured["args"] = args
+        print("Report summary")
+        return 0
+
+    monkeypatch.setattr("vre.main._analyze", fake_analyze)
+    scan_file = tmp_path / "nmap.xml"
+    scan_file.write_text("<nmaprun />", encoding="utf-8")
+    output: list[str] = []
+    answers = iter(["13", "1", str(scan_file), "1", "n", "y", "n", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    args = captured["args"]
+    assert args[:8] == (
+        str(scan_file), "auto", None, False, False, True, False, None
+    )
+    assert args[8] is None
+    assert any("SCAN ANALYSIS" in line for line in output)
+    assert any("Report summary" in line for line in output)
+    assert any("Analysis completed." in line for line in output)
+
+
+def test_workspace_pastes_scanner_output_and_selects_format(monkeypatch) -> None:
+    captured = {}
+
+    def fake_analyze(*args):
+        captured["args"] = args
+        return 0
+
+    monkeypatch.setattr("vre.main._analyze", fake_analyze)
+    output: list[str] = []
+    answers = iter(["13", "2", "<nmaprun />", ".end", "3", "n", "n", "y", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    args = captured["args"]
+    assert args[0] == "interactive paste"
+    assert args[1] == "nmap"
+    assert args[8] == "<nmaprun />\\n"
+    assert args[5] is False
+    assert args[7] is None
+    assert any("Analysis completed." in line for line in output)

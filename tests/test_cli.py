@@ -142,6 +142,29 @@ def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys, monkeyp
     assert "Saved to APTT history as report #1" in output
 
 
+
+
+def test_cli_analyze_accepts_interactive_raw_text_without_stdin(
+    capsys, monkeypatch, tmp_path: Path
+) -> None:
+    _disable_external_research(monkeypatch, tmp_path)
+    raw_text = (
+        "Nmap scan report for 192.0.2.44\\n"
+        "PORT   STATE SERVICE VERSION\\n"
+        "443/tcp open https nginx 1.24.0"
+    )
+
+    exit_code = _analyze(
+        "interactive paste", "auto", None, False, raw_text=raw_text
+    )
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert "192.0.2.44:443/tcp" in output
+    assert "Source: interactive paste" in output
+    assert "Saved to APTT history as report #1" in output
+
+
 def test_cli_analyze_writes_json_report(tmp_path: Path, monkeypatch) -> None:
     _disable_external_research(monkeypatch, tmp_path)
     scan_file = tmp_path / "scan.txt"

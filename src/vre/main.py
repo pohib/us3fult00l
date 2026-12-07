@@ -844,6 +844,7 @@ def _analyze(
     store: bool = True,
     paste: bool = False,
     engagement_id: str | None = None,
+    raw_text: str | None = None,
 ) -> int:
     try:
         if engagement_id is not None:
@@ -852,7 +853,13 @@ def _analyze(
                 raise ValueError(f"unknown engagement: {engagement_id}")
             if engagement.status != "active":
                 raise ValueError("cannot analyze into a non-active engagement")
-        if paste:
+        if raw_text is not None:
+            if len(raw_text) > MAX_SCAN_INPUT_CHARS:
+                raise ValueError(
+                    f"input exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit"
+                )
+            raw = raw_text
+        elif paste:
             print(
                 "Paste scanner output below. Enter .end on a separate line to analyze.",
                 file=sys.stderr,
@@ -878,7 +885,7 @@ def _analyze(
             with Path(input_name).open("r", encoding="utf-8", newline="") as input_stream:
                 raw = _read_bounded_input(input_stream)
         source_name = (
-            "interactive paste" if paste
+            "interactive paste" if paste or raw_text is not None
             else "stdin" if input_name == "-"
             else input_name
         )
