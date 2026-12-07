@@ -609,10 +609,26 @@ def test_workspace_creates_lists_and_starts_task_through_operator_workflow() -> 
 
 
 def test_workspace_task_creation_persists_scope_denial_without_bypassing_policy() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from vre.core.scope import ScopeAction, ScopePolicy, ScopeRule
     from vre.core.tasks import TaskStatus
-    from vre.storage import list_tasks
+    from vre.storage import list_tasks, save_scope_policy
 
     engagement = _workspace_with_active_engagement(scope_mode="scoped")
+    now = datetime.now(UTC)
+    save_scope_policy(
+        ScopePolicy(
+            engagement_id=engagement.engagement_id,
+            version=1,
+            inclusions=(ScopeRule(kind="cidr", value="198.51.100.0/24"),),
+            permitted_actions=(ScopeAction.PASSIVE_COLLECTION,),
+            valid_from=now - timedelta(minutes=1),
+            valid_until=now + timedelta(hours=1),
+        ),
+        created_by="tester@example.test",
+        change_reason="Test an explicit out-of-scope target denial",
+    )
     output: list[str] = []
     answers = iter([
         "6", "2",
