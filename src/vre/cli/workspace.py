@@ -2066,7 +2066,7 @@ def run_interactive_workspace(
                 if report.vulnerabilities:
                     write("Vulnerability candidates:")
                     for candidate in report.vulnerabilities:
-                        write(f"  · {candidate.cve_id} — {candidate.title}")
+                        write(f"  · {candidate.cve_id} — {candidate.description or 'No description'}")
                 if report.warnings:
                     write("Warnings:")
                     for warning in report.warnings:
