@@ -409,3 +409,41 @@ def test_workspace_can_change_engagement_status_and_clear_active_engagement() ->
     assert updated.status == "closed"
     assert any("Engagement status set to closed." in line for line in output)
     assert WorkspaceContextStore().load().engagement_id is None
+
+
+def test_workspace_edits_stealth_strategy_and_shows_version_history() -> None:
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        get_engagement,
+        list_engagement_stealth_strategy_events,
+    )
+
+    project = create_project("Workspace strategy project")
+    engagement = create_engagement(project.project_id, "Workspace strategy engagement")
+    output: list[str] = []
+    answers = iter([
+        "2", "1", "1", "2", "t", "1",
+        "2", "2", "2", "2", "3", "1", "2",
+        "operator@example.test", "Approved detection validation exercise", "SAVE",
+        "h", "1", "", "0", "0",
+    ])
+
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    updated = get_engagement(engagement.engagement_id)
+    assert updated is not None
+    assert updated.stealth_strategy_version == 2
+    assert updated.stealth_strategy.profile == "low_observability"
+    assert updated.stealth_strategy.execution_mode == "simulation"
+    assert updated.stealth_strategy.request_rate_per_second == 3
+    events = list_engagement_stealth_strategy_events(engagement.engagement_id)
+    assert len(events) == 1
+    assert events[0].version == 2
+    assert events[0].actor == "operator@example.test"
+    assert events[0].change_reason == "Approved detection validation exercise"
+    assert any("Stealth Strategy updated to version 2." in line for line in output)
+    assert any("Version 2" in line for line in output)
