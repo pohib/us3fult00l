@@ -184,7 +184,7 @@ def test_workspace_restores_saved_context_and_clear_removes_it(tmp_path, monkeyp
     )
 
     output.clear()
-    answers = iter(["4", "0"])
+    answers = iter(["6", "0"])
     run_interactive_workspace(input_fn=lambda _prompt: next(answers), output_fn=output.append)
     assert store.load() == WorkspaceContext()
 
@@ -441,10 +441,12 @@ def test_workspace_edits_stealth_strategy_and_shows_version_history() -> None:
     assert updated.stealth_strategy.execution_mode == "simulation"
     assert updated.stealth_strategy.request_rate_per_second == 3
     events = list_engagement_stealth_strategy_events(engagement.engagement_id)
-    assert len(events) == 1
-    assert events[0].version == 2
-    assert events[0].actor == "operator@example.test"
-    assert events[0].change_reason == "Approved detection validation exercise"
+    assert len(events) == 2
+    assert events[0].version == 1
+    assert events[0].change_reason == "Initial campaign strategy"
+    assert events[-1].version == 2
+    assert events[-1].actor == "operator@example.test"
+    assert events[-1].change_reason == "Approved detection validation exercise"
     assert any("Stealth Strategy updated to version 2." in line for line in output)
     assert any("Version 2" in line for line in output)
 
@@ -475,7 +477,7 @@ def test_workspace_creates_scope_policy_and_records_allowed_decision(monkeypatch
     engagement = _workspace_with_active_engagement()
     output: list[str] = []
     answers = iter([
-        "4", "2", "1", "192.0.2.0/24", "3", "tester@example.test",
+        "4", "2", "2", "192.0.2.0/24", "3", "tester@example.test",
         "Approved assessment boundary", "SAVE",
         "4", "192.0.2.15", "3", "tester@example.test",
         "5", "0", "0",
