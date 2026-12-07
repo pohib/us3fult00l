@@ -1618,7 +1618,8 @@ def run_interactive_workspace(
                     )
                     write(f"Review recorded: {review['review_id']}")
                     write(
-                        "Reviewed evidence is reusable only while its lineage and integrity remain valid."
+                        "Reviewed evidence is reusable only while its lineage and "
+                        "integrity remain valid."
                     )
                     continue
 
