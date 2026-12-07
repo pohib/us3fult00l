@@ -1,7 +1,7 @@
 # CLI UX feature coverage inventory
 
 Snapshot: 2026-12-08  
-Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at `63ac14f707e29560de759b8812415d03c62f212f`.
+Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at the Scope/Assets workflow commit (2026-12-08).
 
 ## Audit method
 
@@ -24,9 +24,9 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `context` | `show`, `use`, `clear` | Partial: restored/current context display and clear; selection is available indirectly through Project/Engagement pickers; no dedicated searchable context switcher |
 | `projects` | `create`, `list`, `show`, `set-status` | Partial: create, list, select; no detail view or archive/status workflow |
 | `engagements` | `create`, `set-stealth-strategy`, `stealth-history`, `list`, `show`, `set-status` | Partial: create, list, select with campaign profile/mode/scope/impact/lifecycle/stealth setup; no edit strategy, history, detail, or status workflow |
-| `assets` | `add`, `import-docker`, `import-docker-images`, `import-kubernetes`, `diff-kubernetes-templates`, `analyze-kubernetes`, `list-kubernetes-analyses`, `show-kubernetes-analysis`, `list`, `show`, `observations`, `link`, `links` | Not surfaced |
+| `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Partial: guided add with provenance, list, detail, and observation history; imports, Kubernetes analysis, and relationship authoring remain explicit-only |
 | `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Not surfaced |
-| `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Not surfaced |
+| `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Partial: guided single-inclusion policy authoring, current policy, immutable history, persisted evaluation and decision history; advanced multi-rule editing remains explicit-only |
 | `worker` | Worker execution/operation controls and diagnostics | Not surfaced |
 | `serve` | Explicit local API server launch | Not an interactive workspace action; retain as an explicit operational command |
 
@@ -41,6 +41,8 @@ Implemented in `src/vre/cli/workspace.py`:
 - Browse Engagements in the active Project; create and select an Engagement.
 - Guided Engagement setup for Assessment Profile (Black-box, Gray-box, White-box, Hybrid), Operating Mode, Scope Mode, Execution-Impact Profile, lifecycle entry point, and the current Stealth Strategy fields.
 - Search the tool catalog by name/ID/domain/action/platform/import format and inspect declared integration/adapter capabilities.
+- Manage Scope through a guided policy editor, current-policy view, immutable version history, target/action evaluation, and persisted decision history.
+- Manage engagement assets through guided identity creation with provenance, listing, detail inspection, and observation history.
 - Clear the active context.
 
 Important gaps even in these areas:

@@ -447,3 +447,68 @@ def test_workspace_edits_stealth_strategy_and_shows_version_history() -> None:
     assert events[0].change_reason == "Approved detection validation exercise"
     assert any("Stealth Strategy updated to version 2." in line for line in output)
     assert any("Version 2" in line for line in output)
+
+
+def _workspace_with_active_engagement(monkeypatch, *, impact="active"):
+    from vre.application.context import WorkspaceContext, WorkspaceContextService
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("Interactive workflow project")
+    engagement = create_engagement(
+        project.project_id,
+        "Interactive workflow engagement",
+        scope_mode="scoped",
+        execution_impact_profile=impact,
+    )
+    WorkspaceContextService().save(
+        WorkspaceContext(
+            project_id=project.project_id,
+            engagement_id=engagement.engagement_id,
+        )
+    )
+    return engagement
+
+
+def test_workspace_creates_scope_policy_and_records_allowed_decision(monkeypatch) -> None:
+    from vre.storage import get_scope_policy, list_scope_decisions
+
+    engagement = _workspace_with_active_engagement(monkeypatch)
+    output: list[str] = []
+    answers = iter([
+        "4", "2", "1", "192.0.2.0/24", "3", "tester@example.test",
+        "Approved assessment boundary", "SAVE",
+        "4", "192.0.2.15", "3", "tester@example.test",
+        "5", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    policy = get_scope_policy(engagement.engagement_id)
+    decisions = list_scope_decisions(engagement.engagement_id)
+    assert policy is not None
+    assert policy.version == 1
+    assert policy.inclusions[0].value == "192.0.2.0/24"
+    assert len(decisions) == 1
+    assert decisions[0]["decision"].allowed is True
+    assert any("ALLOWED:" in line for line in output)
+
+
+def test_workspace_adds_and_lists_engagement_asset() -> None:
+    from vre.storage import list_assets
+
+    engagement = _workspace_with_active_engagement(None)
+    output: list[str] = []
+    answers = iter([
+        "5", "2", "1", "192.0.2.10", "", "manual",
+        "tester@example.test", "1", "1", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    assets = list_assets(engagement.engagement_id)
+    assert len(assets) == 1
+    assert assets[0]["asset"].canonical_value == "192.0.2.10"
+    assert assets[0]["observation_count"] == 1
+    assert any("Linked ip_address 192.0.2.10" in line for line in output)

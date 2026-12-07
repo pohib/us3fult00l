@@ -40,8 +40,9 @@ def run_interactive_workspace(
     output_fn: Output | None = None,
 ) -> None:
     """Run the portable operator workspace backed by shared APTT services."""
-    from vre.application.context import WorkspaceContext, WorkspaceContextService
     from datetime import UTC, datetime, timedelta
+
+    from vre.application.context import WorkspaceContext, WorkspaceContextService
 
     from vre.core.operating import LifecycleEntryPoint, StealthStrategy
     from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest, ScopeRule
@@ -57,9 +58,9 @@ def run_interactive_workspace(
         list_assets,
         list_engagement_stealth_strategy_events,
         list_engagements,
+        list_projects,
         list_scope_decisions,
         list_scope_policy_history,
-        list_projects,
         record_scope_decision,
         save_scope_policy,
         set_engagement_status,
