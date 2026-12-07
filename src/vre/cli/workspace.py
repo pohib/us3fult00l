@@ -48,9 +48,11 @@ def run_interactive_workspace(
         get_engagement,
         get_project,
         list_engagements,
+        list_engagement_stealth_strategy_events,
         list_projects,
         set_engagement_status,
         set_project_status,
+        update_engagement_stealth_strategy,
     )
     from vre.tools.registry import create_default_tool_registry
 
@@ -179,6 +181,8 @@ def run_interactive_workspace(
             write("  N. New engagement")
             write("  D. Engagement details")
             write("  S. Change engagement status")
+            write("  T. Edit Stealth Strategy")
+            write("  H. Stealth Strategy history")
             write("  0. Back")
             choice = read("Action: ").strip().casefold()
             if choice == "0":
@@ -232,6 +236,112 @@ def run_interactive_workspace(
                         active_engagement = None
                         persist_context()
                     write(f"Engagement status set to {status}.")
+                continue
+            if choice == "h":
+                selected = read("Engagement number for strategy history: ").strip()
+                if not selected.isdigit() or not 1 <= int(selected) <= len(engagements):
+                    write("Choose a listed Engagement number.")
+                    continue
+                engagement = engagements[int(selected) - 1]
+                events = list_engagement_stealth_strategy_events(engagement.engagement_id)
+                if not events:
+                    write("No Stealth Strategy changes have been recorded.")
+                for event in events:
+                    write(
+                        f"Version {event.version} · {event.actor} · {event.created_at}"
+                    )
+                    write(f"Reason: {event.change_reason}")
+                    write(
+                        f"Strategy: {event.strategy.profile} / "
+                        f"{event.strategy.execution_mode}; "
+                        f"{event.strategy.request_rate_per_second} req/s; "
+                        f"concurrency {event.strategy.max_concurrency}"
+                    )
+                read("Press Enter to return: ")
+                continue
+            if choice == "t":
+                selected = read("Engagement number to edit: ").strip()
+                if not selected.isdigit() or not 1 <= int(selected) <= len(engagements):
+                    write("Choose a listed Engagement number.")
+                    continue
+                engagement = get_engagement(engagements[int(selected) - 1].engagement_id)
+                if engagement is None:
+                    write("Engagement could not be loaded.")
+                    continue
+                current = StealthStrategy.model_validate(engagement.stealth_strategy)
+                write(
+                    f"Current Stealth Strategy version: "
+                    f"{engagement.stealth_strategy_version}"
+                )
+                profile = _choose_value(
+                    "Visibility profile:",
+                    ("standard", "low_observability", "controlled_detection_validation"),
+                    input_fn=read, output_fn=write,
+                )
+                execution = _choose_value(
+                    "Execution approach:",
+                    ("controlled_validation", "simulation", "analysis"),
+                    input_fn=read, output_fn=write,
+                )
+                rate = _choose_value(
+                    "Request rate per second:", ("1", "3", "5", "10", "25"),
+                    input_fn=read, output_fn=write,
+                )
+                concurrency = _choose_value(
+                    "Maximum concurrency:", ("1", "2", "4", "8"),
+                    input_fn=read, output_fn=write,
+                )
+                depth = _choose_value(
+                    "Collection depth:", ("minimal", "standard", "comprehensive"),
+                    input_fn=read, output_fn=write,
+                )
+                retries = _choose_value(
+                    "Retry budget:", ("0", "1", "2", "3", "4", "5"),
+                    input_fn=read, output_fn=write,
+                )
+                pause = _choose_value(
+                    "Pause between lifecycle phases:", ("no", "yes"),
+                    input_fn=read, output_fn=write,
+                ) == "yes"
+                updated_strategy = current.model_copy(update={
+                    "profile": profile,
+                    "execution_mode": execution,
+                    "request_rate_per_second": int(rate),
+                    "max_concurrency": int(concurrency),
+                    "collection_depth": depth,
+                    "retry_budget": int(retries),
+                    "operator_pause_between_phases": pause,
+                })
+                actor = _prompt_nonempty("Change author/operator: ", input_fn=read, output_fn=write)
+                reason = _prompt_nonempty("Reason for this strategy change: ", input_fn=read, output_fn=write)
+                confirmation = read(
+                    f"Save Stealth Strategy version "
+                    f"{engagement.stealth_strategy_version + 1}? Type SAVE: "
+                ).strip()
+                if confirmation != "SAVE":
+                    write("Strategy update cancelled.")
+                    continue
+                try:
+                    updated = update_engagement_stealth_strategy(
+                        engagement.engagement_id,
+                        updated_strategy,
+                        expected_version=engagement.stealth_strategy_version,
+                        actor=actor,
+                        change_reason=reason,
+                    )
+                except ValueError as exc:
+                    write(f"Could not update Stealth Strategy: {exc}")
+                    continue
+                if (
+                    active_engagement
+                    and active_engagement.engagement_id == updated.engagement_id
+                ):
+                    active_engagement = updated
+                    persist_context()
+                write(
+                    f"Stealth Strategy updated to version "
+                    f"{updated.stealth_strategy_version}."
+                )
                 continue
             if choice == "n":
                 name = _prompt_nonempty("Engagement name: ", input_fn=read, output_fn=write)
