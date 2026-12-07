@@ -369,3 +369,43 @@ def test_campaign_setup_offers_hybrid_assessment_profile(monkeypatch) -> None:
 
     assert selected == "hybrid"
     assert any("Hybrid" in message for message in messages)
+
+
+def test_workspace_can_show_and_archive_a_project_with_confirmation() -> None:
+    from vre.storage import create_project, get_project
+
+    project = create_project("Workspace archive project")
+    output: list[str] = []
+    answers = iter(["1", "d", "1", "", "a", "1", "ARCHIVE", "0", "0"])
+
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    archived = get_project(project.project_id)
+    assert archived is not None
+    assert archived.status == "archived"
+    assert any("Description:" in line for line in output)
+    assert any("Archived Project: Workspace archive project" in line for line in output)
+
+
+def test_workspace_can_change_engagement_status_and_clear_active_engagement() -> None:
+    from vre.application.context_store import WorkspaceContextStore
+    from vre.storage import create_engagement, create_project, get_engagement
+
+    project = create_project("Workspace status project")
+    engagement = create_engagement(project.project_id, "Workspace status engagement")
+    output: list[str] = []
+    answers = iter(["2", "1", "s", "1", "2", "CLOSED", "0", "0"])
+
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    updated = get_engagement(engagement.engagement_id)
+    assert updated is not None
+    assert updated.status == "closed"
+    assert any("Engagement status set to closed." in line for line in output)
+    assert WorkspaceContextStore().load().engagement_id is None
