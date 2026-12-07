@@ -184,7 +184,7 @@ def test_workspace_restores_saved_context_and_clear_removes_it(tmp_path, monkeyp
     )
 
     output.clear()
-    answers = iter(["6", "0"])
+    answers = iter(["7", "0"])
     run_interactive_workspace(input_fn=lambda _prompt: next(answers), output_fn=output.append)
     assert store.load() == WorkspaceContext()
 
@@ -451,7 +451,7 @@ def test_workspace_edits_stealth_strategy_and_shows_version_history() -> None:
     assert any("Version 2" in line for line in output)
 
 
-def _workspace_with_active_engagement(*, impact="active"):
+def _workspace_with_active_engagement(*, impact="active", scope_mode="scoped"):
     from vre.application.context import WorkspaceContext, WorkspaceContextService
     from vre.storage import create_engagement, create_project
 
@@ -459,7 +459,7 @@ def _workspace_with_active_engagement(*, impact="active"):
     engagement = create_engagement(
         project.project_id,
         "Interactive workflow engagement",
-        scope_mode="scoped",
+        scope_mode=scope_mode,
         execution_impact_profile=impact,
     )
     WorkspaceContextService().save(
@@ -578,3 +578,72 @@ def test_workspace_rejects_self_relationship_before_persistence() -> None:
 
     assert list_asset_relationships(engagement.engagement_id) == []
     assert any("different assets" in line for line in output)
+
+
+def test_workspace_creates_lists_and_starts_task_through_operator_workflow() -> None:
+    from vre.core.tasks import TaskStatus
+    from vre.storage import list_task_events, list_tasks
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter([
+        "6", "2",
+        "reconnaissance", "192.0.2.10", "1", "nmap",
+        "tester@example.test", "1", "no", "{}", "",
+        "CREATE",
+        "4", "1", "1", "operator_start", "tester@example.test", "OPERATOR_START",
+        "5", "1", "", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    tasks = list_tasks(engagement.engagement_id)
+    assert len(tasks) == 1
+    assert tasks[0].status is TaskStatus.QUEUED
+    assert tasks[0].action == "passive_collection"
+    events = list_task_events(tasks[0].task_id)
+    assert [event.event_type for event in events] == ["created", "operator_start"]
+    assert any("Task status: queued" in line for line in output)
+    assert any("operator_start" in line for line in output)
+
+
+def test_workspace_task_creation_persists_scope_denial_without_bypassing_policy() -> None:
+    from vre.core.tasks import TaskStatus
+    from vre.storage import list_tasks
+
+    engagement = _workspace_with_active_engagement(scope_mode="scoped")
+    output: list[str] = []
+    answers = iter([
+        "6", "2",
+        "reconnaissance", "192.0.2.10", "1", "nmap",
+        "tester@example.test", "1", "no", "{}", "",
+        "CREATE", "1", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    tasks = list_tasks(engagement.engagement_id)
+    assert len(tasks) == 1
+    assert tasks[0].status is TaskStatus.BLOCKED
+    assert any("blocked by the persisted Scope or impact decision" in line for line in output)
+
+
+def test_workspace_rejects_non_object_task_input_json() -> None:
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter([
+        "6", "2",
+        "reconnaissance", "192.0.2.10", "1", "nmap",
+        "tester@example.test", "1", "no", "[]",
+        "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    from vre.storage import list_tasks
+    assert list_tasks(engagement.engagement_id) == []
+    assert any("Task input must be a JSON object." in line for line in output)
+

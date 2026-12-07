@@ -25,7 +25,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `projects` | `create`, `list`, `show`, `set-status` | Partial: create, list, select; no detail view or archive/status workflow |
 | `engagements` | `create`, `set-stealth-strategy`, `stealth-history`, `list`, `show`, `set-status` | Partial: create, list, select with campaign profile/mode/scope/impact/lifecycle/stealth setup; no edit strategy, history, detail, or status workflow |
 | `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Partial: guided add with provenance, list, detail, observation history, evidence-backed relationship creation, per-asset relationship inspection, and Engagement-wide relationship listing; imports and Kubernetes analysis remain explicit-only |
-| `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Not surfaced |
+| `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Partial: guided creation with generated/optional idempotency key and JSON-object validation, task list/detail, operator-safe start/approve/cancel/retry transitions, immutable event history, and artifact metadata; worker-owned dispatch/completion and artifact download remain explicit/worker-only |
 | `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Partial: guided single-inclusion policy authoring, current policy, immutable history, persisted evaluation and decision history; advanced multi-rule editing remains explicit-only |
 | `worker` | Worker execution/operation controls and diagnostics | Not surfaced |
 | `serve` | Explicit local API server launch | Not an interactive workspace action; retain as an explicit operational command |
@@ -42,7 +42,7 @@ Implemented in `src/vre/cli/workspace.py`:
 - Guided Engagement setup for Assessment Profile (Black-box, Gray-box, White-box, Hybrid), Operating Mode, Scope Mode, Execution-Impact Profile, lifecycle entry point, and the current Stealth Strategy fields.
 - Search the tool catalog by name/ID/domain/action/platform/import format and inspect declared integration/adapter capabilities.
 - Manage Scope through a guided policy editor, current-policy view, immutable version history, target/action evaluation, and persisted decision history.
-- Manage engagement assets through guided identity creation with provenance, listing, detail inspection, and observation history.
+- Manage engagement assets through guided identity creation with provenance, listing, detail inspection, and observation history.\n- Manage tasks through a guided Task Manager: creation always invokes persisted Scope/impact preflight, generated idempotency keys avoid routine UUID handling, operator transitions are limited to valid human actions, and event/artifact metadata is inspectable.
 - Clear the active context.
 
 Important gaps even in these areas:

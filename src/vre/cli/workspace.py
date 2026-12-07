@@ -786,6 +786,241 @@ def run_interactive_workspace(
             except (ValueError, TypeError) as exc:
                 write(f"Asset operation failed: {exc}")
 
+    def manage_tasks() -> None:
+        if active_engagement is None:
+            write("Select an active Engagement before managing tasks.")
+            return
+
+        from json import JSONDecodeError, loads
+        from uuid import uuid4
+
+        from vre.core.tasks import TaskAction, TaskStatus
+        from vre.storage import (
+            create_task,
+            get_task,
+            list_task_artifacts,
+            list_task_events,
+            list_tasks,
+            transition_task_record,
+        )
+
+        def render_task(task: Any) -> None:
+            write(
+                f"{task.task_type} · {task.target} · {task.status.value} "
+                f"· attempt {task.attempt}"
+            )
+
+        def select_task(prompt: str) -> Any | None:
+            items = list_tasks(active_engagement.engagement_id)
+            if not items:
+                write("No tasks are recorded for this Engagement.")
+                return None
+            for index, task in enumerate(items, start=1):
+                write(f"  {index}. {task.task_type} — {task.target} [{task.status.value}]")
+            selected = read(prompt).strip()
+            if not selected.isdigit() or not 1 <= int(selected) <= len(items):
+                write("Choose a listed task number.")
+                return None
+            return get_task(items[int(selected) - 1].task_id)
+
+        while True:
+            write("\nTASK MANAGER")
+            items = list_tasks(active_engagement.engagement_id)
+            write(f"Tasks in this Engagement: {len(items)}")
+            write("  1. List tasks")
+            write("  2. Create task")
+            write("  3. Show task details")
+            write("  4. Apply operator transition")
+            write("  5. Show task event history")
+            write("  6. Show task artifacts")
+            write("  0. Back")
+            choice = read("Task action: ").strip()
+            if choice == "0":
+                return
+            if choice == "1":
+                if not items:
+                    write("No tasks are recorded for this Engagement.")
+                for index, task in enumerate(items, start=1):
+                    write(f"{index}. ",)
+                    render_task(task)
+                continue
+            if choice == "2":
+                task_type = _prompt_nonempty("Task type: ", input_fn=read, output_fn=write)
+                target = _prompt_nonempty("Target: ", input_fn=read, output_fn=write)
+                action = _choose_value(
+                    "Requested Scope action:",
+                    tuple(item.value for item in ScopeAction),
+                    input_fn=read,
+                    output_fn=write,
+                )
+                tool_id = _prompt_nonempty("Tool ID: ", input_fn=read, output_fn=write)
+                actor = _prompt_nonempty("Created by/operator: ", input_fn=read, output_fn=write)
+                third_party_value = _choose_value(
+                    "Is this target a third party?",
+                    ("unknown", "no", "yes"),
+                    input_fn=read,
+                    output_fn=write,
+                )
+                approval_required = _choose_value(
+                    "Require an additional approval?",
+                    ("no", "yes"),
+                    input_fn=read,
+                    output_fn=write,
+                ) == "yes"
+                raw_input = read('Task input JSON object ({} for none): ').strip() or "{}"
+                try:
+                    input_data = loads(raw_input)
+                except JSONDecodeError as exc:
+                    write(f"Invalid JSON: {exc.msg} at position {exc.pos}.")
+                    continue
+                if not isinstance(input_data, dict):
+                    write("Task input must be a JSON object.")
+                    continue
+                suggested_key = str(uuid4())
+                idempotency_key = read(
+                    f"Idempotency key (Enter to generate {suggested_key}): "
+                ).strip() or suggested_key
+                write(
+                    f"Proposed task: {task_type} · {target} · {action} · {tool_id}"
+                )
+                write(
+                    f"Approval required: {approval_required}; "
+                    f"third-party: {third_party_value}; idempotency key: {idempotency_key}"
+                )
+                if read("Type CREATE to submit through Scope/impact preflight: ").strip() != "CREATE":
+                    write("Task creation cancelled.")
+                    continue
+                try:
+                    task = create_task(
+                        engagement_id=active_engagement.engagement_id,
+                        task_type=task_type,
+                        target=target,
+                        action=ScopeAction(action),
+                        tool_id=tool_id,
+                        idempotency_key=idempotency_key,
+                        created_by=actor,
+                        input_data=input_data,
+                        approval_required=approval_required,
+                        third_party=(
+                            None if third_party_value == "unknown"
+                            else third_party_value == "yes"
+                        ),
+                    )
+                except (ValueError, RuntimeError) as exc:
+                    write(f"Could not create task: {exc}")
+                    continue
+                write(f"Task recorded: {task.task_id}")
+                write(f"Initial status: {task.status.value}")
+                if task.status is TaskStatus.BLOCKED:
+                    write("The task is blocked by the persisted Scope or impact decision.")
+                elif task.status is TaskStatus.AWAITING_OPERATOR:
+                    write("Operator start is required before the task can enter the queue.")
+                elif task.status is TaskStatus.AWAITING_APPROVAL:
+                    write("An explicit operator approval is required before queueing.")
+                continue
+            if choice == "3":
+                task = select_task("Task number for details: ")
+                if task is None:
+                    continue
+                write(f"Task ID: {task.task_id}")
+                write(f"Type: {task.task_type}")
+                write(f"Target: {task.target}")
+                write(f"Action: {task.action}")
+                write(f"Tool: {task.tool_id}")
+                write(f"Status: {task.status.value}")
+                write(f"Operating mode: {task.operating_mode}")
+                write(f"Execution impact: {task.execution_impact_profile}")
+                write(f"Scope decision: {task.scope_decision_id or 'Not recorded'}")
+                write(f"Approval required: {task.approval_required}")
+                write(f"Attempt: {task.attempt}")
+                write(f"Idempotency key: {task.idempotency_key}")
+                write(f"Created by: {task.created_by} · {task.created_at}")
+                write(f"Updated: {task.updated_at}")
+                if task.error:
+                    write(f"Last error: {task.error}")
+                if task.result is not None:
+                    write(f"Result: {task.result}")
+                write(f"Input: {task.input}")
+                read("Press Enter to return: ")
+                continue
+            if choice == "4":
+                task = select_task("Task number to transition: ")
+                if task is None:
+                    continue
+                allowed: list[TaskAction] = []
+                if task.status is TaskStatus.AWAITING_OPERATOR:
+                    allowed.append(TaskAction.OPERATOR_START)
+                if task.status is TaskStatus.AWAITING_APPROVAL:
+                    allowed.append(TaskAction.APPROVE)
+                if task.status in {
+                    TaskStatus.AWAITING_OPERATOR, TaskStatus.AWAITING_APPROVAL,
+                    TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.FAILED,
+                }:
+                    allowed.append(TaskAction.CANCEL)
+                if task.status is TaskStatus.FAILED:
+                    allowed.append(TaskAction.RETRY)
+                if not allowed:
+                    write(
+                        f"No operator transition is available from {task.status.value}. "
+                        "Worker-owned dispatch/completion transitions are not exposed here."
+                    )
+                    continue
+                action = _choose_value(
+                    "Available operator action:",
+                    tuple(item.value for item in allowed),
+                    input_fn=read,
+                    output_fn=write,
+                )
+                actor = _prompt_nonempty("Operator: ", input_fn=read, output_fn=write)
+                if read(f"Type {action.value.upper()} to confirm: ").strip() != action.value.upper():
+                    write("Task transition cancelled.")
+                    continue
+                try:
+                    updated = transition_task_record(
+                        task.task_id, action, actor=actor
+                    )
+                except ValueError as exc:
+                    write(f"Task transition rejected: {exc}")
+                    continue
+                write(f"Task status: {updated.status.value}")
+                continue
+            if choice == "5":
+                task = select_task("Task number for event history: ")
+                if task is None:
+                    continue
+                events = list_task_events(task.task_id)
+                if not events:
+                    write("No task events are recorded.")
+                for event in events:
+                    write(
+                        f"#{event.event_id} {event.event_type}: "
+                        f"{event.from_status.value if event.from_status else '—'} → "
+                        f"{event.to_status.value} · {event.actor} · {event.created_at}"
+                    )
+                    if event.payload:
+                        write(f"  Details: {event.payload}")
+                read("Press Enter to return: ")
+                continue
+            if choice == "6":
+                task = select_task("Task number for artifacts: ")
+                if task is None:
+                    continue
+                artifacts = list_task_artifacts(task.task_id)
+                if not artifacts:
+                    write("No artifacts are attached to this task.")
+                for artifact in artifacts:
+                    write(
+                        f"{artifact['name']} · {artifact['media_type']} · "
+                        f"{artifact['size_bytes']} bytes · SHA-256 {artifact['sha256']}"
+                    )
+                    write(
+                        f"Artifact ID: {artifact['artifact_id']} · "
+                        f"{artifact['created_by']} · {artifact['created_at']}"
+                    )
+                read("Press Enter to return: ")
+                continue
+            write("Choose one of the displayed task actions.")
+
     def browse_tools() -> None:
         while True:
             write("\nTOOL CATALOG")
@@ -851,7 +1086,8 @@ def run_interactive_workspace(
         write("  3. Tool catalog")
         write("  4. Scope")
         write("  5. Assets")
-        write("  6. Clear active context")
+        write("  6. Tasks")
+        write("  7. Clear active context")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -868,6 +1104,8 @@ def run_interactive_workspace(
         elif choice == "5":
             manage_assets()
         elif choice == "6":
+            manage_tasks()
+        elif choice == "7":
             active_project = None
             active_engagement = None
             context_service.clear()
