@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from vre.core.operating import StealthStrategy
+from vre.core.operating import LifecycleEntryPoint, StealthStrategy
 
 MAX_SCAN_INPUT_CHARS = 2_000_000
 
@@ -338,6 +338,7 @@ class EngagementRecord(BaseModel):
     execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"] = "passive"
     stealth_strategy: StealthStrategy = Field(default_factory=StealthStrategy)
     stealth_strategy_version: int = Field(default=1, ge=1)
+    lifecycle_entry_point: LifecycleEntryPoint = LifecycleEntryPoint.EXTERNAL_RECONNAISSANCE
     scope: dict[str, list[str]] | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

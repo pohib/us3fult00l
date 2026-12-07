@@ -50,6 +50,7 @@ from vre.core.models import (
 )
 from vre.core.operating import (
     DispatchState,
+    LifecycleEntryPoint,
     StealthStrategy,
     decide_task_dispatch,
     impact_profile_allows_action,
@@ -2964,6 +2965,7 @@ def create_engagement(
     execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"] = "passive",
     stealth_strategy: StealthStrategy | dict[str, object] | None = None,
     scope: dict[str, list[str]] | None = None,
+    lifecycle_entry_point: LifecycleEntryPoint | str = LifecycleEntryPoint.EXTERNAL_RECONNAISSANCE,
 ) -> EngagementRecord:
     """Create an engagement under an existing, active project."""
     project = get_project(project_id)
@@ -2989,6 +2991,7 @@ def create_engagement(
             if isinstance(stealth_strategy, StealthStrategy)
             else StealthStrategy.model_validate(stealth_strategy or {})
         ),
+        lifecycle_entry_point=LifecycleEntryPoint(lifecycle_entry_point),
         scope=scope,
         created_at=now,
         updated_at=now,
@@ -2999,8 +3002,9 @@ def create_engagement(
             INSERT INTO engagements (
                 engagement_id, project_id, name, objective, status,
                 assessment_profile, operating_mode, scope_mode, execution_impact_profile,
-                stealth_strategy_json, stealth_strategy_version, scope_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                stealth_strategy_json, stealth_strategy_version, lifecycle_entry_point,
+                scope_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 engagement.engagement_id,
@@ -3017,6 +3021,7 @@ def create_engagement(
                     ensure_ascii=False,
                 ),
                 engagement.stealth_strategy_version,
+                engagement.lifecycle_entry_point.value,
                 json.dumps(engagement.scope, ensure_ascii=False)
                 if engagement.scope is not None else None,
                 engagement.created_at.isoformat(),
@@ -3071,6 +3076,7 @@ def get_engagement(engagement_id: str) -> EngagementRecord | None:
             _json_load(row["stealth_strategy_json"]) if row["stealth_strategy_json"] else {}
         ),
         stealth_strategy_version=row["stealth_strategy_version"],
+        lifecycle_entry_point=LifecycleEntryPoint(row["lifecycle_entry_point"]),
         scope=_json_load(row["scope_json"]) if row["scope_json"] else None,
         created_at=row["created_at"],
         updated_at=row["updated_at"],

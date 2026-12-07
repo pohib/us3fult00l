@@ -26,6 +26,26 @@ class ExecutionImpactProfile(StrEnum):
     INTRUSIVE = "intrusive"
 
 
+class LifecycleEntryPoint(StrEnum):
+    """Campaign starting phase, distinct from an operation input entry point."""
+
+    CAMPAIGN_PLANNING = "campaign_planning"
+    EXTERNAL_RECONNAISSANCE = "external_reconnaissance"
+    ENUMERATION = "enumeration"
+    VULNERABILITY_ASSESSMENT = "vulnerability_assessment"
+    VULNERABILITY_RESEARCH = "vulnerability_research"
+    EXPLOIT_RESEARCH = "exploit_research"
+    EXPLOIT_POC = "exploit_poc"
+    INITIAL_ACCESS = "initial_access"
+    INTERNAL_RECONNAISSANCE = "internal_reconnaissance"
+    PRIVILEGE_ESCALATION = "privilege_escalation"
+    PERSISTENCE_ASSESSMENT = "persistence_assessment"
+    LATERAL_MOVEMENT = "lateral_movement"
+    POST_EXPLOITATION = "post_exploitation"
+    CLEANUP_RECOVERY = "cleanup_recovery"
+    REPORTING = "reporting"
+
+
 class StealthStrategy(BaseModel):
     """Campaign-wide visibility and detection-assessment strategy.
 
