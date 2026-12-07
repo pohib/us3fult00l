@@ -479,6 +479,9 @@ def build_operation_plan(
             })
     return {
         "engagement_id": engagement.get("engagement_id"),
+        "campaign_lifecycle_entry_point": engagement.get(
+            "lifecycle_entry_point", "external_reconnaissance"
+        ),
         "selected_operation": operation.operation_id,
         "selected_phase": operation.phase,
         "entry_point": entry_point,

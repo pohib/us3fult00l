@@ -144,3 +144,21 @@ def test_strategy_does_not_force_reconnaissance_as_campaign_entry():
 def test_strategy_rejects_unknown_profiles_and_unbounded_parameters(payload):
     with pytest.raises(ValueError):
         StealthStrategy.model_validate(payload)
+
+
+
+def test_campaign_lifecycle_entry_point_is_context_not_an_operation_restriction():
+    engagement = _engagement(
+        lifecycle_entry_point="privilege_escalation",
+        assessment_profile="hybrid",
+    )
+    plan = build_operation_plan(
+        engagement=engagement,
+        operation_id="network.service_inventory",
+        entry_point="ip",
+        inputs={"target": "192.0.2.10"},
+    )
+
+    assert plan["campaign_lifecycle_entry_point"] == "privilege_escalation"
+    assert plan["selected_phase"] == "external_reconnaissance"
+    assert plan["status"] == "ready_for_analysis"
