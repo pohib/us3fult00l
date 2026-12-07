@@ -45,8 +45,12 @@ def run_interactive_workspace(
     from vre.storage import (
         create_engagement,
         create_project,
+        get_engagement,
+        get_project,
         list_engagements,
         list_projects,
+        set_engagement_status,
+        set_project_status,
     )
     from vre.tools.registry import create_default_tool_registry
 
@@ -90,10 +94,48 @@ def run_interactive_workspace(
             for index, project in enumerate(projects, start=1):
                 write(f"  {index}. {project.name} [{project.status}]")
             write("  N. New project")
+            write("  D. Project details")
+            write("  A. Archive a project")
             write("  0. Back")
             choice = read("Action: ").strip().casefold()
             if choice == "0":
                 return
+            if choice == "d":
+                selected = read("Project number for details: ").strip()
+                if selected.isdigit() and 1 <= int(selected) <= len(projects):
+                    project = get_project(projects[int(selected) - 1].project_id)
+                    if project is not None:
+                        write(f"\n{project.name}")
+                        write(f"Status: {project.status}")
+                        write(f"Description: {project.description or 'Not provided'}")
+                        read("Press Enter to return: ")
+                else:
+                    write("Choose a listed project number.")
+                continue
+            if choice == "a":
+                selected = read("Project number to archive: ").strip()
+                if not selected.isdigit() or not 1 <= int(selected) <= len(projects):
+                    write("Choose a listed project number.")
+                    continue
+                project = projects[int(selected) - 1]
+                if project.status == "archived":
+                    write("This Project is already archived.")
+                    continue
+                confirmation = read(f"Type ARCHIVE to archive '{project.name}': ").strip()
+                if confirmation == "ARCHIVE":
+                    try:
+                        set_project_status(project.project_id, "archived")
+                    except ValueError as exc:
+                        write(f"Could not archive Project: {exc}")
+                    else:
+                        if active_project and active_project.project_id == project.project_id:
+                            active_project = None
+                            active_engagement = None
+                            context_service.clear()
+                        write(f"Archived Project: {project.name}")
+                else:
+                    write("Archive cancelled.")
+                continue
             if choice == "n":
                 name = _prompt_nonempty("Project name: ", input_fn=read, output_fn=write)
                 active_project = create_project(name)
@@ -135,10 +177,62 @@ def run_interactive_workspace(
                     f"[{engagement.status}; {engagement.operating_mode}]"
                 )
             write("  N. New engagement")
+            write("  D. Engagement details")
+            write("  S. Change engagement status")
             write("  0. Back")
             choice = read("Action: ").strip().casefold()
             if choice == "0":
                 return
+            if choice == "d":
+                selected = read("Engagement number for details: ").strip()
+                if selected.isdigit() and 1 <= int(selected) <= len(engagements):
+                    engagement = get_engagement(engagements[int(selected) - 1].engagement_id)
+                    if engagement is not None:
+                        write(f"\n{engagement.name}")
+                        write(f"Status: {engagement.status}")
+                        write(f"Assessment profile: {engagement.assessment_profile}")
+                        write(f"Operating mode: {engagement.operating_mode}")
+                        write(f"Scope mode: {engagement.scope_mode}")
+                        write(f"Execution impact: {engagement.execution_impact_profile}")
+                        write(f"Lifecycle entry point: {engagement.lifecycle_entry_point}")
+                        read("Press Enter to return: ")
+                else:
+                    write("Choose a listed Engagement number.")
+                continue
+            if choice == "s":
+                selected = read("Engagement number to update: ").strip()
+                if not selected.isdigit() or not 1 <= int(selected) <= len(engagements):
+                    write("Choose a listed Engagement number.")
+                    continue
+                engagement = engagements[int(selected) - 1]
+                status = _choose_value(
+                    "New Engagement status:",
+                    ("active", "closed", "archived"),
+                    input_fn=read,
+                    output_fn=write,
+                )
+                if status != engagement.status:
+                    confirmation = read(
+                        f"Type {status.upper()} to confirm status change for "
+                        f"'{engagement.name}': "
+                    ).strip()
+                    if confirmation != status.upper():
+                        write("Status change cancelled.")
+                        continue
+                    try:
+                        set_engagement_status(engagement.engagement_id, status)
+                    except ValueError as exc:
+                        write(f"Could not update Engagement status: {exc}")
+                        continue
+                    if (
+                        active_engagement
+                        and active_engagement.engagement_id == engagement.engagement_id
+                        and status != "active"
+                    ):
+                        active_engagement = None
+                        persist_context()
+                    write(f"Engagement status set to {status}.")
+                continue
             if choice == "n":
                 name = _prompt_nonempty("Engagement name: ", input_fn=read, output_fn=write)
                 profile = _choose_value(
