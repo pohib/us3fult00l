@@ -456,7 +456,7 @@ def run_interactive_workspace(
             write("Select an active Engagement before managing Scope.")
             return
         while True:
-            write("\\nSCOPE")
+            write("\nSCOPE")
             policy = get_scope_policy(active_engagement.engagement_id)
             mode = active_engagement.scope_mode
             write(f"Engagement mode: {mode}")
@@ -580,7 +580,7 @@ def run_interactive_workspace(
             "application", "cloud_resource", "device", "host",
         )
         while True:
-            write("\\nASSETS")
+            write("\nASSETS")
             items = list_assets(active_engagement.engagement_id)
             write(f"Assets linked to this Engagement: {len(items)}")
             write("  1. List assets")
