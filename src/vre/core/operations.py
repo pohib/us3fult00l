@@ -43,7 +43,7 @@ class CoreOperation:
         "black_box",
         "gray_box",
         "white_box",
-        "mixed",
+        "hybrid",
     )
     action_category: ScopeAction = ScopeAction.PASSIVE_COLLECTION
     summary: str = ""
@@ -166,7 +166,7 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
                 ("kubernetes.audit_import",),
             ),
         ),
-        assessment_profiles=("gray_box", "white_box", "mixed"),
+        assessment_profiles=("gray_box", "white_box", "hybrid"),
         expected_evidence=(
             "kubernetes.rbac_paths",
             "kubernetes.actor_target_links",
@@ -237,7 +237,7 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
                 ("kubernetes.audit_import",),
             ),
         ),
-        assessment_profiles=("gray_box", "white_box", "mixed"),
+        assessment_profiles=("gray_box", "white_box", "hybrid"),
         expected_evidence=(
             "kubernetes.workload_changes",
             "kubernetes.audit_correlations",

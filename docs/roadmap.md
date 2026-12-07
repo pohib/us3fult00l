@@ -1831,3 +1831,14 @@ The parser computes a canonical JSON SHA-256 for the validated payload. This is 
 - [x] Define the canonical profiles as `black_box`, `gray_box`, `white_box`, and `hybrid` in the Engagement model and interactive CLI setup.
 - [x] Preserve compatibility when reading legacy persisted `mixed` values by presenting them as `hybrid`.
 - [ ] Extend the same profile selector to future per-asset/workflow overrides and the GUI setup flow; keep profile selection independent from Operating Mode, Scope Mode, Execution-Impact Profile, and Stealth Strategy.
+
+
+### Campaign setup: lifecycle entry point and operator wizard — 2026-12-08
+
+- [x] Add an independent, persisted campaign lifecycle entry point covering every currently modeled assessment phase; preserve existing engagements with the external-reconnaissance default.
+- [x] Keep campaign lifecycle entry point distinct from operation-specific input entry points (for example, `ip`, `web_url`, `sbom`, or `audit_events`).
+- [x] Expose lifecycle entry-point selection in interactive workspace and explicit `aptt engagements create` CLI.
+- [x] Expose core Stealth Strategy profile, execution approach, rate, concurrency, collection depth, retry budget, and phase-pause preferences in guided campaign setup.
+- [x] Canonicalize remaining Core operation profile declarations from legacy `mixed` to `hybrid`.
+- [ ] Carry selected lifecycle entry point into all plan previews, saved plans, Task snapshots, campaign resume/reconnect views, and reports without restricting independent operation selection.
+- [ ] Complete strategy editing/history UI in interactive workspace and adapter capability enforcement for strategy parameters.
