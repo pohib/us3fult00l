@@ -41,15 +41,27 @@ def run_interactive_workspace(
 ) -> None:
     """Run the portable operator workspace backed by shared APTT services."""
     from vre.application.context import WorkspaceContext, WorkspaceContextService
+    from datetime import UTC, datetime, timedelta
+
     from vre.core.operating import LifecycleEntryPoint, StealthStrategy
+    from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest, ScopeRule
     from vre.storage import (
+        add_asset_observation,
         create_engagement,
         create_project,
+        get_asset,
         get_engagement,
         get_project,
+        get_scope_policy,
+        list_asset_observations,
+        list_assets,
         list_engagement_stealth_strategy_events,
         list_engagements,
+        list_scope_decisions,
+        list_scope_policy_history,
         list_projects,
+        record_scope_decision,
+        save_scope_policy,
         set_engagement_status,
         set_project_status,
         update_engagement_stealth_strategy,
@@ -438,6 +450,226 @@ def run_interactive_workspace(
                 return
             write("Choose a listed engagement, N, or 0.")
 
+    def manage_scope() -> None:
+        if active_engagement is None:
+            write("Select an active Engagement before managing Scope.")
+            return
+        while True:
+            write("\\nSCOPE")
+            policy = get_scope_policy(active_engagement.engagement_id)
+            mode = active_engagement.scope_mode
+            write(f"Engagement mode: {mode}")
+            write(
+                f"Current policy: v{policy.version}" if policy
+                else "Current policy: not configured"
+            )
+            write("  1. Show current policy")
+            write("  2. Create next policy version")
+            write("  3. Policy history")
+            write("  4. Evaluate target/action")
+            write("  5. Decision history")
+            write("  0. Back")
+            choice = read("Scope action: ").strip()
+            if choice == "0":
+                return
+            try:
+                if choice == "1":
+                    if policy is None:
+                        write("No policy is configured. Scoped decisions fail closed.")
+                    else:
+                        write(policy.model_dump_json(indent=2))
+                elif choice == "2":
+                    if mode != "scoped":
+                        write("Policy authoring is available only for Scoped engagements.")
+                        continue
+                    kind = _choose_value(
+                        "Inclusion rule type:",
+                        ("ip", "cidr", "hostname", "domain"),
+                        input_fn=read, output_fn=write,
+                    )
+                    value = _prompt_nonempty(
+                        "Included target (IP, CIDR, hostname or domain): ",
+                        input_fn=read, output_fn=write,
+                    )
+                    action = _choose_value(
+                        "Permitted action category:",
+                        tuple(item.value for item in ScopeAction),
+                        input_fn=read, output_fn=write,
+                    )
+                    actor = _prompt_nonempty(
+                        "Policy author/operator: ", input_fn=read, output_fn=write
+                    )
+                    reason = _prompt_nonempty(
+                        "Reason for this Scope policy: ", input_fn=read, output_fn=write
+                    )
+                    confirmation = read("Type SAVE to append this policy version: ").strip()
+                    if confirmation != "SAVE":
+                        write("Scope policy change cancelled.")
+                        continue
+                    history = list_scope_policy_history(active_engagement.engagement_id)
+                    now = datetime.now(UTC)
+                    next_policy = ScopePolicy(
+                        engagement_id=active_engagement.engagement_id,
+                        version=history[-1]["version"] + 1 if history else 1,
+                        inclusions=(ScopeRule(kind=kind, value=value),),
+                        permitted_actions=(ScopeAction(action),),
+                        valid_from=now,
+                        valid_until=now + timedelta(days=30),
+                    )
+                    saved = save_scope_policy(
+                        next_policy, created_by=actor, change_reason=reason
+                    )
+                    write(f"Saved Scope policy version {saved.version}.")
+                elif choice == "3":
+                    history = list_scope_policy_history(active_engagement.engagement_id)
+                    if not history:
+                        write("No Scope policy versions have been saved.")
+                    for item in history:
+                        write(
+                            f"v{item['version']} · {item['created_by']} · "
+                            f"{item['created_at']} · {item['change_reason']}"
+                        )
+                        write(item["policy"].model_dump_json(indent=2))
+                elif choice == "4":
+                    target = _prompt_nonempty(
+                        "Target to evaluate (IP, hostname or URL): ",
+                        input_fn=read, output_fn=write,
+                    )
+                    action = _choose_value(
+                        "Requested action:",
+                        tuple(item.value for item in ScopeAction),
+                        input_fn=read, output_fn=write,
+                    )
+                    actor = _prompt_nonempty(
+                        "Decision author/operator: ", input_fn=read, output_fn=write
+                    )
+                    request = ScopeRequest(
+                        engagement_id=active_engagement.engagement_id,
+                        target=target,
+                        action=ScopeAction(action),
+                    )
+                    decision = record_scope_decision(request, created_by=actor)
+                    write(
+                        f"{'ALLOWED' if decision.allowed else 'DENIED'}: "
+                        f"{decision.reason}"
+                    )
+                    write(f"Decision ID: {decision.decision_id}")
+                elif choice == "5":
+                    decisions = list_scope_decisions(active_engagement.engagement_id)
+                    if not decisions:
+                        write("No Scope decisions have been recorded.")
+                    for item in decisions:
+                        decision = item["decision"]
+                        write(
+                            f"{'ALLOW' if decision.allowed else 'DENY'} · "
+                            f"{decision.target} · {decision.action.value} · "
+                            f"{item['created_by']} · {decision.reason}"
+                        )
+                else:
+                    write("Choose one of the displayed actions.")
+            except (ValueError, TypeError) as exc:
+                write(f"Scope operation failed: {exc}")
+
+    def manage_assets() -> None:
+        if active_engagement is None:
+            write("Select an active Engagement before managing assets.")
+            return
+        asset_types = (
+            "ip_address", "hostname", "domain", "network", "url",
+            "application", "cloud_resource", "device", "host",
+        )
+        while True:
+            write("\\nASSETS")
+            items = list_assets(active_engagement.engagement_id)
+            write(f"Assets linked to this Engagement: {len(items)}")
+            write("  1. List assets")
+            write("  2. Add asset and observation")
+            write("  3. Show asset details")
+            write("  4. Show asset observations")
+            write("  0. Back")
+            choice = read("Asset action: ").strip()
+            if choice == "0":
+                return
+            try:
+                if choice == "1":
+                    if not items:
+                        write("No assets are linked to this Engagement.")
+                    for index, item in enumerate(items, start=1):
+                        asset = item["asset"]
+                        write(
+                            f"{index}. {asset.asset_type}: {asset.canonical_value} "
+                            f"({item['observation_count']} observations)"
+                        )
+                elif choice == "2":
+                    asset_type = _choose_value(
+                        "Asset type:", asset_types, input_fn=read, output_fn=write
+                    )
+                    value = _prompt_nonempty(
+                        "Asset value: ", input_fn=read, output_fn=write
+                    )
+                    display_name = read("Display name (optional): ").strip() or None
+                    source = _prompt_nonempty(
+                        "Observation source (e.g. manual, nmap): ",
+                        input_fn=read, output_fn=write,
+                    )
+                    actor = _prompt_nonempty(
+                        "Observed by: ", input_fn=read, output_fn=write
+                    )
+                    confidence = _choose_value(
+                        "Confidence:", ("high", "medium", "low", "unverified"),
+                        input_fn=read, output_fn=write,
+                    )
+                    asset, observation = add_asset_observation(
+                        active_engagement.engagement_id,
+                        asset_type,
+                        value,
+                        display_name=display_name,
+                        source=source,
+                        confidence=confidence,
+                        created_by=actor,
+                    )
+                    write(
+                        f"Linked {asset.asset_type} {asset.canonical_value}; "
+                        f"observation {observation.observation_id} recorded."
+                    )
+                elif choice in {"3", "4"}:
+                    if not items:
+                        write("No assets are available.")
+                        continue
+                    for index, item in enumerate(items, start=1):
+                        asset = item["asset"]
+                        write(f"{index}. {asset.asset_type}: {asset.canonical_value}")
+                    selected = read("Asset number: ").strip()
+                    if not selected.isdigit() or not 1 <= int(selected) <= len(items):
+                        write("Choose a listed asset number.")
+                        continue
+                    asset = items[int(selected) - 1]["asset"]
+                    if choice == "3":
+                        detail = get_asset(asset.asset_id, active_engagement.engagement_id)
+                        write(detail["asset"].model_dump_json(indent=2))
+                        write(
+                            f"First seen: {detail['first_seen']} · "
+                            f"Last seen: {detail['last_seen']} · "
+                            f"Observations: {detail['observation_count']}"
+                        )
+                    else:
+                        observations = list_asset_observations(
+                            asset.asset_id, active_engagement.engagement_id
+                        )
+                        if not observations:
+                            write("No observations recorded.")
+                        for observation in observations:
+                            write(
+                                f"{observation.observed_at} · {observation.source} · "
+                                f"{observation.confidence} · by {observation.created_by}"
+                            )
+                            if observation.source_ref:
+                                write(f"  Source reference: {observation.source_ref}")
+                else:
+                    write("Choose one of the displayed actions.")
+            except (ValueError, TypeError) as exc:
+                write(f"Asset operation failed: {exc}")
+
     def browse_tools() -> None:
         while True:
             write("\nTOOL CATALOG")
@@ -501,7 +733,9 @@ def run_interactive_workspace(
         write("  1. Projects")
         write("  2. Engagements")
         write("  3. Tool catalog")
-        write("  4. Clear active context")
+        write("  4. Scope")
+        write("  5. Assets")
+        write("  6. Clear active context")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -514,6 +748,10 @@ def run_interactive_workspace(
         elif choice == "3":
             browse_tools()
         elif choice == "4":
+            manage_scope()
+        elif choice == "5":
+            manage_assets()
+        elif choice == "6":
             active_project = None
             active_engagement = None
             context_service.clear()
