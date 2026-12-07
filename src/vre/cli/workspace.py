@@ -968,12 +968,13 @@ def run_interactive_workspace(
                         "Worker-owned dispatch/completion transitions are not exposed here."
                     )
                     continue
-                action = _choose_value(
+                action_value = _choose_value(
                     "Available operator action:",
                     tuple(item.value for item in allowed),
                     input_fn=read,
                     output_fn=write,
                 )
+                action = TaskAction(action_value)
                 actor = _prompt_nonempty("Operator: ", input_fn=read, output_fn=write)
                 confirmation = read(
                     f"Type {action.value.upper()} to confirm: "
