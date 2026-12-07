@@ -799,3 +799,33 @@ def test_workspace_rejects_non_object_task_input_json() -> None:
     assert list_tasks(engagement.engagement_id) == []
     assert any("Task input must be a JSON object." in line for line in output)
 
+
+
+
+def test_workspace_searches_knowledge_base_and_inspects_article_sources() -> None:
+    output: list[str] = []
+    answers = iter([
+        "12", "2", "deterministic command generation", "", "", "1",
+        "s", "", "0", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert any("KNOWLEDGE BASE" in line for line in output)
+    assert any("COMMAND-GENERATION" in line or "command-generation" in line for line in output)
+    assert any("Publisher: NIST" in line for line in output)
+    assert any("https://csrc.nist.gov/pubs/sp/800/115/final" in line for line in output)
+
+
+def test_workspace_browses_knowledge_base_categories_and_validates_corpus() -> None:
+    output: list[str] = []
+    answers = iter(["12", "1", "0", "4", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert any("articles)" in line for line in output)
+    assert any("Knowledge Base validation passed" in line for line in output)

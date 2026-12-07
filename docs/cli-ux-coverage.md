@@ -1,7 +1,7 @@
 # CLI UX feature coverage inventory
 
 Snapshot: 2026-12-08  
-Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at the Findings/Recommendations regression-fix commit; Timeline workspace is being added in this iteration.
+Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at `661372b`; Knowledge Base workspace added in this iteration.
 
 ## Audit method
 
@@ -13,7 +13,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 
 | Command family | Explicit CLI capabilities | Interactive workspace status |
 |---|---|---|
-| `kb` | `categories`, `search`, `show`, `sources`, `validate` | Not surfaced |
+| `kb` | `categories`, `search`, `show`, `sources`, `validate` | Guided Knowledge Base workspace: category browsing, ranked search with optional category/tag filters, article display by result or ID/path, source provenance inspection, and corpus validation |
 | `analyze` | Parse/import scanner output; format selection; paste mode; enrichment controls; report output/history controls | Not surfaced |
 | `history` | `list`, `show`, `compare` | Not surfaced |
 | `timeline` | Engagement event timeline | Guided workspace: recent events, details, adjustable limit |
@@ -62,7 +62,7 @@ Important gaps even in these areas:
 2. **Assessment workspace:** Scope, assets/observations/relationships, evidence, findings/events, recommendations, timeline.
 3. **Core Planner and tool workflow:** operation discovery, lifecycle entry at any phase, missing-input/evidence prompts, plan preview/history, tool selection, handoff and artifact review.
 4. **Task Manager:** create/list/detail, queue and status transitions, approvals, cancellation/retry where supported, progress/reconnect, events, artifacts and recovery.
-5. **Analysis and results:** scanner import/paste, report history/show/compare, reporting, KB browsing/validation.
+5. **Analysis and results:** scanner import/paste, report history/show/compare, reporting.
 6. **Administration and diagnostics:** Worker controls, API launch/help, settings and environment diagnostics.
 7. **Parity qualification:** argument-level audit, negative/boundary tests, TTY/headless behavior, Windows/Kali clean installs, and Core state parity.
 

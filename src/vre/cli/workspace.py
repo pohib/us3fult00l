@@ -1260,6 +1260,157 @@ def run_interactive_workspace(
                 continue
             write("Choose one of the displayed recommendation actions.")
 
+    def manage_knowledge_base() -> None:
+        from vre.knowledge_base import KnowledgeBase, KnowledgeBaseError
+
+        try:
+            knowledge_base = KnowledgeBase()
+        except KnowledgeBaseError as exc:
+            write(f"Knowledge Base is unavailable: {exc}")
+            return
+
+        def show_article(article: Any) -> None:
+            write(f"\\n{article.title}")
+            write(f"KB ID: {article.kb_id or 'index'}")
+            write(f"Category: {article.category}")
+            write(f"Status: {article.status}")
+            write(f"Path: {article.path}")
+            if article.tags:
+                write(f"Tags: {', '.join(article.tags)}")
+            write("")
+            write(article.content.rstrip())
+            while True:
+                write("\\n  S. Show source records")
+                write("  0. Back to Knowledge Base")
+                action = read("Article action: ").strip().casefold()
+                if action == "0":
+                    return
+                if action == "s":
+                    sources = knowledge_base.sources(article.kb_id or article.path)
+                    if not sources:
+                        write("No source records are declared for this article.")
+                    for index, source in enumerate(sources, start=1):
+                        write(f"  {index}. {source.get('title', 'Untitled source')}")
+                        write(
+                            f"     Publisher: {source.get('publisher', 'Not provided')} "
+                            f"| Type: {source.get('source_type', 'Not provided')}"
+                        )
+                        write(f"     URL: {source.get('url', 'Not provided')}")
+                        write(
+                            f"     Accessed: {source.get('accessed', 'Not provided')} "
+                            f"| Reliability: {source.get('reliability', 'Not provided')}"
+                        )
+                    read("Press Enter to return to the article: ")
+                    continue
+                write("Choose S or 0.")
+
+        def choose_article(articles: list[Any]) -> None:
+            if not articles:
+                write("No articles are available in this selection.")
+                return
+            for index, article in enumerate(articles, start=1):
+                write(
+                    f"  {index}. {article.title} "
+                    f"[{article.status}] · {article.kb_id or article.path}"
+                )
+            selected = read("Article number (0 to cancel): ").strip()
+            if selected == "0":
+                return
+            if selected.isdigit() and 1 <= int(selected) <= len(articles):
+                show_article(articles[int(selected) - 1])
+            else:
+                write("Choose one of the listed article numbers.")
+
+        while True:
+            write("\\nKNOWLEDGE BASE")
+            write("  1. Browse categories")
+            write("  2. Search articles")
+            write("  3. Open article by KB ID or relative path")
+            write("  4. Validate corpus metadata and local links")
+            write("  0. Back")
+            choice = read("Knowledge Base action: ").strip()
+            try:
+                if choice == "0":
+                    return
+                if choice == "1":
+                    categories = knowledge_base.categories()
+                    if not categories:
+                        write("No Knowledge Base categories were found.")
+                        continue
+                    for index, category in enumerate(categories, start=1):
+                        write(
+                            f"  {index}. {category['name']} "
+                            f"({category['article_count']} articles)"
+                        )
+                    selected = read("Category number (0 to cancel): ").strip()
+                    if selected == "0":
+                        continue
+                    if not selected.isdigit() or not 1 <= int(selected) <= len(categories):
+                        write("Choose one of the listed category numbers.")
+                        continue
+                    category_path = categories[int(selected) - 1]["path"]
+                    articles = [
+                        article for article in knowledge_base.articles()
+                        if article.path.startswith(category_path + "/")
+                        and article.path.rsplit("/", 1)[-1] not in {"README.md", "KB-INDEX.md"}
+                    ]
+                    choose_article(articles)
+                    continue
+                if choice == "2":
+                    query = _prompt_nonempty(
+                        "Search terms: ", input_fn=read, output_fn=write
+                    )
+                    category = read(
+                        "Category filter (Enter for all categories): "
+                    ).strip() or None
+                    tag = read("Tag filter (Enter for any tag): ").strip() or None
+                    results = knowledge_base.search(
+                        query, category=category, tag=tag, limit=20
+                    )
+                    if not results:
+                        write("No matching Knowledge Base articles.")
+                        continue
+                    for index, result in enumerate(results, start=1):
+                        write(
+                            f"  {index}. {result['title']} "
+                            f"[{result['status']}] · {result['kb_id'] or result['path']}"
+                        )
+                        write(f"     {result['snippet']}")
+                    selected = read("Article number (0 to cancel): ").strip()
+                    if selected == "0":
+                        continue
+                    if not selected.isdigit() or not 1 <= int(selected) <= len(results):
+                        write("Choose one of the listed article numbers.")
+                        continue
+                    show_article(knowledge_base.show(
+                        results[int(selected) - 1]["kb_id"]
+                        or results[int(selected) - 1]["path"]
+                    ))
+                    continue
+                if choice == "3":
+                    identifier = _prompt_nonempty(
+                        "KB ID or article path: ", input_fn=read, output_fn=write
+                    )
+                    show_article(knowledge_base.show(identifier))
+                    continue
+                if choice == "4":
+                    errors = knowledge_base.validate()
+                    if not errors:
+                        write(
+                            f"Knowledge Base validation passed "
+                            f"({len(knowledge_base.articles())} Markdown documents checked)."
+                        )
+                    else:
+                        write(f"Knowledge Base validation found {len(errors)} issue(s):")
+                        for item in errors[:50]:
+                            write(f"  {item['path']}: {item['error']}")
+                        if len(errors) > 50:
+                            write(f"  ... and {len(errors) - 50} more issue(s).")
+                    continue
+                write("Choose one of the displayed Knowledge Base actions.")
+            except KnowledgeBaseError as exc:
+                write(f"Knowledge Base operation failed: {exc}")
+
     def manage_operations() -> None:
         import json
         from uuid import uuid4
@@ -1752,6 +1903,7 @@ def run_interactive_workspace(
         write("  9. Recommendations")
         write("  10. Timeline")
         write("  11. Operations")
+        write("  12. Knowledge Base")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -1777,6 +1929,8 @@ def run_interactive_workspace(
             browse_timeline()
         elif choice == "11":
             manage_operations()
+        elif choice == "12":
+            manage_knowledge_base()
         elif choice == "7":
             active_project = None
             active_engagement = None
