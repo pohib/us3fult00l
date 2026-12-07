@@ -514,3 +514,63 @@ def test_workspace_adds_and_lists_engagement_asset() -> None:
     assert assets[0]["asset"].canonical_value == "192.0.2.10"
     assert assets[0]["observation_count"] == 1
     assert any("Linked ip_address 192.0.2.10" in line for line in output)
+
+
+def test_workspace_creates_and_inspects_evidence_backed_asset_relationships() -> None:
+    from vre.storage import (
+        add_asset_observation,
+        list_asset_relationships,
+    )
+
+    engagement = _workspace_with_active_engagement()
+    source_asset, _ = add_asset_observation(
+        engagement.engagement_id, "ip_address", "192.0.2.10",
+        source="nmap", source_ref="scan-01", created_by="tester",
+    )
+    target_asset, _ = add_asset_observation(
+        engagement.engagement_id, "hostname", "app.example.test",
+        source="dns", source_ref="dns-01", created_by="tester",
+    )
+    output: list[str] = []
+    answers = iter([
+        "5", "5", "1", "2", "4", "nmap", "scan-02", "1",
+        "Observed service host mapping", "tester@example.test", "SAVE",
+        "7", "6", "1", "0", "0",
+    ])
+
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    relationships = list_asset_relationships(engagement.engagement_id)
+    assert len(relationships) == 1
+    relationship = relationships[0]
+    assert relationship.source_asset_id == source_asset.asset_id
+    assert relationship.target_asset_id == target_asset.asset_id
+    assert relationship.relationship_type == "hosts_service"
+    assert relationship.source == "nmap"
+    assert relationship.source_ref == "scan-02"
+    assert relationship.confidence == "high"
+    assert relationship.evidence == {"note": "Observed service host mapping"}
+    assert relationship.created_by == "tester@example.test"
+    assert any("192.0.2.10 --hosts_service--> app.example.test" in line for line in output)
+    assert any("confidence=high" in line for line in output)
+
+
+def test_workspace_rejects_self_relationship_before_persistence() -> None:
+    from vre.storage import add_asset_observation, list_asset_relationships
+
+    engagement = _workspace_with_active_engagement()
+    asset, _ = add_asset_observation(
+        engagement.engagement_id, "ip_address", "192.0.2.20",
+        source="manual", created_by="tester",
+    )
+    output: list[str] = []
+    answers = iter(["5", "5", "1", "1", "0", "0"])
+
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    assert list_asset_relationships(engagement.engagement_id) == []
+    assert any("different assets" in line for line in output)
