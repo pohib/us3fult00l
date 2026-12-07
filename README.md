@@ -71,6 +71,10 @@ whose role password no longer matches `.env`, use the safe recovery steps in
 [PostgreSQL operations](docs/postgresql-operations.md); never delete the volume
 to work around an authentication error.
 
+## CLI and interactive workspace
+
+The explicit command inventory, current guided-workflow coverage, and CLI UX completion criteria are tracked in [CLI UX feature coverage](docs/cli-ux-coverage.md) and [the interaction specification](docs/cli-ux-spec.md). After CLI UX parity is complete, new product capabilities will be delivered in the CLI and interactive TUI together.
+
 ## Project Readiness
 
 <sub>Snapshot: 2026-12-07 · branch: `main` · overall progress: **33%**</sub>

@@ -1842,3 +1842,8 @@ The parser computes a canonical JSON SHA-256 for the validated payload. This is 
 - [x] Canonicalize remaining Core operation profile declarations from legacy `mixed` to `hybrid`.
 - [ ] Carry selected lifecycle entry point into all plan previews, saved plans, Task snapshots, campaign resume/reconnect views, and reports without restricting independent operation selection.
 - [ ] Complete strategy editing/history UI in interactive workspace and adapter capability enforcement for strategy parameters.
+
+
+## CLI UX parity and ongoing TUI delivery rule — 2026-12-08
+
+The explicit CLI and current interactive workspace have been inventoried in [CLI UX feature coverage](cli-ux-coverage.md). The workspace currently provides partial Project, Engagement, Tool Catalog, and Context flows; the remaining explicit CLI capability families are not yet exposed as guided workflows. Complete this parity milestone before expanding unrelated tool coverage. Once CLI UX parity is accepted, every subsequent Core/product capability must be implemented in the explicit CLI and interactive TUI in parallel, through shared application services, with cross-interface regression tests. The TUI must not become a lagging follow-up project.

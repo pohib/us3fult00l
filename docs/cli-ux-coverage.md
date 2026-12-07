@@ -1,0 +1,75 @@
+# CLI UX feature coverage inventory
+
+Snapshot: 2026-12-08  
+Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main` at `63ac14f707e29560de759b8812415d03c62f212f`.
+
+## Audit method
+
+The inventory counts every top-level argparse command family and every registered nested subcommand in the explicit CLI. A capability is considered available in the interactive workspace only when an operator can reach it through a guided workflow without manually composing the corresponding explicit command. Merely having a menu, a tool catalog entry, or a Core/storage function does not count as workflow coverage.
+
+The explicit CLI currently declares **16 top-level command families and 54 nested subcommands** (70 parser entry points in total, including the 16 roots). The current interactive workspace exposes only partial workflows in four families: Projects, Engagements, Tools, and Context. None of those four families is yet complete. Therefore, the earlier 20–25% estimate is a rough interface-surface estimate, not a measured feature-parity percentage. A defensible overall parity percentage must be calculated after each workflow is mapped to its inputs, actions, state transitions, outputs, and tests.
+
+## Explicit CLI inventory and interactive status
+
+| Command family | Explicit CLI capabilities | Interactive workspace status |
+|---|---|---|
+| `kb` | `categories`, `search`, `show`, `sources`, `validate` | Not surfaced |
+| `analyze` | Parse/import scanner output; format selection; paste mode; enrichment controls; report output/history controls | Not surfaced |
+| `history` | `list`, `show`, `compare` | Not surfaced |
+| `timeline` | Engagement event timeline | Not surfaced |
+| `findings` | `list`, `set-status`, `events` | Not surfaced |
+| `recommendations` | `list`, `set-status` | Not surfaced |
+| `operations` | `list`, `plan`, `history`, `handoff`, `task-results`, `review-artifact`, `reviews` | Not surfaced |
+| `tools` | `list` with domain/action/platform/import-format filters and JSON output | Partial: searchable catalog and capability details; no contextual selection/launch workflow |
+| `context` | `show`, `use`, `clear` | Partial: restored/current context display and clear; selection is available indirectly through Project/Engagement pickers; no dedicated searchable context switcher |
+| `projects` | `create`, `list`, `show`, `set-status` | Partial: create, list, select; no detail view or archive/status workflow |
+| `engagements` | `create`, `set-stealth-strategy`, `stealth-history`, `list`, `show`, `set-status` | Partial: create, list, select with campaign profile/mode/scope/impact/lifecycle/stealth setup; no edit strategy, history, detail, or status workflow |
+| `assets` | `add`, `import-docker`, `import-docker-images`, `import-kubernetes`, `diff-kubernetes-templates`, `analyze-kubernetes`, `list-kubernetes-analyses`, `show-kubernetes-analysis`, `list`, `show`, `observations`, `link`, `links` | Not surfaced |
+| `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Not surfaced |
+| `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Not surfaced |
+| `worker` | Worker execution/operation controls and diagnostics | Not surfaced |
+| `serve` | Explicit local API server launch | Not an interactive workspace action; retain as an explicit operational command |
+
+The `analyze` command is a root command with a substantial option surface rather than a nested subcommand. The `worker` and `serve` families also have operational flags that must be included in the detailed argument-level audit before the parity milestone is declared complete.
+
+## Current interactive workspace
+
+Implemented in `src/vre/cli/workspace.py`:
+
+- Restore and display the active Project/Engagement context.
+- Browse Projects; create a Project; select an existing Project.
+- Browse Engagements in the active Project; create and select an Engagement.
+- Guided Engagement setup for Assessment Profile (Black-box, Gray-box, White-box, Hybrid), Operating Mode, Scope Mode, Execution-Impact Profile, lifecycle entry point, and the current Stealth Strategy fields.
+- Search the tool catalog by name/ID/domain/action/platform/import format and inspect declared integration/adapter capabilities.
+- Clear the active context.
+
+Important gaps even in these areas:
+
+- Project detail, archive, duplicate/template/export/import and richer lifecycle operations.
+- Engagement detail/edit/status, strategy version history and safe strategy updates.
+- Searchable context switching and clear confirmation when a pending action would change engagement.
+- Scope authoring, preview/evaluation, decision history and enforcement explanations.
+- Tool selection in a Planner flow, input collection and execution/availability validation.
+- No dashboard, unified navigation tree, global search, settings/diagnostics or report views yet.
+
+## Delivery order for parity
+
+1. **Workspace navigation and context:** dashboard, consistent navigation/back/cancel, searchable Project/Engagement selectors, project and engagement detail/actions, context switching safeguards.
+2. **Assessment workspace:** Scope, assets/observations/relationships, evidence, findings/events, recommendations, timeline.
+3. **Core Planner and tool workflow:** operation discovery, lifecycle entry at any phase, missing-input/evidence prompts, plan preview/history, tool selection, handoff and artifact review.
+4. **Task Manager:** create/list/detail, queue and status transitions, approvals, cancellation/retry where supported, progress/reconnect, events, artifacts and recovery.
+5. **Analysis and results:** scanner import/paste, report history/show/compare, reporting, KB browsing/validation.
+6. **Administration and diagnostics:** Worker controls, API launch/help, settings and environment diagnostics.
+7. **Parity qualification:** argument-level audit, negative/boundary tests, TTY/headless behavior, Windows/Kali clean installs, and Core state parity.
+
+## Definition of complete
+
+- Every explicit CLI command capability is either available through a guided interactive workflow or explicitly classified as intentionally script-only/operational with a documented reason.
+- Human workflows do not require copying UUIDs or writing JSON for routine actions. Advanced structured editing remains available.
+- Every interactive action calls the same application service/Core path as the explicit command and GUI; no presentation layer duplicates policy or persistence logic.
+- Tests verify the same resulting state and policy decisions through interactive and explicit interfaces, including invalid input, cancellation/back, missing prerequisites, scope denial, and recovery.
+- The interactive interface is usable on Windows and Kali, with a robust plain-terminal fallback and no implicit API startup.
+
+## TUI evolution rule after CLI UX completion
+
+Once the CLI UX parity milestone is accepted, subsequent product development must advance the interactive TUI in parallel with the explicit CLI. A new Core capability is not considered delivered until both interfaces expose its appropriate operator workflow, share the same application service, and have parity/regression coverage. This is a delivery rule for post-parity feature development; it does not divert the current effort from completing the existing CLI feature inventory first.

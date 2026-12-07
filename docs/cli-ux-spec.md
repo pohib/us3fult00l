@@ -113,3 +113,8 @@ The command interface now exposes `aptt context show`, `aptt context use --proje
 ## Shared application context service — implementation added (2026-12-07)
 
 The persisted context model and atomic local store now live in `vre.application.context_store`. `WorkspaceContextService` resolves stored IDs against Projects and Engagements, validates ownership on selection, repairs stale Engagement references, and exposes clear/select/restore operations. The interactive CLI and explicit `aptt context` commands both consume this service; the old CLI module remains a compatibility re-export. This service is the intended reuse point for the future GUI.
+
+
+## Post-CLI-parity TUI development rule
+
+After the CLI UX feature-parity milestone is accepted, all subsequent product capabilities must be delivered through both the explicit CLI and the interactive TUI in the same development slice. The TUI must not fall behind while new CLI-only commands accumulate. Both presentation layers must call shared application services/Core APIs; every new workflow requires tests for behavior and state parity across the two interfaces. This rule does not change the current priority: complete and qualify the existing CLI UX inventory first.
