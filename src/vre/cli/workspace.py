@@ -1418,16 +1418,17 @@ def run_interactive_workspace(
                             )
                     else:
                         write("  None")
-                    for item in plan.get("branch_candidates", []):
+                    for item in plan.get("suggested_branches", []):
                         write(
                             f"Suggested prerequisite operation: {item.get('title')} "
                             f"[{item.get('operation_id')}]"
                         )
-                    if plan.get("unverified_evidence_claims"):
-                        write(
-                            "Unverified claims (not accepted as evidence): "
-                            + ", ".join(plan["unverified_evidence_claims"])
-                        )
+                    for claim in plan.get("unverified_evidence_claims", []):
+                        if isinstance(claim, dict):
+                            write(
+                                "Unverified evidence claim (not accepted): "
+                                f"{claim.get('key')} — {claim.get('reason')}"
+                            )
                     continue
 
                 if choice == "3":
@@ -1478,24 +1479,56 @@ def run_interactive_workspace(
                         write("Selected plan could not be loaded.")
                         continue
                     saved_request = stored.get("request", {})
-                    saved_inputs = saved_request.get("inputs", {}) if isinstance(saved_request, dict) else {}
-                    domain = str(stored.get("plan", {}).get("domain", ""))
-                    target_key = {"network": "target", "web_api": "base_url", "source": "source_ref"}.get(domain)
-                    default_target = str(saved_inputs.get(target_key, "")) if isinstance(saved_inputs, dict) and target_key else ""
-                    target = read(f"Task target [{default_target or 'required'}]: ").strip() or default_target
+                    saved_inputs = (
+                        saved_request.get("inputs", {})
+                        if isinstance(saved_request, dict) else {}
+                    )
+                    operation_metadata = next(
+                        item for item in list_core_operations()
+                        if item["operation_id"] == stored["operation_id"]
+                    )
+                    domain = str(operation_metadata["domain"])
+                    target_key = {
+                        "network": "target",
+                        "web_api": "base_url",
+                        "source": "source_ref",
+                    }.get(domain)
+                    default_target = (
+                        str(saved_inputs.get(target_key, ""))
+                        if isinstance(saved_inputs, dict) and target_key else ""
+                    )
+                    target = (
+                        read(f"Task target [{default_target or 'required'}]: ").strip()
+                        or default_target
+                    )
                     if not target:
                         write("A Task target is required.")
                         continue
-                    tool_id = _prompt_nonempty("Tool ID from the APTT catalog: ", input_fn=read, output_fn=write)
+                    tool_id = _prompt_nonempty(
+                        "Tool ID from the APTT catalog: ", input_fn=read, output_fn=write
+                    )
                     actor = _prompt_nonempty("Created by: ", input_fn=read, output_fn=write)
-                    approval = read("Require operator approval before dispatch? [y/N]: ").strip().casefold() == "y"
-                    third_party_raw = read("Is the target a third party? [y/N/Enter unknown]: ").strip().casefold()
+                    approval = (
+                        read("Require operator approval before dispatch? [y/N]: ")
+                        .strip().casefold() == "y"
+                    )
+                    third_party_raw = (
+                        read("Is the target a third party? [y/N/Enter unknown]: ")
+                        .strip().casefold()
+                    )
                     if third_party_raw not in {"", "y", "n"}:
                         write("Enter y, n, or leave blank.")
                         continue
-                    third_party = True if third_party_raw == "y" else False if third_party_raw == "n" else None
+                    third_party = (
+                        True if third_party_raw == "y"
+                        else False if third_party_raw == "n"
+                        else None
+                    )
                     idempotency_key = f"aptt-workspace-{uuid4()}"
-                    if read(f"Type HANDOFF to create a Task (not execute it), key {idempotency_key}: ").strip() != "HANDOFF":
+                    confirmation = read(
+                        f"Type HANDOFF to create a Task (not execute it), key {idempotency_key}: "
+                    ).strip()
+                    if confirmation != "HANDOFF":
                         write("Handoff cancelled.")
                         continue
                     result = handoff_core_operation_plan(
@@ -1539,7 +1572,10 @@ def run_interactive_workspace(
                         write("This plan has no integrity-verified Task artifacts to review.")
                         continue
                     for index, artifact in enumerate(artifacts, start=1):
-                        write(f"  {index}. {artifact['name']} · {artifact['artifact_id']} · SHA-256 verified")
+                        write(
+                            f"  {index}. {artifact['name']} · {artifact['artifact_id']} · "
+                            "SHA-256 verified"
+                        )
                     selected = read("Artifact number: ").strip()
                     if not selected.isdigit() or not 1 <= int(selected) <= len(artifacts):
                         write("Choose a listed artifact number.")
@@ -1561,8 +1597,12 @@ def run_interactive_workspace(
                             "Evidence category to grant:", allowed_categories,
                             input_fn=read, output_fn=write,
                         )
-                    actor = _prompt_nonempty("Reviewer: ", input_fn=read, output_fn=write)
-                    rationale = _prompt_nonempty("Review rationale: ", input_fn=read, output_fn=write)
+                    actor = _prompt_nonempty(
+                        "Reviewer: ", input_fn=read, output_fn=write
+                    )
+                    rationale = _prompt_nonempty(
+                        "Review rationale: ", input_fn=read, output_fn=write
+                    )
                     if read("Type REVIEW to append this review: ").strip() != "REVIEW":
                         write("Artifact review cancelled.")
                         continue
@@ -1577,7 +1617,9 @@ def run_interactive_workspace(
                         rationale=rationale,
                     )
                     write(f"Review recorded: {review['review_id']}")
-                    write("Reviewed evidence is reusable only while its lineage and integrity remain valid.")
+                    write(
+                        "Reviewed evidence is reusable only while its lineage and integrity remain valid."
+                    )
                     continue
 
                 write("Choose one of the displayed Operations actions.")

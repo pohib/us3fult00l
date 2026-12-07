@@ -766,7 +766,7 @@ def test_workspace_browses_operations_and_builds_a_guided_plan() -> None:
     output: list[str] = []
     answers = iter([
         "11", "1", "0",
-        "11", "2", "1", "1", "192.0.2.10", "", "", "0",
+        "11", "2", "1", "1", "192.0.2.10", "", '["network.services"]', "0",
         "0",
     ])
     run_interactive_workspace(
