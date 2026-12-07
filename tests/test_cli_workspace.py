@@ -589,7 +589,7 @@ def test_workspace_creates_lists_and_starts_task_through_operator_workflow() -> 
     answers = iter([
         "6", "2",
         "reconnaissance", "192.0.2.10", "1", "nmap",
-        "tester@example.test", "1", "1", "{}", "", "",
+        "tester@example.test", "1", "1", "{}", "",
         "CREATE",
         "4", "1", "1", "tester@example.test", "OPERATOR_START",
         "5", "1", "", "0", "0",
@@ -617,7 +617,7 @@ def test_workspace_task_creation_persists_scope_denial_without_bypassing_policy(
     answers = iter([
         "6", "2",
         "reconnaissance", "192.0.2.10", "1", "nmap",
-        "tester@example.test", "1", "1", "{}", "", "",
+        "tester@example.test", "1", "1", "{}", "",
         "CREATE", "1", "0", "0",
     ])
     run_interactive_workspace(
