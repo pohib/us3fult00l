@@ -1874,7 +1874,9 @@ class OperatorWorkspaceApp(App[None]):
             if source_type == "network_report_artifact":
                 source_record["target"] = inputs.get("target")
                 if not source_record["target"]:
-                    self._set_notice(self._tr("Enter the operation target before using this evidence."))
+                    self._set_notice(
+                        self._tr("Enter the operation target before using this evidence.")
+                    )
                     return
             elif source_type == "web_report_artifact":
                 source_record["base_url"] = inputs.get("base_url")
