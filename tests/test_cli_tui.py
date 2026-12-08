@@ -1584,7 +1584,14 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
         engagement = SimpleNamespace(
             engagement_id="planner-engagement",
             name="Planner campaign",
+            objective="Validate Core Planner workflows",
             status="active",
+            assessment_profile="black_box",
+            operating_mode="manual",
+            scope_mode="scoped",
+            execution_impact_profile="passive",
+            lifecycle_entry_point="external_reconnaissance",
+            stealth_strategy={},
             model_dump=lambda **_kwargs: engagement_data,
         )
         project = SimpleNamespace(
@@ -1782,6 +1789,8 @@ def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
         app = OperatorWorkspaceApp(context_service=_ContextService())
         app.tool_registry = _Registry()
         async with app.run_test(size=(120, 45)) as pilot:
+            app.query_one("#nav-tools", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#nav-tools")
             await pilot.pause()
             table = app.query_one("#tools-table", DataTable)
