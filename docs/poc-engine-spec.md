@@ -1,0 +1,83 @@
+# PoC Engine specification
+
+**Status:** product specification; the complete subsystem is not implemented.
+
+## Purpose
+
+The PoC Engine manages proof-of-concept artifacts through discovery, analysis, authoring, validation, repair, execution and result verification. It is not merely a text generator or script directory. It owns provenance, immutable revisions, applicability assessments, validation records, execution-attempt references, result classification and usage guides. The deterministic Core remains authoritative; optional providers may assist, but Core records and policy work without an LLM.
+
+PoC creation, validation and execution are separate. Syntax success does not prove a PoC works. A public repository or downloaded archive is never executed automatically.
+
+## Supported origins
+
+1. **Public discovery:** find existing PoCs in GitHub and other sources using CVE/CWE, product, version, platform, language and technology.
+2. **User-authored/imported:** create, import, edit, compare and maintain PoCs under APTT-managed identity and immutable revision history.
+3. **Diagnostic generation:** create a minimal, low-impact test for a specific hypothesis when no suitable diagnostic PoC exists.
+4. **Exploit generation:** create an exploit-oriented PoC directly when requested. A diagnostic PoC or CVSS score is not a prerequisite.
+
+## Domain records
+
+- PoC identity: title, purpose, origin, language/runtime, associated finding/CVE/CWE, applicability and current revision.
+- Immutable revision: source snapshot/hash, parent revision, author/provider, timestamp, generation/import context, parameters, dependencies and rationale.
+- Source reference: URL, commit/release, retrieval time, license metadata, attribution and original hash.
+- Applicability assessment: target product/version/platform, prerequisites, unsupported conditions, evidence and confidence.
+- Validation run: validator versions, environment, dependencies, syntax/static/runtime results, output references and limitations.
+- Execution attempt: Engagement, target, revision, task, policy decision, impact, operator/mode context, timestamps and result references.
+- Result assessment: diagnostic signal, vulnerability confirmation, execution, callback, access, impact, failure or unknown with evidence requirements.
+- Usage guide and repair record: prerequisites, setup, dependencies, parameters, execution, interpretation, limitations, cleanup; diagnosed failure, new revision, validation rerun and bounded repair count.
+
+Reusable PoC definitions may be referenced by multiple engagements. Target applicability, policy, execution and evidence remain engagement-scoped.
+
+## Discovery and analysis
+
+Accept a finding or explicit research query. Keep CVE and CWE distinct. Resolve product, version/build, platform, architecture and technology from trusted evidence. Search configured sources and record repository, commit/release, retrieval time, license, author and hash. Rank candidates by identifier, product identity, affected version, platform, runtime, dependencies and source quality. Display mismatches and missing applicability evidence. External source failures must not erase local records.
+
+Analyze language/runtime, entry points, network/file/process behavior, privileges, parameters, hard-coded assumptions, dependencies, platform constraints, side effects and cleanup. Flag embedded credentials, destructive behavior, obfuscation, unexpected network destinations and unrelated behavior. Static analysis cannot prove runtime behavior. Dependency resolution must not silently install or execute untrusted packages.
+
+## Diagnostic generation
+
+A diagnostic PoC answers a narrow question with the least impact needed for a meaningful signal. The request identifies hypothesis, target context, prerequisites, expected signal and limitations. The result states what it can and cannot prove and avoids unnecessary execution, state changes, data access or persistence. Record alternative explanations, false-positive risks and evidence required for confirmation.
+
+## Exploit generation
+
+Exploit PoC generation may be requested directly; it does not depend on first generating a diagnostic PoC or assigning CVSS. Before generation, present the documented warning that exploit-oriented code may affect confidentiality, integrity or availability. Record acknowledgement with the request. Acknowledgement records awareness; it does not replace Scope/action policy or execution-time enforcement.
+
+Record intended behavior, prerequisites, assumptions, target binding, likely side effects and limitations. Generation does not execute the result. Execution is a separate task governed by Core policy and adapter capability.
+
+## User-authored/imported workflow
+
+Support blank-source creation, file/repository import, editing, revision comparison, parameters, dependencies, applicability notes and history. Every save creates an immutable revision. Imported source is untrusted and follows the same analysis and validation as generated source. Earlier attempts retain the exact revision used.
+
+## Validation pipeline
+
+Report each check independently: structural/metadata validation; syntax/compilation; dependency declaration/resolution; static analysis; parameter/schema validation; runtime validation in an explicitly selected supported context; expected-signal/result-contract validation. If runtime, dependency or adapter is unavailable, report the check as not run. Identify validator version and environment. Runtime validation does not authorize production testing.
+
+## Error analysis and bounded repair
+
+Capture exit code, stdout/stderr, structured exception, target response where available and environment metadata. Classify syntax, dependency, parameter, platform, network, authentication, target mismatch, policy denial, timeout, unexpected response and unknown errors.
+
+A repair creates a new revision linked to failed revision and diagnostic evidence. Explain suspected cause and changed behavior, then rerun applicable validation. Repair attempts are bounded; exhaustion returns the diagnostic package to the operator. Never overwrite source or attempt history.
+
+## Execution and result verification
+
+Execution is delegated to Task Manager and a declared adapter. Core revalidates Engagement ownership, target identity, Scope/action decision, impact ceiling, approval, time window and revision integrity before dispatch; Worker repeats required checks.
+
+Keep these outcomes separate: no signal; diagnostic signal; vulnerability confirmed; execution confirmed; callback confirmed; access confirmed; impact confirmed; failed; denied; cancelled; partial; unknown. These are not a mandatory ladder. Create an Access Context only when identity and vantage are verified. Never infer access from a diagnostic signal or exit code.
+
+## CVSS and usage guide
+
+Store CVSS version, complete vector, score, severity, metric-by-metric rationale, evidence, unknown metrics and confidence. Keep APTT analyst assessment separate from CNA/vendor scores. Do not fabricate vectors with unknown metrics. CWE and CVSS are different concepts.
+
+Each usable revision documents purpose, supported versions, prerequisites, privileges, dependencies, setup, parameters, invocation, expected output, interpretation, failure modes, limitations, cleanup and references. Distinguish validated behavior from assumptions.
+
+## Provenance and integration
+
+PoC revisions are immutable and content-addressed. Preserve source URL/commit/license, hashes, generation provider/model/version if used, operator edits, validator versions, execution attempts, task artifacts and report links. Redact secrets.
+
+Research supplies vulnerability context; Evidence Resolver supplies trusted target evidence; Planner identifies prerequisites; Task Manager/Worker owns execution, policy, cancellation and artifacts; Access Context Manager receives only verified transitions; Reporting consumes provenance and result states. CLI/TUI/GUI/API expose shared Core operations.
+
+## Current implementation and acceptance
+
+The audited repository contains public PoC reference discovery and metadata clients, but no dedicated revision, authoring, validation, repair, CVSS and execution-lineage subsystem.
+
+Acceptance requires immutable revisions, provenance/license handling, CVE/CWE separation, direct exploit-generation requests, CIA warning acknowledgement, bounded repair, result-state separation, policy revalidation, secret redaction and report lineage.
