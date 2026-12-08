@@ -2109,7 +2109,8 @@ class OperatorWorkspaceApp(App[None]):
         relationship_table.clear()
         asset_labels = {
             str(item["asset"].asset_id): (
-                f"{item['asset'].asset_type}: {item['asset'].canonical_value}"
+                f"{self._tr(item['asset'].asset_type.replace('_', ' ').title())}: "
+                f"{item['asset'].canonical_value}"
             )
             for item in self.asset_loader(engagement_id)
         }
