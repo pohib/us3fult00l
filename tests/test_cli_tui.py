@@ -540,8 +540,11 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 await pilot.pause()
                 assert selector.value == expected
                 assert not selector.expanded
-                await pilot.press("escape")
+                # Textual's searchable Select overlay consumes the first Escape
+                # to clear its query; the second closes the overlay itself.
+                await pilot.press("escape", "escape")
                 await pilot.pause()
+                assert app.screen.id == "_default"
 
             app.query_one("#nav-settings", Button).scroll_visible(animate=False)
             await pilot.pause()
