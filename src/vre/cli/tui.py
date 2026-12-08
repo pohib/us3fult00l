@@ -6,9 +6,10 @@ bare `aptt` launches this native terminal application.
 
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
+import importlib
 from typing import Any
 
-from textual.app import App, ComposeResult, ScreenStackError, Theme
+from textual.app import App, ComposeResult, ScreenStackError
 from textual.containers import Horizontal, Vertical
 from textual.widgets import (
     Button,
@@ -1970,7 +1971,8 @@ class OperatorWorkspaceApp(App[None]):
         yield Footer()
 
     def on_mount(self) -> None:
-        self.register_theme(Theme(
+        theme_type = importlib.import_module("textual.theme").Theme
+        self.register_theme(theme_type(
             name="aptt-dark",
             primary="#651B2A",
             secondary="#8A3548",
@@ -1990,7 +1992,7 @@ class OperatorWorkspaceApp(App[None]):
                 "block-cursor-text-style": "bold",
             },
         ))
-        self.register_theme(Theme(
+        self.register_theme(theme_type(
             name="aptt-light",
             primary="#651B2A",
             secondary="#8A3548",
