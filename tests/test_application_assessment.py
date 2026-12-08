@@ -13,7 +13,7 @@ def _parsed_scan():
         parser="nmap_xml",
         source_name="scan.xml",
         source_sha256="a" * 64,
-        source_content=None,
+        source_content="<nmaprun />",
         hosts=[],
         services=[],
         findings=[],
@@ -53,6 +53,7 @@ def test_import_scan_report_uses_shared_parser_and_persists_engagement_provenanc
     assert report.source_name == "scan.xml"
     assert requests[0].source_name == "approved-scan.xml"
     assert report.source_sha256 == "a" * 64
+    assert report.source_content == "<nmaprun />"
     assert saved == [report]
 
 
