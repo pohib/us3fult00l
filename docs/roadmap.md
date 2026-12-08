@@ -1894,6 +1894,8 @@ UX-CLI-1 implementation and CI acceptance are complete: CI run #2814 passed on c
 - [x] Provide a guided Scope policy editor with validated inclusion/exclusion rules, permitted action categories, timezone-aware validity bounds, change reason, and append-only version history.
 - [x] Provide target/action evaluation in the active Engagement context and persist the resulting decision; preserve fail-closed behavior when a scoped Engagement has no policy and show the unscoped-mode limitation explicitly.
 - [x] Replace the Assets & Evidence navigation placeholder with an engagement-scoped asset inventory, asset-observation registration, and provenance observation inspection.
+- [x] Add an engagement-scoped asset relationship workflow with human-readable target selection, typed relationship creation, required evidence references, provenance display, and shared Core enforcement that both assets belong to the active Engagement.
+- [x] Add Pilot coverage for successful asset relationship creation, missing evidence-reference validation, and rejection of assets outside the active Engagement.
 - [x] Replace the Findings navigation placeholder with a finding inventory, lifecycle status updates, audit notes, and append-only finding event inspection.
 - [x] Add a dedicated Recommendations workspace with engagement-scoped recommendation inspection and lifecycle status updates.
 - [x] Add Textual Pilot interaction tests for Scope policy versioning/decision recording, asset observation registration/provenance display, finding lifecycle updates, and recommendation lifecycle updates.
@@ -1907,7 +1909,8 @@ UX-CLI-1 implementation and CI acceptance are complete: CI run #2814 passed on c
 - [x] Add a versioned Stealth Strategy editor to the Engagement workspace for profile, execution approach, rate, concurrency, collection depth, retry budget, scheduling windows, defender awareness, telemetry, detection objectives, stop conditions, recovery plan, and phase pauses; require a change reason and use optimistic version checks.
 - [x] Show the active campaign's Stealth Strategy version/profile and lifecycle entry point, and expose append-only strategy history in the Engagement workspace.
 - [x] Apply shared visual styling to campaign tables, detail panels, forms, focus/selection states, and status presentation; add a narrow-terminal mount/layout regression.
-- [x] Extend English/Russian localization to campaign navigation, Scope, Evidence, Findings, Recommendations, Stealth Strategy controls, table headers, and lifecycle statuses, with runtime locale-switch coverage.
+- [x] Extend English/Russian localization to campaign navigation, Scope, Evidence, Findings, Recommendations, Stealth Strategy controls, table headers, lifecycle statuses, asset types, relationship types, and campaign selectors; verify locale changes preserve selected values.
+- [ ] Migrate the remaining specialized Docker and Kubernetes asset inventory/import, analysis-history, and review workflows from the explicit workspace into native Textual screens using their existing Core services.
 - [ ] Verify the complete UX-CLI-2 workflow, Textual CSS, strategy versioning, scanner import service, and regression suite in CI; fix any failures without weakening tests.
 - [ ] Perform manual terminal qualification on Windows and Kali and close remaining campaign form validation/accessibility gaps before milestone acceptance.
 
