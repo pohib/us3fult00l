@@ -27,7 +27,8 @@ _RU = {
     "Scope": "Область тестирования", "Assets & Evidence": "Активы и доказательства",
     "Findings": "Уязвимости", "Core Planner": "Планировщик", "Tasks": "Задачи",
     "Tools": "Инструменты", "Reports & History": "Отчёты и история",
-    "Settings": "Настройки", "Operator Dashboard": "Панель оператора",
+    "Settings": "Настройки", "Container & Kubernetes": "Контейнеры и Kubernetes",
+    "Operator Dashboard": "Панель оператора",
     "Dashboard": "Обзор", "Projects": "Проекты", "Project": "Проект",
     "Engagements": "Кампании", "Status": "Статус", "active": "Активен",
     "archived": "В архиве", "closed": "Закрыта", "black_box": "Чёрный ящик",
@@ -393,6 +394,12 @@ class OperatorWorkspaceApp(App[None]):
         report_loader: Callable[..., Sequence[Any]] | None = None,
         report_detail_loader: Callable[[int], Any] | None = None,
         report_source_loader: Callable[[str, int], Any] | None = None,
+        docker_container_importer: Callable[..., Any] | None = None,
+        docker_image_importer: Callable[..., Any] | None = None,
+        kubernetes_importer: Callable[..., Any] | None = None,
+        kubernetes_history_loader: Callable[..., Sequence[Any]] | None = None,
+        kubernetes_analysis_loader: Callable[..., Any] | None = None,
+        kubernetes_analysis_saver: Callable[..., Any] | None = None,
     ) -> None:
         super().__init__()
         from vre.application.assessment import import_scan_report_file
@@ -400,6 +407,15 @@ class OperatorWorkspaceApp(App[None]):
         from vre.application.preferences import WorkspacePreferencesStore
         from vre.core.operating import StealthStrategy
         from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
+        from vre.input.docker import parse_docker_inspect_json
+        from vre.input.docker_image import parse_docker_image_inspect_json
+        from vre.input.kubernetes import parse_kubernetes_audit_events_json, parse_kubernetes_inventory_json
+        from vre.input.kubernetes_analysis import (
+            KUBERNETES_ANALYZER_VERSION,
+            analyze_kubernetes_assessment,
+            diff_kubernetes_workload_templates,
+        )
+        from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
         from vre.storage import (
             add_asset_observation,
             add_asset_relationship,
@@ -409,7 +425,13 @@ class OperatorWorkspaceApp(App[None]):
             get_engagement_recommendations,
             get_engagement_report_source,
             get_report,
+            get_kubernetes_assessment_analysis,
             get_scope_policy,
+            import_docker_image_inventory,
+            import_docker_inventory,
+            import_kubernetes_inventory,
+            list_kubernetes_assessment_analyses,
+            save_kubernetes_assessment_analysis,
             list_asset_observations,
             list_asset_relationships,
             list_assets,
@@ -462,6 +484,20 @@ class OperatorWorkspaceApp(App[None]):
         self.report_loader = report_loader or list_reports
         self.report_detail_loader = report_detail_loader or get_report
         self.report_source_loader = report_source_loader or get_engagement_report_source
+        self.docker_container_importer = docker_container_importer or import_docker_inventory
+        self.docker_image_importer = docker_image_importer or import_docker_image_inventory
+        self.kubernetes_importer = kubernetes_importer or import_kubernetes_inventory
+        self.kubernetes_history_loader = kubernetes_history_loader or list_kubernetes_assessment_analyses
+        self.kubernetes_analysis_loader = kubernetes_analysis_loader or get_kubernetes_assessment_analysis
+        self.kubernetes_analysis_saver = kubernetes_analysis_saver or save_kubernetes_assessment_analysis
+        self.parse_docker_inspect_json = parse_docker_inspect_json
+        self.parse_docker_image_inspect_json = parse_docker_image_inspect_json
+        self.parse_kubernetes_inventory_json = parse_kubernetes_inventory_json
+        self.parse_kubernetes_audit_events_json = parse_kubernetes_audit_events_json
+        self.analyze_kubernetes_assessment = analyze_kubernetes_assessment
+        self.diff_kubernetes_workload_templates = diff_kubernetes_workload_templates
+        self.kubernetes_analyzer_version = KUBERNETES_ANALYZER_VERSION
+        self.summarize_kubernetes_privilege_analysis = summarize_kubernetes_privilege_analysis
         self._scope_action_type = ScopeAction
         self._scope_mode_type = ScopeMode
         self._scope_policy_type = ScopePolicy
@@ -515,6 +551,7 @@ class OperatorWorkspaceApp(App[None]):
                 yield Button(self._tr("Assets & Evidence"), id="nav-assets")
                 yield Button(self._tr("Findings"), id="nav-findings")
                 yield Button(self._tr("Recommendations"), id="nav-recommendations")
+                yield Button(self._tr("Container & Kubernetes"), id="nav-inventory")
                 yield Button(self._tr("Core Planner"), id="nav-planner")
                 yield Button(self._tr("Tasks"), id="nav-tasks")
                 yield Button(self._tr("Tools"), id="nav-tools")
@@ -881,6 +918,63 @@ class OperatorWorkspaceApp(App[None]):
                         )], value="suggested", allow_blank=False, id="recommendation-status")
                         yield Button(self._tr("Update recommendation"), id="recommendation-update",
                             variant="primary", disabled=True)
+                with Vertical(id="inventory-view", classes="hidden"):
+                    yield Label(self._tr("Container & Kubernetes"), id="inventory-title",
+                        classes="section-title")
+                    yield Label(self._tr("Docker container inventory"), id="docker-container-title",
+                        classes="section-title")
+                    with Horizontal():
+                        yield Input(placeholder=self._tr("Path to Docker container inspect JSON"),
+                            id="docker-container-file")
+                        yield Button(self._tr("Import containers"), id="docker-container-import",
+                            variant="success")
+                    yield Label(self._tr("Docker image inventory"), id="docker-image-title",
+                        classes="section-title")
+                    with Horizontal():
+                        yield Input(placeholder=self._tr("Path to Docker image inspect JSON"),
+                            id="docker-image-file")
+                        yield Button(self._tr("Import images"), id="docker-image-import",
+                            variant="success")
+                    yield Label(self._tr("Kubernetes inventory and RBAC"), id="k8s-inventory-title",
+                        classes="section-title")
+                    with Horizontal():
+                        yield Input(placeholder=self._tr("Explicit cluster ID"), id="k8s-cluster-id")
+                        yield Input(placeholder=self._tr("Cluster display name (optional)"),
+                            id="k8s-cluster-name")
+                    with Horizontal():
+                        yield Input(placeholder=self._tr("Path to Kubernetes inventory JSON"),
+                            id="k8s-inventory-file")
+                        yield Button(self._tr("Review RBAC"), id="k8s-rbac-review")
+                        yield Button(self._tr("Import Kubernetes"), id="k8s-inventory-import",
+                            variant="success")
+                    yield Static("", id="k8s-rbac-summary")
+                    yield Label(self._tr("Temporal assessment and workload comparison"),
+                        id="k8s-assessment-title", classes="section-title")
+                    with Horizontal():
+                        yield Input(placeholder=self._tr("Previous snapshot JSON"),
+                            id="k8s-previous-file")
+                        yield Input(placeholder=self._tr("Current snapshot JSON"),
+                            id="k8s-current-file")
+                    with Horizontal():
+                        yield Input(placeholder=self._tr("Kubernetes Audit Events JSON"),
+                            id="k8s-audit-file")
+                        yield Input(placeholder=self._tr("Previous capture time (ISO-8601)"),
+                            id="k8s-previous-time")
+                        yield Input(placeholder=self._tr("Current capture time (ISO-8601)"),
+                            id="k8s-current-time")
+                    with Horizontal():
+                        yield Button(self._tr("Compare workloads"), id="k8s-workload-diff")
+                        yield Input(placeholder=self._tr("Type SAVE to persist immutable analysis"),
+                            id="k8s-save-confirm")
+                        yield Button(self._tr("Analyze and save"), id="k8s-assess-save",
+                            variant="success")
+                    yield Static("", id="k8s-assessment-summary")
+                    yield Label(self._tr("Kubernetes assessment history"),
+                        id="k8s-history-title", classes="section-title")
+                    yield Button(self._tr("Refresh history"), id="k8s-history-refresh")
+                    yield DataTable(id="k8s-history-table", cursor_type="row")
+                    yield Static(self._tr("Select an analysis to inspect its integrity-checked details."),
+                        id="k8s-analysis-details")
                 with Vertical(id="settings-view", classes="hidden"):
                     yield Label(self._tr("Settings"), id="settings-title", classes="section-title")
                     yield Label(self._tr("Workspace language"), id="language-label")
@@ -924,6 +1018,9 @@ class OperatorWorkspaceApp(App[None]):
         )
         self.query_one("#recommendation-table", DataTable).add_columns("Priority", "Objective",
             "Target", "Tool", "Status", "Seen")
+        self.query_one("#k8s-history-table", DataTable).add_columns(
+            "Cluster", "Created", "Capture window", "Analyzer", "Operator"
+        )
         self._restore_context()
         # _apply_language performs the initial localized render as well as
         # subsequent locale updates; avoid rebuilding the same tables twice.
@@ -1068,6 +1165,8 @@ class OperatorWorkspaceApp(App[None]):
             self._select_finding(str(event.row_key.value))
         elif event.data_table.id == "recommendation-table":
             self._select_recommendation(str(event.row_key.value))
+        elif event.data_table.id == "k8s-history-table":
+            self._select_kubernetes_analysis(str(event.row_key.value))
 
     def _select_project(self, project_id: str) -> None:
         try:
@@ -1114,6 +1213,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#assets-view").display = view == "assets"
         self.query_one("#findings-view").display = view == "findings"
         self.query_one("#recommendations-view").display = view == "recommendations"
+        self.query_one("#inventory-view").display = view == "inventory"
         for button in self.query("#sidebar Button"):
             button.variant = (
                 "primary" if button.id == f"nav-{view}" else "default"
@@ -1141,6 +1241,10 @@ class OperatorWorkspaceApp(App[None]):
     def action_show_assets(self) -> None:
         self._show_view("assets")
         self._refresh_assets()
+
+    def action_show_inventory(self) -> None:
+        self._show_view("inventory")
+        self._refresh_kubernetes_history()
 
     def action_show_findings(self) -> None:
         self._show_view("findings")
@@ -1188,6 +1292,12 @@ class OperatorWorkspaceApp(App[None]):
             "nav-planner": "Core Planner", "nav-tasks": "Tasks",
             "nav-tools": "Tools", "nav-reports": "Reports & History",
             "nav-settings": "Settings", "nav-recommendations": "Recommendations",
+            "nav-inventory": "Container & Kubernetes",
+            "docker-container-import": "Import containers",
+            "docker-image-import": "Import images", "k8s-rbac-review": "Review RBAC",
+            "k8s-inventory-import": "Import Kubernetes",
+            "k8s-workload-diff": "Compare workloads", "k8s-assess-save": "Analyze and save",
+            "k8s-history-refresh": "Refresh history",
             "scope-save": "Save scope policy", "scope-evaluate": "Evaluate target",
             "asset-new": "Add asset observation", "asset-save": "Add asset observation",
             "asset-cancel": "Cancel", "asset-relationship-new": "Add asset relationship",
@@ -1261,6 +1371,12 @@ class OperatorWorkspaceApp(App[None]):
         for widget_id, label in {
             "scope-title": "Scope", "assets-title": "Assets & Evidence",
             "findings-title": "Findings", "recommendations-title": "Recommendations",
+            "inventory-title": "Container & Kubernetes",
+            "docker-container-title": "Docker container inventory",
+            "docker-image-title": "Docker image inventory",
+            "k8s-inventory-title": "Kubernetes inventory and RBAC",
+            "k8s-assessment-title": "Temporal assessment and workload comparison",
+            "k8s-history-title": "Kubernetes assessment history",
             "scope-kind-label": "Inclusion kind", "scope-history-title": "Scope policy history",
             "scope-evaluate-title": "Evaluate target",
                 "evidence-observations-title": "Evidence observations",
@@ -1302,6 +1418,24 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#evidence-file",
             Input).placeholder = self._tr("Path to scanner output file")
         self.query_one("#finding-note", Input).placeholder = self._tr("Audit note (optional)")
+        for widget_id, placeholder in {
+            "docker-container-file": "Path to Docker container inspect JSON",
+            "docker-image-file": "Path to Docker image inspect JSON",
+            "k8s-cluster-id": "Explicit cluster ID",
+            "k8s-cluster-name": "Cluster display name (optional)",
+            "k8s-inventory-file": "Path to Kubernetes inventory JSON",
+            "k8s-previous-file": "Previous snapshot JSON",
+            "k8s-current-file": "Current snapshot JSON",
+            "k8s-audit-file": "Kubernetes Audit Events JSON",
+            "k8s-previous-time": "Previous capture time (ISO-8601)",
+            "k8s-current-time": "Current capture time (ISO-8601)",
+            "k8s-save-confirm": "Type SAVE to persist immutable analysis",
+        }.items():
+            self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)
+        self.query_one("#k8s-history-table", DataTable).clear(columns=True)
+        self.query_one("#k8s-history-table", DataTable).add_columns(*(
+            self._tr(label) for label in ("Cluster", "Created", "Capture window", "Analyzer", "Operator")
+        ))
         # Keep the language selector's option model stable while handling its
         # own Changed event. Replacing its options here emits another Changed
         # notification and can re-enter language persistence with a stale value.
@@ -1411,6 +1545,8 @@ class OperatorWorkspaceApp(App[None]):
             if self.query_one("#recommendations-view").display:
                 self._refresh_recommendations()
         self._update_context_label()
+        if self.query_one("#inventory-view").display:
+            self._refresh_kubernetes_history()
         if self.active_project is not None:
             self._render_project_details(self.active_project)
         if self.active_engagement is not None and self.active_project is not None:
@@ -1480,6 +1616,22 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_findings()
         elif button_id == "nav-recommendations":
             self.action_show_recommendations()
+        elif button_id == "nav-inventory":
+            self.action_show_inventory()
+        elif button_id == "docker-container-import":
+            self._import_docker_inventory(image=False)
+        elif button_id == "docker-image-import":
+            self._import_docker_inventory(image=True)
+        elif button_id == "k8s-rbac-review":
+            self._review_kubernetes_rbac()
+        elif button_id == "k8s-inventory-import":
+            self._import_kubernetes_inventory()
+        elif button_id == "k8s-workload-diff":
+            self._compare_kubernetes_workloads()
+        elif button_id == "k8s-assess-save":
+            self._save_kubernetes_assessment()
+        elif button_id == "k8s-history-refresh":
+            self._refresh_kubernetes_history()
         elif button_id == "scope-save":
             self._save_scope_policy()
         elif button_id == "scope-evaluate":
@@ -2031,6 +2183,249 @@ class OperatorWorkspaceApp(App[None]):
             f"Scope decision recorded: {decision_label} — {decision.reason}"
         )
         self._refresh_scope()
+
+
+    @staticmethod
+    def _read_inventory_file(path_value: str, limit: int) -> tuple[str, str]:
+        from pathlib import Path
+
+        raw_path = path_value.strip()
+        if not raw_path:
+            raise ValueError("An input file path is required.")
+        path = Path(raw_path).expanduser()
+        with path.open("rb") as stream:
+            raw = stream.read(limit + 1)
+        if len(raw) > limit:
+            raise ValueError(f"Input file exceeds the {limit:,}-byte limit.")
+        try:
+            return raw.decode("utf-8-sig"), str(path)
+        except UnicodeDecodeError as exc:
+            raise ValueError("Inventory files must use UTF-8 encoding.") from exc
+
+    def _import_docker_inventory(self, *, image: bool) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        widget_id = "#docker-image-file" if image else "#docker-container-file"
+        try:
+            raw, source_name = self._read_inventory_file(
+                self.query_one(widget_id, Input).value, 2_000_000
+            )
+            inventory = self.parse_docker_image_inspect_json(raw) if image else self.parse_docker_inspect_json(raw)
+            importer = self.docker_image_importer if image else self.docker_container_importer
+            result = importer(engagement_id, inventory, source_name=source_name, created_by="operator")
+        except (OSError, UnicodeError, ValueError, ScanParseError) as exc:
+            self._set_notice(f"Docker inventory import failed: {exc}")
+            return
+        self.query_one(widget_id, Input).value = ""
+        self._refresh_assets()
+        count = result.get("image_count", 0) if image else result.get("container_count", 0)
+        self._set_notice(
+            f"Docker {'images' if image else 'containers'} imported: {count} records; "
+            f"{result.get('asset_observations', 0)} observations; "
+            f"{result.get('relationships_created', 0)} relationships; "
+            f"SHA-256 {result.get('source_sha256', '')}"
+        )
+
+    def _kubernetes_cluster_id(self) -> str:
+        value = self.query_one("#k8s-cluster-id", Input).value.strip()
+        if not value:
+            raise ValueError("An explicit Kubernetes cluster ID is required.")
+        return value
+
+    def _read_kubernetes_inventory(self, widget_id: str) -> tuple[Any, str]:
+        raw, source_name = self._read_inventory_file(self.query_one(widget_id, Input).value, 8_000_000)
+        cluster_name = self.query_one("#k8s-cluster-name", Input).value.strip() or None
+        inventory = self.parse_kubernetes_inventory_json(
+            raw, cluster_id=self._kubernetes_cluster_id(), cluster_name=cluster_name
+        )
+        return inventory, source_name
+
+    def _review_kubernetes_rbac(self) -> None:
+        try:
+            inventory, source_name = self._read_kubernetes_inventory("#k8s-inventory-file")
+            summary = self.summarize_kubernetes_privilege_analysis(inventory)
+        except (OSError, UnicodeError, ValueError, ScanParseError) as exc:
+            self._set_notice(f"Kubernetes RBAC review failed: {exc}")
+            return
+        self.query_one("#k8s-rbac-summary", Static).update(
+            f"Cluster: {inventory.cluster_id} · source: {source_name}\n"
+            f"Objects: {len(inventory.objects)} · grants: {summary.get('grant_count', 0)} · "
+            f"candidate privilege paths: {summary.get('privilege_path_count', 0)}\n"
+            "Review output is evidence for manual validation, not proof of compromise."
+        )
+        self._set_notice(
+            f"Kubernetes RBAC review complete: {summary.get('grant_count', 0)} grants, "
+            f"{summary.get('privilege_path_count', 0)} candidate paths."
+        )
+
+    def _import_kubernetes_inventory(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        try:
+            inventory, source_name = self._read_kubernetes_inventory("#k8s-inventory-file")
+            summary = self.summarize_kubernetes_privilege_analysis(inventory)
+            result = self.kubernetes_importer(
+                engagement_id, inventory, source_name=source_name, created_by="operator"
+            )
+        except (OSError, UnicodeError, ValueError, ScanParseError) as exc:
+            self._set_notice(f"Kubernetes inventory import failed: {exc}")
+            return
+        self.query_one("#k8s-rbac-summary", Static).update(
+            f"Cluster: {result['cluster_id']} · objects: {result['object_count']} · "
+            f"RBAC grants: {summary.get('grant_count', 0)} · "
+            f"candidate privilege paths: {summary.get('privilege_path_count', 0)}\n"
+            f"Source SHA-256: {result['source_sha256']} · "
+            f"assets: {result['asset_observations']} · relationships: {result['relationships_created']}\n"
+            + "\n".join(f"Warning: {warning}" for warning in result.get("warnings", []))
+        )
+        self.query_one("#k8s-inventory-file", Input).value = ""
+        self._refresh_assets()
+        self._set_notice(
+            f"Kubernetes inventory imported: {result['object_count']} objects, "
+            f"{summary.get('grant_count', 0)} RBAC grants."
+        )
+
+    def _compare_kubernetes_workloads(self) -> None:
+        try:
+            previous, previous_name = self._read_kubernetes_inventory("#k8s-previous-file")
+            current, current_name = self._read_kubernetes_inventory("#k8s-current-file")
+            changes = self.diff_kubernetes_workload_templates(previous, current)
+        except (OSError, UnicodeError, ValueError, ScanParseError) as exc:
+            self._set_notice(f"Kubernetes workload comparison failed: {exc}")
+            return
+        lines = [
+            f"Cluster: {current.cluster_id} · changes: {len(changes)}",
+            f"Sources: {previous_name}; {current_name}",
+            "Snapshot differences do not prove actor identity, accepted mutation, or compromise.",
+        ]
+        lines.extend(
+            f"{getattr(change, 'change_type', 'change')} · "
+            f"{getattr(change, 'kind', '')}/{getattr(change, 'namespace', '')}/"
+            f"{getattr(change, 'name', '')}: {getattr(change, 'reason', '')}"
+            for change in changes[:30]
+        )
+        if len(changes) > 30:
+            lines.append(f"… {len(changes) - 30} additional changes")
+        self.query_one("#k8s-assessment-summary", Static).update("\n".join(lines))
+        self._set_notice(f"Kubernetes workload comparison: {len(changes)} changes.")
+
+    def _save_kubernetes_assessment(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        if self.query_one("#k8s-save-confirm", Input).value.strip() != "SAVE":
+            self._set_notice("Type SAVE to persist the immutable Kubernetes assessment.")
+            self.query_one("#k8s-save-confirm", Input).focus()
+            return
+        import hashlib
+        from datetime import datetime
+
+        try:
+            previous_raw, previous_name = self._read_inventory_file(
+                self.query_one("#k8s-previous-file", Input).value, 8_000_000
+            )
+            current_raw, current_name = self._read_inventory_file(
+                self.query_one("#k8s-current-file", Input).value, 8_000_000
+            )
+            audit_raw, audit_name = self._read_inventory_file(
+                self.query_one("#k8s-audit-file", Input).value, 8_000_000
+            )
+            cluster_id = self._kubernetes_cluster_id()
+            previous = self.parse_kubernetes_inventory_json(previous_raw, cluster_id=cluster_id)
+            current = self.parse_kubernetes_inventory_json(current_raw, cluster_id=cluster_id)
+            audit_events = self.parse_kubernetes_audit_events_json(audit_raw)
+            previous_time = datetime.fromisoformat(
+                self.query_one("#k8s-previous-time", Input).value.strip().replace("Z", "+00:00")
+            )
+            current_time = datetime.fromisoformat(
+                self.query_one("#k8s-current-time", Input).value.strip().replace("Z", "+00:00")
+            )
+            analysis = self.analyze_kubernetes_assessment(
+                previous, current, audit_events,
+                previous_captured_at=previous_time, current_captured_at=current_time,
+            )
+            previous_bytes, current_bytes, audit_bytes = (
+                previous_raw.encode("utf-8"), current_raw.encode("utf-8"), audit_raw.encode("utf-8")
+            )
+            saved = self.kubernetes_analysis_saver(
+                engagement_id, cluster_id=cluster_id,
+                previous_source_sha256=hashlib.sha256(previous_bytes).hexdigest(),
+                current_source_sha256=hashlib.sha256(current_bytes).hexdigest(),
+                audit_source_sha256=hashlib.sha256(audit_bytes).hexdigest(),
+                previous_source_size_bytes=len(previous_bytes),
+                current_source_size_bytes=len(current_bytes),
+                audit_source_size_bytes=len(audit_bytes),
+                previous_captured_at=previous_time, current_captured_at=current_time,
+                analyzer_version=self.kubernetes_analyzer_version,
+                analysis=analysis, created_by="operator",
+            )
+        except (OSError, UnicodeError, ValueError, TypeError, ScanParseError) as exc:
+            self._set_notice(f"Kubernetes assessment could not be saved: {exc}")
+            return
+        self.query_one("#k8s-save-confirm", Input).value = ""
+        self.query_one("#k8s-assessment-summary", Static).update(
+            f"Saved analysis: {saved['analysis_id']}\n"
+            f"Analysis SHA-256: {saved['analysis_sha256']}\n"
+            f"Cluster: {cluster_id} · workload changes: {analysis['workload_changes']['count']} · "
+            f"Audit correlations: {analysis['audit_analysis']['correlation_count']} · "
+            f"RBAC candidate paths: {analysis['rbac_analysis'].get('privilege_path_count', 0)} · "
+            f"runtime correlations: {analysis['runtime_analysis']['correlation_count']}\n"
+            f"Sources: {previous_name}; {current_name}; {audit_name}\n"
+            "RBAC paths and temporal correlations are review evidence, not proof of causation."
+        )
+        self._refresh_kubernetes_history()
+        self._set_notice(f"Kubernetes assessment saved: {saved['analysis_id']}.")
+
+    def _refresh_kubernetes_history(self) -> None:
+        table = self.query_one("#k8s-history-table", DataTable)
+        table.clear()
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            return
+        try:
+            records = self.kubernetes_history_loader(engagement_id, limit=100)
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"Kubernetes history could not be loaded: {exc}")
+            return
+        for record in records:
+            table.add_row(
+                str(record["cluster_id"]), str(record["created_at"]),
+                f"{record['previous_captured_at']} → {record['current_captured_at']}",
+                str(record["analyzer_version"]), str(record["created_by"]),
+                key=str(record["analysis_id"]),
+            )
+
+    def _select_kubernetes_analysis(self, analysis_id: str) -> None:
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            return
+        try:
+            record = self.kubernetes_analysis_loader(engagement_id, analysis_id)
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"Kubernetes analysis could not be loaded: {exc}")
+            return
+        if record is None:
+            self.query_one("#k8s-analysis-details", Static).update(
+                "Kubernetes analysis is unavailable in the active Engagement."
+            )
+            return
+        analysis = record["analysis"]
+        self.query_one("#k8s-analysis-details", Static).update(
+            f"Analysis: {record['analysis_id']} · cluster: {record['cluster_id']}\n"
+            f"SHA-256: {record['analysis_sha256']}\n"
+            f"Capture window: {record['previous_captured_at']} → {record['current_captured_at']} · "
+            f"analyzer {record['analyzer_version']}\n"
+            f"Operator: {record['created_by']} · workload changes: "
+            f"{analysis['workload_changes']['count']} · Audit Events: "
+            f"{analysis['audit_analysis']['event_count']} · "
+            f"correlations: {analysis['audit_analysis']['correlation_count']}\n"
+            f"RBAC grants: {analysis['rbac_analysis'].get('grant_count', 0)} · "
+            f"candidate privilege paths: {analysis['rbac_analysis'].get('privilege_path_count', 0)} · "
+            f"runtime correlations: {analysis['runtime_analysis']['correlation_count']}\n"
+            "Storage verified the immutable analysis record before returning its details."
+        )
 
     def _refresh_assets(self) -> None:
         table = self.query_one("#asset-table", DataTable)
