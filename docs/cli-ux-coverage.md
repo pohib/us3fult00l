@@ -88,3 +88,21 @@ Important gaps even in these areas:
 ## TUI evolution rule after CLI UX completion
 
 Once the CLI UX parity milestone is accepted, subsequent product development must advance the interactive TUI in parallel with the explicit CLI. A new Core capability is not considered delivered until both interfaces expose its appropriate operator workflow, share the same application service, and have parity/regression coverage. This is a delivery rule for post-parity feature development; it does not divert the current effort from completing the existing CLI feature inventory first.
+
+
+## Native Textual Results & Administration coverage — 2026-12-09
+
+UX-CLI-5 adds the following native Textual workflows on top of the earlier guided workspace capabilities:
+
+| Area | Native Textual coverage |
+|---|---|
+| Reports & History | Engagement-scoped/global saved-report listing, source provenance and SHA-256, result details, and two-report comparison across normalized report collections |
+| Timeline | Active-Engagement event list, bounded limit (1–500), event detail/provenance view |
+| Knowledge Base | Offline category browsing, local search, article reader, source records, and corpus validation |
+| Settings | Persisted language, automatic/dark/light theme, and detailed/compact result density; existing schema-v1 settings remain compatible |
+| Diagnostics | Read-only Python/platform/terminal/color, database configuration/connectivity, pg_dump, Knowledge Base, and adapter-registry checks; no secret values displayed |
+| Backups | PostgreSQL custom-format backup with explicit BACKUP confirmation, credentials kept out of argv, incomplete-output cleanup, and pg_restore archive-list verification |
+| Adapter inventory | Registered integration maturity, execution-adapter flag, declared actions/platforms, and local executable discovery; no unsupported enable/disable control is fabricated |
+| Help/navigation | Discoverable global keyboard shortcuts for all major workspace views and a dedicated help screen |
+
+The adapter view intentionally remains inventory/availability management until the Core registry supports dynamic adapter configuration. Backup restore is not exposed: replacing a live database is a destructive recovery operation and requires a separate guarded workflow. New results/admin views share the workspace visual system and runtime English/Russian relabeling; Textual Pilot and backup-service tests cover the delivered behavior. Full CI and manual Windows/Kali qualification remain release gates.
