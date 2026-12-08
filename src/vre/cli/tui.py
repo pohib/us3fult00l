@@ -495,8 +495,10 @@ class OperatorWorkspaceApp(App[None]):
                     with Vertical(classes="editor"):
                         yield Label(self._tr("Inclusion kind"))
                         yield Select([(x.title(), x) for x in ("ip", "cidr", "hostname", "domain")], value="hostname", allow_blank=False, id="scope-rule-kind")
-                        yield Input(placeholder="example.org or 192.0.2.0/24", id="scope-inclusion")
-                        yield Input(placeholder="Optional excluded host/domain", id="scope-exclusion")
+                        yield Input(placeholder="Inclusion rules separated by ;", id="scope-inclusion")
+                        yield Input(placeholder="Exclusion rules separated by ; (optional)", id="scope-exclusion")
+                        yield Input(placeholder="Ports applied to every rule (optional, comma-separated)", id="scope-ports")
+                        yield Input(placeholder="Protocols applied to every rule (optional, comma-separated)", id="scope-protocols")
                         yield Input(value="passive_collection,low_impact_discovery,active_scanning", placeholder="passive_collection,active_scanning", id="scope-actions")
                         yield Input(placeholder="Reason for this policy change", id="scope-reason")
                         yield Input(id="scope-valid-from")
@@ -519,6 +521,7 @@ class OperatorWorkspaceApp(App[None]):
                         yield Input(placeholder="Asset value", id="asset-value")
                         yield Input(placeholder="Display name (optional)", id="asset-display-name")
                         yield Input(value="manual", placeholder="Evidence source", id="asset-source")
+                        yield Input(placeholder="Evidence source reference (optional)", id="asset-source-ref")
                         yield Select([(x.title(), x) for x in ("high", "medium", "low", "unverified")], value="medium", allow_blank=False, id="asset-confidence")
                         with Horizontal():
                             yield Button(self._tr("Add asset observation"), id="asset-save", variant="success")
@@ -892,8 +895,10 @@ class OperatorWorkspaceApp(App[None]):
             "findings-title": "Findings", "recommendations-title": "Recommendations",
         }.items():
             self.query_one(f"#{widget_id}", Label).update(self._tr(label))
-        self.query_one("#scope-inclusion", Input).placeholder = self._tr("Inclusion value")
-        self.query_one("#scope-exclusion", Input).placeholder = self._tr("Exclusion value (optional)")
+        self.query_one("#scope-inclusion", Input).placeholder = self._tr("Inclusion rules separated by ;")
+        self.query_one("#scope-exclusion", Input).placeholder = self._tr("Exclusion rules separated by ; (optional)")
+        self.query_one("#scope-ports", Input).placeholder = self._tr("Ports applied to every rule (optional, comma-separated)")
+        self.query_one("#scope-protocols", Input).placeholder = self._tr("Protocols applied to every rule (optional, comma-separated)")
         self.query_one("#scope-reason", Input).placeholder = self._tr("Change reason")
         self.query_one("#scope-valid-from", Input).placeholder = self._tr("Valid from (ISO-8601)")
         self.query_one("#scope-valid-until", Input).placeholder = self._tr("Valid until (ISO-8601)")
@@ -901,6 +906,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-value", Input).placeholder = self._tr("Asset value")
         self.query_one("#asset-display-name", Input).placeholder = self._tr("Display name (optional)")
         self.query_one("#asset-source", Input).placeholder = self._tr("Evidence source")
+        self.query_one("#asset-source-ref", Input).placeholder = self._tr("Evidence source reference (optional)")
         self.query_one("#evidence-file", Input).placeholder = self._tr("Path to scanner output file")
         self.query_one("#finding-note", Input).placeholder = self._tr("Audit note (optional)")
         # Keep the language selector's option model stable while handling its
@@ -1322,8 +1328,10 @@ class OperatorWorkspaceApp(App[None]):
         actions_raw = self.query_one("#scope-actions", Input).value
         valid_from_raw = self.query_one("#scope-valid-from", Input).value.strip()
         valid_until_raw = self.query_one("#scope-valid-until", Input).value.strip()
-        if not inclusion:
-            self._set_notice("Scope inclusion value is required.")
+        inclusion_values = [value.strip() for value in inclusion.split(";") if value.strip()]
+        exclusion_values = [value.strip() for value in exclusion.split(";") if value.strip()]
+        if not inclusion_values:
+            self._set_notice("At least one Scope inclusion rule is required.")
             self.query_one("#scope-inclusion", Input).focus()
             return
         if not reason:
@@ -1336,12 +1344,20 @@ class OperatorWorkspaceApp(App[None]):
             valid_until = datetime.fromisoformat(valid_until_raw.replace("Z", "+00:00"))
             history = self.scope_history_loader(engagement_id)
             version = int(history[-1]["version"]) + 1 if history else 1
-            inclusion_rule = self._scope_rule_type(kind=kind, value=inclusion)
-            exclusions = (self._scope_rule_type(kind=kind, value=exclusion),) if exclusion else ()
+            ports = tuple(int(value.strip()) for value in self.query_one("#scope-ports", Input).value.split(",") if value.strip())
+            protocols = tuple(value.strip() for value in self.query_one("#scope-protocols", Input).value.split(",") if value.strip())
+            inclusions = tuple(
+                self._scope_rule_type(kind=kind, value=value, ports=ports, protocols=protocols)
+                for value in inclusion_values
+            )
+            exclusions = tuple(
+                self._scope_rule_type(kind=kind, value=value, ports=ports, protocols=protocols)
+                for value in exclusion_values
+            )
             mode = self._scope_mode_type.UNRESTRICTED_TARGETS if self.active_engagement.scope_mode == "unscoped" else self._scope_mode_type.EXPLICIT
             policy = self._scope_policy_type(
                 engagement_id=engagement_id, version=version, mode=mode,
-                inclusions=(inclusion_rule,), exclusions=exclusions,
+                inclusions=inclusions, exclusions=exclusions,
                 permitted_actions=actions, valid_from=valid_from, valid_until=valid_until,
                 unrestricted_reason=reason if mode == self._scope_mode_type.UNRESTRICTED_TARGETS else None,
             )
@@ -1442,6 +1458,7 @@ class OperatorWorkspaceApp(App[None]):
                 engagement_id, str(self.query_one("#asset-type", Select).value), value,
                 display_name=self.query_one("#asset-display-name", Input).value.strip() or None,
                 source=self.query_one("#asset-source", Input).value.strip() or "manual",
+                source_ref=self.query_one("#asset-source-ref", Input).value.strip() or None,
                 confidence=str(self.query_one("#asset-confidence", Select).value),
                 created_by="operator",
             )
@@ -1451,6 +1468,7 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_asset_id = str(asset.asset_id)
         self.query_one("#asset-value", Input).value = ""
         self.query_one("#asset-display-name", Input).value = ""
+        self.query_one("#asset-source-ref", Input).value = ""
         self.query_one("#asset-form").add_class("hidden")
         self._refresh_assets()
         self._set_notice(f"Asset observation saved: {asset.canonical_value}")
