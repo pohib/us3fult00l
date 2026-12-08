@@ -5,7 +5,6 @@ bare `aptt` launches this native terminal application.
 """
 
 import importlib
-
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
