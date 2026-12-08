@@ -1841,7 +1841,7 @@ class OperatorWorkspaceApp(App[None]):
             "Title", "Status", "Category", "KB ID"
         )
         self.query_one("#adapters-table", DataTable).add_columns(
-            "Tool", "Integration", "Execution", "Actions", "Platforms"
+            "Tool", "Integration", "Execution", "Executable", "Actions", "Platforms"
         )
         self.query_one("#diagnostics-table", DataTable).add_columns(
             "Check", "Status", "Details"
@@ -2949,6 +2949,8 @@ class OperatorWorkspaceApp(App[None]):
                 for item in categories
             ]
             self._set_select_options_preserving_value(category_select, options)
+            if category_select.value is Select.NULL:
+                category_select.value = "all"
             selected_category = str(category_select.value)
             query = self.query_one("#kb-search", Input).value.strip()
             if query:
@@ -3027,12 +3029,18 @@ class OperatorWorkspaceApp(App[None]):
     def _refresh_adapters(self) -> None:
         table = self.query_one("#adapters-table", DataTable)
         table.clear()
+        import shutil
         capabilities = self.tool_registry.list()
         for item in capabilities:
+            executable = shutil.which(item.tool_id) if item.execution_adapter else None
+            availability = (
+                executable or self._tr("Not found on PATH")
+                if item.execution_adapter else self._tr("No execution adapter")
+            )
             table.add_row(
                 item.display_name, item.integration_level,
                 "Yes" if item.execution_adapter else "No",
-                ", ".join(item.actions), ", ".join(item.supported_platforms),
+                availability, ", ".join(item.actions), ", ".join(item.supported_platforms),
                 key=item.tool_id,
             )
         self.query_one("#adapter-detail", Static).update(
@@ -3045,8 +3053,11 @@ class OperatorWorkspaceApp(App[None]):
         item = self.tool_registry.get(tool_id)
         if item is None:
             return
+        import shutil
+        executable = shutil.which(item.tool_id) if item.execution_adapter else None
         self.query_one("#adapter-detail", Static).update(
             f"{item.display_name} ({item.tool_id})\n"
+            f"Executable: {executable or ('not found on PATH' if item.execution_adapter else 'not implemented')}\n"
             f"Integration: {item.integration_level}\n"
             f"Execution adapter: {'implemented' if item.execution_adapter else 'not implemented'}\n"
             f"Domains: {', '.join(item.domains)}\n"
@@ -3059,14 +3070,23 @@ class OperatorWorkspaceApp(App[None]):
 
     def _run_diagnostics(self) -> None:
         import importlib.metadata
+        import os
         import platform
         import shutil
+        import sys
         table = self.query_one("#diagnostics-table", DataTable)
         table.clear()
+        try:
+            textual_version = importlib.metadata.version("textual")
+        except importlib.metadata.PackageNotFoundError:
+            textual_version = "not installed"
         checks: list[tuple[str, str, str]] = [
             ("Python", "OK", platform.python_version()),
             ("Platform", "INFO", f"{platform.system()} {platform.release()}"),
-            ("Textual", "OK", importlib.metadata.version("textual")),
+            ("Textual", "OK" if textual_version != "not installed" else "ERROR",
+             textual_version),
+            ("Terminal", "INFO", f"TTY={sys.stdout.isatty()} · TERM={os.environ.get('TERM', 'unset')}"),
+            ("Color mode", "INFO", "NO_COLOR set" if os.environ.get("NO_COLOR") else "ANSI allowed"),
             ("Database configuration", "OK" if self.database_url else "MISSING",
              "Configured" if self.database_url else "APTT_DATABASE_URL is not set"),
             ("pg_dump", "OK" if shutil.which("pg_dump") else "MISSING",
@@ -3492,17 +3512,20 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#language-label", Label).update(self._tr("Workspace language"))
         self.query_one("#settings-theme-label", Label).update(self._tr("Color theme"))
         self.query_one("#settings-output-label", Label).update(self._tr("Result density"))
-        self.query_one("#settings-theme", Select).set_options([
-            (self._tr("Automatic"), "auto"), (self._tr("Dark"), "dark"),
-            (self._tr("Light"), "light"),
-        ])
-        self.query_one("#settings-output-style", Select).set_options([
-            (self._tr("Detailed"), "detailed"), (self._tr("Compact"), "compact"),
-        ])
-        self.query_one("#reports-filter", Select).set_options([
-            (self._tr("Active Engagement"), "active"),
-            (self._tr("All reports"), "all"),
-        ])
+        self._set_select_options_preserving_value(
+            self.query_one("#settings-theme", Select),
+            [(self._tr("Automatic"), "auto"), (self._tr("Dark"), "dark"),
+             (self._tr("Light"), "light")],
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#settings-output-style", Select),
+            [(self._tr("Detailed"), "detailed"), (self._tr("Compact"), "compact")],
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#reports-filter", Select),
+            [(self._tr("Active Engagement"), "active"),
+             (self._tr("All reports"), "all")],
+        )
         for widget_id, label in {
             "backup-title": "Database backup",
             "reports-compare-title": "Compare two reports",
