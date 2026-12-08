@@ -143,7 +143,7 @@ def test_tool_catalog_rejects_unsupported_nmap_quick_tcp_targets(target: str) ->
 
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
     output: list[str] = []
-    answers = iter(["3", "nmap", "1", "e", target, "", "0"])
+    answers = iter(["3", "nmap", "1", "e", target, "", "0", "0"])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers),
         output_fn=output.append,
