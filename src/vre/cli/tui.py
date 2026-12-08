@@ -1069,10 +1069,14 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_engagements()
         self._refresh_dashboard()
         if self.active_engagement is not None:
-            self._refresh_scope()
-            self._refresh_assets()
-            self._refresh_findings()
-            self._refresh_recommendations()
+            if self.query_one("#scope-view").display:
+                self._refresh_scope()
+            if self.query_one("#assets-view").display:
+                self._refresh_assets()
+            if self.query_one("#findings-view").display:
+                self._refresh_findings()
+            if self.query_one("#recommendations-view").display:
+                self._refresh_recommendations()
         self._update_context_label()
         if self.active_project is not None:
             self._render_project_details(self.active_project)
