@@ -1844,7 +1844,7 @@ class OperatorWorkspaceApp(App[None]):
             "Tool", "Integration", "Execution", "Domains", "Platforms"
         )
         self.query_one("#reports-table", DataTable).add_columns(
-            "ID", "Imported", "Parser", "Services", "Findings", "CVEs"
+            "ID", "Engagement", "Imported", "Parser", "Services", "Findings", "CVEs"
         )
         self.query_one("#timeline-table", DataTable).add_columns(
             "Occurred", "Type", "Entity", "Actor", "Summary"
@@ -2829,9 +2829,10 @@ class OperatorWorkspaceApp(App[None]):
                 report_id = int(item["id"])
                 created = item["created_at"]
                 table.add_row(
-                    str(report_id), str(created), str(item["parser"]),
-                    str(item["service_count"]), str(item["finding_count"]),
-                    str(item["vulnerability_count"]), key=str(report_id),
+                    str(report_id), str(item.get("engagement_id") or "—"),
+                    str(created), str(item["parser"]), str(item["service_count"]),
+                    str(item["finding_count"]), str(item["vulnerability_count"]),
+                    key=str(report_id),
                 )
                 options.append((f"#{report_id} · {item['parser']} · {created}", str(report_id)))
             self.query_one("#reports-before", Select).set_options(options)
@@ -2871,6 +2872,7 @@ class OperatorWorkspaceApp(App[None]):
         summary = (
             f"Report #{report_id} · {report.parser}\n"
             f"Generated: {report.generated_at}\n"
+            f"Engagement: {getattr(report, 'engagement_id', None) or '—'}\n"
             f"Hosts: {len(report.hosts)} · Services: {len(report.services)} · "
             f"Findings: {len(report.findings)} · CVE candidates: {len(report.vulnerabilities)} · "
             f"Components: {len(report.components)}\n"
@@ -3720,7 +3722,9 @@ class OperatorWorkspaceApp(App[None]):
         for table_id, columns in {
             "planner-history-table": ("Created", "Operation", "Entry point", "Status", "SHA-256"),
             "tools-table": ("Tool", "Integration", "Execution", "Domains", "Platforms"),
-            "reports-table": ("ID", "Imported", "Parser", "Services", "Findings", "CVEs"),
+            "reports-table": (
+                "ID", "Engagement", "Imported", "Parser", "Services", "Findings", "CVEs"
+            ),
             "timeline-table": ("Occurred", "Type", "Entity", "Actor", "Summary"),
             "kb-table": ("Title", "Status", "Category", "KB ID"),
             "diagnostics-table": ("Check", "Status", "Details"),
