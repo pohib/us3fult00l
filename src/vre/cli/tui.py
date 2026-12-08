@@ -1009,6 +1009,99 @@ class OperatorWorkspaceApp(App[None]):
                     yield Static(
                         self._tr("Select an analysis to inspect its integrity-checked details."),
                         id="k8s-analysis-details")
+                with Vertical(id="planner-view", classes="hidden"):
+                    yield Label(self._tr("Core Planner"), id="planner-title", classes="section-title")
+                    yield Static(
+                        self._tr("Choose any supported operation and lifecycle entry point. Planning is analysis-only; it never executes a tool."),
+                        id="planner-intro",
+                    )
+                    yield Label(self._tr("Operation"), id="planner-operation-label")
+                    yield Select(
+                        [(item["title"], item["operation_id"]) for item in self.operation_loader()],
+                        allow_blank=False,
+                        id="planner-operation",
+                    )
+                    yield Label(self._tr("Lifecycle entry point"), id="planner-entry-label")
+                    yield Select([], allow_blank=False, id="planner-entry-point")
+                    yield Label(self._tr("Required operator inputs"), id="planner-inputs-label",
+                        classes="section-title")
+                    for index in range(4):
+                        yield Input(id=f"planner-input-{index}")
+                    with Horizontal():
+                        yield Button(self._tr("Preview plan"), id="planner-preview",
+                            variant="primary")
+                        yield Button(self._tr("Save plan"), id="planner-save",
+                            variant="success", disabled=True)
+                        yield Button(self._tr("Refresh history"), id="planner-history-refresh")
+                    yield Static("", id="planner-preview-details")
+                    yield Label(self._tr("Saved plan history"), id="planner-history-title",
+                        classes="section-title")
+                    yield DataTable(id="planner-history-table", cursor_type="row")
+                    yield Label(self._tr("Task handoff"), id="planner-handoff-title",
+                        classes="section-title")
+                    yield Select([], allow_blank=True, prompt=self._tr("Select a saved plan"),
+                        id="planner-plan-select")
+                    with Horizontal():
+                        yield Input(placeholder=self._tr("Task target"), id="planner-target")
+                        yield Select([], allow_blank=False, id="planner-tool-select")
+                    with Horizontal():
+                        yield Input(value="operator", placeholder=self._tr("Created by"),
+                            id="planner-actor")
+                        yield Select(
+                            [(self._tr("Approval required"), "true"),
+                             (self._tr("No additional approval"), "false")],
+                            value="true", allow_blank=False, id="planner-approval",
+                        )
+                        yield Select(
+                            [(self._tr("Third-party unknown"), "unknown"),
+                             (self._tr("Third-party: yes"), "true"),
+                             (self._tr("Third-party: no"), "false")],
+                            value="unknown", allow_blank=False, id="planner-third-party",
+                        )
+                    yield Input(placeholder=self._tr("Type HANDOFF to create a Task (not execute it)"),
+                        id="planner-handoff-confirm")
+                    yield Button(self._tr("Create Task from ready plan"), id="planner-handoff",
+                        variant="warning")
+                    yield Static("", id="planner-task-results")
+                    yield Label(self._tr("Artifact review"), id="planner-review-title",
+                        classes="section-title")
+                    yield Select([], allow_blank=True, prompt=self._tr("Select a verified Task artifact"),
+                        id="planner-artifact-select")
+                    with Horizontal():
+                        yield Select(
+                            [(self._tr("Accept as evidence"), "accepted"),
+                             (self._tr("Reject"), "rejected")],
+                            value="rejected", allow_blank=False, id="planner-review-decision",
+                        )
+                        yield Select([], allow_blank=True, prompt=self._tr("Evidence category"),
+                            id="planner-evidence-category")
+                    with Horizontal():
+                        yield Input(value="operator", placeholder=self._tr("Reviewer"),
+                            id="planner-review-actor")
+                        yield Input(placeholder=self._tr("Review rationale"), id="planner-review-rationale")
+                    yield Input(placeholder=self._tr("Type REVIEW to append an immutable review"),
+                        id="planner-review-confirm")
+                    yield Button(self._tr("Record artifact review"), id="planner-review-save",
+                        variant="success")
+                    yield Static("", id="planner-review-history")
+
+                with Vertical(id="tools-view", classes="hidden"):
+                    yield Label(self._tr("Tools"), id="tools-title", classes="section-title")
+                    yield Static(
+                        self._tr("The catalog describes declared capabilities. Presence in the catalog does not imply execution support."),
+                        id="tools-intro",
+                    )
+                    with Horizontal():
+                        yield Input(placeholder=self._tr("Search tool, ID, domain, action or platform"),
+                            id="tools-search")
+                        yield Button(self._tr("Search"), id="tools-search-button",
+                            variant="primary")
+                    yield DataTable(id="tools-table", cursor_type="row")
+                    yield Static(self._tr("Select a tool to inspect its integration and execution limits."),
+                        id="tools-details")
+                    yield Button(self._tr("Prepare supported Nmap task"), id="tools-nmap-prepare",
+                        disabled=True)
+
                 with Vertical(id="settings-view", classes="hidden"):
                     yield Label(self._tr("Settings"), id="settings-title", classes="section-title")
                     yield Label(self._tr("Workspace language"), id="language-label")
