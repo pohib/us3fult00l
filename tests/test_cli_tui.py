@@ -2015,8 +2015,13 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
         app.task_getter = lambda task_id: task if task_id == "task-1" else None
         app.task_events_loader = lambda _task_id, *, limit: [
             SimpleNamespace(
-                created_at="2026-12-09T00:00:00Z", event_type="created",
-                from_status=None, to_status="queued", actor="operator",
+                event_id="task-event-1",
+                created_at="2026-12-09T00:00:00Z",
+                event_type="created",
+                from_status=None,
+                to_status="queued",
+                actor="operator",
+                payload={"source": "test"},
             )
         ]
         app.task_artifacts_loader = lambda _task_id: [
