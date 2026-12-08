@@ -24,7 +24,6 @@ from textual.widgets import (
 
 from vre.core.exceptions import ScanParseError
 
-
 _RU = {
     "Scope": "Область тестирования", "Assets & Evidence": "Активы и доказательства",
     "Findings": "Уязвимости", "Core Planner": "Планировщик", "Tasks": "Задачи",
