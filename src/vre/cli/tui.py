@@ -727,7 +727,8 @@ class OperatorWorkspaceApp(App[None]):
                         )
                         yield Button("Import artifact", id="evidence-import", variant="success")
                     yield Static(
-                        "Scanner imports are parsed locally; online enrichment is not run by this workflow.",
+                        "Scanner imports are parsed locally; online enrichment is not "
+                        "run by this workflow.",
                         id="evidence-import-note",
                     )
                     yield DataTable(id="evidence-report-table")
@@ -1248,6 +1249,9 @@ class OperatorWorkspaceApp(App[None]):
             if isinstance(strategy, dict)
             else getattr(strategy, "profile", "standard")
         )
+        lifecycle_entry_point = getattr(
+            engagement, "lifecycle_entry_point", "external_reconnaissance"
+        )
         self.query_one("#engagement-details", Static).update(
             f"{self._tr('Project')}: {project.name}\n"
             f"{self._tr('Engagement')}: {engagement.name}\n"
@@ -1264,7 +1268,7 @@ class OperatorWorkspaceApp(App[None]):
             f"{strategy_profile} "
             f"(v{getattr(engagement, 'stealth_strategy_version', 1)})\n"
             f"{self._tr('Lifecycle entry point')}: "
-            f"{self._tr(str(getattr(engagement, 'lifecycle_entry_point', 'external_reconnaissance')))}"
+            f"{self._tr(str(lifecycle_entry_point))}"
         )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -2045,13 +2049,16 @@ class OperatorWorkspaceApp(App[None]):
             return
         self.selected_recommendation_id = recommendation_id
         recommendation = record.recommendation
+        integration_level = self._tr(
+            recommendation.tool_integration_level or "integration maturity unknown"
+        )
         self.query_one("#recommendation-details", Static).update(
             f"{recommendation.objective}\n"
             f"{self._tr('Priority')}: {self._tr(recommendation.priority)} · "
             f"{self._tr('Target')}: {recommendation.target}\n"
             f"{self._tr('Reason')}: {recommendation.reason}\n"
             f"{self._tr('Tool')}: {recommendation.tool} "
-            f"({self._tr(recommendation.tool_integration_level or 'integration maturity unknown')})\n"
+            f"({integration_level})\n"
             f"{self._tr('Tool selection')}: {recommendation.tool_selection_reason or '—'}\n"
             f"{self._tr('Constraints')}: {', '.join(recommendation.tool_constraints) or '—'}\n"
             f"{self._tr('Missing data')}: {', '.join(recommendation.missing_data) or '—'}\n"
