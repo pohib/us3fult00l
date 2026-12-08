@@ -2358,6 +2358,9 @@ class OperatorWorkspaceApp(App[None]):
     def action_show_tools(self) -> None:
         self._show_view("tools")
         self._refresh_tools_catalog()
+        self.call_after_refresh(
+            lambda: self.query_one("#tools-search").scroll_visible(animate=False)
+        )
 
     def action_show_scope(self) -> None:
         self._show_view("scope")
