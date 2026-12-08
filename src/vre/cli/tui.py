@@ -410,7 +410,10 @@ class OperatorWorkspaceApp(App[None]):
         from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
         from vre.input.docker import parse_docker_inspect_json
         from vre.input.docker_image import parse_docker_image_inspect_json
-        from vre.input.kubernetes import parse_kubernetes_audit_events_json, parse_kubernetes_inventory_json
+        from vre.input.kubernetes import (
+            parse_kubernetes_audit_events_json,
+            parse_kubernetes_inventory_json,
+        )
         from vre.input.kubernetes_analysis import (
             KUBERNETES_ANALYZER_VERSION,
             analyze_kubernetes_assessment,
@@ -488,9 +491,15 @@ class OperatorWorkspaceApp(App[None]):
         self.docker_container_importer = docker_container_importer or import_docker_inventory
         self.docker_image_importer = docker_image_importer or import_docker_image_inventory
         self.kubernetes_importer = kubernetes_importer or import_kubernetes_inventory
-        self.kubernetes_history_loader = kubernetes_history_loader or list_kubernetes_assessment_analyses
-        self.kubernetes_analysis_loader = kubernetes_analysis_loader or get_kubernetes_assessment_analysis
-        self.kubernetes_analysis_saver = kubernetes_analysis_saver or save_kubernetes_assessment_analysis
+        self.kubernetes_history_loader = (
+            kubernetes_history_loader or list_kubernetes_assessment_analyses
+        )
+        self.kubernetes_analysis_loader = (
+            kubernetes_analysis_loader or get_kubernetes_assessment_analysis
+        )
+        self.kubernetes_analysis_saver = (
+            kubernetes_analysis_saver or save_kubernetes_assessment_analysis
+        )
         self.parse_docker_inspect_json = parse_docker_inspect_json
         self.parse_docker_image_inspect_json = parse_docker_image_inspect_json
         self.parse_kubernetes_inventory_json = parse_kubernetes_inventory_json
@@ -939,7 +948,9 @@ class OperatorWorkspaceApp(App[None]):
                     yield Label(self._tr("Kubernetes inventory and RBAC"), id="k8s-inventory-title",
                         classes="section-title")
                     with Horizontal():
-                        yield Input(placeholder=self._tr("Explicit cluster ID"), id="k8s-cluster-id")
+                        yield Input(
+                            placeholder=self._tr("Explicit cluster ID"), id="k8s-cluster-id"
+                        )
                         yield Input(placeholder=self._tr("Cluster display name (optional)"),
                             id="k8s-cluster-name")
                     with Horizontal():
@@ -974,7 +985,8 @@ class OperatorWorkspaceApp(App[None]):
                         id="k8s-history-title", classes="section-title")
                     yield Button(self._tr("Refresh history"), id="k8s-history-refresh")
                     yield DataTable(id="k8s-history-table", cursor_type="row")
-                    yield Static(self._tr("Select an analysis to inspect its integrity-checked details."),
+                    yield Static(
+                        self._tr("Select an analysis to inspect its integrity-checked details."),
                         id="k8s-analysis-details")
                 with Vertical(id="settings-view", classes="hidden"):
                     yield Label(self._tr("Settings"), id="settings-title", classes="section-title")
@@ -1256,7 +1268,9 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_recommendations()
 
     @staticmethod
-    def _set_select_options_preserving_value(select: Select, options: Sequence[tuple[str, str]]) -> None:
+    def _set_select_options_preserving_value(
+        select: Select, options: Sequence[tuple[str, str]]
+    ) -> None:
         """Relabel a selector without silently changing the operator's selection."""
         selected = select.value
         normalized_options = list(options)
@@ -1435,7 +1449,8 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)
         self.query_one("#k8s-history-table", DataTable).clear(columns=True)
         self.query_one("#k8s-history-table", DataTable).add_columns(*(
-            self._tr(label) for label in ("Cluster", "Created", "Capture window", "Analyzer", "Operator")
+            self._tr(label)
+            for label in ("Cluster", "Created", "Capture window", "Analyzer", "Operator")
         ))
         # Keep the language selector's option model stable while handling its
         # own Changed event. Replacing its options here emits another Changed
@@ -1464,7 +1479,8 @@ class OperatorWorkspaceApp(App[None]):
                 ("Active", "active"), ("Intrusive", "intrusive"),
             )]
         )
-        self._set_select_options_preserving_value(self.query_one("#asset-relationship-type", Select), 
+        self._set_select_options_preserving_value(
+            self.query_one("#asset-relationship-type", Select), 
             [
                 (self._tr(label.replace("_", " ").title()), label)
                 for label in (
@@ -1476,7 +1492,8 @@ class OperatorWorkspaceApp(App[None]):
                 )
             ]
         )
-        self._set_select_options_preserving_value(self.query_one("#asset-relationship-confidence", Select), 
+        self._set_select_options_preserving_value(
+            self.query_one("#asset-relationship-confidence", Select), 
             [(self._tr(label.title()), label) for label in ("high", "medium", "low", "unverified")]
         )
         self._set_select_options_preserving_value(self.query_one("#asset-type", Select), 
@@ -2212,9 +2229,14 @@ class OperatorWorkspaceApp(App[None]):
             raw, source_name = self._read_inventory_file(
                 self.query_one(widget_id, Input).value, 2_000_000
             )
-            inventory = self.parse_docker_image_inspect_json(raw) if image else self.parse_docker_inspect_json(raw)
+            inventory = (
+                self.parse_docker_image_inspect_json(raw)
+                if image else self.parse_docker_inspect_json(raw)
+            )
             importer = self.docker_image_importer if image else self.docker_container_importer
-            result = importer(engagement_id, inventory, source_name=source_name, created_by="operator")
+            result = importer(
+                engagement_id, inventory, source_name=source_name, created_by="operator"
+            )
         except (OSError, UnicodeError, ValueError, ScanParseError) as exc:
             self._set_notice(f"Docker inventory import failed: {exc}")
             return
@@ -2235,7 +2257,9 @@ class OperatorWorkspaceApp(App[None]):
         return value
 
     def _read_kubernetes_inventory(self, widget_id: str) -> tuple[Any, str]:
-        raw, source_name = self._read_inventory_file(self.query_one(widget_id, Input).value, 8_000_000)
+        raw, source_name = self._read_inventory_file(
+            self.query_one(widget_id, Input).value, 8_000_000
+        )
         cluster_name = self.query_one("#k8s-cluster-name", Input).value.strip() or None
         inventory = self.parse_kubernetes_inventory_json(
             raw, cluster_id=self._kubernetes_cluster_id(), cluster_name=cluster_name
@@ -2278,7 +2302,8 @@ class OperatorWorkspaceApp(App[None]):
             f"RBAC grants: {summary.get('grant_count', 0)} · "
             f"candidate privilege paths: {summary.get('privilege_path_count', 0)}\n"
             f"Source SHA-256: {result['source_sha256']} · "
-            f"assets: {result['asset_observations']} · relationships: {result['relationships_created']}\n"
+            f"assets: {result['asset_observations']} · "
+            f"relationships: {result['relationships_created']}\n"
             + "\n".join(f"Warning: {warning}" for warning in result.get("warnings", []))
         )
         self.query_one("#k8s-inventory-file", Input).value = ""
@@ -2423,7 +2448,8 @@ class OperatorWorkspaceApp(App[None]):
             f"{analysis['audit_analysis']['event_count']} · "
             f"correlations: {analysis['audit_analysis']['correlation_count']}\n"
             f"RBAC grants: {analysis['rbac_analysis'].get('grant_count', 0)} · "
-            f"candidate privilege paths: {analysis['rbac_analysis'].get('privilege_path_count', 0)} · "
+            f"candidate privilege paths: "
+            f"{analysis['rbac_analysis'].get('privilege_path_count', 0)} · "
             f"runtime correlations: {analysis['runtime_analysis']['correlation_count']}\n"
             "Storage verified the immutable analysis record before returning its details."
         )
