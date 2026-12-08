@@ -1874,10 +1874,8 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_dashboard()
         self._set_notice(f"Archived project: {project_name}")
 
-    def _focus_engagement_editor(self) -> None:
-        """Move focus out of the editor's selectors before Textual opens a palette."""
-        if not self.is_mounted:
-            return
+    def _blur_engagement_selectors(self) -> None:
+        """Clear stale focus before the hidden engagement editor is revealed."""
         for widget_id in (
             "#engagement-profile",
             "#engagement-mode",
@@ -1888,7 +1886,11 @@ class OperatorWorkspaceApp(App[None]):
             if selector.expanded:
                 selector.expanded = False
             selector.blur()
-        self.query_one("#engagement-name", Input).focus()
+
+    def _focus_engagement_editor(self) -> None:
+        """Focus the first input only after the editor has entered the layout."""
+        if self.is_mounted:
+            self.query_one("#engagement-name", Input).focus()
 
     def _show_engagement_form(self) -> None:
         self.editing_engagement_id = None
@@ -1901,11 +1903,11 @@ class OperatorWorkspaceApp(App[None]):
         if str(self.active_project.status) != "active":
             self._set_notice("An Engagement can only be created in an active Project.")
             return
-        self.query_one("#engagement-form").remove_class("hidden")
         # Select widgets retain focus across hidden/display transitions.
-        # Blur them before the editor is revealed, then focus the first input
-        # synchronously so Textual cannot restore focus to a Select palette.
-        self._focus_engagement_editor()
+        # Clear it before revealing the form; focus the input after layout.
+        self._blur_engagement_selectors()
+        self.query_one("#engagement-form").remove_class("hidden")
+        self.call_after_refresh(self._focus_engagement_editor)
 
     def _start_engagement_edit(self) -> None:
         if self.active_project is None or self.active_engagement is None:
@@ -1926,8 +1928,9 @@ class OperatorWorkspaceApp(App[None]):
         ):
             self.query_one(f"#{widget_id}", Select).value = value
         self.query_one("#engagement-save", Button).label = self._tr("Save engagement")
+        self._blur_engagement_selectors()
         self.query_one("#engagement-form").remove_class("hidden")
-        self._focus_engagement_editor()
+        self.call_after_refresh(self._focus_engagement_editor)
 
     def _create_engagement(self) -> None:
         if self.active_project is None:
