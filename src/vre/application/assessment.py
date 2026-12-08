@@ -80,7 +80,7 @@ def import_scan_report(
         parser=parsed.parser,
         source_name=parsed.source_name,
         source_sha256=parsed.source_sha256,
-        source_content=parsed.source_content if parsed.sbom_document is not None else None,
+        source_content=parsed.source_content,
         services=service_results,
         hosts=parsed.hosts,
         findings=parsed.findings,
