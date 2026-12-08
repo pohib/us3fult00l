@@ -452,6 +452,7 @@ def run_interactive_workspace(
                 continue
             if choice == "n":
                 name = _prompt_nonempty("Engagement name: ", input_fn=read, output_fn=write)
+                objective = read("Assessment objective (optional): ").strip()
                 profile = _choose_value(
                     "Assessment profile:",
                     ("black_box", "gray_box", "white_box", "hybrid"),
@@ -523,9 +524,34 @@ def run_interactive_workspace(
                     retry_budget=int(retries),
                     operator_pause_between_phases=pause,
                 )
+                import json
+                from pathlib import Path
+
+                scope_raw = read(
+                    "Initial declared Scope JSON (optional; paste JSON or use @file): "
+                ).strip()
+                initial_scope = None
+                if scope_raw:
+                    if scope_raw.startswith("@"):
+                        scope_raw = Path(scope_raw[1:]).expanduser().read_text(encoding="utf-8")
+                    parsed_scope = json.loads(scope_raw)
+                    if not isinstance(parsed_scope, dict) or any(
+                        not isinstance(key, str)
+                        or not key
+                        or not isinstance(values, list)
+                        or any(not isinstance(value, str) for value in values)
+                        for key, values in parsed_scope.items()
+                    ):
+                        raise ValueError(
+                            "Initial Scope must be a JSON object with string keys and string-list "
+                            "values."
+                        )
+                    initial_scope = parsed_scope
                 active_engagement = create_engagement(
                     active_project.project_id,
                     name,
+                    objective=objective,
+                    scope=initial_scope,
                     assessment_profile=profile,
                     operating_mode=operating_mode,
                     scope_mode=scope_mode,
@@ -670,6 +696,9 @@ def run_interactive_workspace(
         asset_types = (
             "ip_address", "hostname", "domain", "network", "url",
             "application", "cloud_resource", "device", "host",
+            "software_component", "container_instance", "container_image", "oci_image",
+            "sbom_document", "k8s_cluster", "k8s_node", "k8s_namespace",
+            "k8s_workload", "k8s_pod", "k8s_service",
         )
 
         def read_inventory(label: str, limit: int) -> tuple[str, str]:
@@ -1165,16 +1194,36 @@ def run_interactive_workspace(
                         "Asset value: ", input_fn=read, output_fn=write
                     )
                     display_name = read("Display name (optional): ").strip() or None
+                    import json
+
                     source = _prompt_nonempty(
                         "Observation source (e.g. manual, nmap): ",
                         input_fn=read, output_fn=write,
                     )
-                    actor = _prompt_nonempty(
-                        "Observed by: ", input_fn=read, output_fn=write
-                    )
+                    source_ref = read("Source reference (optional): ").strip() or None
                     confidence = _choose_value(
                         "Confidence:", ("high", "medium", "low", "unverified"),
                         input_fn=read, output_fn=write,
+                    )
+                    details_raw = read(
+                        "Observation details JSON (optional, default {}): "
+                    ).strip() or "{}"
+                    details = json.loads(details_raw)
+                    if not isinstance(details, dict):
+                        raise ValueError("Asset observation details must be a JSON object.")
+                    observed_raw = read(
+                        "Observed at (optional, timezone-aware ISO-8601): "
+                    ).strip()
+                    observed_at = (
+                        datetime.fromisoformat(observed_raw.replace("Z", "+00:00"))
+                        if observed_raw else None
+                    )
+                    if observed_at is not None and (
+                        observed_at.tzinfo is None or observed_at.utcoffset() is None
+                    ):
+                        raise ValueError("Asset observation timestamp must include a timezone.")
+                    actor = _prompt_nonempty(
+                        "Observed by: ", input_fn=read, output_fn=write
                     )
                     asset, observation = add_asset_observation(
                         active_engagement.engagement_id,
@@ -1182,7 +1231,10 @@ def run_interactive_workspace(
                         value,
                         display_name=display_name,
                         source=source,
+                        source_ref=source_ref,
                         confidence=confidence,
+                        details=details,
+                        observed_at=observed_at,
                         created_by=actor,
                     )
                     write(

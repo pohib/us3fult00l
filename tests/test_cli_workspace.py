@@ -161,8 +161,9 @@ def test_workspace_guides_project_and_engagement_creation() -> None:
     output: list[str] = []
     answers = iter([
         "1", "n", "CLI workspace project", "Project description from workspace", "0",
-        "2", "n", "External assessment",
-        "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "0", "0",
+        "2", "n", "External assessment", "Assess the external web surface",
+        "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "0",
+        '{"hosts": ["192.0.2.0/24"], "domains": ["example.test"]}', "0",
     ])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers),
@@ -173,6 +174,17 @@ def test_workspace_guides_project_and_engagement_creation() -> None:
     created_project = next(item for item in projects if item.name == "CLI workspace project")
     assert created_project.description == "Project description from workspace"
     assert any("Created engagement: External assessment" in line for line in output)
+    from vre.storage import list_engagements
+
+    created_engagement = next(
+        item for item in list_engagements(created_project.project_id)
+        if item.name == "External assessment"
+    )
+    assert created_engagement.objective == "Assess the external web surface"
+    assert created_engagement.scope == {
+        "hosts": ["192.0.2.0/24"],
+        "domains": ["example.test"],
+    }
     assert any("Campaign lifecycle starting phase" in line for line in output)
     assert any("Stealth visibility profile" in line for line in output)
     assert any("Project: CLI workspace project" in line for line in output)
@@ -1298,6 +1310,56 @@ def test_assets_workspace_kubernetes_template_diff_rejects_naive_capture_times()
     )
 
     assert any("must include a timezone" in line for line in output)
+
+
+def test_assets_workspace_creates_full_provenance_observation_for_extended_asset_type() -> None:
+    from vre.storage import list_asset_observations, list_assets
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter([
+        "5", "2", "10", "pkg:pypi/requests@2.32.0", "Requests library",
+        "trivy", "scan-42", "2", '{"ecosystem":"pypi","version":"2.32.0"}',
+        "2026-12-08T01:00:00Z", "tester", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    linked = list_assets(engagement.engagement_id)
+    assert len(linked) == 1
+    asset = linked[0]["asset"]
+    assert asset.asset_type == "software_component"
+    assert asset.canonical_value == "pkg:pypi/requests@2.32.0"
+    observations = list_asset_observations(asset.asset_id, engagement.engagement_id)
+    assert len(observations) == 1
+    observation = observations[0]
+    assert observation.source == "trivy"
+    assert observation.source_ref == "scan-42"
+    assert observation.confidence == "medium"
+    assert observation.details == {"ecosystem": "pypi", "version": "2.32.0"}
+    assert observation.observed_at.isoformat() == "2026-12-08T01:00:00+00:00"
+    assert observation.created_by == "tester"
+    assert any("software component" in line.lower() for line in output)
+
+
+def test_assets_workspace_rejects_non_object_observation_details_without_persisting() -> None:
+    from vre.storage import list_assets
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter([
+        "5", "2", "10", "pkg:pypi/requests@2.32.0", "",
+        "manual", "", "2", "[]", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert list_assets(engagement.engagement_id) == []
+    assert any("details must be a JSON object" in line for line in output)
 
 
 def test_assets_workspace_kubernetes_assessment_persists_and_browses_history() -> None:

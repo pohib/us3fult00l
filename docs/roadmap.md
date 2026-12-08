@@ -1873,3 +1873,11 @@ The explicit CLI and current interactive workspace have been inventoried in [CLI
 - [x] Reuse the shared Kubernetes template-diff and runtime-correlation functions; validate timezone-aware, increasing capture windows.
 - [x] Add optional Audit Event correlation, admission-webhook evidence and controller audit-chain correlation without creating findings or Attack Graph edges.
 - [x] Add regression coverage for workload change output, runtime correlation, and rejection of naive capture timestamps.
+
+
+### Engagement and Asset creation parity — 2026-12-08
+
+- [x] Expose Engagement objective and optional initial declared Scope metadata during guided creation; accept an inline JSON object or an explicit `@file` path and validate string-list values before persistence.
+- [x] Expand guided Asset type selection to every type exposed by the explicit CLI.
+- [x] Expose Asset observation source reference, structured details JSON, optional timezone-aware observed-at timestamp, confidence and author.
+- [x] Add regression coverage for Engagement objective/scope persistence, extended Asset type creation, complete observation provenance, and invalid details rejection without persistence.
