@@ -402,15 +402,13 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert app.selected_engagement_id == "engagement-1"
             await pilot.click("#nav-settings")
             settings_screen = app.screen
-            await pilot.click("#language-select")
-            await pilot.pause()
-            await pilot.press("down", "enter")
+            await pilot.click("#language-ru")
             await pilot.pause()
             assert app.screen is settings_screen
             assert app.query_one("#settings-view").display
             assert app.language == "ru"
             assert store.load_language() == "ru"
-            assert not app.query_one("#language-select", Select).expanded
+            assert app.query_one("#language-ru", Button).variant == "primary"
             assert str(app.query_one("#nav-projects", Button).label) == "Проекты"
             assert str(app.query_one("#project-edit", Button).label) == "Редактировать проект"
             assert str(app.query_one("#engagement-edit", Button).label) == (
@@ -506,15 +504,11 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
         )
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-settings")
-            language_select = app.query_one("#language-select", Select)
-            await pilot.click("#language-select")
-            await pilot.pause()
-            await pilot.press("down", "enter")
+            await pilot.click("#language-ru")
             await pilot.pause()
             assert app.language == "ru"
             assert store.load_language() == "ru"
-            assert language_select.value == "ru"
-            assert not language_select.expanded
+            assert app.query_one("#language-ru", Button).variant == "primary"
 
             app._select_project("select-project")
             await pilot.click("#nav-engagements")
@@ -536,13 +530,11 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 assert not selector.expanded
 
             await pilot.click("#nav-settings")
-            await pilot.click("#language-select")
-            await pilot.pause()
-            await pilot.press("home", "enter")
+            await pilot.click("#language-en")
             await pilot.pause()
             assert app.language == "en"
             assert store.load_language() == "en"
-            assert app.query_one("#language-select", Select).value == "en"
+            assert app.query_one("#language-en", Button).variant == "primary"
 
     asyncio.run(scenario())
 
@@ -748,14 +740,11 @@ def test_language_preference_save_failure_rolls_back_selector(tmp_path) -> None:
         )
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-settings")
-            selector = app.query_one("#language-select", Select)
-            await pilot.click("#language-select")
-            await pilot.pause()
-            await pilot.press("down", "enter")
+            await pilot.click("#language-ru")
             await pilot.pause()
             assert app.language == "en"
-            assert selector.value == "en"
-            assert not selector.expanded
+            assert app.query_one("#language-en", Button).variant == "primary"
+            assert app.query_one("#language-ru", Button).variant == "default"
             assert app.notice == (
                 "Language preference could not be saved: "
                 "settings directory is read-only"
@@ -1088,9 +1077,7 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
         )
         async with app.run_test(size=(150, 65)) as pilot:
             await pilot.click("#nav-settings")
-            await pilot.click("#language-select")
-            await pilot.pause()
-            await pilot.press("down", "enter")
+            await pilot.click("#language-ru")
             await pilot.pause()
             await pilot.click("#nav-scope")
             await pilot.pause()
