@@ -26,6 +26,22 @@ from vre.core.exceptions import ScanParseError
 _RU = {
     "Scope": "Область тестирования", "Assets & Evidence": "Активы и доказательства",
     "Findings": "Уязвимости", "Core Planner": "Планировщик", "Tasks": "Задачи",
+    "Task Manager": "Менеджер задач", "Refresh queue": "Обновить очередь",
+    "Select a Task": "Выберите задачу", "Select an action": "Выберите действие",
+    "Apply action": "Применить действие", "Start manually": "Запустить вручную",
+    "Approve": "Одобрить", "Cancel": "Отменить", "Retry": "Повторить",
+    "Actor": "Оператор", "Task events": "События задачи",
+    "Task artifacts": "Артефакты задачи",
+    "Engagement-scoped task queue. Dispatch remains Worker-controlled.": "Очередь задач текущей кампании. Диспетчеризация остаётся под контролем Worker.",
+    "Select an active Engagement to view its Tasks.": "Выберите активную кампанию для просмотра задач.",
+    "No Tasks exist in this Engagement.": "В этой кампании пока нет задач.",
+    "No task events.": "Событий задачи нет.", "No task artifacts.": "Артефактов задачи нет.",
+    "Task is unavailable in the active Engagement.": "Задача недоступна в текущей кампании.",
+    "Select a Task and an action.": "Выберите задачу и действие.",
+    "Task actor is required.": "Необходимо указать оператора.",
+    "Task action recorded.": "Действие для задачи записано.",
+    "Task action rejected": "Действие отклонено",
+    "Could not load Tasks": "Не удалось загрузить задачи",
     "Tools": "Инструменты", "Reports & History": "Отчёты и история",
     "Settings": "Настройки", "Container & Kubernetes": "Контейнеры и Kubernetes",
     "Operator Dashboard": "Панель оператора",
@@ -661,6 +677,11 @@ class OperatorWorkspaceApp(App[None]):
         )
         from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
         from vre.storage import (
+            get_task,
+            list_task_artifacts,
+            list_task_events,
+            list_tasks,
+            transition_task_record,
             add_asset_observation,
             add_asset_relationship,
             create_engagement,
@@ -777,6 +798,12 @@ class OperatorWorkspaceApp(App[None]):
             operation_artifact_reviewer or review_core_task_artifact
         )
         self.tool_registry = tool_registry or create_default_tool_registry()
+        self.task_loader = list_tasks
+        self.task_getter = get_task
+        self.task_transition = transition_task_record
+        self.task_events_loader = list_task_events
+        self.task_artifacts_loader = list_task_artifacts
+        self.selected_task_id: str | None = None
         self.pending_operation_plan: dict[str, Any] | None = None
         self.pending_operation_request: dict[str, Any] = {}
         self._configured_operation_id: str | None = None
@@ -1372,6 +1399,35 @@ class OperatorWorkspaceApp(App[None]):
                     yield Button(self._tr("Record artifact review"), id="planner-review-save",
                         variant="success")
                     yield Static("", id="planner-review-history")
+
+                with Vertical(id="tasks-view", classes="hidden"):
+                    yield Label(self._tr("Task Manager"), id="tasks-title",
+                        classes="section-title")
+                    yield Static(self._tr(
+                        "Engagement-scoped task queue. Dispatch remains Worker-controlled."
+                    ), id="tasks-intro")
+                    with Horizontal():
+                        yield Select([], allow_blank=True,
+                            prompt=self._tr("Select a Task"), id="tasks-select")
+                        yield Button(self._tr("Refresh queue"), id="tasks-refresh",
+                            variant="primary")
+                    yield Static("", id="tasks-detail")
+                    with Horizontal():
+                        yield Select(
+                            [(self._tr("Approve"), "approve"),
+                             (self._tr("Start manually"), "operator_start"),
+                             (self._tr("Cancel"), "cancel"),
+                             (self._tr("Retry"), "retry")],
+                            allow_blank=True, prompt=self._tr("Select an action"),
+                            id="tasks-action")
+                        yield Input(value="operator", placeholder=self._tr("Actor"),
+                            id="tasks-actor")
+                        yield Button(self._tr("Apply action"), id="tasks-apply",
+                            variant="warning")
+                    yield Label(self._tr("Task events"), classes="section-title")
+                    yield Static("", id="tasks-events")
+                    yield Label(self._tr("Task artifacts"), classes="section-title")
+                    yield Static("", id="tasks-artifacts")
 
                 with Vertical(id="tools-view", classes="hidden"):
                     yield Label(self._tr("Tools"), id="tools-title", classes="section-title")
@@ -2290,7 +2346,9 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(f"{self._tr('Nmap Task could not be created')}: {exc}")
 
     def on_select_changed(self, event: Select.Changed) -> None:
-        if event.select.id == "planner-operation":
+        if event.select.id == "tasks-select" and event.value is not Select.NULL:
+            self._show_task_details(str(event.value))
+        elif event.select.id == "planner-operation":
             self._configure_planner_operation()
         elif (
             event.select.id == "planner-plan-select"
@@ -2327,6 +2385,7 @@ class OperatorWorkspaceApp(App[None]):
             "recommendations": "#recommendations-view",
             "inventory": "#inventory-view",
             "planner": "#planner-view",
+            "tasks": "#tasks-view",
             "tools": "#tools-view",
         }
         for view_name, selector in views.items():
@@ -2354,6 +2413,91 @@ class OperatorWorkspaceApp(App[None]):
     def action_show_planner(self) -> None:
         self._show_view("planner")
         self._refresh_planner()
+
+    def action_show_tasks(self) -> None:
+        self._show_view("tasks")
+        self._refresh_tasks()
+
+    def _refresh_tasks(self) -> None:
+        engagement_id = self._active_engagement_id()
+        select = self.query_one("#tasks-select", Select)
+        if engagement_id is None:
+            select.set_options([])
+            self.query_one("#tasks-detail", Static).update(
+                self._tr("Select an active Engagement to view its Tasks.")
+            )
+            self.query_one("#tasks-events", Static).update("")
+            self.query_one("#tasks-artifacts", Static).update("")
+            return
+        try:
+            tasks = self.task_loader(engagement_id, limit=200)
+            options = [
+                (f"{task.task_type} · {task.target} · {task.status.value}",
+                 task.task_id)
+                for task in tasks
+            ]
+            self._set_select_options_preserving_value(select, options)
+            if options:
+                selected = (str(select.value) if select.value is not Select.NULL
+                            else options[0][1])
+                self._show_task_details(selected)
+            else:
+                self.selected_task_id = None
+                self.query_one("#tasks-detail", Static).update(
+                    self._tr("No Tasks exist in this Engagement.")
+                )
+                self.query_one("#tasks-events", Static).update("")
+                self.query_one("#tasks-artifacts", Static).update("")
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Could not load Tasks')}: {exc}")
+
+    def _show_task_details(self, task_id: str) -> None:
+        task = self.task_getter(task_id)
+        if task is None or task.engagement_id != self._active_engagement_id():
+            self._set_notice(self._tr("Task is unavailable in the active Engagement."))
+            return
+        self.selected_task_id = task_id
+        self.query_one("#tasks-detail", Static).update(
+            f"{task.task_type} · {task.status.value}\n"
+            f"ID: {task.task_id}\nTarget: {task.target}\nTool: {task.tool_id}\n"
+            f"Action: {task.action.value}\nAttempt: {task.attempt}\n"
+            f"Created by: {task.created_by}\nInput: {task.input_data}"
+        )
+        events = self.task_events_loader(task_id, limit=100)
+        self.query_one("#tasks-events", Static).update("\n".join(
+            f"{event.created_at} · {event.event_type} · "
+            f"{event.from_status or '—'} → {event.to_status or '—'} · {event.actor}"
+            for event in events
+        ) or self._tr("No task events."))
+        artifacts = self.task_artifacts_loader(task_id)
+        self.query_one("#tasks-artifacts", Static).update("\n".join(
+            f"{item.get('artifact_id')} · {item.get('artifact_type')} · "
+            f"SHA-256 {item.get('sha256')}"
+            for item in artifacts
+        ) or self._tr("No task artifacts."))
+
+    def _apply_task_action(self) -> None:
+        task_id = self.selected_task_id
+        action_value = self.query_one("#tasks-action", Select).value
+        actor = self.query_one("#tasks-actor", Input).value.strip()
+        if not task_id or action_value is Select.NULL:
+            self._set_notice(self._tr("Select a Task and an action."))
+            return
+        if not actor:
+            self._set_notice(self._tr("Task actor is required."))
+            return
+        try:
+            from vre.core.tasks import TaskAction
+
+            task = self.task_getter(task_id)
+            if task is None or task.engagement_id != self._active_engagement_id():
+                raise ValueError("Task is not part of the active Engagement.")
+            self.task_transition(task_id, TaskAction(str(action_value)), actor=actor)
+            self._set_notice(self._tr("Task action recorded."))
+            self._refresh_tasks()
+            self._show_task_details(task_id)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Task action rejected')}: {exc}")
 
     def action_show_tools(self) -> None:
         self._show_view("tools")
@@ -2886,6 +3030,12 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_planner()
         elif button_id == "nav-tools":
             self.action_show_tools()
+        elif button_id == "nav-tasks":
+            self.action_show_tasks()
+        elif button_id == "tasks-refresh":
+            self._refresh_tasks()
+        elif button_id == "tasks-apply":
+            self._apply_task_action()
         elif button_id == "planner-preview":
             self._preview_operation_plan()
         elif button_id == "planner-save":
