@@ -538,12 +538,6 @@ class OperatorWorkspaceApp(App[None]):
         width: 1fr;
     }
     #planner-history-table, #tools-table { min-height: 8; }
-    @media (width < 90) {
-        #sidebar { width: 22; min-width: 18; }
-        #main { padding: 1; }
-        #planner-handoff-confirm, #planner-review-confirm,
-        #tools-create-confirm { width: 1fr; }
-    }
     DataTable {
         height: 1fr;
         min-height: 7;
