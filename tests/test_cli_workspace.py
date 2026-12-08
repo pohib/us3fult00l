@@ -137,6 +137,22 @@ def test_tool_catalog_prepares_scope_gated_nmap_task() -> None:
     assert any("Operator start is required in Task Manager" in line for line in output)
 
 
+@pytest.mark.parametrize("target", ["example.com", "192.0.2.0/24", "not-an-ip"])
+def test_tool_catalog_rejects_unsupported_nmap_quick_tcp_targets(target: str) -> None:
+    from vre.storage import list_tasks
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter(["3", "nmap", "1", "e", target, "", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert list_tasks(engagement.engagement_id) == []
+    assert any("Unsupported quick_tcp target:" in line for line in output)
+
+
 def test_tool_catalog_supports_search_and_capability_details(monkeypatch) -> None:
     from vre.cli.workspace import run_interactive_workspace
 

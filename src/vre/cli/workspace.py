@@ -2001,6 +2001,18 @@ def run_interactive_workspace(
                     target = _prompt_nonempty(
                         "Target IP address: ", input_fn=read, output_fn=write
                     )
+                    from vre.tools.nmap import NmapAdapter
+
+                    adapter = NmapAdapter()
+                    try:
+                        target = adapter.normalize_target(target)
+                        adapter.build_command(
+                            target=target, options={"profile": "quick_tcp"}
+                        )
+                    except ValueError as exc:
+                        write(f"Unsupported quick_tcp target: {exc}")
+                        read("Press Enter to return to the catalog: ")
+                        continue
                     actor = _prompt_nonempty(
                         "Operator: ", input_fn=read, output_fn=write
                     )
