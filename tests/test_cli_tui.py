@@ -19,6 +19,7 @@ from vre.cli.tui import OperatorWorkspaceApp
 class _ContextService:
     def __init__(self, projects=None) -> None:
         self.projects = projects or {}
+        self.engagements = {}
         self.project = None
         self.engagement = None
         self.clear_calls = 0
@@ -38,8 +39,10 @@ class _ContextService:
             description="",
         )
         self.engagement = (
-            SimpleNamespace(
+            self.engagements.get(engagement_id)
+            or SimpleNamespace(
                 engagement_id=engagement_id,
+                project_id=project_id,
                 name="Pilot engagement",
                 status="active",
                 objective="Validate the environment",
@@ -341,6 +344,10 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert store.load_language() == "ru"
             assert not app.query_one("#language-select", Select).expanded
             assert str(app.query_one("#nav-projects", Button).label) == "Проекты"
+            assert str(app.query_one("#project-edit", Button).label) == "Редактировать проект"
+            assert str(app.query_one("#engagement-edit", Button).label) == (
+                "Редактировать кампанию"
+            )
             assert app.query_one("#projects-title", Label).render().plain == "Проекты"
             assert app.query_one("#engagement-profile-label", Label).render().plain == (
                 "Профиль тестирования"
@@ -361,8 +368,8 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert "Раздел «Область тестирования»" in app.notice
             await pilot.click("#nav-settings")
 
-            selector = app.query_one("#language-select", Select)
-            selector.post_message(Select.Changed(selector, "en"))
+            await pilot.click("#language-select")
+            await pilot.press("up", "enter")
             await pilot.pause()
             assert app.language == "en"
             assert store.load_language() == "en"
@@ -377,7 +384,8 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
                 app.query_one("#engagement-details", Static).render().plain
             )
 
-            selector.post_message(Select.Changed(selector, "ru"))
+            await pilot.click("#language-select")
+            await pilot.press("down", "enter")
             await pilot.pause()
             assert store.load_language() == "ru"
 
@@ -420,3 +428,137 @@ def test_workspace_language_defaults_to_english_and_rejects_unknown_values(tmp_p
         assert "Unsupported workspace language" in str(exc)
     else:
         raise AssertionError("Malformed language preference was accepted")
+
+
+
+def test_textual_project_metadata_edit_uses_shared_updater_and_refreshes_context() -> None:
+    async def scenario() -> None:
+        project = SimpleNamespace(
+            project_id="project-edit-1",
+            name="Before edit",
+            description="Before description",
+            status="active",
+        )
+        context = _ContextService({project.project_id: project})
+        context.project = project
+        updates = []
+
+        def update_project(project_id, name, description):
+            updates.append((project_id, name, description))
+            updated = SimpleNamespace(
+                project_id=project_id,
+                name=name,
+                description=description,
+                status="active",
+            )
+            context.projects[project_id] = updated
+            return updated
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: list(context.projects.values()),
+            project_updater=update_project,
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#nav-projects")
+            await pilot.click("#project-edit")
+            assert app.query_one("#project-name", Input).value == "Before edit"
+            app.query_one("#project-name", Input).value = "After edit"
+            app.query_one("#project-description", Input).value = "Updated description"
+            await pilot.click("#project-save")
+            await pilot.pause()
+            assert updates == [
+                ("project-edit-1", "After edit", "Updated description")
+            ]
+            assert app.active_project.name == "After edit"
+            assert app.query_one("#project-details", Static).render().plain.startswith(
+                "After edit"
+            )
+            assert app.query_one("#project-form").has_class("hidden")
+            assert app.notice == "Project updated: After edit"
+
+    asyncio.run(scenario())
+
+
+def test_textual_engagement_metadata_edit_preserves_scope_and_updates_configuration() -> None:
+    async def scenario() -> None:
+        project = SimpleNamespace(
+            project_id="project-edit-2",
+            name="Campaign project",
+            description="",
+            status="active",
+        )
+        engagement = SimpleNamespace(
+            engagement_id="engagement-edit-2",
+            project_id=project.project_id,
+            name="Before campaign edit",
+            objective="Before objective",
+            status="active",
+            assessment_profile="gray_box",
+            operating_mode="assisted",
+            scope_mode="unscoped",
+            execution_impact_profile="low_impact",
+            scope={"include": ["192.0.2.20"]},
+            stealth_strategy={"profile": "low_observability"},
+            stealth_strategy_version=3,
+            lifecycle_entry_point="external_reconnaissance",
+        )
+        context = _ContextService({project.project_id: project})
+        context.project = project
+        context.engagement = engagement
+        context.engagements[engagement.engagement_id] = engagement
+        updates = []
+
+        def update_engagement(engagement_id, name, objective, **configuration):
+            updates.append((engagement_id, name, objective, configuration))
+            updated = SimpleNamespace(
+                **{
+                    **vars(engagement),
+                    "name": name,
+                    "objective": objective,
+                    **configuration,
+                }
+            )
+            context.engagements[engagement_id] = updated
+            return updated
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [project],
+            engagement_loader=lambda _project_id: [context.engagements[
+                engagement.engagement_id
+            ]],
+            engagement_updater=update_engagement,
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#nav-engagements")
+            await pilot.click("#engagement-edit")
+            app.query_one("#engagement-name", Input).value = "After campaign edit"
+            app.query_one("#engagement-objective", Input).value = "Updated objective"
+            app.query_one("#engagement-profile", Select).value = "hybrid"
+            app.query_one("#engagement-mode", Select).value = "automated"
+            app.query_one("#engagement-scope-mode", Select).value = "scoped"
+            app.query_one("#engagement-impact", Select).value = "active"
+            await pilot.click("#engagement-save")
+            await pilot.pause()
+            assert updates[0][:3] == (
+                "engagement-edit-2",
+                "After campaign edit",
+                "Updated objective",
+            )
+            assert updates[0][3] == {
+                "assessment_profile": "hybrid",
+                "operating_mode": "automated",
+                "scope_mode": "scoped",
+                "execution_impact_profile": "active",
+            }
+            assert app.active_engagement.name == "After campaign edit"
+            assert app.active_engagement.scope == {"include": ["192.0.2.20"]}
+            assert app.active_engagement.stealth_strategy_version == 3
+            details = app.query_one("#engagement-details", Static).render().plain
+            assert "After campaign edit" in details
+            assert "hybrid" in details
+            assert app.query_one("#engagement-form").has_class("hidden")
+            assert app.notice == "Engagement updated: After campaign edit"
+
+    asyncio.run(scenario())

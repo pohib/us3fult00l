@@ -2920,6 +2920,48 @@ def create_project(name: str, description: str | None = None) -> ProjectRecord:
     return project
 
 
+def update_project(
+    project_id: str,
+    name: str,
+    description: str | None = None,
+) -> ProjectRecord:
+    """Update editable project metadata while preserving its lifecycle state."""
+    existing = get_project(project_id)
+    if existing is None:
+        raise ValueError(f"Unknown project: {project_id}")
+    if existing.status != "active":
+        raise ValueError("Archived projects are read-only")
+    now = datetime.now(UTC)
+    updated = ProjectRecord.model_validate(
+        {
+            **existing.model_dump(mode="python"),
+            "name": name.strip(),
+            "description": description.strip() if description else None,
+            "updated_at": now,
+        }
+    )
+    with _connect() as connection:
+        current = connection.execute(
+            "SELECT status FROM projects WHERE project_id = ?",
+            (project_id,),
+        ).fetchone()
+        if current is None:
+            raise ValueError(f"Unknown project: {project_id}")
+        if current["status"] != "active":
+            raise ValueError("Archived projects are read-only")
+        connection.execute(
+            "UPDATE projects SET name = ?, description = ?, updated_at = ? "
+            "WHERE project_id = ?",
+            (
+                updated.name,
+                updated.description,
+                now.isoformat(),
+                project_id,
+            ),
+        )
+    return updated
+
+
 def get_project(project_id: str) -> ProjectRecord | None:
     """Load one project by its stable identifier."""
     with _connect() as connection:
@@ -3173,6 +3215,61 @@ def list_engagement_stealth_strategy_events(
         for row in rows
     ]
 
+
+
+def update_engagement(
+    engagement_id: str,
+    name: str,
+    objective: str = "",
+    assessment_profile: Literal["black_box", "gray_box", "white_box", "hybrid"] = "black_box",
+    operating_mode: Literal["manual", "assisted", "automated"] = "manual",
+    scope_mode: Literal["scoped", "unscoped"] = "scoped",
+    execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"] = "passive",
+) -> EngagementRecord:
+    """Update campaign metadata without rewriting scope or assessment history."""
+    existing = get_engagement(engagement_id)
+    if existing is None:
+        raise ValueError(f"Unknown engagement: {engagement_id}")
+    if existing.status != "active":
+        raise ValueError("Only active engagements can be edited")
+    now = datetime.now(UTC)
+    updated = EngagementRecord.model_validate(
+        {
+            **existing.model_dump(mode="python"),
+            "name": name.strip(),
+            "objective": objective.strip(),
+            "assessment_profile": assessment_profile,
+            "operating_mode": operating_mode,
+            "scope_mode": scope_mode,
+            "execution_impact_profile": execution_impact_profile,
+            "updated_at": now,
+        }
+    )
+    with _connect() as connection:
+        current = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+        if current is None:
+            raise ValueError(f"Unknown engagement: {engagement_id}")
+        if current["status"] != "active":
+            raise ValueError("Only active engagements can be edited")
+        connection.execute(
+            "UPDATE engagements SET name = ?, objective = ?, assessment_profile = ?, "
+            "operating_mode = ?, scope_mode = ?, execution_impact_profile = ?, "
+            "updated_at = ? WHERE engagement_id = ?",
+            (
+                updated.name,
+                updated.objective,
+                updated.assessment_profile,
+                updated.operating_mode,
+                updated.scope_mode,
+                updated.execution_impact_profile,
+                now.isoformat(),
+                engagement_id,
+            ),
+        )
+    return updated
 
 
 def list_engagements(project_id: str | None = None) -> list[EngagementRecord]:

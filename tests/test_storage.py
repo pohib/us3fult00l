@@ -56,8 +56,10 @@ from vre.storage import (
     save_scope_policy,
     set_engagement_status,
     set_project_status,
+    update_engagement,
     update_engagement_stealth_strategy,
     update_finding_status,
+    update_project,
     update_recommendation_status,
 )
 
@@ -2052,3 +2054,96 @@ def test_kubernetes_assessment_history_is_immutable_and_engagement_scoped() -> N
         str(uuid4()), saved["analysis_id"]
     ) is None
 
+
+
+
+def test_project_and_engagement_metadata_updates_preserve_assessment_state() -> None:
+    project = create_project("Original project", "Original description")
+    engagement = create_engagement(
+        project.project_id,
+        "Original campaign",
+        "Original objective",
+        assessment_profile="gray_box",
+        operating_mode="assisted",
+        scope_mode="unscoped",
+        execution_impact_profile="low_impact",
+        scope={"include": ["192.0.2.10"]},
+    )
+
+    updated_project = update_project(
+        project.project_id,
+        "  Updated project  ",
+        "  Updated description  ",
+    )
+    persisted_project = get_project(project.project_id)
+    assert persisted_project is not None
+    assert updated_project.name == persisted_project.name == "Updated project"
+    assert updated_project.description == "Updated description"
+    assert updated_project.status == project.status
+    assert updated_project.created_at == project.created_at
+    assert updated_project.updated_at > project.updated_at
+
+    updated_engagement = update_engagement(
+        engagement.engagement_id,
+        "  Updated campaign  ",
+        "  Updated objective  ",
+        assessment_profile="hybrid",
+        operating_mode="automated",
+        scope_mode="scoped",
+        execution_impact_profile="active",
+    )
+    persisted_engagement = get_engagement(engagement.engagement_id)
+    assert persisted_engagement is not None
+    assert updated_engagement.name == persisted_engagement.name == "Updated campaign"
+    assert updated_engagement.objective == "Updated objective"
+    assert updated_engagement.assessment_profile == "hybrid"
+    assert updated_engagement.operating_mode == "automated"
+    assert updated_engagement.scope_mode == "scoped"
+    assert updated_engagement.execution_impact_profile == "active"
+    assert updated_engagement.status == engagement.status
+    assert updated_engagement.scope == engagement.scope
+    assert updated_engagement.stealth_strategy == engagement.stealth_strategy
+    assert (
+        updated_engagement.stealth_strategy_version
+        == engagement.stealth_strategy_version
+    )
+    assert updated_engagement.lifecycle_entry_point == engagement.lifecycle_entry_point
+    assert updated_engagement.created_at == engagement.created_at
+    assert updated_engagement.updated_at > engagement.updated_at
+
+
+def test_project_and_engagement_metadata_updates_validate_and_respect_lifecycle() -> None:
+    project = create_project("Update validation project")
+    engagement = create_engagement(project.project_id, "Update validation campaign")
+
+    with pytest.raises(ValueError):
+        update_project(project.project_id, "   ")
+    with pytest.raises(ValueError):
+        update_project(project.project_id, "P" * 121)
+    with pytest.raises(ValueError, match="Unknown project"):
+        update_project(str(uuid4()), "Unknown")
+
+    with pytest.raises(ValueError):
+        update_engagement(engagement.engagement_id, "   ")
+    with pytest.raises(ValueError, match="Unknown engagement"):
+        update_engagement(str(uuid4()), "Unknown")
+    with pytest.raises(ValueError):
+        update_engagement(
+            engagement.engagement_id,
+            "Invalid profile",
+            assessment_profile="invalid",
+        )
+    with pytest.raises(ValueError):
+        update_engagement(
+            engagement.engagement_id,
+            "Valid name",
+            objective="O" * 2001,
+        )
+
+    set_engagement_status(engagement.engagement_id, "closed")
+    with pytest.raises(ValueError, match="Only active engagements"):
+        update_engagement(engagement.engagement_id, "Closed campaign")
+
+    set_project_status(project.project_id, "archived")
+    with pytest.raises(ValueError, match="Archived projects are read-only"):
+        update_project(project.project_id, "Archived project")
