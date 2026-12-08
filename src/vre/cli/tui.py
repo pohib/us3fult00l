@@ -600,6 +600,11 @@ _RU = {
     "Destination .dump file path": "Путь к файлу резервной копии .dump",
     "Type BACKUP to confirm": "Введите BACKUP для подтверждения",
     "Create PostgreSQL backup": "Создать резервную копию PostgreSQL",
+    "Verify backup": "Проверить резервную копию",
+    "Backup archive verified": "Архив резервной копии проверен",
+    "Backup verification failed": "Ошибка проверки резервной копии",
+    "Backup archive verification completed.": "Проверка архива резервной копии завершена.",
+    "Choose a backup file to verify.": "Выберите файл резервной копии для проверки.",
     "Backup created": "Резервная копия создана", "Backup failed": "Ошибка резервного копирования",
     "Type BACKUP to confirm database backup creation.": (
         "Введите BACKUP для подтверждения создания резервной копии."
@@ -796,6 +801,7 @@ class OperatorWorkspaceApp(App[None]):
         timeline_loader: Callable[..., Sequence[Any]] | None = None,
         knowledge_base_factory: Callable[[], Any] | None = None,
         backup_creator: Callable[[str, str], Any] | None = None,
+        backup_verifier: Callable[[str], Any] | None = None,
     ) -> None:
         super().__init__()
         from vre.application.assessment import import_scan_report_file
@@ -945,9 +951,10 @@ class OperatorWorkspaceApp(App[None]):
         from vre.knowledge_base import KnowledgeBase
         self.knowledge_base_factory = knowledge_base_factory or KnowledgeBase
         self._knowledge_base: Any | None = None
-        from vre.application.backup import create_postgres_backup
+        from vre.application.backup import create_postgres_backup, verify_postgres_backup
         from vre.config import settings
         self.backup_creator = backup_creator or create_postgres_backup
+        self.backup_verifier = backup_verifier or verify_postgres_backup
         self.database_url = settings.database_url
         self.selected_report_id: int | None = None
         self.selected_timeline_event_id: str | None = None
@@ -1782,8 +1789,10 @@ class OperatorWorkspaceApp(App[None]):
                         id="backup-path")
                     yield Input(placeholder=self._tr("Type BACKUP to confirm"),
                         id="backup-confirm")
-                    yield Button(self._tr("Create PostgreSQL backup"), id="backup-create",
-                        variant="warning")
+                    with Horizontal():
+                        yield Button(self._tr("Create PostgreSQL backup"), id="backup-create",
+                            variant="warning")
+                        yield Button(self._tr("Verify backup"), id="backup-verify")
                     yield Static("", id="backup-summary")
                 with Vertical(id="help-view", classes="hidden"):
                     yield Label(self._tr("Help & keyboard shortcuts"), id="help-title",
@@ -3139,6 +3148,23 @@ class OperatorWorkspaceApp(App[None]):
             )
             self._set_notice(f"{self._tr('Backup failed')}: {exc}")
 
+    def _verify_backup(self) -> None:
+        source = self.query_one("#backup-path", Input).value.strip()
+        if not source:
+            self._set_notice(self._tr("Choose a backup file to verify."))
+            return
+        try:
+            verified = self.backup_verifier(source)
+            self.query_one("#backup-summary", Static).update(
+                f"{self._tr('Backup archive verified')}: {verified}"
+            )
+            self._set_notice(self._tr("Backup archive verification completed."))
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.query_one("#backup-summary", Static).update(
+                f"{self._tr('Backup verification failed')}: {exc}"
+            )
+            self._set_notice(f"{self._tr('Backup verification failed')}: {exc}")
+
     def _save_workspace_settings(self) -> None:
         theme = str(self.query_one("#settings-theme", Select).value)
         output_style = str(self.query_one("#settings-output-style", Select).value)
@@ -3443,7 +3469,7 @@ class OperatorWorkspaceApp(App[None]):
             "timeline-refresh": "Refresh timeline", "kb-search-button": "Search",
             "kb-validate": "Validate Knowledge Base", "adapters-refresh": "Refresh adapters",
             "diagnostics-run": "Run diagnostics", "backup-create": "Create PostgreSQL backup",
-            "settings-save": "Save workspace settings",
+            "backup-verify": "Verify backup", "settings-save": "Save workspace settings",
         }
         for widget_id, label in labels.items():
             self.query_one(f"#{widget_id}", Button).label = self._tr(label)
@@ -3921,6 +3947,8 @@ class OperatorWorkspaceApp(App[None]):
             self._run_diagnostics()
         elif button_id == "backup-create":
             self._create_backup()
+        elif button_id == "backup-verify":
+            self._verify_backup()
         elif button_id == "settings-save":
             self._save_workspace_settings()
         elif button_id == "nav-scope":
