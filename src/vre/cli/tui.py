@@ -92,8 +92,11 @@ class OperatorWorkspaceApp(App[None]):
             lambda project_id: list_engagements(project_id=project_id)
         )
         self.engagement_creator = engagement_creator or (
-            lambda project_id, name, objective: create_engagement(
-                project_id, name, objective=objective
+            lambda project_id, name, objective, **configuration: create_engagement(
+                project_id,
+                name,
+                objective=objective,
+                **configuration,
             )
         )
         self.engagement_status_setter = (
@@ -316,7 +319,7 @@ class OperatorWorkspaceApp(App[None]):
             )
         self.query_one("#engagement-details", Static).update(
             f"Project: {self.active_project.name}\n"
-            "Select an engagement row to activate it."
+            "Select an engagement row to view its configuration."
         )
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
@@ -360,6 +363,16 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_engagement_id = str(selected.engagement.engagement_id)
         self._update_context_label()
         self._refresh_dashboard()
+        self.query_one("#engagement-details", Static).update(
+            f"Project: {selected.project.name}\n"
+            f"Engagement: {selected.engagement.name}\n"
+            f"Status: {selected.engagement.status}\n"
+            f"Objective: {selected.engagement.objective or '—'}\n"
+            f"Assessment: {selected.engagement.assessment_profile}\n"
+            f"Operating mode: {selected.engagement.operating_mode}\n"
+            f"Scope mode: {selected.engagement.scope_mode}\n"
+            f"Execution impact: {selected.engagement.execution_impact_profile}"
+        )
         self._set_notice(f"Selected engagement: {selected.engagement.name}")
 
     def _show_view(self, view: str) -> None:
@@ -522,6 +535,16 @@ class OperatorWorkspaceApp(App[None]):
         self._update_context_label()
         self._refresh_engagements()
         self._refresh_dashboard()
+        self.query_one("#engagement-details", Static).update(
+            f"Project: {selected.project.name}\n"
+            f"Engagement: {selected.engagement.name}\n"
+            f"Status: {selected.engagement.status}\n"
+            f"Objective: {selected.engagement.objective or '—'}\n"
+            f"Assessment: {selected.engagement.assessment_profile}\n"
+            f"Operating mode: {selected.engagement.operating_mode}\n"
+            f"Scope mode: {selected.engagement.scope_mode}\n"
+            f"Execution impact: {selected.engagement.execution_impact_profile}"
+        )
         self._set_notice(f"Created and selected engagement: {engagement.name}")
 
     def _close_active_engagement(self) -> None:

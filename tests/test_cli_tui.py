@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
-from textual.widgets import DataTable, Input
+from textual.widgets import DataTable, Input, Static
 
 from vre.cli.tui import OperatorWorkspaceApp
 
@@ -246,6 +246,9 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
             assert app.active_engagement is not None
             assert app.active_engagement.engagement_id == "engagement-1"
             assert context.engagement.engagement_id == "engagement-1"
+            details = app.query_one("#engagement-details", Static).render()
+            assert "Assessment: black_box" in str(details)
+            assert "Execution impact: passive" in str(details)
             assert app.notice == "Created and selected engagement: Pilot eng"
 
     asyncio.run(scenario())
