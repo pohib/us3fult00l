@@ -2515,11 +2515,15 @@ class OperatorWorkspaceApp(App[None]):
         select = self.query_one("#tasks-select", Select)
         if engagement_id is None:
             select.set_options([])
+            self.selected_task_id = None
+            self.query_one("#tasks-overview", Static).update("")
             self.query_one("#tasks-detail", Static).update(
                 self._tr("Select an active Engagement to view its Tasks.")
             )
+            self.query_one("#tasks-result", Static).update("")
             self.query_one("#tasks-events", Static).update("")
             self.query_one("#tasks-artifacts", Static).update("")
+            self.query_one("#tasks-apply", Button).disabled = True
             return
         try:
             from vre.core.tasks import TaskStatus
