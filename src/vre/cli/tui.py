@@ -1875,14 +1875,14 @@ class OperatorWorkspaceApp(App[None]):
         recommendation = record.recommendation
         self.query_one("#recommendation-details", Static).update(
             f"{recommendation.objective}\n"
-            f"Priority: {self._tr(recommendation.priority)} · Target: {recommendation.target}\n"
-            f"Reason: {recommendation.reason}\nTool: {recommendation.tool} "
-            f"({recommendation.tool_integration_level or 'integration maturity unknown'})\n"
-            f"Tool selection: {recommendation.tool_selection_reason or '—'}\n"
-            f"Constraints: {', '.join(recommendation.tool_constraints) or '—'}\n"
-            f"Missing data: {', '.join(recommendation.missing_data) or '—'}\n"
-            f"Expected evidence: {recommendation.expected_evidence}\n"
-            f"Next action: {recommendation.next_action}"
+            f"{self._tr('Priority')}: {self._tr(recommendation.priority)} · {self._tr('Target')}: {recommendation.target}\n"
+            f"{self._tr('Reason')}: {recommendation.reason}\n{self._tr('Tool')}: {recommendation.tool} "
+            f"({self._tr(recommendation.tool_integration_level or 'integration maturity unknown')})\n"
+            f"{self._tr('Tool selection')}: {recommendation.tool_selection_reason or '—'}\n"
+            f"{self._tr('Constraints')}: {', '.join(recommendation.tool_constraints) or '—'}\n"
+            f"{self._tr('Missing data')}: {', '.join(recommendation.missing_data) or '—'}\n"
+            f"{self._tr('Expected evidence')}: {recommendation.expected_evidence}\n"
+            f"{self._tr('Next action')}: {recommendation.next_action}"
         )
         self.query_one("#recommendation-status", Select).value = recommendation.status
         self.query_one("#recommendation-update", Button).disabled = False
