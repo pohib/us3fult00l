@@ -1865,6 +1865,7 @@ Order/dependency: finish UX-CLI-1 through UX-CLI-6 and establish full feature pa
 ### Native Textual Project and Engagement workflows — 2026-12-08
 
 - [x] Add Project archive action backed by the shared storage lifecycle API; preserve the storage rule that every active Engagement must be closed before its Project can be archived.
+- [x] Add consistent keyboard shortcuts for Dashboard, Projects, Engagements, and Settings, with Pilot coverage for view transitions.
 - [x] Clear the persisted active workspace context after a successful Project archive; retain the active context when archival is rejected.
 - [x] Add Engagement listing, creation, selection, and close actions to the Textual workspace.
 - [x] Route Project and Engagement selection through the shared `WorkspaceContextService`, retaining its Project ownership validation.
