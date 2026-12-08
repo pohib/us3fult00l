@@ -1356,6 +1356,436 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_stealth_history()
         self._set_notice(f"{self._tr('Selected engagement')}: {selected.engagement.name}")
 
+    def _refresh_planner_operation_options(self) -> None:
+        operations = self.operation_loader()
+        self._set_select_options_preserving_value(
+            self.query_one("#planner-operation", Select),
+            [(str(item["title"]), str(item["operation_id"])) for item in operations],
+        )
+        self._configure_planner_operation()
+
+    def _refresh_planner_tool_options(self) -> None:
+        tools = self.tool_registry.list()
+        self._set_select_options_preserving_value(
+            self.query_one("#planner-tool-select", Select),
+            [(f"{item.display_name} ({item.tool_id})", item.tool_id) for item in tools],
+        )
+
+    def _configure_planner_operation(self) -> None:
+        selected = self.query_one("#planner-operation", Select).value
+        operation = next(
+            (item for item in self.operation_loader()
+             if item["operation_id"] == selected),
+            None,
+        )
+        entry_points = list(operation["entry_points"]) if operation else []
+        self._set_select_options_preserving_value(
+            self.query_one("#planner-entry-point", Select),
+            [(self._tr(str(value)), str(value)) for value in entry_points],
+        )
+        requirements = [
+            item for item in (operation or {}).get("prerequisites", [])
+            if item.get("kind") == "input"
+        ]
+        for index in range(4):
+            field = self.query_one(f"#planner-input-{index}", Input)
+            if index < len(requirements):
+                requirement = requirements[index]
+                field.display = True
+                field.placeholder = (
+                    f"{requirement['key']}: {requirement['description']}"
+                )
+            else:
+                field.value = ""
+                field.display = False
+        self.pending_operation_plan = None
+        self.query_one("#planner-save", Button).disabled = True
+        self.query_one("#planner-preview-details", Static).update(
+            self._tr("Complete the required inputs, then preview the plan.")
+        )
+
+    def _refresh_planner(self) -> None:
+        if self._require_active_engagement() is None:
+            self.query_one("#planner-history-table", DataTable).clear()
+            self.query_one("#planner-plan-select", Select).set_options([])
+            self.query_one("#planner-preview-details", Static).update(
+                self._tr("Select an active Engagement before planning.")
+            )
+            return
+        self._refresh_planner_operation_options()
+        self._refresh_planner_tool_options()
+        self._refresh_planner_history()
+
+    def _refresh_planner_history(self) -> None:
+        table = self.query_one("#planner-history-table", DataTable)
+        table.clear()
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            self.query_one("#planner-plan-select", Select).set_options([])
+            return
+        plans = self.operation_plan_history_loader(engagement_id, limit=100)
+        options: list[tuple[str, str]] = []
+        for plan in plans:
+            plan_id = str(plan["plan_id"])
+            status = str(plan.get("plan", {}).get("status", "unknown"))
+            operation_id = str(plan.get("operation_id", "unknown"))
+            entry_point = str(plan.get("entry_point", "unknown"))
+            created = str(plan.get("created_at", ""))
+            digest = str(plan.get("plan_sha256", ""))
+            table.add_row(
+                created, operation_id, entry_point, status,
+                digest[:12] if digest else "—",
+                key=plan_id,
+            )
+            options.append((f"{operation_id} · {created} · {status}", plan_id))
+        self._set_select_options_preserving_value(
+            self.query_one("#planner-plan-select", Select), options
+        )
+
+    def _preview_operation_plan(self, *, save: bool = False) -> None:
+        engagement = self._require_active_engagement()
+        if engagement is None:
+            return
+        if engagement.status != "active":
+            self._set_notice(self._tr("Operations require an active Engagement."))
+            return
+        operation_id = self.query_one("#planner-operation", Select).value
+        entry_point = self.query_one("#planner-entry-point", Select).value
+        operation = next(
+            (item for item in self.operation_loader()
+             if item["operation_id"] == operation_id),
+            None,
+        )
+        if operation is None or not entry_point:
+            self._set_notice(self._tr("Choose an operation and a compatible entry point."))
+            return
+        inputs: dict[str, Any] = {}
+        input_requirements = [
+            item for item in operation["prerequisites"] if item.get("kind") == "input"
+        ]
+        for index, requirement in enumerate(input_requirements[:4]):
+            value = self.query_one(f"#planner-input-{index}", Input).value.strip()
+            if value:
+                inputs[str(requirement["key"])] = value
+        try:
+            engagement_id = str(engagement.engagement_id)
+            verified = self.operation_evidence_resolver(
+                engagement_id, [],
+                load_kubernetes_analysis=self.kubernetes_analysis_loader,
+            )
+            reviewed = self.operation_reviewed_evidence_loader(engagement_id)
+            for category, record in reviewed.items():
+                current = verified.setdefault(
+                    category, {"resolver": "combined_verified_sources", "sources": []}
+                )
+                current["sources"].extend(record["sources"])
+            plan = self.operation_plan_builder(
+                engagement=engagement.model_dump(mode="json"),
+                operation_id=str(operation_id),
+                entry_point=str(entry_point),
+                inputs=inputs,
+                evidence=(),
+                verified_evidence=verified,
+            )
+            self.pending_operation_plan = plan
+            self.pending_operation_request = {
+                "operation_id": str(operation_id),
+                "entry_point": str(entry_point),
+                "inputs": inputs,
+                "evidence": [],
+                "evidence_sources": [],
+            }
+            missing = plan.get("missing_prerequisites", [])
+            lines = [
+                f"{self._tr('Status')}: {self._tr(str(plan.get('status', 'unknown')))}",
+                f"{self._tr('Operation')}: {operation_id}",
+                f"{self._tr('Phase')}: {plan.get('selected_phase')}",
+                f"{self._tr('Entry point')}: {entry_point}",
+                f"{self._tr('Assessment profile compatible')}: "
+                f"{plan.get('assessment_profile_compatible')}",
+                f"{self._tr('Impact profile allows action')}: "
+                f"{plan.get('impact_profile_allows_action')}",
+                f"{self._tr('Stealth Strategy version')}: "
+                f"{plan.get('stealth_strategy_version')}",
+                f"{self._tr('Verified evidence')}: "
+                f"{len(plan.get('verified_evidence', []))}",
+                f"{self._tr('Missing prerequisites')}:",
+            ]
+            lines.extend(
+                f"  • {item.get('kind')}: {item.get('key')} — {item.get('description')}"
+                for item in missing
+            )
+            if not missing:
+                lines.append(f"  {self._tr('None')}")
+            for item in plan.get("unverified_evidence_claims", []):
+                lines.append(
+                    f"{self._tr('Unverified claim (not accepted)')}: {item.get('key')}"
+                )
+            for branch in plan.get("suggested_branches", []):
+                candidate = branch.get("operation", {})
+                lines.append(
+                    f"{self._tr('Prerequisite operation')}: "
+                    f"{candidate.get('title')} [{candidate.get('operation_id')}]"
+                )
+            for candidate in plan.get("forward_candidates", []):
+                lines.append(
+                    f"{self._tr('Next possible operation')}: {candidate.get('title')} "
+                    f"({candidate.get('status_after_selected_result')})"
+                )
+            self.query_one("#planner-preview-details", Static).update("\\n".join(lines))
+            self.query_one("#planner-save", Button).disabled = False
+            if save:
+                stored = self.operation_plan_saver(
+                    engagement_id,
+                    request=self.pending_operation_request,
+                    plan=plan,
+                    created_by="operator",
+                )
+                self._set_notice(
+                    f"{self._tr('Plan saved')}: {stored['plan_id']} · "
+                    f"SHA-256 {str(stored['plan_sha256'])[:16]}"
+                )
+                self.pending_operation_plan = None
+                self.query_one("#planner-save", Button).disabled = True
+                self._refresh_planner_history()
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self._set_notice(f"{self._tr('Operation plan could not be built')}: {exc}")
+
+    def _select_operation_plan(self, plan_id: str) -> None:
+        self.selected_operation_plan_id = plan_id
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            return
+        try:
+            stored = get_core_operation_plan(engagement_id, plan_id)
+            if stored is None:
+                self._set_notice(self._tr("Selected plan could not be loaded."))
+                return
+            request = stored.get("request", {})
+            inputs = request.get("inputs", {}) if isinstance(request, dict) else {}
+            operation = next(
+                item for item in self.operation_loader()
+                if item["operation_id"] == stored["operation_id"]
+            )
+            domain_target = {
+                "network": "target", "web_api": "base_url", "source": "source_ref",
+                "kubernetes": "cluster_id",
+            }.get(str(operation["domain"]), "")
+            default_target = str(inputs.get(domain_target, "")) if domain_target else ""
+            self.query_one("#planner-target", Input).value = default_target
+            results = self.operation_task_results_loader(engagement_id, plan_id)
+            result_lines = []
+            artifacts: list[dict[str, Any]] = []
+            for result in results:
+                result_lines.append(
+                    f"Task {result['task_id']} · {result['status']} · "
+                    f"{result['target']} · {result['tool_id']} · "
+                    f"{result['result_provenance_status']}"
+                )
+                for artifact in result.get("artifacts", []):
+                    artifacts.append(artifact)
+                    result_lines.append(
+                        f"  Artifact {artifact['name']} · SHA-256 verified · "
+                        "semantic review required"
+                    )
+            if not results:
+                result_lines.append(self._tr("No Task results are linked to this plan."))
+            self.query_one("#planner-task-results", Static).update("\\n".join(result_lines))
+            self._planner_artifacts = artifacts
+            self._set_select_options_preserving_value(
+                self.query_one("#planner-artifact-select", Select),
+                [(f"{item['name']} · {item['artifact_id']}", str(item["artifact_id"]))
+                 for item in artifacts],
+            )
+            self._refresh_artifact_review_history(plan_id)
+        except (OSError, RuntimeError, ValueError, StopIteration) as exc:
+            self._set_notice(f"{self._tr('Plan details could not be loaded')}: {exc}")
+
+    def _refresh_artifact_review_history(self, plan_id: str) -> None:
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            return
+        reviews = self.operation_review_history_loader(engagement_id, plan_id)
+        if not reviews:
+            rendered = self._tr("No artifact reviews have been recorded.")
+        else:
+            rendered = "\\n".join(
+                f"{item.get('decision')} · {item.get('artifact_id')} · "
+                f"{item.get('actor')} · {item.get('rationale')}"
+                for item in reviews
+            )
+        self.query_one("#planner-review-history", Static).update(rendered)
+
+    def _handoff_operation_plan(self) -> None:
+        engagement = self._require_active_engagement()
+        plan_id = self.query_one("#planner-plan-select", Select).value
+        if engagement is None or not plan_id:
+            self._set_notice(self._tr("Select an active Engagement and saved plan."))
+            return
+        if self.query_one("#planner-handoff-confirm", Input).value.strip() != "HANDOFF":
+            self._set_notice(self._tr("Type HANDOFF exactly; no Task was created."))
+            return
+        target = self.query_one("#planner-target", Input).value.strip()
+        tool_id = self.query_one("#planner-tool-select", Select).value
+        actor = self.query_one("#planner-actor", Input).value.strip()
+        if not target or not tool_id or not actor:
+            self._set_notice(self._tr("Task target, tool and actor are required."))
+            return
+        try:
+            engagement_id = str(engagement.engagement_id)
+            stored = get_core_operation_plan(engagement_id, str(plan_id))
+            if stored is None:
+                raise ValueError("Selected plan is unavailable.")
+            result = self.operation_handoff(
+                engagement_id=engagement_id,
+                engagement=engagement,
+                stored_plan=stored,
+                target=target,
+                tool_id=str(tool_id),
+                idempotency_key=f"aptt-tui-{uuid4()}",
+                created_by=actor,
+                approval_required=(
+                    self.query_one("#planner-approval", Select).value == "true"
+                ),
+                third_party={
+                    "true": True, "false": False, "unknown": None
+                }[str(self.query_one("#planner-third-party", Select).value)],
+            )
+            self.query_one("#planner-handoff-confirm", Input).value = ""
+            self._set_notice(
+                f"{self._tr('Task created; execution was not started')}: "
+                f"{result['task']['task_id']} · {result['task']['status']}"
+            )
+            self._select_operation_plan(str(plan_id))
+        except (OSError, RuntimeError, ValueError, KeyError) as exc:
+            self._set_notice(f"{self._tr('Task handoff failed')}: {exc}")
+
+    def _save_operation_artifact_review(self) -> None:
+        engagement_id = self._active_engagement_id()
+        plan_id = self.query_one("#planner-plan-select", Select).value
+        artifact_id = self.query_one("#planner-artifact-select", Select).value
+        decision = self.query_one("#planner-review-decision", Select).value
+        actor = self.query_one("#planner-review-actor", Input).value.strip()
+        rationale = self.query_one("#planner-review-rationale", Input).value.strip()
+        confirmation = self.query_one("#planner-review-confirm", Input).value.strip()
+        if not engagement_id or not plan_id or not artifact_id:
+            self._set_notice(self._tr("Select a saved plan and verified artifact first."))
+            return
+        if not actor or not rationale:
+            self._set_notice(self._tr("Reviewer and rationale are required."))
+            return
+        if confirmation != "REVIEW":
+            self._set_notice(self._tr("Type REVIEW exactly; no review was recorded."))
+            return
+        try:
+            stored = get_core_operation_plan(engagement_id, str(plan_id))
+            if stored is None:
+                raise ValueError("Selected plan is unavailable.")
+            operation = next(
+                item for item in self.operation_loader()
+                if item["operation_id"] == stored["operation_id"]
+            )
+            categories = list(operation["expected_evidence"])
+            category = self.query_one("#planner-evidence-category", Select).value
+            if decision == "accepted" and category not in categories:
+                self._set_notice(self._tr("Choose an allowed evidence category."))
+                return
+            review = self.operation_artifact_reviewer(
+                engagement_id, str(plan_id), str(artifact_id),
+                decision=str(decision),
+                evidence_category=str(category) if decision == "accepted" else None,
+                allowed_categories=categories,
+                actor=actor,
+                rationale=rationale,
+            )
+            self.query_one("#planner-review-confirm", Input).value = ""
+            self._set_notice(f"{self._tr('Artifact review recorded')}: {review['review_id']}")
+            self._select_operation_plan(str(plan_id))
+        except (OSError, RuntimeError, ValueError, KeyError, StopIteration) as exc:
+            self._set_notice(f"{self._tr('Artifact review failed')}: {exc}")
+
+    def _refresh_tools_catalog(self, query: str = "") -> None:
+        table = self.query_one("#tools-table", DataTable)
+        table.clear()
+        normalized = query.strip().casefold()
+        for item in self.tool_registry.list():
+            searchable = " ".join((
+                item.display_name, item.tool_id, *item.domains, *item.actions,
+                *item.supported_platforms, *item.import_formats,
+            )).casefold()
+            if normalized and normalized not in searchable:
+                continue
+            table.add_row(
+                item.display_name,
+                item.integration_level,
+                "Yes" if item.execution_adapter else "No",
+                ", ".join(item.domains),
+                ", ".join(item.supported_platforms),
+                key=item.tool_id,
+            )
+        self.query_one("#tools-nmap-prepare", Button).disabled = (
+            self.selected_tool_id != "nmap"
+            or not any(
+                item.tool_id == "nmap" and item.execution_adapter
+                for item in self.tool_registry.list()
+            )
+        )
+
+    def _select_tool(self, tool_id: str) -> None:
+        item = next(
+            (candidate for candidate in self.tool_registry.list()
+             if candidate.tool_id == tool_id),
+            None,
+        )
+        if item is None:
+            return
+        self.selected_tool_id = tool_id
+        self.query_one("#tools-details", Static).update(
+            f"{item.display_name} ({item.tool_id})\\n"
+            f"Integration: {item.integration_level}\\n"
+            f"Execution adapter: {'available' if item.execution_adapter else 'not available'}\\n"
+            f"Domains: {', '.join(item.domains)}\\n"
+            f"Actions: {', '.join(item.actions)}\\n"
+            f"Platforms: {', '.join(item.supported_platforms)}\\n"
+            f"Import formats: {', '.join(item.import_formats) or 'None'}\\n"
+            f"Output formats: {', '.join(item.output_formats) or 'Not declared'}\\n"
+            f"Limitations: {item.notes or 'No additional notes.'}\\n"
+            "Catalog presence does not imply execution support."
+        )
+        self._refresh_tools_catalog(self.query_one("#tools-search", Input).value)
+
+    def _prepare_nmap_tool_task(self) -> None:
+        if self.selected_tool_id != "nmap":
+            self._set_notice(self._tr("Select the Nmap capability first."))
+            return
+        self._set_notice(
+            self._tr("Nmap task preparation is available through the Task Manager preflight; "
+                     "direct execution is not performed from the tool catalog.")
+        )
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "planner-operation":
+            self._configure_planner_operation()
+        elif event.select.id == "planner-plan-select" and event.value:
+            self._select_operation_plan(str(event.value))
+        elif event.select.id == "planner-review-decision":
+            accepted = event.value == "accepted"
+            self.query_one("#planner-evidence-category", Select).display = accepted
+            if accepted:
+                plan_id = self.query_one("#planner-plan-select", Select).value
+                engagement_id = self._active_engagement_id()
+                if plan_id and engagement_id:
+                    stored = get_core_operation_plan(engagement_id, str(plan_id))
+                    if stored is not None:
+                        operation = next(
+                            item for item in self.operation_loader()
+                            if item["operation_id"] == stored["operation_id"]
+                        )
+                        self._set_select_options_preserving_value(
+                            self.query_one("#planner-evidence-category", Select),
+                            [(value, value) for value in operation["expected_evidence"]],
+                        )
+
     def _show_view(self, view: str) -> None:
         views = {
             "dashboard": "#dashboard-view",
