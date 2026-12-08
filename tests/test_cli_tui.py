@@ -709,3 +709,35 @@ def test_textual_engagement_metadata_edit_preserves_scope_and_updates_configurat
             assert app.notice == "Engagement updated: After campaign edit"
 
     asyncio.run(scenario())
+
+
+
+def test_language_preference_save_failure_rolls_back_selector(tmp_path) -> None:
+    class _FailingPreferencesStore:
+        def load_language(self) -> str:
+            return "en"
+
+        def save_language(self, _language: str) -> None:
+            raise OSError("settings directory is read-only")
+
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            preferences_store=_FailingPreferencesStore(),
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#nav-settings")
+            selector = app.query_one("#language-select", Select)
+            await pilot.click("#language-select")
+            await pilot.press("down", "enter")
+            await pilot.pause()
+            assert app.language == "en"
+            assert selector.value == "en"
+            assert not selector.expanded
+            assert app.notice == (
+                "Language preference could not be saved: "
+                "settings directory is read-only"
+            )
+
+    asyncio.run(scenario())
