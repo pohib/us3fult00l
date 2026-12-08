@@ -69,7 +69,7 @@ def test_textual_workspace_navigation_and_project_creation() -> None:
             project_loader=lambda: projects,
             project_creator=create,
         )
-        async with app.run_test() as pilot:
+        async with app.run_test(size=(120, 40)) as pilot:
             await pilot.click("#nav-projects")
             await pilot.click("#project-new")
             await pilot.click("#project-name")
@@ -190,7 +190,8 @@ def test_textual_project_archive_preserves_context_when_engagements_block_it() -
     asyncio.run(scenario())
 
 
-def test_textual_engagement_creation_requires_active_project_and_selects_new_record() -> None:
+def test_textual_engagement_creation_requires_active_project_and_selects_new_record(
+) -> None:
     async def scenario() -> None:
         context = _ContextService()
         created = []

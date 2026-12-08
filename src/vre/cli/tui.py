@@ -40,7 +40,7 @@ class OperatorWorkspaceApp(App[None]):
         overflow-y: auto;
     }
     #sidebar Button { width: 100%; margin-bottom: 1; }
-    #main { width: 1fr; height: 1fr; padding: 1 2; }
+    #main { width: 1fr; height: 1fr; padding: 1 2; overflow-y: auto; }
     .section-title { text-style: bold; color: $accent; margin-bottom: 1; }
     #context { color: $text-muted; margin-bottom: 1; }
     #dashboard-view, #projects-view, #engagements-view { height: 1fr; }
@@ -149,7 +149,8 @@ class OperatorWorkspaceApp(App[None]):
                 with Vertical(id="engagements-view", classes="hidden"):
                     yield Label("Engagements", classes="section-title")
                     yield Static(
-                        "Select an engagement to activate it. A Project must be active.",
+                        "Select an engagement to activate it. "
+                        "A Project must be active.",
                         id="engagement-details",
                     )
                     yield DataTable(id="engagement-table")
