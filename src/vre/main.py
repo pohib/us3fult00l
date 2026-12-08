@@ -19,6 +19,7 @@ import uvicorn
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.evidence_resolver import resolve_core_evidence_sources
+from vre.core.exceptions import ScanParseError
 from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
 from vre.core.operations import build_operation_plan, list_core_operations
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
@@ -884,7 +885,7 @@ def _analyze(
             enrich=enrich,
             store=store,
         )
-    except (OSError, UnicodeError, ValueError) as exc:
+    except (OSError, UnicodeError, ScanParseError, ValueError) as exc:
         print(f"aptt: {exc}", file=sys.stderr)
         return 2
 
