@@ -1003,6 +1003,8 @@ class OperatorWorkspaceApp(App[None]):
             self.language = "en"
         self.theme = self.workspace_preferences.get("theme", "auto")
         self.output_style = self.workspace_preferences.get("output_style", "detailed")
+        if self.theme != "auto":
+            self.dark = self.theme == "dark"
         self.project_loader = project_loader or list_projects
         self.project_creator = project_creator or create_project
         self.project_updater = project_updater or update_project
