@@ -541,6 +541,9 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             engagement_focus_state = {
                 "screen": app.screen.id,
                 "focused": getattr(app.focused, "id", None),
+                "screen_stack": [
+                    (screen.id, type(screen).__name__) for screen in app.screen_stack
+                ],
                 "selectors": [
                     {
                         "id": selector.id,
@@ -550,7 +553,6 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                         "parent_classes": sorted(selector.parent.classes),
                     }
                     for selector in app.query(Select)
-                    if selector.id and selector.id.startswith("engagement-")
                 ],
             }
             assert app.screen.id == "_default", engagement_focus_state
