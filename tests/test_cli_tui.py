@@ -306,6 +306,61 @@ def test_textual_engagement_close_clears_only_engagement_context() -> None:
     asyncio.run(scenario())
 
 
+def test_workspace_restore_focuses_active_project_and_engagement_rows() -> None:
+    async def scenario() -> None:
+        project = SimpleNamespace(
+            project_id="active-project",
+            name="Active project",
+            status="active",
+            description="Current workspace",
+        )
+        other_project = SimpleNamespace(
+            project_id="other-project",
+            name="Other project",
+            status="active",
+            description="",
+        )
+        engagement = SimpleNamespace(
+            engagement_id="active-engagement",
+            project_id="active-project",
+            name="Active engagement",
+            status="active",
+            objective="Continue this assessment",
+            assessment_profile="black_box",
+            operating_mode="manual",
+            scope_mode="scoped",
+            execution_impact_profile="passive",
+        )
+        other_engagement = SimpleNamespace(
+            engagement_id="other-engagement",
+            project_id="active-project",
+            name="Other engagement",
+            status="active",
+            objective="",
+            assessment_profile="gray_box",
+            operating_mode="assisted",
+            scope_mode="scoped",
+            execution_impact_profile="low_impact",
+        )
+        context = _ContextService({"active-project": project})
+        context.project = project
+        context.engagement = engagement
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [other_project, project],
+            engagement_loader=lambda _project_id: [other_engagement, engagement],
+        )
+        async with app.run_test(size=(120, 50)):
+            project_table = app.query_one("#project-table", DataTable)
+            engagement_table = app.query_one("#engagement-table", DataTable)
+            assert project_table.cursor_type == "row"
+            assert project_table.cursor_row == 1
+            assert engagement_table.cursor_type == "row"
+            assert engagement_table.cursor_row == 1
+
+    asyncio.run(scenario())
+
+
 def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) -> None:
     async def scenario() -> None:
         store = WorkspacePreferencesStore(tmp_path / "settings.json")
