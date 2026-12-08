@@ -57,9 +57,12 @@ _RU = {
         "Выберите активную кампанию для просмотра задач."
     ),
     "No Tasks exist in this Engagement.": "В этой кампании пока нет задач.",
-    "No task events.": "Событий задачи нет.", "No task artifacts.": "Артефактов задачи нет.",
+    "No task events.": "Событий задачи нет.",
+    "No task artifacts.": "Артефактов задачи нет.",
     "No Tasks match the selected status filter.": "Нет задач с выбранным статусом.",
-    "Task is unavailable in the active Engagement.": "Задача недоступна в текущей кампании.",
+    "Task is unavailable in the active Engagement.": (
+        "Задача недоступна в текущей кампании."
+    ),
     "Select a Task and an action.": "Выберите задачу и действие.",
     "Task actor is required.": "Необходимо указать оператора.",
     "Task action recorded.": "Действие для задачи записано.",
@@ -1476,10 +1479,16 @@ class OperatorWorkspaceApp(App[None]):
                             [(self._tr("All statuses"), "all"),
                              (self._tr("awaiting_operator"), "awaiting_operator"),
                              (self._tr("awaiting_approval"), "awaiting_approval"),
-                             (self._tr("queued"), "queued"), (self._tr("running"), "running"),
-                             (self._tr("cancellation_requested"), "cancellation_requested"),
-                             (self._tr("succeeded"), "succeeded"), (self._tr("failed"), "failed"),
-                             (self._tr("cancelled"), "cancelled"), (self._tr("blocked"), "blocked")],
+                             (self._tr("queued"), "queued"),
+                             (self._tr("running"), "running"),
+                             (
+                                 self._tr("cancellation_requested"),
+                                 "cancellation_requested",
+                             ),
+                             (self._tr("succeeded"), "succeeded"),
+                             (self._tr("failed"), "failed"),
+                             (self._tr("cancelled"), "cancelled"),
+                             (self._tr("blocked"), "blocked")],
                             value="all", allow_blank=False, id="tasks-status-filter",
                         )
                         yield Select(
@@ -2556,7 +2565,10 @@ class OperatorWorkspaceApp(App[None]):
                 available_ids = {option[1] for option in options}
                 selected = (
                     str(select.value)
-                    if select.value is not Select.NULL and str(select.value) in available_ids
+                    if (
+                        select.value is not Select.NULL
+                        and str(select.value) in available_ids
+                    )
                     else options[0][1]
                 )
                 self._show_task_details(selected)
@@ -2602,8 +2614,9 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Input')}: {task.input}",
         ])
         self.query_one("#tasks-detail", Static).update("\n".join(detail_lines))
+        result_text = task.result if task.result is not None else "—"
         self.query_one("#tasks-result", Static).update(
-            f"{self._tr('Task result')}\n{task.result if task.result is not None else '—'}"
+            f"{self._tr('Task result')}\n{result_text}"
         )
         events = self.task_events_loader(task_id, limit=200)
         self.query_one("#tasks-events", Static).update("\n".join(
@@ -2615,8 +2628,14 @@ class OperatorWorkspaceApp(App[None]):
         from vre.core.tasks import TaskAction, TaskStatus
 
         allowed_actions = {
-            TaskStatus.AWAITING_OPERATOR: [TaskAction.OPERATOR_START, TaskAction.CANCEL],
-            TaskStatus.AWAITING_APPROVAL: [TaskAction.APPROVE, TaskAction.CANCEL],
+            TaskStatus.AWAITING_OPERATOR: [
+                TaskAction.OPERATOR_START,
+                TaskAction.CANCEL,
+            ],
+            TaskStatus.AWAITING_APPROVAL: [
+                TaskAction.APPROVE,
+                TaskAction.CANCEL,
+            ],
             TaskStatus.QUEUED: [TaskAction.CANCEL],
             TaskStatus.RUNNING: [TaskAction.CANCEL],
             TaskStatus.FAILED: [TaskAction.RETRY, TaskAction.CANCEL],
