@@ -554,6 +554,10 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_engagements()
 
     def on_select_changed(self, event: Select.Changed) -> None:
+        # Textual may deliver a queued Select.Changed while the test runner or
+        # terminal is tearing down the active Screen. Do not touch the DOM then.
+        if not self.is_mounted or not self.screen.is_mounted:
+            return
         if event.select.id != "language-select":
             return
         language = str(event.value)
@@ -570,6 +574,10 @@ class OperatorWorkspaceApp(App[None]):
         self._set_notice(message)
 
     def _apply_language(self) -> None:
+        # Ignore late preference notifications after the active Textual Screen
+        # has been unmounted; all widget updates below require a live DOM.
+        if not self.is_mounted or not self.screen.is_mounted:
+            return
         self.title = self._tr("APTT Operator Workspace")
         self.sub_title = self._tr("Assessment operations")
         labels = {
