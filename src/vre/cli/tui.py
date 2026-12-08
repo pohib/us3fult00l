@@ -1993,8 +1993,6 @@ class OperatorWorkspaceApp(App[None]):
         details.update(f"{details.render().plain}\n{source_status}")
 
     def _refresh_findings(self) -> None:
-
-    def _refresh_findings(self) -> None:
         table = self.query_one("#finding-table", DataTable)
         table.clear()
         self.query_one("#finding-events-table", DataTable).clear()
