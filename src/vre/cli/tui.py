@@ -514,6 +514,18 @@ class OperatorWorkspaceApp(App[None]):
         kubernetes_history_loader: Callable[..., Sequence[Any]] | None = None,
         kubernetes_analysis_loader: Callable[..., Any] | None = None,
         kubernetes_analysis_saver: Callable[..., Any] | None = None,
+        operation_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
+        operation_plan_builder: Callable[..., dict[str, Any]] | None = None,
+        operation_plan_saver: Callable[..., Any] | None = None,
+        operation_plan_getter: Callable[..., Any] | None = None,
+        operation_plan_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
+        operation_evidence_resolver: Callable[..., dict[str, Any]] | None = None,
+        operation_reviewed_evidence_loader: Callable[..., dict[str, Any]] | None = None,
+        operation_handoff: Callable[..., Any] | None = None,
+        operation_task_results_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
+        operation_review_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
+        operation_artifact_reviewer: Callable[..., Any] | None = None,
+        tool_registry: Any | None = None,
     ) -> None:
         super().__init__()
         from vre.application.assessment import import_scan_report_file
@@ -624,18 +636,30 @@ class OperatorWorkspaceApp(App[None]):
         self.kubernetes_analysis_saver = (
             kubernetes_analysis_saver or save_kubernetes_assessment_analysis
         )
-        self.operation_loader = list_core_operations
-        self.operation_plan_builder = build_operation_plan
-        self.operation_plan_saver = save_core_operation_plan
-        self.operation_plan_getter = get_core_operation_plan
-        self.operation_plan_history_loader = list_core_operation_plans
-        self.operation_evidence_resolver = resolve_core_evidence_sources
-        self.operation_reviewed_evidence_loader = resolve_core_task_artifact_evidence
-        self.operation_handoff = handoff_core_operation_plan
-        self.operation_task_results_loader = list_core_operation_task_results
-        self.operation_review_history_loader = list_core_task_artifact_reviews
-        self.operation_artifact_reviewer = review_core_task_artifact
-        self.tool_registry = create_default_tool_registry()
+        self.operation_loader = operation_loader or list_core_operations
+        self.operation_plan_builder = operation_plan_builder or build_operation_plan
+        self.operation_plan_saver = operation_plan_saver or save_core_operation_plan
+        self.operation_plan_getter = operation_plan_getter or get_core_operation_plan
+        self.operation_plan_history_loader = (
+            operation_plan_history_loader or list_core_operation_plans
+        )
+        self.operation_evidence_resolver = (
+            operation_evidence_resolver or resolve_core_evidence_sources
+        )
+        self.operation_reviewed_evidence_loader = (
+            operation_reviewed_evidence_loader or resolve_core_task_artifact_evidence
+        )
+        self.operation_handoff = operation_handoff or handoff_core_operation_plan
+        self.operation_task_results_loader = (
+            operation_task_results_loader or list_core_operation_task_results
+        )
+        self.operation_review_history_loader = (
+            operation_review_history_loader or list_core_task_artifact_reviews
+        )
+        self.operation_artifact_reviewer = (
+            operation_artifact_reviewer or review_core_task_artifact
+        )
+        self.tool_registry = tool_registry or create_default_tool_registry()
         self.pending_operation_plan: dict[str, Any] | None = None
         self.pending_operation_request: dict[str, Any] = {}
         self.selected_operation_plan_id: str | None = None
