@@ -255,6 +255,8 @@ class OperatorWorkspaceApp(App[None]):
         finding_events_loader: Callable[[str, str], Sequence[Any]] | None = None,
         recommendation_loader: Callable[[str], Sequence[Any]] | None = None,
         recommendation_status_updater: Callable[..., Any] | None = None,
+        stealth_strategy_updater: Callable[..., Any] | None = None,
+        stealth_history_loader: Callable[[str], Sequence[Any]] | None = None,
         report_importer: Callable[..., Any] | None = None,
         report_loader: Callable[..., Sequence[Any]] | None = None,
         report_detail_loader: Callable[[int], Any] | None = None,
@@ -264,6 +266,7 @@ class OperatorWorkspaceApp(App[None]):
         from vre.application.preferences import WorkspacePreferencesStore
         from vre.application.assessment import import_scan_report_file
         from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
+        from vre.core.operating import StealthStrategy
         from vre.storage import (
             add_asset_observation,
             create_engagement,
@@ -288,6 +291,8 @@ class OperatorWorkspaceApp(App[None]):
             update_finding_status,
             update_project,
             update_recommendation_status,
+            update_engagement_stealth_strategy,
+            list_engagement_stealth_strategy_events,
         )
         self.context_service = context_service or WorkspaceContextService()
         if preferences_store is None:
@@ -306,6 +311,9 @@ class OperatorWorkspaceApp(App[None]):
         self.finding_events_loader = finding_events_loader or list_finding_events
         self.recommendation_loader = recommendation_loader or get_engagement_recommendations
         self.recommendation_status_updater = recommendation_status_updater or update_recommendation_status
+        self.stealth_strategy_updater = stealth_strategy_updater or update_engagement_stealth_strategy
+        self.stealth_history_loader = stealth_history_loader or list_engagement_stealth_strategy_events
+        self._stealth_strategy_type = StealthStrategy
         self.report_importer = report_importer or import_scan_report_file
         self.report_loader = report_loader or list_reports
         self.report_detail_loader = report_detail_loader or get_report
@@ -438,6 +446,40 @@ class OperatorWorkspaceApp(App[None]):
                             id="engagement-close",
                             variant="warning",
                         )
+                        yield Button("Edit Stealth Strategy", id="engagement-strategy-edit", disabled=True)
+                    with Vertical(id="engagement-strategy-form", classes="editor hidden"):
+                        yield Label("Stealth Strategy profile")
+                        yield Select([(x.replace("_", " ").title(), x) for x in ("standard", "low_observability", "controlled_detection_validation")], value="standard", allow_blank=False, id="strategy-profile")
+                        yield Label("Execution approach")
+                        yield Select([(x.replace("_", " ").title(), x) for x in ("simulation", "controlled_validation", "analysis")], value="controlled_validation", allow_blank=False, id="strategy-execution")
+                        yield Label("Request rate per second")
+                        yield Input(value="5", id="strategy-rate")
+                        yield Label("Maximum concurrency")
+                        yield Input(value="1", id="strategy-concurrency")
+                        yield Label("Collection depth")
+                        yield Select([(x.title(), x) for x in ("minimal", "standard", "comprehensive")], value="standard", allow_blank=False, id="strategy-depth")
+                        yield Label("Retry budget")
+                        yield Input(value="2", id="strategy-retries")
+                        yield Label("Scheduling windows (comma-separated)")
+                        yield Input(id="strategy-windows")
+                        yield Label("Are defenders informed?")
+                        yield Select([("Unknown", "unknown"), ("Yes", "true"), ("No", "false")], value="unknown", allow_blank=False, id="strategy-defenders")
+                        yield Label("Expected telemetry (comma-separated)")
+                        yield Input(id="strategy-telemetry")
+                        yield Label("Detection objectives (comma-separated)")
+                        yield Input(id="strategy-objectives")
+                        yield Label("Stop conditions (comma-separated)")
+                        yield Input(id="strategy-stop-conditions")
+                        yield Label("Recovery plan")
+                        yield Input(id="strategy-recovery")
+                        yield Label("Pause between phases")
+                        yield Select([("No", "false"), ("Yes", "true")], value="false", allow_blank=False, id="strategy-phase-pause")
+                        yield Input(placeholder="Reason for strategy change", id="strategy-reason")
+                        with Horizontal():
+                            yield Button("Save Stealth Strategy", id="strategy-save", variant="success")
+                            yield Button(self._tr("Cancel"), id="strategy-cancel")
+                    yield Label("Stealth Strategy history", id="strategy-history-title", classes="section-title")
+                    yield DataTable(id="strategy-history-table")
                     with Vertical(
                         id="engagement-form", classes="editor hidden"
                     ):
@@ -597,6 +639,9 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#engagement-table", DataTable).add_columns(
             "Engagement", "Status", "Objective"
         )
+        self.query_one("#strategy-history-table", DataTable).add_columns(
+            "Version", "Actor", "Reason", "Created"
+        )
         self.query_one("#scope-history-table", DataTable).add_columns("Version", "Created", "Actor", "Reason")
         self.query_one("#scope-decisions-table", DataTable).add_columns("Target", "Action", "Decision", "Reason")
         self.query_one("#asset-table", DataTable).add_columns("Type", "Asset", "Observations", "Last observed")
@@ -695,6 +740,11 @@ class OperatorWorkspaceApp(App[None]):
             self.active_engagement is None
             or self.active_engagement.status != "active"
         )
+        self.query_one("#engagement-strategy-edit", Button).disabled = (
+            self.active_engagement is None
+            or self.active_engagement.status != "active"
+        )
+        self._refresh_stealth_history()
         if self.active_project is None:
             self.query_one("#engagement-details", Static).update(
                 self._tr("Select a Project before managing its Engagements.")
@@ -875,7 +925,8 @@ class OperatorWorkspaceApp(App[None]):
             "engagement-save": (
                 "Save engagement" if self.editing_engagement_id else "Create engagement"
             ),
-            "engagement-cancel": "Cancel",
+            "engagement-cancel": "Cancel", "engagement-strategy-edit": "Edit Stealth Strategy",
+            "strategy-save": "Save Stealth Strategy", "strategy-cancel": "Cancel",
         }
         for widget_id, label in labels.items():
             self.query_one(f"#{widget_id}", Button).label = self._tr(label)
@@ -902,6 +953,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#engagement-objective", Input).placeholder = self._tr(
             "Objective (optional)"
         )
+        self.query_one("#strategy-reason", Input).placeholder = self._tr("Reason for strategy change")
         for widget_id, label in {
             "scope-title": "Scope", "assets-title": "Assets & Evidence",
             "findings-title": "Findings", "recommendations-title": "Recommendations",
@@ -958,6 +1010,9 @@ class OperatorWorkspaceApp(App[None]):
         engagements.clear(columns=True)
         projects.add_columns(*(self._tr(x) for x in ("Project", "Status", "Description")))
         engagements.add_columns(*(self._tr(x) for x in ("Engagement", "Status", "Objective")))
+        strategy_history_table = self.query_one("#strategy-history-table", DataTable)
+        strategy_history_table.clear(columns=True)
+        strategy_history_table.add_columns(*(self._tr(x) for x in ("Version", "Actor", "Reason", "Created")))
         table_columns = {
             "scope-history-table": ("Version", "Created", "Actor", "Reason"),
             "scope-decisions-table": ("Target", "Action", "Decision", "Reason"),
@@ -995,6 +1050,9 @@ class OperatorWorkspaceApp(App[None]):
 
     def _render_engagement_details(self, project: Any, engagement: Any) -> None:
         self.query_one("#engagement-edit", Button).disabled = (
+            engagement.status != "active"
+        )
+        self.query_one("#engagement-strategy-edit", Button).disabled = (
             engagement.status != "active"
         )
         self.query_one("#engagement-details", Static).update(
@@ -1073,6 +1131,12 @@ class OperatorWorkspaceApp(App[None]):
             self._create_engagement()
         elif button_id == "engagement-close":
             self._close_active_engagement()
+        elif button_id == "engagement-strategy-edit":
+            self._show_stealth_strategy_form()
+        elif button_id == "strategy-save":
+            self._save_stealth_strategy()
+        elif button_id == "strategy-cancel":
+            self.query_one("#engagement-strategy-form").add_class("hidden")
         elif button_id and button_id.startswith("nav-"):
             sections = {
                 "nav-planner": "Core Planner",
@@ -1311,6 +1375,85 @@ class OperatorWorkspaceApp(App[None]):
         if engagement_id is None:
             self._set_notice("Select an active Engagement to manage campaign data.")
         return engagement_id
+
+
+    def _refresh_stealth_history(self) -> None:
+        table = self.query_one("#strategy-history-table", DataTable)
+        table.clear()
+        if self.active_engagement is None:
+            return
+        for event in self.stealth_history_loader(str(self.active_engagement.engagement_id)):
+            table.add_row(
+                str(event.version), event.actor, event.change_reason[:100],
+                str(event.created_at), key=str(event.event_id),
+            )
+
+    def _show_stealth_strategy_form(self) -> None:
+        engagement = self.active_engagement
+        if engagement is None or engagement.status != "active":
+            self._set_notice("Select an active Engagement before editing its strategy.")
+            return
+        strategy = engagement.stealth_strategy
+        self.query_one("#strategy-profile", Select).value = strategy.profile
+        self.query_one("#strategy-execution", Select).value = strategy.execution_mode
+        self.query_one("#strategy-rate", Input).value = str(strategy.request_rate_per_second)
+        self.query_one("#strategy-concurrency", Input).value = str(strategy.max_concurrency)
+        self.query_one("#strategy-depth", Select).value = strategy.collection_depth
+        self.query_one("#strategy-retries", Input).value = str(strategy.retry_budget)
+        self.query_one("#strategy-windows", Input).value = ", ".join(strategy.scheduling_windows)
+        defenders = "unknown" if strategy.defenders_informed is None else str(strategy.defenders_informed).lower()
+        self.query_one("#strategy-defenders", Select).value = defenders
+        self.query_one("#strategy-telemetry", Input).value = ", ".join(strategy.expected_telemetry)
+        self.query_one("#strategy-objectives", Input).value = ", ".join(strategy.detection_objectives)
+        self.query_one("#strategy-stop-conditions", Input).value = ", ".join(strategy.stop_conditions)
+        self.query_one("#strategy-recovery", Input).value = strategy.recovery_plan
+        self.query_one("#strategy-phase-pause", Select).value = str(strategy.operator_pause_between_phases).lower()
+        self.query_one("#strategy-reason", Input).value = ""
+        self.query_one("#engagement-strategy-form").remove_class("hidden")
+        self.query_one("#strategy-reason", Input).focus()
+
+    def _save_stealth_strategy(self) -> None:
+        engagement = self.active_engagement
+        if engagement is None or engagement.status != "active":
+            self._set_notice("Select an active Engagement before editing its strategy.")
+            return
+        reason = self.query_one("#strategy-reason", Input).value.strip()
+        if not reason:
+            self._set_notice("Strategy changes require a reason.")
+            self.query_one("#strategy-reason", Input).focus()
+            return
+        try:
+            defenders_value = str(self.query_one("#strategy-defenders", Select).value)
+            strategy = self._stealth_strategy_type(
+                profile=str(self.query_one("#strategy-profile", Select).value),
+                execution_mode=str(self.query_one("#strategy-execution", Select).value),
+                request_rate_per_second=int(self.query_one("#strategy-rate", Input).value),
+                max_concurrency=int(self.query_one("#strategy-concurrency", Input).value),
+                collection_depth=str(self.query_one("#strategy-depth", Select).value),
+                retry_budget=int(self.query_one("#strategy-retries", Input).value),
+                scheduling_windows=[x.strip() for x in self.query_one("#strategy-windows", Input).value.split(",") if x.strip()],
+                defenders_informed=None if defenders_value == "unknown" else defenders_value == "true",
+                expected_telemetry=[x.strip() for x in self.query_one("#strategy-telemetry", Input).value.split(",") if x.strip()],
+                detection_objectives=[x.strip() for x in self.query_one("#strategy-objectives", Input).value.split(",") if x.strip()],
+                stop_conditions=[x.strip() for x in self.query_one("#strategy-stop-conditions", Input).value.split(",") if x.strip()],
+                recovery_plan=self.query_one("#strategy-recovery", Input).value,
+                operator_pause_between_phases=str(self.query_one("#strategy-phase-pause", Select).value) == "true",
+            )
+            updated = self.stealth_strategy_updater(
+                str(engagement.engagement_id),
+                strategy,
+                expected_version=int(engagement.stealth_strategy_version),
+                actor="operator",
+                change_reason=reason,
+            )
+        except (ValueError, TypeError, OSError) as exc:
+            self._set_notice(f"Stealth Strategy could not be updated: {exc}")
+            return
+        self.active_engagement = updated
+        self.query_one("#engagement-strategy-form").add_class("hidden")
+        self._render_engagement_details(self.active_project, updated)
+        self._refresh_stealth_history()
+        self._set_notice(f"Stealth Strategy updated to version {updated.stealth_strategy_version}.")
 
     def _refresh_scope(self) -> None:
         engagement_id = self._require_active_engagement()
