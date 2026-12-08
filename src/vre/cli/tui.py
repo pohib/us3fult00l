@@ -32,8 +32,12 @@ _RU = {
     "Approve": "Одобрить", "Cancel": "Отменить", "Retry": "Повторить",
     "Actor": "Оператор", "Task events": "События задачи",
     "Task artifacts": "Артефакты задачи",
-    "Engagement-scoped task queue. Dispatch remains Worker-controlled.": "Очередь задач текущей кампании. Диспетчеризация остаётся под контролем Worker.",
-    "Select an active Engagement to view its Tasks.": "Выберите активную кампанию для просмотра задач.",
+    "Engagement-scoped task queue. Dispatch remains Worker-controlled.": (
+        "Очередь задач текущей кампании. Диспетчеризация остаётся под контролем Worker."
+    ),
+    "Select an active Engagement to view its Tasks.": (
+        "Выберите активную кампанию для просмотра задач."
+    ),
     "No Tasks exist in this Engagement.": "В этой кампании пока нет задач.",
     "No task events.": "Событий задачи нет.", "No task artifacts.": "Артефактов задачи нет.",
     "Task is unavailable in the active Engagement.": "Задача недоступна в текущей кампании.",
@@ -73,7 +77,7 @@ _RU = {
     "Closed engagement": "Кампания закрыта",
     "Description": "Описание", "Engagement": "Кампания", "Objective": "Цель",
     "＋ New project": "＋ Новый проект", "Archive active project": "Архивировать проект",
-    "Create project": "Создать проект", "Cancel": "Отмена",
+    "Create project": "Создать проект",
     "＋ New engagement": "＋ Новая кампания",
     "Close active engagement": "Закрыть кампанию", "Create engagement": "Создать кампанию",
     "Project name": "Название проекта", "Description (optional)": "Описание (необязательно)",
@@ -538,12 +542,12 @@ class OperatorWorkspaceApp(App[None]):
     }
     #dashboard-view, #projects-view, #engagements-view,
     #scope-view, #assets-view, #findings-view, #recommendations-view,
-    #inventory-view, #planner-view, #tools-view, #settings-view {
+    #inventory-view, #planner-view, #tasks-view, #tools-view, #settings-view {
         height: auto;
         min-height: 1;
     }
     #planner-preview-details, #planner-task-results, #planner-review-history,
-    #tools-details {
+    #tools-details, #tasks-intro, #tasks-detail, #tasks-events, #tasks-artifacts {
         border: round $secondary;
         padding: 1;
         margin-top: 1;
@@ -554,6 +558,27 @@ class OperatorWorkspaceApp(App[None]):
         width: 1fr;
     }
     #planner-history-table, #tools-table { min-height: 8; }
+    #tasks-title { margin-bottom: 0; }
+    #tasks-intro {
+        border: round $primary;
+        color: $text-muted;
+        margin-bottom: 1;
+    }
+    #tasks-toolbar { height: auto; align: center middle; }
+    #tasks-select { width: 1fr; }
+    #tasks-detail {
+        border: round $accent;
+        background: $surface;
+        min-height: 8;
+    }
+    #tasks-action { width: 1fr; }
+    #tasks-actor { width: 1fr; }
+    #tasks-events, #tasks-artifacts {
+        border: round $secondary;
+        background: $surface;
+        min-height: 4;
+    }
+    #tasks-events-title, #tasks-artifacts-title { margin-top: 1; }
     DataTable {
         height: 1fr;
         min-height: 7;
@@ -677,11 +702,6 @@ class OperatorWorkspaceApp(App[None]):
         )
         from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
         from vre.storage import (
-            get_task,
-            list_task_artifacts,
-            list_task_events,
-            list_tasks,
-            transition_task_record,
             add_asset_observation,
             add_asset_relationship,
             create_engagement,
@@ -694,6 +714,7 @@ class OperatorWorkspaceApp(App[None]):
             get_kubernetes_assessment_analysis,
             get_report,
             get_scope_policy,
+            get_task,
             import_docker_image_inventory,
             import_docker_inventory,
             import_kubernetes_inventory,
@@ -711,6 +732,9 @@ class OperatorWorkspaceApp(App[None]):
             list_reports,
             list_scope_decisions,
             list_scope_policy_history,
+            list_task_artifacts,
+            list_task_events,
+            list_tasks,
             record_scope_decision,
             resolve_core_task_artifact_evidence,
             review_core_task_artifact,
@@ -719,6 +743,7 @@ class OperatorWorkspaceApp(App[None]):
             save_scope_policy,
             set_engagement_status,
             set_project_status,
+            transition_task_record,
             update_engagement,
             update_engagement_stealth_strategy,
             update_finding_status,
@@ -1401,16 +1426,26 @@ class OperatorWorkspaceApp(App[None]):
                     yield Static("", id="planner-review-history")
 
                 with Vertical(id="tasks-view", classes="hidden"):
-                    yield Label(self._tr("Task Manager"), id="tasks-title",
-                        classes="section-title")
+                    yield Label(
+                        self._tr("Task Manager"),
+                        id="tasks-title",
+                        classes="section-title",
+                    )
                     yield Static(self._tr(
                         "Engagement-scoped task queue. Dispatch remains Worker-controlled."
                     ), id="tasks-intro")
-                    with Horizontal():
-                        yield Select([], allow_blank=True,
-                            prompt=self._tr("Select a Task"), id="tasks-select")
-                        yield Button(self._tr("Refresh queue"), id="tasks-refresh",
-                            variant="primary")
+                    with Horizontal(id="tasks-toolbar"):
+                        yield Select(
+                            [],
+                            allow_blank=True,
+                            prompt=self._tr("Select a Task"),
+                            id="tasks-select",
+                        )
+                        yield Button(
+                            self._tr("Refresh queue"),
+                            id="tasks-refresh",
+                            variant="primary",
+                        )
                     yield Static("", id="tasks-detail")
                     with Horizontal():
                         yield Select(
@@ -1424,9 +1459,17 @@ class OperatorWorkspaceApp(App[None]):
                             id="tasks-actor")
                         yield Button(self._tr("Apply action"), id="tasks-apply",
                             variant="warning")
-                    yield Label(self._tr("Task events"), classes="section-title")
+                    yield Label(
+                        self._tr("Task events"),
+                        id="tasks-events-title",
+                        classes="section-title",
+                    )
                     yield Static("", id="tasks-events")
-                    yield Label(self._tr("Task artifacts"), classes="section-title")
+                    yield Label(
+                        self._tr("Task artifacts"),
+                        id="tasks-artifacts-title",
+                        classes="section-title",
+                    )
                     yield Static("", id="tasks-artifacts")
 
                 with Vertical(id="tools-view", classes="hidden"):
