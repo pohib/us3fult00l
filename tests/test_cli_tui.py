@@ -1787,6 +1787,8 @@ def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
             table = app.query_one("#tools-table", DataTable)
             assert table.row_count == 2
             app.query_one("#tools-search", Input).value = "zap"
+            app.query_one("#tools-search-button").scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#tools-search-button")
             await pilot.pause()
             assert table.row_count == 1
