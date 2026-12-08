@@ -363,9 +363,14 @@ def test_workspace_restore_focuses_active_project_and_engagement_rows() -> None:
             await pilot.click("#nav-projects")
             await pilot.pause()
             project_table = app.query_one("#project-table", DataTable)
-            engagement_table = app.query_one("#engagement-table", DataTable)
             assert project_table.cursor_type == "row"
             assert project_table.cursor_row == 1
+
+            # Engagement focus is restored when its own view becomes visible;
+            # checking the hidden table while Projects is active is not meaningful.
+            await pilot.click("#nav-engagements")
+            await pilot.pause()
+            engagement_table = app.query_one("#engagement-table", DataTable)
             assert engagement_table.cursor_type == "row"
             assert engagement_table.cursor_row == 1
 
@@ -543,11 +548,12 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 await pilot.pause()
                 assert selector.value == expected
                 assert not selector.expanded
-                # Let Textual process the query-clear and overlay-dismiss events
-                # separately; sending both keys in one batch races screen updates.
-                await pilot.press("escape")
-                await pilot.pause()
-                if app.screen.id != "_default":
+                # A Select uses a temporary CommandPalette screen. Drain the
+                # screen stack one event at a time instead of assuming that two
+                # Escape events always cover both query clearing and dismissal.
+                for _ in range(5):
+                    if app.screen.id == "_default":
+                        break
                     await pilot.press("escape")
                     await pilot.pause()
                 assert app.screen.id == "_default"
