@@ -2588,7 +2588,10 @@ def run_interactive_workspace(
             write("Task states: " + ", ".join(
                 f"{status}={count}" for status, count in sorted(status_counts.items())
             ))
-        write("One-shot mode processes at most one eligible task; it does not start a background loop.")
+        write(
+            "One-shot mode processes at most one eligible task; "
+            "it does not start a background loop."
+        )
         write("The Worker performs its normal claim, lease, Scope and execution-impact checks.")
         confirmation = read(
             f"Type RUN ONCE to let the Worker process one task for "
