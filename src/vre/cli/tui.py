@@ -127,7 +127,9 @@ _RU = {
     "Action": "Действие", "Current Scope policy": "Текущая политика Scope",
     "Scope policy history": "История политик Scope", "Scope decisions": "Решения Scope",
     "No active Engagement": "Нет активной кампании",
-    "Select an active Engagement to manage campaign data.": "Выберите активную кампанию для управления данными.",
+    "Select an active Engagement to manage campaign data.": (
+        "Выберите активную кампанию для управления данными."
+    ),
 
     "Scope policy saved": "Политика Scope сохранена",
         "Scope decision recorded": "Решение Scope записано",
@@ -136,17 +138,25 @@ _RU = {
     "Evidence source": "Источник доказательства", "Confidence": "Достоверность",
     "Add asset observation": "Добавить наблюдение актива", "Assets": "Активы",
     "Evidence observations": "Наблюдения и доказательства",
-        "Select an asset to inspect its evidence provenance.": "Выберите актив, чтобы просмотреть происхождение доказательств.",
+        "Select an asset to inspect its evidence provenance.": (
+            "Выберите актив, чтобы просмотреть происхождение доказательств."
+        ),
 
-    "No asset selected": "Актив не выбран", "Asset observation saved": "Наблюдение актива сохранено",
+    "No asset selected": "Актив не выбран",
+    "Asset observation saved": "Наблюдение актива сохранено",
 
     "Finding status": "Статус уязвимости", "Update finding": "Обновить уязвимость",
     "Finding events": "История уязвимости",
-        "Select a finding to inspect its lifecycle.": "Выберите уязвимость, чтобы просмотреть её историю.",
+        "Select a finding to inspect its lifecycle.": (
+            "Выберите уязвимость, чтобы просмотреть её историю."
+        ),
 
-    "Recommendation status": "Статус рекомендации", "Update recommendation": "Обновить рекомендацию",
+    "Recommendation status": "Статус рекомендации",
+    "Update recommendation": "Обновить рекомендацию",
 
-    "Select a recommendation to update its lifecycle.": "Выберите рекомендацию для изменения её статуса.",
+    "Select a recommendation to update its lifecycle.": (
+        "Выберите рекомендацию для изменения её статуса."
+    ),
 
     "No campaign selected": "Кампания не выбрана",
     "Severity": "Критичность", "Host": "Узел", "Occurrences": "Повторы",
@@ -158,9 +168,13 @@ _RU = {
     "Allowed": "Разрешено", "Denied": "Запрещено",
     "Inclusion rules separated by ;": "Правила включения через ;",
     "Exclusion rules separated by ; (optional)": "Правила исключения через ; (необязательно)",
-    "Ports applied to every rule (optional, comma-separated)": "Порты для всех правил (через запятую, необязательно)",
+    "Ports applied to every rule (optional, comma-separated)": (
+        "Порты для всех правил (через запятую, необязательно)"
+    ),
 
-    "Protocols applied to every rule (optional, comma-separated)": "Протоколы для всех правил (через запятую, необязательно)",
+    "Protocols applied to every rule (optional, comma-separated)": (
+        "Протоколы для всех правил (через запятую, необязательно)"
+    ),
 
     "Evidence source reference (optional)": "Ссылка на источник доказательства (необязательно)",
     "Path to scanner output file": "Путь к файлу результатов сканирования",
@@ -170,7 +184,13 @@ _RU = {
     "completed": "Завершена", "critical": "Критическая", "high": "Высокая",
     "Mode": "Режим", "explicit": "Явные правила",
     "unrestricted_targets": "Без ограничения по целям",
-    "Unscoped mode does not establish legal authorization or override action controls.": "Режим без Scope не подтверждает наличие разрешения и не отменяет ограничения действий.",
+    (
+        "Unscoped mode does not establish legal authorization "
+        "or override action controls."
+    ): (
+        "Режим без Scope не подтверждает наличие разрешения "
+        "и не отменяет ограничения действий."
+    ),
 
     "Stealth Strategy": "Стратегия скрытности", "Lifecycle entry point": "Начальный этап кампании",
     "Report": "Отчёт", "Hosts": "Узлы", "Services": "Службы", "Components": "Компоненты",
@@ -200,7 +220,9 @@ _RU = {
     "Pause between phases": "Пауза между этапами",
     "Reason for strategy change": "Причина изменения стратегии",
     "Strategy changes require a reason.": "Укажите причину изменения стратегии.",
-    "Select an active Engagement before editing its strategy.": "Выберите активную кампанию для изменения стратегии.",
+    "Select an active Engagement before editing its strategy.": (
+        "Выберите активную кампанию для изменения стратегии."
+    ),
 
     "Stealth Strategy could not be updated: ": "Не удалось обновить стратегию скрытности: ",
     "Stealth Strategy updated to version ": "Стратегия скрытности обновлена до версии ",
@@ -358,9 +380,15 @@ class OperatorWorkspaceApp(App[None]):
         self.finding_status_updater = finding_status_updater or update_finding_status
         self.finding_events_loader = finding_events_loader or list_finding_events
         self.recommendation_loader = recommendation_loader or get_engagement_recommendations
-        self.recommendation_status_updater = recommendation_status_updater or update_recommendation_status
-        self.stealth_strategy_updater = stealth_strategy_updater or update_engagement_stealth_strategy
-        self.stealth_history_loader = stealth_history_loader or list_engagement_stealth_strategy_events
+        self.recommendation_status_updater = (
+            recommendation_status_updater or update_recommendation_status
+        )
+        self.stealth_strategy_updater = (
+            stealth_strategy_updater or update_engagement_stealth_strategy
+        )
+        self.stealth_history_loader = (
+            stealth_history_loader or list_engagement_stealth_strategy_events
+        )
         self._stealth_strategy_type = StealthStrategy
         self.report_importer = report_importer or import_scan_report_file
         self.report_loader = report_loader or list_reports
@@ -622,12 +650,18 @@ class OperatorWorkspaceApp(App[None]):
                             id="scope-inclusion")
                         yield Input(placeholder="Exclusion rules separated by ; (optional)",
                             id="scope-exclusion")
-                        yield Input(placeholder="Ports applied to every rule (optional, comma-separated)",
-
-                            id="scope-ports")
-                        yield Input(placeholder="Protocols applied to every rule (optional, comma-separated)",
-
-                            id="scope-protocols")
+                        yield Input(
+                            placeholder=self._tr(
+                                "Ports applied to every rule (optional, comma-separated)"
+                            ),
+                            id="scope-ports",
+                        )
+                        yield Input(
+                            placeholder=self._tr(
+                                "Protocols applied to every rule (optional, comma-separated)"
+                            ),
+                            id="scope-protocols",
+                        )
                         yield Input(value="passive_collection,low_impact_discovery,active_scanning",
                             placeholder="passive_collection,active_scanning", id="scope-actions")
                         yield Input(placeholder="Reason for this policy change", id="scope-reason")
@@ -692,9 +726,10 @@ class OperatorWorkspaceApp(App[None]):
                             value="auto", allow_blank=False, id="evidence-format",
                         )
                         yield Button("Import artifact", id="evidence-import", variant="success")
-                    yield Static("Scanner imports are parsed locally; online enrichment is not run by this workflow.",
-
-                        id="evidence-import-note")
+                    yield Static(
+                        "Scanner imports are parsed locally; online enrichment is not run by this workflow.",
+                        id="evidence-import-note",
+                    )
                     yield DataTable(id="evidence-report-table")
                     yield Static("", id="evidence-report-details")
                 with Vertical(id="findings-view", classes="hidden"):
@@ -762,9 +797,9 @@ class OperatorWorkspaceApp(App[None]):
             "Findings", "Services", "CVEs")
         self.query_one("#finding-table", DataTable).add_columns("Severity", "Title", "Host",
             "Status", "Occurrences")
-        self.query_one("#finding-events-table", DataTable).add_columns("From", "To", "Actor", "Note",
-
-            "Created")
+        self.query_one("#finding-events-table", DataTable).add_columns(
+            "From", "To", "Actor", "Note", "Created"
+        )
         self.query_one("#recommendation-table", DataTable).add_columns("Priority", "Objective",
             "Target", "Tool", "Status", "Seen")
         self._restore_context()
@@ -1108,8 +1143,9 @@ class OperatorWorkspaceApp(App[None]):
             Input).placeholder = self._tr("Exclusion rules separated by ; (optional)")
         self.query_one("#scope-ports",
             Input).placeholder = self._tr("Ports applied to every rule (optional, comma-separated)")
-        self.query_one("#scope-protocols",
-            Input).placeholder = self._tr("Protocols applied to every rule (optional, comma-separated)")
+        self.query_one("#scope-protocols", Input).placeholder = self._tr(
+            "Protocols applied to every rule (optional, comma-separated)"
+        )
         self.query_one("#scope-reason", Input).placeholder = self._tr("Change reason")
         self.query_one("#scope-valid-from", Input).placeholder = self._tr("Valid from (ISO-8601)")
         self.query_one("#scope-valid-until", Input).placeholder = self._tr("Valid until (ISO-8601)")
@@ -1227,7 +1263,8 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Stealth Strategy')}: "
             f"{strategy_profile} "
             f"(v{getattr(engagement, 'stealth_strategy_version', 1)})\n"
-            f"{self._tr('Lifecycle entry point')}: {self._tr(str(getattr(engagement, 'lifecycle_entry_point', 'external_reconnaissance')))}"
+            f"{self._tr('Lifecycle entry point')}: "
+            f"{self._tr(str(getattr(engagement, 'lifecycle_entry_point', 'external_reconnaissance')))}"
         )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -1560,7 +1597,11 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#strategy-depth", Select).value = strategy.collection_depth
         self.query_one("#strategy-retries", Input).value = str(strategy.retry_budget)
         self.query_one("#strategy-windows", Input).value = ", ".join(strategy.scheduling_windows)
-        defenders = "unknown" if strategy.defenders_informed is None else str(strategy.defenders_informed).lower()
+        defenders = (
+            "unknown"
+            if strategy.defenders_informed is None
+            else str(strategy.defenders_informed).lower()
+        )
         self.query_one("#strategy-defenders", Select).value = defenders
         self.query_one("#strategy-telemetry", Input).value = ", ".join(strategy.expected_telemetry)
         self.query_one("#strategy-objectives",
@@ -1595,7 +1636,9 @@ class OperatorWorkspaceApp(App[None]):
                 retry_budget=int(self.query_one("#strategy-retries", Input).value),
                 scheduling_windows=[x.strip() for x in self.query_one("#strategy-windows",
                     Input).value.split(",") if x.strip()],
-                defenders_informed=None if defenders_value == "unknown" else defenders_value == "true",
+                defenders_informed=(
+                    None if defenders_value == "unknown" else defenders_value == "true"
+                ),
 
                 expected_telemetry=[x.strip() for x in self.query_one("#strategy-telemetry",
                     Input).value.split(",") if x.strip()],
@@ -1640,7 +1683,10 @@ class OperatorWorkspaceApp(App[None]):
             ).isoformat()
         policy = self.scope_policy_loader(engagement_id)
         if policy is None:
-            summary = "No Scope policy saved. Scoped decisions fail closed until a policy is configured."
+            summary = (
+                "No Scope policy saved. Scoped decisions fail closed "
+                "until a policy is configured."
+            )
         else:
             def describe_rule(rule: Any) -> str:
                 constraints = []
@@ -1655,14 +1701,18 @@ class OperatorWorkspaceApp(App[None]):
             exclusions = ", ".join(describe_rule(rule) for rule in policy.exclusions) or "—"
             actions = ", ".join(a.value for a in policy.permitted_actions)
             summary = (
-                f"{self._tr('Policy version')}: {policy.version} · {self._tr('Mode')}: {self._tr(policy.mode.value)}\n"
+                f"{self._tr('Policy version')}: {policy.version} · "
+                f"{self._tr('Mode')}: {self._tr(policy.mode.value)}\n"
                 f"{self._tr('Inclusions')}: {inclusions}\n"
                 f"{self._tr('Exclusions')}: {exclusions}\n"
                 f"{self._tr('Permitted actions')}: {actions}\n"
-                f"{self._tr('Validity')}: {policy.valid_from.isoformat()} — {policy.valid_until.isoformat()}"
+                f"{self._tr('Validity')}: {policy.valid_from.isoformat()} — "
+                f"{policy.valid_until.isoformat()}"
             )
         if self.active_engagement.scope_mode == "unscoped":
-            summary += "\n" + self._tr("Unscoped mode does not establish legal authorization or override action controls.")
+            summary += "\n" + self._tr(
+                "Unscoped mode does not establish legal authorization or override action controls."
+            )
         self.query_one("#scope-summary", Static).update(summary)
         for item in self.scope_history_loader(engagement_id):
             history_table.add_row(
@@ -1700,7 +1750,11 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#scope-reason", Input).focus()
             return
         try:
-            actions = tuple(self._scope_action_type(value.strip()) for value in actions_raw.split(",") if value.strip())
+            actions = tuple(
+                self._scope_action_type(value.strip())
+                for value in actions_raw.split(",")
+                if value.strip()
+            )
             valid_from = datetime.fromisoformat(valid_from_raw.replace("Z", "+00:00"))
             valid_until = datetime.fromisoformat(valid_until_raw.replace("Z", "+00:00"))
             history = self.scope_history_loader(engagement_id)
@@ -1717,12 +1771,20 @@ class OperatorWorkspaceApp(App[None]):
                 self._scope_rule_type(kind=kind, value=value, ports=ports, protocols=protocols)
                 for value in exclusion_values
             )
-            mode = self._scope_mode_type.UNRESTRICTED_TARGETS if self.active_engagement.scope_mode == "unscoped" else self._scope_mode_type.EXPLICIT
+            mode = (
+                self._scope_mode_type.UNRESTRICTED_TARGETS
+                if self.active_engagement.scope_mode == "unscoped"
+                else self._scope_mode_type.EXPLICIT
+            )
             policy = self._scope_policy_type(
                 engagement_id=engagement_id, version=version, mode=mode,
                 inclusions=inclusions, exclusions=exclusions,
                 permitted_actions=actions, valid_from=valid_from, valid_until=valid_until,
-                unrestricted_reason=reason if mode == self._scope_mode_type.UNRESTRICTED_TARGETS else None,
+                unrestricted_reason=(
+                    reason
+                    if mode == self._scope_mode_type.UNRESTRICTED_TARGETS
+                    else None
+                ),
 
             )
             self.scope_policy_saver(policy, created_by="operator", change_reason=reason)
@@ -1752,8 +1814,9 @@ class OperatorWorkspaceApp(App[None]):
         except (ValueError, TypeError, OSError) as exc:
             self._set_notice(f"Scope evaluation failed: {exc}")
             return
+        decision_label = self._tr("Allowed") if decision.allowed else self._tr("Denied")
         self._set_notice(
-            f"Scope decision recorded: {self._tr('Allowed') if decision.allowed else self._tr('Denied')} — {decision.reason}"
+            f"Scope decision recorded: {decision_label} — {decision.reason}"
         )
         self._refresh_scope()
 
@@ -1882,8 +1945,10 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#evidence-report-details", Static).update(
             f"{self._tr('Report')} #{report_id} · {report.parser} · {report.source_name}\n"
             f"SHA-256: {report.source_sha256}\n"
-            f"{self._tr('Hosts')}: {len(report.hosts)} · {self._tr('Services')}: {len(report.services)} · "
-            f"{self._tr('Findings')}: {len(report.findings)} · {self._tr('Components')}: {len(report.components)} · "
+            f"{self._tr('Hosts')}: {len(report.hosts)} · "
+            f"{self._tr('Services')}: {len(report.services)} · "
+            f"{self._tr('Findings')}: {len(report.findings)} · "
+            f"{self._tr('Components')}: {len(report.components)} · "
             f"{self._tr('Vulnerabilities')}: {len(report.vulnerabilities)}\n"
             f"{self._tr('Warnings')}: {len(report.warnings)}"
         )
@@ -1982,8 +2047,10 @@ class OperatorWorkspaceApp(App[None]):
         recommendation = record.recommendation
         self.query_one("#recommendation-details", Static).update(
             f"{recommendation.objective}\n"
-            f"{self._tr('Priority')}: {self._tr(recommendation.priority)} · {self._tr('Target')}: {recommendation.target}\n"
-            f"{self._tr('Reason')}: {recommendation.reason}\n{self._tr('Tool')}: {recommendation.tool} "
+            f"{self._tr('Priority')}: {self._tr(recommendation.priority)} · "
+            f"{self._tr('Target')}: {recommendation.target}\n"
+            f"{self._tr('Reason')}: {recommendation.reason}\n"
+            f"{self._tr('Tool')}: {recommendation.tool} "
             f"({self._tr(recommendation.tool_integration_level or 'integration maturity unknown')})\n"
             f"{self._tr('Tool selection')}: {recommendation.tool_selection_reason or '—'}\n"
             f"{self._tr('Constraints')}: {', '.join(recommendation.tool_constraints) or '—'}\n"
