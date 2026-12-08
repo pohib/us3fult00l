@@ -1983,7 +1983,89 @@ def run_interactive_workspace(
                 write(f"Import formats: {', '.join(item.import_formats) or 'None'}")
                 write(f"Output formats: {', '.join(item.output_formats) or 'Not declared'}")
                 write(f"Notes: {item.notes or 'No additional notes.'}")
-                read("Press Enter to return to the catalog: ")
+                if item.tool_id == "nmap" and item.execution_adapter:
+                    write("  E. Prepare an execution task (quick_tcp)")
+                detail_action = read(
+                    "Press Enter to return to the catalog"
+                    + (" or E to prepare a task: " if item.tool_id == "nmap" else ": ")
+                ).strip().casefold()
+                if detail_action == "e" and item.tool_id == "nmap" and item.execution_adapter:
+                    if active_engagement is None:
+                        write("Select an active Engagement before preparing an execution task.")
+                        return
+                    from uuid import uuid4
+
+                    from vre.core.tasks import TaskStatus
+                    from vre.storage import create_task
+
+                    target = _prompt_nonempty(
+                        "Target IP address: ", input_fn=read, output_fn=write
+                    )
+                    actor = _prompt_nonempty(
+                        "Operator: ", input_fn=read, output_fn=write
+                    )
+                    third_party_value = _choose_value(
+                        "Is this target a third party?",
+                        ("unknown", "no", "yes"),
+                        input_fn=read,
+                        output_fn=write,
+                    )
+                    write(
+                        "Execution profile: Nmap quick_tcp (TCP discovery); "
+                        "Scope action: active_scanning"
+                    )
+                    write(
+                        f"Engagement: {active_engagement.name} · "
+                        f"target: {target} · operator: {actor}"
+                    )
+                    confirmation = read(
+                        "Type CREATE to submit through persisted Scope/impact preflight: "
+                    ).strip()
+                    if confirmation != "CREATE":
+                        write("Execution task creation cancelled.")
+                    else:
+                        try:
+                            task = create_task(
+                                engagement_id=active_engagement.engagement_id,
+                                task_type="network_discovery",
+                                target=target,
+                                action=ScopeAction.ACTIVE_SCANNING,
+                                tool_id="nmap",
+                                idempotency_key=str(uuid4()),
+                                created_by=actor,
+                                input_data={"profile": "quick_tcp"},
+                                third_party=(
+                                    None if third_party_value == "unknown"
+                                    else third_party_value == "yes"
+                                ),
+                            )
+                        except (ValueError, RuntimeError) as exc:
+                            write(f"Could not prepare Nmap task: {exc}")
+                        else:
+                            write(f"Task created: {task.task_id}")
+                            write(f"Task status: {task.status.value}")
+                            if task.status is TaskStatus.BLOCKED:
+                                write(
+                                    "The task is blocked by Scope or execution-impact policy; "
+                                    "review the decision before proceeding."
+                                )
+                            elif task.status is TaskStatus.AWAITING_OPERATOR:
+                                write(
+                                    "Operator start is required in Task Manager before "
+                                    "the task can enter the Worker queue."
+                                )
+                            elif task.status is TaskStatus.AWAITING_APPROVAL:
+                                write(
+                                    "Explicit approval is required in Task Manager "
+                                    "before the task can enter the Worker queue."
+                                )
+                            elif task.status is TaskStatus.QUEUED:
+                                write(
+                                    "Task is queued. A running APTT Worker can claim it; "
+                                    "execution revalidates Scope immediately before launch."
+                                )
+                    read("Press Enter to return to the catalog: ")
+                    continue
             return
 
     def manage_history() -> None:

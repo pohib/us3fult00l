@@ -108,6 +108,35 @@ def test_explicit_help_remains_non_interactive(capsys) -> None:
     assert "usage: aptt" in capsys.readouterr().out
 
 
+def test_tool_catalog_prepares_scope_gated_nmap_task() -> None:
+    from vre.core.tasks import TaskStatus
+    from vre.storage import list_tasks
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter([
+        "3", "nmap", "1", "e", "192.0.2.44", "tester@example.test",
+        "2", "CREATE", "", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    tasks = list_tasks(engagement.engagement_id)
+    assert len(tasks) == 1
+    task = tasks[0]
+    assert task.task_type == "network_discovery"
+    assert task.tool_id == "nmap"
+    assert task.target == "192.0.2.44"
+    assert task.action == "active_scanning"
+    assert task.input == {"profile": "quick_tcp"}
+    assert task.status is TaskStatus.AWAITING_OPERATOR
+    assert task.scope_decision_id is not None
+    assert any("Task created:" in line for line in output)
+    assert any("Operator start is required in Task Manager" in line for line in output)
+
+
 def test_tool_catalog_supports_search_and_capability_details(monkeypatch) -> None:
     from vre.cli.workspace import run_interactive_workspace
 

@@ -21,7 +21,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `findings` | `list`, details, `set-status`, immutable `events` history | Guided workspace |
 | `recommendations` | `list`, details, engagement-scoped `set-status` | Guided workspace |
 | `operations` | `list`, `plan`, `history`, `handoff`, `task-results`, `review-artifact`, `reviews` | Guided Operations workspace: catalog, prerequisite-aware plan authoring with trusted evidence resolution, history, non-executing handoff, integrity-checked results, artifact review and review history |
-| `tools` | `list` with domain/action/platform/import-format filters and JSON output | Partial: searchable catalog and capability details; no contextual selection/launch workflow |
+| `tools` | `list` with domain/action/platform/import-format filters and JSON output | Partial: searchable catalog and capability details; Nmap `quick_tcp` can prepare a Task Manager task through persisted Scope/impact preflight; operator start/approval and Worker dispatch remain explicit workflows; other catalog entries are not presented as executable |
 | `context` | `show`, `use`, `clear` | Partial: restored/current context display and clear; selection is available indirectly through Project/Engagement pickers; no dedicated searchable context switcher |
 | `projects` | `create`, `list`, `show`, `set-status` | Guided: create, list, select, details, archive with confirmation and active-context cleanup |
 | `engagements` | `create`, `set-stealth-strategy`, `stealth-history`, `list`, `show`, `set-status` | Guided: create/list/select, campaign setup, details, status changes with confirmation, Stealth Strategy editing and history |
