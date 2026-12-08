@@ -1035,7 +1035,7 @@ def test_scope_workspace_records_full_decision_context_and_task_filter() -> None
         idempotency_key="scope-context-task",
         created_by="tester",
     )
-    transition_task_record(task.task_id, TaskAction.START, actor="tester")
+    transition_task_record(task.task_id, TaskAction.OPERATOR_START, actor="tester")
     output: list[str] = []
     answers = iter([
         "4", "4", "192.0.2.20", "1", "443", "1", "3", "1", "tester",
@@ -1057,6 +1057,62 @@ def test_scope_workspace_records_full_decision_context_and_task_filter() -> None
     assert record["request"].protocol == "tcp"
     assert record["request"].third_party is True
     assert any("task=" + task.task_id in line for line in output)
+
+
+def test_scope_workspace_rejects_invalid_port_without_recording_decision() -> None:
+    from vre.storage import list_scope_decisions
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter(["4", "4", "192.0.2.21", "1", "65536", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    assert list_scope_decisions(engagement.engagement_id) == []
+    assert any("Port must be a whole number from 1 to 65535" in line for line in output)
+
+
+def test_task_manager_filters_list_by_status() -> None:
+    from vre.core.scope import ScopeAction
+    from vre.core.tasks import TaskAction, TaskStatus
+    from vre.storage import create_task, transition_task_record
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    awaiting = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="192.0.2.31",
+        action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="nmap",
+        idempotency_key="task-filter-awaiting",
+        created_by="tester",
+    )
+    queued = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="192.0.2.32",
+        action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="nmap",
+        idempotency_key="task-filter-queued",
+        created_by="tester",
+    )
+    transition_task_record(
+        queued.task_id, TaskAction.OPERATOR_START, actor="tester"
+    )
+    queued_choice = list(TaskStatus).index(TaskStatus.QUEUED) + 2
+    output: list[str] = []
+    answers = iter(["6", "1", str(queued_choice), "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    rendered = "\n".join(output)
+    assert awaiting.status is TaskStatus.AWAITING_OPERATOR
+    assert queued.status is TaskStatus.QUEUED
+    assert "192.0.2.32" in rendered
+    assert "192.0.2.31" not in rendered
+    assert any("Matching tasks: 1" in line for line in output)
 
 
 def test_workspace_adds_and_lists_engagement_asset() -> None:

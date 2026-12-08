@@ -852,12 +852,16 @@ def run_interactive_workspace(
                     for item in decisions:
                         decision = item["decision"]
                         request = item["request"]
+                        third_party_label = (
+                            request.third_party
+                            if request.third_party is not None else "unknown"
+                        )
                         write(
                             f"{'ALLOW' if decision.allowed else 'DENY'} · "
                             f"{decision.target} · {decision.action.value} · "
                             f"port={request.port or 'any'} · "
                             f"protocol={request.protocol or 'any'} · "
-                            f"third-party={request.third_party if request.third_party is not None else 'unknown'} · "
+                            f"third-party={third_party_label} · "
                             f"task={item['task_id'] or 'none'} · "
                             f"{item['created_by']} · {decision.reason}"
                         )
