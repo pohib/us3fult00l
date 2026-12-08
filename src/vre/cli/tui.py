@@ -1751,7 +1751,8 @@ class OperatorWorkspaceApp(App[None]):
                     yield Label(self._tr("Knowledge Base"), id="kb-title",
                         classes="section-title")
                     yield Static(self._tr(
-                        "Offline reference library. Reading articles does not change assessment state."
+                        "Offline reference library. Reading articles does not change "
+                        "assessment state."
                     ), id="kb-intro")
                     with Horizontal():
                         yield Select([], allow_blank=True, id="kb-category")
@@ -2833,9 +2834,13 @@ class OperatorWorkspaceApp(App[None]):
                 options.append((f"#{report_id} · {item['parser']} · {created}", str(report_id)))
             self.query_one("#reports-before", Select).set_options(options)
             self.query_one("#reports-after", Select).set_options(options)
+            filter_label = (
+                self._tr("Active Engagement")
+                if filter_value == "active" else self._tr("All reports")
+            )
             self.query_one("#reports-overview", Static).update(
                 f"{self._tr('Saved reports')}: {len(records)} · "
-                f"{self._tr('Scope')}: {self._tr('Active Engagement') if filter_value == 'active' else self._tr('All reports')}"
+                f"{self._tr('Scope')}: {filter_label}"
             )
             if records:
                 first_id = str(records[0]["id"])
@@ -3065,9 +3070,12 @@ class OperatorWorkspaceApp(App[None]):
             return
         import shutil
         executable = shutil.which(item.tool_id) if item.execution_adapter else None
+        executable_label = executable or (
+            "not found on PATH" if item.execution_adapter else "not implemented"
+        )
         self.query_one("#adapter-detail", Static).update(
             f"{item.display_name} ({item.tool_id})\n"
-            f"Executable: {executable or ('not found on PATH' if item.execution_adapter else 'not implemented')}\n"
+            f"Executable: {executable_label}\n"
             f"Integration: {item.integration_level}\n"
             f"Execution adapter: {'implemented' if item.execution_adapter else 'not implemented'}\n"
             f"Domains: {', '.join(item.domains)}\n"
@@ -3095,8 +3103,14 @@ class OperatorWorkspaceApp(App[None]):
             ("Platform", "INFO", f"{platform.system()} {platform.release()}"),
             ("Textual", "OK" if textual_version != "not installed" else "ERROR",
              textual_version),
-            ("Terminal", "INFO", f"TTY={sys.stdout.isatty()} · TERM={os.environ.get('TERM', 'unset')}"),
-            ("Color mode", "INFO", "NO_COLOR set" if os.environ.get("NO_COLOR") else "ANSI allowed"),
+            (
+                "Terminal", "INFO",
+                f"TTY={sys.stdout.isatty()} · TERM={os.environ.get('TERM', 'unset')}",
+            ),
+            (
+                "Color mode", "INFO",
+                "NO_COLOR set" if os.environ.get("NO_COLOR") else "ANSI allowed",
+            ),
             ("Database configuration", "OK" if self.database_url else "MISSING",
              "Configured" if self.database_url else "APTT_DATABASE_URL is not set"),
             ("pg_dump", "OK" if shutil.which("pg_dump") else "MISSING",
@@ -3110,7 +3124,10 @@ class OperatorWorkspaceApp(App[None]):
         try:
             if self._knowledge_base is None:
                 self._knowledge_base = self.knowledge_base_factory()
-            checks.append(("Knowledge Base", "OK", f"{len(self._knowledge_base.articles())} articles"))
+            checks.append((
+                "Knowledge Base", "OK",
+                f"{len(self._knowledge_base.articles())} articles",
+            ))
         except (OSError, RuntimeError, ValueError) as exc:
             checks.append(("Knowledge Base", "ERROR", str(exc)))
         capabilities = self.tool_registry.list()
