@@ -358,7 +358,8 @@ def test_workspace_restore_focuses_active_project_and_engagement_rows() -> None:
             project_loader=lambda: [other_project, project],
             engagement_loader=lambda _project_id: [other_engagement, engagement],
         )
-        async with app.run_test(size=(120, 50)):
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.pause()
             project_table = app.query_one("#project-table", DataTable)
             engagement_table = app.query_one("#engagement-table", DataTable)
             assert project_table.cursor_type == "row"
