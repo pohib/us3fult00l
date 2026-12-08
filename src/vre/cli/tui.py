@@ -2507,6 +2507,7 @@ class OperatorWorkspaceApp(App[None]):
             [(f"{self._tr(item.display_name)} ({item.tool_id})", item.tool_id)
              for item in self.tool_registry.list()],
         )
+        self._configure_planner_operation()
         self._set_select_options_preserving_value(
             self.query_one("#planner-approval", Select),
             [(self._tr("Approval required"), "true"),
