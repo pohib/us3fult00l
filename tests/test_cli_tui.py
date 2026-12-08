@@ -355,8 +355,9 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert "Статус: Активен" in engagement_details
             assert "Чёрный ящик" in engagement_details
 
-            await pilot.click("#nav-scope")
-            await pilot.pause()
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#nav-scope", Button))
+            )
             assert "Раздел «Область тестирования»" in app.notice
             await pilot.click("#nav-settings")
 
