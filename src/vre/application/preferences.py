@@ -53,11 +53,14 @@ class WorkspacePreferencesStore:
             "theme": payload.get("theme", "auto"),
             "output_style": payload.get("output_style", "detailed"),
         }
-        if values["language"] not in _SUPPORTED_LANGUAGES:
+        if not isinstance(values["language"], str) or values["language"] not in _SUPPORTED_LANGUAGES:
             raise ValueError(f"Unsupported workspace language: {values['language']}")
-        if values["theme"] not in _SUPPORTED_THEMES:
+        if not isinstance(values["theme"], str) or values["theme"] not in _SUPPORTED_THEMES:
             raise ValueError(f"Unsupported workspace theme: {values['theme']}")
-        if values["output_style"] not in _SUPPORTED_OUTPUT_STYLES:
+        if (
+            not isinstance(values["output_style"], str)
+            or values["output_style"] not in _SUPPORTED_OUTPUT_STYLES
+        ):
             raise ValueError(f"Unsupported output style: {values['output_style']}")
         return {key: str(value) for key, value in values.items()}
 
@@ -83,11 +86,14 @@ class WorkspacePreferencesStore:
                 current["output_style"] if output_style is None else output_style
             ),
         }
-        if updated["language"] not in _SUPPORTED_LANGUAGES:
+        if not isinstance(updated["language"], str) or updated["language"] not in _SUPPORTED_LANGUAGES:
             raise ValueError(f"Unsupported workspace language: {updated['language']}")
-        if updated["theme"] not in _SUPPORTED_THEMES:
+        if not isinstance(updated["theme"], str) or updated["theme"] not in _SUPPORTED_THEMES:
             raise ValueError(f"Unsupported workspace theme: {updated['theme']}")
-        if updated["output_style"] not in _SUPPORTED_OUTPUT_STYLES:
+        if (
+            not isinstance(updated["output_style"], str)
+            or updated["output_style"] not in _SUPPORTED_OUTPUT_STYLES
+        ):
             raise ValueError(f"Unsupported output style: {updated['output_style']}")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_name(f".{self.path.name}.tmp")
