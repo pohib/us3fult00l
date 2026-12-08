@@ -94,6 +94,7 @@ class OperatorWorkspaceApp(App[None]):
                     )
                 with Vertical(id="projects-view", classes="hidden"):
                     yield Label("Projects", classes="section-title")
+                    yield Static("Select a project row to make it the active workspace.", id="project-details")
                     yield DataTable(id="project-table")
                     yield Button("＋ New project", id="project-new", variant="primary")
                     with Vertical(id="project-form", classes="hidden"):
@@ -155,6 +156,27 @@ class OperatorWorkspaceApp(App[None]):
                 project.description or "—",
                 key=str(project.project_id),
             )
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        """Selecting a Project row switches the shared active workspace context."""
+        if event.data_table.id == "project-table":
+            self._select_project(str(event.row_key.value))
+
+    def _select_project(self, project_id: str) -> None:
+        try:
+            selected = self.context_service.select(project_id, None)
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"Project could not be selected: {exc}")
+            return
+        self.active_project = selected.project
+        self.active_engagement = selected.engagement
+        self._update_context_label()
+        self.query_one("#project-details", Static).update(
+            f"{selected.project.name}  ·  {selected.project.status}\n"
+            f"{selected.project.description or 'No description'}"
+        )
+        self._refresh_dashboard()
+        self._set_notice(f"Selected project: {selected.project.name}")
 
     def _show_view(self, view: str) -> None:
         self.query_one("#dashboard-view").display = view == "dashboard"
