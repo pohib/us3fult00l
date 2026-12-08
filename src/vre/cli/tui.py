@@ -424,6 +424,69 @@ _RU = {
     "Verified": "Проверено", "Linked Task results and artifacts:": (
         "Связанные результаты задач и артефакты:"
     ),
+    "Network service inventory": "Инвентаризация сетевых служб",
+    "Web/API endpoint inventory": "Инвентаризация веб/API-точек",
+    "Source and dependency review": "Проверка исходного кода и зависимостей",
+    "Import source/SBOM inventory": "Импорт инвентаризации исходного кода/SBOM",
+    "Source code security review": "Проверка безопасности исходного кода",
+    "Kubernetes RBAC and audit-path review": "Проверка RBAC и аудита Kubernetes",
+    "Import Kubernetes inventory": "Импорт инвентаризации Kubernetes",
+    "Import Kubernetes audit events": "Импорт событий аудита Kubernetes",
+    "Kubernetes workload-change review": "Проверка изменений нагрузок Kubernetes",
+    "Import Kubernetes workload snapshots": "Импорт снимков нагрузок Kubernetes",
+    "One explicit IP, CIDR, or hostname.": "Укажите IP, CIDR или имя узла.",
+    "An explicit application URL or API base URL.": (
+        "Укажите URL приложения или базовый URL API."
+    ),
+    "A normalized source component or SBOM inventory.": (
+        "Нужна нормализованная инвентаризация компонентов или SBOM."
+    ),
+    "A repository, archive, or SBOM reference.": (
+        "Укажите репозиторий, архив или ссылку на SBOM."
+    ),
+    "The exact report reference for the imported source artifact.": (
+        "Укажите точную ссылку на импортированный артефакт исходного кода."
+    ),
+    "Normalized, provenance-bound candidate findings from static source analysis.": (
+        "Кандидатные результаты статического анализа с подтверждённым происхождением."
+    ),
+    "An operator-supplied stable cluster identifier.": (
+        "Укажите стабильный идентификатор кластера."
+    ),
+    "A normalized inventory for the selected cluster.": (
+        "Нужна нормализованная инвентаризация выбранного кластера."
+    ),
+    "Role/ClusterRole and binding inventory.": (
+        "Нужна инвентаризация Role/ClusterRole и привязок."
+    ),
+    "Audit events for the assessment window.": (
+        "Нужны события аудита за период оценки."
+    ),
+    "A supplied manifest, export, or inventory artifact.": (
+        "Укажите манифест, экспорт или файл инвентаризации."
+    ),
+    "The cluster identifier matching the inventory.": (
+        "Идентификатор кластера должен совпадать с инвентаризацией."
+    ),
+    "A supplied audit-event export and capture window.": (
+        "Укажите экспорт событий аудита и период сбора."
+    ),
+    "At least two comparable workload snapshots.": (
+        "Нужны как минимум два сопоставимых снимка нагрузок."
+    ),
+    "Audit events covering the compared snapshots.": (
+        "Нужны события аудита, охватывающие сравниваемые снимки."
+    ),
+    "Two or more timestamped workload snapshots.": (
+        "Укажите два или более снимка нагрузок с временными метками."
+    ),
+    "native_adapter": "встроенный адаптер",
+    "import_only": "только импорт", "guidance_only": "только инструкции",
+    "command_guidance": "инструкции команд", "Yes": "Да", "No": "Нет",
+    "active_scanning": "активное сканирование",
+    "low_impact_discovery": "обнаружение с низким воздействием",
+    "passive_collection": "пассивный сбор",
+    "linux": "Linux", "windows": "Windows",
 }
 class OperatorWorkspaceApp(App[None]):
     """Native terminal workspace; workflows are migrated screen by screen."""
