@@ -647,13 +647,10 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#engagement-objective", Input).placeholder = self._tr(
             "Objective (optional)"
         )
-        language_selector = self.query_one("#language-select", Select)
-        language_selector.expanded = False
-        language_selector.set_options(
-            [(self._tr("English"), "en"), (self._tr("Russian"), "ru")]
-        )
-        if language_selector.value != self.language:
-            language_selector.value = self.language
+        # Keep the language selector's option model stable while handling its
+        # own Changed event. Replacing its options here emits another Changed
+        # notification and can re-enter language persistence with a stale value.
+        # Language names are intentionally self-identifying in both locales.
         self.query_one("#engagement-profile", Select).set_options(
             [(self._tr(label), value) for label, value in (
                 ("Black box", "black_box"), ("Gray box", "gray_box"),
