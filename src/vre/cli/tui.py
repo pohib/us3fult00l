@@ -1596,6 +1596,15 @@ class OperatorWorkspaceApp(App[None]):
             self._render_project_details(self.active_project)
         if self.active_engagement is not None and self.active_project is not None:
             self._render_engagement_details(self.active_project, self.active_engagement)
+        # Updating Select options can schedule its transient CommandPalette after
+        # the initial screen-stack check above. Re-check after the workspace
+        # refresh so subsequent navigation and clicks always target the base DOM.
+        try:
+            refreshed_screen = self.screen
+        except ScreenStackError:
+            return
+        if type(refreshed_screen).__name__ == "CommandPalette":
+            self.pop_screen()
 
     def _render_project_details(self, project: Any) -> None:
         self.query_one("#project-details", Static).update(
