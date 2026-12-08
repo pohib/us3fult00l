@@ -545,13 +545,13 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                     (screen.id, type(screen).__name__) for screen in app.screen_stack
                 ],
                 "selectors": [
-                    {
-                        "id": selector.id,
-                        "expanded": selector.expanded,
-                        "focused": selector.has_focus,
-                        "display": selector.display,
-                        "parent_classes": sorted(selector.parent.classes),
-                    }
+                    (
+                        selector.id,
+                        selector.expanded,
+                        selector.has_focus,
+                        selector.display,
+                        tuple(sorted(selector.parent.classes)),
+                    )
                     for selector in app.query(Select)
                 ],
             }
