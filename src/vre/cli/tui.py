@@ -1109,7 +1109,11 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr(str(engagement.operating_mode))}\n"
             f"{self._tr('Scope mode')}: {self._tr(str(engagement.scope_mode))}\n"
             f"{self._tr('Execution impact')}: "
-            f"{self._tr(str(engagement.execution_impact_profile))}"
+            f"{self._tr(str(engagement.execution_impact_profile))}\n"
+            f"Stealth Strategy: "
+            f"{getattr(getattr(engagement, 'stealth_strategy', None), 'profile', 'standard')} "
+            f"(v{getattr(engagement, 'stealth_strategy_version', 1)})\n"
+            f"Lifecycle entry point: {getattr(engagement, 'lifecycle_entry_point', 'external_reconnaissance')}"
         )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
