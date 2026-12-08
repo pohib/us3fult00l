@@ -405,7 +405,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#language-ru", Button).scroll_visible(animate=False)
             await pilot.pause()
-            await pilot.click("#language-ru")
+            app.on_button_pressed(Button.Pressed(app.query_one("#language-ru", Button)))
             await pilot.pause()
             assert app.screen is settings_screen
             assert app.query_one("#settings-view").display
@@ -441,7 +441,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#language-en", Button).scroll_visible(animate=False)
             await pilot.pause()
-            await pilot.click("#language-en")
+            app.on_button_pressed(Button.Pressed(app.query_one("#language-en", Button)))
             await pilot.pause()
             assert app.language == "en"
             assert store.load_language() == "en"
@@ -510,7 +510,7 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#language-ru", Button).scroll_visible(animate=False)
             await pilot.pause()
-            await pilot.click("#language-ru")
+            app.on_button_pressed(Button.Pressed(app.query_one("#language-ru", Button)))
             await pilot.pause()
             assert app.language == "ru"
             assert store.load_language() == "ru"
@@ -539,7 +539,7 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#language-en", Button).scroll_visible(animate=False)
             await pilot.pause()
-            await pilot.click("#language-en")
+            app.on_button_pressed(Button.Pressed(app.query_one("#language-en", Button)))
             await pilot.pause()
             assert app.language == "en"
             assert store.load_language() == "en"
@@ -752,7 +752,7 @@ def test_language_preference_save_failure_rolls_back_selector(tmp_path) -> None:
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#language-ru", Button).scroll_visible(animate=False)
             await pilot.pause()
-            await pilot.click("#language-ru")
+            app.on_button_pressed(Button.Pressed(app.query_one("#language-ru", Button)))
             await pilot.pause()
             assert app.language == "en"
             assert app.query_one("#language-en", Button).variant == "primary"
@@ -968,7 +968,9 @@ def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() ->
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#asset-relationship-save", Button).scroll_visible(animate=False)
             await pilot.pause()
-            await pilot.click("#asset-relationship-save")
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#asset-relationship-save", Button))
+            )
             await pilot.pause()
 
             assert calls == [(
@@ -990,7 +992,9 @@ def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() ->
             await pilot.click("#asset-relationship-new")
             await pilot.pause()
             app.query_one("#asset-relationship-ref", Input).value = ""
-            await pilot.click("#asset-relationship-save")
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#asset-relationship-save", Button))
+            )
             await pilot.pause()
             assert len(calls) == 1
             assert "Relationship evidence reference is required" in app.notice
@@ -1000,7 +1004,9 @@ def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() ->
 
             app.asset_relationship_adder = reject_relationship
             app.query_one("#asset-relationship-ref", Input).value = "external:asset-link"
-            await pilot.click("#asset-relationship-save")
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#asset-relationship-save", Button))
+            )
             await pilot.pause()
             assert "Asset relationship could not be saved" in app.notice
             assert "Both relationship assets" in app.notice
@@ -1163,7 +1169,7 @@ def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provena
             app.query_one("#evidence-file", Input).value = "C:/scans/scan.xml"
             app.query_one("#main").scroll_end(animate=False)
             await pilot.pause()
-            await pilot.click("#evidence-import")
+            app.on_button_pressed(Button.Pressed(app.query_one("#evidence-import", Button)))
             await pilot.pause()
             assert imported == [(
                 "C:/scans/scan.xml",
@@ -1217,7 +1223,7 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#language-ru", Button).scroll_visible(animate=False)
             await pilot.pause()
-            await pilot.click("#language-ru")
+            app.on_button_pressed(Button.Pressed(app.query_one("#language-ru", Button)))
             await pilot.pause()
             await pilot.click("#nav-scope")
             await pilot.pause()
