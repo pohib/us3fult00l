@@ -1231,8 +1231,9 @@ class OperatorWorkspaceApp(App[None]):
         """Reset the shared content viewport after the new section is laid out."""
         if self.is_mounted:
             main = self.query_one("#main")
-            main.scroll_y = 0
-            main.scroll_x = 0
+            main.scroll_to(
+                x=0, y=0, animate=False, force=True, immediate=True
+            )
 
     def _show_view(self, view: str) -> None:
         self.query_one("#dashboard-view").display = view == "dashboard"
