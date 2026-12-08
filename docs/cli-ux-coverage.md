@@ -27,7 +27,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `engagements` | `create`, `set-stealth-strategy`, `stealth-history`, `list`, `show`, `set-status` | Guided: creation exposes objective and optional initial scope JSON (inline or `@file`), list/select, campaign setup, details, status changes with confirmation, Stealth Strategy editing and history |
 | `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Partial: guided asset creation now covers all CLI asset types and full observation provenance fields; Docker container/image and Kubernetes inventory import; snapshot/Audit Event assessment, immutable history/detail, and Kubernetes workload-template diff with optional runtime and Audit Event/controller-chain correlation; remaining inventory operations are listed below |
 | `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Partial: guided creation with generated/optional idempotency key and JSON-object validation, task list/detail, operator-safe start/approve/cancel/retry transitions, immutable event history, and artifact metadata; worker-owned dispatch/completion and artifact download remain explicit/worker-only |
-| `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Partial: guided single-inclusion policy authoring, current policy, immutable history, persisted evaluation and decision history; advanced multi-rule editing remains explicit-only |
+| `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Guided: explicit/unrestricted policy mode, up to 100 inclusion and exclusion rules with optional port/protocol constraints, multiple permitted actions, validity window, immutable history, evaluation and decision history |
 | `worker` | Worker execution/operation controls and diagnostics | Partial: guided one-shot execution for the active Engagement with configurable Worker ID and lease; continuous polling/concurrency service controls remain explicit CLI-only |
 | `serve` | Explicit local API server launch | Not an interactive workspace action; retain as an explicit operational command |
 
@@ -60,7 +60,7 @@ Important gaps even in these areas:
 - Project duplication, templates, export/import and richer lifecycle operations.
 - Full editing of campaign parameters after Engagement creation; setup currently covers the independent campaign dimensions and Stealth Strategy.
 - Clear confirmation when a pending action would change Engagement; the context selector is searchable but does not yet warn about unsaved operator input because workspace forms are committed only after explicit confirmation.
-- Advanced multi-rule Scope policy authoring; the guided editor currently covers a safe single-inclusion-rule workflow.
+- Scope policy editing is guided and validates the same Core model; arbitrary direct JSON patching remains available only through the explicit CLI.
 - Advanced Docker/Kubernetes inventory operations and detailed Kubernetes assessment visualization; guided diff/assessment outputs summarize counts and selected fields, while full JSON remains available for deep evidence inspection.
 - Tool selection in a Planner flow, input collection and execution/availability validation.
 - Operations planning accepts operator-supplied evidence-source records through the same trusted resolver as the explicit CLI; arbitrary caller evidence claims remain unverified. Handoff creates a Task only and never dispatches it.

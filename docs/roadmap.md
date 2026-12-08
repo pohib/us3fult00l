@@ -1881,3 +1881,12 @@ The explicit CLI and current interactive workspace have been inventoried in [CLI
 - [x] Expand guided Asset type selection to every type exposed by the explicit CLI.
 - [x] Expose Asset observation source reference, structured details JSON, optional timezone-aware observed-at timestamp, confidence and author.
 - [x] Add regression coverage for Engagement objective/scope persistence, extended Asset type creation, complete observation provenance, and invalid details rejection without persistence.
+
+
+### Full guided Scope policy authoring — 2026-12-08
+
+- [x] Support explicit and unrestricted-target policy modes with a recorded unrestricted reason.
+- [x] Support multiple inclusion and exclusion rules, each with optional port and protocol constraints, using the shared immutable `ScopeRule` model.
+- [x] Support multiple permitted action categories and custom timezone-aware validity windows.
+- [x] Keep policy versioning, author/reason provenance, explicit SAVE confirmation and fail-closed Core validation.
+- [x] Add regression coverage for multi-rule policies, transport constraints, unrestricted policy reasons and invalid-port rejection without persistence.

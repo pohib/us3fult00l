@@ -793,6 +793,81 @@ def test_workspace_creates_lists_and_starts_task_through_operator_workflow() -> 
     assert any("operator_start" in line for line in output)
 
 
+def test_scope_workspace_authors_multiple_rules_actions_ports_and_protocols() -> None:
+    from vre.core.scope import ScopeAction
+    from vre.storage import get_scope_policy
+
+    engagement = _workspace_with_active_engagement(scope_mode="scoped")
+    answers = iter([
+        "4", "2", "1",
+        "2", "198.51.100.0/24", "80,443", "tcp,https", "2",
+        "3", "api.example.test", "", "", "1",
+        "2", "2", "198.51.100.128/25", "", "", "1",
+        "1", "2", "2", "1",
+        "", "", "tester", "Multi-rule Scope policy", "SAVE", "0", "0",
+    ])
+    output: list[str] = []
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    policy = get_scope_policy(engagement.engagement_id)
+    assert policy is not None
+    assert policy.mode == "explicit"
+    assert len(policy.inclusions) == 2
+    assert policy.inclusions[0].value == "198.51.100.0/24"
+    assert policy.inclusions[0].ports == (80, 443)
+    assert policy.inclusions[0].protocols == ("https", "tcp")
+    assert policy.inclusions[1].value == "api.example.test"
+    assert len(policy.exclusions) == 1
+    assert policy.exclusions[0].value == "198.51.100.128/25"
+    assert policy.permitted_actions == (
+        ScopeAction.PASSIVE_COLLECTION,
+        ScopeAction.ACTIVE_SCANNING,
+    )
+    assert any("2 inclusions, 1 exclusions, 2 permitted actions" in line for line in output)
+
+
+def test_scope_workspace_can_author_unrestricted_policy_with_reason() -> None:
+    from vre.core.scope import ScopeAction
+    from vre.storage import get_scope_policy
+
+    engagement = _workspace_with_active_engagement(scope_mode="scoped")
+    answers = iter([
+        "4", "2", "2", "1", "1", "1",
+        "", "", "tester", "Approved controlled assessment", "SAVE", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=lambda _line: None,
+    )
+
+    policy = get_scope_policy(engagement.engagement_id)
+    assert policy is not None
+    assert policy.mode == "unrestricted_targets"
+    assert policy.unrestricted_reason == "Approved controlled assessment"
+    assert policy.permitted_actions == (ScopeAction.PASSIVE_COLLECTION,)
+    assert policy.inclusions == ()
+
+
+def test_scope_workspace_rejects_invalid_port_without_persisting_policy() -> None:
+    from vre.storage import get_scope_policy
+
+    engagement = _workspace_with_active_engagement(scope_mode="scoped")
+    output: list[str] = []
+    answers = iter([
+        "4", "2", "1", "2", "198.51.100.0/24", "70000", "", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert get_scope_policy(engagement.engagement_id) is None
+    assert any("Scope ports must be between 1 and 65535" in line for line in output)
+
+
 def test_workspace_task_creation_persists_scope_denial_without_bypassing_policy() -> None:
     from datetime import UTC, datetime, timedelta
 

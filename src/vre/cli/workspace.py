@@ -599,46 +599,144 @@ def run_interactive_workspace(
                         write(policy.model_dump_json(indent=2))
                 elif choice == "2":
                     if mode != "scoped":
-                        write("Policy authoring is available only for Scoped engagements.")
-                        continue
-                    kind = _choose_value(
-                        "Inclusion rule type:",
-                        ("ip", "cidr", "hostname", "domain"),
+                        write(
+                            "Note: this Engagement is unscoped; the saved policy will not "
+                            "act as an allowlist while unscoped mode remains selected."
+                        )
+                    policy_mode = _choose_value(
+                        "Policy target mode:",
+                        ("explicit", "unrestricted_targets"),
                         input_fn=read, output_fn=write,
                     )
-                    value = _prompt_nonempty(
-                        "Included target (IP, CIDR, hostname or domain): ",
+
+                    def prompt_scope_rule(label: str) -> ScopeRule:
+                        write(label)
+                        rule_kind = _choose_value(
+                            "Rule type:", ("ip", "cidr", "hostname", "domain"),
+                            input_fn=read, output_fn=write,
+                        )
+                        rule_value = _prompt_nonempty(
+                            "Rule target: ", input_fn=read, output_fn=write
+                        )
+                        ports_raw = read(
+                            "Ports (comma-separated, optional): "
+                        ).strip()
+                        protocols_raw = read(
+                            "Protocols (tcp, udp, sctp, icmp, http, https; optional): "
+                        ).strip()
+                        ports = tuple(
+                            int(item.strip())
+                            for item in ports_raw.split(",")
+                            if item.strip()
+                        )
+                        protocols = tuple(
+                            item.strip().lower()
+                            for item in protocols_raw.split(",")
+                            if item.strip()
+                        )
+                        return ScopeRule(
+                            kind=rule_kind,
+                            value=rule_value,
+                            ports=ports,
+                            protocols=protocols,
+                        )
+
+                    inclusions: list[ScopeRule] = []
+                    if policy_mode == "explicit":
+                        inclusions.append(prompt_scope_rule("INCLUSION RULE 1"))
+                        while len(inclusions) < 100 and _choose_value(
+                            "Add another inclusion rule?", ("no", "yes"),
+                            input_fn=read, output_fn=write,
+                        ) == "yes":
+                            inclusions.append(
+                                prompt_scope_rule(f"INCLUSION RULE {len(inclusions) + 1}")
+                            )
+                    exclusions: list[ScopeRule] = []
+                    while len(exclusions) < 100 and _choose_value(
+                        "Add an exclusion rule?", ("no", "yes"),
                         input_fn=read, output_fn=write,
+                    ) == "yes":
+                        exclusions.append(
+                            prompt_scope_rule(f"EXCLUSION RULE {len(exclusions) + 1}")
+                        )
+                    available_actions = tuple(item.value for item in ScopeAction)
+                    permitted_actions = [
+                        _choose_value(
+                            "First permitted action category:",
+                            available_actions,
+                            input_fn=read, output_fn=write,
+                        )
+                    ]
+                    while len(permitted_actions) < len(available_actions):
+                        if _choose_value(
+                            "Add another permitted action?", ("no", "yes"),
+                            input_fn=read, output_fn=write,
+                        ) != "yes":
+                            break
+                        remaining_actions = tuple(
+                            item for item in available_actions if item not in permitted_actions
+                        )
+                        permitted_actions.append(
+                            _choose_value(
+                                "Additional permitted action:",
+                                remaining_actions,
+                                input_fn=read, output_fn=write,
+                            )
+                        )
+                    now = datetime.now(UTC)
+                    valid_from_raw = read(
+                        "Policy valid from (timezone-aware ISO-8601, Enter for now): "
+                    ).strip()
+                    valid_until_raw = read(
+                        "Policy valid until (timezone-aware ISO-8601, Enter for 30 days): "
+                    ).strip()
+                    valid_from = (
+                        datetime.fromisoformat(valid_from_raw.replace("Z", "+00:00"))
+                        if valid_from_raw else now
                     )
-                    action = _choose_value(
-                        "Permitted action category:",
-                        tuple(item.value for item in ScopeAction),
-                        input_fn=read, output_fn=write,
+                    valid_until = (
+                        datetime.fromisoformat(valid_until_raw.replace("Z", "+00:00"))
+                        if valid_until_raw else now + timedelta(days=30)
                     )
+                    if any(
+                        item.tzinfo is None or item.utcoffset() is None
+                        for item in (valid_from, valid_until)
+                    ):
+                        raise ValueError("Scope policy timestamps must include a timezone.")
                     actor = _prompt_nonempty(
                         "Policy author/operator: ", input_fn=read, output_fn=write
                     )
                     reason = _prompt_nonempty(
                         "Reason for this Scope policy: ", input_fn=read, output_fn=write
                     )
-                    confirmation = read("Type SAVE to append this policy version: ").strip()
+                    confirmation = read(
+                        "Type SAVE to append this policy version: "
+                    ).strip()
                     if confirmation != "SAVE":
                         write("Scope policy change cancelled.")
                         continue
                     history = list_scope_policy_history(active_engagement.engagement_id)
-                    now = datetime.now(UTC)
                     next_policy = ScopePolicy(
                         engagement_id=active_engagement.engagement_id,
                         version=history[-1]["version"] + 1 if history else 1,
-                        inclusions=(ScopeRule(kind=kind, value=value),),
-                        permitted_actions=(ScopeAction(action),),
-                        valid_from=now,
-                        valid_until=now + timedelta(days=30),
+                        mode=policy_mode,
+                        inclusions=tuple(inclusions),
+                        exclusions=tuple(exclusions),
+                        permitted_actions=tuple(ScopeAction(item) for item in permitted_actions),
+                        valid_from=valid_from,
+                        valid_until=valid_until,
+                        unrestricted_reason=(
+                            reason if policy_mode == "unrestricted_targets" else None
+                        ),
                     )
                     saved = save_scope_policy(
                         next_policy, created_by=actor, change_reason=reason
                     )
-                    write(f"Saved Scope policy version {saved.version}.")
+                    write(
+                        f"Saved Scope policy version {saved.version}: "
+                        f"{len(saved.inclusions)} inclusions, {len(saved.exclusions)} exclusions, "
+                        f"{len(saved.permitted_actions)} permitted actions."
+                    )
                 elif choice == "3":
                     history = list_scope_policy_history(active_engagement.engagement_id)
                     if not history:
