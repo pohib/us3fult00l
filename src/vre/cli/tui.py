@@ -85,14 +85,12 @@ class OperatorWorkspaceApp(App[None]):
                 yield Button("Settings", id="nav-settings")
             with Vertical(id="main"):
                 yield Static("Loading workspace…", id="context")
-                yield Vertical(
+                with Vertical(id="dashboard-view"):
                     yield Label("Operator Dashboard", classes="section-title")
                     yield Static(
                         "Welcome to APTT. Select a workspace section from the sidebar.",
                         id="dashboard-summary",
                     )
-                    id="dashboard-view",
-                )
                 with Vertical(id="projects-view", classes="hidden"):
                     yield Label("Projects", classes="section-title")
                     yield DataTable(id="project-table")
