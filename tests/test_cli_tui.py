@@ -1740,7 +1740,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             await pilot.click("#planner-handoff")
             await pilot.pause()
             assert "planner-task-1" in app.notice
-            assert "not been started" in app.notice.lower()
+            assert "execution was not started" in app.notice.lower()
 
             app.query_one("#planner-artifact-select", Select).value = "artifact-1"
             app.query_one("#planner-review-decision", Select).value = "accepted"
