@@ -369,7 +369,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             await pilot.click("#nav-settings")
 
             await pilot.click("#language-select")
-            await pilot.press("up", "enter")
+            await pilot.press("home", "enter")
             await pilot.pause()
             assert app.language == "en"
             assert store.load_language() == "en"
@@ -556,7 +556,9 @@ def test_textual_engagement_metadata_edit_preserves_scope_and_updates_configurat
             app.query_one("#engagement-mode", Select).value = "automated"
             app.query_one("#engagement-scope-mode", Select).value = "scoped"
             app.query_one("#engagement-impact", Select).value = "active"
-            await pilot.click("#engagement-save")
+            save_button = app.query_one("#engagement-save", Button)
+            save_button.focus()
+            await pilot.press("enter")
             await pilot.pause()
             assert updates[0][:3] == (
                 "engagement-edit-2",
