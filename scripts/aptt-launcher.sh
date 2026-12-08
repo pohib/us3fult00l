@@ -42,6 +42,11 @@ if (($# == 0)); then
   # Compose's auto-detection can otherwise leave the container non-interactive.
   if [[ -t 0 && -t 1 ]]; then
     compose run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli
+  elif [[ -r /dev/tty && -w /dev/tty ]]; then
+    # Some terminal wrappers redirect stdin/stdout while keeping a controlling
+    # terminal. Reattach explicitly so the interactive workspace is not
+    # silently downgraded to argparse help.
+    compose run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli </dev/tty >/dev/tty
   else
     compose run --no-deps --rm cli
   fi
