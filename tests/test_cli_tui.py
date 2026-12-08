@@ -1599,6 +1599,18 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
         context.engagement = engagement
         saved = {}
         stored_plan = {}
+        resolved_sources = []
+
+        def resolve_evidence(_engagement_id, sources, **_kwargs):
+            resolved_sources.extend(sources)
+            if not sources:
+                return {}
+            return {
+                "network.hosts": {
+                    "resolver": "persisted_network_report",
+                    "sources": [{"target": "192.0.2.10"}],
+                }
+            }
 
         class _Registry:
             def list(self):
@@ -1622,8 +1634,9 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
             operation_loader=list_core_operations,
             operation_plan_builder=build_operation_plan,
-            operation_evidence_resolver=lambda *_args, **_kwargs: {},
+            operation_evidence_resolver=resolve_evidence,
             operation_reviewed_evidence_loader=lambda _engagement_id: {},
+            report_loader=lambda **_kwargs: [{"id": 42, "parser": "nmap_xml"}],
             operation_plan_saver=lambda _engagement_id, *, request, plan, created_by: (
                 saved.update(request=request, plan=plan, created_by=created_by)
                 or {"plan_id": "planner-plan-1", "plan_sha256": "a" * 64}
@@ -1673,8 +1686,14 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             assert "needs_prerequisites" in missing_preview
             assert "target" in missing_preview
             target.value = "192.0.2.10"
+            evidence_source = app.query_one("#planner-evidence-source", Select)
+            assert evidence_source.value == "network_report_artifact:42"
+            evidence_source.value = "network_report_artifact:42"
             await pilot.click("#planner-preview")
             await pilot.pause()
+            assert resolved_sources[0]["source_type"] == "network_report_artifact"
+            assert resolved_sources[0]["target"] == "192.0.2.10"
+            assert app.pending_operation_plan["verified_evidence"][0]["key"] == "network.hosts"
             assert "ready_for_analysis" in str(
                 app.query_one("#planner-preview-details", Static).render()
             )
