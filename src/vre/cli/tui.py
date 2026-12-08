@@ -1116,6 +1116,11 @@ class OperatorWorkspaceApp(App[None]):
                 active_row = row_index
         if active_row is not None:
             table.move_cursor(row=active_row)
+            self.call_after_refresh(
+                lambda: table.move_cursor(row=active_row)
+                if table.is_mounted and table.row_count > active_row
+                else None
+            )
 
     def _refresh_engagements(self) -> None:
         table = self.query_one("#engagement-table", DataTable)
@@ -1153,6 +1158,11 @@ class OperatorWorkspaceApp(App[None]):
                 active_row = row_index
         if active_row is not None:
             table.move_cursor(row=active_row)
+            self.call_after_refresh(
+                lambda: table.move_cursor(row=active_row)
+                if table.is_mounted and table.row_count > active_row
+                else None
+            )
         if self.active_engagement is not None:
             self._render_engagement_details(
                 self.active_project,
