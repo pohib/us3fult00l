@@ -365,8 +365,12 @@ _RU = {
     "Artifact review recorded": "Проверка артефакта записана",
     "Artifact review failed": "Не удалось проверить артефакт",
     "Tools": "Инструменты",
-    "The catalog describes declared capabilities. Presence in the catalog does not imply execution support.": (
-        "Каталог описывает заявленные возможности. Наличие инструмента не означает поддержку запуска."
+    (
+        "The catalog describes declared capabilities. Presence in the catalog "
+        "does not imply execution support."
+    ): (
+        "Каталог описывает заявленные возможности. Наличие инструмента "
+        "не означает поддержку запуска."
     ),
     "Select a tool to inspect its integration and execution limits.": (
         "Выберите инструмент, чтобы просмотреть интеграцию и ограничения запуска."
@@ -576,11 +580,11 @@ class OperatorWorkspaceApp(App[None]):
         from vre.application.assessment import import_scan_report_file
         from vre.application.context import WorkspaceContextService
         from vre.application.preferences import WorkspacePreferencesStore
+        from vre.core.evidence_resolver import resolve_core_evidence_sources
         from vre.core.operating import StealthStrategy
         from vre.core.operations import build_operation_plan, list_core_operations
-        from vre.core.evidence_resolver import resolve_core_evidence_sources
-        from vre.core.task_handoff import handoff_core_operation_plan
         from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
+        from vre.core.task_handoff import handoff_core_operation_plan
         from vre.tools.registry import create_default_tool_registry
         from vre.input.docker import parse_docker_inspect_json
         from vre.input.docker_image import parse_docker_image_inspect_json
@@ -1200,9 +1204,16 @@ class OperatorWorkspaceApp(App[None]):
                         self._tr("Select an analysis to inspect its integrity-checked details."),
                         id="k8s-analysis-details")
                 with Vertical(id="planner-view", classes="hidden"):
-                    yield Label(self._tr("Core Planner"), id="planner-title", classes="section-title")
+                    yield Label(
+                        self._tr("Core Planner"),
+                        id="planner-title",
+                        classes="section-title",
+                    )
                     yield Static(
-                        self._tr("Choose any supported operation and lifecycle entry point. Planning is analysis-only; it never executes a tool."),
+                        self._tr(
+                            "Choose any supported operation and lifecycle entry point. "
+                            "Planning is analysis-only; it never executes a tool."
+                        ),
                         id="planner-intro",
                     )
                     yield Label(self._tr("Operation"), id="planner-operation-label")
@@ -1248,14 +1259,19 @@ class OperatorWorkspaceApp(App[None]):
                              (self._tr("Third-party: no"), "false")],
                             value="unknown", allow_blank=False, id="planner-third-party",
                         )
-                    yield Input(placeholder=self._tr("Type HANDOFF to create a Task (not execute it)"),
+                    yield Input(
+                        placeholder=self._tr(
+                            "Type HANDOFF to create a Task (not execute it)"
+                        ),
                         id="planner-handoff-confirm")
                     yield Button(self._tr("Create Task from ready plan"), id="planner-handoff",
                         variant="warning")
                     yield Static("", id="planner-task-results")
                     yield Label(self._tr("Artifact review"), id="planner-review-title",
                         classes="section-title")
-                    yield Select([], allow_blank=True, prompt=self._tr("Select a verified Task artifact"),
+                    yield Select(
+                        [], allow_blank=True,
+                        prompt=self._tr("Select a verified Task artifact"),
                         id="planner-artifact-select")
                     with Horizontal():
                         yield Select(
@@ -1268,7 +1284,10 @@ class OperatorWorkspaceApp(App[None]):
                     with Horizontal():
                         yield Input(value="operator", placeholder=self._tr("Reviewer"),
                             id="planner-review-actor")
-                        yield Input(placeholder=self._tr("Review rationale"), id="planner-review-rationale")
+                        yield Input(
+                            placeholder=self._tr("Review rationale"),
+                            id="planner-review-rationale",
+                        )
                     yield Input(placeholder=self._tr("Type REVIEW to append an immutable review"),
                         id="planner-review-confirm")
                     yield Button(self._tr("Record artifact review"), id="planner-review-save",
@@ -1278,28 +1297,40 @@ class OperatorWorkspaceApp(App[None]):
                 with Vertical(id="tools-view", classes="hidden"):
                     yield Label(self._tr("Tools"), id="tools-title", classes="section-title")
                     yield Static(
-                        self._tr("The catalog describes declared capabilities. Presence in the catalog does not imply execution support."),
+                        self._tr(
+                            "The catalog describes declared capabilities. Presence in the "
+                            "catalog does not imply execution support."
+                        ),
                         id="tools-intro",
                     )
                     with Horizontal():
-                        yield Input(placeholder=self._tr("Search tool, ID, domain, action or platform"),
+                        yield Input(
+                            placeholder=self._tr("Search tool, ID, domain, action or platform"),
                             id="tools-search")
                         yield Button(self._tr("Search"), id="tools-search-button",
                             variant="primary")
                     yield DataTable(id="tools-table", cursor_type="row")
-                    yield Static(self._tr("Select a tool to inspect its integration and execution limits."),
+                    yield Static(
+                        self._tr(
+                            "Select a tool to inspect its integration and execution limits."
+                        ),
                         id="tools-details")
                     yield Label(self._tr("Prepare supported Nmap task"), id="tools-nmap-form-title",
                         classes="section-title")
                     yield Input(placeholder=self._tr("Target IP address"), id="tools-target")
-                    yield Input(value="operator", placeholder=self._tr("Operator"), id="tools-actor")
+                    yield Input(
+                        value="operator", placeholder=self._tr("Operator"), id="tools-actor"
+                    )
                     yield Select(
                         [(self._tr("Third-party unknown"), "unknown"),
                          (self._tr("Third-party: yes"), "true"),
                          (self._tr("Third-party: no"), "false")],
                         value="unknown", allow_blank=False, id="tools-third-party",
                     )
-                    yield Input(placeholder=self._tr("Type CREATE to submit through Scope/impact preflight"),
+                    yield Input(
+                        placeholder=self._tr(
+                            "Type CREATE to submit through Scope/impact preflight"
+                        ),
                         id="tools-create-confirm")
                     yield Button(self._tr("Create Nmap Task"), id="tools-nmap-prepare",
                         variant="warning", disabled=True)
@@ -1985,7 +2016,8 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Actions')}: {', '.join(item.actions)}\n"
             f"{self._tr('Platforms')}: {', '.join(item.supported_platforms)}\n"
             f"{self._tr('Import formats')}: {', '.join(item.import_formats) or self._tr('None')}\n"
-            f"{self._tr('Output formats')}: {', '.join(item.output_formats) or self._tr('Not declared')}\n"
+            f"{self._tr('Output formats')}: "
+            f"{', '.join(item.output_formats) or self._tr('Not declared')}\\n"
             f"{self._tr('Limitations')}: {item.notes or self._tr('No additional notes.')}\n"
             f"{self._tr('Catalog presence does not imply execution support.')}"
         )
@@ -2276,10 +2308,12 @@ class OperatorWorkspaceApp(App[None]):
         }.items():
             self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)
         self.query_one("#planner-intro", Static).update(self._tr(
-            "Choose any supported operation and lifecycle entry point. Planning is analysis-only; it never executes a tool."
+            "Choose any supported operation and lifecycle entry point. "
+            "Planning is analysis-only; it never executes a tool."
         ))
         self.query_one("#tools-intro", Static).update(self._tr(
-            "The catalog describes declared capabilities. Presence in the catalog does not imply execution support."
+            "The catalog describes declared capabilities. Presence in the catalog "
+            "does not imply execution support."
         ))
         self.query_one("#language-label", Label).update(self._tr("Workspace language"))
         self.query_one("#language-description", Static).update(
