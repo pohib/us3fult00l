@@ -1881,6 +1881,7 @@ Order/dependency: finish UX-CLI-1 through UX-CLI-6 and establish full feature pa
 - [x] Add a persistent English/Russian language preference to the Textual workspace Settings screen; keep the conventional CLI language independent.
 - [x] Apply runtime language changes to workspace navigation, Dashboard/Projects/Engagements headings, Engagement configuration labels and selector options, table status values, and supported validation/error notices without changing persisted enum values.
 - [x] Add regression coverage for English ↔ Russian switching, persisted preference reload, and localized setup labels; CI verification remains pending.
+- [x] Roll back the visible language Select value when preference persistence fails, and cover the failure path with a Textual Pilot interaction test.
 - [ ] Extend localization to every newly migrated screen, validation message, status, and workflow action as UX-CLI milestones progress; verify language persistence and keyboard operation on Windows/Kali.
 
 UX-CLI-1 remains in progress. The presence of navigation entries or placeholder notices does not count as feature parity.
