@@ -72,10 +72,14 @@ addopts = "-q"
 
 [tool.ruff]
 line-length = 100
+src = ["src"]
 target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["aptt", "vre"]
 
 [tool.mypy]
 python_version = "3.12"
