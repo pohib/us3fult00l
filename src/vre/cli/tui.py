@@ -979,6 +979,7 @@ class OperatorWorkspaceApp(App[None]):
         from vre.knowledge_base import KnowledgeBase
         self.knowledge_base_factory = knowledge_base_factory or KnowledgeBase
         self._knowledge_base: Any | None = None
+        self._kb_category_options: tuple[tuple[str, str], ...] | None = None
         from vre.application.backup import create_postgres_backup, verify_postgres_backup
         from vre.config import settings
         self.backup_creator = backup_creator or create_postgres_backup
@@ -3009,8 +3010,14 @@ class OperatorWorkspaceApp(App[None]):
                 (f"{item['name']} ({item['article_count']})", item["path"])
                 for item in categories
             ]
-            self._set_select_options_preserving_value(category_select, options)
-            if category_select.value is Select.NULL:
+            option_values = {value for _, value in options}
+            normalized_options = tuple(options)
+            if normalized_options != self._kb_category_options:
+                self._kb_category_options = normalized_options
+                self._set_select_options_preserving_value(
+                    category_select, normalized_options
+                )
+            if category_select.value not in option_values:
                 category_select.value = "all"
             selected_category = str(category_select.value)
             query = self.query_one("#kb-search", Input).value.strip()
