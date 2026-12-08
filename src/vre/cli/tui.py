@@ -4047,14 +4047,10 @@ class OperatorWorkspaceApp(App[None]):
             self._render_project_details(self.active_project)
         if self.active_engagement is not None and self.active_project is not None:
             self._render_engagement_details(self.active_project, self.active_engagement)
-        # Updating options can affect Select's overlay state. Use the same
-        # widget-aware dismissal path after all option and workspace refreshes.
+        # Workspace refreshes may update Select options while a menu is open.
+        # Collapse transient overlays before returning to the event loop.
         for selector in self.query(Select):
             if selector.expanded:
-                # This callback runs after the editor becomes visible. A
-                # queued SelectOverlay.Dismiss can arrive after the next
-                # pointer event and close the menu the user just opened.
-                # Collapse the transient overlay synchronously instead.
                 selector.expanded = False
         try:
             refreshed_screen = self.screen
@@ -4386,9 +4382,9 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#engagement-name", Input).focus()
         for selector in self.query(Select):
             if selector.expanded:
-                # Ask the SelectOverlay to dismiss itself so Textual updates
-                # both the overlay and its owning Select reactive state.
-                selector.query_one("SelectOverlay").action_dismiss()
+                # Avoid queuing dismissal while revealing the form: it could
+                # run after the user's next click and close the newly opened menu.
+                selector.expanded = False
         try:
             active_screen = self.screen
         except ScreenStackError:
