@@ -1680,7 +1680,8 @@ class OperatorWorkspaceApp(App[None]):
         )
         if entry_points and entry_select.value not in entry_points:
             entry_select.value = str(entry_points[0])
-        if selected != self._configured_operation_id:
+        operation_changed = selected != self._configured_operation_id
+        if operation_changed:
             for index in range(4):
                 self.query_one(f"#planner-input-{index}", Input).value = ""
             self._configured_operation_id = str(selected) if selected else None
@@ -1700,11 +1701,12 @@ class OperatorWorkspaceApp(App[None]):
             else:
                 field.value = ""
                 field.display = False
-        self.pending_operation_plan = None
-        self.query_one("#planner-save", Button).disabled = True
-        self.query_one("#planner-preview-details", Static).update(
-            self._tr("Complete the required inputs, then preview the plan.")
-        )
+        if operation_changed:
+            self.pending_operation_plan = None
+            self.query_one("#planner-save", Button).disabled = True
+            self.query_one("#planner-preview-details", Static).update(
+                self._tr("Complete the required inputs, then preview the plan.")
+            )
 
     def _refresh_planner(self) -> None:
         if self._require_active_engagement() is None:
