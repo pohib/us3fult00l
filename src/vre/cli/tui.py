@@ -662,6 +662,7 @@ class OperatorWorkspaceApp(App[None]):
         self.tool_registry = tool_registry or create_default_tool_registry()
         self.pending_operation_plan: dict[str, Any] | None = None
         self.pending_operation_request: dict[str, Any] = {}
+        self._configured_operation_id: str | None = None
         self.selected_operation_plan_id: str | None = None
         self.selected_tool_id: str | None = None
         self._planner_artifacts: list[dict[str, Any]] = []
@@ -1535,10 +1536,17 @@ class OperatorWorkspaceApp(App[None]):
             None,
         )
         entry_points = list(operation["entry_points"]) if operation else []
+        entry_select = self.query_one("#planner-entry-point", Select)
         self._set_select_options_preserving_value(
-            self.query_one("#planner-entry-point", Select),
+            entry_select,
             [(self._tr(str(value)), str(value)) for value in entry_points],
         )
+        if entry_points and entry_select.value not in entry_points:
+            entry_select.value = str(entry_points[0])
+        if selected != self._configured_operation_id:
+            for index in range(4):
+                self.query_one(f"#planner-input-{index}", Input).value = ""
+            self._configured_operation_id = str(selected) if selected else None
         requirements = [
             item for item in (operation or {}).get("prerequisites", [])
             if item.get("kind") == "input"
