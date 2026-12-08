@@ -288,7 +288,6 @@ _RU = {
     "Stealth Strategy could not be updated: ": "Не удалось обновить стратегию скрытности: ",
     "Stealth Strategy updated to version ": "Стратегия скрытности обновлена до версии ",
     "Operation": "Операция", "Phase": "Этап", "Entry point": "Начальная точка",
-    "Lifecycle entry point": "Начальный этап кампании",
     "Required operator inputs": "Обязательные входные данные",
     "Preview plan": "Предпросмотр плана", "Save plan": "Сохранить план",
     "Saved plan history": "История сохранённых планов",
@@ -319,12 +318,12 @@ _RU = {
         "Эта операция не запускала Worker."
     ),
     "Plan saved": "План сохранён",
-    "Status": "Статус", "Assessment profile compatible": "Профиль тестирования совместим",
+    "Assessment profile compatible": "Профиль тестирования совместим",
     "Impact profile allows action": "Профиль воздействия разрешает действие",
     "Stealth Strategy version": "Версия Stealth Strategy",
     "Verified evidence": "Проверенные доказательства",
     "Missing prerequisites": "Недостающие предпосылки",
-    "None": "Нет", "Unverified claim (not accepted)": "Непроверенное утверждение (не принято)",
+    "Unverified claim (not accepted)": "Непроверенное утверждение (не принято)",
     "Prerequisite operation": "Операция для выполнения предпосылки",
     "Next possible operation": "Следующая возможная операция",
     "Complete the required inputs, then preview the plan.": (
@@ -377,7 +376,7 @@ _RU = {
     "Search": "Найти", "Search tool, ID, domain, action or platform": (
         "Поиск инструмента, ID, домена, действия или платформы"
     ),
-    "Tool": "Инструмент", "Integration": "Интеграция", "Execution": "Запуск",
+    "Integration": "Интеграция", "Execution": "Запуск",
     "Domains": "Домены", "Platforms": "Платформы",
     "Prepare supported Nmap task": "Подготовка задачи Nmap",
     "Target IP address": "IP-адрес цели", "Operator": "Оператор",
@@ -418,8 +417,7 @@ _RU = {
         "Наличие в каталоге не означает поддержку запуска."
     ),
     "No additional notes.": "Дополнительных примечаний нет.",
-    "Not declared": "Не указано", "Import formats": "Форматы импорта",
-    "Expected evidence": "Ожидаемые доказательства",
+    "Not declared": "Не указано",
     "Plan SHA-256": "SHA-256 плана", "Missing": "Не хватает",
     "Verified": "Проверено", "Linked Task results and artifacts:": (
         "Связанные результаты задач и артефакты:"
@@ -694,6 +692,7 @@ class OperatorWorkspaceApp(App[None]):
             list_engagements,
             list_finding_events,
             list_kubernetes_assessment_analyses,
+            list_projects,
             list_reports,
             list_scope_decisions,
             list_scope_policy_history,
@@ -2251,6 +2250,7 @@ class OperatorWorkspaceApp(App[None]):
             return
         try:
             from uuid import uuid4
+
             from vre.core.tasks import TaskStatus
             from vre.storage import create_task
             from vre.tools.nmap import NmapAdapter
