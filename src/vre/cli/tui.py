@@ -744,8 +744,8 @@ class OperatorWorkspaceApp(App[None]):
                     yield Static(
                         self._tr(
                             "Scanner imports are parsed locally; online enrichment is not run. "
-                            "Original scanner file bytes are not retained; normalized report "
-                            "and source hash are stored."
+                            "Original scanner bytes are retained as immutable report evidence "
+                            "with SHA-256 integrity verification."
                         ),
                         id="evidence-import-note",
                     )
@@ -1972,21 +1972,27 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Vulnerabilities')}: {len(report.vulnerabilities)}\n"
             f"{self._tr('Warnings')}: {len(report.warnings)}"
         )
-        try:
-            source = self.report_source_loader(self._active_engagement_id(), report_id)
-        except (OSError, RuntimeError, ValueError) as exc:
-            source_status = f"{self._tr('Original source integrity verification failed: ')}{exc}"
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            source_status = self._tr("Original source artifact is unavailable for this report.")
         else:
-            if source is None:
-                source_status = self._tr("Original source artifact is unavailable for this report.")
+            try:
+                source = self.report_source_loader(engagement_id, report_id)
+            except (OSError, RuntimeError, ValueError) as exc:
+                source_status = f"{self._tr('Original source integrity verification failed: ')}{exc}"
             else:
-                source_status = (
-                    f"{self._tr('Original source')}: {source['size_bytes']} bytes · "
-                    f"{source['media_type']} · "
-                    f"{self._tr('retained · SHA-256 verified')}"
-                )
+                if source is None:
+                    source_status = self._tr("Original source artifact is unavailable for this report.")
+                else:
+                    source_status = (
+                        f"{self._tr('Original source')}: {source['size_bytes']} bytes · "
+                        f"{source['media_type']} · "
+                        f"{self._tr('retained · SHA-256 verified')}"
+                    )
         details = self.query_one("#evidence-report-details", Static)
-        details.update(f"{details.render().plain}\\n{source_status}")
+        details.update(f"{details.render().plain}\n{source_status}")
+
+    def _refresh_findings(self) -> None:
 
     def _refresh_findings(self) -> None:
         table = self.query_one("#finding-table", DataTable)
