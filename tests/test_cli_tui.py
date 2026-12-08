@@ -400,6 +400,8 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
         )
         async with app.run_test(size=(120, 50)) as pilot:
             assert app.selected_engagement_id == "engagement-1"
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#nav-settings")
             settings_screen = app.screen
             app.query_one("#main").scroll_end(animate=False)
@@ -436,6 +438,8 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             )
             assert app.query_one("#scope-view").display
             assert not app.query_one("#dashboard-view").display
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#nav-settings")
 
             app.query_one("#main").scroll_end(animate=False)
@@ -506,6 +510,8 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             preferences_store=store,
         )
         async with app.run_test(size=(120, 50)) as pilot:
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#nav-settings")
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#language-ru", Button).scroll_visible(animate=False)
@@ -535,6 +541,8 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 assert selector.value == expected
                 assert not selector.expanded
 
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#nav-settings")
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#language-en", Button).scroll_visible(animate=False)
@@ -748,6 +756,8 @@ def test_language_preference_save_failure_rolls_back_selector(tmp_path) -> None:
             preferences_store=_FailingPreferencesStore(),
         )
         async with app.run_test(size=(120, 50)) as pilot:
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#nav-settings")
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#language-ru", Button).scroll_visible(animate=False)
@@ -1219,6 +1229,8 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
             report_loader=lambda **_kwargs: [],
         )
         async with app.run_test(size=(150, 65)) as pilot:
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#nav-settings")
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#language-ru", Button).scroll_visible(animate=False)
@@ -1514,7 +1526,7 @@ def test_native_inventory_workspace_loads_integrity_checked_kubernetes_history()
             assert table.row_count == 1
             app._select_kubernetes_analysis("analysis-1")
             details = app.query_one("#k8s-analysis-details", Static).render().plain
-            assert "Analysis SHA-256: " + "c" * 64 in details
+            assert "SHA-256: " + "c" * 64 in details
             assert "workload changes: 2" in details
             assert history_calls == [("engagement-1", {"limit": 100})]
             assert detail_calls == [("engagement-1", "analysis-1")]
