@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
-from textual.widgets import DataTable, Input, Static
+from textual.widgets import DataTable, Input
 
 from vre.cli.tui import OperatorWorkspaceApp
 
