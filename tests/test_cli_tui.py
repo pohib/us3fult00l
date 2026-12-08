@@ -403,6 +403,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             await pilot.click("#nav-settings")
             settings_screen = app.screen
             app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-ru", Button).scroll_visible(animate=False)
             await pilot.pause()
             await pilot.click("#language-ru")
             await pilot.pause()
@@ -438,6 +439,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             await pilot.click("#nav-settings")
 
             app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-en", Button).scroll_visible(animate=False)
             await pilot.pause()
             await pilot.click("#language-en")
             await pilot.pause()
@@ -455,6 +457,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             )
 
             app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-ru", Button).scroll_visible(animate=False)
             await pilot.pause()
             await pilot.click("#language-ru")
             await pilot.pause()
@@ -505,6 +508,7 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-settings")
             app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-ru", Button).scroll_visible(animate=False)
             await pilot.pause()
             await pilot.click("#language-ru")
             await pilot.pause()
@@ -533,6 +537,7 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
 
             await pilot.click("#nav-settings")
             app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-en", Button).scroll_visible(animate=False)
             await pilot.pause()
             await pilot.click("#language-en")
             await pilot.pause()
@@ -745,6 +750,7 @@ def test_language_preference_save_failure_rolls_back_selector(tmp_path) -> None:
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-settings")
             app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-ru", Button).scroll_visible(animate=False)
             await pilot.pause()
             await pilot.click("#language-ru")
             await pilot.pause()
@@ -960,6 +966,7 @@ def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() ->
             app.query_one("#asset-relationship-source", Input).value = "nmap"
             app.query_one("#asset-relationship-ref", Input).value = "scan:host-a"
             app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#asset-relationship-save", Button).scroll_visible(animate=False)
             await pilot.pause()
             await pilot.click("#asset-relationship-save")
             await pilot.pause()
@@ -1208,6 +1215,7 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
         async with app.run_test(size=(150, 65)) as pilot:
             await pilot.click("#nav-settings")
             app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-ru", Button).scroll_visible(animate=False)
             await pilot.pause()
             await pilot.click("#language-ru")
             await pilot.pause()
