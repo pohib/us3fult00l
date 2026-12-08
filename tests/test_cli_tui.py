@@ -1797,3 +1797,80 @@ def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
             assert app.query_one("#tools-nmap-prepare", Button).disabled
 
     asyncio.run(scenario())
+
+
+def test_textual_nmap_task_requires_explicit_confirmation_and_uses_scope_preflight(
+    monkeypatch,
+) -> None:
+    async def scenario() -> None:
+        from vre.core.scope import ScopeAction
+        from vre.core.tasks import TaskStatus
+        import vre.storage
+
+        engagement = SimpleNamespace(
+            engagement_id="nmap-engagement",
+            name="Nmap campaign",
+            status="active",
+        )
+        project = SimpleNamespace(
+            project_id="nmap-project",
+            name="Nmap project",
+            status="active",
+            description="",
+        )
+        context = _ContextService(projects={"nmap-project": project})
+        context.engagements["nmap-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        created = []
+
+        def create_task(**kwargs):
+            created.append(kwargs)
+            return SimpleNamespace(
+                task_id="nmap-task-1",
+                status=TaskStatus.BLOCKED,
+            )
+
+        monkeypatch.setattr(vre.storage, "create_task", create_task)
+
+        class _Registry:
+            def list(self):
+                return [
+                    SimpleNamespace(
+                        display_name="Nmap",
+                        tool_id="nmap",
+                        integration_level="native_adapter",
+                        execution_adapter=True,
+                        domains=("network",),
+                        actions=("active_scanning",),
+                        supported_platforms=("linux",),
+                        import_formats=(),
+                        output_formats=("xml",),
+                        notes="quick_tcp only",
+                    )
+                ]
+
+        app = OperatorWorkspaceApp(context_service=context, tool_registry=_Registry())
+        app.selected_tool_id = "nmap"
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#nav-tools")
+            await pilot.pause()
+            app.query_one("#tools-target", Input).value = "192.0.2.10"
+            app.query_one("#tools-actor", Input).value = "operator"
+            app.query_one("#tools-create-confirm", Input).value = "NO"
+            await pilot.click("#tools-nmap-prepare")
+            await pilot.pause()
+            assert created == []
+            assert "Type CREATE exactly" in app.notice
+
+            app.query_one("#tools-create-confirm", Input).value = "CREATE"
+            await pilot.click("#tools-nmap-prepare")
+            await pilot.pause()
+            assert len(created) == 1
+            assert created[0]["action"] is ScopeAction.ACTIVE_SCANNING
+            assert created[0]["target"] == "192.0.2.10"
+            assert created[0]["input_data"] == {"profile": "quick_tcp"}
+            assert created[0]["engagement_id"] == "nmap-engagement"
+            assert "blocked" in app.notice.lower()
+
+    asyncio.run(scenario())
