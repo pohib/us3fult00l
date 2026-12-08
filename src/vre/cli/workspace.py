@@ -509,7 +509,12 @@ def run_interactive_workspace(
                                 raise ValueError(
                                     f"Input file exceeds the {limit:,}-byte limit."
                                 )
-                            with path.open("r", encoding="utf-8", newline="") as source_stream:\n                                raw = source_stream.read(limit + 1)\n                            if len(raw.encode("utf-8")) > limit:\n                                raise ValueError(\n                                    f"Input file exceeds the {limit:,}-byte limit."\n                                )
+                            with path.open("r", encoding="utf-8", newline="") as source_stream:
+                                raw = source_stream.read(limit + 1)
+                            if len(raw.encode("utf-8")) > limit:
+                                raise ValueError(
+                                    f"Input file exceeds the {limit:,}-byte limit."
+                                )
                             return raw, source_path
                         write("Paste JSON. Enter .end on a separate line when finished.")
                         lines: list[str] = []
@@ -524,7 +529,7 @@ def run_interactive_workspace(
                                     f"Pasted input exceeds the {limit:,}-byte limit."
                                 )
                             lines.append(line)
-                        return "\\n".join(lines), "interactive paste"
+                        return "\n".join(lines), "interactive paste"
 
                     if choice == "8":
                         raw, source_name = read_inventory("Docker container inspect", 2_000_000)
