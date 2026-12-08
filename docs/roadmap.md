@@ -1886,3 +1886,19 @@ Order/dependency: finish UX-CLI-1 through UX-CLI-6 and establish full feature pa
 - [ ] Extend localization to every newly migrated screen, validation message, status, and workflow action as UX-CLI milestones progress; verify language persistence and keyboard operation on Windows/Kali.
 
 UX-CLI-1 implementation is complete pending CI acceptance: the Textual shell provides Dashboard, keyboard/sidebar navigation, persistent active Project/Engagement context, and full Project/Engagement create/select/edit/archive/close workflows. The presence of navigation entries or placeholder notices in later milestones does not count as feature parity.
+
+
+### UX-CLI-2 — Campaign management implementation progress — 2026-12-08
+
+- [x] Replace the Scope navigation placeholder with a native Textual workspace backed by the shared immutable Scope policy and decision storage APIs.
+- [x] Provide a guided Scope policy editor with validated inclusion/exclusion rules, permitted action categories, timezone-aware validity bounds, change reason, and append-only version history.
+- [x] Provide target/action evaluation in the active Engagement context and persist the resulting decision; preserve fail-closed behavior when a scoped Engagement has no policy and show the unscoped-mode limitation explicitly.
+- [x] Replace the Assets & Evidence navigation placeholder with an engagement-scoped asset inventory, asset-observation registration, and provenance observation inspection.
+- [x] Replace the Findings navigation placeholder with a finding inventory, lifecycle status updates, audit notes, and append-only finding event inspection.
+- [x] Add a dedicated Recommendations workspace with engagement-scoped recommendation inspection and lifecycle status updates.
+- [x] Add Textual Pilot interaction tests for Scope policy versioning/decision recording, asset observation registration/provenance display, finding lifecycle updates, and recommendation lifecycle updates.
+- [ ] Verify all new campaign-management screens and existing workspace regressions in CI; fix any failures without weakening assertions.
+- [ ] Complete scanner-report/evidence artifact ingestion and review workflows in the native workspace, including source/provenance visibility and links to the originating report.
+- [ ] Complete UX-CLI-2 visual-system application, full English/Russian localization, responsive terminal checks, and campaign configuration edge-case coverage before accepting the milestone.
+
+UX-CLI-2 remains in progress. The current native Evidence view exposes asset observations and their provenance; it does not yet claim parity for importing and reviewing every supported scanner artifact. Do not mark the milestone complete until the remaining evidence ingestion/review workflow and CI acceptance gates pass.
