@@ -559,6 +559,8 @@ _RU = {
     "Choose two different reports to compare.": "Выберите два разных отчёта для сравнения.",
     "One of the selected reports is unavailable.": "Один из выбранных отчётов недоступен.",
     "Could not load reports": "Не удалось загрузить отчёты",
+    "Could not load report details": "Не удалось загрузить сведения об отчёте",
+    "Could not compare reports": "Не удалось сравнить отчёты",
     "Timeline events": "События хронологии",
     "Select an active Engagement to view its timeline.": (
         "Выберите активную кампанию для просмотра хронологии."
@@ -2816,6 +2818,7 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#reports-before", Select).set_options([])
             self.query_one("#reports-after", Select).set_options([])
             return
+        from sqlalchemy.exc import SQLAlchemyError
         try:
             records = self.report_loader(
                 limit=100,
@@ -2849,11 +2852,16 @@ class OperatorWorkspaceApp(App[None]):
                 self.query_one("#report-detail", Static).update(
                     self._tr("No saved reports in this selection.")
                 )
-        except (OSError, RuntimeError, ValueError, KeyError) as exc:
+        except (OSError, RuntimeError, ValueError, KeyError, SQLAlchemyError) as exc:
             self._set_notice(f"{self._tr('Could not load reports')}: {exc}")
 
     def _show_report_details(self, report_id: int) -> None:
-        report = self.report_detail_loader(report_id)
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            report = self.report_detail_loader(report_id)
+        except (OSError, RuntimeError, ValueError, SQLAlchemyError) as exc:
+            self._set_notice(f"{self._tr('Could not load report details')}: {exc}")
+            return
         if report is None:
             self.query_one("#report-detail", Static).update(
                 self._tr("The selected report is no longer available.")
@@ -2882,8 +2890,13 @@ class OperatorWorkspaceApp(App[None]):
         if before_id is Select.NULL or after_id is Select.NULL or before_id == after_id:
             self._set_notice(self._tr("Choose two different reports to compare."))
             return
-        before = self.report_detail_loader(int(str(before_id)))
-        after = self.report_detail_loader(int(str(after_id)))
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            before = self.report_detail_loader(int(str(before_id)))
+            after = self.report_detail_loader(int(str(after_id)))
+        except (OSError, RuntimeError, ValueError, SQLAlchemyError) as exc:
+            self._set_notice(f"{self._tr('Could not compare reports')}: {exc}")
+            return
         if before is None or after is None:
             self._set_notice(self._tr("One of the selected reports is unavailable."))
             return
@@ -2911,6 +2924,7 @@ class OperatorWorkspaceApp(App[None]):
             )
             return
         raw_limit = self.query_one("#timeline-limit", Input).value.strip() or "200"
+        from sqlalchemy.exc import SQLAlchemyError
         try:
             limit = int(raw_limit)
             if not 1 <= limit <= 500:
@@ -2925,13 +2939,14 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('Timeline events')}: {len(events)} · "
                 f"{self._tr('Engagement')}: {self.active_engagement.name}"
             )
-        except (OSError, RuntimeError, ValueError) as exc:
+        except (OSError, RuntimeError, ValueError, SQLAlchemyError) as exc:
             self._set_notice(f"{self._tr('Could not load timeline')}: {exc}")
 
     def _show_timeline_event(self, event_id: str) -> None:
         engagement_id = self._active_engagement_id()
         if engagement_id is None:
             return
+        from sqlalchemy.exc import SQLAlchemyError
         try:
             limit = int(self.query_one("#timeline-limit", Input).value or "200")
             events = self.timeline_loader(engagement_id, limit=max(1, min(limit, 500)))
@@ -2947,7 +2962,7 @@ class OperatorWorkspaceApp(App[None]):
                 f"Occurred: {event.occurred_at} · Actor: {event.actor}\n"
                 f"{json.dumps(event.details, ensure_ascii=False, indent=2, default=str)}"
             )
-        except (OSError, RuntimeError, ValueError) as exc:
+        except (OSError, RuntimeError, ValueError, SQLAlchemyError) as exc:
             self._set_notice(f"{self._tr('Could not load timeline event')}: {exc}")
 
     def _refresh_kb(self) -> None:
@@ -3091,6 +3106,7 @@ class OperatorWorkspaceApp(App[None]):
         import platform
         import shutil
         import sys
+        from sqlalchemy.exc import SQLAlchemyError
         table = self.query_one("#diagnostics-table", DataTable)
         table.clear()
         try:
@@ -3118,7 +3134,7 @@ class OperatorWorkspaceApp(App[None]):
         try:
             projects = self.project_loader()
             checks.append(("Database connectivity", "OK", f"Accessible · {len(projects)} projects"))
-        except (OSError, RuntimeError, ValueError) as exc:
+        except (OSError, RuntimeError, ValueError, SQLAlchemyError) as exc:
             checks.append(("Database connectivity", "ERROR", str(exc)))
         try:
             if self._knowledge_base is None:
