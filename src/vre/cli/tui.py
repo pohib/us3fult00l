@@ -1028,7 +1028,7 @@ class OperatorWorkspaceApp(App[None]):
                         id="planner-operation",
                     )
                     yield Label(self._tr("Lifecycle entry point"), id="planner-entry-label")
-                    yield Select([], allow_blank=False, id="planner-entry-point")
+                    yield Select([], allow_blank=True, id="planner-entry-point")
                     yield Label(self._tr("Required operator inputs"), id="planner-inputs-label",
                         classes="section-title")
                     for index in range(4):
@@ -1331,6 +1331,12 @@ class OperatorWorkspaceApp(App[None]):
             self._select_recommendation(str(event.row_key.value))
         elif event.data_table.id == "k8s-history-table":
             self._select_kubernetes_analysis(str(event.row_key.value))
+        elif event.data_table.id == "planner-history-table":
+            plan_id = str(event.row_key.value)
+            self.query_one("#planner-plan-select", Select).value = plan_id
+            self._select_operation_plan(plan_id)
+        elif event.data_table.id == "tools-table":
+            self._select_tool(str(event.row_key.value))
 
     def _select_project(self, project_id: str) -> None:
         try:
@@ -1629,6 +1635,8 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#planner-review-history", Static).update(rendered)
 
     def _handoff_operation_plan(self) -> None:
+        from uuid import uuid4
+
         engagement = self._require_active_engagement()
         plan_id = self.query_one("#planner-plan-select", Select).value
         if engagement is None or not plan_id:
@@ -2315,6 +2323,24 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_recommendations()
         elif button_id == "nav-inventory":
             self.action_show_inventory()
+        elif button_id == "nav-planner":
+            self.action_show_planner()
+        elif button_id == "nav-tools":
+            self.action_show_tools()
+        elif button_id == "planner-preview":
+            self._preview_operation_plan()
+        elif button_id == "planner-save":
+            self._preview_operation_plan(save=True)
+        elif button_id == "planner-history-refresh":
+            self._refresh_planner_history()
+        elif button_id == "planner-handoff":
+            self._handoff_operation_plan()
+        elif button_id == "planner-review-save":
+            self._save_operation_artifact_review()
+        elif button_id == "tools-search-button":
+            self._refresh_tools_catalog(self.query_one("#tools-search", Input).value)
+        elif button_id == "tools-nmap-prepare":
+            self._prepare_nmap_tool_task()
         elif button_id == "docker-container-import":
             self._import_docker_inventory(image=False)
         elif button_id == "docker-image-import":
@@ -2398,9 +2424,7 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#engagement-strategy-form").add_class("hidden")
         elif button_id and button_id.startswith("nav-"):
             sections = {
-                "nav-planner": "Core Planner",
                 "nav-tasks": "Tasks",
-                "nav-tools": "Tools",
                 "nav-reports": "Reports & History",
             }
             section = self._tr(sections.get(button_id, "Workspace"))
