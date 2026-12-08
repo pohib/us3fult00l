@@ -149,6 +149,22 @@ _RU = {
     "From": "От", "Relationship": "Связь", "To": "К",
     "Source": "Источник", "High": "Высокая", "Medium": "Средняя",
     "Low": "Низкая", "Unverified": "Не проверено", "unverified": "Не проверено",
+    "Ip Address": "IP-адрес", "Hostname": "Имя узла", "Domain": "Домен",
+    "Network": "Сеть", "Url": "URL", "Application": "Приложение",
+    "Cloud Resource": "Облачный ресурс", "Device": "Устройство",
+    "Software Component": "Программный компонент", "Host": "Узел",
+    "Container Instance": "Экземпляр контейнера", "Container Image": "Образ контейнера",
+    "Oci Image": "Образ OCI", "Sbom Document": "Документ SBOM",
+    "K8S Cluster": "Кластер Kubernetes", "K8S Node": "Узел Kubernetes",
+    "K8S Namespace": "Пространство имён Kubernetes", "K8S Workload": "Нагрузка Kubernetes",
+    "K8S Pod": "Pod Kubernetes", "K8S Service": "Сервис Kubernetes",
+    "Passive Collection": "Пассивный сбор", "Low Impact Discovery": "Обнаружение с низким воздействием",
+    "Active Scanning": "Активное сканирование", "Authenticated Checks": "Проверки с аутентификацией",
+    "Diagnostic Validation": "Диагностическая проверка", "Exploit Execution": "Выполнение эксплойта",
+    "Post Access Research": "Исследование после получения доступа",
+    "Persistence Validation": "Проверка закрепления",
+    "Lateral Movement Validation": "Проверка горизонтального перемещения",
+    "Cleanup": "Очистка",
     "Contains Component": "Содержит компонент",
     "Runs Component": "Запускает компонент",
     "Serves Application": "Обслуживает приложение",
@@ -741,20 +757,22 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(self._tr("Add asset observation"), id="asset-new",
                             variant="primary")
                     with Vertical(id="asset-form", classes="editor hidden"):
-                        yield Select([(x.replace("_", " ").title(), x) for x in ("ip_address",
-                            "hostname", "domain", "network", "url", "application", "cloud_resource",
-                                "device", "software_component", "host", "container_instance",
-                                    "container_image", "oci_image", "sbom_document", "k8s_cluster",
-                                        "k8s_node", "k8s_namespace", "k8s_workload", "k8s_pod",
-                                            "k8s_service")], value="hostname", allow_blank=False,
-                                                id="asset-type")
+                        yield Label(self._tr("Asset type"), id="asset-type-label")
+                        yield Select([(self._tr(x.replace("_", " ").title()), x) for x in (
+                            "ip_address", "hostname", "domain", "network", "url", "application",
+                            "cloud_resource", "device", "software_component", "host",
+                            "container_instance", "container_image", "oci_image", "sbom_document",
+                            "k8s_cluster", "k8s_node", "k8s_namespace", "k8s_workload",
+                            "k8s_pod", "k8s_service",
+                        )], value="hostname", allow_blank=False, id="asset-type")
                         yield Input(placeholder="Asset value", id="asset-value")
                         yield Input(placeholder="Display name (optional)", id="asset-display-name")
                         yield Input(value="manual", placeholder="Evidence source",
                             id="asset-source")
                         yield Input(placeholder="Evidence source reference (optional)",
                             id="asset-source-ref")
-                        yield Select([(x.title(), x) for x in ("high", "medium", "low",
+                        yield Label(self._tr("Confidence"), id="asset-confidence-label")
+                        yield Select([(self._tr(x.title()), x) for x in ("high", "medium", "low",
                             "unverified")], value="medium", allow_blank=False,
                                 id="asset-confidence")
                         with Horizontal():
@@ -825,9 +843,9 @@ class OperatorWorkspaceApp(App[None]):
                         id="finding-details")
                     yield DataTable(id="finding-table", cursor_type="row")
                     with Horizontal():
-                        yield Select([(x.replace("_", " ").title(), x) for x in ("new", "confirmed",
-                            "false_positive", "accepted", "fixed")], value="confirmed",
-                                allow_blank=False, id="finding-status")
+                        yield Select([(self._tr(x.replace("_", " ").title()), x) for x in (
+                            "new", "confirmed", "false_positive", "accepted", "fixed"
+                        )], value="confirmed", allow_blank=False, id="finding-status")
                         yield Input(placeholder="Audit note (optional)", id="finding-note")
                         yield Button(self._tr("Update finding"), id="finding-update",
                             variant="primary", disabled=True)
@@ -841,9 +859,9 @@ class OperatorWorkspaceApp(App[None]):
                         id="recommendation-details")
                     yield DataTable(id="recommendation-table", cursor_type="row")
                     with Horizontal():
-                        yield Select([(x.title(), x) for x in ("suggested", "executed",
-                            "inconclusive", "completed")], value="suggested", allow_blank=False,
-                                id="recommendation-status")
+                        yield Select([(self._tr(x.title()), x) for x in (
+                            "suggested", "executed", "inconclusive", "completed"
+                        )], value="suggested", allow_blank=False, id="recommendation-status")
                         yield Button(self._tr("Update recommendation"), id="recommendation-update",
                             variant="primary", disabled=True)
                 with Vertical(id="settings-view", classes="hidden"):
@@ -1226,6 +1244,7 @@ class OperatorWorkspaceApp(App[None]):
             "asset-relationship-source-label": "Relationship source",
             "asset-relationship-ref-label": "Relationship evidence reference",
             "asset-relationship-confidence-label": "Confidence",
+            "asset-type-label": "Asset type", "asset-confidence-label": "Confidence",
             "finding-events-title": "Finding events",
         }.items():
             self.query_one(f"#{widget_id}", Label).update(self._tr(label))
@@ -1295,6 +1314,35 @@ class OperatorWorkspaceApp(App[None]):
         )
         self.query_one("#asset-relationship-confidence", Select).set_options(
             [(self._tr(label.title()), label) for label in ("high", "medium", "low", "unverified")]
+        )
+        self.query_one("#asset-type", Select).set_options(
+            [
+                (self._tr(label.replace("_", " ").title()), label)
+                for label in (
+                    "ip_address", "hostname", "domain", "network", "url", "application",
+                    "cloud_resource", "device", "software_component", "host",
+                    "container_instance", "container_image", "oci_image", "sbom_document",
+                    "k8s_cluster", "k8s_node", "k8s_namespace", "k8s_workload",
+                    "k8s_pod", "k8s_service",
+                )
+            ]
+        )
+        self.query_one("#asset-confidence", Select).set_options(
+            [(self._tr(label.title()), label) for label in ("high", "medium", "low", "unverified")]
+        )
+        self.query_one("#finding-status", Select).set_options(
+            [(self._tr(label.replace("_", " ").title()), label)
+             for label in ("new", "confirmed", "false_positive", "accepted", "fixed")]
+        )
+        self.query_one("#recommendation-status", Select).set_options(
+            [(self._tr(label.title()), label)
+             for label in ("suggested", "executed", "inconclusive", "completed")]
+        )
+        self.query_one("#scope-eval-action", Select).set_options(
+            [
+                (self._tr(action.value.replace("_", " ").title()), action.value)
+                for action in self._scope_action_type
+            ]
         )
         projects = self.query_one("#project-table", DataTable)
         engagements = self.query_one("#engagement-table", DataTable)
