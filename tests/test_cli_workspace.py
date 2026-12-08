@@ -33,7 +33,7 @@ def test_workspace_runs_worker_once_with_guided_worker_configuration(monkeypatch
 
     monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
     output: list[str] = []
-    answers = iter(["15", "workspace-worker", "90", "RUN ONCE", "0"])
+    answers = iter(["15", "1", "workspace-worker", "90", "RUN ONCE", "0"])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers),
         output_fn=output.append,
@@ -56,7 +56,7 @@ def test_workspace_worker_run_requires_explicit_confirmation(monkeypatch) -> Non
 
     monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
     output: list[str] = []
-    answers = iter(["15", "", "", "no", "0"])
+    answers = iter(["15", "1", "", "", "no", "0"])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers),
         output_fn=output.append,
@@ -76,7 +76,7 @@ def test_workspace_rejects_invalid_worker_lease_before_confirmation(monkeypatch)
 
     monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
     output: list[str] = []
-    answers = iter(["15", "", "4", "0"])
+    answers = iter(["15", "1", "", "4", "0"])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers),
         output_fn=output.append,
@@ -142,6 +142,59 @@ def test_workspace_context_switch_cancel_preserves_existing_context() -> None:
     restored = WorkspaceContextService().restore()
     assert restored.engagement is not None
     assert restored.engagement.engagement_id == engagement.engagement_id
+
+
+def test_workspace_worker_can_run_once_across_all_active_engagements(monkeypatch) -> None:
+    from vre.storage import create_engagement, create_project
+
+    _workspace_with_active_engagement(scope_mode="unscoped")
+    other_project = create_project("Other Worker project")
+    create_engagement(other_project.project_id, "Other active engagement")
+    calls: list[str | None] = []
+
+    class FakeWorker:
+        def __init__(self, _config) -> None:
+            pass
+
+        async def run_once(self, *, engagement_id=None):
+            calls.append(engagement_id)
+            return False
+
+    monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
+    output: list[str] = []
+    answers = iter([
+        "15", "2", "", "", "ALL ENGAGEMENTS", "RUN ONCE", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    assert calls == [None]
+    assert any("Worker scope: all active Engagements" in line for line in output)
+
+
+def test_workspace_worker_global_scope_available_without_active_context(monkeypatch) -> None:
+    calls: list[str | None] = []
+
+    class FakeWorker:
+        def __init__(self, _config) -> None:
+            pass
+
+        async def run_once(self, *, engagement_id=None):
+            calls.append(engagement_id)
+            return False
+
+    monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
+    output: list[str] = []
+    answers = iter([
+        "15", "", "", "ALL ENGAGEMENTS", "RUN ONCE", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    assert calls == [None]
+    assert any("No active Engagement is selected" in line for line in output)
 
 
 def test_workspace_runs_and_gracefully_stops_continuous_worker_service(monkeypatch) -> None:
@@ -943,8 +996,8 @@ def test_workspace_creates_scope_policy_and_records_allowed_decision(monkeypatch
     answers = iter([
         "4", "2", "1", "2", "192.0.2.0/24", "", "", "1", "1",
         "3", "1", "", "", "tester@example.test", "Approved assessment boundary", "SAVE",
-        "4", "192.0.2.15", "3", "tester@example.test",
-        "5", "0", "0",
+        "4", "192.0.2.15", "3", "", "1", "1", "0", "tester@example.test",
+        "5", "1", "", "100", "0", "0",
     ])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers), output_fn=output.append,
@@ -957,7 +1010,53 @@ def test_workspace_creates_scope_policy_and_records_allowed_decision(monkeypatch
     assert policy.inclusions[0].value == "192.0.2.0/24"
     assert len(decisions) == 1
     assert decisions[0]["decision"].allowed is True
+    assert decisions[0]["request"].port is None
+    assert decisions[0]["request"].protocol is None
+    assert decisions[0]["request"].third_party is None
     assert any("ALLOWED:" in line for line in output)
+
+
+def test_scope_workspace_records_full_decision_context_and_task_filter() -> None:
+    from vre.core.scope import ScopeAction
+    from vre.core.tasks import TaskAction
+    from vre.storage import (
+        create_task,
+        list_scope_decisions,
+        transition_task_record,
+    )
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="192.0.2.20",
+        action=ScopeAction.ACTIVE_SCANNING,
+        tool_id="nmap",
+        idempotency_key="scope-context-task",
+        created_by="tester",
+    )
+    transition_task_record(task.task_id, TaskAction.START, actor="tester")
+    output: list[str] = []
+    answers = iter([
+        "4", "4", "192.0.2.20", "1", "443", "1", "3", "1", "tester",
+        "5", "2", "1", "100", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    all_decisions = list_scope_decisions(engagement.engagement_id)
+    filtered = list_scope_decisions(
+        engagement.engagement_id, task_id=task.task_id, limit=1
+    )
+    assert len(all_decisions) == 1
+    assert len(filtered) == 1
+    record = filtered[0]
+    assert record["task_id"] == task.task_id
+    assert record["request"].port == 443
+    assert record["request"].protocol == "tcp"
+    assert record["request"].third_party is True
+    assert any("task=" + task.task_id in line for line in output)
 
 
 def test_workspace_adds_and_lists_engagement_asset() -> None:

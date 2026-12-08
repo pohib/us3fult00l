@@ -1915,3 +1915,13 @@ The explicit CLI and current interactive workspace have been inventoried in [CLI
 - [x] Verify downloaded bytes against the immutable artifact SHA-256 and recorded size before writing.
 - [x] Require exact `OVERWRITE` confirmation before replacing an existing destination; preserve existing files on cancellation.
 - [x] Add tests for successful retrieval, hash-verified content, overwrite refusal and confirmed replacement.
+
+
+### Scope decision, Task list and Worker one-shot argument parity — 2026-12-08
+
+- [x] Capture optional Scope decision port and protocol with CLI-equivalent validation.
+- [x] Capture third-party classification and optional Task association using numbered Task selection rather than manual IDs.
+- [x] Add Task-filtered Scope decision history and configurable bounded result limit.
+- [x] Add Task Manager list filtering for every persisted TaskStatus plus an all-status view.
+- [x] Add one-shot Worker scope selection for the active Engagement or all active Engagements; require exact `ALL ENGAGEMENTS` confirmation for global polling and support the global mode without an active context.
+- [x] Add regression coverage for decision context persistence, task-filtered history, status filtering and both Worker scope modes.

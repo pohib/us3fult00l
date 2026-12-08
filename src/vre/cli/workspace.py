@@ -574,6 +574,8 @@ def run_interactive_workspace(
         if active_engagement is None:
             write("Select an active Engagement before managing Scope.")
             return
+        from vre.storage import list_tasks
+
         while True:
             write("\nSCOPE")
             policy = get_scope_policy(active_engagement.engagement_id)
@@ -758,6 +760,38 @@ def run_interactive_workspace(
                         tuple(item.value for item in ScopeAction),
                         input_fn=read, output_fn=write,
                     )
+                    raw_port = read("Port (1–65535, optional): ").strip()
+                    if raw_port and (
+                        not raw_port.isdigit() or not 1 <= int(raw_port) <= 65535
+                    ):
+                        write("Port must be a whole number from 1 to 65535.")
+                        continue
+                    protocol_value = _choose_value(
+                        "Protocol:",
+                        ("none", "tcp", "udp", "sctp", "icmp", "http", "https"),
+                        input_fn=read, output_fn=write,
+                    )
+                    third_party_value = _choose_value(
+                        "Is this target a third party?",
+                        ("unknown", "no", "yes"),
+                        input_fn=read, output_fn=write,
+                    )
+                    task_id = None
+                    available_tasks = list_tasks(active_engagement.engagement_id)
+                    if available_tasks:
+                        write("Associate this decision with a Task (optional):")
+                        write("  0. No Task")
+                        for index, item in enumerate(available_tasks, start=1):
+                            write(
+                                f"  {index}. {item.task_type} — {item.target} "
+                                f"[{item.status.value}]"
+                            )
+                        task_choice = read("Task number: ").strip()
+                        if task_choice.isdigit() and 1 <= int(task_choice) <= len(available_tasks):
+                            task_id = available_tasks[int(task_choice) - 1].task_id
+                        elif task_choice not in {"", "0"}:
+                            write("Choose a listed Task number or 0.")
+                            continue
                     actor = _prompt_nonempty(
                         "Decision author/operator: ", input_fn=read, output_fn=write
                     )
@@ -765,22 +799,66 @@ def run_interactive_workspace(
                         engagement_id=active_engagement.engagement_id,
                         target=target,
                         action=ScopeAction(action),
+                        port=int(raw_port) if raw_port else None,
+                        protocol=None if protocol_value == "none" else protocol_value,
+                        third_party=(
+                            None if third_party_value == "unknown"
+                            else third_party_value == "yes"
+                        ),
                     )
-                    decision = record_scope_decision(request, created_by=actor)
+                    decision = record_scope_decision(
+                        request, created_by=actor, task_id=task_id
+                    )
                     write(
                         f"{'ALLOWED' if decision.allowed else 'DENIED'}: "
                         f"{decision.reason}"
                     )
                     write(f"Decision ID: {decision.decision_id}")
                 elif choice == "5":
-                    decisions = list_scope_decisions(active_engagement.engagement_id)
+                    filter_mode = _choose_value(
+                        "Decision history filter:",
+                        ("all_tasks", "specific_task"),
+                        input_fn=read, output_fn=write,
+                    )
+                    task_id = None
+                    if filter_mode == "specific_task":
+                        available_tasks = list_tasks(active_engagement.engagement_id)
+                        if not available_tasks:
+                            write("No Tasks are available for filtering.")
+                            continue
+                        for index, item in enumerate(available_tasks, start=1):
+                            write(
+                                f"  {index}. {item.task_type} — {item.target} "
+                                f"[{item.status.value}]"
+                            )
+                        selected = read("Task number: ").strip()
+                        if not selected.isdigit() or not 1 <= int(selected) <= len(available_tasks):
+                            write("Choose a listed Task number.")
+                            continue
+                        task_id = available_tasks[int(selected) - 1].task_id
+                    raw_limit = read("Maximum decisions to show (1–500, default 100): ").strip()
+                    if raw_limit and (
+                        not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 500
+                    ):
+                        write("Enter a whole number from 1 to 500.")
+                        continue
+                    decisions = list_scope_decisions(
+                        active_engagement.engagement_id,
+                        task_id=task_id,
+                        limit=int(raw_limit) if raw_limit else 100,
+                    )
                     if not decisions:
-                        write("No Scope decisions have been recorded.")
+                        write("No Scope decisions match this filter.")
                     for item in decisions:
                         decision = item["decision"]
+                        request = item["request"]
                         write(
                             f"{'ALLOW' if decision.allowed else 'DENY'} · "
                             f"{decision.target} · {decision.action.value} · "
+                            f"port={request.port or 'any'} · "
+                            f"protocol={request.protocol or 'any'} · "
+                            f"third-party={request.third_party if request.third_party is not None else 'unknown'} · "
+                            f"task={item['task_id'] or 'none'} · "
                             f"{item['created_by']} · {decision.reason}"
                         )
                 else:
@@ -1543,9 +1621,25 @@ def run_interactive_workspace(
             if choice == "0":
                 return
             if choice == "1":
-                if not items:
-                    write("No tasks are recorded for this Engagement.")
-                for index, task in enumerate(items, start=1):
+                from vre.core.tasks import TaskStatus
+
+                statuses = ("all", *(item.value for item in TaskStatus))
+                selected_status = _choose_value(
+                    "Filter tasks by status:",
+                    statuses,
+                    input_fn=read, output_fn=write,
+                )
+                filtered = list_tasks(
+                    active_engagement.engagement_id,
+                    status=(
+                        None if selected_status == "all"
+                        else TaskStatus(selected_status)
+                    ),
+                )
+                write(f"Matching tasks: {len(filtered)}")
+                if not filtered:
+                    write("No tasks match this status.")
+                for index, task in enumerate(filtered, start=1):
                     write(f"{index}. ",)
                     render_task(task)
                 continue
@@ -3002,22 +3096,44 @@ def run_interactive_workspace(
             write("Choose one of the displayed History actions.")
 
     def run_worker_once() -> None:
-        if active_engagement is None:
-            write("Select an active Engagement before running the Worker.")
-            return
-        if active_engagement.status != "active":
-            write("Worker execution requires an active Engagement.")
-            return
-
         from vre.storage import list_tasks
         from vre.worker import TaskWorker, WorkerConfig
 
-        tasks = list_tasks(active_engagement.engagement_id)
+        if active_engagement is not None and active_engagement.status == "active":
+            scope_choice = _choose_value(
+                "One-shot Worker scope:",
+                ("active_engagement", "all_engagements"),
+                input_fn=read, output_fn=write,
+            )
+        else:
+            write("No active Engagement is selected; only global Worker scope is available.")
+            scope_choice = "all_engagements"
+        engagement_filter_id = (
+            active_engagement.engagement_id
+            if scope_choice == "active_engagement" and active_engagement is not None
+            else None
+        )
+        if engagement_filter_id is not None:
+            tasks = list_tasks(engagement_filter_id)
+            scope_label = active_engagement.name
+        else:
+            active_engagements = [
+                item
+                for project in list_projects()
+                for item in list_engagements(project.project_id)
+                if item.status == "active"
+            ]
+            tasks = [
+                task
+                for engagement in active_engagements
+                for task in list_tasks(engagement.engagement_id)
+            ]
+            scope_label = "all active Engagements"
         status_counts: dict[str, int] = {}
         for task in tasks:
             status = task.status.value
             status_counts[status] = status_counts.get(status, 0) + 1
-        write(f"Worker scope: {active_engagement.name}")
+        write(f"Worker scope: {scope_label}")
         write(f"Recorded tasks: {len(tasks)}")
         if status_counts:
             write("Task states: " + ", ".join(
@@ -3045,9 +3161,15 @@ def run_interactive_workspace(
         except ValueError as exc:
             write(f"Invalid Worker configuration: {exc}")
             return
+        if engagement_filter_id is None:
+            global_confirmation = read(
+                "Type ALL ENGAGEMENTS to authorize processing across active Engagements: "
+            ).strip()
+            if global_confirmation != "ALL ENGAGEMENTS":
+                write("Global Worker run cancelled.")
+                return
         confirmation = read(
-            f"Type RUN ONCE to let the Worker process one task for "
-            f"'{active_engagement.name}': "
+            f"Type RUN ONCE to let the Worker process one task for '{scope_label}': "
         ).strip()
         if confirmation != "RUN ONCE":
             write("Worker run cancelled.")
@@ -3055,7 +3177,7 @@ def run_interactive_workspace(
         try:
             worker = TaskWorker(config)
             processed = asyncio.run(
-                worker.run_once(engagement_id=active_engagement.engagement_id)
+                worker.run_once(engagement_id=engagement_filter_id)
             )
         except (ValueError, RuntimeError) as exc:
             write(f"Worker execution failed: {exc}")
@@ -3063,7 +3185,7 @@ def run_interactive_workspace(
         if processed:
             write("Worker processed one task. Inspect its lifecycle and artifacts in Task Manager.")
         else:
-            write("Worker found no eligible task for this Engagement.")
+            write(f"Worker found no eligible task in {scope_label}.")
 
     def run_worker_service() -> None:
         from vre.worker import TaskWorker, WorkerConfig
