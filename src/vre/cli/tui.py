@@ -407,7 +407,11 @@ class OperatorWorkspaceApp(App[None]):
         from vre.application.context import WorkspaceContextService
         from vre.application.preferences import WorkspacePreferencesStore
         from vre.core.operating import StealthStrategy
+        from vre.core.operations import build_operation_plan, list_core_operations
+        from vre.core.evidence_resolver import resolve_core_evidence_sources
+        from vre.core.task_handoff import handoff_core_operation_plan
         from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
+        from vre.tools.registry import create_default_tool_registry
         from vre.input.docker import parse_docker_inspect_json
         from vre.input.docker_image import parse_docker_image_inspect_json
         from vre.input.kubernetes import (
@@ -441,6 +445,12 @@ class OperatorWorkspaceApp(App[None]):
             list_engagements,
             list_finding_events,
             list_kubernetes_assessment_analyses,
+            list_core_operation_plans,
+            list_core_operation_task_results,
+            list_core_task_artifact_reviews,
+            resolve_core_task_artifact_evidence,
+            review_core_task_artifact,
+            save_core_operation_plan,
             list_projects,
             list_reports,
             list_scope_decisions,
@@ -500,6 +510,17 @@ class OperatorWorkspaceApp(App[None]):
         self.kubernetes_analysis_saver = (
             kubernetes_analysis_saver or save_kubernetes_assessment_analysis
         )
+        self.operation_loader = list_core_operations
+        self.operation_plan_builder = build_operation_plan
+        self.operation_plan_saver = save_core_operation_plan
+        self.operation_plan_history_loader = list_core_operation_plans
+        self.operation_evidence_resolver = resolve_core_evidence_sources
+        self.operation_reviewed_evidence_loader = resolve_core_task_artifact_evidence
+        self.operation_handoff = handoff_core_operation_plan
+        self.operation_task_results_loader = list_core_operation_task_results
+        self.operation_review_history_loader = list_core_task_artifact_reviews
+        self.operation_artifact_reviewer = review_core_task_artifact
+        self.tool_registry = create_default_tool_registry()
         self.parse_docker_inspect_json = parse_docker_inspect_json
         self.parse_docker_image_inspect_json = parse_docker_image_inspect_json
         self.parse_kubernetes_inventory_json = parse_kubernetes_inventory_json
