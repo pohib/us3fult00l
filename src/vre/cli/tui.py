@@ -94,7 +94,9 @@ _RU = {
     "No engagement selected": "Кампания не выбрана", "None": "Нет",
     "Project name is required.": "Укажите название проекта.",
     "Select an active Project before editing it.": "Выберите активный проект для редактирования.",
-    "Select an active Engagement before editing it.": "Выберите активную кампанию для редактирования.",
+    "Select an active Engagement before editing it.": (
+        "Выберите активную кампанию для редактирования."
+    ),
     "Only active engagements can be edited.": "Редактировать можно только активные кампании.",
     "Project could not be updated: ": "Не удалось обновить проект: ",
     "Engagement could not be updated: ": "Не удалось обновить кампанию: ",
@@ -172,12 +174,12 @@ class OperatorWorkspaceApp(App[None]):
         from vre.storage import (
             create_engagement,
             create_project,
-            update_engagement,
-            update_project,
             list_engagements,
             list_projects,
             set_engagement_status,
             set_project_status,
+            update_engagement,
+            update_project,
         )
 
         self.context_service = context_service or WorkspaceContextService()
@@ -501,7 +503,9 @@ class OperatorWorkspaceApp(App[None]):
         self.active_engagement = selected.engagement
         self.selected_engagement_id = None
         self._update_context_label()
-        self._render_project_details(selected.project)
+        self._render_project_details(selected_project)
+        if selected_engagement is not None:
+            self._render_engagement_details(selected_project, selected_engagement)
         self._refresh_dashboard()
         self._refresh_engagements()
         self._set_notice(f"{self._tr('Selected project')}: {selected.project.name}")
@@ -522,7 +526,7 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_engagement_id = str(selected.engagement.engagement_id)
         self._update_context_label()
         self._refresh_dashboard()
-        self._render_engagement_details(selected.project, selected.engagement)
+        self._render_engagement_details(selected_project, selected_engagement)
         self._set_notice(f"{self._tr('Selected engagement')}: {selected.engagement.name}")
 
     def _show_view(self, view: str) -> None:
@@ -550,6 +554,8 @@ class OperatorWorkspaceApp(App[None]):
         if event.select.id != "language-select":
             return
         language = str(event.value)
+        if language == self.language:
+            return
         try:
             self.preferences_store.save_language(language)
         except (OSError, ValueError) as exc:
@@ -611,7 +617,8 @@ class OperatorWorkspaceApp(App[None]):
         language_selector.set_options(
             [(self._tr("English"), "en"), (self._tr("Russian"), "ru")]
         )
-        language_selector.value = self.language
+        if language_selector.value != self.language:
+            language_selector.value = self.language
         self.query_one("#engagement-profile", Select).set_options(
             [(self._tr(label), value) for label, value in (
                 ("Black box", "black_box"), ("Gray box", "gray_box"),
@@ -761,16 +768,19 @@ class OperatorWorkspaceApp(App[None]):
         try:
             if editing_id:
                 project = self.project_updater(editing_id, name, description or None)
-                selected = self.context_service.select(editing_id, None)
+                selected_project = project
+                selected_engagement = self.active_engagement
             else:
                 project = self.project_creator(name, description or None)
                 selected = self.context_service.select(project.project_id, None)
+                selected_project = selected.project
+                selected_engagement = selected.engagement
         except (OSError, ValueError) as exc:
             action = "updated" if editing_id else "created or selected"
             self._set_notice(f"Project could not be {action}: {exc}")
             return
-        self.active_project = selected.project
-        self.active_engagement = selected.engagement
+        self.active_project = selected_project
+        self.active_engagement = selected_engagement
         self.selected_engagement_id = None
         self.editing_project_id = None
         self._update_context_label()
@@ -875,9 +885,8 @@ class OperatorWorkspaceApp(App[None]):
                 engagement = self.engagement_updater(
                     editing_id, name, objective, **configuration
                 )
-                selected = self.context_service.select(
-                    str(self.active_project.project_id), editing_id
-                )
+                selected_project = self.active_project
+                selected_engagement = engagement
             else:
                 engagement = self.engagement_creator(
                     str(self.active_project.project_id),
@@ -889,13 +898,15 @@ class OperatorWorkspaceApp(App[None]):
                     str(self.active_project.project_id),
                     str(engagement.engagement_id),
                 )
+                selected_project = selected.project
+                selected_engagement = selected.engagement
         except (OSError, ValueError) as exc:
             action = "updated" if editing_id else "created or selected"
             self._set_notice(f"Engagement could not be {action}: {exc}")
             return
-        self.active_project = selected.project
-        self.active_engagement = selected.engagement
-        self.selected_engagement_id = str(selected.engagement.engagement_id)
+        self.active_project = selected_project
+        self.active_engagement = selected_engagement
+        self.selected_engagement_id = str(selected_engagement.engagement_id)
         self.editing_engagement_id = None
         self.query_one("#engagement-name", Input).value = ""
         self.query_one("#engagement-objective", Input).value = ""
