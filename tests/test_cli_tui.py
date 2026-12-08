@@ -554,7 +554,9 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 ("engagement-impact", "low_impact"),
             ):
                 selector = app.query_one(f"#{widget_id}", Select)
-                await pilot.click(f"#{widget_id}")
+                selector.scroll_visible(animate=False)
+                await pilot.pause()
+                await pilot.click(selector)
                 await pilot.pause()
                 assert selector.expanded
                 await pilot.press("down", "enter")
@@ -1877,17 +1879,22 @@ def test_textual_nmap_task_requires_explicit_confirmation_and_uses_scope_preflig
             await pilot.pause()
             await pilot.click(nav_tools)
             await pilot.pause()
-            assert app.query_one("#tools-nmap-prepare", Button).disabled is False
+            prepare_button = app.query_one("#tools-nmap-prepare", Button)
+            assert prepare_button.disabled is False
             app.query_one("#tools-target", Input).value = "192.0.2.10"
             app.query_one("#tools-actor", Input).value = "operator"
             app.query_one("#tools-create-confirm", Input).value = "NO"
-            await pilot.click("#tools-nmap-prepare")
+            prepare_button.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(prepare_button)
             await pilot.pause()
             assert created == []
             assert "Type CREATE exactly" in app.notice
 
             app.query_one("#tools-create-confirm", Input).value = "CREATE"
-            await pilot.click("#tools-nmap-prepare")
+            prepare_button.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(prepare_button)
             await pilot.pause()
             assert len(created) == 1
             assert created[0]["action"] is ScopeAction.ACTIVE_SCANNING
