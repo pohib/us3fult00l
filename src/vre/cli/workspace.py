@@ -2664,14 +2664,6 @@ def run_interactive_workspace(
             "it does not start a background loop."
         )
         write("The Worker performs its normal claim, lease, Scope and execution-impact checks.")
-        confirmation = read(
-            f"Type RUN ONCE to let the Worker process one task for "
-            f"'{active_engagement.name}': "
-        ).strip()
-        if confirmation != "RUN ONCE":
-            write("Worker run cancelled.")
-            return
-
         default_worker_id = (
             os.environ.get("APTT_WORKER_ID")
             or f"{getpass.getuser()}-{socket.gethostname()}-{os.getpid()}"
@@ -2688,6 +2680,13 @@ def run_interactive_workspace(
             config = WorkerConfig(worker_id=worker_id, lease_seconds=lease_seconds)
         except ValueError as exc:
             write(f"Invalid Worker configuration: {exc}")
+            return
+        confirmation = read(
+            f"Type RUN ONCE to let the Worker process one task for "
+            f"'{active_engagement.name}': "
+        ).strip()
+        if confirmation != "RUN ONCE":
+            write("Worker run cancelled.")
             return
         try:
             worker = TaskWorker(config)
