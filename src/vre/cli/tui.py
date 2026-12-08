@@ -712,7 +712,6 @@ class OperatorWorkspaceApp(App[None]):
                             value="black_box",
                             allow_blank=False,
                             id="engagement-profile",
-                            disabled=True,
                         )
                         yield Label(self._tr("Operating mode"), id="engagement-mode-label")
                         yield Select(
@@ -724,7 +723,6 @@ class OperatorWorkspaceApp(App[None]):
                             value="manual",
                             allow_blank=False,
                             id="engagement-mode",
-                            disabled=True,
                         )
                         yield Label(self._tr("Scope mode"), id="engagement-scope-mode-label")
                         yield Select(
@@ -732,7 +730,6 @@ class OperatorWorkspaceApp(App[None]):
                             value="scoped",
                             allow_blank=False,
                             id="engagement-scope-mode",
-                            disabled=True,
                         )
                         yield Label(self._tr("Execution impact"), id="engagement-impact-label")
                         yield Select(
@@ -745,7 +742,6 @@ class OperatorWorkspaceApp(App[None]):
                             value="passive",
                             allow_blank=False,
                             id="engagement-impact",
-                            disabled=True,
                         )
                         with Horizontal():
                             yield Button(
@@ -1245,6 +1241,10 @@ class OperatorWorkspaceApp(App[None]):
             button.variant = (
                 "primary" if button.id == f"nav-{view}" else "default"
             )
+        # Each workspace section has its own vertical content. Carrying the
+        # previous section's scroll offset can leave the new section's controls
+        # outside the viewport, causing clicks to land on the fixed Header.
+        self.query_one("#main").scroll_home(animate=False)
 
     def action_show_dashboard(self) -> None:
         self._show_view("dashboard")
@@ -1756,7 +1756,6 @@ class OperatorWorkspaceApp(App[None]):
             self._start_engagement_edit()
         elif button_id == "engagement-cancel":
             self.editing_engagement_id = None
-            self._blur_engagement_selectors()
             self.query_one("#engagement-form").add_class("hidden")
             self.query_one("#engagement-save", Button).label = self._tr("Create engagement")
         elif button_id == "engagement-save":
@@ -1879,34 +1878,20 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_dashboard()
         self._set_notice(f"Archived project: {project_name}")
 
-    def _blur_engagement_selectors(self) -> None:
-        """Clear stale focus before the hidden engagement editor is revealed."""
-        for widget_id in (
-            "#engagement-profile",
-            "#engagement-mode",
-            "#engagement-scope-mode",
-            "#engagement-impact",
-        ):
-            selector = self.query_one(widget_id, Select)
-            if selector.expanded:
-                selector.expanded = False
-            selector.blur()
-            # A hidden Select must not be eligible for focus restoration when
-            # its parent is shown again; re-enable it after the layout refresh.
-            selector.disabled = True
-
     def _focus_engagement_editor(self) -> None:
-        """Enable selectors after layout and focus the first editor input."""
+        """Keep newly revealed Select controls from stealing focus into a palette."""
         if not self.is_mounted:
             return
-        for widget_id in (
-            "#engagement-profile",
-            "#engagement-mode",
-            "#engagement-scope-mode",
-            "#engagement-impact",
-        ):
-            self.query_one(widget_id, Select).disabled = False
         self.query_one("#engagement-name", Input).focus()
+        for selector in self.query(Select):
+            if selector.expanded:
+                selector.expanded = False
+        try:
+            active_screen = self.screen
+        except ScreenStackError:
+            return
+        if type(active_screen).__name__ == "CommandPalette":
+            self.pop_screen()
 
     def _show_engagement_form(self) -> None:
         self.editing_engagement_id = None
@@ -1919,10 +1904,10 @@ class OperatorWorkspaceApp(App[None]):
         if str(self.active_project.status) != "active":
             self._set_notice("An Engagement can only be created in an active Project.")
             return
-        # Select widgets retain focus across hidden/display transitions.
-        # Clear it before revealing the form; focus the input after layout.
-        self._blur_engagement_selectors()
         self.query_one("#engagement-form").remove_class("hidden")
+        # Revealing the editor can auto-focus a Select and open its
+        # transient CommandPalette. Restore the intended input focus and
+        # collapse that widget-owned overlay after the layout has settled.
         self.call_after_refresh(self._focus_engagement_editor)
 
     def _start_engagement_edit(self) -> None:
@@ -1944,7 +1929,6 @@ class OperatorWorkspaceApp(App[None]):
         ):
             self.query_one(f"#{widget_id}", Select).value = value
         self.query_one("#engagement-save", Button).label = self._tr("Save engagement")
-        self._blur_engagement_selectors()
         self.query_one("#engagement-form").remove_class("hidden")
         self.call_after_refresh(self._focus_engagement_editor)
 
@@ -1999,7 +1983,6 @@ class OperatorWorkspaceApp(App[None]):
         self.editing_engagement_id = None
         self.query_one("#engagement-name", Input).value = ""
         self.query_one("#engagement-objective", Input).value = ""
-        self._blur_engagement_selectors()
         self.query_one("#engagement-form").add_class("hidden")
         self.query_one("#engagement-save", Button).label = self._tr("Create engagement")
         self._update_context_label()
