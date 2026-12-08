@@ -10,6 +10,7 @@ from typing import Any
 
 from textual.app import App, ComposeResult, ScreenStackError
 from textual.containers import Horizontal, Vertical
+from textual.theme import Theme
 from textual.widgets import (
     Button,
     DataTable,
@@ -22,6 +23,48 @@ from textual.widgets import (
 )
 
 from vre.core.exceptions import ScanParseError
+
+
+_APTT_DARK_THEME = Theme(
+    name="aptt-dark",
+    primary="#651B2A",
+    secondary="#8A3548",
+    accent="#A83A50",
+    foreground="#E8E6E8",
+    background="#0B0D12",
+    surface="#15151B",
+    panel="#111116",
+    success="#347A55",
+    warning="#9B7134",
+    error="#B0445A",
+    dark=True,
+    variables={
+        "footer-key-foreground": "#FFF4F5",
+        "footer-key-background": "#651B2A",
+        "input-selection-background": "#A83A50 38%",
+        "block-cursor-text-style": "bold",
+    },
+)
+_APTT_LIGHT_THEME = Theme(
+    name="aptt-light",
+    primary="#651B2A",
+    secondary="#8A3548",
+    accent="#A83A50",
+    foreground="#211B1E",
+    background="#F4F1F2",
+    surface="#FFFFFF",
+    panel="#EAE4E7",
+    success="#276343",
+    warning="#875C1B",
+    error="#9C2D45",
+    dark=False,
+    variables={
+        "footer-key-foreground": "#FFF4F5",
+        "footer-key-background": "#651B2A",
+        "input-selection-background": "#A83A50 24%",
+        "block-cursor-text-style": "bold",
+    },
+)
 
 _RU = {
     "Scope": "Область тестирования", "Assets & Evidence": "Активы и доказательства",
@@ -637,108 +680,176 @@ class OperatorWorkspaceApp(App[None]):
     TITLE = "APTT Operator Workspace"
     SUB_TITLE = "Assessment operations"
     CSS = """
-    /* APTT Red Team visual system — graphite surfaces and restrained crimson focus. */
-    Screen { background: #0B0D12; color: #E8E6E8; }
-    Header { background: #15151B; color: #F1ECEE; }
-    Header .header--title { color: #F1ECEE; text-style: bold; }
-    Footer { background: #111116; color: #A7A1A7; }
-    Footer > .footer--key { background: #651B2A; color: #FFF4F5; }
-    Footer > .footer--description { color: #C5BEC3; }
+    Screen {
+        background: $background;
+        color: $foreground;
+    }
+    Header {
+        background: $panel;
+        color: $foreground;
+    }
+    Header .header--title {
+        color: $foreground;
+        text-style: bold;
+    }
+    Footer {
+        background: $panel;
+        color: $foreground-muted;
+    }
+    Footer > .footer--key {
+        background: $primary;
+        color: #FFF4F5;
+        text-style: bold;
+    }
+    Footer > .footer--description { color: $foreground-muted; }
+
     #workspace { height: 1fr; }
     #sidebar {
-        background: #111116;
-        border: round #393039;
+        width: 28;
+        min-width: 23;
+        height: 1fr;
+        background: $panel;
+        border: round $secondary-darken-2;
         padding: 1;
+        overflow-y: auto;
     }
-    #sidebar > Label { color: #D7C8CD; }
+    #sidebar > Label {
+        color: $text-secondary;
+        text-style: bold;
+        margin: 0 0 1 1;
+    }
     #sidebar Button {
         width: 100%;
         min-height: 3;
         margin-bottom: 1;
-        background: #1A191F;
-        color: #C9C4C9;
-        border: tall #302B32;
+        padding: 0 1;
+        background: $surface;
+        color: $foreground;
+        border: tall $panel-lighten-1;
         text-align: left;
     }
     #sidebar Button:hover {
-        background: #302027;
-        color: #FFF0F2;
-        border: tall #743044;
+        background: $primary 18%;
+        color: $foreground;
+        border: tall $secondary;
     }
     #sidebar Button:focus {
-        border: tall #A83A50;
-        color: #FFFFFF;
+        border: tall $accent;
+        text-style: bold;
     }
     #sidebar Button.-primary {
-        background: #651B2A;
+        background: $primary;
         color: #FFF4F5;
-        border: tall #A83A50;
+        border: tall $accent;
         text-style: bold;
     }
-    #main { width: 1fr; height: 1fr; padding: 1 2; overflow-y: auto; }
-    .section-title {
-        text-style: bold;
-        color: #E5A0AD;
-        margin-bottom: 1;
-    }
-    #context {
-        color: #B5AEB4;
-        background: #15151B;
-        border: round #393039;
-        margin-bottom: 1;
-        padding: 0 1;
-        min-height: 3;
-    }
-    #workspace-notice {
-        border: round #8A3548;
-        background: #21151B;
-        color: #F0DDE1;
-        padding: 0 1;
-        min-height: 3;
-        margin-top: 1;
-    }
-    Button {
-        background: #242128;
-        color: #E4DFE3;
-        border: round #49414A;
-    }
-    Button:hover { background: #38232B; border: round #874052; }
-    Button:focus { border: round #B0445A; }
-    Button.-primary {
-        background: #651B2A;
-        color: #FFF4F5;
-        border: round #A83A50;
-        text-style: bold;
-    }
-    Button.-success { background: #17452F; border: round #347A55; color: #E4F6EA; }
-    Button.-warning { background: #50391B; border: round #9B7134; color: #FFF0D5; }
-    Input, Select {
-        background: #17161C;
-        color: #E8E3E7;
-        border: round #49414A;
-    }
-    Input:focus, Select:focus {
-        border: round #A83A50;
-    }
-    .section-title { text-style: bold; color: #E5A0AD; margin-bottom: 1; }
-    #workspace { height: 1fr; }
-    #sidebar {
-        width: 29;
-        min-width: 24;
-        border: round $primary;
-        padding: 1;
+
+    #main {
+        width: 1fr;
+        height: 1fr;
+        padding: 1 2;
         overflow-y: auto;
     }
-    #sidebar Button { width: 100%; margin-bottom: 1; }
-    #main { width: 1fr; height: 1fr; padding: 1 2; overflow-y: auto; }
-    .section-title { text-style: bold; color: $accent; margin-bottom: 1; }
-    #context { color: $text-muted; margin-bottom: 1; padding: 0 1; }
+    .section-title {
+        color: $text-accent;
+        text-style: bold;
+        margin: 1 0;
+    }
+    #context {
+        color: $foreground;
+        background: $surface;
+        border: round $secondary-darken-2;
+        padding: 0 1;
+        margin-bottom: 1;
+        min-height: 3;
+    }
     #workspace-notice {
+        color: $foreground;
+        background: $secondary 18%;
         border: round $secondary;
         padding: 0 1;
         min-height: 3;
         margin-top: 1;
     }
+
+    Button {
+        min-height: 3;
+        padding: 0 1;
+        background: $surface;
+        color: $foreground;
+        border: round $secondary-darken-2;
+    }
+    Button:hover {
+        background: $primary 16%;
+        border: round $secondary;
+    }
+    Button:focus {
+        border: round $accent;
+        text-style: bold;
+    }
+    Button:disabled {
+        color: $text-disabled;
+        background: $surface;
+        border: round $panel-lighten-1;
+    }
+    Button.-primary {
+        background: $primary;
+        color: #FFF4F5;
+        border: round $accent;
+        text-style: bold;
+    }
+    Button.-success {
+        background: $success 22%;
+        color: $text-success;
+        border: round $success;
+    }
+    Button.-warning {
+        background: $warning 22%;
+        color: $text-warning;
+        border: round $warning;
+    }
+    Button.-error {
+        background: $error 22%;
+        color: $text-error;
+        border: round $error;
+    }
+
+    Input, Select {
+        background: $surface;
+        color: $foreground;
+        border: round $panel-lighten-1;
+        margin-bottom: 1;
+    }
+    Input:focus, Select:focus {
+        border: round $accent;
+    }
+    Input:disabled, Select:disabled {
+        color: $text-disabled;
+    }
+    Input.-invalid, Select.-invalid {
+        border: round $error;
+    }
+
+    DataTable {
+        height: 1fr;
+        min-height: 7;
+        border: round $secondary-darken-2;
+        margin-bottom: 1;
+    }
+    DataTable > .datatable--header {
+        background: $primary 22%;
+        color: $foreground;
+        text-style: bold;
+    }
+    DataTable > .datatable--cursor {
+        background: $accent 26%;
+        color: $foreground;
+        text-style: bold;
+    }
+    DataTable > .datatable--hover {
+        background: $secondary 14%;
+    }
+
     #dashboard-view, #projects-view, #engagements-view,
     #scope-view, #assets-view, #findings-view, #recommendations-view,
     #inventory-view, #planner-view, #tasks-view, #tools-view, #settings-view,
@@ -751,95 +862,74 @@ class OperatorWorkspaceApp(App[None]):
     #tools-details, #tasks-intro, #tasks-detail, #tasks-events, #tasks-artifacts,
     #reports-overview, #report-detail, #reports-compare-result,
     #timeline-detail, #kb-article, #kb-sources, #diagnostics-summary,
-    #backup-summary, #adapter-detail, #help-content {
-        border: round $secondary;
+    #backup-summary, #adapter-detail, #help-content,
+    #scope-summary, #asset-details, #finding-details, #recommendation-details,
+    #project-details, #engagement-details {
+        background: $surface;
+        border: round $secondary-darken-2;
         padding: 1;
         margin-top: 1;
         margin-bottom: 1;
     }
     #tasks-overview {
+        background: $panel;
         border: round $primary;
-        background: $surface;
+        padding: 0 1;
         min-height: 3;
     }
     #tasks-result {
+        background: $success 14%;
         border: round $success;
-        background: $surface;
         padding: 1;
         min-height: 3;
     }
+    #tasks-title { margin-bottom: 0; }
+    #tasks-intro {
+        color: $foreground-muted;
+        border: round $secondary-darken-2;
+        margin-bottom: 1;
+    }
+    #tasks-toolbar { height: auto; align: center middle; }
+    #tasks-select, #tasks-action, #tasks-actor,
     #planner-input-0, #planner-input-1, #planner-input-2, #planner-input-3,
-    #planner-target, #tools-search, #tools-target {
+    #planner-target, #tools-search, #tools-target,
+    #reports-filter, #kb-category, #kb-search, #timeline-limit, #backup-path,
+    #settings-theme, #settings-output-style {
         width: 1fr;
     }
+    #tasks-status-filter { width: 28; }
+    #tasks-detail {
+        min-height: 8;
+        border: round $accent;
+    }
+    #tasks-events, #tasks-artifacts {
+        min-height: 4;
+        background: $surface;
+    }
+    #tasks-events-title, #tasks-artifacts-title { margin-top: 1; }
+
     #planner-history-table, #tools-table { min-height: 8; }
     #reports-table, #timeline-table, #kb-table, #diagnostics-table, #adapters-table {
         height: 12;
         min-height: 8;
         max-height: 18;
     }
-    #reports-view, #timeline-view, #kb-view, #diagnostics-view, #adapters-view,
-    #help-view { height: auto; min-height: 1; }
-    #reports-filter, #kb-category, #kb-search, #timeline-limit, #backup-path,
-    #settings-theme, #settings-output-style { width: 1fr; }
+    #kb-article { min-height: 12; }
     #reports-compare, #diagnostics-run, #backup-create, #backup-verify,
     #kb-validate { width: auto; }
-    #kb-article { min-height: 12; }
-    #tasks-title { margin-bottom: 0; }
-    #tasks-intro {
-        border: round $primary;
-        color: $text-muted;
-        margin-bottom: 1;
-    }
-    #tasks-toolbar { height: auto; align: center middle; }
-    #tasks-select { width: 1fr; }
-    #tasks-status-filter { width: 28; }
-    #tasks-detail {
-        border: round $accent;
-        background: $surface;
-        min-height: 8;
-    }
-    #tasks-action { width: 1fr; }
-    #tasks-actor { width: 1fr; }
-    #tasks-events, #tasks-artifacts {
-        border: round $secondary;
-        background: $surface;
-        min-height: 4;
-    }
-    #tasks-events-title, #tasks-artifacts-title { margin-top: 1; }
-    DataTable {
-        height: 1fr;
-        min-height: 7;
-        border: round $primary;
-        margin-bottom: 1;
-    }
-    DataTable > .datatable--header {
-        background: $primary 25%;
-        color: $text;
-        text-style: bold;
-    }
-    DataTable > .datatable--cursor {
-        background: $accent 22%;
-        color: $text;
-    }
-    #scope-summary, #asset-details, #finding-details, #recommendation-details,
-    #project-details, #engagement-details {
-        border: round $secondary;
-        padding: 1;
-        margin-bottom: 1;
-    }
+
     .editor {
-        border: round $accent;
-        padding: 1;
         height: auto;
+        border: round $accent;
+        background: $panel;
+        padding: 1;
         margin-top: 1;
         margin-bottom: 1;
     }
     .editor Input, .editor Select { margin-bottom: 1; }
     .editor Button { width: 1fr; }
-    #scope-target { width: 1fr; }
+    #scope-target, #finding-note { width: 1fr; }
     #scope-eval-action { width: 34; }
-    #finding-note { width: 1fr; }
     .hidden { display: none; }
     """
 
@@ -1922,6 +2012,9 @@ class OperatorWorkspaceApp(App[None]):
         yield Footer()
 
     def on_mount(self) -> None:
+        self.register_theme(_APTT_DARK_THEME)
+        self.register_theme(_APTT_LIGHT_THEME)
+        self.theme = "aptt-light" if self.workspace_theme == "light" else "aptt-dark"
         self.query_one("#project-table", DataTable).add_columns(
             "Project", "Status", "Description"
         )
@@ -3338,7 +3431,7 @@ class OperatorWorkspaceApp(App[None]):
             return
         self.workspace_theme = theme
         self.output_style = output_style
-        self.theme = "textual-light" if theme == "light" else "textual-dark"
+        self.theme = "aptt-light" if theme == "light" else "aptt-dark"
         self.workspace_preferences.update({"theme": theme, "output_style": output_style})
         self._set_notice(self._tr("Workspace settings saved."))
 
