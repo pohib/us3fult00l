@@ -533,32 +533,19 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             app._select_project("select-project")
             await pilot.pause()
             assert app.screen.id == "_default"
-            app.on_button_pressed(
-                Button.Pressed(app.query_one("#nav-engagements", Button))
-            )
+            nav_engagements = app.query_one("#nav-engagements", Button)
+            nav_engagements.scroll_visible(animate=False)
             await pilot.pause()
-            navigation_state = {
-                "screen": app.screen.id,
-                "engagements_display": app.query_one("#engagements-view").display,
-                "engagements_region": app.query_one("#engagements-view").region,
-                "nav_region": app.query_one("#nav-engagements", Button).region,
-                "focused": getattr(app.focused, "id", None),
-                "main_scroll": app.query_one("#main").scroll_y,
-            }
-            assert app.screen.id == "_default", navigation_state
-            assert app.query_one("#engagements-view").display, navigation_state
+            await pilot.click(nav_engagements)
+            await pilot.pause()
+            assert app.screen.id == "_default"
+            assert app.query_one("#engagements-view").display
             engagement_new = app.query_one("#engagement-new", Button)
             engagement_new.scroll_visible(animate=False)
             await pilot.pause()
-            engagement_button_state = {
-                "button_region": engagement_new.region,
-                "button_on_screen": engagement_new.is_on_screen,
-                "main_region": app.query_one("#main").region,
-                "main_scroll": app.query_one("#main").scroll_y,
-            }
             await pilot.click(engagement_new)
             await pilot.pause()
-            assert app.screen.id == "_default", engagement_button_state
+            assert app.screen.id == "_default"
             assert app.focused.id == "engagement-name"
             for widget_id, expected in (
                 ("engagement-profile", "gray_box"),
@@ -574,14 +561,6 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 await pilot.pause()
                 assert selector.value == expected
                 assert not selector.expanded
-                # A Select uses a temporary CommandPalette screen. Drain the
-                # screen stack one event at a time instead of assuming that two
-                # Escape events always cover both query clearing and dismissal.
-                for _ in range(5):
-                    if app.screen.id == "_default":
-                        break
-                    await pilot.press("escape")
-                    await pilot.pause()
                 assert app.screen.id == "_default"
 
             # Textual 8 renders Select menus as an in-widget overlay rather
