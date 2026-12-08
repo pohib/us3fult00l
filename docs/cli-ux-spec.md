@@ -81,6 +81,9 @@ The Textual workspace must have a deliberate, cohesive visual design. Styling is
 
 ### Shared visual system
 
+The current APTT Textual theme uses a graphite foundation and restrained Red Team crimson. The dark theme uses graphite surfaces (background #0B0D12, panel #111116, surface #15151B), primary crimson #651B2A, and focus/accent crimson #A83A50. The light theme preserves the same crimson identity with light neutral surfaces and dark readable foregrounds. Semantic success, warning, and error colors remain distinct from the primary brand color. Theme colors are defined as Textual theme tokens so every component follows the persisted dark/light selection; individual screens must not hard-code a competing palette.
+
+
 - Establish reusable design tokens for the supported color themes: semantic colors, surface/background hierarchy, borders, muted text, emphasis, spacing, and component states. Avoid unrelated per-screen color choices.
 - Define consistent typography and hierarchy for application title, screen title, section heading, primary content, secondary metadata, helper text, and diagnostics.
 - Standardize navigation, breadcrumbs, context indicators, status/severity labels, tables, forms, buttons/actions, notices, empty states, loading/progress states, and confirmation dialogs as reusable Textual components/styles.
