@@ -1056,6 +1056,8 @@ def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provena
             assert "scan.xml" in details
             assert "a" * 64 in details
             assert "Scanner evidence imported as report #41" in app.notice
+            retention_note = app.query_one("#evidence-import-note", Static).render().plain
+            assert "Original scanner file bytes are not retained" in retention_note
 
     asyncio.run(scenario())
 
