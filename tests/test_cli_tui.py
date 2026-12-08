@@ -741,3 +741,22 @@ def test_language_preference_save_failure_rolls_back_selector(tmp_path) -> None:
             )
 
     asyncio.run(scenario())
+
+
+def test_workspace_keyboard_navigation_includes_settings() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.press("s")
+            assert app.query_one("#settings-view").display
+            await pilot.press("p")
+            assert app.query_one("#projects-view").display
+            await pilot.press("e")
+            assert app.query_one("#engagements-view").display
+            await pilot.press("d")
+            assert app.query_one("#dashboard-view").display
+
+    asyncio.run(scenario())
