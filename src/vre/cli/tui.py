@@ -635,6 +635,7 @@ class OperatorWorkspaceApp(App[None]):
         operation_task_results_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         operation_review_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         operation_artifact_reviewer: Callable[..., Any] | None = None,
+        sbom_document_loader: Callable[..., Any] | None = None,
         tool_registry: Any | None = None,
     ) -> None:
         super().__init__()
@@ -667,6 +668,7 @@ class OperatorWorkspaceApp(App[None]):
             get_engagement_findings,
             get_engagement_recommendations,
             get_engagement_report_source,
+            get_engagement_sbom_document,
             get_kubernetes_assessment_analysis,
             get_report,
             get_scope_policy,
@@ -734,6 +736,9 @@ class OperatorWorkspaceApp(App[None]):
         self.report_loader = report_loader or list_reports
         self.report_detail_loader = report_detail_loader or get_report
         self.report_source_loader = report_source_loader or get_engagement_report_source
+        self.sbom_document_loader = (
+            sbom_document_loader or get_engagement_sbom_document
+        )
         self.docker_container_importer = docker_container_importer or import_docker_inventory
         self.docker_image_importer = docker_image_importer or import_docker_image_inventory
         self.kubernetes_importer = kubernetes_importer or import_kubernetes_inventory
