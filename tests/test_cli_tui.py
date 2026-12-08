@@ -539,6 +539,7 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             await pilot.click("#engagement-new")
             await pilot.pause()
             assert app.screen.id == "_default"
+            assert app.focused.id == "engagement-name"
             for widget_id, expected in (
                 ("engagement-profile", "gray_box"),
                 ("engagement-mode", "assisted"),
