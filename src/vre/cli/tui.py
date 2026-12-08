@@ -8,7 +8,6 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import textual.theme
 from textual.app import App, ComposeResult, ScreenStackError
 from textual.containers import Horizontal, Vertical
 from textual.widgets import (
@@ -24,47 +23,6 @@ from textual.widgets import (
 
 from vre.core.exceptions import ScanParseError
 
-
-_APTT_DARK_THEME = textual.theme.Theme(
-    name="aptt-dark",
-    primary="#651B2A",
-    secondary="#8A3548",
-    accent="#A83A50",
-    foreground="#E8E6E8",
-    background="#0B0D12",
-    surface="#15151B",
-    panel="#111116",
-    success="#347A55",
-    warning="#9B7134",
-    error="#B0445A",
-    dark=True,
-    variables={
-        "footer-key-foreground": "#FFF4F5",
-        "footer-key-background": "#651B2A",
-        "input-selection-background": "#A83A50 38%",
-        "block-cursor-text-style": "bold",
-    },
-)
-_APTT_LIGHT_THEME = theme.Theme(
-    name="aptt-light",
-    primary="#651B2A",
-    secondary="#8A3548",
-    accent="#A83A50",
-    foreground="#211B1E",
-    background="#F4F1F2",
-    surface="#FFFFFF",
-    panel="#EAE4E7",
-    success="#276343",
-    warning="#875C1B",
-    error="#9C2D45",
-    dark=False,
-    variables={
-        "footer-key-foreground": "#FFF4F5",
-        "footer-key-background": "#651B2A",
-        "input-selection-background": "#A83A50 24%",
-        "block-cursor-text-style": "bold",
-    },
-)
 
 _RU = {
     "Scope": "Область тестирования", "Assets & Evidence": "Активы и доказательства",
@@ -2012,8 +1970,48 @@ class OperatorWorkspaceApp(App[None]):
         yield Footer()
 
     def on_mount(self) -> None:
-        self.register_theme(_APTT_DARK_THEME)
-        self.register_theme(_APTT_LIGHT_THEME)
+        from textual.theme import Theme
+
+        self.register_theme(Theme(
+            name="aptt-dark",
+            primary="#651B2A",
+            secondary="#8A3548",
+            accent="#A83A50",
+            foreground="#E8E6E8",
+            background="#0B0D12",
+            surface="#15151B",
+            panel="#111116",
+            success="#347A55",
+            warning="#9B7134",
+            error="#B0445A",
+            dark=True,
+            variables={
+                "footer-key-foreground": "#FFF4F5",
+                "footer-key-background": "#651B2A",
+                "input-selection-background": "#A83A50 38%",
+                "block-cursor-text-style": "bold",
+            },
+        ))
+        self.register_theme(Theme(
+            name="aptt-light",
+            primary="#651B2A",
+            secondary="#8A3548",
+            accent="#A83A50",
+            foreground="#211B1E",
+            background="#F4F1F2",
+            surface="#FFFFFF",
+            panel="#EAE4E7",
+            success="#276343",
+            warning="#875C1B",
+            error="#9C2D45",
+            dark=False,
+            variables={
+                "footer-key-foreground": "#FFF4F5",
+                "footer-key-background": "#651B2A",
+                "input-selection-background": "#A83A50 24%",
+                "block-cursor-text-style": "bold",
+            },
+        ))
         self.theme = "aptt-light" if self.workspace_theme == "light" else "aptt-dark"
         self.query_one("#project-table", DataTable).add_columns(
             "Project", "Status", "Description"
