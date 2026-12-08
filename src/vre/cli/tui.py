@@ -3686,6 +3686,13 @@ class OperatorWorkspaceApp(App[None]):
         for table_id, columns in {
             "planner-history-table": ("Created", "Operation", "Entry point", "Status", "SHA-256"),
             "tools-table": ("Tool", "Integration", "Execution", "Domains", "Platforms"),
+            "reports-table": ("ID", "Imported", "Parser", "Services", "Findings", "CVEs"),
+            "timeline-table": ("Occurred", "Type", "Entity", "Actor", "Summary"),
+            "kb-table": ("Title", "Status", "Category", "KB ID"),
+            "diagnostics-table": ("Check", "Status", "Details"),
+            "adapters-table": (
+                "Tool", "Integration", "Execution", "Executable", "Actions", "Platforms"
+            ),
         }.items():
             table = self.query_one(f"#{table_id}", DataTable)
             table.clear(columns=True)
@@ -3836,6 +3843,16 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_engagements()
         self._refresh_dashboard()
         if self.active_engagement is not None:
+            if self.query_one("#reports-view").display:
+                self._refresh_reports()
+            if self.query_one("#timeline-view").display:
+                self._refresh_timeline()
+            if self.query_one("#kb-view").display:
+                self._refresh_kb()
+            if self.query_one("#adapters-view").display:
+                self._refresh_adapters()
+            if self.query_one("#diagnostics-view").display:
+                self._run_diagnostics()
             if self.query_one("#scope-view").display:
                 self._refresh_scope()
             if self.query_one("#assets-view").display:
