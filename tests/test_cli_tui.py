@@ -2221,3 +2221,30 @@ def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
             )
 
     asyncio.run(scenario())
+
+
+def test_new_admin_selects_remain_interactive_after_language_change(tmp_path) -> None:
+    async def scenario() -> None:
+        store = WorkspacePreferencesStore(tmp_path / "settings.json")
+        app = OperatorWorkspaceApp(
+            preferences_store=store,
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            await pilot.click("#nav-settings")
+            await pilot.pause()
+            app.query_one("#settings-theme", Select).value = "light"
+            app.query_one("#settings-output-style", Select).value = "compact"
+            app._change_language("ru")
+            await pilot.pause()
+            assert app.query_one("#settings-theme", Select).value == "light"
+            assert app.query_one("#settings-output-style", Select).value == "compact"
+            assert app.query_one("#nav-settings", Button).label == "Настройки"
+            app._save_workspace_settings()
+            assert store.load_preferences() == {
+                "language": "ru", "theme": "light", "output_style": "compact"
+            }
+
+    asyncio.run(scenario())
