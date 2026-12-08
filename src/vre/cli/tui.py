@@ -683,7 +683,7 @@ class OperatorWorkspaceApp(App[None]):
                         classes="section-title")
                     yield Static(self._tr("Select an asset to inspect its evidence provenance."),
                         id="asset-details")
-                    yield DataTable(id="asset-table")
+                    yield DataTable(id="asset-table", cursor_type="row")
                     with Horizontal():
                         yield Button(self._tr("Add asset observation"), id="asset-new",
                             variant="primary")
@@ -731,13 +731,13 @@ class OperatorWorkspaceApp(App[None]):
                         "run by this workflow.",
                         id="evidence-import-note",
                     )
-                    yield DataTable(id="evidence-report-table")
+                    yield DataTable(id="evidence-report-table", cursor_type="row")
                     yield Static("", id="evidence-report-details")
                 with Vertical(id="findings-view", classes="hidden"):
                     yield Label(self._tr("Findings"), id="findings-title", classes="section-title")
                     yield Static(self._tr("Select a finding to inspect its lifecycle."),
                         id="finding-details")
-                    yield DataTable(id="finding-table")
+                    yield DataTable(id="finding-table", cursor_type="row")
                     with Horizontal():
                         yield Select([(x.replace("_", " ").title(), x) for x in ("new", "confirmed",
                             "false_positive", "accepted", "fixed")], value="confirmed",
@@ -753,7 +753,7 @@ class OperatorWorkspaceApp(App[None]):
                         classes="section-title")
                     yield Static(self._tr("Select a recommendation to update its lifecycle."),
                         id="recommendation-details")
-                    yield DataTable(id="recommendation-table")
+                    yield DataTable(id="recommendation-table", cursor_type="row")
                     with Horizontal():
                         yield Select([(x.title(), x) for x in ("suggested", "executed",
                             "inconclusive", "completed")], value="suggested", allow_blank=False,
@@ -767,12 +767,9 @@ class OperatorWorkspaceApp(App[None]):
                         self._tr("Choose the language used by the interactive workspace."),
                         id="language-description",
                     )
-                    yield Select(
-                        [(self._tr("English"), "en"), (self._tr("Russian"), "ru")],
-                        value=self.language,
-                        allow_blank=False,
-                        id="language-select",
-                    )
+                    with Horizontal(id="language-select"):
+                        yield Button(self._tr("English"), id="language-en")
+                        yield Button(self._tr("Russian"), id="language-ru")
                 yield Static("", id="workspace-notice")
         yield Footer()
 
@@ -1029,28 +1026,17 @@ class OperatorWorkspaceApp(App[None]):
         self._show_view("recommendations")
         self._refresh_recommendations()
 
-    def on_select_changed(self, event: Select.Changed) -> None:
-        # Textual may deliver a queued Select.Changed while the test runner or
-        # terminal is tearing down the active Screen. Do not touch the DOM then.
-        if not self.is_mounted or not self.is_running:
-            return
-        if event.select.id != "language-select":
-            return
-        language = str(event.value)
-        if language == self.language:
+    def _change_language(self, language: str) -> None:
+        if not self.is_mounted or not self.is_running or language == self.language:
             return
         try:
             self.preferences_store.save_language(language)
         except (OSError, ValueError) as exc:
-            # Select updates its value before emitting Changed. If persistence
-            # fails, restore the committed preference so the visible control
-            # cannot disagree with the language actually used by the workspace.
-            event.select.value = self.language
+            self._apply_language()
             self._set_notice(f"Language preference could not be saved: {exc}")
             return
         self.language = language
-        # Let Textual dismiss the Select overlay before relabelling the workspace.
-        self.call_after_refresh(self._apply_language)
+        self._apply_language()
         message = "Язык интерфейса изменён." if language == "ru" else "Workspace language updated."
         self._set_notice(message)
 
@@ -1087,6 +1073,13 @@ class OperatorWorkspaceApp(App[None]):
         }
         for widget_id, label in labels.items():
             self.query_one(f"#{widget_id}", Button).label = self._tr(label)
+        for language, widget_id, label in (
+            ("en", "language-en", "English"),
+            ("ru", "language-ru", "Russian"),
+        ):
+            button = self.query_one(f"#{widget_id}", Button)
+            button.label = self._tr(label)
+            button.variant = "primary" if self.language == language else "default"
         self.query_one("#dashboard-title", Label).update(self._tr("Operator Dashboard"))
         self.query_one("#projects-title", Label).update(self._tr("Projects"))
         self.query_one("#engagements-title", Label).update(self._tr("Engagements"))
@@ -1274,7 +1267,11 @@ class OperatorWorkspaceApp(App[None]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         button_id = event.button.id
-        if button_id == "nav-dashboard":
+        if button_id == "language-en":
+            self._change_language("en")
+        elif button_id == "language-ru":
+            self._change_language("ru")
+        elif button_id == "nav-dashboard":
             self.action_show_dashboard()
         elif button_id == "nav-projects":
             self.action_show_projects()
