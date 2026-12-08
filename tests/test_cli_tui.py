@@ -1565,7 +1565,7 @@ def test_native_inventory_workspace_loads_integrity_checked_kubernetes_history()
     asyncio.run(scenario())
 
 
-def test_textual_core_planner_builds_and_saves_shared_core_plan() -> None:
+def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> None:
     async def scenario() -> None:
         from vre.core.operations import build_operation_plan, list_core_operations
 
@@ -1619,6 +1619,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan() -> None:
 
         app = OperatorWorkspaceApp(
             context_service=context,
+            preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
             operation_loader=list_core_operations,
             operation_plan_builder=build_operation_plan,
             operation_evidence_resolver=lambda *_args, **_kwargs: {},
@@ -1635,11 +1636,25 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan() -> None:
         app.operation_plan_getter = (
             lambda _engagement_id, _plan_id: stored_plan or None
         )
-        app.operation_task_results_loader = lambda *_args: []
+        app.operation_task_results_loader = lambda *_args: [{
+            "task_id": "planner-task-1",
+            "status": "completed",
+            "target": "192.0.2.10",
+            "tool_id": "nmap",
+            "result_provenance_status": "verified",
+            "artifacts": [{"artifact_id": "artifact-1", "name": "nmap.xml"}],
+        }]
         app.operation_review_history_loader = lambda *_args: []
         app.operation_handoff = lambda **_kwargs: {
             "task": {"task_id": "planner-task-1", "status": "awaiting_operator"}
         }
+        reviews = []
+        app.operation_artifact_reviewer = (
+            lambda engagement_id, plan_id, artifact_id, **kwargs: (
+                reviews.append((engagement_id, plan_id, artifact_id, kwargs))
+                or {"review_id": "review-1"}
+            )
+        )
 
         async with app.run_test(size=(140, 60)) as pilot:
             await pilot.click("#nav-planner")
@@ -1674,6 +1689,15 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan() -> None:
             assert saved["request"]["inputs"] == {"target": "192.0.2.10"}
             assert app.query_one("#planner-history-table", DataTable).row_count == 1
 
+            app._change_language("ru")
+            await pilot.pause()
+            assert app.query_one("#planner-view").display
+            assert app.language == "ru"
+            app._change_language("en")
+            await pilot.pause()
+            assert app.query_one("#planner-view").display
+            assert app.language == "en"
+
             app.query_one("#planner-plan-select", Select).value = "planner-plan-1"
             app.query_one("#planner-tool-select", Select).value = "nmap"
             app.query_one("#planner-handoff-confirm", Input).value = "HANDOFF"
@@ -1681,6 +1705,20 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan() -> None:
             await pilot.pause()
             assert "planner-task-1" in app.notice
             assert "not been started" in app.notice.lower()
+
+            app.query_one("#planner-artifact-select", Select).value = "artifact-1"
+            app.query_one("#planner-review-decision", Select).value = "accepted"
+            app.query_one("#planner-evidence-category", Select).value = "network.hosts"
+            app.query_one("#planner-review-actor", Input).value = "reviewer"
+            app.query_one("#planner-review-rationale", Input).value = "Validated source and scope."
+            app.query_one("#planner-review-confirm", Input).value = "REVIEW"
+            await pilot.click("#planner-review-save")
+            await pilot.pause()
+            assert len(reviews) == 1
+            assert reviews[0][2] == "artifact-1"
+            assert reviews[0][3]["decision"] == "accepted"
+            assert reviews[0][3]["evidence_category"] == "network.hosts"
+            assert "review-1" in app.notice
 
     asyncio.run(scenario())
 
