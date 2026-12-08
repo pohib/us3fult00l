@@ -558,17 +558,24 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                     await pilot.pause()
                 assert app.screen.id == "_default"
 
-            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            # A locale refresh must safely close a Select's temporary
+            # CommandPalette instead of querying workspace widgets on it.
+            await pilot.click("#engagement-profile")
             await pilot.pause()
-            await pilot.click("#nav-settings")
-            app.query_one("#main").scroll_end(animate=False)
-            app.query_one("#language-en", Button).scroll_visible(animate=False)
+            assert type(app.screen).__name__ == "CommandPalette"
+            app._change_language("en")
             await pilot.pause()
-            app.on_button_pressed(Button.Pressed(app.query_one("#language-en", Button)))
-            await pilot.pause()
+            assert app.screen.id == "_default"
             assert app.language == "en"
             assert store.load_language() == "en"
             assert app.query_one("#language-en", Button).variant == "primary"
+            profile = app.query_one("#engagement-profile", Select)
+            assert profile.value == "gray_box"
+            await pilot.click("#engagement-profile")
+            await pilot.pause()
+            assert profile.expanded
+            await pilot.press("escape")
+            await pilot.pause()
 
     asyncio.run(scenario())
 
