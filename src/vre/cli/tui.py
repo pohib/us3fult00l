@@ -3602,9 +3602,12 @@ class OperatorWorkspaceApp(App[None]):
         # transient Select palette.
         for selector in self.query(Select):
             if selector.expanded:
-                # Ask the SelectOverlay to dismiss itself so Textual updates
-                # both the overlay and its owning Select reactive state.
-                selector.query_one("SelectOverlay").action_dismiss()
+                # Collapse synchronously before relabeling options. Posting
+                # SelectOverlay.Dismiss queues a message, so set_options()
+                # can otherwise rebuild a still-focused overlay; the queued
+                # dismissal then races with the rebuilt option list.
+                selector.expanded = False
+                selector.focus()
         try:
             active_screen = self.screen
         except ScreenStackError:
