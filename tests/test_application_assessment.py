@@ -28,7 +28,8 @@ def test_import_scan_report_uses_shared_parser_and_persists_engagement_provenanc
     saved = []
     engagement = SimpleNamespace(status="active")
     monkeypatch.setattr(assessment, "get_engagement", lambda _id: engagement)
-    monkeypatch.setattr(assessment, "parse_scan", lambda request: _parsed_scan())
+    requests = []
+    monkeypatch.setattr(assessment, "parse_scan", lambda request: requests.append(request) or _parsed_scan())
     monkeypatch.setattr(assessment, "generate_follow_up_recommendations", lambda *args: [])
     monkeypatch.setattr(assessment, "get_recommendation_statuses", lambda *_args: {})
     monkeypatch.setattr(assessment, "save_report", lambda report: saved.append(report) or 27)
@@ -43,7 +44,8 @@ def test_import_scan_report_uses_shared_parser_and_persists_engagement_provenanc
 
     assert report_id == 27
     assert report.engagement_id == "engagement-1"
-    assert report.source_name == "nmap_xml" or report.source_name == "scan.xml"
+    assert report.source_name == "scan.xml"
+    assert requests[0].source_name == "approved-scan.xml"
     assert report.source_sha256 == "a" * 64
     assert saved == [report]
 
