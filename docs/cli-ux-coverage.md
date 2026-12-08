@@ -58,14 +58,16 @@ Implemented in `src/vre/cli/workspace.py`:
 
 Important gaps even in these areas:
 
-- Project duplication, templates, export/import and richer lifecycle operations.
-- Full editing of campaign parameters after Engagement creation; setup currently covers the independent campaign dimensions and Stealth Strategy.
-- Clear confirmation when a pending action would change Engagement; the context selector is searchable but does not yet warn about unsaved operator input because workspace forms are committed only after explicit confirmation.
-- Scope policy editing is guided and validates the same Core model; arbitrary direct JSON patching remains available only through the explicit CLI.
-- Advanced Docker/Kubernetes inventory operations and detailed Kubernetes assessment visualization; guided diff/assessment outputs summarize counts and selected fields, while full JSON remains available for deep evidence inspection.
-- Tool selection is available for Core-plan handoff; direct tool task preparation is exposed only for Nmap `quick_tcp`, matching the current execution-adapter contract. Other tools remain catalog/import/guidance capabilities until an execution adapter exists.
-- Planner evidence is selected from engagement-owned saved network/web/SBOM/source-code reports or Kubernetes analyses and combined with reviewed Task artifacts. The Core resolver validates ownership, source integrity and target/context binding; arbitrary operator claims are not promoted to verified evidence. Handoff creates a Task only and never dispatches it.
-- No dashboard, unified navigation tree, global search, settings/diagnostics or report views yet.
+Remaining product and interaction gaps:
+
+- Project duplication, templates, export/import and richer lifecycle operations are not part of the current explicit CLI command inventory; they remain separate workspace capabilities.
+- Full editing of all campaign parameters after Engagement creation is not available. Setup covers the independent campaign dimensions and Stealth Strategy; the explicit CLI has more advanced structured editing options.
+- The context selector is searchable, but there is no cross-tab unsaved-work warning. Current forms commit only after explicit confirmation, reducing but not eliminating the need for a future dirty-state contract.
+- Scope policy editing is guided and uses the same Core model; advanced direct JSON policy editing remains explicit-CLI-only.
+- Advanced Docker/Kubernetes inventory operations and detailed Kubernetes assessment visualization remain limited; guided diff/assessment outputs summarize selected fields, while full JSON is available for deep inspection.
+- Direct tool task preparation is exposed only for Nmap quick_tcp, matching the current execution-adapter contract. Other tools remain catalog/import/guidance capabilities until an adapter exists.
+- Planner evidence is selected from engagement-owned saved network/web/SBOM/source-code reports or Kubernetes analyses and combined with reviewed Task artifacts. Core validates ownership, source integrity and target/context binding. Handoff creates a Task only and never dispatches it.
+- Global search, multi-project tab restoration, richer project lifecycle actions, and a cross-view activity center remain future workspace improvements. Dashboard, navigation, settings, diagnostics, reports, timeline, Knowledge Base and adapter inventory already exist.
 
 ## Delivery order for parity
 
@@ -106,3 +108,23 @@ UX-CLI-5 adds the following native Textual workflows on top of the earlier guide
 | Help/navigation | Discoverable global keyboard shortcuts for all major workspace views and a dedicated help screen |
 
 The adapter view intentionally remains inventory/availability management until the Core registry supports dynamic adapter configuration. Backup restore is not exposed: replacing a live database is a destructive recovery operation and requires a separate guarded workflow. New results/admin views share the workspace visual system and runtime English/Russian relabeling; Textual Pilot and backup-service tests cover the delivered behavior. Full CI and manual Windows/Kali qualification remain release gates.
+
+
+## UX-CLI-6 — parity and release qualification
+
+The UX-CLI-6 work is split into automated qualification and platform release qualification. The current CLI exposes 16 top-level command families and 58 nested subcommands. A regression test now pins the top-level family inventory and requires each family to be classified as guided, partial, or operational in the interactive workspace. Current classifications are 13 guided families, one partial family (assets), and two operational families (worker and serve). This root-level manifest is a guard against silently adding an unmapped CLI family; it does not by itself prove argument-level parity.
+
+| Qualification area | Current state | Remaining acceptance evidence |
+|---|---|---|
+| Root command inventory | Automated manifest covers all 16 current command families | Extend manifest to every nested subcommand and argument-level exception |
+| Core service reuse | TUI workflows call shared storage/application/Core services; no separate policy implementation is intended | Add targeted state-parity tests for any remaining CLI/TUI paths with divergent input surfaces |
+| Textual navigation and keyboard | Global shortcuts, help view, Select interaction and Pilot coverage exist | Manual keyboard-only review at narrow terminal sizes |
+| Visual system | Shared APTT crimson/graphite themes, semantic focus/selection/status states, and persisted light/dark choice | Capture manual screenshots on supported terminals and review contrast |
+| Headless behavior | TTY detection, non-TTY help fallback and no implicit API startup are covered by launcher tests | Clean terminal checks on Windows and Kali |
+| Windows packaging | Installer contract and Windows installer CI job are automated | Manual clean-install/update qualification on a supported Windows host |
+| Kali/Linux packaging | Linux installer contract and shell-level tests exist | Manual clean-install/update qualification on Kali Linux |
+| Accessibility/fallback | Semantic text labels, keyboard navigation, color-independent status text and theme-aware styling are implemented | Review NO_COLOR/limited-color terminals and narrow dimensions |
+
+The interactive workspace deliberately distinguishes guided human workflows from operational controls. Worker execution and API serving are explicit operational functions, not ordinary assessment screens. Asset coverage remains partial because some advanced import/analysis fields and structured operations are still easier to express through the explicit CLI. Scanner output-file export also remains explicit-CLI-only.
+
+UX-CLI-6 is not declared fully accepted until the nested command/argument audit, parity tests, full CI, and manual Windows/Kali qualification are complete. A passing CI run is necessary but does not substitute for manual terminal qualification.
