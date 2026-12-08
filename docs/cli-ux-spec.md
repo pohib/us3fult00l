@@ -179,3 +179,20 @@ The slice includes English/Russian labels, shared component styling, responsive-
 ## Post-CLI-parity TUI development rule
 
 After the CLI UX feature-parity milestone is accepted, all subsequent product capabilities must be delivered through both the explicit CLI and the interactive TUI in the same development slice. The TUI must not fall behind while new CLI-only commands accumulate. Both presentation layers must call shared application services/Core APIs; every new workflow requires tests for behavior and state parity across the two interfaces. This rule does not change the current priority: complete and qualify the existing CLI UX inventory first.
+
+
+## UX-CLI-5 implementation slice — 2026-12-09
+
+The native Textual workspace now includes dedicated Results and Administration views:
+
+- **Reports & History:** engagement-scoped or global report history, report metadata and source SHA-256, readable result summaries, optional detailed JSON, and side-by-side comparison of two saved reports across hosts, services, findings, components, component research, and vulnerability candidates. Report records are loaded through the existing storage services.
+- **Timeline:** active-Engagement event history with a validated 1–500 limit, event type/entity/actor summary, and full event provenance/details. No cross-Engagement event aggregation is exposed.
+- **Knowledge Base:** offline category browsing, deterministic search, article reading, source provenance, and corpus validation. The view does not require an active Engagement and cannot mutate assessment state.
+- **Settings:** language, automatic/dark/light theme, and detailed/compact result density persist in the existing user-local settings file. The schema remains version 1 and older language-only files load with defaults for the new settings.
+- **Diagnostics:** read-only Python/platform/Textual/terminal/color-mode checks, database configuration/connectivity, PostgreSQL client availability, Knowledge Base availability, and registered adapter counts. Credential values and API tokens are never rendered.
+- **Backups:** explicit **BACKUP** confirmation creates a PostgreSQL custom-format dump through pg_dump; the password is passed only through the child process environment, never command-line arguments. A separate pg_restore --list action verifies the archive without restoring it. In-place restore is intentionally not exposed as a casual TUI action because it is destructive and needs a dedicated recovery/confirmation workflow.
+- **Adapter inventory:** registered capability maturity, declared execution support, supported actions/platforms, and executable discovery on PATH are visible. This is deliberately an inventory/availability screen, not an enable switch: the registry has no dynamic adapter activation contract, and catalog entries must never be represented as executable when no adapter exists.
+- **Keyboard discoverability:** global shortcuts cover Dashboard, Projects, Engagements, Settings, Planner, Tools, Reports, Timeline, Knowledge Base, Adapters, Diagnostics, Help, and Quit. The Help view documents focus and navigation behavior.
+- **Visual system:** result and administration screens reuse the same semantic surfaces, section hierarchy, table headers/focus states, detail panels, and spacing rules as the existing workspace. New labels and table headers participate in runtime English/Russian switching without resetting current Select values.
+
+Automated Textual Pilot coverage exercises report history/comparison, timeline details, KB search/article/source/validation, persisted settings, adapter inventory, diagnostics, and backup confirmation. Backup service tests cover password redaction from argv, failed-dump cleanup, unsupported databases, existing destinations, and archive verification. The stage remains subject to full GitHub Actions validation and the existing manual Windows/Kali terminal qualification gate.
