@@ -538,8 +538,23 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             assert app.screen.id == "_default"
             await pilot.click("#engagement-new")
             await pilot.pause()
-            assert app.screen.id == "_default"
-            assert app.focused.id == "engagement-name"
+            engagement_focus_state = {
+                "screen": app.screen.id,
+                "focused": getattr(app.focused, "id", None),
+                "selectors": [
+                    {
+                        "id": selector.id,
+                        "expanded": selector.expanded,
+                        "focused": selector.has_focus,
+                        "display": selector.display,
+                        "parent_classes": sorted(selector.parent.classes),
+                    }
+                    for selector in app.query(Select)
+                    if selector.id and selector.id.startswith("engagement-")
+                ],
+            }
+            assert app.screen.id == "_default", engagement_focus_state
+            assert app.focused.id == "engagement-name", engagement_focus_state
             for widget_id, expected in (
                 ("engagement-profile", "gray_box"),
                 ("engagement-mode", "assisted"),
