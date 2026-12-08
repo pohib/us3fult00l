@@ -75,6 +75,9 @@ to work around an authentication error.
 
 The explicit command inventory, current guided-workflow coverage, and CLI UX completion criteria are tracked in [CLI UX feature coverage](docs/cli-ux-coverage.md) and [the interaction specification](docs/cli-ux-spec.md). The interactive workspace now guides scanner analysis from a file or pasted output, including format selection and enrichment/history controls, and provides a Report History workflow for reviewing and comparing saved assessments. The Tool Catalog can prepare the implemented Nmap `quick_tcp` task through the same persisted Scope/impact preflight as Task Manager; operator start/approval and Worker dispatch remain explicit, and catalog-only integrations are not shown as executable. After CLI UX parity is complete, new product capabilities will be delivered in the CLI and interactive TUI together.
 
+
+Documentation development has a persistent continuation queue and canonical progress cursor in [the documentation workstream](docs/documentation-workstream.md). To resume it, ask to continue documentation work; the current state and next task are recorded there.
+
 ## Project Readiness
 
 <sub>Snapshot: 2026-12-07 · branch: `main` · overall progress: **33%**</sub>
