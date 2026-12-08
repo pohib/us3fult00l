@@ -1105,8 +1105,20 @@ class OperatorWorkspaceApp(App[None]):
                     yield DataTable(id="tools-table", cursor_type="row")
                     yield Static(self._tr("Select a tool to inspect its integration and execution limits."),
                         id="tools-details")
-                    yield Button(self._tr("Prepare supported Nmap task"), id="tools-nmap-prepare",
-                        disabled=True)
+                    yield Label(self._tr("Prepare supported Nmap task"), id="tools-nmap-form-title",
+                        classes="section-title")
+                    yield Input(placeholder=self._tr("Target IP address"), id="tools-target")
+                    yield Input(value="operator", placeholder=self._tr("Operator"), id="tools-actor")
+                    yield Select(
+                        [(self._tr("Third-party unknown"), "unknown"),
+                         (self._tr("Third-party: yes"), "true"),
+                         (self._tr("Third-party: no"), "false")],
+                        value="unknown", allow_blank=False, id="tools-third-party",
+                    )
+                    yield Input(placeholder=self._tr("Type CREATE to submit through Scope/impact preflight"),
+                        id="tools-create-confirm")
+                    yield Button(self._tr("Create Nmap Task"), id="tools-nmap-prepare",
+                        variant="warning", disabled=True)
 
                 with Vertical(id="settings-view", classes="hidden"):
                     yield Label(self._tr("Settings"), id="settings-title", classes="section-title")
@@ -1752,16 +1764,63 @@ class OperatorWorkspaceApp(App[None]):
             f"Limitations: {item.notes or 'No additional notes.'}\\n"
             "Catalog presence does not imply execution support."
         )
-        self._refresh_tools_catalog(self.query_one("#tools-search", Input).value)
+        self.query_one("#tools-nmap-prepare", Button).disabled = (
+            tool_id != "nmap" or not bool(item.execution_adapter)
+        )
 
     def _prepare_nmap_tool_task(self) -> None:
         if self.selected_tool_id != "nmap":
             self._set_notice(self._tr("Select the Nmap capability first."))
             return
-        self._set_notice(
-            self._tr("Nmap task preparation is available through the Task Manager preflight; "
-                     "direct execution is not performed from the tool catalog.")
-        )
+        engagement = self._require_active_engagement()
+        if engagement is None:
+            return
+        target = self.query_one("#tools-target", Input).value.strip()
+        actor = self.query_one("#tools-actor", Input).value.strip()
+        third_party = self.query_one("#tools-third-party", Select).value
+        if not target or not actor:
+            self._set_notice(self._tr("Target IP and operator are required."))
+            return
+        if self.query_one("#tools-create-confirm", Input).value.strip() != "CREATE":
+            self._set_notice(self._tr("Type CREATE exactly; no Task was created."))
+            return
+        try:
+            from uuid import uuid4
+            from vre.core.tasks import TaskStatus
+            from vre.storage import create_task
+            from vre.tools.nmap import NmapAdapter
+
+            adapter = NmapAdapter()
+            normalized_target = adapter.normalize_target(target)
+            adapter.build_command(
+                target=normalized_target, options={"profile": "quick_tcp"}
+            )
+            task = create_task(
+                engagement_id=engagement.engagement_id,
+                task_type="network_discovery",
+                target=normalized_target,
+                action=self._scope_action_type.ACTIVE_SCANNING,
+                tool_id="nmap",
+                idempotency_key=str(uuid4()),
+                created_by=actor,
+                input_data={"profile": "quick_tcp"},
+                third_party={
+                    "unknown": None, "true": True, "false": False
+                }[str(third_party)],
+            )
+            self.query_one("#tools-create-confirm", Input).value = ""
+            status = task.status.value
+            self._set_notice(
+                f"{self._tr('Nmap Task created')}: {task.task_id} · {status}. "
+                f"{self._tr('The Worker has not been started by this action.')}"
+            )
+            if task.status is TaskStatus.BLOCKED:
+                self._set_notice(
+                    f"{self._tr('Nmap Task blocked by Scope or impact policy')}: "
+                    f"{task.task_id} · {status}"
+                )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Nmap Task could not be created')}: {exc}")
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "planner-operation":
