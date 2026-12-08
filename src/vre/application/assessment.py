@@ -20,7 +20,8 @@ def import_scan_report(
     source_name: str = "scanner output",
     engagement_id: str | None = None,
     enrich: bool = False,
-) -> tuple[int, ResearchReport]:
+    store: bool = True,
+) -> tuple[int | None, ResearchReport]:
     """Parse scanner output, retain provenance, and persist it as a report.
 
     This application service is shared by the explicit CLI and interactive
@@ -96,7 +97,7 @@ def import_scan_report(
         )),
         recommendations=recommendations,
     )
-    report_id = save_report(report)
+    report_id = save_report(report) if store else None
     return report_id, report
 
 
