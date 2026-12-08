@@ -1866,7 +1866,7 @@ class OperatorWorkspaceApp(App[None]):
                 inputs[str(requirement["key"])] = value
         evidence_sources: list[dict[str, Any]] = []
         selected_source = self.query_one("#planner-evidence-source", Select).value
-        if selected_source:
+        if selected_source is not Select.NULL:
             source_type, separator, source_id = str(selected_source).partition(":")
             source_id_valid = (
                 bool(source_id.strip())
@@ -2080,7 +2080,7 @@ class OperatorWorkspaceApp(App[None]):
             return
         engagement = self.active_engagement
         plan_id = self.query_one("#planner-plan-select", Select).value
-        if engagement is None or not plan_id:
+        if engagement is None or plan_id is Select.NULL:
             self._set_notice(self._tr("Select an active Engagement and saved plan."))
             return
         if self.query_one("#planner-handoff-confirm", Input).value.strip() != "HANDOFF":
@@ -2129,7 +2129,11 @@ class OperatorWorkspaceApp(App[None]):
         actor = self.query_one("#planner-review-actor", Input).value.strip()
         rationale = self.query_one("#planner-review-rationale", Input).value.strip()
         confirmation = self.query_one("#planner-review-confirm", Input).value.strip()
-        if not engagement_id or not plan_id or not artifact_id:
+        if (
+            not engagement_id
+            or plan_id is Select.NULL
+            or artifact_id is Select.NULL
+        ):
             self._set_notice(self._tr("Select a saved plan and verified artifact first."))
             return
         if not actor or not rationale:
@@ -2288,7 +2292,10 @@ class OperatorWorkspaceApp(App[None]):
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "planner-operation":
             self._configure_planner_operation()
-        elif event.select.id == "planner-plan-select" and event.value:
+        elif (
+            event.select.id == "planner-plan-select"
+            and event.value is not Select.NULL
+        ):
             self._select_operation_plan(str(event.value))
         elif event.select.id == "planner-review-decision":
             accepted = event.value == "accepted"
