@@ -23,7 +23,6 @@ from textual.widgets import (
 )
 
 from vre.application.context import WorkspaceContextService
-from vre.application.preferences import WorkspacePreferencesStore
 from vre.storage import (
     create_engagement,
     create_project,
@@ -35,7 +34,6 @@ from vre.storage import (
 
 
 _RU = {
-    "Dashboard": "Обзор", "Projects": "Проекты", "Engagements": "Кампании",
     "Scope": "Область тестирования", "Assets & Evidence": "Активы и доказательства",
     "Findings": "Уязвимости", "Core Planner": "Планировщик", "Tasks": "Задачи",
     "Tools": "Инструменты", "Reports & History": "Отчёты и история",
@@ -151,7 +149,11 @@ class OperatorWorkspaceApp(App[None]):
     ) -> None:
         super().__init__()
         self.context_service = context_service or WorkspaceContextService()
-        self.preferences_store = preferences_store or WorkspacePreferencesStore()
+        if preferences_store is None:
+            from vre.application.preferences import WorkspacePreferencesStore
+
+            preferences_store = WorkspacePreferencesStore()
+        self.preferences_store = preferences_store
         try:
             self.language = self.preferences_store.load_language()
         except (OSError, ValueError):
@@ -369,10 +371,12 @@ class OperatorWorkspaceApp(App[None]):
 
     def _refresh_dashboard(self) -> None:
         projects = self.project_loader()
+        project_name = getattr(self.active_project, "name", self._tr("None"))
+        engagement_name = getattr(self.active_engagement, "name", self._tr("None"))
         self.query_one("#dashboard-summary", Static).update(
             f"{self._tr('Projects')}: {len(projects)}\n"
-            f"{self._tr('Active project')}: {getattr(self.active_project, 'name', self._tr('None'))}\n"
-            f"{self._tr('Active engagement')}: {getattr(self.active_engagement, 'name', self._tr('None'))}\n\n"
+            f"{self._tr('Active project')}: {project_name}\n"
+            f"{self._tr('Active engagement')}: {engagement_name}\n\n"
             f"{self._tr('Choose a section to continue your assessment.')}"
         )
 
@@ -455,10 +459,12 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Engagement')}: {selected.engagement.name}\n"
             f"{self._tr('Status')}: {selected.engagement.status}\n"
             f"{self._tr('Objective')}: {selected.engagement.objective or '—'}\n"
-            f"{self._tr('Assessment profile')}: {self._tr(selected.engagement.assessment_profile)}\n"
+            f"{self._tr('Assessment profile')}: "
+            f"{self._tr(selected.engagement.assessment_profile)}\n"
             f"{self._tr('Operating mode')}: {self._tr(selected.engagement.operating_mode)}\n"
             f"{self._tr('Scope mode')}: {self._tr(selected.engagement.scope_mode)}\n"
-            f"{self._tr('Execution impact')}: {self._tr(selected.engagement.execution_impact_profile)}"
+            f"{self._tr('Execution impact')}: "
+            f"{self._tr(selected.engagement.execution_impact_profile)}"
         )
         self._set_notice(f"{self._tr('Selected engagement')}: {selected.engagement.name}")
 
@@ -494,7 +500,8 @@ class OperatorWorkspaceApp(App[None]):
             return
         self.language = language
         self._apply_language()
-        self._set_notice("Язык интерфейса изменён." if language == "ru" else "Workspace language updated.")
+        message = "Язык интерфейса изменён." if language == "ru" else "Workspace language updated."
+        self._set_notice(message)
 
     def _apply_language(self) -> None:
         self.title = self._tr("APTT Operator Workspace")
@@ -519,9 +526,13 @@ class OperatorWorkspaceApp(App[None]):
             self._tr("Choose the language used by the interactive workspace.")
         )
         self.query_one("#project-name", Input).placeholder = self._tr("Project name")
-        self.query_one("#project-description", Input).placeholder = self._tr("Description (optional)")
+        self.query_one("#project-description", Input).placeholder = self._tr(
+            "Description (optional)"
+        )
         self.query_one("#engagement-name", Input).placeholder = self._tr("Engagement name")
-        self.query_one("#engagement-objective", Input).placeholder = self._tr("Objective (optional)")
+        self.query_one("#engagement-objective", Input).placeholder = self._tr(
+            "Objective (optional)"
+        )
         self.query_one("#language-select", Select).set_options(
             [(self._tr("English"), "en"), (self._tr("Russian"), "ru")]
         )
