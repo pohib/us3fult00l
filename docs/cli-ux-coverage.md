@@ -22,13 +22,13 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `recommendations` | `list`, details, engagement-scoped `set-status` | Guided workspace |
 | `operations` | `list`, `plan`, `history`, `handoff`, `task-results`, `review-artifact`, `reviews` | Guided Operations workspace: catalog, prerequisite-aware plan authoring with trusted evidence resolution, history, non-executing handoff, integrity-checked results, artifact review and review history |
 | `tools` | `list` with domain/action/platform/import-format filters and JSON output | Partial: searchable catalog and capability details; Nmap `quick_tcp` validates the literal IP target before preparing a Task Manager task through persisted Scope/impact preflight; operator start/approval and Worker dispatch remain explicit workflows; other catalog entries are not presented as executable |
-| `context` | `show`, `use`, `clear` | Partial: restored/current context display and clear; selection is available indirectly through Project/Engagement pickers; no dedicated searchable context switcher |
+| `context` | `show`, `use`, `clear` | Guided: current context display, searchable Project and Engagement selection, Project-only selection, and clear; uses the shared `WorkspaceContextService.select` validation and persistence path |
 | `projects` | `create`, `list`, `show`, `set-status` | Guided: create, list, select, details, archive with confirmation and active-context cleanup |
 | `engagements` | `create`, `set-stealth-strategy`, `stealth-history`, `list`, `show`, `set-status` | Guided: create/list/select, campaign setup, details, status changes with confirmation, Stealth Strategy editing and history |
 | `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Partial: guided manual assets/observations/relationships, Docker container/image and Kubernetes inventory import, plus Kubernetes snapshot/Audit Event assessment, immutable history browsing and integrity-checked detail retrieval; advanced inventory operations remain explicit-only |
 | `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Partial: guided creation with generated/optional idempotency key and JSON-object validation, task list/detail, operator-safe start/approve/cancel/retry transitions, immutable event history, and artifact metadata; worker-owned dispatch/completion and artifact download remain explicit/worker-only |
 | `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Partial: guided single-inclusion policy authoring, current policy, immutable history, persisted evaluation and decision history; advanced multi-rule editing remains explicit-only |
-| `worker` | Worker execution/operation controls and diagnostics | Partial: guided one-shot execution for the active Engagement; continuous service mode remains explicit CLI-only |
+| `worker` | Worker execution/operation controls and diagnostics | Partial: guided one-shot execution for the active Engagement with configurable Worker ID and lease; continuous polling/concurrency service controls remain explicit CLI-only |
 | `serve` | Explicit local API server launch | Not an interactive workspace action; retain as an explicit operational command |
 
 The `analyze` command is a root command with a substantial option surface rather than a nested subcommand. The `worker` and `serve` families also have operational flags that must be included in the detailed argument-level audit before the parity milestone is declared complete.
@@ -40,7 +40,7 @@ Task Manager regression coverage uses the numbered choices displayed by the work
 Implemented in `src/vre/cli/workspace.py`:
 
 - Restore and display the active Project/Engagement context.
-- Browse Projects; create a Project; select an existing Project.
+- Browse Projects; create a Project with an optional description; select an existing Project; switch the active Project/Engagement through searchable context selectors, including Project-only context.
 - Browse Engagements in the active Project; create and select an Engagement.
 - Guided Engagement setup for Assessment Profile (Black-box, Gray-box, White-box, Hybrid), Operating Mode, Scope Mode, Execution-Impact Profile, lifecycle entry point, and the current Stealth Strategy fields.
 - Search the tool catalog by name/ID/domain/action/platform/import format and inspect declared integration/adapter capabilities.
@@ -53,13 +53,13 @@ Implemented in `src/vre/cli/workspace.py`:
 - Browse and search the offline Knowledge Base; inspect article content and source provenance; validate corpus metadata and local links.
 - Analyze scanner output through a guided file/paste flow with format selection, optional enrichment, optional report persistence, and text/JSON display.
 - Run the shared Worker for at most one task in the active Engagement after exact `RUN ONCE` confirmation; continuous Worker service mode remains explicit CLI-only.
-- Clear the active context.
+- Switch active context through searchable Project/Engagement selectors; clear the active context.
 
 Important gaps even in these areas:
 
 - Project duplication, templates, export/import and richer lifecycle operations.
 - Full editing of campaign parameters after Engagement creation; setup currently covers the independent campaign dimensions and Stealth Strategy.
-- Searchable context switching and clear confirmation when a pending action would change Engagement.
+- Clear confirmation when a pending action would change Engagement; the context selector is searchable but does not yet warn about unsaved operator input because workspace forms are committed only after explicit confirmation.
 - Advanced multi-rule Scope policy authoring; the guided editor currently covers a safe single-inclusion-rule workflow.
 - Advanced Docker/Kubernetes inventory operations and detailed Kubernetes assessment visualization; the guided assessment currently summarizes changes, RBAC, Audit correlations and provenance rather than rendering every nested evidence record.
 - Tool selection in a Planner flow, input collection and execution/availability validation.

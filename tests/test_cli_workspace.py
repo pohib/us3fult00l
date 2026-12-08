@@ -18,13 +18,14 @@ def isolate_workspace_context_file(tmp_path, monkeypatch):
     )
 
 
-def test_workspace_runs_worker_once_for_active_engagement(monkeypatch) -> None:
+def test_workspace_runs_worker_once_with_guided_worker_configuration(monkeypatch) -> None:
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
     calls: list[str | None] = []
+    configs = []
 
     class FakeWorker:
-        def __init__(self, _config) -> None:
-            pass
+        def __init__(self, config) -> None:
+            configs.append(config)
 
         async def run_once(self, *, engagement_id=None):
             calls.append(engagement_id)
@@ -32,13 +33,15 @@ def test_workspace_runs_worker_once_for_active_engagement(monkeypatch) -> None:
 
     monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
     output: list[str] = []
-    answers = iter(["15", "RUN ONCE", "0"])
+    answers = iter(["15", "workspace-worker", "90", "RUN ONCE", "0"])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers),
         output_fn=output.append,
     )
 
     assert calls == [engagement.engagement_id]
+    assert configs[0].worker_id == "workspace-worker"
+    assert configs[0].lease_seconds == 90
     assert any("One-shot mode processes at most one eligible task" in line for line in output)
     assert any("Worker processed one task." in line for line in output)
 
@@ -53,7 +56,7 @@ def test_workspace_worker_run_requires_explicit_confirmation(monkeypatch) -> Non
 
     monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
     output: list[str] = []
-    answers = iter(["15", "no", "0"])
+    answers = iter(["15", "", "", "no", "0"])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers),
         output_fn=output.append,
@@ -61,6 +64,84 @@ def test_workspace_worker_run_requires_explicit_confirmation(monkeypatch) -> Non
 
     assert called == []
     assert any("Worker run cancelled." in line for line in output)
+
+
+def test_workspace_rejects_invalid_worker_lease_before_confirmation(monkeypatch) -> None:
+    _workspace_with_active_engagement(scope_mode="unscoped")
+    called: list[bool] = []
+
+    class FakeWorker:
+        def __init__(self, _config) -> None:
+            called.append(True)
+
+    monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
+    output: list[str] = []
+    answers = iter(["15", "", "4", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert called == []
+    assert any("whole number from 5 to 3600" in line for line in output)
+
+
+def test_workspace_switches_context_with_searchable_project_and_engagement_selectors() -> None:
+    from vre.application.context import WorkspaceContextService
+    from vre.storage import create_engagement, create_project
+
+    _workspace_with_active_engagement(scope_mode="unscoped")
+    project = create_project("Target project", "Project selected through search")
+    engagement = create_engagement(project.project_id, "Target engagement")
+    output: list[str] = []
+    answers = iter(["16", "target project", "1", "target engagement", "1", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    restored = WorkspaceContextService().restore()
+    assert restored.project is not None
+    assert restored.project.project_id == project.project_id
+    assert restored.engagement is not None
+    assert restored.engagement.engagement_id == engagement.engagement_id
+    assert any(
+        "Active context updated: Target project / Target engagement" in line
+        for line in output
+    )
+
+
+def test_workspace_context_switch_can_select_project_without_engagement() -> None:
+    from vre.application.context import WorkspaceContextService
+    from vre.storage import create_project
+
+    _workspace_with_active_engagement(scope_mode="unscoped")
+    project = create_project("Project-only context")
+    answers = iter(["16", "Project-only", "1", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=lambda _line: None,
+    )
+
+    restored = WorkspaceContextService().restore()
+    assert restored.project is not None
+    assert restored.project.project_id == project.project_id
+    assert restored.engagement is None
+
+
+def test_workspace_context_switch_cancel_preserves_existing_context() -> None:
+    from vre.application.context import WorkspaceContextService
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    answers = iter(["16", "no matching project", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=lambda _line: None,
+    )
+
+    restored = WorkspaceContextService().restore()
+    assert restored.engagement is not None
+    assert restored.engagement.engagement_id == engagement.engagement_id
 
 
 def test_workspace_exits_cleanly() -> None:
@@ -79,7 +160,7 @@ def test_workspace_guides_project_and_engagement_creation() -> None:
 
     output: list[str] = []
     answers = iter([
-        "1", "n", "CLI workspace project", "0",
+        "1", "n", "CLI workspace project", "Project description from workspace", "0",
         "2", "n", "External assessment",
         "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "0", "0",
     ])
@@ -89,6 +170,8 @@ def test_workspace_guides_project_and_engagement_creation() -> None:
     )
     projects = list_projects()
     assert any(item.name == "CLI workspace project" for item in projects)
+    created_project = next(item for item in projects if item.name == "CLI workspace project")
+    assert created_project.description == "Project description from workspace"
     assert any("Created engagement: External assessment" in line for line in output)
     assert any("Campaign lifecycle starting phase" in line for line in output)
     assert any("Stealth visibility profile" in line for line in output)

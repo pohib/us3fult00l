@@ -1856,3 +1856,12 @@ The explicit CLI and current interactive workspace have been inventoried in [CLI
 - [x] Reuse `TaskWorker.run_once` and `WorkerConfig`; do not duplicate task execution or policy logic in the presentation layer.
 - [x] Keep continuous Worker service mode and API server startup as explicit script/CLI operations; they are long-running process and network-listener controls.
 - [x] Add regression coverage for successful one-shot invocation and cancellation before Worker construction.
+
+
+### Context and Worker argument parity — 2026-12-08
+
+- [x] Add searchable Project and Engagement selectors backed by `WorkspaceContextService.select`, including selecting a Project without an Engagement and preserving the previous context on cancellation.
+- [x] Expose the optional Project description during guided Project creation.
+- [x] Expose one-shot Worker ID and lease-duration configuration with validation matching `WorkerConfig` bounds.
+- [x] Add tests for context filtering, Project-only selection, cancellation safety, Project description persistence, Worker configuration, and invalid lease rejection.
+- [ ] Add interactive continuous Worker start/stop and poll/concurrency configuration; keep the API server's long-running listener controls in the operational parity audit.

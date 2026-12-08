@@ -122,6 +122,76 @@ def run_interactive_workspace(
         engagement_name = getattr(active_engagement, "name", None) or "Not selected"
         write(f"Project: {project_name}  |  Engagement: {engagement_name}")
 
+    def switch_context() -> None:
+        nonlocal active_project, active_engagement
+        projects = list_projects()
+        if not projects:
+            write("No Projects are available. Create a Project first.")
+            return
+        query = read("Search Projects by name or description (Enter for all): ").strip().casefold()
+        matches = [
+            project for project in projects
+            if not query
+            or query in project.name.casefold()
+            or query in (project.description or "").casefold()
+        ]
+        if not matches:
+            write("No Projects match that search.")
+            return
+        write("\nSELECT PROJECT")
+        for index, project in enumerate(matches, start=1):
+            write(f"  {index}. {project.name} [{project.status}]")
+        write("  0. Cancel")
+        selected = read("Project: ").strip()
+        if not selected.isdigit() or not 1 <= int(selected) <= len(matches):
+            write("Context switch cancelled.")
+            return
+        project = matches[int(selected) - 1]
+        engagements = list_engagements(project.project_id)
+        engagement = None
+        if engagements:
+            engagement_query = read(
+                "Search Engagements by name, objective or status (Enter for all): "
+            ).strip().casefold()
+            engagement_matches = [
+                item for item in engagements
+                if not engagement_query
+                or engagement_query in item.name.casefold()
+                or engagement_query in (item.objective or "").casefold()
+                or engagement_query in item.status.casefold()
+            ]
+            if engagement_matches:
+                write(f"\nSELECT ENGAGEMENT — {project.name}")
+                for index, item in enumerate(engagement_matches, start=1):
+                    write(f"  {index}. {item.name} [{item.status}]")
+                write("  0. Project only")
+                write("  B. Back / cancel")
+                choice = read("Engagement: ").strip().casefold()
+                if choice == "b":
+                    write("Context switch cancelled.")
+                    return
+                if choice != "0":
+                    if not choice.isdigit() or not 1 <= int(choice) <= len(engagement_matches):
+                        write("Context switch cancelled.")
+                        return
+                    engagement = engagement_matches[int(choice) - 1]
+            else:
+                write("No Engagements match that search; selecting the Project only.")
+        try:
+            selected_context = context_service.select(
+                project.project_id,
+                engagement.engagement_id if engagement else None,
+            )
+        except ValueError as exc:
+            write(f"Could not switch context: {exc}")
+            return
+        active_project = selected_context.project
+        active_engagement = selected_context.engagement
+        write(
+            f"Active context updated: {active_project.name}"
+            + (f" / {active_engagement.name}" if active_engagement else "")
+        )
+
     def manage_projects() -> None:
         nonlocal active_project, active_engagement
         while True:
@@ -174,7 +244,8 @@ def run_interactive_workspace(
                 continue
             if choice == "n":
                 name = _prompt_nonempty("Project name: ", input_fn=read, output_fn=write)
-                active_project = create_project(name)
+                description = read("Project description (optional): ").strip()
+                active_project = create_project(name, description or None)
                 active_engagement = None
                 persist_context()
                 write(f"Created project: {active_project.name}")
@@ -2601,12 +2672,25 @@ def run_interactive_workspace(
             write("Worker run cancelled.")
             return
 
-        worker_id = (
+        default_worker_id = (
             os.environ.get("APTT_WORKER_ID")
             or f"{getpass.getuser()}-{socket.gethostname()}-{os.getpid()}"
         )
+        worker_id = read(
+            f"Worker ID (Enter for {default_worker_id}): "
+        ).strip() or default_worker_id
+        raw_lease = read("Lease duration in seconds (5–3600, default 60): ").strip()
+        if raw_lease and (not raw_lease.isdigit() or not 5 <= int(raw_lease) <= 3600):
+            write("Lease duration must be a whole number from 5 to 3600 seconds.")
+            return
+        lease_seconds = int(raw_lease) if raw_lease else 60
         try:
-            worker = TaskWorker(WorkerConfig(worker_id=worker_id))
+            config = WorkerConfig(worker_id=worker_id, lease_seconds=lease_seconds)
+        except ValueError as exc:
+            write(f"Invalid Worker configuration: {exc}")
+            return
+        try:
+            worker = TaskWorker(config)
             processed = asyncio.run(
                 worker.run_once(engagement_id=active_engagement.engagement_id)
             )
@@ -2638,6 +2722,7 @@ def run_interactive_workspace(
         write("  13. Analyze scanner output")
         write("  14. Report history")
         write("  15. Run Worker once")
+        write("  16. Switch active context (search)")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -2671,6 +2756,8 @@ def run_interactive_workspace(
             manage_history()
         elif choice == "15":
             run_worker_once()
+        elif choice == "16":
+            switch_context()
         elif choice == "7":
             active_project = None
             active_engagement = None
