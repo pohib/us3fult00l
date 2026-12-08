@@ -2044,7 +2044,8 @@ class OperatorWorkspaceApp(App[None]):
         for item in asset_items:
             asset = item["asset"]
             table.add_row(
-                asset.asset_type, asset.canonical_value, str(item["observation_count"]),
+                self._tr(asset.asset_type.replace("_", " ").title()),
+                asset.canonical_value, str(item["observation_count"]),
                 str(item["latest_observed_at"] or "—"), key=str(asset.asset_id),
             )
         for report in self.report_loader(engagement_id=engagement_id):
@@ -2064,7 +2065,8 @@ class OperatorWorkspaceApp(App[None]):
             asset_items = list(self.asset_loader(engagement_id)) if engagement_id else []
         options = [
             (
-                f"{item['asset'].asset_type}: {item['asset'].canonical_value}",
+                f"{self._tr(item['asset'].asset_type.replace('_', ' ').title())}: "
+                f"{item['asset'].canonical_value}",
                 str(item["asset"].asset_id),
             )
             for item in asset_items
@@ -2093,12 +2095,13 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_asset_id = asset_id
         asset = asset_record["asset"]
         self.query_one("#asset-details", Static).update(
-            f"{asset.asset_type}: {asset.canonical_value}\n"
+            f"{self._tr(asset.asset_type.replace('_', ' ').title())}: {asset.canonical_value}\n"
             f"{asset.display_name or '—'} · {asset_record['observation_count']} observations"
         )
         for observation in self.observation_loader(asset_id, engagement_id):
             evidence_table.add_row(
-                observation.source, observation.source_ref or "—", observation.confidence,
+                observation.source, observation.source_ref or "—",
+                self._tr(observation.confidence),
                 str(observation.observed_at), observation.created_by,
                 key=str(observation.observation_id),
             )
@@ -2113,10 +2116,10 @@ class OperatorWorkspaceApp(App[None]):
         for relationship in self.relationship_loader(engagement_id, asset_id=asset_id):
             relationship_table.add_row(
                 asset_labels.get(relationship.source_asset_id, relationship.source_asset_id),
-                relationship.relationship_type,
+                self._tr(relationship.relationship_type.replace("_", " ").title()),
                 asset_labels.get(relationship.target_asset_id, relationship.target_asset_id),
                 relationship.source,
-                relationship.confidence,
+                self._tr(relationship.confidence),
                 key=str(relationship.relationship_id),
             )
         self._refresh_asset_relationship_options()
@@ -2152,7 +2155,8 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-relationship-form").add_class("hidden")
         self._select_asset(self.selected_asset_id)
         self._set_notice(
-            f"{self._tr('Asset relationship saved')}: {relationship.relationship_type}"
+            f"{self._tr('Asset relationship saved')}: "
+            f"{self._tr(relationship.relationship_type.replace('_', ' ').title())}"
         )
 
     def _add_asset_observation(self) -> None:
