@@ -1178,6 +1178,11 @@ def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provena
             assert "Original source: 128 bytes" in details
             assert "application/xml" in details
             assert "SHA-256 verified" in details
+            app._select_evidence_report(41)
+            refreshed_details = app.query_one(
+                "#evidence-report-details", Static
+            ).render().plain
+            assert refreshed_details.count("Report #41") == 1
             app.report_source_loader = lambda _engagement_id, _report_id: (
                 (_ for _ in ()).throw(RuntimeError("source digest mismatch"))
             )
