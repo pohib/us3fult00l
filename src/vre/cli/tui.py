@@ -503,9 +503,7 @@ class OperatorWorkspaceApp(App[None]):
         self.active_engagement = selected.engagement
         self.selected_engagement_id = None
         self._update_context_label()
-        self._render_project_details(selected_project)
-        if selected_engagement is not None:
-            self._render_engagement_details(selected_project, selected_engagement)
+        self._render_project_details(selected.project)
         self._refresh_dashboard()
         self._refresh_engagements()
         self._set_notice(f"{self._tr('Selected project')}: {selected.project.name}")
@@ -526,7 +524,7 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_engagement_id = str(selected.engagement.engagement_id)
         self._update_context_label()
         self._refresh_dashboard()
-        self._render_engagement_details(selected_project, selected_engagement)
+        self._render_engagement_details(selected.project, selected.engagement)
         self._set_notice(f"{self._tr('Selected engagement')}: {selected.engagement.name}")
 
     def _show_view(self, view: str) -> None:
