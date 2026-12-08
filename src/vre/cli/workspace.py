@@ -664,6 +664,23 @@ def run_interactive_workspace(
                         "Current snapshot capture time (timezone-aware ISO-8601): ",
                         input_fn=read, output_fn=write,
                     )
+                    previous_captured_at = datetime.fromisoformat(
+                        previous_time.replace("Z", "+00:00")
+                    )
+                    current_captured_at = datetime.fromisoformat(
+                        current_time.replace("Z", "+00:00")
+                    )
+                    if any(
+                        timestamp.tzinfo is None or timestamp.utcoffset() is None
+                        for timestamp in (previous_captured_at, current_captured_at)
+                    ):
+                        raise ValueError(
+                            "Both Kubernetes snapshot timestamps must include a timezone."
+                        )
+                    if current_captured_at <= previous_captured_at:
+                        raise ValueError(
+                            "Current Kubernetes snapshot time must be later than previous."
+                        )
                     previous_raw, previous_source = read_inventory(
                         "Previous Kubernetes snapshot", 8_000_000
                     )
@@ -672,12 +689,6 @@ def run_interactive_workspace(
                     )
                     audit_raw, audit_source = read_inventory(
                         "Kubernetes Audit Events", 8_000_000
-                    )
-                    previous_captured_at = datetime.fromisoformat(
-                        previous_time.replace("Z", "+00:00")
-                    )
-                    current_captured_at = datetime.fromisoformat(
-                        current_time.replace("Z", "+00:00")
                     )
                     previous_inventory = kubernetes.parse_kubernetes_inventory_json(
                         previous_raw, cluster_id=cluster_id

@@ -1189,3 +1189,77 @@ def test_assets_workspace_cancelled_inventory_import_does_not_mutate_assets() ->
     )
 
     assert list_assets(engagement.engagement_id) == []
+
+
+def test_assets_workspace_kubernetes_assessment_rejects_naive_capture_time_before_input() -> None:
+    from vre.storage import list_kubernetes_assessment_analyses
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter([
+        "5", "11", "cluster-prod",
+        "2026-12-08T00:00:00", "2026-12-08T01:00:00Z",
+        "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert list_kubernetes_assessment_analyses(engagement.engagement_id) == []
+    assert any("must include a timezone" in line for line in output)
+
+
+def test_assets_workspace_kubernetes_assessment_rejects_non_increasing_capture_window() -> None:
+    from vre.storage import list_kubernetes_assessment_analyses
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter([
+        "5", "11", "cluster-prod",
+        "2026-12-08T01:00:00Z", "2026-12-08T01:00:00Z",
+        "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert list_kubernetes_assessment_analyses(engagement.engagement_id) == []
+    assert any("must be later than previous" in line for line in output)
+
+
+def test_assets_workspace_cancelled_kubernetes_assessment_does_not_persist() -> None:
+    import json
+
+    from vre.storage import list_kubernetes_assessment_analyses
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    snapshot = [{
+        "apiVersion": "v1",
+        "kind": "Node",
+        "metadata": {
+            "uid": "22222222-2222-4222-8222-222222222222",
+            "name": "worker-cancelled",
+        },
+        "spec": {"providerID": "test://worker-cancelled"},
+    }]
+    snapshot_raw = json.dumps(snapshot)
+    audit_raw = json.dumps([])
+    output: list[str] = []
+    answers = iter([
+        "5", "11", "cluster-prod",
+        "2026-12-08T00:00:00Z", "2026-12-08T01:00:00Z",
+        "2", snapshot_raw, ".end",
+        "2", snapshot_raw, ".end",
+        "2", audit_raw, ".end",
+        "operator", "NO",
+        "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert list_kubernetes_assessment_analyses(engagement.engagement_id) == []
+    assert any("assessment cancelled" in line for line in output)
