@@ -662,8 +662,8 @@ def test_workspace_creates_scope_policy_and_records_allowed_decision(monkeypatch
     engagement = _workspace_with_active_engagement()
     output: list[str] = []
     answers = iter([
-        "4", "2", "2", "192.0.2.0/24", "3", "tester@example.test",
-        "Approved assessment boundary", "SAVE",
+        "4", "2", "1", "2", "192.0.2.0/24", "", "", "1", "1",
+        "3", "1", "", "", "tester@example.test", "Approved assessment boundary", "SAVE",
         "4", "192.0.2.15", "3", "tester@example.test",
         "5", "0", "0",
     ])
