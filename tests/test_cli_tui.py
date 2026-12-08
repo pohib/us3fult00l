@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import traceback
 from types import SimpleNamespace
 
 from textual.widgets import (
@@ -518,15 +517,6 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             engagement_loader=lambda _project_id: [],
             preferences_store=store,
         )
-        palette_push_traces = []
-        original_push_screen = app.push_screen
-
-        def trace_palette_push(screen, *args, **kwargs):
-            if type(screen).__name__ == "CommandPalette":
-                palette_push_traces.append("".join(traceback.format_stack(limit=12)))
-            return original_push_screen(screen, *args, **kwargs)
-
-        app.push_screen = trace_palette_push
         async with app.run_test(size=(120, 50)) as pilot:
             app.query_one("#nav-settings", Button).scroll_visible(animate=False)
             await pilot.pause()
@@ -546,32 +536,11 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             await pilot.click("#nav-engagements")
             await pilot.pause()
             assert app.screen.id == "_default"
+            assert app.query_one("#main").scroll_y == 0
             await pilot.click("#engagement-new")
             await pilot.pause()
-            engagement_focus_state = {
-                "screen": app.screen.id,
-                "focused": getattr(app.focused, "id", None),
-                "screen_stack": [
-                    (screen.id, type(screen).__name__) for screen in app.screen_stack
-                ],
-                "selectors": [
-                    (
-                        selector.id,
-                        selector.expanded,
-                        selector.has_focus,
-                        selector.display,
-                        tuple(sorted(selector.parent.classes)),
-                    )
-                    for selector in app.query(Select)
-                ],
-            }
-            engagement_focus_state["palette_push_traces"] = palette_push_traces
-            palette_diagnostic = (
-                "\\n".join(palette_push_traces) if palette_push_traces
-                else repr(engagement_focus_state)
-            )
-            assert app.screen.id == "_default", palette_diagnostic
-            assert app.focused.id == "engagement-name", palette_diagnostic
+            assert app.screen.id == "_default"
+            assert app.focused.id == "engagement-name"
             for widget_id, expected in (
                 ("engagement-profile", "gray_box"),
                 ("engagement-mode", "assisted"),
