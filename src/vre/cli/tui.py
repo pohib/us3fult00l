@@ -2631,7 +2631,8 @@ class OperatorWorkspaceApp(App[None]):
             f"{item.get('name') or item.get('artifact_id')} · "
             f"{item.get('media_type') or '—'} · "
             f"{self._tr('Size')}: {item.get('size_bytes', '—')} bytes · "
-            f"SHA-256 {item.get('sha256')}"
+            f"SHA-256 {item.get('sha256')} · "
+            f"{item.get('created_at') or '—'} · {item.get('created_by') or '—'}"
             for item in artifacts
         ) or self._tr("No task artifacts."))
 
