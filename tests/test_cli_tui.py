@@ -1059,6 +1059,9 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
             assert app.query_one("#findings-title", Label).render().plain == "Уязвимости"
             await pilot.click("#nav-recommendations")
             assert app.query_one("#recommendations-title", Label).render().plain == "Рекомендации"
+            await pilot.click("#nav-engagements")
+            assert app.query_one("#strategy-profile-label", Label).render().plain == "Профиль стратегии скрытности"
+            assert app.query_one("#strategy-history-title", Label).render().plain == "История стратегии скрытности"
 
     asyncio.run(scenario())
 
