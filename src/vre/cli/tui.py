@@ -1741,7 +1741,7 @@ class OperatorWorkspaceApp(App[None]):
                     f"{self._tr('Next possible operation')}: {candidate.get('title')} "
                     f"({candidate.get('status_after_selected_result')})"
                 )
-            self.query_one("#planner-preview-details", Static).update("\\n".join(lines))
+            self.query_one("#planner-preview-details", Static).update("\n".join(lines))
             self.query_one("#planner-save", Button).disabled = False
             if save:
                 stored = self.operation_plan_saver(
@@ -1796,7 +1796,7 @@ class OperatorWorkspaceApp(App[None]):
                     f"({evidence.get('resolver', 'trusted source')})"
                 )
             self.query_one("#planner-task-results", Static).update(
-                "\\n".join(plan_lines)
+                "\n".join(plan_lines)
             )
             domain_target = {
                 "network": "target", "web_api": "base_url", "source": "source_ref",
@@ -1822,7 +1822,7 @@ class OperatorWorkspaceApp(App[None]):
                     )
             if not results:
                 result_lines.append(self._tr("No Task results are linked to this plan."))
-            self.query_one("#planner-task-results", Static).update("\\n".join(result_lines))
+            self.query_one("#planner-task-results", Static).update("\n".join(result_lines))
             self._planner_artifacts = artifacts
             self._set_select_options_preserving_value(
                 self.query_one("#planner-artifact-select", Select),
@@ -1841,7 +1841,7 @@ class OperatorWorkspaceApp(App[None]):
         if not reviews:
             rendered = self._tr("No artifact reviews have been recorded.")
         else:
-            rendered = "\\n".join(
+            rendered = "\n".join(
                 f"{item.get('decision')} · {item.get('artifact_id')} · "
                 f"{item.get('actor')} · {item.get('rationale')}"
                 for item in reviews
@@ -1977,16 +1977,16 @@ class OperatorWorkspaceApp(App[None]):
             return
         self.selected_tool_id = tool_id
         self.query_one("#tools-details", Static).update(
-            f"{item.display_name} ({item.tool_id})\\n"
-            f"{self._tr('Integration')}: {self._tr(item.integration_level)}\\n"
+            f"{item.display_name} ({item.tool_id})\n"
+            f"{self._tr('Integration')}: {self._tr(item.integration_level)}\n"
             f"{self._tr('Execution adapter')}: "
-            f"{self._tr('available') if item.execution_adapter else self._tr('not available')}\\n"
-            f"{self._tr('Domains')}: {', '.join(item.domains)}\\n"
-            f"{self._tr('Actions')}: {', '.join(item.actions)}\\n"
-            f"{self._tr('Platforms')}: {', '.join(item.supported_platforms)}\\n"
-            f"{self._tr('Import formats')}: {', '.join(item.import_formats) or self._tr('None')}\\n"
-            f"{self._tr('Output formats')}: {', '.join(item.output_formats) or self._tr('Not declared')}\\n"
-            f"{self._tr('Limitations')}: {item.notes or self._tr('No additional notes.')}\\n"
+            f"{self._tr('available') if item.execution_adapter else self._tr('not available')}\n"
+            f"{self._tr('Domains')}: {', '.join(item.domains)}\n"
+            f"{self._tr('Actions')}: {', '.join(item.actions)}\n"
+            f"{self._tr('Platforms')}: {', '.join(item.supported_platforms)}\n"
+            f"{self._tr('Import formats')}: {', '.join(item.import_formats) or self._tr('None')}\n"
+            f"{self._tr('Output formats')}: {', '.join(item.output_formats) or self._tr('Not declared')}\n"
+            f"{self._tr('Limitations')}: {item.notes or self._tr('No additional notes.')}\n"
             f"{self._tr('Catalog presence does not imply execution support.')}"
         )
         self.query_one("#tools-nmap-prepare", Button).disabled = (
