@@ -2361,6 +2361,7 @@ def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
             await pilot.pause()
             assert store.load_preferences()["theme"] == "light"
             assert store.load_preferences()["output_style"] == "compact"
+            assert app.theme == "aptt-light"
 
             await pilot.press("a")
             await pilot.pause()
@@ -2415,10 +2416,11 @@ def test_new_admin_selects_remain_interactive_after_language_change(tmp_path) ->
 
 def test_aptt_tui_uses_red_team_visual_system() -> None:
     css = OperatorWorkspaceApp.CSS
-    assert "background: #0B0D12" in css
-    assert "#651B2A" in css
-    assert "#A83A50" in css
-    assert "#E5A0AD" in css
+    assert "background: $background" in css
+    assert "color: $foreground" in css
+    assert "$primary" in css
+    assert "$accent" in css
     assert "#sidebar Button.-primary" in css
     assert "DataTable > .datatable--cursor" in css
     assert "Input:focus, Select:focus" in css
+    assert "border: round $accent" in css
