@@ -2568,6 +2568,7 @@ class OperatorWorkspaceApp(App[None]):
                 self.query_one("#tasks-result", Static).update("")
                 self.query_one("#tasks-events", Static).update("")
                 self.query_one("#tasks-artifacts", Static).update("")
+                self.query_one("#tasks-apply", Button).disabled = True
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('Could not load Tasks')}: {exc}")
 
