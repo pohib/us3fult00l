@@ -174,7 +174,7 @@ The native Textual workspace now has dedicated Core Planner and Tools views wire
 
 The Tools view provides searchable catalog filtering across tool identity, domain, action, platform and import formats, plus integration/adapter capability and limitation details. Only the currently declared Nmap `quick_tcp` adapter exposes direct Task preparation; it validates the literal IP target and submits a Task through persisted Scope and execution-impact preflight after explicit `CREATE` confirmation. It does not start the Worker. Catalog presence is never represented as execution support.
 
-The slice includes English/Russian labels, shared component styling, responsive-width rules, keyboard shortcuts, and Textual Pilot coverage for missing inputs, ready plan generation, persistence/history, language switching, Task handoff without execution, artifact review, catalog search and unsupported execution states. This implementation slice remains subject to full CI and the UX-CLI-3 acceptance gate; manual Windows/Kali terminal qualification and overall CLI/TUI parity remain open.
+The slice includes English/Russian labels, shared component styling, responsive-width rules, keyboard shortcuts, and Textual Pilot coverage for missing inputs, ready plan generation, persistence/history, language switching, Task handoff without execution, artifact review, catalog search and unsupported execution states. Full GitHub Actions validation passed on 2026-12-08 in run #48130251293: 953 tests passed, Ruff passed, and the PostgreSQL schema, Windows installer, fuzz-smoke, and container-build jobs passed. Manual Windows/Kali terminal qualification and overall CLI/TUI parity remain open.
 
 ## Post-CLI-parity TUI development rule
 
