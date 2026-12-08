@@ -804,7 +804,7 @@ def test_textual_scope_policy_editor_saves_version_and_records_decision() -> Non
             scope_policy_loader=lambda _engagement_id: history[-1]["policy"] if history else None,
             scope_decision_recorder=record,
             scope_decision_loader=lambda _engagement_id, **_kwargs: [
-                {"decision": item[2]} for item in decisions
+                {"decision": item[2], "policy_version": 1} for item in decisions
             ],
         )
         async with app.run_test(size=(140, 60)) as pilot:
