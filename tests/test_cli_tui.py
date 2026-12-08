@@ -470,6 +470,62 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
     asyncio.run(scenario())
 
 
+def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -> None:
+    async def scenario() -> None:
+        store = WorkspacePreferencesStore(tmp_path / "settings.json")
+        project = SimpleNamespace(
+            project_id="select-project",
+            name="Select project",
+            status="active",
+            description="",
+        )
+        context = _ContextService({"select-project": project})
+        context.project = project
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [project],
+            engagement_loader=lambda _project_id: [],
+            preferences_store=store,
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#nav-settings")
+            language_select = app.query_one("#language-select", Select)
+            await pilot.click("#language-select")
+            await pilot.press("down", "enter")
+            await pilot.pause()
+            assert app.language == "ru"
+            assert store.load_language() == "ru"
+            assert language_select.value == "ru"
+            assert not language_select.expanded
+
+            app._select_project("select-project")
+            await pilot.click("#nav-engagements")
+            await pilot.click("#engagement-new")
+            for widget_id, expected in (
+                ("engagement-profile", "gray_box"),
+                ("engagement-mode", "assisted"),
+                ("engagement-scope-mode", "unscoped"),
+                ("engagement-impact", "low_impact"),
+            ):
+                selector = app.query_one(f"#{widget_id}", Select)
+                await pilot.click(f"#{widget_id}")
+                assert selector.expanded
+                await pilot.press("down", "enter")
+                await pilot.pause()
+                assert selector.value == expected
+                assert not selector.expanded
+
+            await pilot.click("#nav-settings")
+            await pilot.click("#language-select")
+            await pilot.press("home", "enter")
+            await pilot.pause()
+            assert app.language == "en"
+            assert store.load_language() == "en"
+            assert app.query_one("#language-select", Select).value == "en"
+
+    asyncio.run(scenario())
+
+
 def test_workspace_language_defaults_to_english_and_rejects_unknown_values(tmp_path) -> None:
     store = WorkspacePreferencesStore(tmp_path / "settings.json")
     assert store.load_language() == "en"
