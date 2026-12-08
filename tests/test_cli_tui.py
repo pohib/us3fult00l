@@ -402,6 +402,12 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
         async with restarted.run_test(size=(120, 50)):
             assert restarted.language == "ru"
             assert restarted.query_one("#projects-title", Label).render().plain == "Проекты"
+            assert restarted.query_one("#project-details", Static).render().plain == (
+                "Выберите проект в таблице, чтобы открыть его рабочее пространство."
+            )
+            assert restarted.query_one("#engagement-details", Static).render().plain == (
+                "Сначала выберите проект для управления кампаниями."
+            )
 
     asyncio.run(scenario())
 
