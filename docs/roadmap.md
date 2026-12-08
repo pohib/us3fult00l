@@ -1917,17 +1917,17 @@ UX-CLI-1 implementation and CI acceptance are complete: CI run #2814 passed on c
 UX-CLI-2 remains in progress. The native Evidence workspace registers asset observations, imports supported scanner formats into engagement-scoped report history, exposes normalized report details and provenance, and now retains original non-SBOM scanner bytes as integrity-checked evidence. Campaign tables/forms and English/Russian localization are being applied incrementally. Do not mark the milestone complete until the complete campaign workflow, CI acceptance, and manual terminal qualification gates pass.
 
 
-## Documentation workstream — canonical continuation state
+## Lifecycle documentation status and deliverables
 
-This section is the canonical handoff pointer for the documentation-only workstream. When the operator says **"continue documentation work"** (or an equivalent phrase), resume from [docs/documentation-workstream.md](documentation-workstream.md). Do not ask the operator to restate the plan.
+The lifecycle documentation plan tracks the specifications and traceability materials being consolidated for APTT. It records completed documentation, outstanding coverage, and the next planned deliverable.
 
-- [x] Establish a persistent documentation continuation file with scope, rules, ordered backlog, and an explicit current cursor.
+- [x] Complete a source inventory for all twelve lifecycle stages, distinguishing existing implementation from documented product targets.
 - [ ] Consolidate the canonical 12-stage lifecycle specification without changing the agreed stage names or order.
 - [ ] Expand each lifecycle stage into an independently usable specification: purpose, entry conditions, inputs, operations, outputs, evidence, states, integrations, failure handling, and acceptance criteria.
-- [ ] Produce the dedicated complete PoC Engine specification, preserving discovery, analysis, diagnostic generation, exploit generation, user-authored/imported PoCs, validation, repair, versioning, provenance, usage guidance, and CVSS assessment.
+- [ ] Produce the dedicated PoC Engine specification, covering discovery, analysis, diagnostic generation, exploit generation, user-authored/imported PoCs, validation, repair, versioning, provenance, usage guidance, and CVSS assessment.
 - [ ] Specify cross-cutting Core contracts: Project/Engagement, Scope, Evidence/provenance, Asset, Finding, Planner, operation registry, Task Manager, Access Context, Session, Attack Graph, Cleanup, Audit, and Reporting.
 - [ ] Build a requirements traceability matrix linking each requirement to lifecycle stage, milestone, Core/application service, CLI/TUI/GUI/API surface, tests, and verified implementation status.
-- [ ] Reconcile the lifecycle specifications and traceability matrix with the existing Milestones and UX-CLI delivery plan; document dependency gaps instead of inventing new milestone mappings.
-- [ ] Audit documentation consistency, internal links, terminology, and claims of implementation readiness; update the readiness snapshot only from verified source/test/CI evidence.
+- [ ] Reconcile lifecycle specifications and traceability with the existing milestones and CLI/TUI delivery plan; document dependency gaps without inventing milestone mappings.
+- [ ] Audit documentation consistency, internal links, terminology, and implementation-readiness claims.
 
-The detailed cursor, acceptance rules, and continuation procedure are maintained in `docs/documentation-workstream.md`. Update that file whenever a work item is completed, split, blocked, or materially reprioritized.
+See [the lifecycle documentation plan](documentation-workstream.md) for the detailed scope, status definitions, deliverables, and current documentation progress.

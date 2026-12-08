@@ -1,123 +1,104 @@
-# APTT documentation workstream — continuation state
+# APTT lifecycle documentation plan and status
 
-**Purpose:** make documentation work resumable across conversations. This file is the canonical cursor for the documentation workstream; `docs/roadmap.md` remains the canonical product definition and milestone roadmap.
+## Purpose
 
-## Operator command
+This document describes the scope, structure, and progress of the product documentation for APTT's assessment lifecycle. It is a documentation planning artifact for project contributors and maintainers. The product definition and development milestones remain authoritative in [the roadmap](roadmap.md); this document tracks the lifecycle specifications being produced from those requirements.
 
-When the operator says **"продолжай работу по документации"**, **"продолжай документацию"**, or an equivalent request:
+## Scope
 
-1. Read this file first, then inspect the linked/current sections of `docs/roadmap.md` and any source documents named by the active task.
-2. Check the current `main` revision and working implementation before making claims about what exists. The last conversation's state is a hint, not proof.
-3. Resume from **Current cursor** below. Do not ask what to do next unless a genuine product decision is blocked.
-4. Complete a coherent documentation unit in the current turn where practical. Do not stop at a plan when the actual documentation can be written.
-5. Update this file's cursor, checklist, change log, and `docs/roadmap.md` progress section in the same documentation change.
-6. Commit the documentation changes, verify the resulting commit, and report exact files, completed work, remaining work, and any verification performed. Never claim CI passed unless a relevant run actually passed.
+The documentation consolidates the twelve assessment lifecycle areas into a consistent, implementation-aware reference. It does not redefine the product lifecycle, create new development milestones, or imply that a documented capability is already implemented.
 
-This continuation command means **documentation work only**. Do not silently switch to implementation, TUI redesign, UX-CLI work, or code refactoring. If documentation reveals a code defect or missing capability, record it in the traceability matrix/backlog and continue documenting unless the operator explicitly changes the task.
+The lifecycle stages are:
 
-## Non-negotiable project context
+1. Engagement Setup
+2. External Reconnaissance
+3. Vulnerability Research
+4. PoC Engineering
+5. Initial Access
+6. Internal Reconnaissance
+7. Privilege Escalation Research
+8. Persistence Research
+9. Post-Exploitation Research
+10. Lateral Movement & Pivot Research
+11. Cleanup & Recovery
+12. Reporting
 
-- Product name: **APTT (Automated Penetration Testing Toolkit)**. Do not reintroduce VRE as the product name.
-- The product has **12 canonical assessment lifecycle stages**, in the exact order below. Do not substitute a generic six-phase pentest model:
-  1. Engagement Setup
-  2. External Reconnaissance
-  3. Vulnerability Research
-  4. PoC Engineering
-  5. Initial Access
-  6. Internal Reconnaissance
-  7. Privilege Escalation Research
-  8. Persistence Research
-  9. Post-Exploitation Research
-  10. Lateral Movement & Pivot Research
-  11. Cleanup & Recovery
-  12. Reporting
-- A lifecycle stage is a product capability area, not a development Milestone. Do not map them one-to-one.
-- An operator may enter at any lifecycle stage when its prerequisites and required evidence/context are available. Do not force a linear run through all twelve stages.
-- APTT is built around a shared deterministic Core. CLI, Textual TUI, GUI, and optional API are clients of shared application services; do not specify duplicate business logic per interface.
-- LLM is optional and must not be a prerequisite for Core planning, evidence correlation, or ordinary operation.
-- Keep hypotheses, recommendations, queued tasks, attempted actions, observed results, diagnostic confirmation, actual access, and confirmed impact distinct.
-- Preserve Scope/policy enforcement, evidence provenance, auditability, immutable history where specified, and honest unknown/partial states.
-- Do not claim a tool is executable merely because it appears in the capability catalog.
-- PoC Engine is a major subsystem, not a text-generation shortcut. It must cover public PoC discovery/analysis, Diagnostic PoC generation, Exploit PoC generation, user-authored/imported PoCs, validation, error diagnosis/repair, versioning, provenance, usage guidance, and CVSS workflow. Keep generation distinct from execution and preserve the documented operator-warning/policy model; do not invent extra approval gates.
-- Do not start OWASP ZAP knowledge-base population as part of this workstream. It remains deferred until the APTT work is complete.
+Stages are capability areas, not a mandatory linear sequence. An assessment may begin at any stage when its prerequisites, scope, evidence, and operational context are available. The lifecycle model is separate from the numbered development milestones.
 
-## Canonical sources
+## Documentation structure
 
-| Source | Authority |
-|---|---|
-| `docs/roadmap.md` | Product definition, 12-stage lifecycle, milestones, delivery state, requirements and progress |
-| `docs/architecture.md` | Current implemented architecture and explicit future-component boundaries |
-| `docs/cli-ux-spec.md`, `docs/cli-ux-coverage.md` | CLI/TUI behavior and command coverage |
-| `docs/gui-design-spec.md` | GUI design and interaction requirements |
-| `knowledge-base/` | Domain and tool knowledge; not a substitute for product architecture |
-| Source code, tests, CI runs | Evidence of implementation; documentation checkboxes alone do not prove implementation |
+| Document | Subject | Status |
+|---|---|---|
+| [Lifecycle source inventory](lifecycle/source-inventory.md) | Existing product requirements, implementation references, and stage-by-stage audit | Complete |
+| [Lifecycle overview](lifecycle/README.md) | Lifecycle model, stage relationships, arbitrary entry, shared contracts, and invariants | Planned |
+| [Engagement Setup](lifecycle/01-engagement-setup.md) | Engagement context, objectives, scope, policy, and operating profile | Planned |
+| [External Reconnaissance](lifecycle/02-external-reconnaissance.md) | External asset and service discovery | Planned |
+| [Vulnerability Research](lifecycle/03-vulnerability-research.md) | CVE/CWE research, applicability, evidence, and prioritization | Planned |
+| [PoC Engineering](lifecycle/04-poc-engineering.md) | PoC discovery, analysis, authoring, validation, and provenance | Planned |
+| [Initial Access](lifecycle/05-initial-access.md) | Controlled validation of initial-access hypotheses and access-state tracking | Planned |
+| [Internal Reconnaissance](lifecycle/06-internal-reconnaissance.md) | Internal environment discovery from an established access context | Planned |
+| [Privilege Escalation Research](lifecycle/07-privilege-escalation-research.md) | Privilege-boundary analysis and validation | Planned |
+| [Persistence Research](lifecycle/08-persistence-research.md) | Persistence exposure assessment and artifact tracking | Planned |
+| [Post-Exploitation Research](lifecycle/09-post-exploitation-research.md) | Bounded post-access assessment and impact evidence | Planned |
+| [Lateral Movement & Pivot Research](lifecycle/10-lateral-movement-pivot-research.md) | Movement paths, pivots, scope checks, and route provenance | Planned |
+| [Cleanup & Recovery](lifecycle/11-cleanup-recovery.md) | Cleanup obligations, recovery, and residual-state verification | Planned |
+| [Reporting](lifecycle/12-reporting.md) | Evidence-linked reporting and coverage disclosure | Planned |
+| [Requirements traceability](lifecycle/traceability.md) | Requirement-to-stage, milestone, implementation, interface, and test mapping | Planned |
+| [PoC Engine specification](poc-engine-spec.md) | Detailed subsystem specification for PoC workflows | Planned |
 
-If two documents conflict, do not silently choose one. Record the conflict, identify which document describes current implementation versus target design, and reconcile them explicitly.
+## Specification requirements
 
-## Documentation quality rules
-
-For every lifecycle-stage specification, cover at minimum:
+Each stage specification will describe:
 
 - Purpose, scope, and explicit non-goals.
-- Entry conditions and valid arbitrary-entry scenarios.
-- Required inputs and accepted input formats.
+- Entry conditions, prerequisites, and valid independent-entry scenarios.
+- Required inputs and accepted formats.
 - Core operations and operator workflows.
-- Outputs and domain entities created or updated.
+- Outputs and domain records created or updated.
 - Evidence requirements, provenance, confidence, and relationships.
-- State transitions and terminal/partial/unknown outcomes.
-- Planner prerequisites, evidence gaps, recommendations, and handoff to other stages.
+- State transitions, including partial, failed, and unknown outcomes.
+- Planner prerequisites, evidence gaps, recommendations, and cross-stage handoffs.
 - Scope, operating mode, impact profile, stealth strategy, and policy interactions where relevant.
-- Tool capability families and integration maturity (catalog, import, analysis, command preparation, execution, session support).
+- Tool capability families and integration maturity: catalog, import, analysis, command preparation, execution, and session support.
 - Failure modes, retries, cancellation, recovery, and audit events.
-- CLI/TUI/GUI/API presentation through shared services.
-- Positive, negative, boundary, and cross-interface tests.
-- Acceptance criteria that can be objectively verified.
+- Presentation through shared application services in CLI, TUI, GUI, and API.
+- Positive, negative, boundary, and cross-interface test expectations.
+- Objective acceptance criteria.
 
-Do not fabricate implementation status, CI evidence, standards, tool support, or URLs. Label target requirements separately from current implementation. Preserve existing terminology and enum values unless a deliberate, documented migration is approved.
+## Implementation status vocabulary
 
-## Current cursor
+Implementation status is assigned to individual requirements, not to an entire lifecycle stage.
 
-**Workstream:** Consolidated product documentation and requirements traceability.
+- **Documented target** — required by the product definition; implementation is not established by the available audit.
+- **Implemented and verified** — source implementation and relevant tests or CI evidence support the claim.
+- **Partially implemented** — a limited subset exists; the supported boundary is stated.
+- **Not implemented** — the relevant implementation surface was inspected and the capability was not found.
+- **Unknown / not audited** — available source or test evidence is insufficient to decide.
 
-**Current task:** Build the canonical lifecycle specification and requirements traceability without changing the agreed 12-stage lifecycle.
+A navigation item, policy enum, tool catalog entry, knowledge-base article, or roadmap checkbox is not by itself proof of executable functionality. The [source inventory](lifecycle/source-inventory.md) records the evidence and limitations behind the initial assessment.
 
-**Completed:** DOC-01 — Lifecycle source inventory. The stage-by-stage audit is in [docs/lifecycle/source-inventory.md](lifecycle/source-inventory.md). It distinguishes implemented slices from documented targets and records the architecture/roadmap boundary.
+## Documentation progress
 
-**Next concrete action:** DOC-02 — Create `docs/lifecycle/README.md` with the 12-stage map, arbitrary-entry rules, shared domain contracts, lifecycle-wide evidence/state invariants, cross-stage handoffs, and milestone relationships. Use the source inventory as the implementation baseline; do not copy target entities into the claim of current schema support.
+| Work item | Status | Result / next deliverable |
+|---|---|---|
+| DOC-01 — Lifecycle source inventory | Complete | [Source inventory](lifecycle/source-inventory.md) covers all twelve stages and records implementation boundaries |
+| DOC-02 — Lifecycle overview | In progress | Define the lifecycle model, arbitrary entry, shared contracts, invariants, and stage handoffs |
+| DOC-03 — Stage specifications 01–12 | Planned | Complete all twelve stage documents |
+| DOC-04 — PoC Engine specification | Planned | Specify the complete PoC subsystem and its execution boundary |
+| DOC-05 — Shared Core contracts | Planned | Define domain ownership, relationships, and state semantics |
+| DOC-06 — Requirements traceability | Planned | Map requirements to milestones, services, interfaces, tests, and status |
+| DOC-07 — Milestone and dependency reconciliation | Planned | Identify prerequisite gaps without equating milestones and lifecycle stages |
+| DOC-08 — Documentation consistency audit | Planned | Reconcile terminology, links, architecture, UX specifications, and readiness claims |
 
-## Ordered backlog
+### Current documentation focus
 
-- [x] **DOC-01 — Lifecycle source inventory:** collect canonical requirements, current implementation references, contradictions, and source links for all twelve stages.
-- [ ] **DOC-02 — Lifecycle overview:** define the twelve-stage model, arbitrary entry, stage relationships, shared entities, and lifecycle-wide invariants.
-- [ ] **DOC-03 — Stage specifications 01–12:** create complete, consistent specifications for all stages using the quality rules above.
-- [ ] **DOC-04 — PoC Engine specification:** detail discovery, analysis, diagnostic/exploit generation, user PoCs, validation, repair, CVSS, versioning, execution boundary, and evidence lineage.
-- [ ] **DOC-05 — Shared Core contracts:** define ownership and lifecycle of assets, evidence, findings, recommendations, plans, tasks, access contexts, sessions, attack paths, cleanup artifacts, audit events, and reports.
-- [ ] **DOC-06 — Requirements traceability:** map every requirement to milestones, code/service boundaries, interface surfaces, tests, and status.
-- [ ] **DOC-07 — Milestone/dependency reconciliation:** identify missing prerequisites and sequencing constraints; do not invent new Milestones or equate them with lifecycle stages.
-- [ ] **DOC-08 — Documentation consistency audit:** reconcile roadmap, architecture, GUI/CLI specs, knowledge-base references, links, terms, and readiness claims.
+**DOC-02 — Lifecycle overview.** The next document is `docs/lifecycle/README.md`. It will define the twelve-stage model, independent entry conditions, shared domain concepts, lifecycle-wide evidence and state invariants, cross-stage handoffs, and non-one-to-one relationships with development milestones.
 
-## Status vocabulary
+## Canonical project references
 
-- **Documented target** — required by the product specification; implementation is not established.
-- **Implemented and verified** — source implementation and relevant tests/CI or explicit verification support the claim.
-- **Partially implemented** — a limited subset exists; state exactly what is and is not covered.
-- **Not implemented** — inspected implementation provides no support for the requirement.
-- **Unknown / not audited** — insufficient source or test evidence to decide.
-
-## Progress log
-
-| Date | Commit / reference | Work completed | Next action |
-|---|---|---|---|
-| 2026-12-09 | `228a10c72ecc30bc5c54f8fb4672ccbd2150abc9` | Added resumable documentation cursor and linked it from roadmap/README. | DOC-01 |
-| 2026-12-09 | Pending commit | Completed DOC-01 inventory for all 12 stages; inspected roadmap/architecture, lifecycle and evidence KB workflows, Core models/policy/planner/tasks/assets/findings, tool registry, research sources, CLI/API, and relevant tests. CI run `48167054237` was still running at audit time (schema, fuzz smoke, Windows installer and Ruff passed; quality pytest in progress). | DOC-02 |
-
-## Per-turn handoff template
-
-At the end of each documentation work session, update this file with:
-
-- **Completed:** exact sections/files and substantive content added.
-- **Verified:** source files, tests, CI run IDs, or links actually checked.
-- **Decisions:** decisions made and their source; unresolved questions remain explicit.
-- **Blocked:** concrete missing information or external dependency, if any.
-- **Current cursor:** one precise next action.
-- **Backlog:** check only objectively completed tasks; split partially completed tasks.
+- [Product definition and development roadmap](roadmap.md)
+- [Architecture and current implementation boundaries](architecture.md)
+- [CLI/TUI interaction specification](cli-ux-spec.md)
+- [CLI/TUI feature coverage](cli-ux-coverage.md)
+- [GUI design specification](gui-design-spec.md)
+- [Lifecycle source inventory](lifecycle/source-inventory.md)
