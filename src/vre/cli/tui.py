@@ -1098,6 +1098,12 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#engagement-strategy-edit", Button).disabled = (
             engagement.status != "active"
         )
+        strategy = getattr(engagement, "stealth_strategy", None)
+        strategy_profile = (
+            strategy.get("profile", "standard")
+            if isinstance(strategy, dict)
+            else getattr(strategy, "profile", "standard")
+        )
         self.query_one("#engagement-details", Static).update(
             f"{self._tr('Project')}: {project.name}\n"
             f"{self._tr('Engagement')}: {engagement.name}\n"
@@ -1111,7 +1117,7 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Execution impact')}: "
             f"{self._tr(str(engagement.execution_impact_profile))}\n"
             f"Stealth Strategy: "
-            f"{getattr(getattr(engagement, 'stealth_strategy', None), 'profile', 'standard')} "
+            f"{strategy_profile} "
             f"(v{getattr(engagement, 'stealth_strategy_version', 1)})\n"
             f"Lifecycle entry point: {getattr(engagement, 'lifecycle_entry_point', 'external_reconnaissance')}"
         )
