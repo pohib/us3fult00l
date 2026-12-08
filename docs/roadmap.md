@@ -1865,3 +1865,11 @@ The explicit CLI and current interactive workspace have been inventoried in [CLI
 - [x] Expose one-shot Worker ID and lease-duration configuration with validation matching `WorkerConfig` bounds.
 - [x] Add tests for context filtering, Project-only selection, cancellation safety, Project description persistence, Worker configuration, and invalid lease rejection.
 - [ ] Add interactive continuous Worker start/stop and poll/concurrency configuration; keep the API server's long-running listener controls in the operational parity audit.
+
+
+### Kubernetes workload-template diff in the interactive Assets workspace — 2026-12-08
+
+- [x] Add guided previous/current snapshot capture from file or paste, with explicit cluster identity and bounded source readers.
+- [x] Reuse the shared Kubernetes template-diff and runtime-correlation functions; validate timezone-aware, increasing capture windows.
+- [x] Add optional Audit Event correlation, admission-webhook evidence and controller audit-chain correlation without creating findings or Attack Graph edges.
+- [x] Add regression coverage for workload change output, runtime correlation, and rejection of naive capture timestamps.

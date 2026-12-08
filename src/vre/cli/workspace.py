@@ -721,6 +721,7 @@ def run_interactive_workspace(
             write("  11. Assess Kubernetes snapshots and Audit Events")
             write("  12. Browse Kubernetes assessment history")
             write("  13. Show Kubernetes assessment details")
+            write("  14. Diff Kubernetes workload templates")
             write("  0. Back")
             choice = read("Asset action: ").strip()
             if choice == "0":
@@ -849,6 +850,162 @@ def run_interactive_workspace(
                     write(
                         f"Sources: {previous_source}; {current_source}; {audit_source}"
                     )
+                elif choice == "14":
+                    import json
+
+                    cluster_id = _prompt_nonempty(
+                        "Explicit Kubernetes cluster ID: ",
+                        input_fn=read, output_fn=write,
+                    )
+                    previous_raw, previous_source = read_inventory(
+                        "Previous Kubernetes snapshot", 8_000_000
+                    )
+                    current_raw, current_source = read_inventory(
+                        "Current Kubernetes snapshot", 8_000_000
+                    )
+                    previous_inventory = kubernetes.parse_kubernetes_inventory_json(
+                        previous_raw, cluster_id=cluster_id
+                    )
+                    current_inventory = kubernetes.parse_kubernetes_inventory_json(
+                        current_raw, cluster_id=cluster_id
+                    )
+                    changes = kubernetes.diff_kubernetes_workload_templates(
+                        previous_inventory, current_inventory
+                    )
+                    result = {
+                        "cluster_id": cluster_id,
+                        "change_count": len(changes),
+                        "changes": [change.__dict__ for change in changes],
+                        "interpretation": (
+                            "Snapshot differences only; not proof of actor, accepted "
+                            "mutation, admission, reconciliation, or resulting runtime access."
+                        ),
+                    }
+                    if read(
+                        "Add capture-window runtime correlation? (y/N): "
+                    ).strip().casefold() == "y":
+                        previous_time = _prompt_nonempty(
+                            "Previous capture time (timezone-aware ISO-8601): ",
+                            input_fn=read, output_fn=write,
+                        )
+                        current_time = _prompt_nonempty(
+                            "Current capture time (timezone-aware ISO-8601): ",
+                            input_fn=read, output_fn=write,
+                        )
+                        previous_captured_at = datetime.fromisoformat(
+                            previous_time.replace("Z", "+00:00")
+                        )
+                        current_captured_at = datetime.fromisoformat(
+                            current_time.replace("Z", "+00:00")
+                        )
+                        if any(
+                            item.tzinfo is None or item.utcoffset() is None
+                            for item in (previous_captured_at, current_captured_at)
+                        ):
+                            raise ValueError(
+                                "Both Kubernetes snapshot timestamps must include a timezone."
+                            )
+                        if current_captured_at <= previous_captured_at:
+                            raise ValueError(
+                                "Current Kubernetes snapshot time must be later than previous."
+                            )
+                        runtime = kubernetes.correlate_kubernetes_workload_changes(
+                            previous_inventory,
+                            current_inventory,
+                            changes,
+                            previous_captured_at=previous_captured_at,
+                            current_captured_at=current_captured_at,
+                        )
+                        result["runtime_correlation_count"] = len(runtime)
+                        result["runtime_correlations"] = [item.__dict__ for item in runtime]
+                        result["runtime_correlation_interpretation"] = (
+                            "Pod owner UID chains and creation timestamps establish "
+                            "temporal compatibility only, not causation or runtime access."
+                        )
+                        if read(
+                            "Correlate optional Kubernetes Audit Events? (y/N): "
+                        ).strip().casefold() == "y":
+                            audit_raw, audit_source = read_inventory(
+                                "Kubernetes Audit Events", 8_000_000
+                            )
+                            audit_events = kubernetes.parse_kubernetes_audit_events_json(
+                                audit_raw
+                            )
+                            audit_correlations = kubernetes.correlate_kubernetes_audit_events(
+                                changes,
+                                audit_events,
+                                cluster_id=cluster_id,
+                                previous_captured_at=previous_captured_at,
+                                current_captured_at=current_captured_at,
+                            )
+                            result["audit_event_count"] = len(audit_events)
+                            result["audit_correlation_count"] = len(audit_correlations)
+                            result["audit_correlations"] = [
+                                {
+                                    **item.__dict__,
+                                    "admission_webhooks": [
+                                        observation.__dict__
+                                        for observation in item.admission_webhooks
+                                    ],
+                                }
+                                for item in audit_correlations
+                            ]
+                            runtime_with_audit = (
+                                kubernetes.correlate_kubernetes_workload_changes(
+                                    previous_inventory,
+                                    current_inventory,
+                                    changes,
+                                    previous_captured_at=previous_captured_at,
+                                    current_captured_at=current_captured_at,
+                                    audit_correlations=audit_correlations,
+                                )
+                            )
+                            result["runtime_correlations"] = [
+                                item.__dict__ for item in runtime_with_audit
+                            ]
+                            controller_chains = (
+                                kubernetes.correlate_kubernetes_controller_audit_chains(
+                                    changes,
+                                    audit_correlations,
+                                    previous_inventory,
+                                    current_inventory,
+                                    audit_events,
+                                    cluster_id=cluster_id,
+                                    previous_captured_at=previous_captured_at,
+                                    current_captured_at=current_captured_at,
+                                )
+                            )
+                            result["controller_audit_chain_count"] = len(controller_chains)
+                            result["controller_audit_chains"] = [
+                                item.__dict__ for item in controller_chains
+                            ]
+                            result["audit_source"] = audit_source
+                    write(f"Workload template changes: {len(changes)}")
+                    for change in changes:
+                        namespace = change.namespace or "<cluster-scoped>"
+                        write(
+                            f"{change.change_kind}: {change.workload_kind} "
+                            f"{namespace}/{change.workload_name}"
+                        )
+                        write(
+                            "  Changed fields: "
+                            + (", ".join(change.changed_fields) or "none")
+                        )
+                    if "runtime_correlation_count" in result:
+                        write(
+                            f"Runtime correlations: {result['runtime_correlation_count']}"
+                        )
+                    if "audit_correlation_count" in result:
+                        write(
+                            f"Audit correlations: {result['audit_correlation_count']} · "
+                            f"controller chains: {result['controller_audit_chain_count']}"
+                        )
+                    write(
+                        "No findings or Attack Graph edges are created by this comparison."
+                    )
+                    write(f"Sources: {previous_source}; {current_source}")
+                    if read("Print complete comparison JSON? (y/N): ").strip().casefold() == "y":
+                        write(json.dumps(result, ensure_ascii=False, indent=2, default=str))
                 elif choice == "12":
                     cluster_filter = read(
                         "Cluster ID filter (blank for all clusters): "

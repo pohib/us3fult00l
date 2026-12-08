@@ -1227,6 +1227,79 @@ def test_assets_workspace_imports_kubernetes_inventory_with_explicit_cluster() -
     assert any("Original source SHA-256:" in line for line in output)
 
 
+def test_assets_workspace_diffs_kubernetes_workload_templates_with_runtime_context() -> None:
+    import json
+
+    _workspace_with_active_engagement(scope_mode="unscoped")
+    uid = "00000000-0000-0000-0000-000000000611"
+
+    def snapshot(*, image: str, resource_version: str) -> str:
+        return json.dumps([{
+            "kind": "Deployment",
+            "metadata": {
+                "uid": uid,
+                "name": "api",
+                "namespace": "production",
+                "resourceVersion": resource_version,
+            },
+            "spec": {
+                "template": {
+                    "spec": {
+                        "serviceAccountName": "api-runtime",
+                        "containers": [{"name": "api", "image": image}],
+                    },
+                },
+            },
+        }])
+
+    previous_raw = snapshot(image="example/api:1", resource_version="10")
+    current_raw = snapshot(image="example/api:2", resource_version="11")
+    output: list[str] = []
+    answers = iter([
+        "5", "14", "cluster-prod",
+        "2", previous_raw, ".end",
+        "2", current_raw, ".end",
+        "y", "2026-12-08T00:00:00Z", "2026-12-08T01:00:00Z",
+        "n", "n", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert any("Workload template changes: 1" in line for line in output)
+    assert any("modified: Deployment production/api" in line for line in output)
+    assert any("Runtime correlations: 1" in line for line in output)
+    assert any("No findings or Attack Graph edges are created" in line for line in output)
+
+
+def test_assets_workspace_kubernetes_template_diff_rejects_naive_capture_times() -> None:
+    import json
+
+    _workspace_with_active_engagement(scope_mode="unscoped")
+    uid = "00000000-0000-0000-0000-000000000612"
+    raw = json.dumps([{
+        "kind": "Deployment",
+        "metadata": {
+            "uid": uid, "name": "api", "namespace": "production",
+        },
+        "spec": {"template": {"spec": {"containers": []}}},
+    }])
+    output: list[str] = []
+    answers = iter([
+        "5", "14", "cluster-prod",
+        "2", raw, ".end", "2", raw, ".end",
+        "y", "2026-12-08T00:00:00", "2026-12-08T01:00:00Z",
+        "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert any("must include a timezone" in line for line in output)
+
+
 def test_assets_workspace_kubernetes_assessment_persists_and_browses_history() -> None:
     import json
 
