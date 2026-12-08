@@ -818,7 +818,7 @@ def test_textual_scope_policy_editor_saves_version_and_records_decision() -> Non
                 now - timedelta(minutes=1)
             ).isoformat()
             app.query_one("#scope-valid-until", Input).value = (now + timedelta(days=2)).isoformat()
-            await app.query_one("#scope-save", Button).scroll_visible()
+            app.query_one("#scope-save", Button).scroll_visible()
             await pilot.pause()
             await pilot.click("#scope-save")
             await pilot.pause()
@@ -827,7 +827,7 @@ def test_textual_scope_policy_editor_saves_version_and_records_decision() -> Non
             assert saved[0][0].inclusions[0].value == "example.org"
             assert app.query_one("#scope-history-table", DataTable).row_count == 1
             app.query_one("#scope-target", Input).value = "api.example.org"
-            await app.query_one("#scope-evaluate", Button).scroll_visible()
+            app.query_one("#scope-evaluate", Button).scroll_visible()
             await pilot.pause()
             await pilot.click("#scope-evaluate")
             await pilot.pause()
@@ -934,7 +934,7 @@ def test_textual_findings_screen_updates_status_and_refreshes_events() -> None:
             assert app.selected_finding_id == "finding-1"
             app.query_one("#finding-status", Select).value = "confirmed"
             app.query_one("#finding-note", Input).value = "Verified manually"
-            await app.query_one("#finding-update", Button).scroll_visible()
+            app.query_one("#finding-update", Button).scroll_visible()
             await pilot.pause()
             await pilot.click("#finding-update")
             await pilot.pause()
@@ -988,7 +988,7 @@ def test_textual_recommendations_screen_updates_engagement_status() -> None:
             await pilot.pause()
             assert app.selected_recommendation_id == "recommendation-1"
             app.query_one("#recommendation-status", Select).value = "executed"
-            await app.query_one("#recommendation-update", Button).scroll_visible()
+            app.query_one("#recommendation-update", Button).scroll_visible()
             await pilot.pause()
             await pilot.click("#recommendation-update")
             await pilot.pause()
@@ -1037,7 +1037,7 @@ def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provena
             await pilot.click("#nav-assets")
             await pilot.pause()
             app.query_one("#evidence-file", Input).value = "C:/scans/scan.xml"
-            await app.query_one("#evidence-import", Button).scroll_visible()
+            app.query_one("#evidence-import", Button).scroll_visible()
             await pilot.pause()
             await pilot.click("#evidence-import")
             await pilot.pause()
@@ -1202,7 +1202,7 @@ def test_textual_engagement_stealth_strategy_editor_versions_and_audits_changes(
             app.query_one("#strategy-concurrency", Input).value = "3"
             app.query_one("#strategy-telemetry", Input).value = "EDR alert, SIEM event"
             app.query_one("#strategy-reason", Input).value = "Tune collection posture"
-            await app.query_one("#strategy-save", Button).scroll_visible()
+            app.query_one("#strategy-save", Button).scroll_visible()
             await pilot.pause()
             await pilot.click("#strategy-save")
             await pilot.pause()
