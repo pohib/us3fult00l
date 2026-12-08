@@ -540,6 +540,8 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 await pilot.pause()
                 assert selector.value == expected
                 assert not selector.expanded
+                await pilot.press("escape")
+                await pilot.pause()
 
             app.query_one("#nav-settings", Button).scroll_visible(animate=False)
             await pilot.pause()
