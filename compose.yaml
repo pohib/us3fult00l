@@ -92,7 +92,7 @@ services:
       - ./data:/app/data
       - ./input:/input:ro
     entrypoint: ["aptt"]
-    command: ["--help"]
+    command: []
     depends_on:
       migrate:
         condition: service_completed_successfully
