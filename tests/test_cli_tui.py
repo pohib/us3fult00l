@@ -49,8 +49,8 @@ def test_textual_workspace_navigation_and_project_creation() -> None:
                 "p", "r", "o", "j", "e", "c", "t",
             )
             await pilot.click("#project-save")
-            assert context.project.name == "Pilot project"
-            assert app.query_one("#workspace-notice", Static).renderable == (
+            assert app.active_project.name == "Pilot project"
+            assert str(app.query_one("#workspace-notice", Static).render()) == (
                 "Created and selected project: Pilot project"
             )
             assert app.query_one("#project-table", DataTable).row_count == 1
@@ -72,7 +72,7 @@ def test_textual_project_form_requires_a_name() -> None:
             await pilot.click("#project-new")
             await pilot.click("#project-save")
             assert "Project name is required" in str(
-                app.query_one("#workspace-notice", Static).renderable
+                str(app.query_one("#workspace-notice", Static).render())
             )
             assert app.query_one("#project-name", Input).has_focus
 
