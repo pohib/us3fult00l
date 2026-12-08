@@ -750,10 +750,10 @@ class OperatorWorkspaceApp(App[None]):
                     yield Button(self._tr("Add asset relationship"), id="asset-relationship-new",
                         variant="primary")
                     with Vertical(id="asset-relationship-form", classes="editor hidden"):
-                        yield Label(self._tr("Target asset"))
+                        yield Label(self._tr("Target asset"), id="asset-relationship-target-label")
                         yield Select([], prompt=self._tr("Target asset"), allow_blank=True,
                             id="asset-relationship-target")
-                        yield Label(self._tr("Relationship type"))
+                        yield Label(self._tr("Relationship type"), id="asset-relationship-type-label")
                         yield Select([(label.replace("_", " ").title(), label) for label in (
                             "contains_component", "runs_component", "serves_application",
                             "hosts_service", "depends_on", "runs_image", "runs_on_host",
@@ -761,13 +761,13 @@ class OperatorWorkspaceApp(App[None]):
                             "contains_namespace", "contains_resource", "owns_workload",
                             "manages_pod", "schedules_pod", "selects_pod", "routes_to_pod",
                         )], value="depends_on", allow_blank=False, id="asset-relationship-type")
-                        yield Label(self._tr("Relationship source"))
+                        yield Label(self._tr("Relationship source"), id="asset-relationship-source-label")
                         yield Input(value="manual", placeholder=self._tr("Relationship source"),
                             id="asset-relationship-source")
-                        yield Label(self._tr("Relationship evidence reference"))
+                        yield Label(self._tr("Relationship evidence reference"), id="asset-relationship-ref-label")
                         yield Input(placeholder=self._tr("Relationship evidence reference"),
                             id="asset-relationship-ref")
-                        yield Label(self._tr("Confidence"))
+                        yield Label(self._tr("Confidence"), id="asset-relationship-confidence-label")
                         yield Select([(x.title(), x) for x in ("high", "medium", "low", "unverified")],
                             value="medium", allow_blank=False, id="asset-relationship-confidence")
                         with Horizontal():
