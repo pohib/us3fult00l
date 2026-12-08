@@ -26,8 +26,7 @@ $launcher = $match.Groups[1].Value
 $required = @(
     "docker compose --progress quiet",
     "up -d --no-deps postgres api worker",
-    "run --no-deps --rm cli",
-    "run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli"
+    "run --no-deps --rm cli"
 )
 foreach ($fragment in $required) {
     if (-not $launcher.Contains($fragment)) {

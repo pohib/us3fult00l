@@ -15,7 +15,7 @@ home_of() {
 }
 
 main() {
-  local checkout="" src="\${BASH_SOURCE[0]:-}"
+  local checkout="" src="${BASH_SOURCE[0]:-}"
   if [ -n "$src" ] && [ -f "$src" ]; then
     local candidate
     candidate="$(cd -P -- "$(dirname -- "$src")/.." >/dev/null 2>&1 && pwd || true)"
@@ -24,8 +24,8 @@ main() {
     fi
   fi
 
-  local invoking_user="\${SUDO_USER:-$(id -un)}" app
-  if [ -n "\${APTT_APP_DIR:-}" ]; then
+  local invoking_user="${SUDO_USER:-$(id -un)}" app
+  if [ -n "${APTT_APP_DIR:-}" ]; then
     app="$APTT_APP_DIR"
   elif [ -n "$checkout" ]; then
     app="$checkout"
@@ -33,7 +33,7 @@ main() {
     local user_home
     user_home="$(home_of "$invoking_user")"
     [ -n "$user_home" ] || die "Cannot determine home directory for $invoking_user."
-    app="\${XDG_DATA_HOME:-$user_home/.local/share}/aptt/app"
+    app="${XDG_DATA_HOME:-$user_home/.local/share}/aptt/app"
   fi
 
   [ -d "$app/.git" ] || die "No APTT Git checkout found at $app. Use install.sh for a first-time installation."

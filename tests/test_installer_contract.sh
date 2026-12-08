@@ -16,7 +16,37 @@ grep -Fq 'compose run --no-deps --rm cli --help' "$LINUX_INSTALLER"
 grep -Fq 'install.sh does not pull source updates' "$LINUX_INSTALLER"
 grep -Fq 'pull --ff-only' "$ROOT/scripts/update.sh"
 grep -Fq 'APTT_APP_DIR="$app" bash "$app/scripts/install.sh"' "$ROOT/scripts/update.sh"
+grep -Fq 'if [ -n "${APTT_APP_DIR:-}" ]; then' "$ROOT/scripts/update.sh"
+! grep -Fq '\\${APTT_APP_DIR' "$ROOT/scripts/update.sh"
 grep -Fq 'APTT_INTERACTIVE=1' "$ROOT/scripts/aptt-launcher.sh"
+
+# Exercise update.sh with and without APTT_APP_DIR under `set -u`.
+UPDATE_TEST_ROOT="$(mktemp -d)"
+trap 'rm -rf "$UPDATE_TEST_ROOT"' EXIT
+mkdir -p "$UPDATE_TEST_ROOT/bin" "$UPDATE_TEST_ROOT/explicit/.git" "$UPDATE_TEST_ROOT/explicit/scripts"
+cat > "$UPDATE_TEST_ROOT/bin/git" <<'GIT'
+#!/usr/bin/env bash
+case "$*" in
+  *"rev-parse --short HEAD"*) printf 'testsha\\n' ;;
+  *"pull --ff-only"*) exit 0 ;;
+  *) exit 2 ;;
+esac
+GIT
+chmod +x "$UPDATE_TEST_ROOT/bin/git"
+cat > "$UPDATE_TEST_ROOT/explicit/scripts/install.sh" <<'INSTALL'
+#!/usr/bin/env bash
+printf '%s' "${APTT_APP_DIR:?}" > "$APTT_TEST_INSTALL_MARKER"
+INSTALL
+touch "$UPDATE_TEST_ROOT/explicit/compose.yaml"
+APTT_APP_DIR="$UPDATE_TEST_ROOT/explicit" APTT_TEST_INSTALL_MARKER="$UPDATE_TEST_ROOT/explicit.marker" PATH="$UPDATE_TEST_ROOT/bin:$PATH" bash "$ROOT/scripts/update.sh" >/dev/null
+grep -Fxq "$UPDATE_TEST_ROOT/explicit" "$UPDATE_TEST_ROOT/explicit.marker"
+
+mkdir -p "$UPDATE_TEST_ROOT/discovered/.git" "$UPDATE_TEST_ROOT/discovered/scripts"
+cp "$ROOT/scripts/update.sh" "$UPDATE_TEST_ROOT/discovered/scripts/update.sh"
+cp "$UPDATE_TEST_ROOT/explicit/scripts/install.sh" "$UPDATE_TEST_ROOT/discovered/scripts/install.sh"
+touch "$UPDATE_TEST_ROOT/discovered/compose.yaml"
+env -u APTT_APP_DIR APTT_TEST_INSTALL_MARKER="$UPDATE_TEST_ROOT/discovered.marker" PATH="$UPDATE_TEST_ROOT/bin:$PATH" bash "$UPDATE_TEST_ROOT/discovered/scripts/update.sh" >/dev/null
+grep -Fxq "$UPDATE_TEST_ROOT/discovered" "$UPDATE_TEST_ROOT/discovered.marker"
 
 WINDOWS_LAUNCHER="$(sed -n "/^\$Launcher = @'/,/^'@$/p" "$WINDOWS_INSTALLER")"
 test -n "$WINDOWS_LAUNCHER"
