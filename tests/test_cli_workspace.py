@@ -162,8 +162,8 @@ def test_workspace_guides_project_and_engagement_creation() -> None:
     answers = iter([
         "1", "n", "CLI workspace project", "Project description from workspace", "0",
         "2", "n", "External assessment", "Assess the external web surface",
-        "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "0",
-        '{"hosts": ["192.0.2.0/24"], "domains": ["example.test"]}', "0",
+        "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1",
+        '{"hosts": ["192.0.2.0/24"], "domains": ["example.test"]}', "0", "0",
     ])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers),
@@ -687,8 +687,8 @@ def test_workspace_adds_and_lists_engagement_asset() -> None:
     engagement = _workspace_with_active_engagement()
     output: list[str] = []
     answers = iter([
-        "5", "2", "1", "192.0.2.10", "", "manual",
-        "tester@example.test", "1", "1", "0", "0",
+        "5", "2", "1", "192.0.2.10", "", "manual", "", "1",
+        "{}", "", "tester@example.test", "0", "0",
     ])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers), output_fn=output.append,
