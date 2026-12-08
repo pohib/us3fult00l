@@ -61,6 +61,9 @@ def run_interactive_workspace(
         import_docker_image_inventory,
         import_docker_inventory,
         import_kubernetes_inventory,
+        get_kubernetes_assessment_analysis,
+        list_kubernetes_assessment_analyses,
+        save_kubernetes_assessment_analysis,
         list_asset_observations,
         list_asset_relationships,
         list_assets,
@@ -591,6 +594,39 @@ def run_interactive_workspace(
             "ip_address", "hostname", "domain", "network", "url",
             "application", "cloud_resource", "device", "host",
         )
+
+        def read_inventory(label: str, limit: int) -> tuple[str, str]:
+            from pathlib import Path
+
+            write(f"{label}: choose a source")
+            source_mode = _choose_value(
+                "Input source:", ("file", "paste"),
+                input_fn=read, output_fn=write,
+            )
+            if source_mode == "file":
+                source_path = _prompt_nonempty(
+                    "JSON file path: ", input_fn=read, output_fn=write
+                )
+                path = Path(source_path).expanduser()
+                if path.stat().st_size > limit:
+                    raise ValueError(f"Input file exceeds the {limit:,}-byte limit.")
+                with path.open("r", encoding="utf-8", newline="") as source_stream:
+                    raw = source_stream.read(limit + 1)
+                if len(raw.encode("utf-8")) > limit:
+                    raise ValueError(f"Input file exceeds the {limit:,}-byte limit.")
+                return raw, source_path
+            write("Paste JSON. Enter .end on a separate line when finished.")
+            lines: list[str] = []
+            size = 0
+            while True:
+                line = read("")
+                if line.strip() == ".end":
+                    break
+                size += len(line.encode("utf-8")) + 1
+                if size > limit:
+                    raise ValueError(f"Pasted input exceeds the {limit:,}-byte limit.")
+                lines.append(line)
+            return "\n".join(lines), "interactive paste"
         while True:
             write("\nASSETS")
             items = list_assets(active_engagement.engagement_id)
@@ -605,55 +641,208 @@ def run_interactive_workspace(
             write("  8. Import Docker container inventory")
             write("  9. Import Docker image inventory")
             write("  10. Import Kubernetes inventory and review RBAC")
+            write("  11. Assess Kubernetes snapshots and Audit Events")
+            write("  12. Browse Kubernetes assessment history")
+            write("  13. Show Kubernetes assessment details")
             write("  0. Back")
             choice = read("Asset action: ").strip()
             if choice == "0":
                 return
             try:
-                if choice in {"8", "9", "10"}:
+                if choice == "11":
+                    import hashlib
+                    from datetime import datetime
+                    from vre.input.kubernetes import (
+                        parse_kubernetes_audit_events_json,
+                        parse_kubernetes_inventory_json,
+                    )
+                    from vre.input.kubernetes_analysis import (
+                        KUBERNETES_ANALYZER_VERSION,
+                        analyze_kubernetes_assessment,
+                    )
+
+                    cluster_id = _prompt_nonempty(
+                        "Explicit Kubernetes cluster ID: ",
+                        input_fn=read, output_fn=write,
+                    )
+                    previous_time = _prompt_nonempty(
+                        "Previous snapshot capture time (timezone-aware ISO-8601): ",
+                        input_fn=read, output_fn=write,
+                    )
+                    current_time = _prompt_nonempty(
+                        "Current snapshot capture time (timezone-aware ISO-8601): ",
+                        input_fn=read, output_fn=write,
+                    )
+                    previous_raw, previous_source = read_inventory(
+                        "Previous Kubernetes snapshot", 8_000_000
+                    )
+                    current_raw, current_source = read_inventory(
+                        "Current Kubernetes snapshot", 8_000_000
+                    )
+                    audit_raw, audit_source = read_inventory(
+                        "Kubernetes Audit Events", 8_000_000
+                    )
+                    previous_captured_at = datetime.fromisoformat(
+                        previous_time.replace("Z", "+00:00")
+                    )
+                    current_captured_at = datetime.fromisoformat(
+                        current_time.replace("Z", "+00:00")
+                    )
+                    previous_inventory = parse_kubernetes_inventory_json(
+                        previous_raw, cluster_id=cluster_id
+                    )
+                    current_inventory = parse_kubernetes_inventory_json(
+                        current_raw, cluster_id=cluster_id
+                    )
+                    audit_events = parse_kubernetes_audit_events_json(audit_raw)
+                    analysis = analyze_kubernetes_assessment(
+                        previous_inventory,
+                        current_inventory,
+                        audit_events,
+                        previous_captured_at=previous_captured_at,
+                        current_captured_at=current_captured_at,
+                    )
+                    previous_summary = analysis["inventory"]["previous"]
+                    current_summary = analysis["inventory"]["current"]
+                    write(
+                        f"Cluster: {cluster_id} · objects: "
+                        f"{previous_summary['object_count']} → "
+                        f"{current_summary['object_count']}"
+                    )
+                    write(
+                        f"Workload changes: {analysis['workload_changes']['count']} · "
+                        f"Audit Events: {analysis['audit_analysis']['event_count']} · "
+                        f"correlations: {analysis['audit_analysis']['correlation_count']}"
+                    )
+                    rbac = analysis["rbac_analysis"]
+                    write(
+                        f"RBAC grants: {rbac.get('grant_count', 0)} · "
+                        f"candidate privilege paths: {rbac.get('privilege_path_count', 0)}"
+                    )
+                    write(
+                        f"Runtime correlations: "
+                        f"{analysis['runtime_analysis']['correlation_count']} · "
+                        f"controller chains: {analysis['controller_analysis']['chain_count']}"
+                    )
+                    for source_label, raw in (
+                        ("Previous snapshot", previous_raw),
+                        ("Current snapshot", current_raw),
+                        ("Audit Events", audit_raw),
+                    ):
+                        digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+                        write(f"{source_label} SHA-256: {digest}")
+                    for warning in (
+                        *previous_inventory.warnings,
+                        *current_inventory.warnings,
+                    ):
+                        write(f"Inventory warning: {warning}")
+                    write(
+                        "Interpretation: RBAC paths and temporal correlations are "
+                        "review evidence, not proof of compromise or causation."
+                    )
+                    actor = _prompt_nonempty(
+                        "Analysis author/operator: ", input_fn=read, output_fn=write
+                    )
+                    if read("Type SAVE to persist this immutable analysis: ").strip() != "SAVE":
+                        write("Kubernetes assessment cancelled; no history record was created.")
+                        continue
+                    persisted = save_kubernetes_assessment_analysis(
+                        active_engagement.engagement_id,
+                        cluster_id=cluster_id,
+                        previous_source_sha256=hashlib.sha256(
+                            previous_raw.encode("utf-8")
+                        ).hexdigest(),
+                        current_source_sha256=hashlib.sha256(
+                            current_raw.encode("utf-8")
+                        ).hexdigest(),
+                        audit_source_sha256=hashlib.sha256(
+                            audit_raw.encode("utf-8")
+                        ).hexdigest(),
+                        previous_source_size_bytes=len(previous_raw.encode("utf-8")),
+                        current_source_size_bytes=len(current_raw.encode("utf-8")),
+                        audit_source_size_bytes=len(audit_raw.encode("utf-8")),
+                        previous_captured_at=previous_captured_at,
+                        current_captured_at=current_captured_at,
+                        analyzer_version=KUBERNETES_ANALYZER_VERSION,
+                        analysis=analysis,
+                        created_by=actor,
+                    )
+                    write(f"Saved Kubernetes assessment: {persisted['analysis_id']}")
+                    write(f"Analysis SHA-256: {persisted['analysis_sha256']}")
+                    write(
+                        f"Sources: {previous_source}; {current_source}; {audit_source}"
+                    )
+                elif choice == "12":
+                    cluster_filter = read(
+                        "Cluster ID filter (blank for all clusters): "
+                    ).strip() or None
+                    records = list_kubernetes_assessment_analyses(
+                        active_engagement.engagement_id,
+                        cluster_id=cluster_filter,
+                        limit=100,
+                    )
+                    if not records:
+                        write("No Kubernetes assessment history for this filter.")
+                    for index, record in enumerate(records, start=1):
+                        write(
+                            f"{index}. {record['cluster_id']} · "
+                            f"{record['created_at']} · {record['analysis_id']}"
+                        )
+                        write(
+                            f"  capture window: {record['previous_captured_at']} → "
+                            f"{record['current_captured_at']} · "
+                            f"analyzer {record['analyzer_version']} · "
+                            f"by {record['created_by']}"
+                        )
+                elif choice == "13":
+                    records = list_kubernetes_assessment_analyses(
+                        active_engagement.engagement_id, limit=100
+                    )
+                    if not records:
+                        write("No Kubernetes assessment history is available.")
+                        continue
+                    for index, record in enumerate(records, start=1):
+                        write(
+                            f"{index}. {record['cluster_id']} · "
+                            f"{record['created_at']} · {record['analysis_id']}"
+                        )
+                    selected = read("Assessment number: ").strip()
+                    if not selected.isdigit() or not 1 <= int(selected) <= len(records):
+                        write("Choose a listed assessment number.")
+                        continue
+                    record = get_kubernetes_assessment_analysis(
+                        active_engagement.engagement_id,
+                        str(records[int(selected) - 1]["analysis_id"]),
+                    )
+                    if record is None:
+                        write("Kubernetes assessment record was not found.")
+                        continue
+                    analysis = record["analysis"]
+                    write(
+                        f"Verified analysis SHA-256: {record['analysis_sha256']}"
+                    )
+                    write(
+                        f"Cluster {record['cluster_id']} · "
+                        f"workload changes {analysis['workload_changes']['count']} · "
+                        f"audit correlations "
+                        f"{analysis['audit_analysis']['correlation_count']}"
+                    )
+                    write(
+                        f"RBAC candidate paths: "
+                        f"{analysis['rbac_analysis'].get('privilege_path_count', 0)} · "
+                        f"runtime correlations: "
+                        f"{analysis['runtime_analysis']['correlation_count']}"
+                    )
+                    write(
+                        "Full detail is integrity-checked by Storage before it is returned."
+                    )
+                elif choice in {"8", "9", "10"}:
                     from pathlib import Path
 
                     from vre.input.docker import parse_docker_inspect_json
                     from vre.input.docker_image import parse_docker_image_inspect_json
                     from vre.input.kubernetes import parse_kubernetes_inventory_json
                     from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
-
-                    def read_inventory(label: str, limit: int) -> tuple[str, str]:
-                        write(f"{label}: choose a source")
-                        source_mode = _choose_value(
-                            "Input source:", ("file", "paste"),
-                            input_fn=read, output_fn=write,
-                        )
-                        if source_mode == "file":
-                            source_path = _prompt_nonempty(
-                                "JSON file path: ", input_fn=read, output_fn=write
-                            )
-                            path = Path(source_path).expanduser()
-                            if path.stat().st_size > limit:
-                                raise ValueError(
-                                    f"Input file exceeds the {limit:,}-byte limit."
-                                )
-                            with path.open("r", encoding="utf-8", newline="") as source_stream:
-                                raw = source_stream.read(limit + 1)
-                            if len(raw.encode("utf-8")) > limit:
-                                raise ValueError(
-                                    f"Input file exceeds the {limit:,}-byte limit."
-                                )
-                            return raw, source_path
-                        write("Paste JSON. Enter .end on a separate line when finished.")
-                        lines: list[str] = []
-                        size = 0
-                        while True:
-                            line = read("")
-                            if line.strip() == ".end":
-                                break
-                            size += len(line.encode("utf-8")) + 1
-                            if size > limit:
-                                raise ValueError(
-                                    f"Pasted input exceeds the {limit:,}-byte limit."
-                                )
-                            lines.append(line)
-                        return "\n".join(lines), "interactive paste"
 
                     if choice == "8":
                         raw, source_name = read_inventory("Docker container inspect", 2_000_000)

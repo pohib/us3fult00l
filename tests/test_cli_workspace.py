@@ -1065,7 +1065,7 @@ def test_assets_workspace_imports_docker_container_inventory_from_paste() -> Non
     assets = list_assets(engagement.engagement_id)
     assert any(item["asset"].asset_type == "container_instance" for item in assets)
     assert any("Original source SHA-256:" in line for line in output)
-    assert any("Imported" in line and "relationships" in line for line in output)
+    assert any("Recorded" in line and "relationships" in line for line in output)
 
 
 def test_assets_workspace_imports_kubernetes_inventory_with_explicit_cluster() -> None:
