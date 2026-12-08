@@ -431,6 +431,7 @@ class OperatorWorkspaceApp(App[None]):
             create_project,
             get_engagement_findings,
             get_engagement_recommendations,
+            get_core_operation_plan,
             get_engagement_report_source,
             get_kubernetes_assessment_analysis,
             get_report,
@@ -521,6 +522,11 @@ class OperatorWorkspaceApp(App[None]):
         self.operation_review_history_loader = list_core_task_artifact_reviews
         self.operation_artifact_reviewer = review_core_task_artifact
         self.tool_registry = create_default_tool_registry()
+        self.pending_operation_plan: dict[str, Any] | None = None
+        self.pending_operation_request: dict[str, Any] = {}
+        self.selected_operation_plan_id: str | None = None
+        self.selected_tool_id: str | None = None
+        self._planner_artifacts: list[dict[str, Any]] = []
         self.parse_docker_inspect_json = parse_docker_inspect_json
         self.parse_docker_image_inspect_json = parse_docker_image_inspect_json
         self.parse_kubernetes_inventory_json = parse_kubernetes_inventory_json
