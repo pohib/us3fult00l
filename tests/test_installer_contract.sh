@@ -23,6 +23,16 @@ grep -Fq 'if [ -n "${APTT_APP_DIR:-}" ]; then' "$ROOT/scripts/update.sh"
 ! grep -Fq '\\${APTT_APP_DIR' "$ROOT/scripts/update.sh"
 grep -Fq 'APTT_INTERACTIVE=1' "$ROOT/scripts/aptt-launcher.sh"
 
+# The CLI service must not append --help to every bare invocation. With
+# entrypoint=aptt and an empty command, `compose run cli` reaches the
+# Python entry point with no arguments; explicit help remains `cli --help`.
+CLI_SERVICE="$(sed -n '/^  cli:/,/^volumes:/p' "$ROOT/compose.yaml")"
+grep -Fq 'entrypoint: ["aptt"]' <<< "$CLI_SERVICE"
+grep -Fq 'command: []' <<< "$CLI_SERVICE"
+! grep -Fq 'command: ["--help"]' <<< "$CLI_SERVICE"
+grep -Fq 'compose run --no-deps --rm cli --help' "$LINUX_INSTALLER"
+
+
 # Exercise update.sh with and without APTT_APP_DIR under `set -u`.
 UPDATE_TEST_ROOT="$(mktemp -d)"
 trap 'rm -rf "$UPDATE_TEST_ROOT"' EXIT
