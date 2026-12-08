@@ -10,7 +10,8 @@ from vre.application.preferences import WorkspacePreferencesStore
 
 
 class _ContextService:
-    def __init__(self) -> None:
+    def __init__(self, projects=None) -> None:
+        self.projects = projects or {}
         self.project = None
         self.engagement = None
         self.clear_calls = 0
@@ -23,7 +24,7 @@ class _ContextService:
         )
 
     def select(self, project_id, engagement_id):
-        self.project = SimpleNamespace(
+        self.project = self.projects.get(project_id) or SimpleNamespace(
             project_id=project_id,
             name="Pilot project",
             status="active",
@@ -115,13 +116,13 @@ def test_textual_project_form_requires_a_name() -> None:
 
 def test_textual_project_row_selection_persists_active_context() -> None:
     async def scenario() -> None:
-        context = _ContextService()
         project = SimpleNamespace(
             project_id="existing-project",
             name="Existing project",
             status="active",
             description="Imported workspace",
         )
+        context = _ContextService(projects={"existing-project": project})
         app = OperatorWorkspaceApp(
             context_service=context,
             project_loader=lambda: [project],
@@ -138,7 +139,7 @@ def test_textual_project_row_selection_persists_active_context() -> None:
             assert app.active_project is not None
             assert app.active_project.project_id == "existing-project"
             assert context.project.project_id == "existing-project"
-            assert app.notice == "Selected project: Pilot project"
+            assert app.notice == "Selected project: Existing project"
 
     asyncio.run(scenario())
 
@@ -257,7 +258,7 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
             assert app.active_engagement.engagement_id == "engagement-1"
             assert context.engagement.engagement_id == "engagement-1"
             details = app.query_one("#engagement-details", Static).render()
-            assert "Assessment: black_box" in str(details)
+            assert "Assessment profile: black_box" in str(details)
             assert "Execution impact: passive" in str(details)
             assert app.notice == "Created and selected engagement: Pilot eng"
 
