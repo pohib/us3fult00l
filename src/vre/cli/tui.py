@@ -1150,8 +1150,18 @@ class OperatorWorkspaceApp(App[None]):
         self._show_view("recommendations")
         self._refresh_recommendations()
 
+    @staticmethod
+    def _set_select_options_preserving_value(select: Select, options: Sequence[tuple[str, str]]) -> None:
+        """Relabel a selector without silently changing the operator's selection."""
+        selected = select.value
+        normalized_options = list(options)
+        values = {value for _, value in normalized_options}
+        select.set_options(normalized_options)
+        if selected in values:
+            select.value = selected
+
     def _change_language(self, language: str) -> None:
-        if not self.is_mounted or not self.is_running or language == self.language:
+        if not self.is_mounted or language == self.language:
             return
         try:
             self.preferences_store.save_language(language)
@@ -1167,7 +1177,7 @@ class OperatorWorkspaceApp(App[None]):
     def _apply_language(self) -> None:
         # Ignore late preference notifications after the active Textual Screen
         # has been unmounted; all widget updates below require a live DOM.
-        if not self.is_mounted or not self.is_running:
+        if not self.is_mounted:
             return
         self.title = self._tr("APTT Operator Workspace")
         self.sub_title = self._tr("Assessment operations")
@@ -1296,30 +1306,30 @@ class OperatorWorkspaceApp(App[None]):
         # own Changed event. Replacing its options here emits another Changed
         # notification and can re-enter language persistence with a stale value.
         # Language names are intentionally self-identifying in both locales.
-        self.query_one("#engagement-profile", Select).set_options(
+        self._set_select_options_preserving_value(self.query_one("#engagement-profile", Select), 
             [(self._tr(label), value) for label, value in (
                 ("Black box", "black_box"), ("Gray box", "gray_box"),
                 ("White box", "white_box"), ("Hybrid", "hybrid"),
             )]
         )
-        self.query_one("#engagement-mode", Select).set_options(
+        self._set_select_options_preserving_value(self.query_one("#engagement-mode", Select), 
             [(self._tr(label), value) for label, value in (
                 ("Manual", "manual"), ("Assisted", "assisted"),
                 ("Automated", "automated"),
             )]
         )
-        self.query_one("#engagement-scope-mode", Select).set_options(
+        self._set_select_options_preserving_value(self.query_one("#engagement-scope-mode", Select), 
             [(self._tr(label), value) for label, value in (
                 ("Scoped", "scoped"), ("Unscoped", "unscoped"),
             )]
         )
-        self.query_one("#engagement-impact", Select).set_options(
+        self._set_select_options_preserving_value(self.query_one("#engagement-impact", Select), 
             [(self._tr(label), value) for label, value in (
                 ("Passive", "passive"), ("Low impact", "low_impact"),
                 ("Active", "active"), ("Intrusive", "intrusive"),
             )]
         )
-        self.query_one("#asset-relationship-type", Select).set_options(
+        self._set_select_options_preserving_value(self.query_one("#asset-relationship-type", Select), 
             [
                 (self._tr(label.replace("_", " ").title()), label)
                 for label in (
@@ -1331,10 +1341,10 @@ class OperatorWorkspaceApp(App[None]):
                 )
             ]
         )
-        self.query_one("#asset-relationship-confidence", Select).set_options(
+        self._set_select_options_preserving_value(self.query_one("#asset-relationship-confidence", Select), 
             [(self._tr(label.title()), label) for label in ("high", "medium", "low", "unverified")]
         )
-        self.query_one("#asset-type", Select).set_options(
+        self._set_select_options_preserving_value(self.query_one("#asset-type", Select), 
             [
                 (self._tr(label.replace("_", " ").title()), label)
                 for label in (
@@ -1346,18 +1356,18 @@ class OperatorWorkspaceApp(App[None]):
                 )
             ]
         )
-        self.query_one("#asset-confidence", Select).set_options(
+        self._set_select_options_preserving_value(self.query_one("#asset-confidence", Select), 
             [(self._tr(label.title()), label) for label in ("high", "medium", "low", "unverified")]
         )
-        self.query_one("#finding-status", Select).set_options(
+        self._set_select_options_preserving_value(self.query_one("#finding-status", Select), 
             [(self._tr(label.replace("_", " ").title()), label)
              for label in ("new", "confirmed", "false_positive", "accepted", "fixed")]
         )
-        self.query_one("#recommendation-status", Select).set_options(
+        self._set_select_options_preserving_value(self.query_one("#recommendation-status", Select), 
             [(self._tr(label.title()), label)
              for label in ("suggested", "executed", "inconclusive", "completed")]
         )
-        self.query_one("#scope-eval-action", Select).set_options(
+        self._set_select_options_preserving_value(self.query_one("#scope-eval-action", Select), 
             [
                 (self._tr(action.value.replace("_", " ").title()), action.value)
                 for action in self._scope_action_type
