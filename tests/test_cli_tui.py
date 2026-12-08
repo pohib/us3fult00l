@@ -531,8 +531,11 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             assert app.query_one("#language-ru", Button).variant == "primary"
 
             app._select_project("select-project")
+            await pilot.pause()
+            assert app.screen.id == "_default"
             await pilot.click("#nav-engagements")
             await pilot.pause()
+            assert app.screen.id == "_default"
             await pilot.click("#engagement-new")
             await pilot.pause()
             assert app.screen.id == "_default"
