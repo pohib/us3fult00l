@@ -40,11 +40,13 @@ def run_interactive_workspace(
     output_fn: Output | None = None,
 ) -> None:
     """Run the portable operator workspace backed by shared APTT services."""
+    import hashlib
     from datetime import UTC, datetime, timedelta
 
     from vre.application.context import WorkspaceContext, WorkspaceContextService
     from vre.core.operating import LifecycleEntryPoint, StealthStrategy
     from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest, ScopeRule
+    from vre.input import kubernetes, kubernetes_analysis
     from vre.storage import (
         add_asset_observation,
         add_asset_relationship,
@@ -55,26 +57,26 @@ def run_interactive_workspace(
         get_engagement_findings,
         get_engagement_recommendations,
         get_engagement_timeline,
+        get_kubernetes_assessment_analysis,
         get_project,
         get_report,
         get_scope_policy,
         import_docker_image_inventory,
         import_docker_inventory,
         import_kubernetes_inventory,
-        get_kubernetes_assessment_analysis,
-        list_kubernetes_assessment_analyses,
-        save_kubernetes_assessment_analysis,
         list_asset_observations,
         list_asset_relationships,
         list_assets,
         list_engagement_stealth_strategy_events,
         list_engagements,
         list_finding_events,
+        list_kubernetes_assessment_analyses,
         list_projects,
         list_reports,
         list_scope_decisions,
         list_scope_policy_history,
         record_scope_decision,
+        save_kubernetes_assessment_analysis,
         save_scope_policy,
         set_engagement_status,
         set_project_status,
@@ -650,17 +652,6 @@ def run_interactive_workspace(
                 return
             try:
                 if choice == "11":
-                    import hashlib
-                    from datetime import datetime
-                    from vre.input.kubernetes import (
-                        parse_kubernetes_audit_events_json,
-                        parse_kubernetes_inventory_json,
-                    )
-                    from vre.input.kubernetes_analysis import (
-                        KUBERNETES_ANALYZER_VERSION,
-                        analyze_kubernetes_assessment,
-                    )
-
                     cluster_id = _prompt_nonempty(
                         "Explicit Kubernetes cluster ID: ",
                         input_fn=read, output_fn=write,
@@ -688,14 +679,14 @@ def run_interactive_workspace(
                     current_captured_at = datetime.fromisoformat(
                         current_time.replace("Z", "+00:00")
                     )
-                    previous_inventory = parse_kubernetes_inventory_json(
+                    previous_inventory = kubernetes.parse_kubernetes_inventory_json(
                         previous_raw, cluster_id=cluster_id
                     )
-                    current_inventory = parse_kubernetes_inventory_json(
+                    current_inventory = kubernetes.parse_kubernetes_inventory_json(
                         current_raw, cluster_id=cluster_id
                     )
-                    audit_events = parse_kubernetes_audit_events_json(audit_raw)
-                    analysis = analyze_kubernetes_assessment(
+                    audit_events = kubernetes.parse_kubernetes_audit_events_json(audit_raw)
+                    analysis = kubernetes_analysis.analyze_kubernetes_assessment(
                         previous_inventory,
                         current_inventory,
                         audit_events,
@@ -763,7 +754,7 @@ def run_interactive_workspace(
                         audit_source_size_bytes=len(audit_raw.encode("utf-8")),
                         previous_captured_at=previous_captured_at,
                         current_captured_at=current_captured_at,
-                        analyzer_version=KUBERNETES_ANALYZER_VERSION,
+                        analyzer_version=kubernetes_analysis.KUBERNETES_ANALYZER_VERSION,
                         analysis=analysis,
                         created_by=actor,
                     )
