@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from textual.app import App, ComposeResult
+from textual.app import App, ComposeResult, ScreenStackError
 from textual.containers import Horizontal, Vertical
 from textual.widgets import (
     Button,
@@ -1296,7 +1296,13 @@ class OperatorWorkspaceApp(App[None]):
     def _apply_language(self) -> None:
         # Ignore late preference notifications after the active Textual Screen
         # has been unmounted; all widget updates below require a live DOM.
-        if not self.is_mounted or not self.screen.is_mounted:
+        if not self.is_mounted:
+            return
+        try:
+            active_screen = self.screen
+        except ScreenStackError:
+            return
+        if not active_screen.is_mounted:
             return
         self.title = self._tr("APTT Operator Workspace")
         self.sub_title = self._tr("Assessment operations")
