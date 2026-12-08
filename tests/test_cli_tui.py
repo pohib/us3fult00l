@@ -435,10 +435,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert not app.query_one("#dashboard-view").display
             await pilot.click("#nav-settings")
 
-            await pilot.click("#language-select")
-
-            await pilot.pause()
-            await pilot.press("home", "enter")
+            await pilot.click("#language-en")
             await pilot.pause()
             assert app.language == "en"
             assert store.load_language() == "en"
@@ -453,10 +450,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
                 app.query_one("#engagement-details", Static).render().plain
             )
 
-            await pilot.click("#language-select")
-
-            await pilot.pause()
-            await pilot.press("down", "enter")
+            await pilot.click("#language-ru")
             await pilot.pause()
             assert store.load_language() == "ru"
 
