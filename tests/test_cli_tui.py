@@ -502,6 +502,8 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
 
 def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -> None:
     async def scenario() -> None:
+        import time
+
         store = WorkspacePreferencesStore(tmp_path / "settings.json")
         project = SimpleNamespace(
             project_id="select-project",
@@ -517,82 +519,207 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             engagement_loader=lambda _project_id: [],
             preferences_store=store,
         )
-        async with app.run_test(size=(120, 50)) as pilot:
-            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click("#nav-settings")
-            app.query_one("#main").scroll_end(animate=False)
-            app.query_one("#language-ru", Button).scroll_visible(animate=False)
-            await pilot.pause()
-            app.on_button_pressed(Button.Pressed(app.query_one("#language-ru", Button)))
-            await pilot.pause()
-            assert app.language == "ru"
-            assert store.load_language() == "ru"
-            assert app.query_one("#language-ru", Button).variant == "primary"
+        stage = "app-created"
+        timeline: list[str] = []
 
-            app._select_project("select-project")
-            await pilot.pause()
-            assert app.screen.id == "_default"
-            nav_engagements = app.query_one("#nav-engagements", Button)
-            nav_engagements.scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click(nav_engagements)
-            await pilot.pause()
-            assert app.screen.id == "_default"
-            assert app.query_one("#engagements-view").display
-            engagement_new = app.query_one("#engagement-new", Button)
-            engagement_new.scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click(engagement_new)
-            await pilot.pause()
-            assert app.screen.id == "_default"
-            assert app.focused.id == "engagement-name"
-            for widget_id, expected in (
-                ("engagement-profile", "gray_box"),
-                ("engagement-mode", "assisted"),
-                ("engagement-scope-mode", "unscoped"),
-                ("engagement-impact", "low_impact"),
+        def snapshot(label: str) -> None:
+            """Capture enough UI geometry and focus state to locate flaky input."""
+            elapsed = time.monotonic()
+            try:
+                focused = app.focused
+                focus_state = (
+                    f"{type(focused).__name__}(id={getattr(focused, 'id', None)!r}, "
+                    f"region={getattr(focused, 'region', None)!r})"
+                    if focused is not None else "None"
+                )
+            except Exception as exc:  # diagnostics must never hide the original failure
+                focus_state = f"<unavailable: {type(exc).__name__}: {exc}>"
+            try:
+                screens = [
+                    f"{type(screen).__name__}(id={getattr(screen, 'id', None)!r}, "
+                    f"mounted={getattr(screen, 'is_mounted', None)!r})"
+                    for screen in app.screen_stack
+                ]
+            except Exception as exc:
+                screens = [f"<unavailable: {type(exc).__name__}: {exc}>"]
+
+            rows = [
+                f"[TUI-DIAG +{elapsed:.6f}s] {label}",
+                f"  app: mounted={app.is_mounted!r}, language={getattr(app, 'language', None)!r}",
+                f"  screen_stack={screens}",
+                f"  focused={focus_state}",
+            ]
+            for widget_id in (
+                "main", "engagements-view", "engagement-form",
+                "engagement-name", "engagement-profile", "engagement-mode",
+                "engagement-scope-mode", "engagement-impact",
             ):
-                selector = app.query_one(f"#{widget_id}", Select)
-                selector.scroll_visible(animate=False)
+                try:
+                    widget = app.query_one(f"#{widget_id}")
+                    attrs = [
+                        f"type={type(widget).__name__}",
+                        f"region={getattr(widget, 'region', None)!r}",
+                        f"size={getattr(widget, 'size', None)!r}",
+                        f"display={getattr(widget, 'display', None)!r}",
+                        f"visible={getattr(widget, 'visible', None)!r}",
+                        f"has_focus={getattr(widget, 'has_focus', None)!r}",
+                    ]
+                    for attr in ("expanded", "value", "disabled"):
+                        if hasattr(widget, attr):
+                            attrs.append(f"{attr}={getattr(widget, attr)!r}")
+                    parent = widget.parent
+                    ancestors = []
+                    for _ in range(4):
+                        if parent is None:
+                            break
+                        ancestors.append(
+                            f"{type(parent).__name__}(id={parent.id!r}, "
+                            f"region={parent.region!r}, "
+                            f"scroll_offset={getattr(parent, 'scroll_offset', None)!r})"
+                        )
+                        parent = parent.parent
+                    rows.append(f"  #{widget_id}: " + ", ".join(attrs))
+                    if ancestors:
+                        rows.append("    ancestors: " + " -> ".join(ancestors))
+                except Exception as exc:
+                    rows.append(f"  #{widget_id}: <unavailable: {type(exc).__name__}: {exc}>")
+            timeline.extend(rows)
+            print("\\n".join(rows), flush=True)
+
+        try:
+            async with app.run_test(size=(120, 50)) as pilot:
+                stage = "settings-nav-scroll"
+                app.query_one("#nav-settings", Button).scroll_visible(animate=False)
                 await pilot.pause()
-                await pilot.click(selector)
+                snapshot(stage)
+
+                stage = "settings-nav-click"
+                await pilot.click("#nav-settings")
+                snapshot(stage)
+
+                stage = "settings-scroll-end"
+                app.query_one("#main").scroll_end(animate=False)
+                app.query_one("#language-ru", Button).scroll_visible(animate=False)
                 await pilot.pause()
-                assert selector.expanded
-                await pilot.press("down", "enter")
+                snapshot(stage)
+
+                stage = "switch-language-to-ru"
+                app.on_button_pressed(Button.Pressed(app.query_one("#language-ru", Button)))
                 await pilot.pause()
-                assert selector.value == expected
-                assert not selector.expanded
+                snapshot(stage)
+                assert app.language == "ru"
+                assert store.load_language() == "ru"
+                assert app.query_one("#language-ru", Button).variant == "primary"
+
+                stage = "select-project"
+                app._select_project("select-project")
+                await pilot.pause()
+                snapshot(stage)
                 assert app.screen.id == "_default"
 
-            # Textual 8 renders Select menus as an in-widget overlay rather
-            # than a separate CommandPalette screen. Language changes must
-            # collapse that overlay without changing the selected value.
-            profile = app.query_one("#engagement-profile", Select)
-            await pilot.click("#engagement-profile")
-            await pilot.pause()
-            assert profile.expanded
-            app._change_language("en")
-            await pilot.pause()
-            assert app.screen.id == "_default"
-            assert not profile.expanded
-            assert app.language == "en"
-            assert store.load_language() == "en"
-            assert app.query_one("#language-en", Button).variant == "primary"
-            assert profile.value == "gray_box"
-            # Re-localizing the workspace can move the scroll viewport back
-            # to Settings. Bring the engagement control into view before
-            # exercising the post-language-change interaction.
-            profile.scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click(profile)
-            await pilot.pause()
-            assert profile.expanded
-            await pilot.press("escape")
-            await pilot.pause()
+                stage = "engagements-nav-scroll"
+                nav_engagements = app.query_one("#nav-engagements", Button)
+                nav_engagements.scroll_visible(animate=False)
+                await pilot.pause()
+                snapshot(stage)
+
+                stage = "engagements-nav-click"
+                await pilot.click(nav_engagements)
+                await pilot.pause()
+                snapshot(stage)
+                assert app.screen.id == "_default"
+                assert app.query_one("#engagements-view").display
+
+                stage = "engagement-new-scroll"
+                engagement_new = app.query_one("#engagement-new", Button)
+                engagement_new.scroll_visible(animate=False)
+                await pilot.pause()
+                snapshot(stage)
+
+                stage = "engagement-new-click"
+                await pilot.click(engagement_new)
+                await pilot.pause()
+                snapshot(stage)
+                assert app.screen.id == "_default"
+                assert app.focused.id == "engagement-name"
+
+                for widget_id, expected in (
+                    ("engagement-profile", "gray_box"),
+                    ("engagement-mode", "assisted"),
+                    ("engagement-scope-mode", "unscoped"),
+                    ("engagement-impact", "low_impact"),
+                ):
+                    selector = app.query_one(f"#{widget_id}", Select)
+                    stage = f"{widget_id}:scroll"
+                    selector.scroll_visible(animate=False)
+                    await pilot.pause()
+                    snapshot(stage)
+
+                    stage = f"{widget_id}:click-open"
+                    await pilot.click(selector)
+                    await pilot.pause()
+                    snapshot(stage)
+                    assert selector.expanded, f"{widget_id} did not expand after click"
+
+                    stage = f"{widget_id}:keyboard-select"
+                    await pilot.press("down", "enter")
+                    await pilot.pause()
+                    snapshot(stage)
+                    assert selector.value == expected
+                    assert not selector.expanded
+                    assert app.screen.id == "_default"
+
+                # Open a selector, switch language, then verify the same widget
+                # can be opened again after localization has completed.
+                profile = app.query_one("#engagement-profile", Select)
+                stage = "profile:pre-language-click"
+                await pilot.click("#engagement-profile")
+                await pilot.pause()
+                snapshot(stage)
+                assert profile.expanded
+
+                stage = "change-language-to-en"
+                app._change_language("en")
+                await pilot.pause()
+                snapshot(stage)
+                assert app.screen.id == "_default"
+                assert not profile.expanded
+                assert app.language == "en"
+                assert store.load_language() == "en"
+                assert app.query_one("#language-en", Button).variant == "primary"
+                assert profile.value == "gray_box"
+
+                stage = "profile:post-language-scroll"
+                profile.scroll_visible(animate=False)
+                await pilot.pause()
+                snapshot(stage)
+
+                stage = "profile:post-language-click"
+                await pilot.click(profile)
+                await pilot.pause()
+                snapshot(stage)
+                assert profile.expanded
+                stage = "profile:escape"
+                await pilot.press("escape")
+                await pilot.pause()
+                snapshot(stage)
+        except BaseException as exc:
+            print(
+                "\\n========== ENGAGEMENT SELECT TUI FAILURE =========="
+                f"\\nfailed_stage={stage}"
+                f"\\nexception={type(exc).__name__}: {exc}"
+                "\\n--- diagnostic timeline (chronological) ---",
+                flush=True,
+            )
+            print("\\n".join(timeline), flush=True)
+            try:
+                snapshot(f"FAILURE FINAL STATE: {stage}")
+            except Exception as diagnostic_exc:
+                print(f"[TUI-DIAG] final snapshot failed: {diagnostic_exc!r}", flush=True)
+            print("========== END ENGAGEMENT SELECT TUI FAILURE ==========", flush=True)
+            raise
 
     asyncio.run(scenario())
-
 
 def test_workspace_language_defaults_to_english_and_rejects_unknown_values(tmp_path) -> None:
     store = WorkspacePreferencesStore(tmp_path / "settings.json")
