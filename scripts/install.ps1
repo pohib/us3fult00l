@@ -121,7 +121,7 @@ if not errorlevel 1 (
 %APPT_COMPOSE% run --no-deps --rm cli %*
 exit /b %errorlevel%
 :interactive_workspace
-%APPT_COMPOSE% run --interactive --tty -e APTT_INTERACTIVE=1 cli
+%APPT_COMPOSE% run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli
 exit /b %errorlevel%
 :show_help
 %APPT_COMPOSE% run --no-deps --rm cli %*
