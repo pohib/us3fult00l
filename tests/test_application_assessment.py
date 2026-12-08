@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
@@ -27,6 +28,7 @@ def test_import_scan_report_uses_shared_parser_and_persists_engagement_provenanc
 ) -> None:
     saved = []
     engagement = SimpleNamespace(status="active")
+    engagement_id = str(uuid4())
     monkeypatch.setattr(assessment, "get_engagement", lambda _id: engagement)
     requests = []
     monkeypatch.setattr(assessment, "parse_scan", lambda request: requests.append(request) or _parsed_scan())
@@ -38,12 +40,12 @@ def test_import_scan_report_uses_shared_parser_and_persists_engagement_provenanc
         "<nmaprun />",
         input_format="nmap_xml",
         source_name="approved-scan.xml",
-        engagement_id="engagement-1",
+        engagement_id=engagement_id,
         enrich=False,
     )
 
     assert report_id == 27
-    assert report.engagement_id == "engagement-1"
+    assert report.engagement_id == engagement_id
     assert report.source_name == "scan.xml"
     assert requests[0].source_name == "approved-scan.xml"
     assert report.source_sha256 == "a" * 64
