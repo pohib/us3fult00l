@@ -427,7 +427,8 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             app.on_button_pressed(
                 Button.Pressed(app.query_one("#nav-scope", Button))
             )
-            assert "Раздел «Область тестирования»" in app.notice
+            assert app.query_one("#scope-view").display
+            assert not app.query_one("#dashboard-view").display
             await pilot.click("#nav-settings")
 
             await pilot.click("#language-select")
@@ -857,6 +858,7 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
             asset_adder=add_asset,
             asset_loader=lambda _engagement_id: assets,
             observation_loader=lambda _asset_id, _engagement_id: observations,
+            report_loader=lambda **_kwargs: [],
         )
         async with app.run_test(size=(140, 60)) as pilot:
             app._select_project("project-1")
@@ -966,5 +968,63 @@ def test_textual_recommendations_screen_updates_engagement_status() -> None:
             await pilot.pause()
             assert updates == [("recommendation-1", "executed", engagement_id)]
             assert recommendation.status == "executed"
+
+    asyncio.run(scenario())
+
+
+def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provenance() -> None:
+    async def scenario() -> None:
+        from types import SimpleNamespace
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        imported = []
+        reports = [{
+            "id": 41, "created_at": "2026-12-08T01:00:00Z", "parser": "nmap_xml",
+            "finding_count": 1, "service_count": 2, "vulnerability_count": 0,
+        }]
+        report = SimpleNamespace(
+            engagement_id=engagement_id, parser="nmap_xml",
+            source_name="scan.xml", source_sha256="a" * 64,
+            hosts=[1], services=[1, 2], findings=[1], components=[],
+            vulnerabilities=[], warnings=[],
+        )
+
+        def import_report(path, **kwargs):
+            imported.append((path, kwargs))
+            return 41, report
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            asset_loader=lambda _engagement_id: [],
+            observation_loader=lambda _asset_id, _engagement_id: [],
+            report_importer=import_report,
+            report_loader=lambda **_kwargs: reports,
+            report_detail_loader=lambda report_id: report if report_id == 41 else None,
+            finding_loader=lambda _engagement_id: [],
+            recommendation_loader=lambda _engagement_id: [],
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-assets")
+            app.query_one("#evidence-file", Input).value = "C:/scans/scan.xml"
+            await pilot.click("#evidence-import")
+            await pilot.pause()
+            assert imported == [(
+                "C:/scans/scan.xml",
+                {"input_format": "auto", "engagement_id": engagement_id, "enrich": False},
+            )]
+            table = app.query_one("#evidence-report-table", DataTable)
+            assert table.row_count == 1
+            table.move_cursor(row=0)
+            table.action_select_cursor()
+            await pilot.pause()
+            details = app.query_one("#evidence-report-details", Static).render().plain
+            assert "Report #41" in details
+            assert "scan.xml" in details
+            assert "a" * 64 in details
+            assert "Scanner evidence imported as report #41" in app.notice
 
     asyncio.run(scenario())
