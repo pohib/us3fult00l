@@ -9,7 +9,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from textual.app import App, ComposeResult
-from vre.core.exceptions import ScanParseError
 from textual.containers import Horizontal, Vertical
 from textual.widgets import (
     Button,
@@ -21,6 +20,8 @@ from textual.widgets import (
     Select,
     Static,
 )
+
+from vre.core.exceptions import ScanParseError
 
 _RU = {
     "Scope": "Область тестирования", "Assets & Evidence": "Активы и доказательства",
