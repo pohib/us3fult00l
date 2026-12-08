@@ -2042,3 +2042,172 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
             assert "artifact-1" in str(app.query_one("#tasks-artifacts", Static).render())
 
     asyncio.run(scenario())
+
+
+def test_reports_history_compare_and_timeline_are_core_backed() -> None:
+    async def scenario() -> None:
+        engagement = SimpleNamespace(
+            engagement_id="results-engagement", name="Results campaign", status="active"
+        )
+        context = _ContextService()
+        context.engagement = engagement
+        context.project = SimpleNamespace(
+            project_id="results-project", name="Results project", status="active"
+        )
+
+        def make_report(report_id: int, parser: str):
+            return SimpleNamespace(
+                report_id=report_id,
+                parser=parser,
+                generated_at=f"2026-12-0{report_id}T00:00:00Z",
+                hosts=[],
+                services=[],
+                findings=[],
+                vulnerabilities=[],
+                components=[],
+                component_research=[],
+                source_name=f"scan-{report_id}.xml",
+                source_sha256=f"sha-{report_id}",
+                model_dump=lambda **_kwargs: {"report_id": report_id, "parser": parser},
+            )
+
+        reports = {1: make_report(1, "nmap"), 2: make_report(2, "nuclei")}
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            report_loader=lambda *, limit, engagement_id: [
+                {"id": 2, "created_at": "2026-12-02", "parser": "nuclei",
+                 "service_count": 1, "finding_count": 2, "vulnerability_count": 1},
+                {"id": 1, "created_at": "2026-12-01", "parser": "nmap",
+                 "service_count": 3, "finding_count": 0, "vulnerability_count": 0},
+            ],
+            report_detail_loader=lambda report_id: reports.get(report_id),
+            timeline_loader=lambda engagement_id, *, limit: [
+                SimpleNamespace(
+                    event_id="task:evt-1",
+                    occurred_at="2026-12-02T00:00:00Z",
+                    event_type="task_event",
+                    entity_type="task",
+                    entity_id="task-1",
+                    actor="operator",
+                    summary="Task completed",
+                    details={"status": "succeeded"},
+                )
+            ],
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            await pilot.click("#nav-reports")
+            await pilot.pause()
+            assert app.query_one("#reports-table", DataTable).row_count == 2
+            assert "Report #2" in str(app.query_one("#report-detail", Static).render())
+            app.query_one("#reports-before", Select).value = "1"
+            app.query_one("#reports-after", Select).value = "2"
+            app._compare_selected_reports()
+            assert "hosts: +0" in str(app.query_one("#reports-compare-result", Static).render())
+
+            await pilot.click("#nav-timeline")
+            await pilot.pause()
+            assert app.query_one("#timeline-table", DataTable).row_count == 1
+            app._show_timeline_event("task:evt-1")
+            detail = str(app.query_one("#timeline-detail", Static).render())
+            assert "Task completed" in detail
+            assert "succeeded" in detail
+
+    asyncio.run(scenario())
+
+
+def test_knowledge_base_screen_search_article_and_validation() -> None:
+    async def scenario() -> None:
+        article = SimpleNamespace(
+            kb_id="aptt.test.article",
+            title="Test article",
+            path="Tools/Test/Article.md",
+            category="Tools/Test",
+            status="reviewed",
+            tags=("testing",),
+            content="# Test article\n\nLocal reference content.",
+        )
+
+        class _KnowledgeBase:
+            def categories(self):
+                return [{"name": "Tools", "path": "Tools", "article_count": 1}]
+
+            def articles(self):
+                return [article]
+
+            def search(self, query, *, category=None, tag=None, limit=20):
+                return [{
+                    "kb_id": article.kb_id, "title": article.title, "path": article.path,
+                    "category": article.category, "status": article.status,
+                    "score": 10, "snippet": "Local reference content",
+                }]
+
+            def show(self, identifier):
+                assert identifier in {article.kb_id, article.path}
+                return article
+
+            def sources(self, identifier):
+                return [{
+                    "title": "Project docs", "publisher": "APTT",
+                    "url": "https://example.invalid/docs", "reliability": "high",
+                }]
+
+            def validate(self):
+                return []
+
+        app = OperatorWorkspaceApp(knowledge_base_factory=_KnowledgeBase)
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-kb")
+            await pilot.pause()
+            assert app.query_one("#kb-table", DataTable).row_count == 1
+            app._show_kb_article(article.kb_id)
+            assert "Local reference content" in str(
+                app.query_one("#kb-article", Static).render()
+            )
+            assert "Project docs" in str(app.query_one("#kb-sources", Static).render())
+            app._validate_kb()
+            assert "Validation passed" in str(
+                app.query_one("#kb-validation", Static).render()
+            )
+
+    asyncio.run(scenario())
+
+
+def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
+    async def scenario() -> None:
+        store = WorkspacePreferencesStore(tmp_path / "settings.json")
+        backup_calls = []
+        app = OperatorWorkspaceApp(
+            preferences_store=store,
+            project_loader=lambda: [],
+            backup_creator=lambda destination, database_url: (
+                backup_calls.append((destination, database_url)) or tmp_path / "backup.dump"
+            ),
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            await pilot.click("#nav-settings")
+            await pilot.pause()
+            app.query_one("#settings-theme", Select).value = "light"
+            app.query_one("#settings-output-style", Select).value = "compact"
+            await pilot.click("#settings-save")
+            await pilot.pause()
+            assert store.load_preferences()["theme"] == "light"
+            assert store.load_preferences()["output_style"] == "compact"
+
+            await pilot.click("#nav-adapters")
+            await pilot.pause()
+            assert app.query_one("#adapters-table", DataTable).row_count > 0
+
+            await pilot.click("#nav-diagnostics")
+            await pilot.pause()
+            app._run_diagnostics()
+            assert app.query_one("#diagnostics-table", DataTable).row_count >= 6
+
+            app.query_one("#backup-path", Input).value = str(tmp_path / "backup.dump")
+            app.query_one("#backup-confirm", Input).value = "BACKUP"
+            app._create_backup()
+            assert backup_calls
+            assert "Backup created" in str(
+                app.query_one("#backup-summary", Static).render()
+            )
+
+    asyncio.run(scenario())
