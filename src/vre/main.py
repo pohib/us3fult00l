@@ -988,7 +988,10 @@ def run(argv: Sequence[str] | None = None) -> None:
     parser = _build_parser()
     args = parser.parse_args(argv)
     if args.command is None:
-        if sys.stdin.isatty() and sys.stdout.isatty():
+        # The launcher sets this only after verifying host TTYs and allocating
+        # an interactive terminal for the container.
+        interactive_requested = os.environ.get("APTT_INTERACTIVE") == "1"
+        if (sys.stdin.isatty() and sys.stdout.isatty()) or interactive_requested:
             from vre.cli.workspace import run_interactive_workspace
 
             run_interactive_workspace()

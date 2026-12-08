@@ -100,7 +100,7 @@ if not exist "%APPT_ROOT%\compose.yaml" (
 )
 set "APPT_COMPOSE=docker compose --progress quiet --env-file "%APPT_ROOT%\.env" -f "%APPT_ROOT%\compose.yaml" --project-directory "%APPT_ROOT%"
 if /I "%~1"=="kb" goto run_kb
-if "%~1"=="" goto show_help
+if "%~1"=="" goto interactive_workspace
 :scan_help_flags
 if "%~1"=="" goto run_command
 if /I "%~1"=="--help" goto show_help
@@ -119,6 +119,9 @@ if not errorlevel 1 (
   exit /b %errorlevel%
 )
 %APPT_COMPOSE% run --no-deps --rm cli %*
+exit /b %errorlevel%
+:interactive_workspace
+%APPT_COMPOSE% run --interactive --tty -e APTT_INTERACTIVE=1 cli
 exit /b %errorlevel%
 :show_help
 %APPT_COMPOSE% run --no-deps --rm cli %*

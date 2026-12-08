@@ -284,6 +284,21 @@ def test_cli_serve_rejects_non_loopback_bind_before_starting_server(monkeypatch)
     assert exc_info.value.code == 2
 
 
+def test_cli_launcher_environment_forces_interactive_workspace(monkeypatch) -> None:
+    from vre.main import run
+
+    called = []
+    monkeypatch.setenv("APTT_INTERACTIVE", "1")
+    monkeypatch.setattr(
+        "vre.cli.workspace.run_interactive_workspace",
+        lambda: called.append(True),
+    )
+
+    run([])
+
+    assert called == [True]
+
+
 def test_cli_without_subcommand_displays_help_instead_of_starting_api(
     monkeypatch, capsys
 ) -> None:

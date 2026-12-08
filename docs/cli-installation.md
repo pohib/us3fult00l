@@ -95,12 +95,17 @@ aptt engagements list
 For the complete Kali verification sequence, including parser, API, persistence,
 Scope, recommendation, and Worker checks, see [testing-kali.md](testing-kali.md).
 
+Bare `aptt` opens the interactive Operator Workspace when launched from a
+terminal. The launcher allocates a Docker TTY and marks the request explicitly
+for the container entry point. Non-interactive invocations and explicit
+`aptt --help` continue to show command help without blocking.
+
 Help commands run only the CLI container and do not start application services.
 Normal commands quietly ensure PostgreSQL, API, and Worker are running before
 executing the CLI. Compose lifecycle summaries are suppressed so they do not
 interleave with command output. The launcher does not rebuild images or rerun
-the one-shot migration service on every invocation; rerun the installer after
-updating the checkout to rebuild images and apply migrations.
+the one-shot migration service on every invocation; use `update.sh` after
+pulling source changes to rebuild images and apply migrations.
 
 To inspect services and logs:
 
@@ -117,19 +122,22 @@ docker compose -f "$HOME/.local/share/aptt/app/compose.yaml" --project-directory
 
 ## Updating an existing installation
 
-For an existing Kali/Linux installation, update the checkout and rerun the
-installer so that the launcher, images, and database schema are refreshed:
+Linux and macOS updates use a dedicated script. It performs a fast-forward-only
+Git update, refreshes the launcher, rebuilds images, applies migrations, and
+restarts the API/Worker while preserving `.env` and the PostgreSQL volume:
 
 ```bash
 cd ~/.local/share/aptt/app
-git pull --ff-only
-bash scripts/install.sh
+bash scripts/update.sh
 ```
 
 If APTT was installed as root, use `/root/.local/share/aptt/app`. The update
-preserves the existing `.env` and PostgreSQL volume. It performs a
-fast-forward-only Git update; local changes or divergent history stop the
-process rather than being overwritten.
+script refuses to overwrite local changes or divergent history. It never
+deletes Docker volumes or resets the database.
+
+`install.sh` is reserved for first-time installation and runtime
+re-provisioning. It can be rerun against an existing checkout to repair
+launcher/service setup, but it does not fetch newer source code.
 
 For Windows, rerun the same PowerShell installer command to update an
 existing installation. It performs a fast-forward-only Git update, refreshes
@@ -137,16 +145,7 @@ the launcher, rebuilds the Compose image, applies migrations, and preserves
 the existing .env file and PostgreSQL volume. Do not remove the APTT directory
 or Docker volume as part of an update.
 
-For macOS, first fast-forward the installed checkout, then execute the refreshed
-installer so the updated script itself is used:
-
-~~~bash
-cd ~/.local/share/aptt/app
-git pull --ff-only
-bash scripts/install.sh
-~~~
-
-The installer applies the same image/migration workflow.
+For macOS, use the same `bash scripts/update.sh` command as Linux.
 
 The Linux installer checks installed Debian packages through `dpkg-query`.
 When all dependencies are already present, it skips `apt-get update`

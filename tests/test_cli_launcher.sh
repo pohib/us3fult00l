@@ -55,7 +55,7 @@ if command -v script >/dev/null 2>&1; then
   : > "$APTT_TEST_DOCKER_LOG"
   script -q -e -c "$TMP/aptt" "$TMP/tty.typescript" > "$TMP/tty.out"
   grep -q 'CLI_OUTPUT' "$TMP/tty.out"
-  grep -q 'run --no-deps --rm --interactive --tty cli' "$APTT_TEST_DOCKER_LOG"
+  grep -q 'run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli' "$APTT_TEST_DOCKER_LOG"
 fi
 
 : > "$APTT_TEST_DOCKER_LOG"

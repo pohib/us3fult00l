@@ -1,7 +1,7 @@
 Install
  · SH
 #!/usr/bin/env bash
-# APTT installer / updater.
+# APTT first-time installer and runtime provisioner.
 #
 # Safe to run as a normal user, as root, via `sudo`, `sudo su`, or `curl | bash`.
 #
@@ -100,24 +100,17 @@ main() {
     docker_cli compose --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" "$@"
   }
  
-  # ----------------------------------------------------------- fetch/update git
+  # --------------------------------------------------------------- source tree
   mkdir -p "$ROOT_DIR"
   if [ ! -d "$APP/.git" ]; then
     [ ! -e "$APP" ] || die "$APP exists but is not a Git checkout. Move it aside before installing."
     git clone "$REPO_URL" "$APP" || die "Unable to clone the APTT repository."
   else
-    git -c safe.directory="$APP" -C "$APP" pull --ff-only \
-      || die "Unable to update the existing checkout (local changes or divergent history)."
+    say "Using existing checkout; install.sh does not pull source updates."
+    say "To update APTT, run: bash \"$APP/scripts/update.sh\""
   fi
   say "Checkout is at commit: $(git -c safe.directory="$APP" -C "$APP" rev-parse --short HEAD)"
- 
-  # Re-run the freshly pulled installer once, so the newest logic is always used
-  # (bash must not keep reading a script file that git just replaced).
-  if [ -z "${APTT_REEXEC:-}" ] && [ -f "$APP/scripts/install.sh" ]; then
-    export APTT_REEXEC=1 APTT_APP_DIR="$APP"
-    exec bash "$APP/scripts/install.sh"
-  fi
- 
+
   # ------------------------------------------------------------------- .env
   mkdir -p "$APP/bin" "$APP/input" "$APP/data"
   if [ ! -f "$ENV_FILE" ]; then
