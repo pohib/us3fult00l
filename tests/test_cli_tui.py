@@ -1227,6 +1227,18 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
                 app.query_one("#evidence-file", Input).placeholder
                 == "Путь к файлу результатов сканирования"
             )
+            assert (
+                app.query_one("#asset-relationship-target-label", Label).render().plain
+                == "Целевой актив"
+            )
+            assert (
+                app.query_one("#asset-relationship-type-label", Label).render().plain
+                == "Тип связи"
+            )
+            assert (
+                app.query_one("#asset-relationship-ref-label", Label).render().plain
+                == "Ссылка на доказательство связи"
+            )
             await pilot.click("#nav-findings")
             await pilot.pause()
             assert app.query_one("#findings-title", Label).render().plain == "Уязвимости"
