@@ -486,123 +486,6 @@ def run_interactive_workspace(
             if choice == "0":
                 return
             try:
-                if choice in {"8", "9", "10"}:
-                    from pathlib import Path
-
-                    from vre.input.docker import parse_docker_inspect_json
-                    from vre.input.docker_image import parse_docker_image_inspect_json
-                    from vre.input.kubernetes import parse_kubernetes_inventory_json
-                    from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
-
-                    def read_inventory(label: str, limit: int) -> tuple[str, str]:
-                        write(f"{label}: choose a source")
-                        source_mode = _choose_value(
-                            "Input source:", ("file", "paste"),
-                            input_fn=read, output_fn=write,
-                        )
-                        if source_mode == "file":
-                            source_path = _prompt_nonempty(
-                                "JSON file path: ", input_fn=read, output_fn=write
-                            )
-                            path = Path(source_path).expanduser()
-                            if path.stat().st_size > limit:
-                                raise ValueError(
-                                    f"Input file exceeds the {limit:,}-byte limit."
-                                )
-                            with path.open("r", encoding="utf-8", newline="") as source_stream:
-                                raw = source_stream.read(limit + 1)
-                            if len(raw.encode("utf-8")) > limit:
-                                raise ValueError(
-                                    f"Input file exceeds the {limit:,}-byte limit."
-                                )
-                            return raw, source_path
-                        write("Paste JSON. Enter .end on a separate line when finished.")
-                        lines: list[str] = []
-                        size = 0
-                        while True:
-                            line = read("")
-                            if line.strip() == ".end":
-                                break
-                            size += len(line.encode("utf-8")) + 1
-                            if size > limit:
-                                raise ValueError(
-                                    f"Pasted input exceeds the {limit:,}-byte limit."
-                                )
-                            lines.append(line)
-                        return "\n".join(lines), "interactive paste"
-
-                    if choice == "8":
-                        raw, source_name = read_inventory("Docker container inspect", 2_000_000)
-                        inventory = parse_docker_inspect_json(raw)
-                        imported = None
-                        importer = import_docker_inventory
-                        label = "Docker container"
-                    elif choice == "9":
-                        raw, source_name = read_inventory("Docker image inspect", 2_000_000)
-                        inventory = parse_docker_image_inspect_json(raw)
-                        imported = None
-                        importer = import_docker_image_inventory
-                        label = "Docker image"
-                    else:
-                        cluster_id = _prompt_nonempty(
-                            "Explicit Kubernetes cluster ID: ",
-                            input_fn=read, output_fn=write,
-                        )
-                        cluster_name = read("Cluster display name (optional): ").strip() or None
-                        raw, source_name = read_inventory(
-                            "Kubernetes API/kubectl inventory", 8_000_000
-                        )
-                        inventory = parse_kubernetes_inventory_json(
-                            raw, cluster_id=cluster_id, cluster_name=cluster_name
-                        )
-                        rbac = summarize_kubernetes_privilege_analysis(inventory)
-                        write(
-                            f"RBAC review: {rbac.get('grant_count', 0)} grants; "
-                            f"{rbac.get('privilege_path_count', 0)} candidate privilege paths"
-                        )
-                        imported = None
-                        importer = import_kubernetes_inventory
-                        label = "Kubernetes"
-                    write(f"{label} source: {source_name}")
-                    write(f"Original source SHA-256: {inventory.source_sha256}")
-                    records = (
-                        inventory.containers if choice == "8"
-                        else inventory.images if choice == "9"
-                        else inventory.objects
-                    )
-                    write(f"Validated records: {len(records)}")
-                    for warning in inventory.warnings:
-                        write(f"Warning: {warning}")
-                    actor = _prompt_nonempty(
-                        "Imported by/operator: ", input_fn=read, output_fn=write
-                    )
-                    confirmation = read(
-                        f"Type IMPORT to persist {len(records)} {label} records: "
-                    ).strip()
-                    if confirmation != "IMPORT":
-                        write("Inventory import cancelled; no assets were changed.")
-                        continue
-                    imported = importer(
-                        active_engagement.engagement_id,
-                        inventory,
-                        source_name=source_name,
-                        created_by=actor,
-                    )
-                    if choice == "10":
-                        imported["rbac_analysis"] = rbac
-                    write(
-                        f"Recorded {imported.get('asset_observations', 0)} asset observations "
-                        f"and {imported.get('relationships_created', 0)} relationships."
-                    )
-                    write(f"Import ID: {imported.get('import_id', 'recorded')}")
-                    write(
-                        f"Normalized artifact SHA-256: "
-                        f"{imported.get('artifact_sha256', 'recorded')}"
-                    )
-                    if choice == "10":
-                        write("RBAC analysis is a review signal, not proof of exploitability.")
-                    for warning in imported.get("warnings", []):
-                        write(f"Warning: {warning}")
                 elif choice == "1":
                     if policy is None:
                         write("No policy is configured. Scoped decisions fail closed.")
@@ -727,6 +610,123 @@ def run_interactive_workspace(
             if choice == "0":
                 return
             try:
+                if choice in {"8", "9", "10"}:
+                    from pathlib import Path
+
+                    from vre.input.docker import parse_docker_inspect_json
+                    from vre.input.docker_image import parse_docker_image_inspect_json
+                    from vre.input.kubernetes import parse_kubernetes_inventory_json
+                    from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
+
+                    def read_inventory(label: str, limit: int) -> tuple[str, str]:
+                        write(f"{label}: choose a source")
+                        source_mode = _choose_value(
+                            "Input source:", ("file", "paste"),
+                            input_fn=read, output_fn=write,
+                        )
+                        if source_mode == "file":
+                            source_path = _prompt_nonempty(
+                                "JSON file path: ", input_fn=read, output_fn=write
+                            )
+                            path = Path(source_path).expanduser()
+                            if path.stat().st_size > limit:
+                                raise ValueError(
+                                    f"Input file exceeds the {limit:,}-byte limit."
+                                )
+                            with path.open("r", encoding="utf-8", newline="") as source_stream:
+                                raw = source_stream.read(limit + 1)
+                            if len(raw.encode("utf-8")) > limit:
+                                raise ValueError(
+                                    f"Input file exceeds the {limit:,}-byte limit."
+                                )
+                            return raw, source_path
+                        write("Paste JSON. Enter .end on a separate line when finished.")
+                        lines: list[str] = []
+                        size = 0
+                        while True:
+                            line = read("")
+                            if line.strip() == ".end":
+                                break
+                            size += len(line.encode("utf-8")) + 1
+                            if size > limit:
+                                raise ValueError(
+                                    f"Pasted input exceeds the {limit:,}-byte limit."
+                                )
+                            lines.append(line)
+                        return "\n".join(lines), "interactive paste"
+
+                    if choice == "8":
+                        raw, source_name = read_inventory("Docker container inspect", 2_000_000)
+                        inventory = parse_docker_inspect_json(raw)
+                        imported = None
+                        importer = import_docker_inventory
+                        label = "Docker container"
+                    elif choice == "9":
+                        raw, source_name = read_inventory("Docker image inspect", 2_000_000)
+                        inventory = parse_docker_image_inspect_json(raw)
+                        imported = None
+                        importer = import_docker_image_inventory
+                        label = "Docker image"
+                    else:
+                        cluster_id = _prompt_nonempty(
+                            "Explicit Kubernetes cluster ID: ",
+                            input_fn=read, output_fn=write,
+                        )
+                        cluster_name = read("Cluster display name (optional): ").strip() or None
+                        raw, source_name = read_inventory(
+                            "Kubernetes API/kubectl inventory", 8_000_000
+                        )
+                        inventory = parse_kubernetes_inventory_json(
+                            raw, cluster_id=cluster_id, cluster_name=cluster_name
+                        )
+                        rbac = summarize_kubernetes_privilege_analysis(inventory)
+                        write(
+                            f"RBAC review: {rbac.get('grant_count', 0)} grants; "
+                            f"{rbac.get('privilege_path_count', 0)} candidate privilege paths"
+                        )
+                        imported = None
+                        importer = import_kubernetes_inventory
+                        label = "Kubernetes"
+                    write(f"{label} source: {source_name}")
+                    write(f"Original source SHA-256: {inventory.source_sha256}")
+                    records = (
+                        inventory.containers if choice == "8"
+                        else inventory.images if choice == "9"
+                        else inventory.objects
+                    )
+                    write(f"Validated records: {len(records)}")
+                    for warning in inventory.warnings:
+                        write(f"Warning: {warning}")
+                    actor = _prompt_nonempty(
+                        "Imported by/operator: ", input_fn=read, output_fn=write
+                    )
+                    confirmation = read(
+                        f"Type IMPORT to persist {len(records)} {label} records: "
+                    ).strip()
+                    if confirmation != "IMPORT":
+                        write("Inventory import cancelled; no assets were changed.")
+                        continue
+                    imported = importer(
+                        active_engagement.engagement_id,
+                        inventory,
+                        source_name=source_name,
+                        created_by=actor,
+                    )
+                    if choice == "10":
+                        imported["rbac_analysis"] = rbac
+                    write(
+                        f"Recorded {imported.get('asset_observations', 0)} asset observations "
+                        f"and {imported.get('relationships_created', 0)} relationships."
+                    )
+                    write(f"Import ID: {imported.get('import_id', 'recorded')}")
+                    write(
+                        f"Normalized artifact SHA-256: "
+                        f"{imported.get('artifact_sha256', 'recorded')}"
+                    )
+                    if choice == "10":
+                        write("RBAC analysis is a review signal, not proof of exploitability.")
+                    for warning in imported.get("warnings", []):
+                        write(f"Warning: {warning}")
                 if choice == "1":
                     if not items:
                         write("No assets are linked to this Engagement.")
