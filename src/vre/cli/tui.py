@@ -23,6 +23,7 @@ from textual.widgets import (
 )
 
 from vre.application.context import WorkspaceContextService
+from vre.application.preferences import WorkspacePreferencesStore
 from vre.storage import (
     create_engagement,
     create_project,
@@ -150,8 +151,6 @@ class OperatorWorkspaceApp(App[None]):
         super().__init__()
         self.context_service = context_service or WorkspaceContextService()
         if preferences_store is None:
-            from vre.application.preferences import WorkspacePreferencesStore
-
             preferences_store = WorkspacePreferencesStore()
         self.preferences_store = preferences_store
         try:
@@ -695,10 +694,12 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Engagement')}: {selected.engagement.name}\n"
             f"{self._tr('Status')}: {selected.engagement.status}\n"
             f"{self._tr('Objective')}: {selected.engagement.objective or '—'}\n"
-            f"{self._tr('Assessment profile')}: {self._tr(selected.engagement.assessment_profile)}\n"
+            f"{self._tr('Assessment profile')}: "
+            f"{self._tr(selected.engagement.assessment_profile)}\n"
             f"{self._tr('Operating mode')}: {self._tr(selected.engagement.operating_mode)}\n"
             f"{self._tr('Scope mode')}: {self._tr(selected.engagement.scope_mode)}\n"
-            f"{self._tr('Execution impact')}: {self._tr(selected.engagement.execution_impact_profile)}"
+            f"{self._tr('Execution impact')}: "
+            f"{self._tr(selected.engagement.execution_impact_profile)}"
         )
         self._set_notice(f"{self._tr('Created and selected engagement')}: {engagement.name}")
 

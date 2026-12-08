@@ -246,7 +246,9 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
             objective_input = app.query_one("#engagement-objective", Input)
             objective_input.focus()
             await pilot.press("V", "a", "l", "i", "d", "a", "t", "e")
-            app._create_engagement()
+            save_button = app.query_one("#engagement-save", Button)
+            save_button.focus()
+            await pilot.press("enter")
             await pilot.pause()
             assert created == [
                 (
