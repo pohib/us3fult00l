@@ -156,6 +156,27 @@ _RU = {
     "completed": "Завершена", "critical": "Критическая", "high": "Высокая",
     "medium": "Средняя", "low": "Низкая",
     "Scanner evidence artifacts": "Артефакты сканирования",
+    "Edit Stealth Strategy": "Изменить стратегию скрытности",
+    "Save Stealth Strategy": "Сохранить стратегию скрытности",
+    "Stealth Strategy history": "История стратегии скрытности",
+    "Stealth Strategy profile": "Профиль стратегии скрытности",
+    "Execution approach": "Подход к выполнению",
+    "Request rate per second": "Частота запросов в секунду",
+    "Maximum concurrency": "Максимальная параллельность",
+    "Collection depth": "Глубина сбора данных",
+    "Retry budget": "Лимит повторных попыток",
+    "Scheduling windows (comma-separated)": "Окна выполнения (через запятую)",
+    "Are defenders informed?": "Защитники уведомлены?",
+    "Expected telemetry (comma-separated)": "Ожидаемая телеметрия (через запятую)",
+    "Detection objectives (comma-separated)": "Цели проверки обнаружения (через запятую)",
+    "Stop conditions (comma-separated)": "Условия остановки (через запятую)",
+    "Recovery plan": "План восстановления",
+    "Pause between phases": "Пауза между этапами",
+    "Reason for strategy change": "Причина изменения стратегии",
+    "Strategy changes require a reason.": "Укажите причину изменения стратегии.",
+    "Select an active Engagement before editing its strategy.": "Выберите активную кампанию для изменения стратегии.",
+    "Stealth Strategy could not be updated: ": "Не удалось обновить стратегию скрытности: ",
+    "Stealth Strategy updated to version ": "Стратегия скрытности обновлена до версии ",
 }
 class OperatorWorkspaceApp(App[None]):
     """Native terminal workspace; workflows are migrated screen by screen."""
@@ -448,37 +469,37 @@ class OperatorWorkspaceApp(App[None]):
                         )
                         yield Button("Edit Stealth Strategy", id="engagement-strategy-edit", disabled=True)
                     with Vertical(id="engagement-strategy-form", classes="editor hidden"):
-                        yield Label("Stealth Strategy profile")
+                        yield Label(self._tr("Stealth Strategy profile"), id="strategy-profile-label")
                         yield Select([(x.replace("_", " ").title(), x) for x in ("standard", "low_observability", "controlled_detection_validation")], value="standard", allow_blank=False, id="strategy-profile")
-                        yield Label("Execution approach")
+                        yield Label(self._tr("Execution approach"), id="strategy-execution-label")
                         yield Select([(x.replace("_", " ").title(), x) for x in ("simulation", "controlled_validation", "analysis")], value="controlled_validation", allow_blank=False, id="strategy-execution")
-                        yield Label("Request rate per second")
+                        yield Label(self._tr("Request rate per second"), id="strategy-rate-label")
                         yield Input(value="5", id="strategy-rate")
-                        yield Label("Maximum concurrency")
+                        yield Label(self._tr("Maximum concurrency"), id="strategy-concurrency-label")
                         yield Input(value="1", id="strategy-concurrency")
-                        yield Label("Collection depth")
+                        yield Label(self._tr("Collection depth"), id="strategy-depth-label")
                         yield Select([(x.title(), x) for x in ("minimal", "standard", "comprehensive")], value="standard", allow_blank=False, id="strategy-depth")
-                        yield Label("Retry budget")
+                        yield Label(self._tr("Retry budget"), id="strategy-retries-label")
                         yield Input(value="2", id="strategy-retries")
-                        yield Label("Scheduling windows (comma-separated)")
+                        yield Label(self._tr("Scheduling windows (comma-separated)"), id="strategy-windows-label")
                         yield Input(id="strategy-windows")
-                        yield Label("Are defenders informed?")
+                        yield Label(self._tr("Are defenders informed?"), id="strategy-defenders-label")
                         yield Select([("Unknown", "unknown"), ("Yes", "true"), ("No", "false")], value="unknown", allow_blank=False, id="strategy-defenders")
-                        yield Label("Expected telemetry (comma-separated)")
+                        yield Label(self._tr("Expected telemetry (comma-separated)"), id="strategy-telemetry-label")
                         yield Input(id="strategy-telemetry")
-                        yield Label("Detection objectives (comma-separated)")
+                        yield Label(self._tr("Detection objectives (comma-separated)"), id="strategy-objectives-label")
                         yield Input(id="strategy-objectives")
-                        yield Label("Stop conditions (comma-separated)")
+                        yield Label(self._tr("Stop conditions (comma-separated)"), id="strategy-stop-conditions-label")
                         yield Input(id="strategy-stop-conditions")
-                        yield Label("Recovery plan")
+                        yield Label(self._tr("Recovery plan"), id="strategy-recovery-label")
                         yield Input(id="strategy-recovery")
-                        yield Label("Pause between phases")
+                        yield Label(self._tr("Pause between phases"), id="strategy-phase-pause-label")
                         yield Select([("No", "false"), ("Yes", "true")], value="false", allow_blank=False, id="strategy-phase-pause")
                         yield Input(placeholder="Reason for strategy change", id="strategy-reason")
                         with Horizontal():
                             yield Button("Save Stealth Strategy", id="strategy-save", variant="success")
                             yield Button(self._tr("Cancel"), id="strategy-cancel")
-                    yield Label("Stealth Strategy history", id="strategy-history-title", classes="section-title")
+                    yield Label(self._tr("Stealth Strategy history"), id="strategy-history-title", classes="section-title")
                     yield DataTable(id="strategy-history-table")
                     with Vertical(
                         id="engagement-form", classes="editor hidden"
@@ -954,6 +975,23 @@ class OperatorWorkspaceApp(App[None]):
             "Objective (optional)"
         )
         self.query_one("#strategy-reason", Input).placeholder = self._tr("Reason for strategy change")
+        for widget_id, label in {
+            "strategy-history-title": "Stealth Strategy history",
+            "strategy-profile-label": "Stealth Strategy profile",
+            "strategy-execution-label": "Execution approach",
+            "strategy-rate-label": "Request rate per second",
+            "strategy-concurrency-label": "Maximum concurrency",
+            "strategy-depth-label": "Collection depth",
+            "strategy-retries-label": "Retry budget",
+            "strategy-windows-label": "Scheduling windows (comma-separated)",
+            "strategy-defenders-label": "Are defenders informed?",
+            "strategy-telemetry-label": "Expected telemetry (comma-separated)",
+            "strategy-objectives-label": "Detection objectives (comma-separated)",
+            "strategy-stop-conditions-label": "Stop conditions (comma-separated)",
+            "strategy-recovery-label": "Recovery plan",
+            "strategy-phase-pause-label": "Pause between phases",
+        }.items():
+            self.query_one(f"#{widget_id}", Label).update(self._tr(label))
         for widget_id, label in {
             "scope-title": "Scope", "assets-title": "Assets & Evidence",
             "findings-title": "Findings", "recommendations-title": "Recommendations",
