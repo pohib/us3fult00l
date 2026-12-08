@@ -99,7 +99,7 @@ UX-CLI-5 adds the following native Textual workflows on top of the earlier guide
 | Reports & History | Engagement-scoped/global saved-report listing, source provenance and SHA-256, result details, and two-report comparison across normalized report collections |
 | Timeline | Active-Engagement event list, bounded limit (1–500), event detail/provenance view |
 | Knowledge Base | Offline category browsing, local search, article reader, source records, and corpus validation |
-| Settings | Persisted language, automatic/dark/light theme, and detailed/compact result density; existing schema-v1 settings remain compatible |
+| Settings | Persisted language, default/dark/light theme, and detailed/compact result density; existing schema-v1 settings remain compatible |
 | Diagnostics | Read-only Python/platform/terminal/color, database configuration/connectivity, pg_dump, Knowledge Base, and adapter-registry checks; no secret values displayed |
 | Backups | PostgreSQL custom-format backup with explicit BACKUP confirmation, credentials kept out of argv, incomplete-output cleanup, and pg_restore archive-list verification |
 | Adapter inventory | Registered integration maturity, execution-adapter flag, declared actions/platforms, and local executable discovery; no unsupported enable/disable control is fabricated |
