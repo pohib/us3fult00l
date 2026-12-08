@@ -1037,3 +1037,85 @@ def test_workspace_history_can_toggle_between_engagement_and_global_reports() ->
     assert any("Showing reports across all Engagements" in line for line in output)
     assert any("Saved reports: 1" in line for line in output)
     assert any("Saved reports: 2" in line for line in output)
+
+
+def test_assets_workspace_imports_docker_container_inventory_from_paste() -> None:
+    import json
+
+    from vre.storage import list_assets
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    container = {
+        "Id": "a" * 64,
+        "Name": "/workspace-api",
+        "Image": "sha256:" + "b" * 64,
+        "Config": {"Image": "example.test/api:1"},
+        "State": {"Status": "running"},
+    }
+    raw = json.dumps([container])
+    output: list[str] = []
+    answers = iter([
+        "5", "8", "2", raw, ".end", "operator", "IMPORT", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assets = list_assets(engagement.engagement_id)
+    assert any(item["asset"].asset_type == "container" for item in assets)
+    assert any("Original source SHA-256:" in line for line in output)
+    assert any("Imported" in line and "relationships" in line for line in output)
+
+
+def test_assets_workspace_imports_kubernetes_inventory_with_explicit_cluster() -> None:
+    import json
+
+    from vre.storage import list_assets
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    payload = [{
+        "apiVersion": "v1",
+        "kind": "Node",
+        "metadata": {
+            "uid": "11111111-1111-4111-8111-111111111111",
+            "name": "worker-01",
+        },
+        "spec": {"providerID": "test://worker-01"},
+    }]
+    output: list[str] = []
+    answers = iter([
+        "5", "10", "cluster-prod", "Production cluster",
+        "2", json.dumps(payload), ".end", "operator", "IMPORT", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assets = list_assets(engagement.engagement_id)
+    assert any(item["asset"].asset_type == "kubernetes_cluster" for item in assets)
+    assert any("RBAC review:" in line for line in output)
+    assert any("Original source SHA-256:" in line for line in output)
+
+
+def test_assets_workspace_cancelled_inventory_import_does_not_mutate_assets() -> None:
+    import json
+
+    from vre.storage import list_assets
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    raw = json.dumps([{
+        "Id": "c" * 64,
+        "Name": "/cancelled",
+        "Image": "sha256:" + "d" * 64,
+        "Config": {"Image": "example.test/cancelled:1"},
+        "State": {"Status": "exited"},
+    }])
+    answers = iter(["5", "8", "2", raw, ".end", "operator", "NO", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=lambda _line: None,
+    )
+
+    assert list_assets(engagement.engagement_id) == []

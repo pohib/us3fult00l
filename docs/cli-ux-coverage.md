@@ -25,7 +25,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `context` | `show`, `use`, `clear` | Partial: restored/current context display and clear; selection is available indirectly through Project/Engagement pickers; no dedicated searchable context switcher |
 | `projects` | `create`, `list`, `show`, `set-status` | Guided: create, list, select, details, archive with confirmation and active-context cleanup |
 | `engagements` | `create`, `set-stealth-strategy`, `stealth-history`, `list`, `show`, `set-status` | Guided: create/list/select, campaign setup, details, status changes with confirmation, Stealth Strategy editing and history |
-| `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Partial: guided add with provenance, list, detail, observation history, evidence-backed relationship creation, per-asset relationship inspection, and Engagement-wide relationship listing; imports and Kubernetes analysis remain explicit-only |
+| `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Partial: guided manual assets/observations/relationships plus Docker container, Docker image and Kubernetes inventory import from file or paste; Kubernetes imports require explicit cluster identity and include RBAC review; Kubernetes snapshot/audit assessment and advanced inventory operations remain explicit-only |
 | `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Partial: guided creation with generated/optional idempotency key and JSON-object validation, task list/detail, operator-safe start/approve/cancel/retry transitions, immutable event history, and artifact metadata; worker-owned dispatch/completion and artifact download remain explicit/worker-only |
 | `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Partial: guided single-inclusion policy authoring, current policy, immutable history, persisted evaluation and decision history; advanced multi-rule editing remains explicit-only |
 | `worker` | Worker execution/operation controls and diagnostics | Not surfaced |
@@ -45,7 +45,7 @@ Implemented in `src/vre/cli/workspace.py`:
 - Guided Engagement setup for Assessment Profile (Black-box, Gray-box, White-box, Hybrid), Operating Mode, Scope Mode, Execution-Impact Profile, lifecycle entry point, and the current Stealth Strategy fields.
 - Search the tool catalog by name/ID/domain/action/platform/import format and inspect declared integration/adapter capabilities.
 - Manage Scope through a guided policy editor, current-policy view, immutable version history, target/action evaluation, and persisted decision history.
-- Manage engagement assets through guided identity creation with provenance, listing, detail inspection, and observation history.
+- Manage engagement assets through guided identity creation, observations and evidence-backed relationships; import Docker container/image and Kubernetes inventories from file or paste with source SHA-256, operator confirmation, warnings and Kubernetes RBAC review.
 - Manage tasks through a guided Task Manager: creation always invokes persisted Scope/impact preflight, generated idempotency keys avoid routine UUID handling, operator transitions are limited to valid human actions, and event/artifact metadata is inspectable.
 - Review Findings and Recommendations, inspect details, and update supported lifecycle statuses.
 - Browse the Engagement Timeline, inspect event details, and adjust the result limit.
