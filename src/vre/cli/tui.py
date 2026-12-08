@@ -781,7 +781,11 @@ class OperatorWorkspaceApp(App[None]):
             return
         self.active_project = selected_project
         self.active_engagement = selected_engagement
-        self.selected_engagement_id = None
+        self.selected_engagement_id = (
+            str(selected_engagement.engagement_id)
+            if selected_engagement is not None
+            else None
+        )
         self.editing_project_id = None
         self._update_context_label()
         self.query_one("#project-name", Input).value = ""
@@ -793,7 +797,9 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_projects()
         self._refresh_engagements()
         self._refresh_dashboard()
-        self._render_project_details(selected.project)
+        self._render_project_details(selected_project)
+        if selected_engagement is not None:
+            self._render_engagement_details(selected_project, selected_engagement)
 
     def _archive_active_project(self) -> None:
         if self.active_project is None:
@@ -915,7 +921,7 @@ class OperatorWorkspaceApp(App[None]):
         self._update_context_label()
         self._refresh_engagements()
         self._refresh_dashboard()
-        self._render_engagement_details(selected.project, selected.engagement)
+        self._render_engagement_details(selected_project, selected_engagement)
         notice = "Engagement updated" if editing_id else "Created and selected engagement"
         self._set_notice(f"{self._tr(notice)}: {engagement.name}")
 

@@ -441,6 +441,18 @@ def test_textual_project_metadata_edit_uses_shared_updater_and_refreshes_context
         )
         context = _ContextService({project.project_id: project})
         context.project = project
+        engagement = SimpleNamespace(
+            engagement_id="engagement-active-during-project-edit",
+            project_id=project.project_id,
+            name="Active engagement",
+            status="active",
+            objective="Keep this context active",
+            assessment_profile="black_box",
+            operating_mode="manual",
+            scope_mode="scoped",
+            execution_impact_profile="passive",
+        )
+        context.engagement = engagement
         updates = []
 
         def update_project(project_id, name, description):
@@ -471,6 +483,11 @@ def test_textual_project_metadata_edit_uses_shared_updater_and_refreshes_context
                 ("project-edit-1", "After edit", "Updated description")
             ]
             assert app.active_project.name == "After edit"
+            assert app.active_engagement is engagement
+            assert (
+                app.selected_engagement_id
+                == "engagement-active-during-project-edit"
+            )
             assert app.query_one("#project-details", Static).render().plain.startswith(
                 "After edit"
             )
