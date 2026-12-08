@@ -69,7 +69,9 @@ Neither surface is allowed to be a second-class implementation. Interactive acti
 - The CLI presentation layer calls shared application services/Core APIs; it does not directly implement planner logic, policy checks, task transitions, or persistence.
 - Extract application services where the current monolithic CLI dispatcher prevents reuse. GUI and CLI call these services; neither calls the other.
 - Interactive UI dependencies are presentation-only and optional to Core imports. Headless commands, API, Worker, and Core remain usable without a TTY or GUI/display server.
-- Evaluate a maintained terminal UI framework (Textual is the leading candidate) against Windows/Kali compatibility, keyboard navigation, accessibility, packaging size, testability, and graceful plain-terminal fallback before locking the dependency.
+- **Textual is the required framework for the interactive Operator Workspace.** Do not treat the current `input()`-driven menu as the final TUI or mark a feature as UX-CLI complete merely because it is reachable through numbered prompts. The full-screen workspace must use native Textual screens, containers, tables/lists, forms, status bars, modals, focus management, reactive refresh, and keyboard bindings. The explicit argparse CLI remains a separate interface.
+- Textual input must provide correct Backspace/Delete behavior, cursor movement, selection/editing, paste, multiline editing where needed, and visible focus/validation states. Raw control sequences such as `^H` must never be shown as ordinary input. Navigation must support arrows, Enter, Escape/Back, and discoverable shortcuts; color and semantic styling must respect NO_COLOR and terminal capability.
+- Port existing Core-backed workflows into Textual screens incrementally while preserving their shared application services. A temporary compatibility adapter may keep an unported workflow available, but it must be visibly marked as legacy and cannot satisfy TUI parity or release acceptance.
 - Keep the explicit command interface backward compatible while the interactive workspace is introduced. Deprecate only through a documented migration period.
 - Never construct shell command strings for tool execution. Interactive actions submit validated typed inputs to Core and adapters.
 
@@ -81,8 +83,10 @@ Neither surface is allowed to be a second-class implementation. Interactive acti
 4. Core Planner entry-point selection, tool selection, missing-evidence follow-up, plan inspection, and Task Manager handoff work from the interactive CLI.
 5. Task state/progress/events/artifacts remain consistent across interactive CLI, explicit commands, GUI, and API.
 6. Scope, permissions, impact, approval, Stealth Strategy, audit, and emergency-stop behavior are enforced by shared Core services in both interactive and non-interactive modes.
-7. Automated tests cover navigation, keyboard/input validation, context persistence/isolation, cancellation/back behavior, TTY detection, non-TTY fallback, and Core state parity.
-8. Clean-install tests cover Windows and Kali terminal environments; headless operation does not require GUI packages, a display server, or an API listener.
+7. Automated tests cover navigation, keyboard/input validation (including Backspace/Delete and paste), context persistence/isolation, cancellation/back behavior, TTY detection, non-TTY fallback, and Core state parity.
+8. The interactive workspace is a real Textual application rather than a line-oriented `input()` loop; visual hierarchy, focus, responsive layout, modal/form behavior, and error presentation are covered by Textual pilot tests.
+9. A workflow is counted as UX-CLI parity only after its Textual screen supports the same Core-backed actions, validation, cancellation, and result inspection as the explicit CLI.
+10. Clean-install tests cover Windows and Kali terminal environments; headless operation does not require GUI packages, a display server, or an API listener.
 
 ## Delivery sequence
 
@@ -94,6 +98,10 @@ Neither surface is allowed to be a second-class implementation. Interactive acti
 - **CLI-UX-6 — Parity and release:** GUI/CLI Core parity suite, accessibility/fallback, Windows/Kali packaging and clean-install qualification.
 
 No delivery gate is complete merely because a menu or screen renders. Each gate requires working Core-backed behavior, negative/boundary tests, documentation, and CI evidence.
+
+## TUI quality requirement — 2026-12-08
+
+The existing numbered-prompt workspace is a transitional workflow adapter, not the finished TUI. It does not satisfy the visual, keyboard-editing, focus, or navigation requirements above and must not be described as a completed UX-CLI. Textual is selected as the implementation framework. Feature-parity accounting must distinguish Core workflow coverage from native TUI completion; a numbered menu entry alone is not evidence of TUI parity.
 
 ## Verified foundation status — 2026-12-07
 
