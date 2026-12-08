@@ -1631,7 +1631,8 @@ class OperatorWorkspaceApp(App[None]):
                 requirement = requirements[index]
                 field.display = True
                 field.placeholder = (
-                    f"{requirement['key']}: {requirement['description']}"
+                    f"{self._tr(str(requirement['key']))}: "
+                    f"{self._tr(str(requirement['description']))}"
                 )
             else:
                 field.value = ""
@@ -1982,10 +1983,10 @@ class OperatorWorkspaceApp(App[None]):
                 continue
             table.add_row(
                 item.display_name,
-                item.integration_level,
-                "Yes" if item.execution_adapter else "No",
-                ", ".join(item.domains),
-                ", ".join(item.supported_platforms),
+                self._tr(item.integration_level),
+                self._tr("Yes") if item.execution_adapter else self._tr("No"),
+                ", ".join(self._tr(value) for value in item.domains),
+                ", ".join(self._tr(value) for value in item.supported_platforms),
                 key=item.tool_id,
             )
         self.query_one("#tools-nmap-prepare", Button).disabled = (
