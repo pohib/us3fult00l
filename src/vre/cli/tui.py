@@ -765,7 +765,8 @@ class OperatorWorkspaceApp(App[None]):
             self.active_engagement is None
             or self.active_engagement.status != "active"
         )
-        self._refresh_stealth_history()
+        if self.query_one("#engagements-view").display:
+            self._refresh_stealth_history()
         if self.active_project is None:
             self.query_one("#engagement-details", Static).update(
                 self._tr("Select a Project before managing its Engagements.")
