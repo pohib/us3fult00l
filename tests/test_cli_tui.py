@@ -2350,6 +2350,7 @@ def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
             ),
         )
         async with app.run_test(size=(150, 65)) as pilot:
+            assert app.theme == "aptt-dark"
             await pilot.press("s")
             await pilot.pause()
             app.query_one("#settings-theme", Select).value = "light"
@@ -2424,3 +2425,38 @@ def test_aptt_tui_uses_red_team_visual_system() -> None:
     assert "DataTable > .datatable--cursor" in css
     assert "Input:focus, Select:focus" in css
     assert "border: round $accent" in css
+
+
+def test_explicit_cli_command_families_have_tui_coverage() -> None:
+    from argparse import _SubParsersAction
+
+    from vre.main import _build_parser
+
+    parser = _build_parser()
+    command_action = next(
+        action for action in parser._actions
+        if isinstance(action, _SubParsersAction) and action.dest == "command"
+    )
+    coverage = {
+        "kb": "guided",
+        "analyze": "guided",
+        "history": "guided",
+        "timeline": "guided",
+        "findings": "guided",
+        "recommendations": "guided",
+        "operations": "guided",
+        "tools": "guided",
+        "context": "guided",
+        "projects": "guided",
+        "engagements": "guided",
+        "assets": "partial",
+        "tasks": "guided",
+        "scope": "guided",
+        "worker": "operational",
+        "serve": "operational",
+    }
+    assert set(command_action.choices) == set(coverage)
+    assert set(coverage.values()) <= {"guided", "partial", "operational"}
+    assert coverage["assets"] == "partial"
+    assert coverage["worker"] == "operational"
+    assert coverage["serve"] == "operational"
