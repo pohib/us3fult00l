@@ -87,3 +87,32 @@ def create_postgres_backup(
     finally:
         if not completed and target.exists():
             target.unlink()
+
+
+def verify_postgres_backup(
+    source: str | Path,
+    *,
+    executable: str | None = None,
+    runner: Any = subprocess.run,
+) -> Path:
+    """Verify a custom-format dump's archive directory using pg_restore --list."""
+    archive = Path(source).expanduser()
+    if not archive.is_file() or archive.stat().st_size == 0:
+        raise BackupError(f"Backup file does not exist or is empty: {archive}")
+    command_name = executable or shutil.which("pg_restore")
+    if not command_name:
+        raise BackupError("pg_restore was not found. Install PostgreSQL client tools.")
+    try:
+        result = runner(
+            [command_name, "--list", str(archive)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or "pg_restore could not read the archive").strip()
+            raise BackupError(f"Backup verification failed: {detail[:1000]}")
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BackupError(f"Could not verify the backup: {exc}") from exc
+    return archive.resolve()
