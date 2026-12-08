@@ -959,7 +959,7 @@ def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() ->
             assert target.value == "asset-target"
             app.query_one("#asset-relationship-source", Input).value = "nmap"
             app.query_one("#asset-relationship-ref", Input).value = "scan:host-a"
-            await app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#main").scroll_end(animate=False)
             await pilot.pause()
             await pilot.click("#asset-relationship-save")
             await pilot.pause()
