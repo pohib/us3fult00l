@@ -5,8 +5,17 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 _SUPPORTED_LANGUAGES = {"en", "ru"}
+_SUPPORTED_THEMES = {"auto", "dark", "light"}
+_SUPPORTED_OUTPUT_STYLES = {"detailed", "compact"}
+_DEFAULTS = {
+    "schema_version": 1,
+    "language": "en",
+    "theme": "auto",
+    "output_style": "detailed",
+}
 
 
 class WorkspacePreferencesStore:
@@ -26,29 +35,66 @@ class WorkspacePreferencesStore:
             root = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
         return root / "aptt" / "settings.json"
 
-    def load_language(self) -> str:
+    def load_preferences(self) -> dict[str, str]:
         if not self.path.exists():
-            return "en"
+            return {
+                "language": "en",
+                "theme": "auto",
+                "output_style": "detailed",
+            }
         try:
             payload = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"Cannot read APTT settings at {self.path}: {exc}") from exc
         if not isinstance(payload, dict) or payload.get("schema_version") != 1:
             raise ValueError("Unsupported or malformed APTT settings file.")
-        language = payload.get("language", "en")
-        if not isinstance(language, str) or language not in _SUPPORTED_LANGUAGES:
-            raise ValueError(f"Unsupported workspace language: {language}")
-        return language
+        values = {
+            "language": payload.get("language", "en"),
+            "theme": payload.get("theme", "auto"),
+            "output_style": payload.get("output_style", "detailed"),
+        }
+        if values["language"] not in _SUPPORTED_LANGUAGES:
+            raise ValueError(f"Unsupported workspace language: {values['language']}")
+        if values["theme"] not in _SUPPORTED_THEMES:
+            raise ValueError(f"Unsupported workspace theme: {values['theme']}")
+        if values["output_style"] not in _SUPPORTED_OUTPUT_STYLES:
+            raise ValueError(f"Unsupported output style: {values['output_style']}")
+        return {key: str(value) for key, value in values.items()}
+
+    def load_language(self) -> str:
+        return self.load_preferences()["language"]
 
     def save_language(self, language: str) -> None:
-        if not isinstance(language, str) or language not in _SUPPORTED_LANGUAGES:
-            raise ValueError(f"Unsupported workspace language: {language}")
+        self.save_preferences(language=language)
+
+    def save_preferences(
+        self,
+        *,
+        language: str | None = None,
+        theme: str | None = None,
+        output_style: str | None = None,
+    ) -> None:
+        current = self.load_preferences()
+        updated: dict[str, Any] = {
+            **current,
+            "language": current["language"] if language is None else language,
+            "theme": current["theme"] if theme is None else theme,
+            "output_style": (
+                current["output_style"] if output_style is None else output_style
+            ),
+        }
+        if updated["language"] not in _SUPPORTED_LANGUAGES:
+            raise ValueError(f"Unsupported workspace language: {updated['language']}")
+        if updated["theme"] not in _SUPPORTED_THEMES:
+            raise ValueError(f"Unsupported workspace theme: {updated['theme']}")
+        if updated["output_style"] not in _SUPPORTED_OUTPUT_STYLES:
+            raise ValueError(f"Unsupported output style: {updated['output_style']}")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_name(f".{self.path.name}.tmp")
         try:
             temporary.write_text(
                 json.dumps(
-                    {"schema_version": 1, "language": language},
+                    {"schema_version": 1, **updated},
                     indent=2,
                     sort_keys=True,
                 ) + "\n",
