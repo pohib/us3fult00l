@@ -584,18 +584,20 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                     await pilot.pause()
                 assert app.screen.id == "_default"
 
-            # A locale refresh must safely close a Select's temporary
-            # CommandPalette instead of querying workspace widgets on it.
+            # Textual 8 renders Select menus as an in-widget overlay rather
+            # than a separate CommandPalette screen. Language changes must
+            # collapse that overlay without changing the selected value.
+            profile = app.query_one("#engagement-profile", Select)
             await pilot.click("#engagement-profile")
             await pilot.pause()
-            assert type(app.screen).__name__ == "CommandPalette"
+            assert profile.expanded
             app._change_language("en")
             await pilot.pause()
             assert app.screen.id == "_default"
+            assert not profile.expanded
             assert app.language == "en"
             assert store.load_language() == "en"
             assert app.query_one("#language-en", Button).variant == "primary"
-            profile = app.query_one("#engagement-profile", Select)
             assert profile.value == "gray_box"
             await pilot.click("#engagement-profile")
             await pilot.pause()
