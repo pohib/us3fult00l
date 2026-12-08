@@ -791,7 +791,9 @@ def test_textual_scope_policy_editor_saves_version_and_records_decision() -> Non
         def record(request, *, created_by):
             decision = SimpleNamespace(
                 decision_id=str(uuid4()), target=request.target,
-                action=request.action, allowed=True, reason="Target, action, and time window are permitted.",
+                action=request.action,
+                allowed=True,
+                reason="Target, action, and time window are permitted.",
             )
             decisions.append((request, created_by, decision))
             return decision
@@ -814,7 +816,9 @@ def test_textual_scope_policy_editor_saves_version_and_records_decision() -> Non
             now = datetime.now(UTC)
             app.query_one("#scope-inclusion", Input).value = "example.org"
             app.query_one("#scope-reason", Input).value = "Approved campaign boundary"
-            app.query_one("#scope-valid-from", Input).value = (now - timedelta(minutes=1)).isoformat()
+            app.query_one("#scope-valid-from", Input).value = (
+                now - timedelta(minutes=1)
+            ).isoformat()
             app.query_one("#scope-valid-until", Input).value = (now + timedelta(days=2)).isoformat()
             await pilot.click("#scope-save")
             await pilot.pause()
@@ -851,7 +855,11 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
                 source_ref=None, confidence=kwargs["confidence"],
                 observed_at="2026-12-08T00:00:00Z", created_by=kwargs["created_by"],
             )
-            assets.append({"asset": asset, "observation_count": 1, "latest_observed_at": observation.observed_at})
+            assets.append({
+                "asset": asset,
+                "observation_count": 1,
+                "latest_observed_at": observation.observed_at,
+            })
             observations.append(observation)
             return asset, observation
 
@@ -1050,18 +1058,35 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
             await pilot.click("#nav-scope")
             assert app.query_one("#scope-title", Label).render().plain == "Область тестирования"
             assert app.query_one("#scope-kind-label", Label).render().plain == "Тип включения"
-            assert app.query_one("#scope-inclusion", Input).placeholder == "Правила включения через ;"
-            assert app.query_one("#scope-ports", Input).placeholder.startswith("Порты для всех правил")
+            assert (
+                app.query_one("#scope-inclusion", Input).placeholder
+                == "Правила включения через ;"
+            )
+            assert app.query_one("#scope-ports", Input).placeholder.startswith(
+                "Порты для всех правил"
+            )
             await pilot.click("#nav-assets")
-            assert app.query_one("#evidence-artifacts-title", Label).render().plain == "Артефакты сканирования"
-            assert app.query_one("#evidence-file", Input).placeholder == "Путь к файлу результатов сканирования"
+            assert (
+                app.query_one("#evidence-artifacts-title", Label).render().plain
+                == "Артефакты сканирования"
+            )
+            assert (
+                app.query_one("#evidence-file", Input).placeholder
+                == "Путь к файлу результатов сканирования"
+            )
             await pilot.click("#nav-findings")
             assert app.query_one("#findings-title", Label).render().plain == "Уязвимости"
             await pilot.click("#nav-recommendations")
             assert app.query_one("#recommendations-title", Label).render().plain == "Рекомендации"
             await pilot.click("#nav-engagements")
-            assert app.query_one("#strategy-profile-label", Label).render().plain == "Профиль стратегии скрытности"
-            assert app.query_one("#strategy-history-title", Label).render().plain == "История стратегии скрытности"
+            assert (
+                app.query_one("#strategy-profile-label", Label).render().plain
+                == "Профиль стратегии скрытности"
+            )
+            assert (
+                app.query_one("#strategy-history-title", Label).render().plain
+                == "История стратегии скрытности"
+            )
 
     asyncio.run(scenario())
 
