@@ -53,7 +53,10 @@ class WorkspacePreferencesStore:
             "theme": payload.get("theme", "auto"),
             "output_style": payload.get("output_style", "detailed"),
         }
-        if not isinstance(values["language"], str) or values["language"] not in _SUPPORTED_LANGUAGES:
+        if (
+            not isinstance(values["language"], str)
+            or values["language"] not in _SUPPORTED_LANGUAGES
+        ):
             raise ValueError(f"Unsupported workspace language: {values['language']}")
         if not isinstance(values["theme"], str) or values["theme"] not in _SUPPORTED_THEMES:
             raise ValueError(f"Unsupported workspace theme: {values['theme']}")
@@ -86,7 +89,10 @@ class WorkspacePreferencesStore:
                 current["output_style"] if output_style is None else output_style
             ),
         }
-        if not isinstance(updated["language"], str) or updated["language"] not in _SUPPORTED_LANGUAGES:
+        if (
+            not isinstance(updated["language"], str)
+            or updated["language"] not in _SUPPORTED_LANGUAGES
+        ):
             raise ValueError(f"Unsupported workspace language: {updated['language']}")
         if not isinstance(updated["theme"], str) or updated["theme"] not in _SUPPORTED_THEMES:
             raise ValueError(f"Unsupported workspace theme: {updated['theme']}")
