@@ -98,15 +98,24 @@ def run_interactive_workspace(
     context_service = WorkspaceContextService()
     registry = create_default_tool_registry()
 
-    def persist_context() -> None:
-        context_service.save(
-            WorkspaceContext(
-                project_id=active_project.project_id if active_project else None,
-                engagement_id=(
-                    active_engagement.engagement_id if active_engagement else None
-                ),
+    def persist_context() -> bool:
+        try:
+            context_service.save(
+                WorkspaceContext(
+                    project_id=active_project.project_id if active_project else None,
+                    engagement_id=(
+                        active_engagement.engagement_id if active_engagement else None
+                    ),
+                )
             )
-        )
+        except OSError as exc:
+            write(
+                "The operation succeeded, but the active workspace context could not "
+                f"be saved ({exc}). Check the configured APTT context directory "
+                "permissions; the selection remains active for this session."
+            )
+            return False
+        return True
 
     try:
         restored = context_service.restore()
@@ -114,9 +123,13 @@ def run_interactive_workspace(
         active_engagement = restored.engagement
         if restored.notice:
             write(restored.notice)
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         write(f"Workspace context could not be restored: {exc}")
-        context_service.clear()
+        if isinstance(exc, ValueError):
+            try:
+                context_service.clear()
+            except OSError as clear_error:
+                write(f"Could not clear the invalid workspace context: {clear_error}")
 
     def show_context() -> None:
         project_name = getattr(active_project, "name", None) or "Not selected"
@@ -183,7 +196,7 @@ def run_interactive_workspace(
                 project.project_id,
                 engagement.engagement_id if engagement else None,
             )
-        except ValueError as exc:
+        except (OSError, ValueError) as exc:
             write(f"Could not switch context: {exc}")
             return
         active_project = selected_context.project
