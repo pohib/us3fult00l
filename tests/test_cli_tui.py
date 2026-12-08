@@ -1387,3 +1387,136 @@ def test_textual_engagement_stealth_strategy_editor_versions_and_audits_changes(
             assert "Stealth Strategy updated to version 2" in app.notice
 
     asyncio.run(scenario())
+
+
+def test_native_inventory_workspace_imports_docker_container_inventory(tmp_path) -> None:
+    async def scenario() -> None:
+        source = tmp_path / "docker-inspect.json"
+        source.write_text("[]", encoding="utf-8")
+        inventory = SimpleNamespace(containers=[object()], source_sha256="a" * 64, warnings=[])
+        calls = []
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            asset_loader=lambda _engagement_id: [],
+            report_loader=lambda **_kwargs: [],
+            kubernetes_history_loader=lambda *_args, **_kwargs: [],
+            docker_container_importer=lambda engagement_id, parsed, **kwargs: (
+                calls.append((engagement_id, parsed, kwargs))
+                or {"container_count": 1, "asset_observations": 1,
+                    "relationships_created": 0, "source_sha256": "a" * 64}
+            ),
+        )
+        app.parse_docker_inspect_json = lambda raw: inventory if raw == "[]" else None
+        async with app.run_test(size=(150, 65)):
+            app._select_project("project-1")
+            app._select_engagement("engagement-1")
+            app.action_show_inventory()
+            app.query_one("#docker-container-file", Input).value = str(source)
+            app._import_docker_inventory(image=False)
+            assert calls == [(
+                "engagement-1", inventory,
+                {"source_name": str(source), "created_by": "operator"},
+            )]
+            assert "Docker containers imported: 1 records" in app.notice
+            assert app.query_one("#docker-container-file", Input).value == ""
+
+    asyncio.run(scenario())
+
+
+def test_native_inventory_workspace_reviews_and_imports_kubernetes_rbac(tmp_path) -> None:
+    async def scenario() -> None:
+        source = tmp_path / "kubernetes.json"
+        source.write_text("{}", encoding="utf-8")
+        inventory = SimpleNamespace(
+            cluster_id="cluster-prod", objects=[object(), object()], warnings=["unsupported kind"]
+        )
+        calls = []
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            asset_loader=lambda _engagement_id: [],
+            report_loader=lambda **_kwargs: [],
+            kubernetes_history_loader=lambda *_args, **_kwargs: [],
+            kubernetes_importer=lambda engagement_id, parsed, **kwargs: (
+                calls.append((engagement_id, parsed, kwargs))
+                or {"cluster_id": "cluster-prod", "object_count": 2,
+                    "source_sha256": "b" * 64, "asset_observations": 2,
+                    "relationships_created": 1, "warnings": ["unsupported kind"]}
+            ),
+        )
+        app.parse_kubernetes_inventory_json = lambda raw, **kwargs: inventory
+        app.summarize_kubernetes_privilege_analysis = lambda _inventory: {
+            "grant_count": 3, "privilege_path_count": 2
+        }
+        async with app.run_test(size=(150, 65)):
+            app._select_project("project-1")
+            app._select_engagement("engagement-1")
+            app.action_show_inventory()
+            app.query_one("#k8s-cluster-id", Input).value = "cluster-prod"
+            app.query_one("#k8s-inventory-file", Input).value = str(source)
+            app._review_kubernetes_rbac()
+            assert "grants: 3" in app.query_one("#k8s-rbac-summary", Static).render().plain
+            app._import_kubernetes_inventory()
+            assert calls == [(
+                "engagement-1", inventory,
+                {"source_name": str(source), "created_by": "operator"},
+            )]
+            summary = app.query_one("#k8s-rbac-summary", Static).render().plain
+            assert "candidate privilege paths: 2" in summary
+            assert "unsupported kind" in summary
+            assert "Kubernetes inventory imported: 2 objects" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_native_inventory_workspace_loads_integrity_checked_kubernetes_history() -> None:
+    async def scenario() -> None:
+        record = {
+            "analysis_id": "analysis-1",
+            "cluster_id": "cluster-prod",
+            "created_at": "2026-12-08T10:00:00+00:00",
+            "previous_captured_at": "2026-12-08T09:00:00+00:00",
+            "current_captured_at": "2026-12-08T10:00:00+00:00",
+            "analyzer_version": "1.0",
+            "created_by": "operator",
+        }
+        full_record = {
+            **record,
+            "analysis_sha256": "c" * 64,
+            "analysis": {
+                "workload_changes": {"count": 2},
+                "audit_analysis": {"event_count": 5, "correlation_count": 1},
+                "rbac_analysis": {"grant_count": 3, "privilege_path_count": 2},
+                "runtime_analysis": {"correlation_count": 1},
+            },
+        }
+        history_calls = []
+        detail_calls = []
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            kubernetes_history_loader=lambda engagement_id, **kwargs: (
+                history_calls.append((engagement_id, kwargs)) or [record]
+            ),
+            kubernetes_analysis_loader=lambda engagement_id, analysis_id: (
+                detail_calls.append((engagement_id, analysis_id)) or full_record
+            ),
+        )
+        async with app.run_test(size=(150, 65)):
+            app._select_project("project-1")
+            app._select_engagement("engagement-1")
+            app.action_show_inventory()
+            table = app.query_one("#k8s-history-table", DataTable)
+            assert table.row_count == 1
+            app._select_kubernetes_analysis("analysis-1")
+            details = app.query_one("#k8s-analysis-details", Static).render().plain
+            assert "Analysis SHA-256: " + "c" * 64 in details
+            assert "workload changes: 2" in details
+            assert history_calls == [("engagement-1", {"limit": 100})]
+            assert detail_calls == [("engagement-1", "analysis-1")]
+
+    asyncio.run(scenario())
