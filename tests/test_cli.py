@@ -290,7 +290,7 @@ def test_cli_launcher_environment_forces_interactive_workspace(monkeypatch) -> N
     called = []
     monkeypatch.setenv("APTT_INTERACTIVE", "1")
     monkeypatch.setattr(
-        "vre.cli.workspace.run_interactive_workspace",
+        "vre.cli.tui.run_textual_workspace",
         lambda: called.append(True),
     )
 
