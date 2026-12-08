@@ -1853,7 +1853,7 @@ class OperatorWorkspaceApp(App[None]):
              if item["operation_id"] == operation_id),
             None,
         )
-        if operation is None or not entry_point:
+        if operation is None or entry_point is Select.NULL:
             self._set_notice(self._tr("Choose an operation and a compatible entry point."))
             return
         inputs: dict[str, Any] = {}
@@ -2089,7 +2089,7 @@ class OperatorWorkspaceApp(App[None]):
         target = self.query_one("#planner-target", Input).value.strip()
         tool_id = self.query_one("#planner-tool-select", Select).value
         actor = self.query_one("#planner-actor", Input).value.strip()
-        if not target or not tool_id or not actor:
+        if not target or tool_id is Select.NULL or not actor:
             self._set_notice(self._tr("Task target, tool and actor are required."))
             return
         try:
