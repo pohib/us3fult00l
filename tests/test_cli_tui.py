@@ -77,3 +77,31 @@ def test_textual_project_form_requires_a_name() -> None:
             assert app.query_one("#project-name", Input).has_focus
 
     asyncio.run(scenario())
+
+
+
+def test_textual_project_row_selection_persists_active_context() -> None:
+    async def scenario() -> None:
+        context = _ContextService()
+        project = SimpleNamespace(
+            project_id="existing-project",
+            name="Existing project",
+            status="active",
+            description="Imported workspace",
+        )
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [project],
+            project_creator=lambda _name, _description: None,
+        )
+        async with app.run_test() as pilot:
+            await pilot.click("#nav-projects")
+            await pilot.click("#project-table")
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.active_project is not None
+            assert app.active_project.project_id == "existing-project"
+            assert context.project.project_id == "existing-project"
+            assert app.notice == "Selected project: Existing project"
+
+    asyncio.run(scenario())
