@@ -1710,23 +1710,38 @@ class OperatorWorkspaceApp(App[None]):
                 parser: "source_code_report_artifact"
                 for parser in ("source_code", "sarif")
             }
-        try:
-            reports = self.report_loader(engagement_id=engagement_id)
-        except (OSError, RuntimeError, ValueError):
-            reports = []
-        options = []
-        for report in reports:
-            parser = str(report.get("parser", ""))
-            source_type = parser_sources.get(parser)
-            if source_type is None:
-                continue
-            report_id = str(report.get("id", ""))
-            if not report_id.isdecimal():
-                continue
-            options.append((
-                f"#{report_id} · {self._tr(parser)} · {source_type}",
-                f"{source_type}:{report_id}",
-            ))
+        options: list[tuple[str, str]] = []
+        if domain == "kubernetes":
+            try:
+                analyses = self.kubernetes_history_loader(engagement_id, limit=100)
+            except (OSError, RuntimeError, ValueError):
+                analyses = []
+            for analysis in analyses:
+                analysis_id = str(analysis.get("analysis_id", ""))
+                if not analysis_id:
+                    continue
+                options.append((
+                    f"{analysis.get('cluster_id', 'Kubernetes')} · "
+                    f"{analysis.get('created_at', '')}",
+                    f"kubernetes_assessment_analysis:{analysis_id}",
+                ))
+        else:
+            try:
+                reports = self.report_loader(engagement_id=engagement_id)
+            except (OSError, RuntimeError, ValueError):
+                reports = []
+            for report in reports:
+                parser = str(report.get("parser", ""))
+                source_type = parser_sources.get(parser)
+                if source_type is None:
+                    continue
+                report_id = str(report.get("id", ""))
+                if not report_id.isdecimal():
+                    continue
+                options.append((
+                    f"#{report_id} · {self._tr(parser)} · {source_type}",
+                    f"{source_type}:{report_id}",
+                ))
         self._set_select_options_preserving_value(select, options)
 
     def _configure_planner_operation(self) -> None:
@@ -1849,8 +1864,14 @@ class OperatorWorkspaceApp(App[None]):
             }
             if source_type == "network_report_artifact":
                 source_record["target"] = inputs.get("target")
+                if not source_record["target"]:
+                    self._set_notice(self._tr("Enter the operation target before using this evidence."))
+                    return
             elif source_type == "web_report_artifact":
                 source_record["base_url"] = inputs.get("base_url")
+                if not source_record["base_url"]:
+                    self._set_notice(self._tr("Enter the base URL before using this evidence."))
+                    return
             elif source_type == "source_code_report_artifact":
                 source_record["source_ref"] = f"report:{source_id}"
             evidence_sources.append(source_record)
