@@ -1292,6 +1292,13 @@ class OperatorWorkspaceApp(App[None]):
                     yield Select([], allow_blank=True, id="planner-entry-point")
                     yield Label(self._tr("Required operator inputs"), id="planner-inputs-label",
                         classes="section-title")
+                    yield Label(self._tr("Trusted evidence artifact (optional)"),
+                        id="planner-evidence-source-label")
+                    yield Select(
+                        [], allow_blank=True,
+                        prompt=self._tr("Select a persisted evidence artifact"),
+                        id="planner-evidence-source",
+                    )
                     for index in range(4):
                         yield Input(id=f"planner-input-{index}")
                     with Horizontal():
