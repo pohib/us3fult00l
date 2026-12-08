@@ -1753,7 +1753,7 @@ class OperatorWorkspaceApp(App[None]):
                         "Offline reference library. Reading articles does not change assessment state."
                     ), id="kb-intro")
                     with Horizontal():
-                        yield Select([], allow_blank=False, id="kb-category")
+                        yield Select([], allow_blank=True, id="kb-category")
                         yield Input(placeholder=self._tr("Search articles"), id="kb-search")
                         yield Button(self._tr("Search"), id="kb-search-button",
                             variant="primary")
