@@ -611,7 +611,6 @@ _RU = {
     "Preferences are local to this workstation; secrets are not stored here.": (
         "Настройки хранятся локально; секреты здесь не сохраняются."
     ),
-    "Registered capabilities": "Зарегистрированные возможности",
 }
 class OperatorWorkspaceApp(App[None]):
     """Native terminal workspace; workflows are migrated screen by screen."""
@@ -3500,11 +3499,35 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#settings-output-style", Select).set_options([
             (self._tr("Detailed"), "detailed"), (self._tr("Compact"), "compact"),
         ])
+        self.query_one("#reports-filter", Select).set_options([
+            (self._tr("Active Engagement"), "active"),
+            (self._tr("All reports"), "all"),
+        ])
         for widget_id, label in {
             "backup-title": "Database backup",
             "reports-compare-title": "Compare two reports",
+            "settings-theme-label": "Color theme",
+            "settings-output-label": "Result density",
         }.items():
             self.query_one(f"#{widget_id}", Label).update(self._tr(label))
+        for widget_id, message in {
+            "settings-note": (
+                "Preferences are local to this workstation; secrets are not stored here."
+            ),
+            "kb-intro": (
+                "Offline reference library. Reading articles does not change assessment state."
+            ),
+            "adapters-intro": (
+                "This inventory reports registered capabilities; it does not enable "
+                "or execute tools. Only explicitly implemented adapters are executable."
+            ),
+            "diagnostics-summary": (
+                "Read-only environment checks. Credential values are never displayed."
+            ),
+            "timeline-detail": "Select an event to inspect its provenance.",
+            "report-detail": "Select a report to inspect its saved results.",
+        }.items():
+            self.query_one(f"#{widget_id}", Static).update(self._tr(message))
         for widget_id, placeholder in {
             "kb-search": "Search articles",
             "timeline-limit": "Event limit (1–500)",
