@@ -23,6 +23,7 @@ from textual.widgets import (
 )
 
 from vre.application.context import WorkspaceContextService
+from vre.application.preferences import WorkspacePreferencesStore
 from vre.storage import (
     create_engagement,
     create_project,
@@ -33,6 +34,48 @@ from vre.storage import (
 )
 
 
+_RU = {
+    "Dashboard": "Обзор", "Projects": "Проекты", "Engagements": "Кампании",
+    "Scope": "Область тестирования", "Assets & Evidence": "Активы и доказательства",
+    "Findings": "Уязвимости", "Core Planner": "Планировщик", "Tasks": "Задачи",
+    "Tools": "Инструменты", "Reports & History": "Отчёты и история",
+    "Settings": "Настройки", "Operator Dashboard": "Панель оператора",
+    "Projects": "Проекты", "Project": "Проект", "Status": "Статус",
+    "Description": "Описание", "Engagement": "Кампания", "Objective": "Цель",
+    "＋ New project": "＋ Новый проект", "Archive active project": "Архивировать проект",
+    "Create project": "Создать проект", "Cancel": "Отмена",
+    "＋ New engagement": "＋ Новая кампания",
+    "Close active engagement": "Закрыть кампанию", "Create engagement": "Создать кампанию",
+    "Project name": "Название проекта", "Description (optional)": "Описание (необязательно)",
+    "Engagement name": "Название кампании", "Objective (optional)": "Цель (необязательно)",
+    "Assessment profile": "Профиль тестирования", "Operating mode": "Режим работы",
+    "Scope mode": "Режим Scope", "Execution impact": "Уровень воздействия",
+    "Black box": "Чёрный ящик", "Gray box": "Серый ящик",
+    "White box": "Белый ящик", "Hybrid": "Комбинированный",
+    "Manual": "Ручной", "Assisted": "С поддержкой", "Automated": "Автоматический",
+    "Scoped": "В рамках Scope", "Unscoped": "Без Scope",
+    "Passive": "Пассивный", "Low impact": "Низкое воздействие",
+    "Active": "Активный", "Intrusive": "Интенсивный",
+    "Loading workspace…": "Загрузка рабочего пространства…",
+    "Welcome to APTT. Select a workspace section from the sidebar.": "Добро пожаловать в APTT. Выберите раздел в боковом меню.",
+    "Select a project row to make it the active workspace.": "Выберите проект в таблице, чтобы открыть его рабочее пространство.",
+    "Select an engagement to activate it. A Project must be active.": "Выберите кампанию. Для этого сначала должен быть активен проект.",
+    "Select a Project before managing its Engagements.": "Сначала выберите проект для управления кампаниями.",
+    "Select an engagement row to view its configuration.": "Выберите кампанию в таблице, чтобы увидеть её параметры.",
+    "Choose a section to continue your assessment.": "Выберите раздел, чтобы продолжить тестирование.",
+    "Workspace language": "Язык интерфейса",
+    "Choose the language used by the interactive workspace.": "Выберите язык интерактивного рабочего пространства.",
+    "English": "Английский", "Russian": "Русский",
+    "No description": "Описание отсутствует", "No project selected": "Проект не выбран",
+    "No engagement selected": "Кампания не выбрана", "None": "Нет",
+    "Project name is required.": "Укажите название проекта.",
+    "Engagement name is required.": "Укажите название кампании.",
+    "Select a Project before creating an Engagement.": "Сначала выберите проект.",
+    "An Engagement can only be created in an active Project.": "Кампанию можно создать только в активном проекте.",
+    "Select a Project before archiving it.": "Сначала выберите проект для архивации.",
+    "Select an active Engagement before closing it.": "Сначала выберите активную кампанию.",
+    "Active workspace": "Рабочее пространство",
+}
 class OperatorWorkspaceApp(App[None]):
     """Native terminal workspace; workflows are migrated screen by screen."""
 
@@ -82,9 +125,15 @@ class OperatorWorkspaceApp(App[None]):
         engagement_loader: Callable[[str], Sequence[Any]] | None = None,
         engagement_creator: Callable[..., Any] | None = None,
         engagement_status_setter: Callable[[str, str], None] | None = None,
+        preferences_store: Any | None = None,
     ) -> None:
         super().__init__()
         self.context_service = context_service or WorkspaceContextService()
+        self.preferences_store = preferences_store or WorkspacePreferencesStore()
+        try:
+            self.language = self.preferences_store.load_language()
+        except (OSError, ValueError):
+            self.language = "en"
         self.project_loader = project_loader or list_projects
         self.project_creator = project_creator or create_project
         self.project_status_setter = project_status_setter or set_project_status
@@ -107,34 +156,37 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_engagement_id: str | None = None
         self.notice = ""
 
+    def _tr(self, value: str) -> str:
+        return _RU.get(value, value) if self.language == "ru" else value
+
     def compose(self) -> ComposeResult:
         yield Header()
         with Horizontal(id="workspace"):
             with Vertical(id="sidebar"):
                 yield Label("APTT", classes="section-title")
-                yield Button("Dashboard", id="nav-dashboard", variant="primary")
-                yield Button("Projects", id="nav-projects")
-                yield Button("Engagements", id="nav-engagements")
-                yield Button("Scope", id="nav-scope")
-                yield Button("Assets & Evidence", id="nav-assets")
-                yield Button("Findings", id="nav-findings")
-                yield Button("Core Planner", id="nav-planner")
-                yield Button("Tasks", id="nav-tasks")
-                yield Button("Tools", id="nav-tools")
-                yield Button("Reports & History", id="nav-reports")
-                yield Button("Settings", id="nav-settings")
+                yield Button(self._tr("Dashboard"), id="nav-dashboard", variant="primary")
+                yield Button(self._tr("Projects"), id="nav-projects")
+                yield Button(self._tr("Engagements"), id="nav-engagements")
+                yield Button(self._tr("Scope"), id="nav-scope")
+                yield Button(self._tr("Assets & Evidence"), id="nav-assets")
+                yield Button(self._tr("Findings"), id="nav-findings")
+                yield Button(self._tr("Core Planner"), id="nav-planner")
+                yield Button(self._tr("Tasks"), id="nav-tasks")
+                yield Button(self._tr("Tools"), id="nav-tools")
+                yield Button(self._tr("Reports & History"), id="nav-reports")
+                yield Button(self._tr("Settings"), id="nav-settings")
             with Vertical(id="main"):
                 yield Static("Loading workspace…", id="context")
                 with Vertical(id="dashboard-view"):
-                    yield Label("Operator Dashboard", classes="section-title")
+                    yield Label(self._tr("Operator Dashboard"), classes="section-title")
                     yield Static(
-                        "Welcome to APTT. Select a workspace section from the sidebar.",
+                        self._tr("Welcome to APTT. Select a workspace section from the sidebar."),
                         id="dashboard-summary",
                     )
                 with Vertical(id="projects-view", classes="hidden"):
                     yield Label("Projects", classes="section-title")
                     yield Static(
-                        "Select a project row to make it the active workspace.",
+                        self._tr("Select a project row to make it the active workspace."),
                         id="project-details",
                     )
                     yield DataTable(id="project-table", cursor_type="row")
@@ -161,8 +213,7 @@ class OperatorWorkspaceApp(App[None]):
                 with Vertical(id="engagements-view", classes="hidden"):
                     yield Label("Engagements", classes="section-title")
                     yield Static(
-                        "Select an engagement to activate it. "
-                        "A Project must be active.",
+                        self._tr("Select an engagement to activate it. A Project must be active."),
                         id="engagement-details",
                     )
                     yield DataTable(id="engagement-table", cursor_type="row")
@@ -187,43 +238,43 @@ class OperatorWorkspaceApp(App[None]):
                             placeholder="Objective (optional)",
                             id="engagement-objective",
                         )
-                        yield Label("Assessment profile")
+                        yield Label(self._tr("Assessment profile"))
                         yield Select(
                             [
-                                ("Black box", "black_box"),
-                                ("Gray box", "gray_box"),
-                                ("White box", "white_box"),
-                                ("Hybrid", "hybrid"),
+                                (self._tr("Black box"), "black_box"),
+                                (self._tr("Gray box"), "gray_box"),
+                                (self._tr("White box"), "white_box"),
+                                (self._tr("Hybrid"), "hybrid"),
                             ],
                             value="black_box",
                             allow_blank=False,
                             id="engagement-profile",
                         )
-                        yield Label("Operating mode")
+                        yield Label(self._tr("Operating mode"))
                         yield Select(
                             [
-                                ("Manual", "manual"),
-                                ("Assisted", "assisted"),
-                                ("Automated", "automated"),
+                                (self._tr("Manual"), "manual"),
+                                (self._tr("Assisted"), "assisted"),
+                                (self._tr("Automated"), "automated"),
                             ],
                             value="manual",
                             allow_blank=False,
                             id="engagement-mode",
                         )
-                        yield Label("Scope mode")
+                        yield Label(self._tr("Scope mode"))
                         yield Select(
-                            [("Scoped", "scoped"), ("Unscoped", "unscoped")],
+                            [(self._tr("Scoped"), "scoped"), (self._tr("Unscoped"), "unscoped")],
                             value="scoped",
                             allow_blank=False,
                             id="engagement-scope-mode",
                         )
-                        yield Label("Execution impact")
+                        yield Label(self._tr("Execution impact"))
                         yield Select(
                             [
-                                ("Passive", "passive"),
-                                ("Low impact", "low_impact"),
-                                ("Active", "active"),
-                                ("Intrusive", "intrusive"),
+                                (self._tr("Passive"), "passive"),
+                                (self._tr("Low impact"), "low_impact"),
+                                (self._tr("Active"), "active"),
+                                (self._tr("Intrusive"), "intrusive"),
                             ],
                             value="passive",
                             allow_blank=False,
@@ -238,6 +289,19 @@ class OperatorWorkspaceApp(App[None]):
                             yield Button(
                                 "Cancel", id="engagement-cancel"
                             )
+                with Vertical(id="settings-view", classes="hidden"):
+                    yield Label(self._tr("Settings"), id="settings-title", classes="section-title")
+                    yield Label(self._tr("Workspace language"), id="language-label")
+                    yield Static(
+                        self._tr("Choose the language used by the interactive workspace."),
+                        id="language-description",
+                    )
+                    yield Select(
+                        [(self._tr("English"), "en"), (self._tr("Russian"), "ru")],
+                        value=self.language,
+                        allow_blank=False,
+                        id="language-select",
+                    )
                 yield Static("", id="workspace-notice")
         yield Footer()
 
@@ -249,6 +313,7 @@ class OperatorWorkspaceApp(App[None]):
             "Engagement", "Status", "Objective"
         )
         self._restore_context()
+        self._apply_language()
         self._refresh_dashboard()
         self._refresh_projects()
         self._refresh_engagements()
@@ -277,16 +342,16 @@ class OperatorWorkspaceApp(App[None]):
             or "No engagement selected"
         )
         self.query_one("#context", Static).update(
-            f"Active workspace  /  {project}  /  {engagement}"
+            f"{self._tr('Active workspace')}  /  {project}  /  {engagement}"
         )
 
     def _refresh_dashboard(self) -> None:
         projects = self.project_loader()
         self.query_one("#dashboard-summary", Static).update(
-            f"Projects: {len(projects)}\n"
-            f"Active project: {getattr(self.active_project, 'name', 'None')}\n"
-            f"Active engagement: {getattr(self.active_engagement, 'name', 'None')}\n\n"
-            "Choose a section to continue your assessment."
+            f"{self._tr('Projects')}: {len(projects)}\n"
+            f"{self._tr('Active project')}: {getattr(self.active_project, 'name', self._tr('None'))}\n"
+            f"{self._tr('Active engagement')}: {getattr(self.active_engagement, 'name', self._tr('None'))}\n\n"
+            f"{self._tr('Choose a section to continue your assessment.')}"
         )
 
     def _refresh_projects(self) -> None:
@@ -305,7 +370,7 @@ class OperatorWorkspaceApp(App[None]):
         table.clear()
         if self.active_project is None:
             self.query_one("#engagement-details", Static).update(
-                "Select a Project before managing its Engagements."
+                self._tr("Select a Project before managing its Engagements.")
             )
             return
         for engagement in self.engagement_loader(
@@ -318,8 +383,8 @@ class OperatorWorkspaceApp(App[None]):
                 key=str(engagement.engagement_id),
             )
         self.query_one("#engagement-details", Static).update(
-            f"Project: {self.active_project.name}\n"
-            "Select an engagement row to view its configuration."
+            f"{self._tr('Project')}: {self.active_project.name}\n"
+            f"{self._tr('Select an engagement row to view its configuration.')}"
         )
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
@@ -345,7 +410,7 @@ class OperatorWorkspaceApp(App[None]):
         )
         self._refresh_dashboard()
         self._refresh_engagements()
-        self._set_notice(f"Selected project: {selected.project.name}")
+        self._set_notice(f"{self._tr('Selected project')}: {selected.project.name}")
 
     def _select_engagement(self, engagement_id: str) -> None:
         if self.active_project is None:
@@ -364,21 +429,22 @@ class OperatorWorkspaceApp(App[None]):
         self._update_context_label()
         self._refresh_dashboard()
         self.query_one("#engagement-details", Static).update(
-            f"Project: {selected.project.name}\n"
-            f"Engagement: {selected.engagement.name}\n"
-            f"Status: {selected.engagement.status}\n"
-            f"Objective: {selected.engagement.objective or '—'}\n"
-            f"Assessment: {selected.engagement.assessment_profile}\n"
-            f"Operating mode: {selected.engagement.operating_mode}\n"
-            f"Scope mode: {selected.engagement.scope_mode}\n"
-            f"Execution impact: {selected.engagement.execution_impact_profile}"
+            f"{self._tr('Project')}: {selected.project.name}\n"
+            f"{self._tr('Engagement')}: {selected.engagement.name}\n"
+            f"{self._tr('Status')}: {selected.engagement.status}\n"
+            f"{self._tr('Objective')}: {selected.engagement.objective or '—'}\n"
+            f"{self._tr('Assessment profile')}: {self._tr(selected.engagement.assessment_profile)}\n"
+            f"{self._tr('Operating mode')}: {self._tr(selected.engagement.operating_mode)}\n"
+            f"{self._tr('Scope mode')}: {self._tr(selected.engagement.scope_mode)}\n"
+            f"{self._tr('Execution impact')}: {self._tr(selected.engagement.execution_impact_profile)}"
         )
-        self._set_notice(f"Selected engagement: {selected.engagement.name}")
+        self._set_notice(f"{self._tr('Selected engagement')}: {selected.engagement.name}")
 
     def _show_view(self, view: str) -> None:
         self.query_one("#dashboard-view").display = view == "dashboard"
         self.query_one("#projects-view").display = view == "projects"
         self.query_one("#engagements-view").display = view == "engagements"
+        self.query_one("#settings-view").display = view == "settings"
         for button in self.query("#sidebar Button"):
             button.variant = (
                 "primary" if button.id == f"nav-{view}" else "default"
@@ -395,6 +461,60 @@ class OperatorWorkspaceApp(App[None]):
         self._show_view("engagements")
         self._refresh_engagements()
 
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id != "language-select":
+            return
+        language = str(event.value)
+        try:
+            self.preferences_store.save_language(language)
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"Language preference could not be saved: {exc}")
+            return
+        self.language = language
+        self._apply_language()
+        self._set_notice("Язык интерфейса изменён." if language == "ru" else "Workspace language updated.")
+
+    def _apply_language(self) -> None:
+        self.title = self._tr("APTT Operator Workspace")
+        self.sub_title = self._tr("Assessment operations")
+        labels = {
+            "nav-dashboard": "Dashboard", "nav-projects": "Projects",
+            "nav-engagements": "Engagements", "nav-scope": "Scope",
+            "nav-assets": "Assets & Evidence", "nav-findings": "Findings",
+            "nav-planner": "Core Planner", "nav-tasks": "Tasks",
+            "nav-tools": "Tools", "nav-reports": "Reports & History",
+            "nav-settings": "Settings", "project-new": "＋ New project",
+            "project-archive": "Archive active project", "project-save": "Create project",
+            "project-cancel": "Cancel", "engagement-new": "＋ New engagement",
+            "engagement-close": "Close active engagement",
+            "engagement-save": "Create engagement", "engagement-cancel": "Cancel",
+        }
+        for widget_id, label in labels.items():
+            self.query_one(f"#{widget_id}", Button).label = self._tr(label)
+        self.query_one("#settings-title", Label).update(self._tr("Settings"))
+        self.query_one("#language-label", Label).update(self._tr("Workspace language"))
+        self.query_one("#language-description", Static).update(
+            self._tr("Choose the language used by the interactive workspace.")
+        )
+        self.query_one("#project-name", Input).placeholder = self._tr("Project name")
+        self.query_one("#project-description", Input).placeholder = self._tr("Description (optional)")
+        self.query_one("#engagement-name", Input).placeholder = self._tr("Engagement name")
+        self.query_one("#engagement-objective", Input).placeholder = self._tr("Objective (optional)")
+        self.query_one("#language-select", Select).set_options(
+            [(self._tr("English"), "en"), (self._tr("Russian"), "ru")]
+        )
+        self.query_one("#language-select", Select).value = self.language
+        projects = self.query_one("#project-table", DataTable)
+        engagements = self.query_one("#engagement-table", DataTable)
+        projects.clear(columns=True)
+        engagements.clear(columns=True)
+        projects.add_columns(*(self._tr(x) for x in ("Project", "Status", "Description")))
+        engagements.add_columns(*(self._tr(x) for x in ("Engagement", "Status", "Objective")))
+        self._refresh_projects()
+        self._refresh_engagements()
+        self._refresh_dashboard()
+        self._update_context_label()
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
         button_id = event.button.id
         if button_id == "nav-dashboard":
@@ -403,6 +523,8 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_projects()
         elif button_id == "nav-engagements":
             self.action_show_engagements()
+        elif button_id == "nav-settings":
+            self._show_view("settings")
         elif button_id == "project-new":
             self.query_one("#project-form").remove_class("hidden")
             self.query_one("#project-name", Input).focus()
@@ -430,7 +552,7 @@ class OperatorWorkspaceApp(App[None]):
         name = self.query_one("#project-name", Input).value.strip()
         description = self.query_one("#project-description", Input).value.strip()
         if not name:
-            self._set_notice("Project name is required.")
+            self._set_notice(self._tr("Project name is required."))
             self.query_one("#project-name", Input).focus()
             return
         try:
@@ -446,7 +568,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#project-name", Input).value = ""
         self.query_one("#project-description", Input).value = ""
         self.query_one("#project-form").add_class("hidden")
-        self._set_notice(f"Created and selected project: {project.name}")
+        self._set_notice(f"{self._tr('Created and selected project')}: {project.name}")
         self._refresh_projects()
         self._refresh_engagements()
         self._refresh_dashboard()
@@ -496,7 +618,7 @@ class OperatorWorkspaceApp(App[None]):
         name = self.query_one("#engagement-name", Input).value.strip()
         objective = self.query_one("#engagement-objective", Input).value.strip()
         if not name:
-            self._set_notice("Engagement name is required.")
+            self._set_notice(self._tr("Engagement name is required."))
             self.query_one("#engagement-name", Input).focus()
             return
         try:
@@ -536,16 +658,16 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_engagements()
         self._refresh_dashboard()
         self.query_one("#engagement-details", Static).update(
-            f"Project: {selected.project.name}\n"
-            f"Engagement: {selected.engagement.name}\n"
-            f"Status: {selected.engagement.status}\n"
-            f"Objective: {selected.engagement.objective or '—'}\n"
-            f"Assessment: {selected.engagement.assessment_profile}\n"
-            f"Operating mode: {selected.engagement.operating_mode}\n"
-            f"Scope mode: {selected.engagement.scope_mode}\n"
-            f"Execution impact: {selected.engagement.execution_impact_profile}"
+            f"{self._tr('Project')}: {selected.project.name}\n"
+            f"{self._tr('Engagement')}: {selected.engagement.name}\n"
+            f"{self._tr('Status')}: {selected.engagement.status}\n"
+            f"{self._tr('Objective')}: {selected.engagement.objective or '—'}\n"
+            f"{self._tr('Assessment profile')}: {self._tr(selected.engagement.assessment_profile)}\n"
+            f"{self._tr('Operating mode')}: {self._tr(selected.engagement.operating_mode)}\n"
+            f"{self._tr('Scope mode')}: {self._tr(selected.engagement.scope_mode)}\n"
+            f"{self._tr('Execution impact')}: {self._tr(selected.engagement.execution_impact_profile)}"
         )
-        self._set_notice(f"Created and selected engagement: {engagement.name}")
+        self._set_notice(f"{self._tr('Created and selected engagement')}: {engagement.name}")
 
     def _close_active_engagement(self) -> None:
         if self.active_project is None or self.active_engagement is None:
@@ -566,7 +688,7 @@ class OperatorWorkspaceApp(App[None]):
         self._update_context_label()
         self._refresh_engagements()
         self._refresh_dashboard()
-        self._set_notice(f"Closed engagement: {engagement_name}")
+        self._set_notice(f"{self._tr('Closed engagement')}: {engagement_name}")
 
 
 def run_textual_workspace() -> None:

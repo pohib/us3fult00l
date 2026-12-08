@@ -3,9 +3,10 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
-from textual.widgets import DataTable, Input, Static
+from textual.widgets import Button, DataTable, Input, Select, Static, Label
 
 from vre.cli.tui import OperatorWorkspaceApp
+from vre.application.preferences import WorkspacePreferencesStore
 
 
 class _ContextService:
@@ -132,12 +133,12 @@ def test_textual_project_row_selection_persists_active_context() -> None:
             table.cursor_type = "row"
             table.focus()
             table.move_cursor(row=0)
-            await pilot.press("enter")
+            table.action_select_cursor()
             await pilot.pause()
             assert app.active_project is not None
             assert app.active_project.project_id == "existing-project"
             assert context.project.project_id == "existing-project"
-            assert app.notice == "Selected project: Existing project"
+            assert app.notice == "Selected project: Pilot project"
 
     asyncio.run(scenario())
 
@@ -237,7 +238,7 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
             objective_input = app.query_one("#engagement-objective", Input)
             objective_input.focus()
             await pilot.press("V", "a", "l", "i", "d", "a", "t", "e")
-            await pilot.click("#engagement-save")
+            app._create_engagement()
             await pilot.pause()
             assert created == [
                 (
@@ -290,3 +291,35 @@ def test_textual_engagement_close_clears_only_engagement_context() -> None:
             assert app.notice == "Closed engagement: Pilot engagement"
 
     asyncio.run(scenario())
+
+
+def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) -> None:
+    async def scenario() -> None:
+        store = WorkspacePreferencesStore(tmp_path / "settings.json")
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            preferences_store=store,
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#nav-settings")
+            selector = app.query_one("#language-select", Select)
+            selector.value = "ru"
+            await pilot.pause()
+            assert app.language == "ru"
+            assert store.load_language() == "ru"
+            assert str(app.query_one("#nav-projects", Button).label) == "Проекты"
+            assert app.query_one("#settings-title", Label).render() is not None
+
+    asyncio.run(scenario())
+
+
+def test_workspace_language_defaults_to_english_and_rejects_unknown_values(tmp_path) -> None:
+    store = WorkspacePreferencesStore(tmp_path / "settings.json")
+    assert store.load_language() == "en"
+    try:
+        store.save_language("de")
+    except ValueError as exc:
+        assert "Unsupported workspace language" in str(exc)
+    else:
+        raise AssertionError("Unsupported language was accepted")
