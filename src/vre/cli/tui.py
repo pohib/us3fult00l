@@ -2230,7 +2230,7 @@ class OperatorWorkspaceApp(App[None]):
                 "Report is unavailable in the active Engagement."
             )
             return
-        self.query_one("#evidence-report-details", Static).update(
+        report_details = (
             f"{self._tr('Report')} #{report_id} · {report.parser} · {report.source_name}\n"
             f"SHA-256: {report.source_sha256}\n"
             f"{self._tr('Hosts')}: {len(report.hosts)} · "
@@ -2258,7 +2258,7 @@ class OperatorWorkspaceApp(App[None]):
                         f"{self._tr('retained · SHA-256 verified')}"
                     )
         details = self.query_one("#evidence-report-details", Static)
-        details.update(f"{details.render().plain}\n{source_status}")
+        details.update(f"{report_details}\n{source_status}")
 
     def _refresh_findings(self) -> None:
         table = self.query_one("#finding-table", DataTable)
