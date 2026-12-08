@@ -1128,10 +1128,10 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Scope mode')}: {self._tr(str(engagement.scope_mode))}\n"
             f"{self._tr('Execution impact')}: "
             f"{self._tr(str(engagement.execution_impact_profile))}\n"
-            f"Stealth Strategy: "
+            f"{self._tr('Stealth Strategy')}: "
             f"{strategy_profile} "
             f"(v{getattr(engagement, 'stealth_strategy_version', 1)})\n"
-            f"Lifecycle entry point: {getattr(engagement, 'lifecycle_entry_point', 'external_reconnaissance')}"
+            f"{self._tr('Lifecycle entry point')}: {self._tr(str(getattr(engagement, 'lifecycle_entry_point', 'external_reconnaissance')))}"
         )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -1552,14 +1552,14 @@ class OperatorWorkspaceApp(App[None]):
             exclusions = ", ".join(describe_rule(rule) for rule in policy.exclusions) or "—"
             actions = ", ".join(a.value for a in policy.permitted_actions)
             summary = (
-                f"{self._tr('Policy version')}: {policy.version} · Mode: {policy.mode.value}\n"
+                f"{self._tr('Policy version')}: {policy.version} · {self._tr('Mode')}: {self._tr(policy.mode.value)}\n"
                 f"{self._tr('Inclusions')}: {inclusions}\n"
                 f"{self._tr('Exclusions')}: {exclusions}\n"
                 f"{self._tr('Permitted actions')}: {actions}\n"
                 f"{self._tr('Validity')}: {policy.valid_from.isoformat()} — {policy.valid_until.isoformat()}"
             )
         if self.active_engagement.scope_mode == "unscoped":
-            summary += "\nWARNING: Unscoped mode does not establish legal authorization or override action controls."
+            summary += "\n" + self._tr("Unscoped mode does not establish legal authorization or override action controls.")
         self.query_one("#scope-summary", Static).update(summary)
         for item in self.scope_history_loader(engagement_id):
             history_table.add_row(
@@ -1774,12 +1774,12 @@ class OperatorWorkspaceApp(App[None]):
             )
             return
         self.query_one("#evidence-report-details", Static).update(
-            f"Report #{report_id} · {report.parser} · {report.source_name}\n"
+            f"{self._tr('Report')} #{report_id} · {report.parser} · {report.source_name}\n"
             f"SHA-256: {report.source_sha256}\n"
-            f"Hosts: {len(report.hosts)} · Services: {len(report.services)} · "
-            f"Findings: {len(report.findings)} · Components: {len(report.components)} · "
-            f"Vulnerabilities: {len(report.vulnerabilities)}\n"
-            f"Warnings: {len(report.warnings)}"
+            f"{self._tr('Hosts')}: {len(report.hosts)} · {self._tr('Services')}: {len(report.services)} · "
+            f"{self._tr('Findings')}: {len(report.findings)} · {self._tr('Components')}: {len(report.components)} · "
+            f"{self._tr('Vulnerabilities')}: {len(report.vulnerabilities)}\n"
+            f"{self._tr('Warnings')}: {len(report.warnings)}"
         )
 
     def _refresh_findings(self) -> None:
