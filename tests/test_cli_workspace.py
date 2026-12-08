@@ -1245,7 +1245,24 @@ def test_assets_workspace_cancelled_kubernetes_assessment_does_not_persist() -> 
         "spec": {"providerID": "test://worker-cancelled"},
     }]
     snapshot_raw = json.dumps(snapshot)
-    audit_raw = json.dumps([])
+    audit_event = {
+        "kind": "Event",
+        "apiVersion": "audit.k8s.io/v1",
+        "auditID": "assessment-cancel-event",
+        "stage": "ResponseComplete",
+        "stageTimestamp": "2026-12-08T00:30:00Z",
+        "verb": "get",
+        "user": {"username": "system:serviceaccount:default:observer"},
+        "objectRef": {
+            "apiGroup": "",
+            "apiVersion": "v1",
+            "resource": "pods",
+            "namespace": "default",
+            "name": "example",
+        },
+        "responseStatus": {"code": 200},
+    }
+    audit_raw = json.dumps([audit_event])
     output: list[str] = []
     answers = iter([
         "5", "11", "cluster-prod",
