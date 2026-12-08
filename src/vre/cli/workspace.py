@@ -48,9 +48,6 @@ def run_interactive_workspace(
     from vre.storage import (
         add_asset_observation,
         add_asset_relationship,
-        import_docker_image_inventory,
-        import_docker_inventory,
-        import_kubernetes_inventory,
         create_engagement,
         create_project,
         get_asset,
@@ -61,6 +58,9 @@ def run_interactive_workspace(
         get_project,
         get_report,
         get_scope_policy,
+        import_docker_image_inventory,
+        import_docker_inventory,
+        import_kubernetes_inventory,
         list_asset_observations,
         list_asset_relationships,
         list_assets,
@@ -509,7 +509,7 @@ def run_interactive_workspace(
                                 raise ValueError(
                                     f"Input file exceeds the {limit:,}-byte limit."
                                 )
-                            raw = path.read_text(encoding="utf-8")
+                            with path.open("r", encoding="utf-8", newline="") as source_stream:\n                                raw = source_stream.read(limit + 1)\n                            if len(raw.encode("utf-8")) > limit:\n                                raise ValueError(\n                                    f"Input file exceeds the {limit:,}-byte limit."\n                                )
                             return raw, source_path
                         write("Paste JSON. Enter .end on a separate line when finished.")
                         lines: list[str] = []
@@ -552,8 +552,8 @@ def run_interactive_workspace(
                         )
                         rbac = summarize_kubernetes_privilege_analysis(inventory)
                         write(
-                            f"RBAC review: {rbac.get('finding_count', 0)} findings; "
-                                                       f"{rbac.get('warning_count', 0)} warnings"
+                            f"RBAC review: {rbac.get('grant_count', 0)} grants; "
+                            f"{rbac.get('privilege_path_count', 0)} candidate privilege paths"
                         )
                         imported = None
                         importer = import_kubernetes_inventory
@@ -586,11 +586,14 @@ def run_interactive_workspace(
                     if choice == "10":
                         imported["rbac_analysis"] = rbac
                     write(
-                        f"Imported {imported.get('assets_created', 0)} assets and "
-                        f"{imported.get('relationships_created', 0)} relationships."
+                        f"Recorded {imported.get('asset_observations', 0)} asset observations "
+                        f"and {imported.get('relationships_created', 0)} relationships."
                     )
                     write(f"Import ID: {imported.get('import_id', 'recorded')}")
-                    write(f"Normalized artifact SHA-256: {imported.get('artifact_sha256', 'recorded')}")
+                    write(
+                        f"Normalized artifact SHA-256: "
+                        f"{imported.get('artifact_sha256', 'recorded')}"
+                    )
                     if choice == "10":
                         write("RBAC analysis is a review signal, not proof of exploitability.")
                     for warning in imported.get("warnings", []):

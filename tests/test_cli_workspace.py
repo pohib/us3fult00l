@@ -1052,7 +1052,7 @@ def test_assets_workspace_imports_docker_container_inventory_from_paste() -> Non
         "Config": {"Image": "example.test/api:1"},
         "State": {"Status": "running"},
     }
-    raw = json.dumps([container])
+    raw = json.dumps([container], indent=2)
     output: list[str] = []
     answers = iter([
         "5", "8", "2", raw, ".end", "operator", "IMPORT", "0", "0",
@@ -1063,7 +1063,7 @@ def test_assets_workspace_imports_docker_container_inventory_from_paste() -> Non
     )
 
     assets = list_assets(engagement.engagement_id)
-    assert any(item["asset"].asset_type == "container" for item in assets)
+    assert any(item["asset"].asset_type == "container_instance" for item in assets)
     assert any("Original source SHA-256:" in line for line in output)
     assert any("Imported" in line and "relationships" in line for line in output)
 
@@ -1086,7 +1086,7 @@ def test_assets_workspace_imports_kubernetes_inventory_with_explicit_cluster() -
     output: list[str] = []
     answers = iter([
         "5", "10", "cluster-prod", "Production cluster",
-        "2", json.dumps(payload), ".end", "operator", "IMPORT", "0", "0",
+        "2", json.dumps(payload, indent=2), ".end", "operator", "IMPORT", "0", "0",
     ])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers),
@@ -1094,7 +1094,7 @@ def test_assets_workspace_imports_kubernetes_inventory_with_explicit_cluster() -
     )
 
     assets = list_assets(engagement.engagement_id)
-    assert any(item["asset"].asset_type == "kubernetes_cluster" for item in assets)
+    assert any(item["asset"].asset_type == "k8s_cluster" for item in assets)
     assert any("RBAC review:" in line for line in output)
     assert any("Original source SHA-256:" in line for line in output)
 
