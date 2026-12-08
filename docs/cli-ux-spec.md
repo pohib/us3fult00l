@@ -168,6 +168,14 @@ The command interface now exposes `aptt context show`, `aptt context use --proje
 The persisted context model and atomic local store now live in `vre.application.context_store`. `WorkspaceContextService` resolves stored IDs against Projects and Engagements, validates ownership on selection, repairs stale Engagement references, and exposes clear/select/restore operations. The interactive CLI and explicit `aptt context` commands both consume this service; the old CLI module remains a compatibility re-export. This service is the intended reuse point for the future GUI.
 
 
+## UX-CLI-3 implementation slice — 2026-12-08
+
+The native Textual workspace now has dedicated Core Planner and Tools views wired to the same Core services used by the explicit CLI. The Planner supports operation discovery across declared lifecycle entry points, operation-specific required-input collection, automatic resolution of persisted trusted evidence and reviewed Task artifacts, explicit missing-prerequisite/provider/forward-candidate explanations, analysis-only preview, persisted plan history and SHA-256 detail, tool selection, and ready-plan handoff that creates a Task without dispatching it. Task results and artifact integrity metadata are displayed; semantic artifact acceptance/rejection records an immutable review and grants only an allowed expected-evidence category.
+
+The Tools view provides searchable catalog filtering across tool identity, domain, action, platform and import formats, plus integration/adapter capability and limitation details. Only the currently declared Nmap `quick_tcp` adapter exposes direct Task preparation; it validates the literal IP target and submits a Task through persisted Scope and execution-impact preflight after explicit `CREATE` confirmation. It does not start the Worker. Catalog presence is never represented as execution support.
+
+The slice includes English/Russian labels, shared component styling, responsive-width rules, keyboard shortcuts, and Textual Pilot coverage for missing inputs, ready plan generation, persistence/history, language switching, Task handoff without execution, artifact review, catalog search and unsupported execution states. This implementation slice remains subject to full CI and the UX-CLI-3 acceptance gate; manual Windows/Kali terminal qualification and overall CLI/TUI parity remain open.
+
 ## Post-CLI-parity TUI development rule
 
 After the CLI UX feature-parity milestone is accepted, all subsequent product capabilities must be delivered through both the explicit CLI and the interactive TUI in the same development slice. The TUI must not fall behind while new CLI-only commands accumulate. Both presentation layers must call shared application services/Core APIs; every new workflow requires tests for behavior and state parity across the two interfaces. This rule does not change the current priority: complete and qualify the existing CLI UX inventory first.
