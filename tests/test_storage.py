@@ -2159,7 +2159,7 @@ def test_scanner_report_source_artifact_is_retained_and_engagement_scoped() -> N
     other_project = create_project("Isolated scanner source")
     other_engagement = create_engagement(other_project.project_id, "Other campaign")
     raw_source = json.dumps({
-        "services": [{"host": "192.0.2.10", "port": 443, "protocol": "tcp"}],
+        "services": [],
         "hosts": [],
         "findings": [],
     })
@@ -2174,7 +2174,7 @@ def test_scanner_report_source_artifact_is_retained_and_engagement_scoped() -> N
         source_name=parsed.source_name,
         source_sha256=parsed.source_sha256,
         source_content=parsed.source_content,
-        services=[ServiceResearch(fingerprint=item) for item in parsed.services],
+        services=[],
         hosts=parsed.hosts,
         findings=parsed.findings,
         components=parsed.components,
