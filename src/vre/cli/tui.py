@@ -404,6 +404,11 @@ class OperatorWorkspaceApp(App[None]):
             return
         self.active_project = restored.project
         self.active_engagement = restored.engagement
+        self.selected_engagement_id = (
+            str(restored.engagement.engagement_id)
+            if restored.engagement is not None
+            else None
+        )
         if restored.notice:
             self._set_notice(restored.notice)
         self._update_context_label()
