@@ -1049,7 +1049,8 @@ def test_scope_workspace_records_full_decision_context_and_task_filter() -> None
     filtered = list_scope_decisions(
         engagement.engagement_id, task_id=task.task_id, limit=1
     )
-    assert len(all_decisions) == 1
+    # Task creation records its own Scope preflight decision as well.
+    assert len(all_decisions) == 2
     assert len(filtered) == 1
     record = filtered[0]
     assert record["task_id"] == task.task_id
@@ -1076,7 +1077,7 @@ def test_scope_workspace_rejects_invalid_port_without_recording_decision() -> No
 def test_task_manager_filters_list_by_status() -> None:
     from vre.core.scope import ScopeAction
     from vre.core.tasks import TaskAction, TaskStatus
-    from vre.storage import create_task, transition_task_record
+    from vre.storage import create_task, get_task, transition_task_record
 
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
     awaiting = create_task(
@@ -1109,7 +1110,7 @@ def test_task_manager_filters_list_by_status() -> None:
 
     rendered = "\n".join(output)
     assert awaiting.status is TaskStatus.AWAITING_OPERATOR
-    assert queued.status is TaskStatus.QUEUED
+    assert get_task(queued.task_id).status is TaskStatus.QUEUED
     assert "192.0.2.32" in rendered
     assert "192.0.2.31" not in rendered
     assert any("Matching tasks: 1" in line for line in output)
@@ -1328,7 +1329,7 @@ def test_workspace_task_creation_persists_scope_denial_without_bypassing_policy(
         "6", "2",
         "reconnaissance", "192.0.2.10", "1", "nmap",
         "tester@example.test", "1", "1", "{}", "",
-        "CREATE", "1", "0", "0",
+        "CREATE", "0", "0",
     ])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers), output_fn=output.append,
