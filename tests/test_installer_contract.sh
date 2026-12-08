@@ -7,6 +7,8 @@ LINUX_INSTALLER="$ROOT/scripts/install.sh"
 WINDOWS_INSTALLER="$ROOT/scripts/install.ps1"
 
 bash -n "$LINUX_INSTALLER"
+test "$(head -n 1 "$LINUX_INSTALLER")" = "#!/usr/bin/env bash"
+! grep -Fxq "Install" "$LINUX_INSTALLER"
 bash -n "$ROOT/scripts/update.sh"
 bash -n "$ROOT/scripts/aptt-launcher.sh"
 
