@@ -903,6 +903,104 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
     asyncio.run(scenario())
 
 
+
+def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        source_asset = SimpleNamespace(
+            asset_id="asset-source", asset_type="host", canonical_value="host-a",
+            display_name="Host A",
+        )
+        target_asset = SimpleNamespace(
+            asset_id="asset-target", asset_type="application", canonical_value="app-a",
+            display_name="Application A",
+        )
+        assets = [
+            {"asset": source_asset, "observation_count": 1, "latest_observed_at": "2026-12-08"},
+            {"asset": target_asset, "observation_count": 1, "latest_observed_at": "2026-12-08"},
+        ]
+        relationships = []
+        calls = []
+
+        def add_relationship(engagement, source_id, target_id, relation_type, **kwargs):
+            calls.append((engagement, source_id, target_id, relation_type, kwargs))
+            relationship = SimpleNamespace(
+                relationship_id="relationship-1",
+                source_asset_id=source_id,
+                target_asset_id=target_id,
+                relationship_type=relation_type,
+                source=kwargs["source"],
+                confidence=kwargs["confidence"],
+            )
+            relationships.append(relationship)
+            return relationship
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            asset_loader=lambda _engagement_id: assets,
+            observation_loader=lambda _asset_id, _engagement_id: [],
+            asset_relationship_adder=add_relationship,
+            relationship_loader=lambda _engagement_id, asset_id=None: relationships,
+            finding_loader=lambda _engagement_id: [],
+            recommendation_loader=lambda _engagement_id: [],
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-assets")
+            await pilot.pause()
+            app._select_asset("asset-source")
+            await pilot.click("#asset-relationship-new")
+            await pilot.pause()
+            target = app.query_one("#asset-relationship-target", Select)
+            assert target.value == "asset-target"
+            app.query_one("#asset-relationship-source", Input).value = "nmap"
+            app.query_one("#asset-relationship-ref", Input).value = "scan:host-a"
+            await app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
+            await pilot.click("#asset-relationship-save")
+            await pilot.pause()
+
+            assert calls == [(
+                engagement_id,
+                "asset-source",
+                "asset-target",
+                "depends_on",
+                {
+                    "source": "nmap",
+                    "source_ref": "scan:host-a",
+                    "confidence": "medium",
+                    "created_by": "operator",
+                },
+            )]
+            table = app.query_one("#asset-relationship-table", DataTable)
+            assert table.row_count == 1
+            assert "Asset relationship saved" in app.notice
+
+            await pilot.click("#asset-relationship-new")
+            await pilot.pause()
+            app.query_one("#asset-relationship-ref", Input).value = ""
+            await pilot.click("#asset-relationship-save")
+            await pilot.pause()
+            assert len(calls) == 1
+            assert "Relationship evidence reference is required" in app.notice
+
+            def reject_relationship(*_args, **_kwargs):
+                raise ValueError("Both relationship assets must be linked to this engagement.")
+
+            app.asset_relationship_adder = reject_relationship
+            app.query_one("#asset-relationship-ref", Input).value = "external:asset-link"
+            await pilot.click("#asset-relationship-save")
+            await pilot.pause()
+            assert "Asset relationship could not be saved" in app.notice
+            assert "Both relationship assets" in app.notice
+
+    asyncio.run(scenario())
+
+
 def test_textual_findings_screen_updates_status_and_refreshes_events() -> None:
     async def scenario() -> None:
         from uuid import uuid4
