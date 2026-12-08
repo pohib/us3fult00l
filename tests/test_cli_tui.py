@@ -763,3 +763,208 @@ def test_workspace_keyboard_navigation_includes_settings() -> None:
             assert app.query_one("#dashboard-view").display
 
     asyncio.run(scenario())
+
+
+def test_textual_scope_policy_editor_saves_version_and_records_decision() -> None:
+    async def scenario() -> None:
+        from datetime import UTC, datetime, timedelta
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        context = _ContextService()
+        history = []
+        decisions = []
+        saved = []
+
+        def save(policy, *, created_by, change_reason):
+            saved.append((policy, created_by, change_reason))
+            history.append({
+                "version": policy.version, "created_at": datetime.now(UTC),
+                "created_by": created_by, "change_reason": change_reason,
+                "policy": policy,
+            })
+
+        def record(request, *, created_by):
+            decision = SimpleNamespace(
+                decision_id=str(uuid4()), target=request.target,
+                action=request.action, allowed=True, reason="Target, action, and time window are permitted.",
+            )
+            decisions.append((request, created_by, decision))
+            return decision
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            scope_policy_saver=save,
+            scope_history_loader=lambda _engagement_id: history,
+            scope_policy_loader=lambda _engagement_id: history[-1]["policy"] if history else None,
+            scope_decision_recorder=record,
+            scope_decision_loader=lambda _engagement_id, **_kwargs: [
+                {"decision": item[2]} for item in decisions
+            ],
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-scope")
+            now = datetime.now(UTC)
+            app.query_one("#scope-inclusion", Input).value = "example.org"
+            app.query_one("#scope-reason", Input).value = "Approved campaign boundary"
+            app.query_one("#scope-valid-from", Input).value = (now - timedelta(minutes=1)).isoformat()
+            app.query_one("#scope-valid-until", Input).value = (now + timedelta(days=2)).isoformat()
+            await pilot.click("#scope-save")
+            await pilot.pause()
+            assert len(saved) == 1
+            assert saved[0][0].version == 1
+            assert saved[0][0].inclusions[0].value == "example.org"
+            assert app.query_one("#scope-history-table", DataTable).row_count == 1
+            app.query_one("#scope-target", Input).value = "api.example.org"
+            await pilot.click("#scope-evaluate")
+            await pilot.pause()
+            assert len(decisions) == 1
+            assert decisions[0][0].target == "api.example.org"
+            assert app.query_one("#scope-decisions-table", DataTable).row_count == 1
+            assert "Scope decision recorded" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        assets = []
+        observations = []
+
+        def add_asset(_engagement_id, asset_type, value, **kwargs):
+            asset = SimpleNamespace(
+                asset_id="asset-1", asset_type=asset_type,
+                canonical_value=value.lower(), display_name=kwargs.get("display_name"),
+            )
+            observation = SimpleNamespace(
+                observation_id="observation-1", source=kwargs["source"],
+                source_ref=None, confidence=kwargs["confidence"],
+                observed_at="2026-12-08T00:00:00Z", created_by=kwargs["created_by"],
+            )
+            assets.append({"asset": asset, "observation_count": 1, "latest_observed_at": observation.observed_at})
+            observations.append(observation)
+            return asset, observation
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            asset_adder=add_asset,
+            asset_loader=lambda _engagement_id: assets,
+            observation_loader=lambda _asset_id, _engagement_id: observations,
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-assets")
+            await pilot.click("#asset-new")
+            app.query_one("#asset-value", Input).value = "WWW.Example.Test."
+            app.query_one("#asset-source", Input).value = "manual"
+            await pilot.click("#asset-save")
+            await pilot.pause()
+            assert app.query_one("#asset-table", DataTable).row_count == 1
+            assert app.query_one("#asset-evidence-table", DataTable).row_count == 1
+            assert app.selected_asset_id == "asset-1"
+            assert "Asset observation saved" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_textual_findings_screen_updates_status_and_refreshes_events() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        finding = SimpleNamespace(
+            title="Exposed admin panel", severity="high", host="192.0.2.10",
+            description="Administrative interface is exposed.", port=443,
+            source="nuclei_json", cve_ids=[], cwe_ids=[],
+        )
+        record = SimpleNamespace(
+            finding_id="finding-1", finding=finding, status="new", occurrence_count=2,
+        )
+        updates = []
+        events = []
+
+        def update(_engagement_id, finding_id, status, **kwargs):
+            updates.append((finding_id, status, kwargs))
+            record.status = status
+
+        def load_events(_engagement_id, _finding_id):
+            return events
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            finding_loader=lambda _engagement_id: [record],
+            finding_status_updater=update,
+            finding_events_loader=load_events,
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-findings")
+            table = app.query_one("#finding-table", DataTable)
+            table.move_cursor(row=0)
+            table.action_select_cursor()
+            await pilot.pause()
+            assert app.selected_finding_id == "finding-1"
+            app.query_one("#finding-status", Select).value = "confirmed"
+            app.query_one("#finding-note", Input).value = "Verified manually"
+            await pilot.click("#finding-update")
+            await pilot.pause()
+            assert updates[0][0:2] == ("finding-1", "confirmed")
+            assert updates[0][2]["note"] == "Verified manually"
+            assert record.status == "confirmed"
+
+    asyncio.run(scenario())
+
+
+def test_textual_recommendations_screen_updates_engagement_status() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        recommendation = SimpleNamespace(
+            priority="high", objective="Enumerate exposed services",
+            target="192.0.2.10", tool="nmap", status="suggested",
+            reason="Service inventory is incomplete", missing_data=["service versions"],
+            expected_evidence="Service and version fingerprints",
+        )
+        record = SimpleNamespace(
+            recommendation_id="recommendation-1", recommendation=recommendation,
+            last_seen="2026-12-08T00:00:00Z",
+        )
+        updates = []
+
+        def update(recommendation_id, status, selected_engagement_id):
+            updates.append((recommendation_id, status, selected_engagement_id))
+            recommendation.status = status
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            recommendation_loader=lambda _engagement_id: [record],
+            recommendation_status_updater=update,
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-recommendations")
+            table = app.query_one("#recommendation-table", DataTable)
+            table.move_cursor(row=0)
+            table.action_select_cursor()
+            await pilot.pause()
+            assert app.selected_recommendation_id == "recommendation-1"
+            app.query_one("#recommendation-status", Select).value = "executed"
+            await pilot.click("#recommendation-update")
+            await pilot.pause()
+            assert updates == [("recommendation-1", "executed", engagement_id)]
+            assert recommendation.status == "executed"
+
+    asyncio.run(scenario())
