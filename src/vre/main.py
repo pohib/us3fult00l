@@ -16,17 +16,14 @@ from typing import TextIO
 
 import uvicorn
 
-from vre.api.schemas import AnalyzeRequest
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.evidence_resolver import resolve_core_evidence_sources
-from vre.core.exceptions import ScanParseError
-from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport, ServiceResearch
+from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
 from vre.core.operations import build_operation_plan, list_core_operations
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
 from vre.core.task_handoff import handoff_core_operation_plan
 from vre.core.tasks import TaskAction, TaskStatus
-from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
 from vre.input.docker_image import parse_docker_image_inspect_json
 from vre.input.kubernetes import (
@@ -42,8 +39,6 @@ from vre.input.kubernetes_analysis import (
 )
 from vre.input.kubernetes_audit_chain import correlate_kubernetes_controller_audit_chains
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
-from vre.input.parser import parse_scan
-from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
     add_asset_relationship,
@@ -846,19 +841,12 @@ def _analyze(
     engagement_id: str | None = None,
     raw_text: str | None = None,
 ) -> int:
+    from vre.application.assessment import import_scan_report
+
     try:
-        if engagement_id is not None:
-            engagement = get_engagement(engagement_id)
-            if engagement is None:
-                raise ValueError(f"unknown engagement: {engagement_id}")
-            if engagement.status != "active":
-                raise ValueError("cannot analyze into a non-active engagement")
         if raw_text is not None:
-            if len(raw_text) > MAX_SCAN_INPUT_CHARS:
-                raise ValueError(
-                    f"input exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit"
-                )
             raw = raw_text
+            source_name = "interactive paste"
         elif paste:
             print(
                 "Paste scanner output below. Enter .end on a separate line to analyze.",
@@ -879,79 +867,27 @@ def _analyze(
                     )
                 pasted_lines.append(line)
             raw = "".join(pasted_lines)
+            source_name = "interactive paste"
         elif input_name == "-":
             raw = _read_bounded_input(sys.stdin)
+            source_name = "stdin"
         else:
             with Path(input_name).open("r", encoding="utf-8", newline="") as input_stream:
                 raw = _read_bounded_input(input_stream)
-        source_name = (
-            "interactive paste" if paste or raw_text is not None
-            else "stdin" if input_name == "-"
-            else input_name
+            source_name = input_name
+
+        report_id, report = import_scan_report(
+            raw,
+            input_format=input_format,
+            source_name=source_name,
+            engagement_id=engagement_id,
+            enrich=enrich,
+            store=store,
         )
-        parsed = parse_scan(
-            AnalyzeRequest(
-                raw_text=raw,
-                format=input_format,
-                source_name=source_name,
-            )
-        )
-    except (OSError, UnicodeError, ScanParseError, ValueError) as exc:
+    except (OSError, UnicodeError, ValueError) as exc:
         print(f"aptt: {exc}", file=sys.stderr)
         return 2
 
-    cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
-    if enrich:
-        vulnerabilities, research_warnings, cve_sources = research_cves(cve_ids)
-        service_results, service_warnings, service_sources = research_services(parsed.services)
-        component_research, component_warnings, component_sources = research_components(
-            parsed.components
-        )
-    else:
-        vulnerabilities, research_warnings, cve_sources = [], [], []
-        service_results = [
-            ServiceResearch(fingerprint=service) for service in parsed.services
-        ]
-        service_warnings, service_sources = [], []
-        component_research, component_warnings, component_sources = [], [], []
-    recommendations = generate_follow_up_recommendations(
-        parsed.services,
-        parsed.hosts,
-        service_results if enrich else [],
-        service_warnings,
-        service_sources,
-        parsed.findings,
-        vulnerabilities,
-    )
-    saved_statuses = get_recommendation_statuses(
-        [item.recommendation_id for item in recommendations], engagement_id
-    )
-    for recommendation in recommendations:
-        if recommendation.recommendation_id in saved_statuses:
-            recommendation.status = saved_statuses[recommendation.recommendation_id]
-
-    report = ResearchReport(
-        engagement_id=engagement_id,
-        parser=parsed.parser,
-        source_name=parsed.source_name,
-        source_sha256=parsed.source_sha256,
-        source_content=parsed.source_content if parsed.sbom_document is not None else None,
-        services=service_results,
-        hosts=parsed.hosts,
-        findings=parsed.findings,
-        components=parsed.components,
-        sbom_document=parsed.sbom_document,
-        component_research=component_research,
-        vulnerabilities=vulnerabilities,
-        warnings=[
-            *parsed.warnings, *research_warnings, *service_warnings, *component_warnings
-        ],
-        sources_queried=list(dict.fromkeys(
-            [*cve_sources, *service_sources, *component_sources]
-        )),
-        recommendations=recommendations,
-    )
-    report_id = save_report(report) if store else None
     if output:
         try:
             Path(output).write_text(
@@ -959,7 +895,7 @@ def _analyze(
                 encoding="utf-8",
             )
         except OSError as exc:
-            print(f"aptt: could not write report to {output}: {exc}", file=sys.stderr)
+            print(f"aptt: could not write output to {output}: {exc}", file=sys.stderr)
             return 2
         print(f"Report written to {output}")
         if report_id is not None:
@@ -971,7 +907,6 @@ def _analyze(
         if report_id is not None:
             print(f"Saved to APTT history as report #{report_id}")
     return 0
-
 
 def _is_loopback_host(host: str) -> bool:
     """Return whether an API bind address is explicitly loopback-only."""
