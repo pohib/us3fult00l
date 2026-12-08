@@ -46,10 +46,6 @@ _RU = {
     "blocked": "Заблокирована",
     "Worker": "Исполнитель",
     "Lease expires": "Аренда до",
-    "awaiting_operator": "Ожидает оператора", "awaiting_approval": "Ожидает подтверждения",
-    "queued": "В очереди", "running": "Выполняется",
-    "cancellation_requested": "Запрошена отмена", "succeeded": "Успешно",
-    "failed": "Ошибка", "cancelled": "Отменена", "blocked": "Заблокирована",
     "Heartbeat": "Последний сигнал",
     "Error": "Ошибка",
     "Input": "Входные данные",
@@ -570,17 +566,22 @@ class OperatorWorkspaceApp(App[None]):
         min-height: 1;
     }
     #planner-preview-details, #planner-task-results, #planner-review-history,
-    #tools-details, #tasks-intro, #tasks-overview, #tasks-detail, #tasks-result,
-    #tasks-result {
-        border: round $success;
-        background: $surface;
-        min-height: 3;
-    }
-    #tasks-events, #tasks-artifacts {
+    #tools-details, #tasks-intro, #tasks-detail, #tasks-events, #tasks-artifacts {
         border: round $secondary;
         padding: 1;
         margin-top: 1;
         margin-bottom: 1;
+    }
+    #tasks-overview {
+        border: round $primary;
+        background: $surface;
+        min-height: 3;
+    }
+    #tasks-result {
+        border: round $success;
+        background: $surface;
+        padding: 1;
+        min-height: 3;
     }
     #planner-input-0, #planner-input-1, #planner-input-2, #planner-input-3,
     #planner-target, #tools-search, #tools-target {
