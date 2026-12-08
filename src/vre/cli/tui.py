@@ -1314,6 +1314,17 @@ class OperatorWorkspaceApp(App[None]):
             return
         if not active_screen.is_mounted:
             return
+        # Textual's Select opens a temporary CommandPalette screen. Language
+        # refresh must target the workspace DOM, not that transient overlay;
+        # dismiss only this selector/command overlay before relabeling widgets.
+        while type(active_screen).__name__ == "CommandPalette":
+            self.pop_screen()
+            try:
+                active_screen = self.screen
+            except ScreenStackError:
+                return
+            if not active_screen.is_mounted:
+                return
         self.title = self._tr("APTT Operator Workspace")
         self.sub_title = self._tr("Assessment operations")
         labels = {
