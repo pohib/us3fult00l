@@ -495,6 +495,7 @@ def test_workspace_guides_project_and_engagement_creation() -> None:
         "1", "n", "CLI workspace project", "Project description from workspace", "0",
         "2", "n", "External assessment", "Assess the external web surface",
         "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1",
+        "1", "", "", "", "", "",
         '{"hosts": ["192.0.2.0/24"], "domains": ["example.test"]}', "0", "0",
     ])
     run_interactive_workspace(
@@ -942,6 +943,8 @@ def test_workspace_edits_stealth_strategy_and_shows_version_history() -> None:
     answers = iter([
         "2", "1", "1", "2", "t", "1",
         "2", "2", "2", "2", "3", "1", "2",
+        "1", "yes", "syslog,edr", "validate alert coverage",
+        "unexpected write,scope violation", "restore snapshot",
         "operator@example.test", "Approved detection validation exercise", "SAVE",
         "h", "1", "", "0", "0",
     ])
@@ -957,6 +960,12 @@ def test_workspace_edits_stealth_strategy_and_shows_version_history() -> None:
     assert updated.stealth_strategy.profile == "low_observability"
     assert updated.stealth_strategy.execution_mode == "simulation"
     assert updated.stealth_strategy.request_rate_per_second == 3
+    assert updated.stealth_strategy.scheduling_windows == ["1"]
+    assert updated.stealth_strategy.defenders_informed is True
+    assert updated.stealth_strategy.expected_telemetry == ["syslog", "edr"]
+    assert updated.stealth_strategy.detection_objectives == ["validate alert coverage"]
+    assert updated.stealth_strategy.stop_conditions == ["unexpected write", "scope violation"]
+    assert updated.stealth_strategy.recovery_plan == "restore snapshot"
     events = list_engagement_stealth_strategy_events(engagement.engagement_id)
     assert len(events) == 2
     assert events[0].version == 1
@@ -1038,7 +1047,7 @@ def test_scope_workspace_records_full_decision_context_and_task_filter() -> None
     transition_task_record(task.task_id, TaskAction.OPERATOR_START, actor="tester")
     output: list[str] = []
     answers = iter([
-        "4", "4", "192.0.2.20", "1", "443", "1", "3", "1", "tester",
+        "4", "4", "192.0.2.20", "1", "443", "2", "3", "1", "tester",
         "5", "2", "1", "100", "0", "0",
     ])
     run_interactive_workspace(

@@ -193,6 +193,36 @@ def run_interactive_workspace(
             + (f" / {active_engagement.name}" if active_engagement else "")
         )
 
+    def prompt_stealth_extensions() -> dict[str, Any]:
+        """Collect the visibility and recovery controls shared by create/edit flows."""
+        def values(prompt: str) -> list[str]:
+            raw = read(prompt).strip()
+            return [item.strip() for item in raw.split(",") if item.strip()]
+
+        informed = _choose_value(
+            "Are defenders informed?",
+            ("unknown", "yes", "no"),
+            input_fn=read, output_fn=write,
+        )
+        return {
+            "scheduling_windows": values(
+                "Approved scheduling windows (comma-separated, optional): "
+            ),
+            "defenders_informed": (
+                None if informed == "unknown" else informed == "yes"
+            ),
+            "expected_telemetry": values(
+                "Expected telemetry (comma-separated, optional): "
+            ),
+            "detection_objectives": values(
+                "Detection objectives (comma-separated, optional): "
+            ),
+            "stop_conditions": values(
+                "Stop conditions (comma-separated, optional): "
+            ),
+            "recovery_plan": read("Recovery plan (optional): ").strip(),
+        }
+
     def manage_projects() -> None:
         nonlocal active_project, active_engagement
         while True:
@@ -409,6 +439,7 @@ def run_interactive_workspace(
                     "Pause between lifecycle phases:", ("no", "yes"),
                     input_fn=read, output_fn=write,
                 ) == "yes"
+                extensions = prompt_stealth_extensions()
                 updated_strategy = current.model_copy(update={
                     "profile": profile,
                     "execution_mode": execution,
@@ -417,6 +448,7 @@ def run_interactive_workspace(
                     "collection_depth": depth,
                     "retry_budget": int(retries),
                     "operator_pause_between_phases": pause,
+                    **extensions,
                 })
                 actor = _prompt_nonempty("Change author/operator: ", input_fn=read, output_fn=write)
                 reason = _prompt_nonempty(
@@ -524,6 +556,7 @@ def run_interactive_workspace(
                     collection_depth=depth,
                     retry_budget=int(retries),
                     operator_pause_between_phases=pause,
+                    **prompt_stealth_extensions(),
                 )
                 import json
                 from pathlib import Path
