@@ -49,6 +49,13 @@ HELP_OUTPUT="$("$TMP/aptt")"
 grep -q 'CLI_OUTPUT' <<< "$HELP_OUTPUT"
 ! grep -q ' up ' "$APTT_TEST_DOCKER_LOG"
 ! grep -q -- '--build' "$APTT_TEST_DOCKER_LOG"
+if [[ ! -t 0 && ! -t 1 ]]; then
+  # A non-interactive process without a controlling terminal must stay
+  # non-interactive; it must never try to open /dev/tty or force Docker -t.
+  ! grep -q -- '--interactive' "$APTT_TEST_DOCKER_LOG"
+  ! grep -q -- '--tty' "$APTT_TEST_DOCKER_LOG"
+  ! grep -q 'APTT_INTERACTIVE=1' "$APTT_TEST_DOCKER_LOG"
+fi
 
 # When called from a terminal, bare aptt must pass a TTY into the container.
 if command -v script >/dev/null 2>&1; then
