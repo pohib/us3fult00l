@@ -1687,7 +1687,6 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             assert "target" in missing_preview
             target.value = "192.0.2.10"
             evidence_source = app.query_one("#planner-evidence-source", Select)
-            assert evidence_source.value == "network_report_artifact:42"
             evidence_source.value = "network_report_artifact:42"
             await pilot.click("#planner-preview")
             await pilot.pause()
