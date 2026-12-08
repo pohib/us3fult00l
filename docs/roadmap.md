@@ -1890,3 +1890,12 @@ The explicit CLI and current interactive workspace have been inventoried in [CLI
 - [x] Support multiple permitted action categories and custom timezone-aware validity windows.
 - [x] Keep policy versioning, author/reason provenance, explicit SAVE confirmation and fail-closed Core validation.
 - [x] Add regression coverage for multi-rule policies, transport constraints, unrestricted policy reasons and invalid-port rejection without persistence.
+
+
+### Continuous Worker service in the interactive workspace — 2026-12-08
+
+- [x] Add foreground continuous Worker start/stop using the shared `TaskWorker.run_forever` loop in a managed background thread.
+- [x] Expose Worker ID, poll interval, lease duration and maximum concurrency with validation through `WorkerConfig`.
+- [x] Require exact `START WORKER` confirmation; support graceful stop and wait for active executions to drain before returning to the workspace.
+- [x] Make the all-Engagement polling scope explicit to the operator; one-shot execution remains scoped to the active Engagement.
+- [x] Add regression coverage for configuration, start cancellation, invalid concurrency and graceful shutdown.

@@ -45,6 +45,7 @@ def run_interactive_workspace(
     import hashlib
     import os
     import socket
+    import threading
     from datetime import UTC, datetime, timedelta
 
     from vre.application.context import WorkspaceContext, WorkspaceContextService
@@ -3008,6 +3009,94 @@ def run_interactive_workspace(
         else:
             write("Worker found no eligible task for this Engagement.")
 
+    def run_worker_service() -> None:
+        import threading
+
+        from vre.worker import TaskWorker, WorkerConfig
+
+        default_worker_id = (
+            os.environ.get("APTT_WORKER_ID")
+            or f"{getpass.getuser()}-{socket.gethostname()}-{os.getpid()}"
+        )
+        worker_id = read(
+            f"Worker ID (Enter for {default_worker_id}): "
+        ).strip() or default_worker_id
+        raw_poll = read("Poll interval in seconds (0.1–60, default 1): ").strip()
+        raw_lease = read("Lease duration in seconds (5–3600, default 60): ").strip()
+        raw_concurrency = read("Maximum concurrent tasks (1–16, default 1): ").strip()
+        try:
+            config = WorkerConfig(
+                worker_id=worker_id,
+                poll_interval_seconds=float(raw_poll) if raw_poll else 1.0,
+                lease_seconds=int(raw_lease) if raw_lease else 60,
+                max_concurrency=int(raw_concurrency) if raw_concurrency else 1,
+            )
+        except (TypeError, ValueError) as exc:
+            write(f"Invalid Worker configuration: {exc}")
+            return
+        write(
+            "Continuous Worker polls all Engagements and executes only tasks "
+            "that pass the normal claim, lease, Scope and execution-impact checks."
+        )
+        if read("Type START WORKER to launch the service: ").strip() != "START WORKER":
+            write("Worker service start cancelled.")
+            return
+
+        worker = TaskWorker(config)
+        ready = threading.Event()
+        state: dict[str, object] = {}
+        errors: list[BaseException] = []
+
+        def service_thread() -> None:
+            async def run() -> None:
+                loop = asyncio.get_running_loop()
+                stop_event = asyncio.Event()
+                state["loop"] = loop
+                state["stop_event"] = stop_event
+                ready.set()
+                await worker.run_forever(stop_event)
+
+            try:
+                asyncio.run(run())
+            except BaseException as exc:
+                errors.append(exc)
+                ready.set()
+
+        thread = threading.Thread(
+            target=service_thread,
+            name=f"aptt-worker-{config.worker_id}",
+            daemon=True,
+        )
+        thread.start()
+        if not ready.wait(timeout=10):
+            write("Worker service did not initialize within 10 seconds.")
+            return
+        if errors:
+            write(f"Worker service failed during startup: {errors[0]}")
+            return
+        if not thread.is_alive():
+            write("Worker service exited before entering its polling loop.")
+            return
+        write(
+            f"Worker service running: id={config.worker_id}, "
+            f"poll={config.poll_interval_seconds}s, lease={config.lease_seconds}s, "
+            f"concurrency={config.max_concurrency}."
+        )
+        try:
+            read("Type STOP (or press Enter) to request graceful shutdown: ")
+        except KeyboardInterrupt:
+            write("Interrupt received; requesting graceful Worker shutdown.")
+        finally:
+            loop = state["loop"]
+            stop_event = state["stop_event"]
+            loop.call_soon_threadsafe(stop_event.set)
+            write("Stop requested; waiting for active task executions to drain...")
+            thread.join()
+        if errors:
+            write(f"Worker service stopped with an error: {errors[0]}")
+        else:
+            write("Worker service stopped cleanly.")
+
     write("\nAPTT — Operator Workspace")
     write("Interactive terminal workspace · shared APTT Core")
     while True:
@@ -3029,6 +3118,7 @@ def run_interactive_workspace(
         write("  14. Report history")
         write("  15. Run Worker once")
         write("  16. Switch active context (search)")
+        write("  17. Run Worker service (continuous)")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -3064,6 +3154,8 @@ def run_interactive_workspace(
             run_worker_once()
         elif choice == "16":
             switch_context()
+        elif choice == "17":
+            run_worker_service()
         elif choice == "7":
             active_project = None
             active_engagement = None

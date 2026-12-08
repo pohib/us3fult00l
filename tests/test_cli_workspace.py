@@ -144,6 +144,80 @@ def test_workspace_context_switch_cancel_preserves_existing_context() -> None:
     assert restored.engagement.engagement_id == engagement.engagement_id
 
 
+def test_workspace_runs_and_gracefully_stops_continuous_worker_service(monkeypatch) -> None:
+    from threading import Event
+
+    started = Event()
+    stopped = Event()
+    configs = []
+
+    class FakeWorker:
+        def __init__(self, config) -> None:
+            configs.append(config)
+
+        async def run_forever(self, stop_event) -> None:
+            started.set()
+            await stop_event.wait()
+            stopped.set()
+
+    monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
+    output: list[str] = []
+    answers = iter([
+        "17", "workspace-service", "2.5", "120", "4",
+        "START WORKER", "STOP", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert started.is_set()
+    assert stopped.is_set()
+    assert configs[0].worker_id == "workspace-service"
+    assert configs[0].poll_interval_seconds == 2.5
+    assert configs[0].lease_seconds == 120
+    assert configs[0].max_concurrency == 4
+    assert any("Worker service stopped cleanly." in line for line in output)
+
+
+def test_workspace_worker_service_requires_explicit_start_confirmation(monkeypatch) -> None:
+    called: list[bool] = []
+
+    class FakeWorker:
+        def __init__(self, _config) -> None:
+            called.append(True)
+
+    monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
+    output: list[str] = []
+    answers = iter(["17", "", "", "", "", "no", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert called == []
+    assert any("Worker service start cancelled." in line for line in output)
+
+
+def test_workspace_worker_service_rejects_invalid_concurrency(monkeypatch) -> None:
+    called: list[bool] = []
+
+    class FakeWorker:
+        def __init__(self, _config) -> None:
+            called.append(True)
+
+    monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
+    output: list[str] = []
+    answers = iter(["17", "", "", "", "17", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert called == []
+    assert any("Worker concurrency must be between 1 and 16" in line for line in output)
+
+
 def test_workspace_exits_cleanly() -> None:
     output: list[str] = []
     answers = iter(["0"])
