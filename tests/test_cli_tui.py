@@ -1000,7 +1000,8 @@ def test_textual_recommendations_screen_updates_engagement_status() -> None:
             await pilot.pause()
             table = app.query_one("#recommendation-table", DataTable)
             table.move_cursor(row=0)
-            table.action_select_cursor()
+            table.focus()
+            await pilot.press("enter")
             await pilot.pause()
             assert app.selected_recommendation_id == "recommendation-1"
             app.query_one("#recommendation-status", Select).value = "executed"
@@ -1214,6 +1215,7 @@ def test_textual_engagement_stealth_strategy_editor_versions_and_audits_changes(
             await pilot.click("#nav-engagements")
             await pilot.pause()
             await pilot.click("#engagement-strategy-edit")
+            await pilot.pause()
             assert not app.query_one("#engagement-strategy-form").has_class("hidden")
             app.query_one("#strategy-rate", Input).value = "10"
             app.query_one("#strategy-concurrency", Input).value = "3"
