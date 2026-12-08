@@ -1470,6 +1470,8 @@ class OperatorWorkspaceApp(App[None]):
             "Tool", "Integration", "Execution", "Domains", "Platforms"
         )
         self.query_one("#planner-evidence-category", Select).display = False
+        self.query_one("#planner-evidence-source-label", Label).display = False
+        self.query_one("#planner-evidence-source", Select).display = False
         self._refresh_planner_operation_options()
         self._refresh_planner_tool_options()
         self._refresh_tools_catalog()
@@ -1752,6 +1754,8 @@ class OperatorWorkspaceApp(App[None]):
                     f"{source_type}:{report_id}",
                 ))
         self._set_select_options_preserving_value(select, options)
+        select.display = bool(options)
+        self.query_one("#planner-evidence-source-label", Label).display = bool(options)
 
     def _configure_planner_operation(self) -> None:
         selected = self.query_one("#planner-operation", Select).value
