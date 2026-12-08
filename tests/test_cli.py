@@ -8,7 +8,10 @@ from vre.main import _analyze
 
 def _disable_external_research(monkeypatch, tmp_path: Path) -> None:
     
-    monkeypatch.setattr("vre.application.assessment.research_cves", lambda identifiers: ([], [], []))
+    monkeypatch.setattr(
+        "vre.application.assessment.research_cves",
+        lambda identifiers: ([], [], []),
+    )
     monkeypatch.setattr(
         "vre.application.assessment.research_services",
         lambda services: ([ServiceResearch(fingerprint=item) for item in services], [], []),
