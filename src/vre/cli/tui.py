@@ -364,7 +364,6 @@ _RU = {
     "Choose an allowed evidence category.": "Выберите допустимую категорию доказательства.",
     "Artifact review recorded": "Проверка артефакта записана",
     "Artifact review failed": "Не удалось проверить артефакт",
-    "Tools": "Инструменты",
     (
         "The catalog describes declared capabilities. Presence in the catalog "
         "does not imply execution support."
