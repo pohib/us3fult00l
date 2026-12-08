@@ -152,6 +152,7 @@ class OperatorWorkspaceApp(App[None]):
         ("d", "show_dashboard", "Dashboard"),
         ("p", "show_projects", "Projects"),
         ("e", "show_engagements", "Engagements"),
+        ("s", "show_settings", "Settings"),
     ]
 
     def __init__(
@@ -576,6 +577,9 @@ class OperatorWorkspaceApp(App[None]):
         self._show_view("engagements")
         self._refresh_engagements()
 
+    def action_show_settings(self) -> None:
+        self._show_view("settings")
+
     def on_select_changed(self, event: Select.Changed) -> None:
         # Textual may deliver a queued Select.Changed while the test runner or
         # terminal is tearing down the active Screen. Do not touch the DOM then.
@@ -726,7 +730,7 @@ class OperatorWorkspaceApp(App[None]):
         elif button_id == "nav-engagements":
             self.action_show_engagements()
         elif button_id == "nav-settings":
-            self._show_view("settings")
+            self.action_show_settings()
         elif button_id == "project-new":
             self._start_project_creation()
         elif button_id == "project-edit":
