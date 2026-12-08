@@ -1680,7 +1680,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan() -> None:
             await pilot.click("#planner-handoff")
             await pilot.pause()
             assert "planner-task-1" in app.notice
-            assert "not started" in app.notice.lower()
+            assert "not been started" in app.notice.lower()
 
     asyncio.run(scenario())
 
