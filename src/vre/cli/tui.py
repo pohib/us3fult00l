@@ -391,10 +391,9 @@ class OperatorWorkspaceApp(App[None]):
             "Engagement", "Status", "Objective"
         )
         self._restore_context()
+        # _apply_language performs the initial localized render as well as
+        # subsequent locale updates; avoid rebuilding the same tables twice.
         self._apply_language()
-        self._refresh_dashboard()
-        self._refresh_projects()
-        self._refresh_engagements()
 
     def _restore_context(self) -> None:
         try:
