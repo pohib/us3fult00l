@@ -143,6 +143,18 @@ _RU = {
     "Policy version": "Версия политики", "Inclusions": "Включения", "Exclusions": "Исключения",
     "Permitted actions": "Разрешённые действия", "Validity": "Период действия",
     "Allowed": "Разрешено", "Denied": "Запрещено",
+    "Inclusion rules separated by ;": "Правила включения через ;",
+    "Exclusion rules separated by ; (optional)": "Правила исключения через ; (необязательно)",
+    "Ports applied to every rule (optional, comma-separated)": "Порты для всех правил (через запятую, необязательно)",
+    "Protocols applied to every rule (optional, comma-separated)": "Протоколы для всех правил (через запятую, необязательно)",
+    "Evidence source reference (optional)": "Ссылка на источник доказательства (необязательно)",
+    "Path to scanner output file": "Путь к файлу результатов сканирования",
+    "new": "Новая", "confirmed": "Подтверждена", "false_positive": "Ложное срабатывание",
+    "accepted": "Принята", "fixed": "Исправлена", "suggested": "Предложена",
+    "executed": "Выполнена", "inconclusive": "Неоднозначный результат",
+    "completed": "Завершена", "critical": "Критическая", "high": "Высокая",
+    "medium": "Средняя", "low": "Низкая",
+    "Scanner evidence artifacts": "Артефакты сканирования",
 }
 class OperatorWorkspaceApp(App[None]):
     """Native terminal workspace; workflows are migrated screen by screen."""
@@ -491,9 +503,9 @@ class OperatorWorkspaceApp(App[None]):
                     yield Label(self._tr("Scope"), id="scope-title", classes="section-title")
                     yield Static("", id="scope-summary")
                     yield DataTable(id="scope-history-table")
-                    yield Label(self._tr("Scope policy history"), classes="section-title")
+                    yield Label(self._tr("Scope policy history"), id="scope-history-title", classes="section-title")
                     with Vertical(classes="editor"):
-                        yield Label(self._tr("Inclusion kind"))
+                        yield Label(self._tr("Inclusion kind"), id="scope-kind-label")
                         yield Select([(x.title(), x) for x in ("ip", "cidr", "hostname", "domain")], value="hostname", allow_blank=False, id="scope-rule-kind")
                         yield Input(placeholder="Inclusion rules separated by ;", id="scope-inclusion")
                         yield Input(placeholder="Exclusion rules separated by ; (optional)", id="scope-exclusion")
@@ -504,7 +516,7 @@ class OperatorWorkspaceApp(App[None]):
                         yield Input(id="scope-valid-from")
                         yield Input(id="scope-valid-until")
                         yield Button(self._tr("Save scope policy"), id="scope-save", variant="success")
-                    yield Label(self._tr("Evaluate target"), classes="section-title")
+                    yield Label(self._tr("Evaluate target"), id="scope-evaluate-title", classes="section-title")
                     with Horizontal():
                         yield Input(placeholder="https://target.example/", id="scope-target")
                         yield Select([(x.value, x.value) for x in self._scope_action_type], value="passive_collection", allow_blank=False, id="scope-eval-action")
@@ -526,9 +538,9 @@ class OperatorWorkspaceApp(App[None]):
                         with Horizontal():
                             yield Button(self._tr("Add asset observation"), id="asset-save", variant="success")
                             yield Button(self._tr("Cancel"), id="asset-cancel")
-                    yield Label(self._tr("Evidence observations"), classes="section-title")
+                    yield Label(self._tr("Evidence observations"), id="evidence-observations-title", classes="section-title")
                     yield DataTable(id="asset-evidence-table")
-                    yield Label("Scanner evidence artifacts", classes="section-title")
+                    yield Label(self._tr("Scanner evidence artifacts"), id="evidence-artifacts-title", classes="section-title")
                     with Horizontal():
                         yield Input(placeholder="Path to scanner output file", id="evidence-file")
                         yield Select(
@@ -553,7 +565,7 @@ class OperatorWorkspaceApp(App[None]):
                         yield Select([(x.replace("_", " ").title(), x) for x in ("new", "confirmed", "false_positive", "accepted", "fixed")], value="confirmed", allow_blank=False, id="finding-status")
                         yield Input(placeholder="Audit note (optional)", id="finding-note")
                         yield Button(self._tr("Update finding"), id="finding-update", variant="primary", disabled=True)
-                    yield Label(self._tr("Finding events"), classes="section-title")
+                    yield Label(self._tr("Finding events"), id="finding-events-title", classes="section-title")
                     yield DataTable(id="finding-events-table")
                 with Vertical(id="recommendations-view", classes="hidden"):
                     yield Label(self._tr("Recommendations"), id="recommendations-title", classes="section-title")
@@ -893,6 +905,10 @@ class OperatorWorkspaceApp(App[None]):
         for widget_id, label in {
             "scope-title": "Scope", "assets-title": "Assets & Evidence",
             "findings-title": "Findings", "recommendations-title": "Recommendations",
+            "scope-kind-label": "Inclusion kind", "scope-history-title": "Scope policy history",
+            "scope-evaluate-title": "Evaluate target", "evidence-observations-title": "Evidence observations",
+            "evidence-artifacts-title": "Scanner evidence artifacts",
+            "finding-events-title": "Finding events",
         }.items():
             self.query_one(f"#{widget_id}", Label).update(self._tr(label))
         self.query_one("#scope-inclusion", Input).placeholder = self._tr("Inclusion rules separated by ;")
