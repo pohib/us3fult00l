@@ -1618,7 +1618,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
                     SimpleNamespace(
                         display_name="Nmap",
                         tool_id="nmap",
-                        integration_level="native_adapter",
+                        integration_level="command_guidance",
                         execution_adapter=True,
                         domains=("network",),
                         actions=("active_scanning",),
@@ -1756,7 +1756,7 @@ def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
                     SimpleNamespace(
                         display_name="Nmap",
                         tool_id="nmap",
-                        integration_level="native_adapter",
+                        integration_level="command_guidance",
                         execution_adapter=True,
                         domains=("network",),
                         actions=("active_scanning",),
@@ -1840,7 +1840,7 @@ def test_textual_nmap_task_requires_explicit_confirmation_and_uses_scope_preflig
                     SimpleNamespace(
                         display_name="Nmap",
                         tool_id="nmap",
-                        integration_level="native_adapter",
+                        integration_level="command_guidance",
                         execution_adapter=True,
                         domains=("network",),
                         actions=("active_scanning",),
