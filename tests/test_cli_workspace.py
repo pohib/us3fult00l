@@ -534,7 +534,7 @@ def test_bare_cli_opens_workspace_only_when_both_streams_are_tty(monkeypatch) ->
 
     called: list[bool] = []
     monkeypatch.setattr(
-        "vre.cli.workspace.run_interactive_workspace",
+        "vre.cli.tui.run_textual_workspace",
         lambda: called.append(True),
     )
     monkeypatch.setattr(main.sys, "stdin", TTYStringIO())
