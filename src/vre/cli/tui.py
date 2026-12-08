@@ -1727,9 +1727,31 @@ class OperatorWorkspaceApp(App[None]):
                 return
             request = stored.get("request", {})
             inputs = request.get("inputs", {}) if isinstance(request, dict) else {}
+            plan_data = stored.get("plan", {})
             operation = next(
                 item for item in self.operation_loader()
                 if item["operation_id"] == stored["operation_id"]
+            )
+            plan_lines = [
+                f"{self._tr('Operation')}: {stored['operation_id']}",
+                f"{self._tr('Entry point')}: {stored.get('entry_point', 'unknown')}",
+                f"{self._tr('Status')}: {self._tr(str(plan_data.get('status', 'unknown')))}",
+                f"{self._tr('Plan SHA-256')}: {stored.get('plan_sha256', 'unavailable')}",
+                f"{self._tr('Expected evidence')}: "
+                f"{', '.join(plan_data.get('expected_evidence', [])) or self._tr('None')}",
+            ]
+            for prerequisite in plan_data.get("missing_prerequisites", []):
+                plan_lines.append(
+                    f"{self._tr('Missing')}: {prerequisite.get('key')} — "
+                    f"{prerequisite.get('description')}"
+                )
+            for evidence in plan_data.get("verified_evidence", []):
+                plan_lines.append(
+                    f"{self._tr('Verified')}: {evidence.get('key')} "
+                    f"({evidence.get('resolver', 'trusted source')})"
+                )
+            self.query_one("#planner-task-results", Static).update(
+                "\\n".join(plan_lines)
             )
             domain_target = {
                 "network": "target", "web_api": "base_url", "source": "source_ref",
@@ -1738,7 +1760,8 @@ class OperatorWorkspaceApp(App[None]):
             default_target = str(inputs.get(domain_target, "")) if domain_target else ""
             self.query_one("#planner-target", Input).value = default_target
             results = self.operation_task_results_loader(engagement_id, plan_id)
-            result_lines = []
+            result_lines = list(plan_lines)
+            result_lines.append(self._tr("Linked Task results and artifacts:"))
             artifacts: list[dict[str, Any]] = []
             for result in results:
                 result_lines.append(
