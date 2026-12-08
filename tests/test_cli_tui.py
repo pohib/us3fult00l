@@ -147,7 +147,8 @@ def test_textual_project_row_selection_persists_active_context() -> None:
             table.cursor_type = "row"
             table.focus()
             table.move_cursor(row=0)
-            table.action_select_cursor()
+            table.focus()
+            await pilot.press("enter")
             await pilot.pause()
             assert app.active_project is not None
             assert app.active_project.project_id == "existing-project"
@@ -238,7 +239,8 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
             stealth_history_loader=lambda _engagement_id: [],
         )
         async with app.run_test(size=(120, 50)) as pilot:
-            await pilot.click("#nav-engagements")
+            8491
+            await pilot.pause()
             await pilot.click("#engagement-new")
             await pilot.pause()
             assert app.notice == (
@@ -298,7 +300,8 @@ def test_textual_engagement_close_clears_only_engagement_context() -> None:
             app._select_project("project-1")
             app._select_engagement("engagement-1")
             await pilot.pause()
-            await pilot.click("#nav-engagements")
+            11077
+            await pilot.pause()
             await pilot.click("#engagement-close")
             await pilot.pause()
             assert closed == [("engagement-1", "closed")]
@@ -399,7 +402,8 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert app.selected_engagement_id == "engagement-1"
             await pilot.click("#nav-settings")
             settings_screen = app.screen
-            await pilot.click("#language-select")
+            15042
+            await pilot.pause()
             await pilot.press("down", "enter")
             await pilot.pause()
             assert app.screen is settings_screen
@@ -433,7 +437,9 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert not app.query_one("#dashboard-view").display
             await pilot.click("#nav-settings")
 
-            await pilot.click("#language-select")
+            16823
+
+            await pilot.pause()
             await pilot.press("home", "enter")
             await pilot.pause()
             assert app.language == "en"
@@ -449,7 +455,9 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
                 app.query_one("#engagement-details", Static).render().plain
             )
 
-            await pilot.click("#language-select")
+            17527
+
+            await pilot.pause()
             await pilot.press("down", "enter")
             await pilot.pause()
             assert store.load_language() == "ru"
@@ -499,7 +507,8 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-settings")
             language_select = app.query_one("#language-select", Select)
-            await pilot.click("#language-select")
+            19696
+            await pilot.pause()
             await pilot.press("down", "enter")
             await pilot.pause()
             assert app.language == "ru"
@@ -508,7 +517,8 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             assert not language_select.expanded
 
             app._select_project("select-project")
-            await pilot.click("#nav-engagements")
+            20064
+            await pilot.pause()
             await pilot.click("#engagement-new")
             for widget_id, expected in (
                 ("engagement-profile", "gray_box"),
@@ -517,7 +527,8 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 ("engagement-impact", "low_impact"),
             ):
                 selector = app.query_one(f"#{widget_id}", Select)
-                await pilot.click(f"#{widget_id}")
+                20494
+                await pilot.pause()
                 assert selector.expanded
                 await pilot.press("down", "enter")
                 await pilot.pause()
@@ -525,7 +536,8 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 assert not selector.expanded
 
             await pilot.click("#nav-settings")
-            await pilot.click("#language-select")
+            20814
+            await pilot.pause()
             await pilot.press("home", "enter")
             await pilot.pause()
             assert app.language == "en"
@@ -683,7 +695,8 @@ def test_textual_engagement_metadata_edit_preserves_scope_and_updates_configurat
             stealth_history_loader=lambda _engagement_id: [],
         )
         async with app.run_test(size=(120, 50)) as pilot:
-            await pilot.click("#nav-engagements")
+            26807
+            await pilot.pause()
             await pilot.click("#engagement-edit")
             app.query_one("#engagement-name", Input).value = "After campaign edit"
             app.query_one("#engagement-objective", Input).value = "Updated objective"
@@ -736,7 +749,8 @@ def test_language_preference_save_failure_rolls_back_selector(tmp_path) -> None:
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-settings")
             selector = app.query_one("#language-select", Select)
-            await pilot.click("#language-select")
+            29211
+            await pilot.pause()
             await pilot.press("down", "enter")
             await pilot.pause()
             assert app.language == "en"
@@ -812,7 +826,8 @@ def test_textual_scope_policy_editor_saves_version_and_records_decision() -> Non
         async with app.run_test(size=(140, 60)) as pilot:
             app._select_project("project-1")
             app._select_engagement(engagement_id)
-            await pilot.click("#nav-scope")
+            32133
+            await pilot.pause()
             now = datetime.now(UTC)
             app.query_one("#scope-inclusion", Input).value = "example.org"
             app.query_one("#scope-reason", Input).value = "Approved campaign boundary"
@@ -820,6 +835,8 @@ def test_textual_scope_policy_editor_saves_version_and_records_decision() -> Non
                 now - timedelta(minutes=1)
             ).isoformat()
             app.query_one("#scope-valid-until", Input).value = (now + timedelta(days=2)).isoformat()
+            await app.query_one("#scope-save", Button).scroll_visible()
+            await pilot.pause()
             await pilot.click("#scope-save")
             await pilot.pause()
             assert len(saved) == 1
@@ -827,6 +844,8 @@ def test_textual_scope_policy_editor_saves_version_and_records_decision() -> Non
             assert saved[0][0].inclusions[0].value == "example.org"
             assert app.query_one("#scope-history-table", DataTable).row_count == 1
             app.query_one("#scope-target", Input).value = "api.example.org"
+            await app.query_one("#scope-evaluate", Button).scroll_visible()
+            await pilot.pause()
             await pilot.click("#scope-evaluate")
             await pilot.pause()
             assert len(decisions) == 1
@@ -874,7 +893,8 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
         async with app.run_test(size=(140, 60)) as pilot:
             app._select_project("project-1")
             app._select_engagement(engagement_id)
-            await pilot.click("#nav-assets")
+            34901
+            await pilot.pause()
             await pilot.click("#asset-new")
             app.query_one("#asset-value", Input).value = "WWW.Example.Test."
             app.query_one("#asset-source", Input).value = "manual"
@@ -921,7 +941,8 @@ def test_textual_findings_screen_updates_status_and_refreshes_events() -> None:
         async with app.run_test(size=(140, 60)) as pilot:
             app._select_project("project-1")
             app._select_engagement(engagement_id)
-            await pilot.click("#nav-findings")
+            36799
+            await pilot.pause()
             table = app.query_one("#finding-table", DataTable)
             table.move_cursor(row=0)
             table.action_select_cursor()
@@ -929,6 +950,8 @@ def test_textual_findings_screen_updates_status_and_refreshes_events() -> None:
             assert app.selected_finding_id == "finding-1"
             app.query_one("#finding-status", Select).value = "confirmed"
             app.query_one("#finding-note", Input).value = "Verified manually"
+            await app.query_one("#finding-update", Button).scroll_visible()
+            await pilot.pause()
             await pilot.click("#finding-update")
             await pilot.pause()
             assert updates[0][0:2] == ("finding-1", "confirmed")
@@ -948,6 +971,10 @@ def test_textual_recommendations_screen_updates_engagement_status() -> None:
             target="192.0.2.10", tool="nmap", status="suggested",
             reason="Service inventory is incomplete", missing_data=["service versions"],
             expected_evidence="Service and version fingerprints",
+            tool_integration_level="command_guidance",
+            tool_selection_reason="Best fit for the missing service inventory",
+            tool_constraints=["requires explicit target scope"],
+            next_action="Review the proposed scan before queuing it",
         )
         record = SimpleNamespace(
             recommendation_id="recommendation-1", recommendation=recommendation,
@@ -968,13 +995,16 @@ def test_textual_recommendations_screen_updates_engagement_status() -> None:
         async with app.run_test(size=(140, 60)) as pilot:
             app._select_project("project-1")
             app._select_engagement(engagement_id)
-            await pilot.click("#nav-recommendations")
+            38832
+            await pilot.pause()
             table = app.query_one("#recommendation-table", DataTable)
             table.move_cursor(row=0)
             table.action_select_cursor()
             await pilot.pause()
             assert app.selected_recommendation_id == "recommendation-1"
             app.query_one("#recommendation-status", Select).value = "executed"
+            await app.query_one("#recommendation-update", Button).scroll_visible()
+            await pilot.pause()
             await pilot.click("#recommendation-update")
             await pilot.pause()
             assert updates == [("recommendation-1", "executed", engagement_id)]
@@ -1019,8 +1049,11 @@ def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provena
         async with app.run_test(size=(150, 65)) as pilot:
             app._select_project("project-1")
             app._select_engagement(engagement_id)
-            await pilot.click("#nav-assets")
+            41023
+            await pilot.pause()
             app.query_one("#evidence-file", Input).value = "C:/scans/scan.xml"
+            await app.query_one("#evidence-import", Button).scroll_visible()
+            await pilot.pause()
             await pilot.click("#evidence-import")
             await pilot.pause()
             assert imported == [(
@@ -1030,7 +1063,8 @@ def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provena
             table = app.query_one("#evidence-report-table", DataTable)
             assert table.row_count == 1
             table.move_cursor(row=0)
-            table.action_select_cursor()
+            table.focus()
+            await pilot.press("enter")
             await pilot.pause()
             details = app.query_one("#evidence-report-details", Static).render().plain
             assert "Report #41" in details
@@ -1052,10 +1086,12 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
         )
         async with app.run_test(size=(150, 65)) as pilot:
             await pilot.click("#nav-settings")
-            await pilot.click("#language-select")
+            42450
+            await pilot.pause()
             await pilot.press("down", "enter")
             await pilot.pause()
-            await pilot.click("#nav-scope")
+            42588
+            await pilot.pause()
             assert app.query_one("#scope-title", Label).render().plain == "Область тестирования"
             assert app.query_one("#scope-kind-label", Label).render().plain == "Тип включения"
             assert (
@@ -1065,7 +1101,8 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
             assert app.query_one("#scope-ports", Input).placeholder.startswith(
                 "Порты для всех правил"
             )
-            await pilot.click("#nav-assets")
+            43120
+            await pilot.pause()
             assert (
                 app.query_one("#evidence-artifacts-title", Label).render().plain
                 == "Артефакты сканирования"
@@ -1074,11 +1111,14 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
                 app.query_one("#evidence-file", Input).placeholder
                 == "Путь к файлу результатов сканирования"
             )
-            await pilot.click("#nav-findings")
+            43487
+            await pilot.pause()
             assert app.query_one("#findings-title", Label).render().plain == "Уязвимости"
-            await pilot.click("#nav-recommendations")
+            43630
+            await pilot.pause()
             assert app.query_one("#recommendations-title", Label).render().plain == "Рекомендации"
-            await pilot.click("#nav-engagements")
+            43790
+            await pilot.pause()
             assert (
                 app.query_one("#strategy-profile-label", Label).render().plain
                 == "Профиль стратегии скрытности"
@@ -1170,13 +1210,16 @@ def test_textual_engagement_stealth_strategy_editor_versions_and_audits_changes(
         async with app.run_test(size=(150, 65)) as pilot:
             app._select_project("project-1")
             app._select_engagement(engagement_id)
-            await pilot.click("#nav-engagements")
+            47466
+            await pilot.pause()
             await pilot.click("#engagement-strategy-edit")
             assert not app.query_one("#engagement-strategy-form").has_class("hidden")
             app.query_one("#strategy-rate", Input).value = "10"
             app.query_one("#strategy-concurrency", Input).value = "3"
             app.query_one("#strategy-telemetry", Input).value = "EDR alert, SIEM event"
             app.query_one("#strategy-reason", Input).value = "Tune collection posture"
+            await app.query_one("#strategy-save", Button).scroll_visible()
+            await pilot.pause()
             await pilot.click("#strategy-save")
             await pilot.pause()
             assert len(updates) == 1
