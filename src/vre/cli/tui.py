@@ -599,11 +599,6 @@ class OperatorWorkspaceApp(App[None]):
     }
     #tasks-toolbar { height: auto; align: center middle; }
     #tasks-select { width: 1fr; }
-    #tasks-overview {
-        border: round $primary;
-        background: $surface;
-        min-height: 3;
-    }
     #tasks-status-filter { width: 28; }
     #tasks-detail {
         border: round $accent;
