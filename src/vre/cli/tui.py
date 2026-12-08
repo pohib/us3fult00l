@@ -3540,6 +3540,36 @@ class OperatorWorkspaceApp(App[None]):
         if selected in values:
             select.value = selected
 
+    def _refresh_engagement_select_options(self) -> None:
+        """Localize engagement selectors without mutating hidden Select widgets."""
+        self._set_select_options_preserving_value(
+            self.query_one("#engagement-profile", Select),
+            [(self._tr(label), value) for label, value in (
+                ("Black box", "black_box"), ("Gray box", "gray_box"),
+                ("White box", "white_box"), ("Hybrid", "hybrid"),
+            )],
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#engagement-mode", Select),
+            [(self._tr(label), value) for label, value in (
+                ("Manual", "manual"), ("Assisted", "assisted"),
+                ("Automated", "automated"),
+            )],
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#engagement-scope-mode", Select),
+            [(self._tr(label), value) for label, value in (
+                ("Scoped", "scoped"), ("Unscoped", "unscoped"),
+            )],
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#engagement-impact", Select),
+            [(self._tr(label), value) for label, value in (
+                ("Passive", "passive"), ("Low impact", "low_impact"),
+                ("Active", "active"), ("Intrusive", "intrusive"),
+            )],
+        )
+
     def _change_language(self, language: str) -> None:
         if not self.is_mounted or language == self.language:
             return
@@ -3909,29 +3939,11 @@ class OperatorWorkspaceApp(App[None]):
         # own Changed event. Replacing its options here emits another Changed
         # notification and can re-enter language persistence with a stale value.
         # Language names are intentionally self-identifying in both locales.
-        self._set_select_options_preserving_value(self.query_one("#engagement-profile", Select), 
-            [(self._tr(label), value) for label, value in (
-                ("Black box", "black_box"), ("Gray box", "gray_box"),
-                ("White box", "white_box"), ("Hybrid", "hybrid"),
-            )]
-        )
-        self._set_select_options_preserving_value(self.query_one("#engagement-mode", Select), 
-            [(self._tr(label), value) for label, value in (
-                ("Manual", "manual"), ("Assisted", "assisted"),
-                ("Automated", "automated"),
-            )]
-        )
-        self._set_select_options_preserving_value(self.query_one("#engagement-scope-mode", Select), 
-            [(self._tr(label), value) for label, value in (
-                ("Scoped", "scoped"), ("Unscoped", "unscoped"),
-            )]
-        )
-        self._set_select_options_preserving_value(self.query_one("#engagement-impact", Select), 
-            [(self._tr(label), value) for label, value in (
-                ("Passive", "passive"), ("Low impact", "low_impact"),
-                ("Active", "active"), ("Intrusive", "intrusive"),
-            )]
-        )
+        # Engagement selectors are refreshed only while their editor is
+        # visible. Updating Select options in a hidden view can leave Textual's
+        # internal SelectOverlay geometry stale when the view is shown later.
+        if self.query_one("#engagement-form").display:
+            self._refresh_engagement_select_options()
         self._set_select_options_preserving_value(
             self.query_one("#asset-relationship-type", Select), 
             [
@@ -4391,6 +4403,7 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice("An Engagement can only be created in an active Project.")
             return
         self.query_one("#engagement-form").remove_class("hidden")
+        self._refresh_engagement_select_options()
         # Revealing the editor can auto-focus a Select and open its
         # transient CommandPalette. Restore the intended input focus and
         # collapse that widget-owned overlay after the layout has settled.
@@ -4416,6 +4429,7 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one(f"#{widget_id}", Select).value = value
         self.query_one("#engagement-save", Button).label = self._tr("Save engagement")
         self.query_one("#engagement-form").remove_class("hidden")
+        self._refresh_engagement_select_options()
         self.call_after_refresh(self._focus_engagement_editor)
 
     def _create_engagement(self) -> None:
