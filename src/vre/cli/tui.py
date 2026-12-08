@@ -712,6 +712,7 @@ class OperatorWorkspaceApp(App[None]):
                             value="black_box",
                             allow_blank=False,
                             id="engagement-profile",
+                            disabled=True,
                         )
                         yield Label(self._tr("Operating mode"), id="engagement-mode-label")
                         yield Select(
@@ -723,6 +724,7 @@ class OperatorWorkspaceApp(App[None]):
                             value="manual",
                             allow_blank=False,
                             id="engagement-mode",
+                            disabled=True,
                         )
                         yield Label(self._tr("Scope mode"), id="engagement-scope-mode-label")
                         yield Select(
@@ -730,6 +732,7 @@ class OperatorWorkspaceApp(App[None]):
                             value="scoped",
                             allow_blank=False,
                             id="engagement-scope-mode",
+                            disabled=True,
                         )
                         yield Label(self._tr("Execution impact"), id="engagement-impact-label")
                         yield Select(
@@ -742,6 +745,7 @@ class OperatorWorkspaceApp(App[None]):
                             value="passive",
                             allow_blank=False,
                             id="engagement-impact",
+                            disabled=True,
                         )
                         with Horizontal():
                             yield Button(
@@ -1752,6 +1756,7 @@ class OperatorWorkspaceApp(App[None]):
             self._start_engagement_edit()
         elif button_id == "engagement-cancel":
             self.editing_engagement_id = None
+            self._blur_engagement_selectors()
             self.query_one("#engagement-form").add_class("hidden")
             self.query_one("#engagement-save", Button).label = self._tr("Create engagement")
         elif button_id == "engagement-save":
@@ -1886,11 +1891,22 @@ class OperatorWorkspaceApp(App[None]):
             if selector.expanded:
                 selector.expanded = False
             selector.blur()
+            # A hidden Select must not be eligible for focus restoration when
+            # its parent is shown again; re-enable it after the layout refresh.
+            selector.disabled = True
 
     def _focus_engagement_editor(self) -> None:
-        """Focus the first input only after the editor has entered the layout."""
-        if self.is_mounted:
-            self.query_one("#engagement-name", Input).focus()
+        """Enable selectors after layout and focus the first editor input."""
+        if not self.is_mounted:
+            return
+        for widget_id in (
+            "#engagement-profile",
+            "#engagement-mode",
+            "#engagement-scope-mode",
+            "#engagement-impact",
+        ):
+            self.query_one(widget_id, Select).disabled = False
+        self.query_one("#engagement-name", Input).focus()
 
     def _show_engagement_form(self) -> None:
         self.editing_engagement_id = None
@@ -1983,6 +1999,7 @@ class OperatorWorkspaceApp(App[None]):
         self.editing_engagement_id = None
         self.query_one("#engagement-name", Input).value = ""
         self.query_one("#engagement-objective", Input).value = ""
+        self._blur_engagement_selectors()
         self.query_one("#engagement-form").add_class("hidden")
         self.query_one("#engagement-save", Button).label = self._tr("Create engagement")
         self._update_context_label()
