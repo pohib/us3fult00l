@@ -359,6 +359,8 @@ class OperatorWorkspaceApp(App[None]):
         ("e", "show_engagements", "Engagements"),
         ("k", "show_inventory", "Container & Kubernetes"),
         ("s", "show_settings", "Settings"),
+        ("o", "show_planner", "Core Planner"),
+        ("t", "show_tools", "Tools"),
     ]
 
     def __init__(
@@ -1988,6 +1990,11 @@ class OperatorWorkspaceApp(App[None]):
             "nav-tools": "Tools", "nav-reports": "Reports & History",
             "nav-settings": "Settings", "nav-recommendations": "Recommendations",
             "nav-inventory": "Container & Kubernetes",
+            "planner-preview": "Preview plan", "planner-save": "Save plan",
+            "planner-history-refresh": "Refresh history",
+            "planner-handoff": "Create Task from ready plan",
+            "planner-review-save": "Record artifact review",
+            "tools-search-button": "Search", "tools-nmap-prepare": "Create Nmap Task",
             "docker-container-import": "Import containers",
             "docker-image-import": "Import images", "k8s-rbac-review": "Review RBAC",
             "k8s-inventory-import": "Import Kubernetes",
@@ -2025,6 +2032,16 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#projects-title", Label).update(self._tr("Projects"))
         self.query_one("#engagements-title", Label).update(self._tr("Engagements"))
         self.query_one("#settings-title", Label).update(self._tr("Settings"))
+        self.query_one("#planner-title", Label).update(self._tr("Core Planner"))
+        self.query_one("#tools-title", Label).update(self._tr("Tools"))
+        for widget_id, label in {
+            "planner-inputs-label": "Required operator inputs",
+            "planner-history-title": "Saved plan history",
+            "planner-handoff-title": "Task handoff",
+            "planner-review-title": "Artifact review",
+            "tools-nmap-form-title": "Prepare supported Nmap task",
+        }.items():
+            self.query_one(f"#{widget_id}", Label).update(self._tr(label))
         for widget_id, label in {
             "engagement-profile-label": "Assessment profile",
             "engagement-mode-label": "Operating mode",
@@ -2032,6 +2049,25 @@ class OperatorWorkspaceApp(App[None]):
             "engagement-impact-label": "Execution impact",
         }.items():
             self.query_one(f"#{widget_id}", Label).update(self._tr(label))
+        for widget_id, placeholder in {
+            "planner-target": "Task target",
+            "planner-actor": "Created by",
+            "planner-handoff-confirm": "Type HANDOFF to create a Task (not execute it)",
+            "planner-review-actor": "Reviewer",
+            "planner-review-rationale": "Review rationale",
+            "planner-review-confirm": "Type REVIEW to append an immutable review",
+            "tools-search": "Search tool, ID, domain, action or platform",
+            "tools-target": "Target IP address",
+            "tools-actor": "Operator",
+            "tools-create-confirm": "Type CREATE to submit through Scope/impact preflight",
+        }.items():
+            self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)
+        self.query_one("#planner-intro", Static).update(self._tr(
+            "Choose any supported operation and lifecycle entry point. Planning is analysis-only; it never executes a tool."
+        ))
+        self.query_one("#tools-intro", Static).update(self._tr(
+            "The catalog describes declared capabilities. Presence in the catalog does not imply execution support."
+        ))
         self.query_one("#language-label", Label).update(self._tr("Workspace language"))
         self.query_one("#language-description", Static).update(
             self._tr("Choose the language used by the interactive workspace.")
@@ -2132,6 +2168,45 @@ class OperatorWorkspaceApp(App[None]):
             self._tr(label)
             for label in ("Cluster", "Created", "Capture window", "Analyzer", "Operator")
         ))
+        for table_id, columns in {
+            "planner-history-table": ("Created", "Operation", "Entry point", "Status", "SHA-256"),
+            "tools-table": ("Tool", "Integration", "Execution", "Domains", "Platforms"),
+        }.items():
+            table = self.query_one(f"#{table_id}", DataTable)
+            table.clear(columns=True)
+            table.add_columns(*(self._tr(label) for label in columns))
+        self._set_select_options_preserving_value(
+            self.query_one("#planner-operation", Select),
+            [(self._tr(str(item["title"])), str(item["operation_id"]))
+             for item in self.operation_loader()],
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#planner-tool-select", Select),
+            [(f"{self._tr(item.display_name)} ({item.tool_id})", item.tool_id)
+             for item in self.tool_registry.list()],
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#planner-approval", Select),
+            [(self._tr("Approval required"), "true"),
+             (self._tr("No additional approval"), "false")],
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#planner-third-party", Select),
+            [(self._tr("Third-party unknown"), "unknown"),
+             (self._tr("Third-party: yes"), "true"),
+             (self._tr("Third-party: no"), "false")],
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#planner-review-decision", Select),
+            [(self._tr("Accept as evidence"), "accepted"),
+             (self._tr("Reject"), "rejected")],
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#tools-third-party", Select),
+            [(self._tr("Third-party unknown"), "unknown"),
+             (self._tr("Third-party: yes"), "true"),
+             (self._tr("Third-party: no"), "false")],
+        )
         # Keep the language selector's option model stable while handling its
         # own Changed event. Replacing its options here emits another Changed
         # notification and can re-enter language persistence with a stale value.
