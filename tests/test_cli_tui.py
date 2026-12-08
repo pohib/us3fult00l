@@ -1733,6 +1733,10 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             app.query_one("#planner-plan-select", Select).value = "planner-plan-1"
             app.query_one("#planner-tool-select", Select).value = "nmap"
             app.query_one("#planner-handoff-confirm", Input).value = "HANDOFF"
+            await app.query_one("#main").scroll_to_widget(
+                app.query_one("#planner-handoff"), animate=False
+            )
+            await pilot.pause()
             await pilot.click("#planner-handoff")
             await pilot.pause()
             assert "planner-task-1" in app.notice
@@ -1744,6 +1748,10 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             app.query_one("#planner-review-actor", Input).value = "reviewer"
             app.query_one("#planner-review-rationale", Input).value = "Validated source and scope."
             app.query_one("#planner-review-confirm", Input).value = "REVIEW"
+            await app.query_one("#main").scroll_to_widget(
+                app.query_one("#planner-review-save"), animate=False
+            )
+            await pilot.pause()
             await pilot.click("#planner-review-save")
             await pilot.pause()
             assert len(reviews) == 1
