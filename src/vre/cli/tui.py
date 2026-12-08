@@ -1582,6 +1582,8 @@ class OperatorWorkspaceApp(App[None]):
                 self._tr(str(record.status)), str(record.occurrence_count),
                 key=str(record.finding_id),
             )
+        if self.selected_finding_id:
+            self._select_finding(self.selected_finding_id)
 
     def _select_finding(self, finding_id: str) -> None:
         engagement_id = self._require_active_engagement()
@@ -1641,6 +1643,8 @@ class OperatorWorkspaceApp(App[None]):
                 recommendation.target, recommendation.tool, self._tr(recommendation.status),
                 str(record.last_seen), key=str(record.recommendation_id),
             )
+        if self.selected_recommendation_id:
+            self._select_recommendation(self.selected_recommendation_id)
 
     def _select_recommendation(self, recommendation_id: str) -> None:
         engagement_id = self._require_active_engagement()
