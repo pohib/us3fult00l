@@ -86,23 +86,23 @@ class OperatorWorkspaceApp(App[None]):
             with Vertical(id="main"):
                 yield Static("Loading workspace…", id="context")
                 yield Vertical(
-                    Label("Operator Dashboard", classes="section-title"),
-                    Static(
+                    yield Label("Operator Dashboard", classes="section-title")
+                    yield Static(
                         "Welcome to APTT. Select a workspace section from the sidebar.",
                         id="dashboard-summary",
-                    ),
+                    )
                     id="dashboard-view",
                 )
                 with Vertical(id="projects-view", classes="hidden"):
-                    Label("Projects", classes="section-title")
-                    DataTable(id="project-table")
-                    Button("＋ New project", id="project-new", variant="primary")
+                    yield Label("Projects", classes="section-title")
+                    yield DataTable(id="project-table")
+                    yield Button("＋ New project", id="project-new", variant="primary")
                     with Vertical(id="project-form", classes="hidden"):
-                        Input(placeholder="Project name", id="project-name")
-                        Input(placeholder="Description (optional)", id="project-description")
+                        yield Input(placeholder="Project name", id="project-name")
+                        yield Input(placeholder="Description (optional)", id="project-description")
                         with Horizontal():
-                            Button("Create project", id="project-save", variant="success")
-                            Button("Cancel", id="project-cancel")
+                            yield Button("Create project", id="project-save", variant="success")
+                            yield Button("Cancel", id="project-cancel")
                 yield Static("", id="workspace-notice")
         yield Footer()
 
@@ -157,7 +157,7 @@ class OperatorWorkspaceApp(App[None]):
     def _show_view(self, view: str) -> None:
         self.query_one("#dashboard-view").display = view == "dashboard"
         self.query_one("#projects-view").display = view == "projects"
-        for button in self.query(" #sidebar Button"):
+        for button in self.query("#sidebar Button"):
             button.variant = "primary" if button.id == f"nav-{view}" else "default"
 
     def action_show_dashboard(self) -> None:
