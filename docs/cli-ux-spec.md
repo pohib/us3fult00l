@@ -64,6 +64,40 @@ Neither surface is allowed to be a second-class implementation. Interactive acti
 - Provide scriptable equivalents such as `aptt context show`, `aptt context use`, and `aptt context clear` when the context service is implemented.
 - Context changes are auditable where they affect persistent Engagement operations; purely local display preferences need not create Engagement events.
 
+## Visual design and styling requirements
+
+The Textual workspace must have a deliberate, cohesive visual design. Styling is a product requirement and is implemented incrementally throughout UX-CLI-1 through UX-CLI-6; it is not postponed to a final cosmetic pass. The conventional argparse CLI remains English and is not subject to the TUI theme/localization requirements.
+
+### Shared visual system
+
+- Establish reusable design tokens for the supported color themes: semantic colors, surface/background hierarchy, borders, muted text, emphasis, spacing, and component states. Avoid unrelated per-screen color choices.
+- Define consistent typography and hierarchy for application title, screen title, section heading, primary content, secondary metadata, helper text, and diagnostics.
+- Standardize navigation, breadcrumbs, context indicators, status/severity labels, tables, forms, buttons/actions, notices, empty states, loading/progress states, and confirmation dialogs as reusable Textual components/styles.
+- Give keyboard focus, selection, disabled, hover (where supported), validation error, warning, success, and destructive states clear and consistent visual treatment. Never communicate state by color alone; retain readable text labels.
+- Use borders, spacing, alignment, and restrained emphasis to establish hierarchy. Avoid default-looking unstyled widgets, inconsistent padding, excessive box-drawing decoration, and layouts that waste terminal space.
+- Keep the interface readable in narrow terminals and at different heights. Tables and detail panels must adapt, wrap, scroll, or provide alternate layouts instead of clipping important values.
+- Support the user's persisted light/dark or named theme preference only where the terminal can render it reliably; always retain a usable automatic/plain fallback and honor NO_COLOR.
+- Keep English and Russian strings within the same layout constraints. Longer translations must wrap or resize without overlapping controls or hiding actions.
+
+### Styling work by UX-CLI milestone
+
+1. **UX-CLI-1 — Navigation and workspace:** establish the initial design tokens and reusable Textual styles; apply them to the application shell, sidebar/navigation, Dashboard, Project and Engagement screens, context indicators, tables, forms, notices, and Settings. UX-CLI-1's functional completion does not imply that this visual foundation is fully polished; remaining foundational styling is carried forward.
+2. **UX-CLI-2 — Campaign management:** apply and refine shared styles across Scope, Assets, Evidence, Findings, Recommendations, and Engagement configuration. Standardize dense data tables, filters, detail panels, evidence/provenance summaries, severity/confidence/status indicators, and validation states.
+3. **UX-CLI-3 — Core Planner and tools:** style operation catalogs, capability details, prerequisite/evidence-gap views, plan previews, recommendations, dependency/sequence representations, and lifecycle context. Make assumptions, missing data, policy decisions, and confidence visually distinguishable without implying unsupported certainty.
+4. **UX-CLI-4 — Task Manager:** style task queues, execution previews, approvals, live progress, event/log views, artifacts, cancellation/retry states, and reconnect/recovery notices. Running, blocked, awaiting approval, failed, and completed states must be immediately distinguishable and text-labelled.
+5. **UX-CLI-5 — Results and administration:** apply the same system to Reports, History, Timeline, Knowledge Base, Settings, Diagnostics, and operational administration, including readable long-form output and structured diagnostic details.
+6. **UX-CLI-6 — Final verification and parity:** perform a complete visual consistency and usability pass across every screen and workflow; fix terminal-size regressions, overflow, clipped text, focus visibility, inconsistent spacing/colors, localization layout issues, and fallback behavior. Verify the supported Windows and Kali terminal environments and capture representative screen-level regression evidence where practical.
+
+### Visual acceptance criteria
+
+- Every delivered screen uses the shared visual system; no milestone may introduce a one-off visual language.
+- Navigation, active Project/Engagement context, page hierarchy, primary actions, focus, and status are recognizable and consistent across screens.
+- Tables, forms, modals, empty/loading/error/success states, and destructive confirmations have intentional, tested presentation.
+- Narrow and resized terminals do not hide critical context, policy decisions, task states, or available actions.
+- English and Russian layouts remain usable and do not overlap or truncate essential controls.
+- NO_COLOR/plain-text fallback remains understandable and semantically complete.
+- Textual Pilot tests cover behavior and state; visual/snapshot or terminal-rendering checks are added where stable and useful. Manual Windows/Kali terminal qualification remains a release gate rather than being claimed from unit tests alone.
+
 ## Architecture and implementation constraints
 
 - The CLI presentation layer calls shared application services/Core APIs; it does not directly implement planner logic, policy checks, task transitions, or persistence.
