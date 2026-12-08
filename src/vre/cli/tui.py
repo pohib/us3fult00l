@@ -357,6 +357,7 @@ class OperatorWorkspaceApp(App[None]):
         ("d", "show_dashboard", "Dashboard"),
         ("p", "show_projects", "Projects"),
         ("e", "show_engagements", "Engagements"),
+        ("k", "show_inventory", "Container & Kubernetes"),
         ("s", "show_settings", "Settings"),
     ]
 
@@ -2301,9 +2302,9 @@ class OperatorWorkspaceApp(App[None]):
             "Snapshot differences do not prove actor identity, accepted mutation, or compromise.",
         ]
         lines.extend(
-            f"{getattr(change, 'change_type', 'change')} · "
-            f"{getattr(change, 'kind', '')}/{getattr(change, 'namespace', '')}/"
-            f"{getattr(change, 'name', '')}: {getattr(change, 'reason', '')}"
+            f"{change.change_kind} · "
+            f"{change.workload_kind}/{change.namespace or 'default'}/{change.workload_name}: "
+            f"{', '.join(change.changed_fields) or 'template changed'}"
             for change in changes[:30]
         )
         if len(changes) > 30:
