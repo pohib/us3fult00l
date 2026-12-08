@@ -5,6 +5,7 @@ bare `aptt` launches this native terminal application.
 """
 
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from textual.app import App, ComposeResult
@@ -114,6 +115,33 @@ _RU = {
     "Select a Project before archiving it.": "Сначала выберите проект для архивации.",
     "Select an active Engagement before closing it.": "Сначала выберите активную кампанию.",
     "Active workspace": "Рабочее пространство",
+    "Recommendations": "Рекомендации", "Save scope policy": "Сохранить политику Scope",
+    "Evaluate target": "Проверить цель", "Inclusion kind": "Тип включения",
+    "Inclusion value": "Значение включения", "Exclusion value (optional)": "Исключение (необязательно)",
+    "Permitted actions (comma-separated)": "Разрешённые действия (через запятую)",
+    "Change reason": "Причина изменения", "Valid from (ISO-8601)": "Действует с (ISO-8601)",
+    "Valid until (ISO-8601)": "Действует до (ISO-8601)", "Target": "Цель",
+    "Action": "Действие", "Current Scope policy": "Текущая политика Scope",
+    "Scope policy history": "История политик Scope", "Scope decisions": "Решения Scope",
+    "No active Engagement": "Нет активной кампании",
+    "Select an active Engagement to manage campaign data.": "Выберите активную кампанию для управления данными.",
+    "Scope policy saved": "Политика Scope сохранена", "Scope decision recorded": "Решение Scope записано",
+    "Asset type": "Тип актива", "Asset value": "Значение актива", "Display name (optional)": "Отображаемое имя (необязательно)",
+    "Evidence source": "Источник доказательства", "Confidence": "Достоверность",
+    "Add asset observation": "Добавить наблюдение актива", "Assets": "Активы",
+    "Evidence observations": "Наблюдения и доказательства", "Select an asset to inspect its evidence provenance.": "Выберите актив, чтобы просмотреть происхождение доказательств.",
+    "No asset selected": "Актив не выбран", "Asset observation saved": "Наблюдение актива сохранено",
+    "Finding status": "Статус уязвимости", "Update finding": "Обновить уязвимость",
+    "Finding events": "История уязвимости", "Select a finding to inspect its lifecycle.": "Выберите уязвимость, чтобы просмотреть её историю.",
+    "Recommendation status": "Статус рекомендации", "Update recommendation": "Обновить рекомендацию",
+    "Select a recommendation to update its lifecycle.": "Выберите рекомендацию для изменения её статуса.",
+    "No campaign selected": "Кампания не выбрана",
+    "Severity": "Критичность", "Host": "Узел", "Occurrences": "Повторы",
+    "Status": "Статус", "Source": "Источник", "Observed": "Наблюдалось",
+    "Finding updated": "Статус уязвимости обновлён", "Recommendation updated": "Статус рекомендации обновлён",
+    "Policy version": "Версия политики", "Inclusions": "Включения", "Exclusions": "Исключения",
+    "Permitted actions": "Разрешённые действия", "Validity": "Период действия",
+    "Allowed": "Разрешено", "Denied": "Запрещено",
 }
 class OperatorWorkspaceApp(App[None]):
     """Native terminal workspace; workflows are migrated screen by screen."""
@@ -168,6 +196,19 @@ class OperatorWorkspaceApp(App[None]):
         engagement_updater: Callable[..., Any] | None = None,
         engagement_status_setter: Callable[[str, str], None] | None = None,
         preferences_store: Any | None = None,
+        scope_policy_saver: Callable[..., Any] | None = None,
+        scope_policy_loader: Callable[[str], Any] | None = None,
+        scope_history_loader: Callable[[str], Sequence[Any]] | None = None,
+        scope_decision_recorder: Callable[..., Any] | None = None,
+        scope_decision_loader: Callable[..., Sequence[Any]] | None = None,
+        asset_adder: Callable[..., Any] | None = None,
+        asset_loader: Callable[[str], Sequence[Any]] | None = None,
+        observation_loader: Callable[[str, str], Sequence[Any]] | None = None,
+        finding_loader: Callable[[str], Sequence[Any]] | None = None,
+        finding_status_updater: Callable[..., Any] | None = None,
+        finding_events_loader: Callable[[str, str], Sequence[Any]] | None = None,
+        recommendation_loader: Callable[[str], Sequence[Any]] | None = None,
+        recommendation_status_updater: Callable[..., Any] | None = None,
     ) -> None:
         super().__init__()
         from vre.application.context import WorkspaceContextService
@@ -181,12 +222,47 @@ class OperatorWorkspaceApp(App[None]):
             set_project_status,
             update_engagement,
             update_project,
+            save_scope_policy,
+            get_scope_policy,
+            list_scope_policy_history,
+            record_scope_decision,
+            list_scope_decisions,
+            add_asset_observation,
+            list_assets,
+            list_asset_observations,
+            get_engagement_findings,
+            update_finding_status,
+            list_finding_events,
+            get_engagement_recommendations,
+            update_recommendation_status,
         )
+        from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
 
         self.context_service = context_service or WorkspaceContextService()
         if preferences_store is None:
             preferences_store = WorkspacePreferencesStore()
         self.preferences_store = preferences_store
+        self.scope_policy_saver = scope_policy_saver or save_scope_policy
+        self.scope_policy_loader = scope_policy_loader or get_scope_policy
+        self.scope_history_loader = scope_history_loader or list_scope_policy_history
+        self.scope_decision_recorder = scope_decision_recorder or record_scope_decision
+        self.scope_decision_loader = scope_decision_loader or list_scope_decisions
+        self.asset_adder = asset_adder or add_asset_observation
+        self.asset_loader = asset_loader or list_assets
+        self.observation_loader = observation_loader or list_asset_observations
+        self.finding_loader = finding_loader or get_engagement_findings
+        self.finding_status_updater = finding_status_updater or update_finding_status
+        self.finding_events_loader = finding_events_loader or list_finding_events
+        self.recommendation_loader = recommendation_loader or get_engagement_recommendations
+        self.recommendation_status_updater = recommendation_status_updater or update_recommendation_status
+        self._scope_action_type = ScopeAction
+        self._scope_mode_type = ScopeMode
+        self._scope_policy_type = ScopePolicy
+        self._scope_request_type = ScopeRequest
+        self._scope_rule_type = ScopeRule
+        self.selected_asset_id: str | None = None
+        self.selected_finding_id: str | None = None
+        self.selected_recommendation_id: str | None = None
         try:
             self.language = self.preferences_store.load_language()
         except (OSError, ValueError):
@@ -231,6 +307,7 @@ class OperatorWorkspaceApp(App[None]):
                 yield Button(self._tr("Scope"), id="nav-scope")
                 yield Button(self._tr("Assets & Evidence"), id="nav-assets")
                 yield Button(self._tr("Findings"), id="nav-findings")
+                yield Button(self._tr("Recommendations"), id="nav-recommendations")
                 yield Button(self._tr("Core Planner"), id="nav-planner")
                 yield Button(self._tr("Tasks"), id="nav-tasks")
                 yield Button(self._tr("Tools"), id="nav-tools")
@@ -368,6 +445,61 @@ class OperatorWorkspaceApp(App[None]):
                             yield Button(
                                 "Cancel", id="engagement-cancel"
                             )
+                with Vertical(id="scope-view", classes="hidden"):
+                    yield Label(self._tr("Scope"), id="scope-title", classes="section-title")
+                    yield Static("", id="scope-summary")
+                    yield DataTable(id="scope-history-table")
+                    yield Label(self._tr("Scope policy history"), classes="section-title")
+                    with Vertical(classes="editor"):
+                        yield Label(self._tr("Inclusion kind"))
+                        yield Select([(x.title(), x) for x in ("ip", "cidr", "hostname", "domain")], value="hostname", allow_blank=False, id="scope-rule-kind")
+                        yield Input(placeholder="example.org or 192.0.2.0/24", id="scope-inclusion")
+                        yield Input(placeholder="Optional excluded host/domain", id="scope-exclusion")
+                        yield Input(value="passive_collection,low_impact_discovery,active_scanning", placeholder="passive_collection,active_scanning", id="scope-actions")
+                        yield Input(placeholder="Reason for this policy change", id="scope-reason")
+                        yield Input(id="scope-valid-from")
+                        yield Input(id="scope-valid-until")
+                        yield Button(self._tr("Save scope policy"), id="scope-save", variant="success")
+                    yield Label(self._tr("Evaluate target"), classes="section-title")
+                    with Horizontal():
+                        yield Input(placeholder="https://target.example/", id="scope-target")
+                        yield Select([(x.value, x.value) for x in self._scope_action_type], value="passive_collection", allow_blank=False, id="scope-eval-action")
+                        yield Button(self._tr("Evaluate target"), id="scope-evaluate", variant="primary")
+                    yield DataTable(id="scope-decisions-table")
+                with Vertical(id="assets-view", classes="hidden"):
+                    yield Label(self._tr("Assets & Evidence"), id="assets-title", classes="section-title")
+                    yield Static(self._tr("Select an asset to inspect its evidence provenance."), id="asset-details")
+                    yield DataTable(id="asset-table")
+                    with Horizontal():
+                        yield Button(self._tr("Add asset observation"), id="asset-new", variant="primary")
+                    with Vertical(id="asset-form", classes="editor hidden"):
+                        yield Select([(x.replace("_", " ").title(), x) for x in ("ip_address", "hostname", "domain", "network", "url", "application", "cloud_resource", "device", "software_component", "host", "container_instance", "container_image", "oci_image", "sbom_document", "k8s_cluster", "k8s_node", "k8s_namespace", "k8s_workload", "k8s_pod", "k8s_service")], value="hostname", allow_blank=False, id="asset-type")
+                        yield Input(placeholder="Asset value", id="asset-value")
+                        yield Input(placeholder="Display name (optional)", id="asset-display-name")
+                        yield Input(value="manual", placeholder="Evidence source", id="asset-source")
+                        yield Select([(x.title(), x) for x in ("high", "medium", "low", "unverified")], value="medium", allow_blank=False, id="asset-confidence")
+                        with Horizontal():
+                            yield Button(self._tr("Add asset observation"), id="asset-save", variant="success")
+                            yield Button(self._tr("Cancel"), id="asset-cancel")
+                    yield Label(self._tr("Evidence observations"), classes="section-title")
+                    yield DataTable(id="asset-evidence-table")
+                with Vertical(id="findings-view", classes="hidden"):
+                    yield Label(self._tr("Findings"), id="findings-title", classes="section-title")
+                    yield Static(self._tr("Select a finding to inspect its lifecycle."), id="finding-details")
+                    yield DataTable(id="finding-table")
+                    with Horizontal():
+                        yield Select([(x.replace("_", " ").title(), x) for x in ("new", "confirmed", "false_positive", "accepted", "fixed")], value="confirmed", allow_blank=False, id="finding-status")
+                        yield Input(placeholder="Audit note (optional)", id="finding-note")
+                        yield Button(self._tr("Update finding"), id="finding-update", variant="primary", disabled=True)
+                    yield Label(self._tr("Finding events"), classes="section-title")
+                    yield DataTable(id="finding-events-table")
+                with Vertical(id="recommendations-view", classes="hidden"):
+                    yield Label(self._tr("Recommendations"), id="recommendations-title", classes="section-title")
+                    yield Static(self._tr("Select a recommendation to update its lifecycle."), id="recommendation-details")
+                    yield DataTable(id="recommendation-table")
+                    with Horizontal():
+                        yield Select([(x.title(), x) for x in ("suggested", "executed", "inconclusive", "completed")], value="suggested", allow_blank=False, id="recommendation-status")
+                        yield Button(self._tr("Update recommendation"), id="recommendation-update", variant="primary", disabled=True)
                 with Vertical(id="settings-view", classes="hidden"):
                     yield Label(self._tr("Settings"), id="settings-title", classes="section-title")
                     yield Label(self._tr("Workspace language"), id="language-label")
@@ -391,6 +523,13 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#engagement-table", DataTable).add_columns(
             "Engagement", "Status", "Objective"
         )
+        self.query_one("#scope-history-table", DataTable).add_columns("Version", "Created", "Actor", "Reason")
+        self.query_one("#scope-decisions-table", DataTable).add_columns("Target", "Action", "Decision", "Reason")
+        self.query_one("#asset-table", DataTable).add_columns("Type", "Asset", "Observations", "Last observed")
+        self.query_one("#asset-evidence-table", DataTable).add_columns("Source", "Reference", "Confidence", "Observed", "Created by")
+        self.query_one("#finding-table", DataTable).add_columns("Severity", "Title", "Host", "Status", "Occurrences")
+        self.query_one("#finding-events-table", DataTable).add_columns("From", "To", "Actor", "Note", "Created")
+        self.query_one("#recommendation-table", DataTable).add_columns("Priority", "Objective", "Target", "Tool", "Status", "Seen")
         self._restore_context()
         # _apply_language performs the initial localized render as well as
         # subsequent locale updates; avoid rebuilding the same tables twice.
@@ -521,6 +660,12 @@ class OperatorWorkspaceApp(App[None]):
             self._select_project(str(event.row_key.value))
         elif event.data_table.id == "engagement-table":
             self._select_engagement(str(event.row_key.value))
+        elif event.data_table.id == "asset-table":
+            self._select_asset(str(event.row_key.value))
+        elif event.data_table.id == "finding-table":
+            self._select_finding(str(event.row_key.value))
+        elif event.data_table.id == "recommendation-table":
+            self._select_recommendation(str(event.row_key.value))
 
     def _select_project(self, project_id: str) -> None:
         try:
@@ -561,6 +706,10 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#projects-view").display = view == "projects"
         self.query_one("#engagements-view").display = view == "engagements"
         self.query_one("#settings-view").display = view == "settings"
+        self.query_one("#scope-view").display = view == "scope"
+        self.query_one("#assets-view").display = view == "assets"
+        self.query_one("#findings-view").display = view == "findings"
+        self.query_one("#recommendations-view").display = view == "recommendations"
         for button in self.query("#sidebar Button"):
             button.variant = (
                 "primary" if button.id == f"nav-{view}" else "default"
@@ -580,6 +729,22 @@ class OperatorWorkspaceApp(App[None]):
 
     def action_show_settings(self) -> None:
         self._show_view("settings")
+
+    def action_show_scope(self) -> None:
+        self._show_view("scope")
+        self._refresh_scope()
+
+    def action_show_assets(self) -> None:
+        self._show_view("assets")
+        self._refresh_assets()
+
+    def action_show_findings(self) -> None:
+        self._show_view("findings")
+        self._refresh_findings()
+
+    def action_show_recommendations(self) -> None:
+        self._show_view("recommendations")
+        self._refresh_recommendations()
 
     def on_select_changed(self, event: Select.Changed) -> None:
         # Textual may deliver a queued Select.Changed while the test runner or
@@ -618,7 +783,12 @@ class OperatorWorkspaceApp(App[None]):
             "nav-assets": "Assets & Evidence", "nav-findings": "Findings",
             "nav-planner": "Core Planner", "nav-tasks": "Tasks",
             "nav-tools": "Tools", "nav-reports": "Reports & History",
-            "nav-settings": "Settings", "project-new": "＋ New project",
+            "nav-settings": "Settings", "nav-recommendations": "Recommendations",
+            "scope-save": "Save scope policy", "scope-evaluate": "Evaluate target",
+            "asset-new": "Add asset observation", "asset-save": "Add asset observation",
+            "asset-cancel": "Cancel", "finding-update": "Update finding",
+            "recommendation-update": "Update recommendation",
+            "project-new": "＋ New project",
             "project-archive": "Archive active project",
             "project-edit": "Edit active project",
             "project-save": "Save project" if self.editing_project_id else "Create project",
@@ -655,6 +825,21 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#engagement-objective", Input).placeholder = self._tr(
             "Objective (optional)"
         )
+        for widget_id, label in {
+            "scope-title": "Scope", "assets-title": "Assets & Evidence",
+            "findings-title": "Findings", "recommendations-title": "Recommendations",
+        }.items():
+            self.query_one(f"#{widget_id}", Label).update(self._tr(label))
+        self.query_one("#scope-inclusion", Input).placeholder = self._tr("Inclusion value")
+        self.query_one("#scope-exclusion", Input).placeholder = self._tr("Exclusion value (optional)")
+        self.query_one("#scope-reason", Input).placeholder = self._tr("Change reason")
+        self.query_one("#scope-valid-from", Input).placeholder = self._tr("Valid from (ISO-8601)")
+        self.query_one("#scope-valid-until", Input).placeholder = self._tr("Valid until (ISO-8601)")
+        self.query_one("#scope-target", Input).placeholder = self._tr("Target")
+        self.query_one("#asset-value", Input).placeholder = self._tr("Asset value")
+        self.query_one("#asset-display-name", Input).placeholder = self._tr("Display name (optional)")
+        self.query_one("#asset-source", Input).placeholder = self._tr("Evidence source")
+        self.query_one("#finding-note", Input).placeholder = self._tr("Audit note (optional)")
         # Keep the language selector's option model stable while handling its
         # own Changed event. Replacing its options here emits another Changed
         # notification and can re-enter language persistence with a stale value.
@@ -732,6 +917,32 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_engagements()
         elif button_id == "nav-settings":
             self.action_show_settings()
+        elif button_id == "nav-scope":
+            self.action_show_scope()
+        elif button_id == "nav-assets":
+            self.action_show_assets()
+        elif button_id == "nav-findings":
+            self.action_show_findings()
+        elif button_id == "nav-recommendations":
+            self.action_show_recommendations()
+        elif button_id == "scope-save":
+            self._save_scope_policy()
+        elif button_id == "scope-evaluate":
+            self._evaluate_scope_target()
+        elif button_id == "asset-new":
+            if self.active_engagement is None:
+                self._set_notice("Select an active Engagement to manage campaign data.")
+            else:
+                self.query_one("#asset-form").remove_class("hidden")
+                self.query_one("#asset-value", Input).focus()
+        elif button_id == "asset-save":
+            self._add_asset_observation()
+        elif button_id == "asset-cancel":
+            self.query_one("#asset-form").add_class("hidden")
+        elif button_id == "finding-update":
+            self._update_selected_finding()
+        elif button_id == "recommendation-update":
+            self._update_selected_recommendation()
         elif button_id == "project-new":
             self._start_project_creation()
         elif button_id == "project-edit":
@@ -758,9 +969,6 @@ class OperatorWorkspaceApp(App[None]):
             self._close_active_engagement()
         elif button_id and button_id.startswith("nav-"):
             sections = {
-                "nav-scope": "Scope",
-                "nav-assets": "Assets & Evidence",
-                "nav-findings": "Findings",
                 "nav-planner": "Core Planner",
                 "nav-tasks": "Tasks",
                 "nav-tools": "Tools",
@@ -985,6 +1193,307 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_engagements()
         self._refresh_dashboard()
         self._set_notice(f"{self._tr('Closed engagement')}: {engagement_name}")
+
+
+    def _active_engagement_id(self) -> str | None:
+        if self.active_engagement is None or self.active_engagement.status != "active":
+            return None
+        return str(self.active_engagement.engagement_id)
+
+    def _require_active_engagement(self) -> str | None:
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            self._set_notice("Select an active Engagement to manage campaign data.")
+        return engagement_id
+
+    def _refresh_scope(self) -> None:
+        engagement_id = self._require_active_engagement()
+        history_table = self.query_one("#scope-history-table", DataTable)
+        decisions_table = self.query_one("#scope-decisions-table", DataTable)
+        history_table.clear()
+        decisions_table.clear()
+        if engagement_id is None:
+            self.query_one("#scope-summary", Static).update(self._tr("No active Engagement"))
+            return
+        policy = self.scope_policy_loader(engagement_id)
+        if policy is None:
+            summary = "No Scope policy saved. Scoped decisions fail closed until a policy is configured."
+        else:
+            inclusions = ", ".join(f"{r.kind}:{r.value}" for r in policy.inclusions) or "—"
+            exclusions = ", ".join(f"{r.kind}:{r.value}" for r in policy.exclusions) or "—"
+            actions = ", ".join(a.value for a in policy.permitted_actions)
+            summary = (
+                f"{self._tr('Policy version')}: {policy.version}\n"
+                f"{self._tr('Inclusions')}: {inclusions}\n"
+                f"{self._tr('Exclusions')}: {exclusions}\n"
+                f"{self._tr('Permitted actions')}: {actions}\n"
+                f"{self._tr('Validity')}: {policy.valid_from.isoformat()} — {policy.valid_until.isoformat()}"
+            )
+        if self.active_engagement.scope_mode == "unscoped":
+            summary += "\nWARNING: Unscoped mode does not establish legal authorization or override action controls."
+        self.query_one("#scope-summary", Static).update(summary)
+        for item in self.scope_history_loader(engagement_id):
+            history_table.add_row(
+                str(item["version"]), str(item["created_at"]), str(item["created_by"]),
+                str(item["change_reason"])[:100], key=str(item["version"]),
+            )
+        for item in self.scope_decision_loader(engagement_id, limit=100):
+            decision = item["decision"]
+            decisions_table.add_row(
+                decision.target, decision.action.value,
+                self._tr("Allowed") if decision.allowed else self._tr("Denied"),
+                decision.reason[:120], key=decision.decision_id,
+            )
+
+    def _save_scope_policy(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        from datetime import datetime
+        kind = str(self.query_one("#scope-rule-kind", Select).value)
+        inclusion = self.query_one("#scope-inclusion", Input).value.strip()
+        exclusion = self.query_one("#scope-exclusion", Input).value.strip()
+        reason = self.query_one("#scope-reason", Input).value.strip()
+        actions_raw = self.query_one("#scope-actions", Input).value
+        valid_from_raw = self.query_one("#scope-valid-from", Input).value.strip()
+        valid_until_raw = self.query_one("#scope-valid-until", Input).value.strip()
+        if not inclusion:
+            self._set_notice("Scope inclusion value is required.")
+            self.query_one("#scope-inclusion", Input).focus()
+            return
+        if not reason:
+            self._set_notice("Scope policy change reason is required.")
+            self.query_one("#scope-reason", Input).focus()
+            return
+        try:
+            actions = tuple(self._scope_action_type(value.strip()) for value in actions_raw.split(",") if value.strip())
+            valid_from = datetime.fromisoformat(valid_from_raw.replace("Z", "+00:00"))
+            valid_until = datetime.fromisoformat(valid_until_raw.replace("Z", "+00:00"))
+            history = self.scope_history_loader(engagement_id)
+            version = int(history[-1]["version"]) + 1 if history else 1
+            inclusion_rule = self._scope_rule_type(kind=kind, value=inclusion)
+            exclusions = (self._scope_rule_type(kind=kind, value=exclusion),) if exclusion else ()
+            mode = self._scope_mode_type.UNRESTRICTED_TARGETS if self.active_engagement.scope_mode == "unscoped" else self._scope_mode_type.EXPLICIT
+            policy = self._scope_policy_type(
+                engagement_id=engagement_id, version=version, mode=mode,
+                inclusions=(inclusion_rule,), exclusions=exclusions,
+                permitted_actions=actions, valid_from=valid_from, valid_until=valid_until,
+                unrestricted_reason=reason if mode == self._scope_mode_type.UNRESTRICTED_TARGETS else None,
+            )
+            self.scope_policy_saver(policy, created_by="operator", change_reason=reason)
+        except (ValueError, TypeError, OSError) as exc:
+            self._set_notice(f"Scope policy could not be saved: {exc}")
+            return
+        self._set_notice(f"Scope policy saved (version {policy.version}).")
+        self._refresh_scope()
+
+    def _evaluate_scope_target(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        target = self.query_one("#scope-target", Input).value.strip()
+        if not target:
+            self._set_notice("Scope target is required.")
+            self.query_one("#scope-target", Input).focus()
+            return
+        try:
+            request = self._scope_request_type(
+                engagement_id=engagement_id, target=target,
+                action=self._scope_action_type(str(self.query_one("#scope-eval-action", Select).value)),
+                requested_at=datetime.now(UTC), third_party=None,
+            )
+            decision = self.scope_decision_recorder(request, created_by="operator")
+        except (ValueError, TypeError, OSError) as exc:
+            self._set_notice(f"Scope evaluation failed: {exc}")
+            return
+        self._set_notice(
+            f"Scope decision recorded: {self._tr('Allowed') if decision.allowed else self._tr('Denied')} — {decision.reason}"
+        )
+        self._refresh_scope()
+
+    def _refresh_assets(self) -> None:
+        table = self.query_one("#asset-table", DataTable)
+        table.clear()
+        self.query_one("#asset-evidence-table", DataTable).clear()
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            self.query_one("#asset-details", Static).update(self._tr("No active Engagement"))
+            return
+        for item in self.asset_loader(engagement_id):
+            asset = item["asset"]
+            table.add_row(
+                asset.asset_type, asset.canonical_value, str(item["observation_count"]),
+                str(item["latest_observed_at"] or "—"), key=str(asset.asset_id),
+            )
+        if self.selected_asset_id:
+            self._select_asset(self.selected_asset_id)
+
+    def _select_asset(self, asset_id: str) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        asset_record = next(
+            (item for item in self.asset_loader(engagement_id)
+             if str(item["asset"].asset_id) == asset_id), None
+        )
+        evidence_table = self.query_one("#asset-evidence-table", DataTable)
+        evidence_table.clear()
+        if asset_record is None:
+            self.selected_asset_id = None
+            self.query_one("#asset-details", Static).update(self._tr("No asset selected"))
+            return
+        self.selected_asset_id = asset_id
+        asset = asset_record["asset"]
+        self.query_one("#asset-details", Static).update(
+            f"{asset.asset_type}: {asset.canonical_value}\n"
+            f"{asset.display_name or '—'} · {asset_record['observation_count']} observations"
+        )
+        for observation in self.observation_loader(asset_id, engagement_id):
+            evidence_table.add_row(
+                observation.source, observation.source_ref or "—", observation.confidence,
+                str(observation.observed_at), observation.created_by,
+                key=str(observation.observation_id),
+            )
+
+    def _add_asset_observation(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        value = self.query_one("#asset-value", Input).value.strip()
+        if not value:
+            self._set_notice("Asset value is required.")
+            self.query_one("#asset-value", Input).focus()
+            return
+        try:
+            asset, observation = self.asset_adder(
+                engagement_id, str(self.query_one("#asset-type", Select).value), value,
+                display_name=self.query_one("#asset-display-name", Input).value.strip() or None,
+                source=self.query_one("#asset-source", Input).value.strip() or "manual",
+                confidence=str(self.query_one("#asset-confidence", Select).value),
+                created_by="operator",
+            )
+        except (ValueError, TypeError, OSError) as exc:
+            self._set_notice(f"Asset observation could not be saved: {exc}")
+            return
+        self.selected_asset_id = str(asset.asset_id)
+        self.query_one("#asset-value", Input).value = ""
+        self.query_one("#asset-display-name", Input).value = ""
+        self.query_one("#asset-form").add_class("hidden")
+        self._refresh_assets()
+        self._set_notice(f"Asset observation saved: {asset.canonical_value}")
+
+    def _refresh_findings(self) -> None:
+        table = self.query_one("#finding-table", DataTable)
+        table.clear()
+        self.query_one("#finding-events-table", DataTable).clear()
+        self.query_one("#finding-update", Button).disabled = True
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            self.query_one("#finding-details", Static).update(self._tr("No active Engagement"))
+            return
+        for record in self.finding_loader(engagement_id):
+            finding = record.finding
+            table.add_row(
+                str(finding.severity or "unknown"), finding.title, finding.host or "—",
+                self._tr(str(record.status)), str(record.occurrence_count),
+                key=str(record.finding_id),
+            )
+
+    def _select_finding(self, finding_id: str) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        record = next((item for item in self.finding_loader(engagement_id)
+                       if str(item.finding_id) == finding_id), None)
+        if record is None:
+            self.selected_finding_id = None
+            return
+        self.selected_finding_id = finding_id
+        finding = record.finding
+        self.query_one("#finding-details", Static).update(
+            f"{finding.title}\n{finding.description or '—'}\n"
+            f"{finding.host or '—'}:{finding.port or '—'} · {finding.source}\n"
+            f"CVEs: {', '.join(finding.cve_ids) or '—'} · CWEs: {', '.join(finding.cwe_ids) or '—'}"
+        )
+        self.query_one("#finding-status", Select).value = str(record.status)
+        self.query_one("#finding-update", Button).disabled = False
+        events_table = self.query_one("#finding-events-table", DataTable)
+        events_table.clear()
+        for event in self.finding_events_loader(engagement_id, finding_id):
+            events_table.add_row(
+                str(event.from_status or "—"), str(event.to_status), event.actor,
+                event.note or "—", str(event.created_at), key=str(event.event_id),
+            )
+
+    def _update_selected_finding(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None or self.selected_finding_id is None:
+            return
+        try:
+            self.finding_status_updater(
+                engagement_id, self.selected_finding_id,
+                str(self.query_one("#finding-status", Select).value),
+                actor="operator", note=self.query_one("#finding-note", Input).value.strip() or None,
+            )
+        except (ValueError, OSError) as exc:
+            self._set_notice(f"Finding could not be updated: {exc}")
+            return
+        self._refresh_findings()
+        self._select_finding(self.selected_finding_id)
+        self._set_notice("Finding updated")
+
+    def _refresh_recommendations(self) -> None:
+        table = self.query_one("#recommendation-table", DataTable)
+        table.clear()
+        self.query_one("#recommendation-update", Button).disabled = True
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            self.query_one("#recommendation-details", Static).update(self._tr("No active Engagement"))
+            return
+        for record in self.recommendation_loader(engagement_id):
+            recommendation = record.recommendation
+            table.add_row(
+                recommendation.priority, recommendation.objective[:100],
+                recommendation.target, recommendation.tool, recommendation.status,
+                str(record.last_seen), key=str(record.recommendation_id),
+            )
+
+    def _select_recommendation(self, recommendation_id: str) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        record = next((item for item in self.recommendation_loader(engagement_id)
+                       if str(item.recommendation_id) == recommendation_id), None)
+        if record is None:
+            self.selected_recommendation_id = None
+            return
+        self.selected_recommendation_id = recommendation_id
+        recommendation = record.recommendation
+        self.query_one("#recommendation-details", Static).update(
+            f"{recommendation.objective}\nTarget: {recommendation.target}\n"
+            f"Reason: {recommendation.reason}\nTool: {recommendation.tool}\n"
+            f"Missing data: {', '.join(recommendation.missing_data) or '—'}\n"
+            f"Expected evidence: {recommendation.expected_evidence}"
+        )
+        self.query_one("#recommendation-status", Select).value = recommendation.status
+        self.query_one("#recommendation-update", Button).disabled = False
+
+    def _update_selected_recommendation(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None or self.selected_recommendation_id is None:
+            return
+        try:
+            self.recommendation_status_updater(
+                self.selected_recommendation_id,
+                str(self.query_one("#recommendation-status", Select).value),
+                engagement_id,
+            )
+        except (ValueError, OSError) as exc:
+            self._set_notice(f"Recommendation could not be updated: {exc}")
+            return
+        self._refresh_recommendations()
+        self._select_recommendation(self.selected_recommendation_id)
+        self._set_notice("Recommendation updated")
 
 
 def run_textual_workspace() -> None:
