@@ -66,6 +66,7 @@ class OperatorWorkspaceApp(App[None]):
         self.project_creator = project_creator or create_project
         self.active_project: Any | None = None
         self.active_engagement: Any | None = None
+        self.notice = ""
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -115,15 +116,18 @@ class OperatorWorkspaceApp(App[None]):
         try:
             restored = self.context_service.restore()
         except (OSError, ValueError) as exc:
-            self.query_one("#workspace-notice", Static).update(
-                f"Could not restore workspace context: {exc}"
-            )
+            self._set_notice(f"Could not restore workspace context: {exc}")
             return
         self.active_project = restored.project
         self.active_engagement = restored.engagement
         if restored.notice:
-            self.query_one("#workspace-notice", Static).update(restored.notice)
+            self._set_notice(restored.notice)
         self._update_context_label()
+
+    def _set_notice(self, message: str) -> None:
+        """Keep a testable, stable notice value and render it in the workspace."""
+        self.notice = message
+        self.query_one("#workspace-notice", Static).update(message)
 
     def _update_context_label(self) -> None:
         project = getattr(self.active_project, "name", None) or "No project selected"
@@ -180,7 +184,7 @@ class OperatorWorkspaceApp(App[None]):
             self._create_project()
         elif button_id and button_id.startswith("nav-"):
             section = button_id.removeprefix("nav-").replace("-", " ").title()
-            self.query_one("#workspace-notice", Static).update(
+            self._set_notice(
                 f"{section} is being migrated to the native Textual workspace."
             )
 
@@ -188,18 +192,14 @@ class OperatorWorkspaceApp(App[None]):
         name = self.query_one("#project-name", Input).value.strip()
         description = self.query_one("#project-description", Input).value.strip()
         if not name:
-            self.query_one("#workspace-notice", Static).update(
-                "Project name is required."
-            )
+            self._set_notice("Project name is required.")
             self.query_one("#project-name", Input).focus()
             return
         try:
             project = self.project_creator(name, description or None)
             selected = self.context_service.select(project.project_id, None)
         except (OSError, ValueError) as exc:
-            self.query_one("#workspace-notice", Static).update(
-                f"Project could not be created or selected: {exc}"
-            )
+            self._set_notice(f"Project could not be created or selected: {exc}")
             return
         self.active_project = selected.project
         self.active_engagement = selected.engagement
@@ -207,9 +207,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#project-name", Input).value = ""
         self.query_one("#project-description", Input).value = ""
         self.query_one("#project-form").add_class("hidden")
-        self.query_one("#workspace-notice", Static).update(
-            f"Created and selected project: {project.name}"
-        )
+        self._set_notice(f"Created and selected project: {project.name}")
         self._refresh_projects()
         self._refresh_dashboard()
 
