@@ -837,8 +837,6 @@ def run_interactive_workspace(
                         "Full detail is integrity-checked by Storage before it is returned."
                     )
                 elif choice in {"8", "9", "10"}:
-                    from pathlib import Path
-
                     from vre.input.docker import parse_docker_inspect_json
                     from vre.input.docker_image import parse_docker_image_inspect_json
                     from vre.input.kubernetes import parse_kubernetes_inventory_json

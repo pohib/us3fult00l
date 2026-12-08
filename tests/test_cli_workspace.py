@@ -1099,6 +1099,76 @@ def test_assets_workspace_imports_kubernetes_inventory_with_explicit_cluster() -
     assert any("Original source SHA-256:" in line for line in output)
 
 
+def test_assets_workspace_kubernetes_assessment_persists_and_browses_history() -> None:
+    import json
+
+    from vre.storage import (
+        get_kubernetes_assessment_analysis,
+        list_kubernetes_assessment_analyses,
+    )
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    snapshot = [{
+        "apiVersion": "v1",
+        "kind": "Node",
+        "metadata": {
+            "uid": "11111111-1111-4111-8111-111111111111",
+            "name": "worker-01",
+        },
+        "spec": {"providerID": "test://worker-01"},
+    }]
+    audit_event = {
+        "kind": "Event",
+        "apiVersion": "audit.k8s.io/v1",
+        "auditID": "assessment-event-1",
+        "stage": "ResponseComplete",
+        "stageTimestamp": "2026-12-08T00:30:00Z",
+        "verb": "get",
+        "user": {"username": "system:serviceaccount:default:observer"},
+        "objectRef": {
+            "apiGroup": "",
+            "apiVersion": "v1",
+            "resource": "pods",
+            "namespace": "default",
+            "name": "example",
+        },
+        "responseStatus": {"code": 200},
+    }
+    snapshot_raw = json.dumps(snapshot)
+    audit_raw = json.dumps([audit_event])
+    output: list[str] = []
+    answers = iter([
+        "5", "11", "cluster-prod",
+        "2026-12-08T00:00:00Z", "2026-12-08T01:00:00Z",
+        "2", snapshot_raw, ".end",
+        "2", snapshot_raw, ".end",
+        "2", audit_raw, ".end",
+        "operator", "SAVE",
+        "12", "cluster-prod",
+        "13", "1",
+        "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    records = list_kubernetes_assessment_analyses(
+        engagement.engagement_id, cluster_id="cluster-prod"
+    )
+    assert len(records) == 1
+    assert any("Saved Kubernetes assessment:" in line for line in output)
+    assert any("Verified analysis SHA-256:" in line for line in output)
+    assert any("capture window:" in line for line in output)
+    detail = get_kubernetes_assessment_analysis(
+        engagement.engagement_id, str(records[0]["analysis_id"])
+    )
+    assert detail is not None
+    assert detail["analysis"]["cluster_id"] == "cluster-prod"
+    assert detail["analysis"]["findings_created"] is False
+    assert detail["analysis"]["attack_graph_edges_created"] is False
+
+
 def test_assets_workspace_cancelled_inventory_import_does_not_mutate_assets() -> None:
     import json
 
