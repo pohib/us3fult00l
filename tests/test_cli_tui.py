@@ -655,11 +655,17 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                     await pilot.pause()
                     snapshot(stage)
 
-                    stage = f"{widget_id}:click-open"
+                    stage = f"{widget_id}:click-focus"
                     await pilot.click(selector)
                     await pilot.pause()
                     snapshot(stage)
-                    assert selector.expanded, f"{widget_id} did not expand after click"
+                    assert selector.has_focus, f"{widget_id} did not receive focus after click"
+
+                    stage = f"{widget_id}:keyboard-open"
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    snapshot(stage)
+                    assert selector.expanded, f"{widget_id} did not expand after Enter"
 
                     stage = f"{widget_id}:keyboard-select"
                     await pilot.press("down", "enter")
@@ -672,8 +678,14 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 # Open a selector, switch language, then verify the same widget
                 # can be opened again after localization has completed.
                 profile = app.query_one("#engagement-profile", Select)
-                stage = "profile:pre-language-click"
+                stage = "profile:pre-language-click-focus"
                 await pilot.click("#engagement-profile")
+                await pilot.pause()
+                snapshot(stage)
+                assert profile.has_focus
+
+                stage = "profile:pre-language-keyboard-open"
+                await pilot.press("enter")
                 await pilot.pause()
                 snapshot(stage)
                 assert profile.expanded
@@ -694,8 +706,14 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 await pilot.pause()
                 snapshot(stage)
 
-                stage = "profile:post-language-click"
+                stage = "profile:post-language-click-focus"
                 await pilot.click(profile)
+                await pilot.pause()
+                snapshot(stage)
+                assert profile.has_focus
+
+                stage = "profile:post-language-keyboard-open"
+                await pilot.press("enter")
                 await pilot.pause()
                 snapshot(stage)
                 assert profile.expanded
