@@ -1997,8 +1997,14 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
             task_type="network_discovery", target="192.0.2.10",
             status=TaskStatus.QUEUED,
             tool_id="nmap",
-            action=SimpleNamespace(value="active_scanning"),
-            attempt=0, created_by="operator", input_data={"profile": "quick_tcp"},
+            action="active_scanning",
+            attempt=0,
+            created_by="operator",
+            input={"profile": "quick_tcp"},
+            worker_id=None,
+            lease_expires_at=None,
+            heartbeat_at=None,
+            error=None,
         )
         app = OperatorWorkspaceApp(context_service=context)
         app.task_loader = lambda _engagement_id, *, limit: [task]
