@@ -894,7 +894,7 @@ def _analyze(
                 encoding="utf-8",
             )
         except OSError as exc:
-            print(f"aptt: could not write output to {output}: {exc}", file=sys.stderr)
+            print(f"aptt: could not write report to {output}: {exc}", file=sys.stderr)
             return 2
         print(f"Report written to {output}")
         if report_id is not None:
