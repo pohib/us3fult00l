@@ -219,9 +219,9 @@ def test_workspace_worker_service_rejects_invalid_concurrency(monkeypatch) -> No
 
 
 def test_workspace_starts_and_stops_loopback_api_server(monkeypatch) -> None:
+    import time
     from threading import Event
     from types import SimpleNamespace
-    import time
 
     import uvicorn
 
@@ -347,6 +347,80 @@ def test_workspace_api_server_requires_explicit_start_confirmation(monkeypatch) 
 
     assert called == []
     assert any("API server start cancelled." in line for line in output)
+
+
+def _workspace_task_with_artifact(engagement):
+    from vre.core.scope import ScopeAction
+    from vre.storage import create_task, save_task_artifact
+
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="evidence_collection",
+        target="192.0.2.25",
+        action=ScopeAction.ACTIVE_SCANNING,
+        tool_id="nmap",
+        idempotency_key="workspace-artifact-download",
+        created_by="tester",
+    )
+    artifact = save_task_artifact(
+        task.task_id,
+        name="evidence.txt",
+        media_type="text/plain",
+        content=b"verified evidence\n",
+        actor="worker",
+    )
+    return task, artifact
+
+
+def test_task_manager_downloads_artifact_after_hash_verification(tmp_path) -> None:
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    task, artifact = _workspace_task_with_artifact(engagement)
+    destination = tmp_path / "nested" / "evidence.txt"
+    output: list[str] = []
+    answers = iter(["6", "7", "1", "1", str(destination), "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    assert destination.read_bytes() == b"verified evidence\n"
+    assert any(
+        f"Artifact downloaded: {destination}" in line
+        and artifact["sha256"] in line
+        for line in output
+    )
+    assert artifact["task_id"] == task.task_id
+
+
+def test_task_manager_preserves_existing_file_without_overwrite_confirmation(tmp_path) -> None:
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    _workspace_task_with_artifact(engagement)
+    destination = tmp_path / "existing.txt"
+    destination.write_bytes(b"keep this file")
+    output: list[str] = []
+    answers = iter(["6", "7", "1", "1", str(destination), "no", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    assert destination.read_bytes() == b"keep this file"
+    assert any("existing file was preserved" in line for line in output)
+
+
+def test_task_manager_requires_explicit_overwrite_for_artifact_download(tmp_path) -> None:
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    _workspace_task_with_artifact(engagement)
+    destination = tmp_path / "existing.txt"
+    destination.write_bytes(b"old evidence")
+    output: list[str] = []
+    answers = iter([
+        "6", "7", "1", "1", str(destination), "OVERWRITE", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    assert destination.read_bytes() == b"verified evidence\n"
+    assert any("Artifact downloaded:" in line for line in output)
 
 
 def test_workspace_exits_cleanly() -> None:

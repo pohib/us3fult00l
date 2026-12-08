@@ -1501,6 +1501,7 @@ def run_interactive_workspace(
         from vre.storage import (
             create_task,
             get_task,
+            get_task_artifact,
             list_task_artifacts,
             list_task_events,
             list_tasks,
@@ -1536,6 +1537,7 @@ def run_interactive_workspace(
             write("  4. Apply operator transition")
             write("  5. Show task event history")
             write("  6. Show task artifacts")
+            write("  7. Download a task artifact")
             write("  0. Back")
             choice = read("Task action: ").strip()
             if choice == "0":
@@ -1728,6 +1730,60 @@ def run_interactive_workspace(
                         f"{artifact['created_by']} · {artifact['created_at']}"
                     )
                 read("Press Enter to return: ")
+                continue
+            if choice == "7":
+                task = select_task("Task number for artifact download: ")
+                if task is None:
+                    continue
+                artifacts = list_task_artifacts(task.task_id)
+                if not artifacts:
+                    write("No artifacts are attached to this task.")
+                    continue
+                for index, artifact in enumerate(artifacts, start=1):
+                    write(
+                        f"{index}. {artifact['name']} · {artifact['media_type']} · "
+                        f"{artifact['size_bytes']} bytes · SHA-256 {artifact['sha256']}"
+                    )
+                    write(f"   Artifact ID: {artifact['artifact_id']}")
+                selected = read("Artifact number to download: ").strip()
+                if not selected.isdigit() or not 1 <= int(selected) <= len(artifacts):
+                    write("Choose a listed artifact number.")
+                    continue
+                metadata = artifacts[int(selected) - 1]
+                from pathlib import Path
+
+                output_path = Path(
+                    _prompt_nonempty(
+                        "Destination file path: ", input_fn=read, output_fn=write
+                    )
+                ).expanduser()
+                if output_path.exists() and read(
+                    "Output exists. Type OVERWRITE to replace it: "
+                ).strip() != "OVERWRITE":
+                    write("Artifact download cancelled; existing file was preserved.")
+                    continue
+                artifact = get_task_artifact(task.task_id, str(metadata["artifact_id"]))
+                if artifact is None:
+                    write("Artifact is no longer available for this task.")
+                    continue
+                content = artifact["content"]
+                if not isinstance(content, bytes):
+                    write("Artifact content has an unsupported storage representation.")
+                    continue
+                digest = hashlib.sha256(content).hexdigest()
+                if digest != artifact["sha256"] or len(content) != artifact["size_bytes"]:
+                    write("Artifact integrity verification failed; no file was written.")
+                    continue
+                try:
+                    output_path.parent.mkdir(parents=True, exist_ok=True)
+                    output_path.write_bytes(content)
+                except OSError as exc:
+                    write(f"Could not write artifact: {exc}")
+                    continue
+                write(
+                    f"Artifact downloaded: {output_path} · {len(content)} bytes · "
+                    f"SHA-256 {digest}"
+                )
                 continue
             write("Choose one of the displayed task actions.")
 

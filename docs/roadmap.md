@@ -1907,3 +1907,11 @@ The explicit CLI and current interactive workspace have been inventoried in [CLI
 - [x] Mirror the CLI's non-loopback guard: remote binding requires both an API token and explicit allow flag; surface the TLS requirement before startup.
 - [x] Require exact `START API` confirmation and support graceful foreground shutdown through Uvicorn's server lifecycle.
 - [x] Add regression coverage for loopback startup/shutdown, remote-bind rejection, invalid ports and cancellation.
+
+
+### Task artifact retrieval in the interactive workspace — 2026-12-08
+
+- [x] Add an explicit artifact download action after selecting a Task and one of its stored artifacts.
+- [x] Verify downloaded bytes against the immutable artifact SHA-256 and recorded size before writing.
+- [x] Require exact `OVERWRITE` confirmation before replacing an existing destination; preserve existing files on cancellation.
+- [x] Add tests for successful retrieval, hash-verified content, overwrite refusal and confirmed replacement.
