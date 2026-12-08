@@ -2062,3 +2062,29 @@ def test_assets_workspace_cancelled_kubernetes_assessment_does_not_persist() -> 
 
     assert list_kubernetes_assessment_analyses(engagement.engagement_id) == []
     assert any("assessment cancelled" in line for line in output)
+
+
+def test_workspace_keeps_created_project_active_when_context_persistence_fails(
+    monkeypatch,
+) -> None:
+    from vre.application.context import WorkspaceContextService
+    from vre.storage import list_projects
+
+    def fail_save(_self, _context) -> None:
+        raise PermissionError("config directory is read-only")
+
+    monkeypatch.setattr(WorkspaceContextService, "save", fail_save)
+    output: list[str] = []
+    answers = iter(["1", "n", "Project survives config failure", "", "0", "0"])
+
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert any(
+        item.name == "Project survives config failure"
+        for item in list_projects()
+    )
+    assert any("selection remains active for this session" in line for line in output)
+    assert any("Created project: Project survives config failure" in line for line in output)
