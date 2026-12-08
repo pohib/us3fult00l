@@ -3010,8 +3010,6 @@ def run_interactive_workspace(
             write("Worker found no eligible task for this Engagement.")
 
     def run_worker_service() -> None:
-        import threading
-
         from vre.worker import TaskWorker, WorkerConfig
 
         default_worker_id = (
