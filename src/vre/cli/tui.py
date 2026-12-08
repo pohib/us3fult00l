@@ -480,6 +480,15 @@ _RU = {
     "Two or more timestamped workload snapshots.": (
         "Укажите два или более снимка нагрузок с временными метками."
     ),
+    "Trusted evidence artifact (optional)": "Доверенный артефакт доказательства (необязательно)",
+    "Select a persisted evidence artifact": "Выберите сохранённый артефакт доказательства",
+    "Selected evidence source is invalid.": "Выбран некорректный источник доказательства.",
+    "Enter the operation target before using this evidence.": (
+        "Укажите цель операции перед использованием этого доказательства."
+    ),
+    "Enter the base URL before using this evidence.": (
+        "Укажите базовый URL перед использованием этого доказательства."
+    ),
     "native_adapter": "встроенный адаптер",
     "import_only": "только импорт", "guidance_only": "только инструкции",
     "command_guidance": "инструкции команд", "Yes": "Да", "No": "Нет",
@@ -2464,6 +2473,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#tools-title", Label).update(self._tr("Tools"))
         for widget_id, label in {
             "planner-inputs-label": "Required operator inputs",
+            "planner-evidence-source-label": "Trusted evidence artifact (optional)",
             "planner-history-title": "Saved plan history",
             "planner-handoff-title": "Task handoff",
             "planner-review-title": "Artifact review",
@@ -2490,6 +2500,9 @@ class OperatorWorkspaceApp(App[None]):
             "tools-create-confirm": "Type CREATE to submit through Scope/impact preflight",
         }.items():
             self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)
+        self.query_one("#planner-evidence-source", Select).prompt = self._tr(
+            "Select a persisted evidence artifact"
+        )
         self.query_one("#planner-intro", Static).update(self._tr(
             "Choose any supported operation and lifecycle entry point. "
             "Planning is analysis-only; it never executes a tool."
