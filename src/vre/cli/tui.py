@@ -564,10 +564,12 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#engagement-objective", Input).placeholder = self._tr(
             "Objective (optional)"
         )
-        self.query_one("#language-select", Select).set_options(
+        language_selector = self.query_one("#language-select", Select)
+        language_selector.expanded = False
+        language_selector.set_options(
             [(self._tr("English"), "en"), (self._tr("Russian"), "ru")]
         )
-        self.query_one("#language-select", Select).value = self.language
+        language_selector.value = self.language
         self.query_one("#engagement-profile", Select).set_options(
             [(self._tr(label), value) for label, value in (
                 ("Black box", "black_box"), ("Gray box", "gray_box"),

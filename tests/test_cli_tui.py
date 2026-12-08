@@ -339,6 +339,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             await pilot.pause()
             assert app.language == "ru"
             assert store.load_language() == "ru"
+            assert not app.query_one("#language-select", Select).expanded
             assert str(app.query_one("#nav-projects", Button).label) == "Проекты"
             assert app.query_one("#projects-title", Label).render().plain == "Проекты"
             assert app.query_one("#engagement-profile-label", Label).render().plain == (
