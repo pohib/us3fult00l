@@ -437,10 +437,16 @@ class OperatorWorkspaceApp(App[None]):
                 engagement.objective or "—",
                 key=str(engagement.engagement_id),
             )
-        self.query_one("#engagement-details", Static).update(
-            f"{self._tr('Project')}: {self.active_project.name}\n"
-            f"{self._tr('Select an engagement row to view its configuration.')}"
-        )
+        if self.active_engagement is not None:
+            self._render_engagement_details(
+                self.active_project,
+                self.active_engagement,
+            )
+        else:
+            self.query_one("#engagement-details", Static).update(
+                f"{self._tr('Project')}: {self.active_project.name}\n"
+                f"{self._tr('Select an engagement row to view its configuration.')}"
+            )
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
         """Selecting a row changes the shared Project or Engagement context."""
@@ -602,21 +608,21 @@ class OperatorWorkspaceApp(App[None]):
 
     def _render_project_details(self, project: Any) -> None:
         self.query_one("#project-details", Static).update(
-            f"{project.name}  ·  {self._tr(str(project.status))}\\n"
+            f"{project.name}  ·  {self._tr(str(project.status))}\n"
             f"{project.description or self._tr('No description')}"
         )
 
     def _render_engagement_details(self, project: Any, engagement: Any) -> None:
         self.query_one("#engagement-details", Static).update(
-            f"{self._tr('Project')}: {project.name}\\n"
-            f"{self._tr('Engagement')}: {engagement.name}\\n"
-            f"{self._tr('Status')}: {self._tr(str(engagement.status))}\\n"
-            f"{self._tr('Objective')}: {engagement.objective or '—'}\\n"
+            f"{self._tr('Project')}: {project.name}\n"
+            f"{self._tr('Engagement')}: {engagement.name}\n"
+            f"{self._tr('Status')}: {self._tr(str(engagement.status))}\n"
+            f"{self._tr('Objective')}: {engagement.objective or '—'}\n"
             f"{self._tr('Assessment profile')}: "
-            f"{self._tr(str(engagement.assessment_profile))}\\n"
+            f"{self._tr(str(engagement.assessment_profile))}\n"
             f"{self._tr('Operating mode')}: "
-            f"{self._tr(str(engagement.operating_mode))}\\n"
-            f"{self._tr('Scope mode')}: {self._tr(str(engagement.scope_mode))}\\n"
+            f"{self._tr(str(engagement.operating_mode))}\n"
+            f"{self._tr('Scope mode')}: {self._tr(str(engagement.scope_mode))}\n"
             f"{self._tr('Execution impact')}: "
             f"{self._tr(str(engagement.execution_impact_profile))}"
         )

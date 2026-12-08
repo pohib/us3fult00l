@@ -306,15 +306,36 @@ def test_textual_engagement_close_clears_only_engagement_context() -> None:
 def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) -> None:
     async def scenario() -> None:
         store = WorkspacePreferencesStore(tmp_path / "settings.json")
+        project = SimpleNamespace(
+            project_id="project-1",
+            name="Pilot project",
+            status="active",
+            description="Test environment",
+        )
+        engagement = SimpleNamespace(
+            engagement_id="engagement-1",
+            project_id="project-1",
+            name="Pilot engagement",
+            status="active",
+            objective="Validate the environment",
+            assessment_profile="black_box",
+            operating_mode="manual",
+            scope_mode="scoped",
+            execution_impact_profile="passive",
+        )
+        context = _ContextService({"project-1": project})
+        context.project = project
+        context.engagement = engagement
         app = OperatorWorkspaceApp(
-            context_service=_ContextService(),
-            project_loader=lambda: [],
+            context_service=context,
+            project_loader=lambda: [project],
+            engagement_loader=lambda _project_id: [engagement],
             preferences_store=store,
         )
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-settings")
-            selector = app.query_one("#language-select", Select)
-            selector.value = "ru"
+            await pilot.click("#language-select")
+            await pilot.press("down", "enter")
             await pilot.pause()
             assert app.language == "ru"
             assert store.load_language() == "ru"
@@ -327,8 +348,14 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert app.query_one("#engagement-mode-label", Label).render().plain == (
                 "Режим работы"
             )
+            project_details = app.query_one("#project-details", Static).render().plain
+            engagement_details = app.query_one("#engagement-details", Static).render().plain
+            assert "Активен" in project_details
+            assert "Статус: Активен" in engagement_details
+            assert "Чёрный ящик" in engagement_details
 
-            selector.value = "en"
+            await pilot.click("#language-select")
+            await pilot.press("up", "enter")
             await pilot.pause()
             assert app.language == "en"
             assert store.load_language() == "en"
@@ -336,8 +363,15 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert app.query_one("#engagement-profile-label", Label).render().plain == (
                 "Assessment profile"
             )
+            assert "Status: active" in (
+                app.query_one("#engagement-details", Static).render().plain
+            )
+            assert "black_box" in (
+                app.query_one("#engagement-details", Static).render().plain
+            )
 
-            selector.value = "ru"
+            await pilot.click("#language-select")
+            await pilot.press("down", "enter")
             await pilot.pause()
             assert store.load_language() == "ru"
 
