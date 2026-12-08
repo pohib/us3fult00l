@@ -30,12 +30,14 @@ class OperatorWorkspaceApp(App[None]):
         min-width: 22;
         border: round $primary;
         padding: 1;
+        overflow-y: auto;
     }
     #sidebar Button { width: 100%; margin-bottom: 1; }
-    #main { width: 1fr; padding: 1 2; }
+    #main { width: 1fr; height: 1fr; padding: 1 2; }
+    #dashboard-view, #projects-view { height: 1fr; }
     .section-title { text-style: bold; color: $accent; margin-bottom: 1; }
     #context { color: $text-muted; margin-bottom: 1; }
-    #project-table { height: 1fr; }
+    #project-table { height: 1fr; min-height: 5; }
     #project-form {
         border: round $accent;
         padding: 1;

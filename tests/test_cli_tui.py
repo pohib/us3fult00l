@@ -96,7 +96,9 @@ def test_textual_project_row_selection_persists_active_context() -> None:
         )
         async with app.run_test() as pilot:
             await pilot.click("#nav-projects")
-            await pilot.click("#project-table")
+            table = app.query_one("#project-table", DataTable)
+            table.focus()
+            table.move_cursor(row=0, column=0)
             await pilot.press("enter")
             await pilot.pause()
             assert app.active_project is not None
