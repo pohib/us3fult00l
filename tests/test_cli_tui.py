@@ -1563,3 +1563,174 @@ def test_native_inventory_workspace_loads_integrity_checked_kubernetes_history()
             assert detail_calls == [("engagement-1", "analysis-1")]
 
     asyncio.run(scenario())
+
+
+def test_textual_core_planner_builds_and_saves_shared_core_plan() -> None:
+    async def scenario() -> None:
+        from vre.core.operations import build_operation_plan, list_core_operations
+
+        engagement_data = {
+            "engagement_id": "planner-engagement",
+            "name": "Planner campaign",
+            "status": "active",
+            "assessment_profile": "black_box",
+            "operating_mode": "manual",
+            "scope_mode": "scoped",
+            "execution_impact_profile": "passive",
+            "lifecycle_entry_point": "external_reconnaissance",
+            "stealth_strategy": {},
+            "stealth_strategy_version": 1,
+        }
+        engagement = SimpleNamespace(
+            engagement_id="planner-engagement",
+            name="Planner campaign",
+            status="active",
+            model_dump=lambda **_kwargs: engagement_data,
+        )
+        project = SimpleNamespace(
+            project_id="planner-project",
+            name="Planner project",
+            status="active",
+            description="",
+        )
+        context = _ContextService(projects={"planner-project": project})
+        context.engagements["planner-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        saved = {}
+        stored_plan = {}
+
+        class _Registry:
+            def list(self):
+                return [
+                    SimpleNamespace(
+                        display_name="Nmap",
+                        tool_id="nmap",
+                        integration_level="native_adapter",
+                        execution_adapter=True,
+                        domains=("network",),
+                        actions=("active_scanning",),
+                        supported_platforms=("linux", "windows"),
+                        import_formats=(),
+                        output_formats=("xml",),
+                        notes="Bounded quick_tcp profile.",
+                    )
+                ]
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            operation_loader=list_core_operations,
+            operation_plan_builder=build_operation_plan,
+            operation_evidence_resolver=lambda *_args, **_kwargs: {},
+            operation_reviewed_evidence_loader=lambda _engagement_id: {},
+            operation_plan_saver=lambda _engagement_id, *, request, plan, created_by: (
+                saved.update(request=request, plan=plan, created_by=created_by)
+                or {"plan_id": "planner-plan-1", "plan_sha256": "a" * 64}
+            ),
+        )
+        app.tool_registry = _Registry()
+        app.operation_plan_history_loader = (
+            lambda _engagement_id, *, limit: [stored_plan] if stored_plan else []
+        )
+        app.operation_plan_getter = (
+            lambda _engagement_id, _plan_id: stored_plan or None
+        )
+        app.operation_task_results_loader = lambda *_args: []
+        app.operation_review_history_loader = lambda *_args: []
+        app.operation_handoff = lambda **_kwargs: {
+            "task": {"task_id": "planner-task-1", "status": "awaiting_operator"}
+        }
+
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-planner")
+            await pilot.pause()
+            assert app.query_one("#planner-view").display
+            operation = app.query_one("#planner-operation", Select)
+            assert operation.value == "network.service_inventory"
+            entry = app.query_one("#planner-entry-point", Select)
+            assert entry.value == "network_target"
+            target = app.query_one("#planner-input-0", Input)
+            target.value = "192.0.2.10"
+            await pilot.click("#planner-preview")
+            await pilot.pause()
+            assert "ready_for_analysis" in str(
+                app.query_one("#planner-preview-details", Static).render()
+            )
+            assert not app.query_one("#planner-save", Button).disabled
+
+            plan = app.pending_operation_plan
+            stored_plan.update({
+                "plan_id": "planner-plan-1",
+                "operation_id": "network.service_inventory",
+                "entry_point": "network_target",
+                "created_at": "2026-12-08T00:00:00Z",
+                "plan_sha256": "a" * 64,
+                "request": {"inputs": {"target": "192.0.2.10"}},
+                "plan": plan,
+            })
+            await pilot.click("#planner-save")
+            await pilot.pause()
+            assert saved["created_by"] == "operator"
+            assert saved["request"]["inputs"] == {"target": "192.0.2.10"}
+            assert app.query_one("#planner-history-table", DataTable).row_count == 1
+
+            app.query_one("#planner-plan-select", Select).value = "planner-plan-1"
+            app.query_one("#planner-tool-select", Select).value = "nmap"
+            app.query_one("#planner-handoff-confirm", Input).value = "HANDOFF"
+            await pilot.click("#planner-handoff")
+            await pilot.pause()
+            assert "planner-task-1" in app.notice
+            assert "not started" in app.notice.lower()
+
+    asyncio.run(scenario())
+
+
+def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
+    async def scenario() -> None:
+        class _Registry:
+            def list(self):
+                return [
+                    SimpleNamespace(
+                        display_name="Nmap",
+                        tool_id="nmap",
+                        integration_level="native_adapter",
+                        execution_adapter=True,
+                        domains=("network",),
+                        actions=("active_scanning",),
+                        supported_platforms=("linux",),
+                        import_formats=(),
+                        output_formats=("xml",),
+                        notes="quick_tcp only",
+                    ),
+                    SimpleNamespace(
+                        display_name="OWASP ZAP",
+                        tool_id="zap",
+                        integration_level="import_only",
+                        execution_adapter=False,
+                        domains=("web",),
+                        actions=("import",),
+                        supported_platforms=("linux", "windows"),
+                        import_formats=("zap_xml",),
+                        output_formats=(),
+                        notes="Imports existing reports only.",
+                    ),
+                ]
+
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        app.tool_registry = _Registry()
+        async with app.run_test(size=(120, 45)) as pilot:
+            await pilot.click("#nav-tools")
+            await pilot.pause()
+            table = app.query_one("#tools-table", DataTable)
+            assert table.row_count == 2
+            app.query_one("#tools-search", Input).value = "zap"
+            await pilot.click("#tools-search-button")
+            await pilot.pause()
+            assert table.row_count == 1
+            app._select_tool("zap")
+            details = str(app.query_one("#tools-details", Static).render())
+            assert "import_only" in details
+            assert "not available" in details
+            assert app.query_one("#tools-nmap-prepare", Button).disabled
+
+    asyncio.run(scenario())
