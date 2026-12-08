@@ -533,7 +533,9 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             app._select_project("select-project")
             await pilot.pause()
             assert app.screen.id == "_default"
-            await pilot.click("#nav-engagements")
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#nav-engagements", Button))
+            )
             await pilot.pause()
             navigation_state = {
                 "screen": app.screen.id,
