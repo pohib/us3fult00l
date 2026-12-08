@@ -202,7 +202,11 @@ _RU = {
         "integration maturity unknown": "уровень интеграции неизвестен",
     "medium": "Средняя", "low": "Низкая",
     "Scanner evidence artifacts": "Артефакты сканирования",
-    "Scanner imports are parsed locally; online enrichment is not run. Original scanner file bytes are not retained; normalized report and source hash are stored.": (
+    (
+        "Scanner imports are parsed locally; online enrichment is not run. "
+        "Original scanner file bytes are not retained; normalized report and "
+        "source hash are stored."
+    ): (
         "Файлы сканирования разбираются локально без онлайн-обогащения. "
         "Исходные байты не сохраняются; хранятся нормализованный отчёт и хеш источника."
     ),
