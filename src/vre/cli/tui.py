@@ -4051,9 +4051,11 @@ class OperatorWorkspaceApp(App[None]):
         # widget-aware dismissal path after all option and workspace refreshes.
         for selector in self.query(Select):
             if selector.expanded:
-                # Ask the SelectOverlay to dismiss itself so Textual updates
-                # both the overlay and its owning Select reactive state.
-                selector.query_one("SelectOverlay").action_dismiss()
+                # This callback runs after the editor becomes visible. A
+                # queued SelectOverlay.Dismiss can arrive after the next
+                # pointer event and close the menu the user just opened.
+                # Collapse the transient overlay synchronously instead.
+                selector.expanded = False
         try:
             refreshed_screen = self.screen
         except ScreenStackError:
