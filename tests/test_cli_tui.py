@@ -2074,7 +2074,7 @@ def test_reports_history_compare_and_timeline_are_core_backed() -> None:
         reports = {1: make_report(1, "nmap"), 2: make_report(2, "nuclei")}
         app = OperatorWorkspaceApp(
             context_service=context,
-            report_loader=lambda *, limit, engagement_id: [
+            report_loader=lambda *, limit=100, engagement_id=None: [
                 {"id": 2, "created_at": "2026-12-02", "parser": "nuclei",
                  "service_count": 1, "finding_count": 2, "vulnerability_count": 1},
                 {"id": 1, "created_at": "2026-12-01", "parser": "nmap",
