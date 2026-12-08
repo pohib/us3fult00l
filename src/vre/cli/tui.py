@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from textual.app import App, ComposeResult
+from vre.core.exceptions import ScanParseError
 from textual.containers import Horizontal, Vertical
 from textual.widgets import (
     Button,
@@ -1471,8 +1472,7 @@ class OperatorWorkspaceApp(App[None]):
                 engagement_id=engagement_id,
                 enrich=False,
             )
-        except (OSError, UnicodeError, ValueError) as exc:
-            from vre.core.exceptions import ScanParseError
+        except (OSError, UnicodeError, ValueError, ScanParseError) as exc:
             if isinstance(exc, ScanParseError):
                 self._set_notice(f"Scanner artifact could not be parsed: {exc}")
             else:
