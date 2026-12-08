@@ -102,6 +102,9 @@ def test_textual_workspace_navigation_and_project_creation() -> None:
             assert app.query_one("#project-table", DataTable).row_count == 1
             await pilot.click("#nav-dashboard")
             assert app.query_one("#dashboard-view").display is True
+            dashboard = app.query_one("#dashboard-summary", Static)
+            assert "Projects: 1" in str(dashboard.render())
+            assert "Active project: Pilot project" in str(dashboard.render())
 
     asyncio.run(scenario())
 
