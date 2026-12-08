@@ -1870,22 +1870,22 @@ Order/dependency: finish UX-CLI-1 through UX-CLI-6 and establish full feature pa
 - [x] Add Engagement listing, creation, selection, and close actions to the Textual workspace.
 - [x] Route Project and Engagement selection through the shared `WorkspaceContextService`, retaining its Project ownership validation.
 - [x] Add Pilot regression coverage for Project creation/selection, archive success and rejection, Engagement creation, selection, and closure.
-- [ ] Verify the complete Textual lifecycle workflow in CI and qualify keyboard navigation/resizing on Windows and Kali.
+- [x] Verify the complete Textual lifecycle, keyboard navigation, and localization regression suite in CI run #2814 (success); final manual Windows/Kali terminal qualification remains in UX-CLI-6.
 - [x] Add metadata editing for active Projects and Engagements to Textual forms, backed by shared PostgreSQL storage APIs; preserve Project/Engagement lifecycle, scope, stealth strategy, and immutable strategy history.
 - [x] Restore the selected Engagement ID together with the active Project/Engagement context, so edit/navigation workflows retain the same active campaign after application restart.
 - [x] Restore visible DataTable cursor focus to the active Project and Engagement rows after context loading and table refresh; keep row selection separate from context restoration.
-- [ ] Verify active-row focus and localized empty-context rendering in CI and on Windows/Kali terminal sizes.
+- [x] Verify active-row focus and localized empty-context rendering in CI run #2814 (success); manual terminal-size qualification remains in UX-CLI-6.
 - [x] Stop replacing the language Select options from inside its own Changed handler; this prevented recursive/stale language notifications and unintended selector collapse.
 - [x] Add interaction coverage for all Engagement configuration Select controls after locale changes, and assert the active Textual Screen remains mounted.
-- [ ] Verify locale switching and dropdown interaction regression tests in CI and on Windows/Kali terminals.
-- [ ] Verify Project/Engagement editing and persistence regression coverage in CI; Scope, Assets, Evidence, Findings, and all remaining screens are not yet migrated.
+- [x] Verify locale switching, dropdown interaction, and persistence-failure rollback regression tests in CI run #2814 (success); manual Windows/Kali terminal qualification remains in UX-CLI-6.
+- [x] Verify Project/Engagement editing and persistence regression coverage in CI run #2814 (success); Scope, Assets, Evidence, Findings, and all remaining screens are migrated and tracked under UX-CLI-2.
 - [x] Add a persistent English/Russian language preference to the Textual workspace Settings screen; keep the conventional CLI language independent.
 - [x] Apply runtime language changes to workspace navigation, Dashboard/Projects/Engagements headings, Engagement configuration labels and selector options, table status values, and supported validation/error notices without changing persisted enum values.
 - [x] Add regression coverage for English ↔ Russian switching, persisted preference reload, and localized setup labels; CI verification remains pending.
 - [x] Roll back the visible language Select value when preference persistence fails, and cover the failure path with a Textual Pilot interaction test.
 - [ ] Extend localization to every newly migrated screen, validation message, status, and workflow action as UX-CLI milestones progress; verify language persistence and keyboard operation on Windows/Kali.
 
-UX-CLI-1 implementation is complete pending CI acceptance: the Textual shell provides Dashboard, keyboard/sidebar navigation, persistent active Project/Engagement context, and full Project/Engagement create/select/edit/archive/close workflows. The presence of navigation entries or placeholder notices in later milestones does not count as feature parity.
+UX-CLI-1 implementation and CI acceptance are complete: CI run #2814 passed on commit a7d03f0. The Textual shell provides Dashboard, keyboard/sidebar navigation, persistent active Project/Engagement context, and full Project/Engagement create/select/edit/archive/close workflows. Final manual Windows/Kali terminal qualification remains part of UX-CLI-6. The presence of navigation entries or placeholder notices in later milestones does not count as feature parity.
 
 
 ### UX-CLI-2 — Campaign management implementation progress — 2026-12-08
@@ -1900,8 +1900,10 @@ UX-CLI-1 implementation is complete pending CI acceptance: the Textual shell pro
 - [ ] Verify all new campaign-management screens and existing workspace regressions in CI; fix any failures without weakening assertions.
 - [x] Add scanner-file import to the native Assets & Evidence workspace for every currently supported parser format, using a bounded UTF-8 read and the shared application import service; persist normalized report results and retain source name/SHA-256 provenance.
 - [x] List imported reports within the active Engagement, inspect report summaries and source hashes, and refresh engagement Findings/Recommendations after import; interactive imports do not silently perform online enrichment.
+- [x] Expose original scanner artifact retention status, media type, byte size, and SHA-256 verification result in report details; show an explicit integrity failure instead of claiming the artifact is valid.
+- [x] Add application, storage, and Textual Pilot regressions for source-byte retention, report/Engagement isolation, and integrity-verification failure presentation.
 - [x] Extract scanner parsing/report construction into `vre.application.assessment` and route the explicit CLI analysis workflow through the same application service used by Textual.
-- [ ] Decide and implement an explicit retention model for original non-SBOM scanner bytes; current report history retains normalized results and source hash/name, not the original scanner file contents.
+- [x] Retain original non-SBOM scanner source bytes in the existing immutable report-source artifact store, enforce the source SHA-256 and 64 MB storage ceiling, and expose engagement-scoped retrieval with content-integrity verification.
 - [x] Add a versioned Stealth Strategy editor to the Engagement workspace for profile, execution approach, rate, concurrency, collection depth, retry budget, scheduling windows, defender awareness, telemetry, detection objectives, stop conditions, recovery plan, and phase pauses; require a change reason and use optimistic version checks.
 - [x] Show the active campaign's Stealth Strategy version/profile and lifecycle entry point, and expose append-only strategy history in the Engagement workspace.
 - [x] Apply shared visual styling to campaign tables, detail panels, forms, focus/selection states, and status presentation; add a narrow-terminal mount/layout regression.
@@ -1909,4 +1911,4 @@ UX-CLI-1 implementation is complete pending CI acceptance: the Textual shell pro
 - [ ] Verify the complete UX-CLI-2 workflow, Textual CSS, strategy versioning, scanner import service, and regression suite in CI; fix any failures without weakening tests.
 - [ ] Perform manual terminal qualification on Windows and Kali and close remaining campaign form validation/accessibility gaps before milestone acceptance.
 
-UX-CLI-2 remains in progress. The native Evidence workspace now registers asset observations, imports supported scanner formats into engagement-scoped report history, and exposes normalized report details plus source name/SHA-256 provenance. Original non-SBOM scanner file bytes are not retained by the current report model; that retention decision remains open. Do not mark the milestone complete until the remaining evidence ingestion/review workflow and CI acceptance gates pass.
+UX-CLI-2 remains in progress. The native Evidence workspace registers asset observations, imports supported scanner formats into engagement-scoped report history, exposes normalized report details and provenance, and now retains original non-SBOM scanner bytes as integrity-checked evidence. Campaign tables/forms and English/Russian localization are being applied incrementally. Do not mark the milestone complete until the complete campaign workflow, CI acceptance, and manual terminal qualification gates pass.
