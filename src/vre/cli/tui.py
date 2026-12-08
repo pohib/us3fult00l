@@ -589,6 +589,10 @@ class OperatorWorkspaceApp(App[None]):
         try:
             self.preferences_store.save_language(language)
         except (OSError, ValueError) as exc:
+            # Select updates its value before emitting Changed. If persistence
+            # fails, restore the committed preference so the visible control
+            # cannot disagree with the language actually used by the workspace.
+            event.select.value = self.language
             self._set_notice(f"Language preference could not be saved: {exc}")
             return
         self.language = language
