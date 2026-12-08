@@ -1002,8 +1002,7 @@ class OperatorWorkspaceApp(App[None]):
             self.language = "en"
         self.theme = self.workspace_preferences.get("theme", "auto")
         self.output_style = self.workspace_preferences.get("output_style", "detailed")
-        if self.theme != "auto":
-            self.dark = self.theme == "dark"
+        self.dark = self.theme != "light"
         self.project_loader = project_loader or list_projects
         self.project_creator = project_creator or create_project
         self.project_updater = project_updater or update_project
@@ -3195,8 +3194,7 @@ class OperatorWorkspaceApp(App[None]):
             return
         self.theme = theme
         self.output_style = output_style
-        if theme != "auto":
-            self.dark = theme == "dark"
+        self.dark = theme != "light"
         self.workspace_preferences.update({"theme": theme, "output_style": output_style})
         self._set_notice(self._tr("Workspace settings saved."))
 
