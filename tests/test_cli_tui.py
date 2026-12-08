@@ -1239,6 +1239,11 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
                 app.query_one("#asset-relationship-ref-label", Label).render().plain
                 == "Ссылка на доказательство связи"
             )
+            assert app.query_one("#asset-type-label", Label).render().plain == "Тип актива"
+            assert app.query_one("#asset-type", Select).value == "hostname"
+            assert app.query_one("#asset-confidence", Select).value == "medium"
+            assert app.query_one("#asset-relationship-type", Select).value == "depends_on"
+            assert app.query_one("#scope-eval-action", Select).value == "passive_collection"
             await pilot.click("#nav-findings")
             await pilot.pause()
             assert app.query_one("#findings-title", Label).render().plain == "Уязвимости"
