@@ -425,10 +425,13 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#workspace-notice", Static).update(translated)
 
     def _update_context_label(self) -> None:
-        project = getattr(self.active_project, "name", None) or "No project selected"
+        project = (
+            getattr(self.active_project, "name", None)
+            or self._tr("No project selected")
+        )
         engagement = (
             getattr(self.active_engagement, "name", None)
-            or "No engagement selected"
+            or self._tr("No engagement selected")
         )
         self.query_one("#context", Static).update(
             f"{self._tr('Active workspace')}  /  {project}  /  {engagement}"
