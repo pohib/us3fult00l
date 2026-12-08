@@ -1058,3 +1058,35 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
             assert app.query_one("#recommendations-title", Label).render().plain == "Рекомендации"
 
     asyncio.run(scenario())
+
+
+def test_campaign_management_layout_mounts_in_narrow_terminal() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            scope_policy_loader=lambda _engagement_id: None,
+            scope_history_loader=lambda _engagement_id: [],
+            scope_decision_loader=lambda _engagement_id, **_kwargs: [],
+            asset_loader=lambda _engagement_id: [],
+            observation_loader=lambda _asset_id, _engagement_id: [],
+            report_loader=lambda **_kwargs: [],
+            finding_loader=lambda _engagement_id: [],
+            recommendation_loader=lambda _engagement_id: [],
+        )
+        async with app.run_test(size=(80, 24)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(str(uuid4()))
+            await pilot.pause()
+            app.action_show_scope()
+            await pilot.pause()
+            assert app.query_one("#scope-view").display
+            assert app.query_one("#scope-summary", Static).region.width > 0
+            app.action_show_assets()
+            await pilot.pause()
+            assert app.query_one("#assets-view").display
+            assert app.query_one("#evidence-report-table", DataTable).region.width > 0
+
+    asyncio.run(scenario())
