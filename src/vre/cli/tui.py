@@ -160,7 +160,7 @@ _RU = {
 
     "No campaign selected": "Кампания не выбрана",
     "Severity": "Критичность", "Host": "Узел", "Occurrences": "Повторы",
-    "Status": "Статус", "Source": "Источник", "Observed": "Наблюдалось",
+    "Source": "Источник", "Observed": "Наблюдалось",
     "Finding updated": "Статус уязвимости обновлён",
         "Recommendation updated": "Статус рекомендации обновлён",
     "Policy version": "Версия политики", "Inclusions": "Включения", "Exclusions": "Исключения",
