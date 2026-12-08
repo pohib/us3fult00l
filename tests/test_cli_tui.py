@@ -584,7 +584,7 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 except Exception as exc:
                     rows.append(f"  #{widget_id}: <unavailable: {type(exc).__name__}: {exc}>")
             timeline.extend(rows)
-            print("\\n".join(rows), flush=True)
+            print("\n".join(rows), flush=True)
 
         try:
             async with app.run_test(size=(120, 50)) as pilot:
@@ -705,13 +705,13 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 snapshot(stage)
         except BaseException as exc:
             print(
-                "\\n========== ENGAGEMENT SELECT TUI FAILURE =========="
-                f"\\nfailed_stage={stage}"
-                f"\\nexception={type(exc).__name__}: {exc}"
-                "\\n--- diagnostic timeline (chronological) ---",
+                "\n========== ENGAGEMENT SELECT TUI FAILURE =========="
+                f"\nfailed_stage={stage}"
+                f"\nexception={type(exc).__name__}: {exc}"
+                "\n--- diagnostic timeline (chronological) ---",
                 flush=True,
             )
-            print("\\n".join(timeline), flush=True)
+            print("\n".join(timeline), flush=True)
             try:
                 snapshot(f"FAILURE FINAL STATE: {stage}")
             except Exception as diagnostic_exc:
