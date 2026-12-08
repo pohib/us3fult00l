@@ -144,6 +144,18 @@ _RU = {
 
     "No asset selected": "Актив не выбран",
     "Asset observation saved": "Наблюдение актива сохранено",
+    "Asset relationships": "Связи активов",
+    "Add asset relationship": "Добавить связь активов",
+    "Target asset": "Целевой актив",
+    "Relationship type": "Тип связи",
+    "Relationship source": "Источник связи",
+    "Relationship evidence reference": "Ссылка на доказательство связи",
+    "Save relationship": "Сохранить связь",
+    "Asset relationship saved": "Связь активов сохранена",
+    "Select an asset before adding a relationship.": "Выберите актив перед добавлением связи.",
+    "Select a different target asset.": "Выберите другой целевой актив.",
+    "Relationship evidence reference is required.": "Укажите ссылку на доказательство связи.",
+    "Asset relationship could not be saved: ": "Не удалось сохранить связь активов: ",
 
     "Finding status": "Статус уязвимости", "Update finding": "Обновить уязвимость",
     "Finding events": "История уязвимости",
@@ -332,6 +344,8 @@ class OperatorWorkspaceApp(App[None]):
         asset_adder: Callable[..., Any] | None = None,
         asset_loader: Callable[[str], Sequence[Any]] | None = None,
         observation_loader: Callable[[str, str], Sequence[Any]] | None = None,
+        asset_relationship_adder: Callable[..., Any] | None = None,
+        relationship_loader: Callable[..., Sequence[Any]] | None = None,
         finding_loader: Callable[[str], Sequence[Any]] | None = None,
         finding_status_updater: Callable[..., Any] | None = None,
         finding_events_loader: Callable[[str, str], Sequence[Any]] | None = None,
@@ -352,6 +366,8 @@ class OperatorWorkspaceApp(App[None]):
         from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
         from vre.storage import (
             add_asset_observation,
+            add_asset_relationship,
+            list_asset_relationships,
             create_engagement,
             create_project,
             get_engagement_findings,
@@ -390,6 +406,8 @@ class OperatorWorkspaceApp(App[None]):
         self.asset_adder = asset_adder or add_asset_observation
         self.asset_loader = asset_loader or list_assets
         self.observation_loader = observation_loader or list_asset_observations
+        self.asset_relationship_adder = asset_relationship_adder or add_asset_relationship
+        self.relationship_loader = relationship_loader or list_asset_relationships
         self.finding_loader = finding_loader or get_engagement_findings
         self.finding_status_updater = finding_status_updater or update_finding_status
         self.finding_events_loader = finding_events_loader or list_finding_events
@@ -726,6 +744,31 @@ class OperatorWorkspaceApp(App[None]):
                     yield Label(self._tr("Evidence observations"), id="evidence-observations-title",
                         classes="section-title")
                     yield DataTable(id="asset-evidence-table")
+                    yield Label(self._tr("Asset relationships"), id="asset-relationships-title",
+                        classes="section-title")
+                    yield DataTable(id="asset-relationship-table")
+                    yield Button(self._tr("Add asset relationship"), id="asset-relationship-new",
+                        variant="primary")
+                    with Vertical(id="asset-relationship-form", classes="editor hidden"):
+                        yield Select([], prompt=self._tr("Target asset"), allow_blank=True,
+                            id="asset-relationship-target")
+                        yield Select([(label.replace("_", " ").title(), label) for label in (
+                            "contains_component", "runs_component", "serves_application",
+                            "hosts_service", "depends_on", "runs_image", "runs_on_host",
+                            "has_manifest", "describes_image", "contains_node",
+                            "contains_namespace", "contains_resource", "owns_workload",
+                            "manages_pod", "schedules_pod", "selects_pod", "routes_to_pod",
+                        )], value="depends_on", allow_blank=False, id="asset-relationship-type")
+                        yield Input(value="manual", placeholder=self._tr("Relationship source"),
+                            id="asset-relationship-source")
+                        yield Input(placeholder=self._tr("Relationship evidence reference"),
+                            id="asset-relationship-ref")
+                        yield Select([(x.title(), x) for x in ("high", "medium", "low", "unverified")],
+                            value="medium", allow_blank=False, id="asset-relationship-confidence")
+                        with Horizontal():
+                            yield Button(self._tr("Save relationship"), id="asset-relationship-save",
+                                variant="success")
+                            yield Button(self._tr("Cancel"), id="asset-relationship-cancel")
                     yield Label(self._tr("Scanner evidence artifacts"),
                         id="evidence-artifacts-title", classes="section-title")
                     with Horizontal():
@@ -809,6 +852,9 @@ class OperatorWorkspaceApp(App[None]):
             "Last observed")
         self.query_one("#asset-evidence-table", DataTable).add_columns("Source", "Reference",
             "Confidence", "Observed", "Created by")
+        self.query_one("#asset-relationship-table", DataTable).add_columns(
+            "From", "Relationship", "To", "Source", "Confidence"
+        )
         self.query_one("#evidence-report-table", DataTable).add_columns("ID", "Imported", "Parser",
             "Findings", "Services", "CVEs")
         self.query_one("#finding-table", DataTable).add_columns("Severity", "Title", "Host",
@@ -1317,6 +1363,23 @@ class OperatorWorkspaceApp(App[None]):
                 self.query_one("#asset-value", Input).focus()
         elif button_id == "asset-save":
             self._add_asset_observation()
+        elif button_id == "asset-relationship-new":
+            if self._require_active_engagement() is None:
+                return
+            if self.selected_asset_id is None:
+                self._set_notice(self._tr("Select an asset before adding a relationship."))
+            else:
+                self._refresh_asset_relationship_options()
+                target = self.query_one("#asset-relationship-target", Select)
+                if target.value == Select.BLANK:
+                    self._set_notice(self._tr("Select a different target asset."))
+                else:
+                    self.query_one("#asset-relationship-form").remove_class("hidden")
+                    target.focus()
+        elif button_id == "asset-relationship-save":
+            self._add_asset_relationship()
+        elif button_id == "asset-relationship-cancel":
+            self.query_one("#asset-relationship-form").add_class("hidden")
         elif button_id == "evidence-import":
             self._import_evidence_report()
         elif button_id == "asset-cancel":
@@ -1844,13 +1907,16 @@ class OperatorWorkspaceApp(App[None]):
         table = self.query_one("#asset-table", DataTable)
         table.clear()
         self.query_one("#asset-evidence-table", DataTable).clear()
+        self.query_one("#asset-relationship-table", DataTable).clear()
         self.query_one("#evidence-report-table", DataTable).clear()
         self.query_one("#evidence-report-details", Static).update("")
         engagement_id = self._require_active_engagement()
         if engagement_id is None:
             self.query_one("#asset-details", Static).update(self._tr("No active Engagement"))
+            self._refresh_asset_relationship_options([])
             return
-        for item in self.asset_loader(engagement_id):
+        asset_items = list(self.asset_loader(engagement_id))
+        for item in asset_items:
             asset = item["asset"]
             table.add_row(
                 asset.asset_type, asset.canonical_value, str(item["observation_count"]),
@@ -1862,8 +1928,28 @@ class OperatorWorkspaceApp(App[None]):
                 str(report["finding_count"]), str(report["service_count"]),
                 str(report["vulnerability_count"]), key=str(report["id"]),
             )
+        self._refresh_asset_relationship_options(asset_items)
         if self.selected_asset_id:
             self._select_asset(self.selected_asset_id)
+
+    def _refresh_asset_relationship_options(self, asset_items: Sequence[Any] | None = None) -> None:
+        target = self.query_one("#asset-relationship-target", Select)
+        if asset_items is None:
+            engagement_id = self._active_engagement_id()
+            asset_items = list(self.asset_loader(engagement_id)) if engagement_id else []
+        options = [
+            (
+                f"{item['asset'].asset_type}: {item['asset'].canonical_value}",
+                str(item["asset"].asset_id),
+            )
+            for item in asset_items
+            if str(item["asset"].asset_id) != self.selected_asset_id
+        ]
+        target.set_options(options)
+        if options:
+            target.value = options[0][1]
+        else:
+            target.value = Select.BLANK
 
     def _select_asset(self, asset_id: str) -> None:
         engagement_id = self._require_active_engagement()
@@ -1891,6 +1977,58 @@ class OperatorWorkspaceApp(App[None]):
                 str(observation.observed_at), observation.created_by,
                 key=str(observation.observation_id),
             )
+        relationship_table = self.query_one("#asset-relationship-table", DataTable)
+        relationship_table.clear()
+        asset_labels = {
+            str(item["asset"].asset_id): (
+                f"{item['asset'].asset_type}: {item['asset'].canonical_value}"
+            )
+            for item in self.asset_loader(engagement_id)
+        }
+        for relationship in self.relationship_loader(engagement_id, asset_id=asset_id):
+            relationship_table.add_row(
+                asset_labels.get(relationship.source_asset_id, relationship.source_asset_id),
+                relationship.relationship_type,
+                asset_labels.get(relationship.target_asset_id, relationship.target_asset_id),
+                relationship.source,
+                relationship.confidence,
+                key=str(relationship.relationship_id),
+            )
+        self._refresh_asset_relationship_options()
+
+    def _add_asset_relationship(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None or self.selected_asset_id is None:
+            return
+        target_id = self.query_one("#asset-relationship-target", Select).value
+        if target_id == Select.BLANK or str(target_id) == self.selected_asset_id:
+            self._set_notice(self._tr("Select a different target asset."))
+            return
+        source_ref = self.query_one("#asset-relationship-ref", Input).value.strip()
+        if not source_ref:
+            self._set_notice(self._tr("Relationship evidence reference is required."))
+            self.query_one("#asset-relationship-ref", Input).focus()
+            return
+        try:
+            relationship = self.asset_relationship_adder(
+                engagement_id,
+                self.selected_asset_id,
+                str(target_id),
+                str(self.query_one("#asset-relationship-type", Select).value),
+                source=self.query_one("#asset-relationship-source", Input).value.strip() or "manual",
+                source_ref=source_ref,
+                confidence=str(self.query_one("#asset-relationship-confidence", Select).value),
+                created_by="operator",
+            )
+        except (ValueError, TypeError, OSError) as exc:
+            self._set_notice(f"{self._tr('Asset relationship could not be saved: ')}{exc}")
+            return
+        self.query_one("#asset-relationship-ref", Input).value = ""
+        self.query_one("#asset-relationship-form").add_class("hidden")
+        self._select_asset(self.selected_asset_id)
+        self._set_notice(
+            f"{self._tr('Asset relationship saved')}: {relationship.relationship_type}"
+        )
 
     def _add_asset_observation(self) -> None:
         engagement_id = self._require_active_engagement()
