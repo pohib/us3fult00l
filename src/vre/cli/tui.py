@@ -1319,7 +1319,11 @@ class OperatorWorkspaceApp(App[None]):
                         id="planner-plan-select")
                     with Horizontal():
                         yield Input(placeholder=self._tr("Task target"), id="planner-target")
-                        yield Select([], allow_blank=False, id="planner-tool-select")
+                        yield Select(
+                            [], allow_blank=True,
+                            prompt=self._tr("Select a tool for Task handoff"),
+                            id="planner-tool-select",
+                        )
                     with Horizontal():
                         yield Input(value="operator", placeholder=self._tr("Created by"),
                             id="planner-actor")
@@ -2510,6 +2514,9 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)
         self.query_one("#planner-evidence-source", Select).prompt = self._tr(
             "Select a persisted evidence artifact"
+        )
+        self.query_one("#planner-tool-select", Select).prompt = self._tr(
+            "Select a tool for Task handoff"
         )
         self.query_one("#planner-intro", Static).update(self._tr(
             "Choose any supported operation and lifecycle entry point. "
