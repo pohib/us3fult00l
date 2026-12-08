@@ -992,9 +992,9 @@ def run(argv: Sequence[str] | None = None) -> None:
         # an interactive terminal for the container.
         interactive_requested = os.environ.get("APTT_INTERACTIVE") == "1"
         if (sys.stdin.isatty() and sys.stdout.isatty()) or interactive_requested:
-            from vre.cli.workspace import run_interactive_workspace
+            from vre.cli.tui import run_textual_workspace
 
-            run_interactive_workspace()
+            run_textual_workspace()
         else:
             parser.print_help()
         return

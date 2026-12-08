@@ -78,3 +78,9 @@ grep -Fq '"Authorization": "Bearer " + os.environ["APTT_API_TOKEN"]' "$WINDOWS_I
 grep -Fq 'exec -T api python -c $healthCode' "$WINDOWS_INSTALLER"
 
 printf 'Installer contract tests passed.\n'
+
+
+# New commits on the same branch/ref must supersede older CI runs.
+CI_WORKFLOW="$ROOT/.github/workflows/ci.yml"
+grep -Fq 'group: ${{ github.workflow }}-${{ github.ref }}' "$CI_WORKFLOW"
+grep -Fq 'cancel-in-progress: true' "$CI_WORKFLOW"

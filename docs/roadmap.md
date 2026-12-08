@@ -1845,84 +1845,18 @@ The parser computes a canonical JSON SHA-256 for the validated payload. This is 
 - [ ] Complete strategy editing/history UI in interactive workspace and adapter capability enforcement for strategy parameters.
 
 
-## CLI UX parity and ongoing TUI delivery rule — 2026-12-08
+## UX-CLI delivery plan and ongoing parallel development rule — 2026-12-08
 
-The explicit CLI and current interactive workspace have been inventoried in [CLI UX feature coverage](cli-ux-coverage.md). The workspace currently provides partial Project, Engagement, Tool Catalog, and Context flows; the remaining explicit CLI capability families are not yet exposed as guided workflows. Complete this parity milestone before expanding unrelated tool coverage. Once CLI UX parity is accepted, every subsequent Core/product capability must be implemented in the explicit CLI and interactive TUI in parallel, through shared application services, with cross-interface regression tests. The TUI must not become a lagging follow-up project.
+The UX-CLI work is delivered in six ordered milestones. The current line-oriented numbered workspace is transitional and does not satisfy native TUI acceptance; Textual is the required framework.
 
+1. **UX-CLI-1 — Navigation and workspace:** Textual application shell, dashboard, navigation, active Project/Engagement context, Project and Engagement workflows.
+2. **UX-CLI-2 — Campaign management:** Scope, Assets, Evidence, Findings, Recommendations, Engagement configuration, and campaign lifecycle workflows.
+3. **UX-CLI-3 — Core Planner and tools:** operation discovery, evidence-aware planning, lifecycle entry points, tool capability discovery and task preparation.
+4. **UX-CLI-4 — Task Manager:** task creation, queue, approvals, execution previews, progress/reconnect, cancellation/retry, events and artifacts.
+5. **UX-CLI-5 — Results and administration:** Reports, History, Timeline, Knowledge Base, Settings, Diagnostics and operational administration.
+6. **UX-CLI-6 — Final verification and parity:** audit all 16 command families and 58 nested subcommands (74 parser entry points including roots), verify equivalent actions/results, test Windows/Kali/TTY/headless behavior, and qualify release packaging.
 
-### Interactive Worker one-shot control — 2026-12-08
+Order/dependency: finish UX-CLI-1 through UX-CLI-6 and establish full feature parity before shifting the primary focus back to broader Core/product expansion. This does not freeze Core bug fixes or foundational refactoring needed by the UX-CLI.
 
-- [x] Add an explicit TUI action to run the shared Worker for at most one task in the active Engagement.
-- [x] Require an active Engagement and exact `RUN ONCE` confirmation; show task-state counts and explain that normal claim, lease, Scope, and execution-impact checks remain in force.
-- [x] Reuse `TaskWorker.run_once` and `WorkerConfig`; do not duplicate task execution or policy logic in the presentation layer.
-- [x] Keep continuous Worker service mode and API server startup as explicit script/CLI operations; they are long-running process and network-listener controls.
-- [x] Add regression coverage for successful one-shot invocation and cancellation before Worker construction.
+**Permanent rule after UX-CLI-6:** every subsequent product/Core capability is developed for the explicit CLI and Textual TUI in the same iteration, through shared Application Services/Core. There is no CLI-only backlog and no TUI follow-up phase. Tests must cover both interfaces and cross-interface state/result parity. Existing capabilities changed by a new feature or fix must also be regression-tested in both interfaces.
 
-
-### Context and Worker argument parity — 2026-12-08
-
-- [x] Add searchable Project and Engagement selectors backed by `WorkspaceContextService.select`, including selecting a Project without an Engagement and preserving the previous context on cancellation.
-- [x] Expose the optional Project description during guided Project creation.
-- [x] Expose one-shot Worker ID and lease-duration configuration with validation matching `WorkerConfig` bounds.
-- [x] Add tests for context filtering, Project-only selection, cancellation safety, Project description persistence, Worker configuration, and invalid lease rejection.
-- [ ] Add interactive continuous Worker start/stop and poll/concurrency configuration; keep the API server's long-running listener controls in the operational parity audit.
-
-
-### Kubernetes workload-template diff in the interactive Assets workspace — 2026-12-08
-
-- [x] Add guided previous/current snapshot capture from file or paste, with explicit cluster identity and bounded source readers.
-- [x] Reuse the shared Kubernetes template-diff and runtime-correlation functions; validate timezone-aware, increasing capture windows.
-- [x] Add optional Audit Event correlation, admission-webhook evidence and controller audit-chain correlation without creating findings or Attack Graph edges.
-- [x] Add regression coverage for workload change output, runtime correlation, and rejection of naive capture timestamps.
-
-
-### Engagement and Asset creation parity — 2026-12-08
-
-- [x] Expose Engagement objective and optional initial declared Scope metadata during guided creation; accept an inline JSON object or an explicit `@file` path and validate string-list values before persistence.
-- [x] Expand guided Asset type selection to every type exposed by the explicit CLI.
-- [x] Expose Asset observation source reference, structured details JSON, optional timezone-aware observed-at timestamp, confidence and author.
-- [x] Add regression coverage for Engagement objective/scope persistence, extended Asset type creation, complete observation provenance, and invalid details rejection without persistence.
-
-
-### Full guided Scope policy authoring — 2026-12-08
-
-- [x] Support explicit and unrestricted-target policy modes with a recorded unrestricted reason.
-- [x] Support multiple inclusion and exclusion rules, each with optional port and protocol constraints, using the shared immutable `ScopeRule` model.
-- [x] Support multiple permitted action categories and custom timezone-aware validity windows.
-- [x] Keep policy versioning, author/reason provenance, explicit SAVE confirmation and fail-closed Core validation.
-- [x] Add regression coverage for multi-rule policies, transport constraints, unrestricted policy reasons and invalid-port rejection without persistence.
-
-
-### Continuous Worker service in the interactive workspace — 2026-12-08
-
-- [x] Add foreground continuous Worker start/stop using the shared `TaskWorker.run_forever` loop in a managed background thread.
-- [x] Expose Worker ID, poll interval, lease duration and maximum concurrency with validation through `WorkerConfig`.
-- [x] Require exact `START WORKER` confirmation; support graceful stop and wait for active executions to drain before returning to the workspace.
-- [x] Make the all-Engagement polling scope explicit to the operator; one-shot execution remains scoped to the active Engagement.
-- [x] Add regression coverage for configuration, start cancellation, invalid concurrency and graceful shutdown.
-
-
-### Local API server controls in the interactive workspace — 2026-12-08
-
-- [x] Add guided host, port and Uvicorn log-level configuration with defaults from shared application settings.
-- [x] Mirror the CLI's non-loopback guard: remote binding requires both an API token and explicit allow flag; surface the TLS requirement before startup.
-- [x] Require exact `START API` confirmation and support graceful foreground shutdown through Uvicorn's server lifecycle.
-- [x] Add regression coverage for loopback startup/shutdown, remote-bind rejection, invalid ports and cancellation.
-
-
-### Task artifact retrieval in the interactive workspace — 2026-12-08
-
-- [x] Add an explicit artifact download action after selecting a Task and one of its stored artifacts.
-- [x] Verify downloaded bytes against the immutable artifact SHA-256 and recorded size before writing.
-- [x] Require exact `OVERWRITE` confirmation before replacing an existing destination; preserve existing files on cancellation.
-- [x] Add tests for successful retrieval, hash-verified content, overwrite refusal and confirmed replacement.
-
-
-### Scope decision, Task list and Worker one-shot argument parity — 2026-12-08
-
-- [x] Capture optional Scope decision port and protocol with CLI-equivalent validation.
-- [x] Capture third-party classification and optional Task association using numbered Task selection rather than manual IDs.
-- [x] Add Task-filtered Scope decision history and configurable bounded result limit.
-- [x] Add Task Manager list filtering for every persisted TaskStatus plus an all-status view.
-- [x] Add one-shot Worker scope selection for the active Engagement or all active Engagements; require exact `ALL ENGAGEMENTS` confirmation for global polling and support the global mode without an active context.
-- [x] Add regression coverage for decision context persistence, task-filtered history, status filtering and both Worker scope modes.
