@@ -26,7 +26,7 @@ fi
 if [[ "${1:-}" == "compose" && "$*" == *" up -d --no-deps postgres api worker"* ]]; then
   printf 'COMPOSE_CONTAINER_SUMMARY\n'
   printf 'COMPOSE_CONTAINER_SUMMARY_STDERR\n' >&2
-elif [[ "${1:-}" == "compose" && "$*" == *" run --no-deps --rm cli"* ]]; then
+elif [[ "${1:-}" == "compose" && "$*" == *" run "* && "$*" == *" cli"* ]]; then
   if [[ "$*" != *"--progress quiet"* ]]; then
     printf 'COMPOSE_CONTAINER_SUMMARY\n'
   fi
@@ -49,6 +49,14 @@ HELP_OUTPUT="$("$TMP/aptt")"
 grep -q 'CLI_OUTPUT' <<< "$HELP_OUTPUT"
 ! grep -q ' up ' "$APTT_TEST_DOCKER_LOG"
 ! grep -q -- '--build' "$APTT_TEST_DOCKER_LOG"
+
+# When called from a terminal, bare aptt must pass a TTY into the container.
+if command -v script >/dev/null 2>&1; then
+  : > "$APTT_TEST_DOCKER_LOG"
+  script -q -e -c "$TMP/aptt" "$TMP/tty.typescript" > "$TMP/tty.out"
+  grep -q 'CLI_OUTPUT' "$TMP/tty.out"
+  grep -q 'run --no-deps --rm --interactive --tty cli' "$APTT_TEST_DOCKER_LOG"
+fi
 
 : > "$APTT_TEST_DOCKER_LOG"
 HELP_OUTPUT="$("$TMP/aptt" tools list --help)"

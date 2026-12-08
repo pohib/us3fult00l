@@ -37,7 +37,14 @@ compose() {
 
 # Help is local CLI functionality and must never start application services.
 if (($# == 0)); then
-  compose run --no-deps --rm cli
+  # The Python entry point starts the interactive workspace only when both
+  # streams are TTYs. Explicitly forward a terminal to the one-shot container;
+  # Compose's auto-detection can otherwise leave the container non-interactive.
+  if [[ -t 0 && -t 1 ]]; then
+    compose run --no-deps --rm --interactive --tty cli
+  else
+    compose run --no-deps --rm cli
+  fi
   exit $?
 fi
 
