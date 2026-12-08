@@ -6,6 +6,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+ENV HOME=/home/aptt \
+    XDG_CONFIG_HOME=/home/aptt/.config
+
 ARG APTT_INSTALL_NMAP=0
 RUN if [ "$APTT_INSTALL_NMAP" = "1" ]; then \
         apt-get update \
@@ -13,7 +16,10 @@ RUN if [ "$APTT_INSTALL_NMAP" = "1" ]; then \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
-RUN groupadd --system aptt && useradd --system --gid aptt --home-dir /app aptt
+RUN groupadd --system aptt \
+    && useradd --system --gid aptt --create-home --home-dir /home/aptt aptt \
+    && mkdir -p /home/aptt/.config \
+    && chown -R aptt:aptt /home/aptt
 
 COPY pyproject.toml README.md ./
 COPY src ./src
