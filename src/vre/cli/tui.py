@@ -1853,10 +1853,15 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_recommendation_id = recommendation_id
         recommendation = record.recommendation
         self.query_one("#recommendation-details", Static).update(
-            f"{recommendation.objective}\nTarget: {recommendation.target}\n"
-            f"Reason: {recommendation.reason}\nTool: {recommendation.tool}\n"
+            f"{recommendation.objective}\n"
+            f"Priority: {self._tr(recommendation.priority)} · Target: {recommendation.target}\n"
+            f"Reason: {recommendation.reason}\nTool: {recommendation.tool} "
+            f"({recommendation.tool_integration_level or 'integration maturity unknown'})\n"
+            f"Tool selection: {recommendation.tool_selection_reason or '—'}\n"
+            f"Constraints: {', '.join(recommendation.tool_constraints) or '—'}\n"
             f"Missing data: {', '.join(recommendation.missing_data) or '—'}\n"
-            f"Expected evidence: {recommendation.expected_evidence}"
+            f"Expected evidence: {recommendation.expected_evidence}\n"
+            f"Next action: {recommendation.next_action}"
         )
         self.query_one("#recommendation-status", Select).value = recommendation.status
         self.query_one("#recommendation-update", Button).disabled = False
