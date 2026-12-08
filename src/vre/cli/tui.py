@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from textual import theme
+import textual.theme
 from textual.app import App, ComposeResult, ScreenStackError
 from textual.containers import Horizontal, Vertical
 from textual.widgets import (
@@ -25,7 +25,7 @@ from textual.widgets import (
 from vre.core.exceptions import ScanParseError
 
 
-_APTT_DARK_THEME = theme.Theme(
+_APTT_DARK_THEME = textual.theme.Theme(
     name="aptt-dark",
     primary="#651B2A",
     secondary="#8A3548",
