@@ -4358,9 +4358,14 @@ class OperatorWorkspaceApp(App[None]):
         self._set_notice(f"Archived project: {project_name}")
 
     def _focus_engagement_editor(self) -> None:
-        """Keep newly revealed Select controls from stealing focus into a palette."""
+        """Reveal the editor before restoring focus to its first text field."""
         if not self.is_mounted:
             return
+        # The editor is appended below the engagement history and may be
+        # outside the viewport when it is first shown. Scroll its container
+        # into view before focusing a child; otherwise Textual can dispatch
+        # simulated/real pointer input against a clipped Select region.
+        self.query_one("#engagement-form").scroll_visible(animate=False)
         self.query_one("#engagement-name", Input).focus()
         for selector in self.query(Select):
             if selector.expanded:
