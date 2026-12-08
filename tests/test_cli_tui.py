@@ -97,7 +97,7 @@ def test_textual_project_form_requires_a_name() -> None:
             project_loader=lambda: [],
             project_creator=lambda _name, _description: None,
         )
-        async with app.run_test() as pilot:
+        async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-projects")
             await pilot.click("#project-new")
             await pilot.click("#project-save")
@@ -122,12 +122,12 @@ def test_textual_project_row_selection_persists_active_context() -> None:
             project_loader=lambda: [project],
             project_creator=lambda _name, _description: None,
         )
-        async with app.run_test() as pilot:
+        async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-projects")
             table = app.query_one("#project-table", DataTable)
             table.focus()
             table.move_cursor(row=0, column=0)
-            await pilot.press("enter")
+            table.action_select_cursor()
             await pilot.pause()
             assert app.active_project is not None
             assert app.active_project.project_id == "existing-project"
@@ -148,7 +148,7 @@ def test_textual_project_archive_clears_active_context() -> None:
                 (project_id, status)
             ),
         )
-        async with app.run_test() as pilot:
+        async with app.run_test(size=(120, 50)) as pilot:
             app._select_project("project-1")
             await pilot.pause()
             await pilot.click("#nav-projects")
@@ -175,7 +175,7 @@ def test_textual_project_archive_preserves_context_when_engagements_block_it() -
             project_loader=lambda: [],
             project_status_setter=reject_archive,
         )
-        async with app.run_test() as pilot:
+        async with app.run_test(size=(120, 50)) as pilot:
             app._select_project("project-1")
             await pilot.pause()
             await pilot.click("#nav-projects")
@@ -212,7 +212,7 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
             engagement_loader=lambda _project_id: [],
             engagement_creator=create,
         )
-        async with app.run_test() as pilot:
+        async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-engagements")
             await pilot.click("#engagement-new")
             await pilot.pause()
@@ -222,9 +222,11 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
             app._select_project("project-1")
             await pilot.pause()
             await pilot.click("#engagement-new")
-            await pilot.click("#engagement-name")
+            name_input = app.query_one("#engagement-name", Input)
+            name_input.focus()
             await pilot.press("P", "i", "l", "o", "t", "space", "e", "n", "g")
-            await pilot.click("#engagement-objective")
+            objective_input = app.query_one("#engagement-objective", Input)
+            objective_input.focus()
             await pilot.press("V", "a", "l", "i", "d", "a", "t", "e")
             await pilot.click("#engagement-save")
             await pilot.pause()
@@ -251,7 +253,7 @@ def test_textual_engagement_close_clears_only_engagement_context() -> None:
                 (engagement_id, status)
             ),
         )
-        async with app.run_test() as pilot:
+        async with app.run_test(size=(120, 50)) as pilot:
             app._select_project("project-1")
             app._select_engagement("engagement-1")
             await pilot.pause()
