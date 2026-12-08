@@ -3860,17 +3860,17 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_projects()
         self._refresh_engagements()
         self._refresh_dashboard()
+        if self.query_one("#reports-view").display:
+            self._refresh_reports()
+        if self.query_one("#timeline-view").display:
+            self._refresh_timeline()
+        if self.query_one("#kb-view").display:
+            self._refresh_kb()
+        if self.query_one("#adapters-view").display:
+            self._refresh_adapters()
+        if self.query_one("#diagnostics-view").display:
+            self._run_diagnostics()
         if self.active_engagement is not None:
-            if self.query_one("#reports-view").display:
-                self._refresh_reports()
-            if self.query_one("#timeline-view").display:
-                self._refresh_timeline()
-            if self.query_one("#kb-view").display:
-                self._refresh_kb()
-            if self.query_one("#adapters-view").display:
-                self._refresh_adapters()
-            if self.query_one("#diagnostics-view").display:
-                self._run_diagnostics()
             if self.query_one("#scope-view").display:
                 self._refresh_scope()
             if self.query_one("#assets-view").display:
