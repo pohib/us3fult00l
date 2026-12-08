@@ -147,20 +147,23 @@ _RU = {
     "Asset relationships": "Связи активов",
     "Add asset relationship": "Добавить связь активов",
     "From": "От", "Relationship": "Связь", "To": "К",
-    "Source": "Источник", "High": "Высокая", "Medium": "Средняя",
+    "High": "Высокая", "Medium": "Средняя",
     "Low": "Низкая", "Unverified": "Не проверено", "unverified": "Не проверено",
     "Ip Address": "IP-адрес", "Hostname": "Имя узла", "Domain": "Домен",
     "Network": "Сеть", "Url": "URL", "Application": "Приложение",
     "Cloud Resource": "Облачный ресурс", "Device": "Устройство",
-    "Software Component": "Программный компонент", "Host": "Узел",
+    "Software Component": "Программный компонент",
     "Container Instance": "Экземпляр контейнера", "Container Image": "Образ контейнера",
     "Oci Image": "Образ OCI", "Sbom Document": "Документ SBOM",
     "K8S Cluster": "Кластер Kubernetes", "K8S Node": "Узел Kubernetes",
     "K8S Namespace": "Пространство имён Kubernetes", "K8S Workload": "Нагрузка Kubernetes",
     "K8S Pod": "Pod Kubernetes", "K8S Service": "Сервис Kubernetes",
-    "Passive Collection": "Пассивный сбор", "Low Impact Discovery": "Обнаружение с низким воздействием",
-    "Active Scanning": "Активное сканирование", "Authenticated Checks": "Проверки с аутентификацией",
-    "Diagnostic Validation": "Диагностическая проверка", "Exploit Execution": "Выполнение эксплойта",
+    "Passive Collection": "Пассивный сбор",
+    "Low Impact Discovery": "Обнаружение с низким воздействием",
+    "Active Scanning": "Активное сканирование",
+    "Authenticated Checks": "Проверки с аутентификацией",
+    "Diagnostic Validation": "Диагностическая проверка",
+    "Exploit Execution": "Выполнение эксплойта",
     "Post Access Research": "Исследование после получения доступа",
     "Persistence Validation": "Проверка закрепления",
     "Lateral Movement Validation": "Проверка горизонтального перемещения",
@@ -174,39 +177,7 @@ _RU = {
     "Owns Workload": "Владеет нагрузкой", "Manages Pod": "Управляет Pod",
     "Schedules Pod": "Назначает Pod", "Selects Pod": "Выбирает Pod",
     "Routes To Pod": "Маршрутизирует к Pod",
-    "Ip Address": "IP-адрес", "Hostname": "Имя узла", "Domain": "Домен",
-    "Network": "Сеть", "Url": "URL", "Application": "Приложение",
-    "Cloud Resource": "Облачный ресурс", "Device": "Устройство",
-    "Software Component": "Программный компонент", "Host": "Узел",
-    "Container Instance": "Экземпляр контейнера", "Container Image": "Образ контейнера",
-    "Oci Image": "Образ OCI", "Sbom Document": "Документ SBOM",
-    "K8S Cluster": "Кластер Kubernetes", "K8S Node": "Узел Kubernetes",
-    "K8S Namespace": "Пространство имён Kubernetes", "K8S Workload": "Нагрузка Kubernetes",
-    "K8S Pod": "Pod Kubernetes", "K8S Service": "Сервис Kubernetes",
-    "Passive Collection": "Пассивный сбор", "Low Impact Discovery": "Обнаружение с низким воздействием",
-    "Active Scanning": "Активное сканирование", "Authenticated Checks": "Проверки с аутентификацией",
-    "Diagnostic Validation": "Диагностическая проверка", "Exploit Execution": "Выполнение эксплойта",
-    "Post Access Research": "Исследование после получения доступа",
-    "Persistence Validation": "Проверка закрепления",
-    "Lateral Movement Validation": "Проверка горизонтального перемещения",
-    "Cleanup": "Очистка",
-    "Contains Component": "Содержит компонент",
-    "Runs Component": "Запускает компонент",
-    "Serves Application": "Обслуживает приложение",
-    "Hosts Service": "Размещает службу",
-    "Depends On": "Зависит от",
-    "Runs Image": "Запускает образ",
-    "Runs On Host": "Работает на узле",
-    "Has Manifest": "Содержит манифест",
-    "Describes Image": "Описывает образ",
-    "Contains Node": "Содержит узел",
-    "Contains Namespace": "Содержит пространство имён",
-    "Contains Resource": "Содержит ресурс",
-    "Owns Workload": "Владеет нагрузкой",
-    "Manages Pod": "Управляет Pod",
-    "Schedules Pod": "Назначает Pod",
-    "Selects Pod": "Выбирает Pod",
-    "Routes To Pod": "Маршрутизирует к Pod",
+    
     "Target asset": "Целевой актив",
     "Relationship type": "Тип связи",
     "Relationship source": "Источник связи",
@@ -269,8 +240,12 @@ _RU = {
     "Report": "Отчёт", "Hosts": "Узлы", "Services": "Службы", "Components": "Компоненты",
     "Original source": "Исходный файл",
     "retained · SHA-256 verified": "сохранён · SHA-256 проверен",
-    "Original source artifact is unavailable for this report.": "Исходный артефакт для этого отчёта недоступен.",
-    "Original source integrity verification failed: ": "Не удалось проверить целостность исходного файла: ",
+    "Original source artifact is unavailable for this report.": (
+        "Исходный артефакт для этого отчёта недоступен."
+    ),
+    "Original source integrity verification failed: ": (
+        "Не удалось проверить целостность исходного файла: "
+    ),
     "Vulnerabilities": "Уязвимости", "Warnings": "Предупреждения",
     "Priority": "Приоритет", "Reason": "Причина", "Tool": "Инструмент",
     "Tool selection": "Выбор инструмента", "Constraints": "Ограничения",
@@ -816,25 +791,39 @@ class OperatorWorkspaceApp(App[None]):
                         yield Label(self._tr("Target asset"), id="asset-relationship-target-label")
                         yield Select([], prompt=self._tr("Target asset"), allow_blank=True,
                             id="asset-relationship-target")
-                        yield Label(self._tr("Relationship type"), id="asset-relationship-type-label")
-                        yield Select([(self._tr(label.replace("_", " ").title()), label) for label in (
+                        yield Label(
+                            self._tr("Relationship type"), id="asset-relationship-type-label"
+                        )
+                        yield Select(
+                            [
+                                (self._tr(label.replace("_", " ").title()), label)
+                                for label in (
                             "contains_component", "runs_component", "serves_application",
                             "hosts_service", "depends_on", "runs_image", "runs_on_host",
                             "has_manifest", "describes_image", "contains_node",
                             "contains_namespace", "contains_resource", "owns_workload",
                             "manages_pod", "schedules_pod", "selects_pod", "routes_to_pod",
                         )], value="depends_on", allow_blank=False, id="asset-relationship-type")
-                        yield Label(self._tr("Relationship source"), id="asset-relationship-source-label")
+                        yield Label(
+                            self._tr("Relationship source"), id="asset-relationship-source-label"
+                        )
                         yield Input(value="manual", placeholder=self._tr("Relationship source"),
                             id="asset-relationship-source")
-                        yield Label(self._tr("Relationship evidence reference"), id="asset-relationship-ref-label")
+                        yield Label(
+                            self._tr("Relationship evidence reference"),
+                            id="asset-relationship-ref-label",
+                        )
                         yield Input(placeholder=self._tr("Relationship evidence reference"),
                             id="asset-relationship-ref")
-                        yield Label(self._tr("Confidence"), id="asset-relationship-confidence-label")
-                        yield Select([(self._tr(x.title()), x) for x in ("high", "medium", "low", "unverified")],
+                        yield Label(
+                            self._tr("Confidence"), id="asset-relationship-confidence-label"
+                        )
+                        yield Select(
+                            [(self._tr(x.title()), x) for x in ("high", "medium", "low", "unverified")],
                             value="medium", allow_blank=False, id="asset-relationship-confidence")
                         with Horizontal():
-                            yield Button(self._tr("Save relationship"), id="asset-relationship-save",
+                            yield Button(
+                                self._tr("Save relationship"), id="asset-relationship-save",
                                 variant="success")
                             yield Button(self._tr("Cancel"), id="asset-relationship-cancel")
                     yield Label(self._tr("Scanner evidence artifacts"),
@@ -1292,7 +1281,9 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-source", Input).placeholder = self._tr("Evidence source")
         self.query_one("#asset-source-ref",
             Input).placeholder = self._tr("Evidence source reference (optional)")
-        self.query_one("#asset-relationship-source", Input).placeholder = self._tr("Relationship source")
+        self.query_one("#asset-relationship-source", Input).placeholder = self._tr(
+            "Relationship source"
+        )
         self.query_one("#asset-relationship-ref",
             Input).placeholder = self._tr("Relationship evidence reference")
         self.query_one("#evidence-file",
@@ -2144,7 +2135,9 @@ class OperatorWorkspaceApp(App[None]):
                 self.selected_asset_id,
                 str(target_id),
                 str(self.query_one("#asset-relationship-type", Select).value),
-                source=self.query_one("#asset-relationship-source", Input).value.strip() or "manual",
+                source=(
+                    self.query_one("#asset-relationship-source", Input).value.strip() or "manual"
+                ),
                 source_ref=source_ref,
                 confidence=str(self.query_one("#asset-relationship-confidence", Select).value),
                 created_by="operator",
@@ -2247,10 +2240,14 @@ class OperatorWorkspaceApp(App[None]):
             try:
                 source = self.report_source_loader(engagement_id, report_id)
             except (OSError, RuntimeError, ValueError) as exc:
-                source_status = f"{self._tr('Original source integrity verification failed: ')}{exc}"
+                source_status = (
+                    f"{self._tr('Original source integrity verification failed: ')}{exc}"
+                )
             else:
                 if source is None:
-                    source_status = self._tr("Original source artifact is unavailable for this report.")
+                    source_status = self._tr(
+                        "Original source artifact is unavailable for this report."
+                    )
                 else:
                     source_status = (
                         f"{self._tr('Original source')}: {source['size_bytes']} bytes · "
