@@ -262,34 +262,33 @@ class OperatorWorkspaceApp(App[None]):
         super().__init__()
         from vre.application.context import WorkspaceContextService
         from vre.application.preferences import WorkspacePreferencesStore
+        from vre.application.assessment import import_scan_report_file
+        from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
         from vre.storage import (
+            add_asset_observation,
             create_engagement,
             create_project,
+            get_engagement_findings,
+            get_engagement_recommendations,
+            get_report,
+            get_scope_policy,
+            list_asset_observations,
+            list_assets,
             list_engagements,
+            list_finding_events,
             list_projects,
+            list_reports,
+            list_scope_decisions,
+            list_scope_policy_history,
+            record_scope_decision,
+            save_scope_policy,
             set_engagement_status,
             set_project_status,
             update_engagement,
-            update_project,
-            save_scope_policy,
-            get_scope_policy,
-            list_scope_policy_history,
-            record_scope_decision,
-            list_scope_decisions,
-            add_asset_observation,
-            list_assets,
-            list_asset_observations,
-            get_engagement_findings,
             update_finding_status,
-            list_finding_events,
-            get_engagement_recommendations,
+            update_project,
             update_recommendation_status,
-            list_reports,
-            get_report,
         )
-        from vre.application.assessment import import_scan_report_file
-        from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
-
         self.context_service = context_service or WorkspaceContextService()
         if preferences_store is None:
             preferences_store = WorkspacePreferencesStore()
