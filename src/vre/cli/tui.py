@@ -1836,11 +1836,34 @@ class OperatorWorkspaceApp(App[None]):
             value = self.query_one(f"#planner-input-{index}", Input).value.strip()
             if value:
                 inputs[str(requirement["key"])] = value
+        evidence_sources: list[dict[str, Any]] = []
+        selected_source = self.query_one("#planner-evidence-source", Select).value
+        if selected_source:
+            source_type, separator, source_id = str(selected_source).partition(":")
+            if not separator or not source_id.isdecimal():
+                self._set_notice(self._tr("Selected evidence source is invalid."))
+                return
+            source_record: dict[str, Any] = {
+                "source_type": source_type,
+                "source_id": source_id,
+            }
+            if source_type == "network_report_artifact":
+                source_record["target"] = inputs.get("target")
+            elif source_type == "web_report_artifact":
+                source_record["base_url"] = inputs.get("base_url")
+            elif source_type == "source_code_report_artifact":
+                source_record["source_ref"] = f"report:{source_id}"
+            evidence_sources.append(source_record)
         try:
             engagement_id = str(engagement.engagement_id)
             verified = self.operation_evidence_resolver(
-                engagement_id, [],
+                engagement_id,
+                evidence_sources,
                 load_kubernetes_analysis=self.kubernetes_analysis_loader,
+                load_sbom_document=self.sbom_document_loader,
+                load_network_report=self.report_source_loader,
+                load_web_report=self.report_source_loader,
+                load_source_code_report=self.report_source_loader,
             )
             reviewed = self.operation_reviewed_evidence_loader(engagement_id)
             for category, record in reviewed.items():
@@ -1862,7 +1885,7 @@ class OperatorWorkspaceApp(App[None]):
                 "entry_point": str(entry_point),
                 "inputs": inputs,
                 "evidence": [],
-                "evidence_sources": [],
+                "evidence_sources": evidence_sources,
             }
             missing = plan.get("missing_prerequisites", [])
             lines = [
