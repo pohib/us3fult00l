@@ -943,7 +943,7 @@ def test_workspace_edits_stealth_strategy_and_shows_version_history() -> None:
     answers = iter([
         "2", "1", "1", "2", "t", "1",
         "2", "2", "2", "2", "3", "1", "2",
-        "1", "yes", "syslog,edr", "validate alert coverage",
+        "2", "1", "syslog,edr", "validate alert coverage",
         "unexpected write,scope violation", "restore snapshot",
         "operator@example.test", "Approved detection validation exercise", "SAVE",
         "h", "1", "", "0", "0",

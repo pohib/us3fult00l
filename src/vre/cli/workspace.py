@@ -440,16 +440,18 @@ def run_interactive_workspace(
                     input_fn=read, output_fn=write,
                 ) == "yes"
                 extensions = prompt_stealth_extensions()
-                updated_strategy = current.model_copy(update={
-                    "profile": profile,
-                    "execution_mode": execution,
-                    "request_rate_per_second": int(rate),
-                    "max_concurrency": int(concurrency),
-                    "collection_depth": depth,
-                    "retry_budget": int(retries),
-                    "operator_pause_between_phases": pause,
-                    **extensions,
-                })
+                updated_strategy = StealthStrategy.model_validate(
+                    current.model_dump() | {
+                        "profile": profile,
+                        "execution_mode": execution,
+                        "request_rate_per_second": int(rate),
+                        "max_concurrency": int(concurrency),
+                        "collection_depth": depth,
+                        "retry_budget": int(retries),
+                        "operator_pause_between_phases": pause,
+                        **extensions,
+                    }
+                )
                 actor = _prompt_nonempty("Change author/operator: ", input_fn=read, output_fn=write)
                 reason = _prompt_nonempty(
                     "Reason for this strategy change: ", input_fn=read, output_fn=write
