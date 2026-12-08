@@ -1885,4 +1885,4 @@ Order/dependency: finish UX-CLI-1 through UX-CLI-6 and establish full feature pa
 - [x] Roll back the visible language Select value when preference persistence fails, and cover the failure path with a Textual Pilot interaction test.
 - [ ] Extend localization to every newly migrated screen, validation message, status, and workflow action as UX-CLI milestones progress; verify language persistence and keyboard operation on Windows/Kali.
 
-UX-CLI-1 remains in progress. The presence of navigation entries or placeholder notices does not count as feature parity.
+UX-CLI-1 implementation is complete pending CI acceptance: the Textual shell provides Dashboard, keyboard/sidebar navigation, persistent active Project/Engagement context, and full Project/Engagement create/select/edit/archive/close workflows. The presence of navigation entries or placeholder notices in later milestones does not count as feature parity.
