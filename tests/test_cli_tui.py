@@ -196,14 +196,14 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
         context = _ContextService()
         created = []
 
-        def create(project_id, name, objective):
+        def create(project_id, name, objective, **configuration):
             engagement = SimpleNamespace(
                 engagement_id="engagement-1",
                 name=name,
                 status="active",
                 objective=objective,
             )
-            created.append((project_id, name, objective))
+            created.append((project_id, name, objective, configuration))
             return engagement
 
         app = OperatorWorkspaceApp(
@@ -231,7 +231,17 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
             await pilot.click("#engagement-save")
             await pilot.pause()
             assert created == [
-                ("project-1", "Pilot eng", "Validate")
+                (
+                    "project-1",
+                    "Pilot eng",
+                    "Validate",
+                    {
+                        "assessment_profile": "black_box",
+                        "operating_mode": "manual",
+                        "scope_mode": "scoped",
+                        "execution_impact_profile": "passive",
+                    },
+                )
             ]
             assert app.active_engagement is not None
             assert app.active_engagement.engagement_id == "engagement-1"

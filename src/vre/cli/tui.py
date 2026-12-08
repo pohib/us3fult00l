@@ -11,7 +11,7 @@ from typing import Any
 
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static
+from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Select, Static
 
 from vre.application.context import WorkspaceContextService
 from vre.storage import (
@@ -71,7 +71,7 @@ class OperatorWorkspaceApp(App[None]):
         project_creator: Callable[[str, str | None], Any] | None = None,
         project_status_setter: Callable[[str, str], None] | None = None,
         engagement_loader: Callable[[str], Sequence[Any]] | None = None,
-        engagement_creator: Callable[[str, str, str], Any] | None = None,
+        engagement_creator: Callable[..., Any] | None = None,
         engagement_status_setter: Callable[[str, str], None] | None = None,
     ) -> None:
         super().__init__()
@@ -174,6 +174,48 @@ class OperatorWorkspaceApp(App[None]):
                         yield Input(
                             placeholder="Objective (optional)",
                             id="engagement-objective",
+                        )
+                        yield Label("Assessment profile")
+                        yield Select(
+                            [
+                                ("Black box", "black_box"),
+                                ("Gray box", "gray_box"),
+                                ("White box", "white_box"),
+                                ("Hybrid", "hybrid"),
+                            ],
+                            value="black_box",
+                            allow_blank=False,
+                            id="engagement-profile",
+                        )
+                        yield Label("Operating mode")
+                        yield Select(
+                            [
+                                ("Manual", "manual"),
+                                ("Assisted", "assisted"),
+                                ("Automated", "automated"),
+                            ],
+                            value="manual",
+                            allow_blank=False,
+                            id="engagement-mode",
+                        )
+                        yield Label("Scope mode")
+                        yield Select(
+                            [("Scoped", "scoped"), ("Unscoped", "unscoped")],
+                            value="scoped",
+                            allow_blank=False,
+                            id="engagement-scope-mode",
+                        )
+                        yield Label("Execution impact")
+                        yield Select(
+                            [
+                                ("Passive", "passive"),
+                                ("Low impact", "low_impact"),
+                                ("Active", "active"),
+                                ("Intrusive", "intrusive"),
+                            ],
+                            value="passive",
+                            allow_blank=False,
+                            id="engagement-impact",
                         )
                         with Horizontal():
                             yield Button(
@@ -437,7 +479,21 @@ class OperatorWorkspaceApp(App[None]):
             return
         try:
             engagement = self.engagement_creator(
-                str(self.active_project.project_id), name, objective
+                str(self.active_project.project_id),
+                name,
+                objective,
+                assessment_profile=str(
+                    self.query_one("#engagement-profile", Select).value
+                ),
+                operating_mode=str(
+                    self.query_one("#engagement-mode", Select).value
+                ),
+                scope_mode=str(
+                    self.query_one("#engagement-scope-mode", Select).value
+                ),
+                execution_impact_profile=str(
+                    self.query_one("#engagement-impact", Select).value
+                ),
             )
             selected = self.context_service.select(
                 str(self.active_project.project_id),
