@@ -1871,7 +1871,12 @@ class OperatorWorkspaceApp(App[None]):
         selected_source = self.query_one("#planner-evidence-source", Select).value
         if selected_source:
             source_type, separator, source_id = str(selected_source).partition(":")
-            if not separator or not source_id.isdecimal():
+            source_id_valid = (
+                bool(source_id.strip())
+                if source_type == "kubernetes_assessment_analysis"
+                else source_id.isdecimal()
+            )
+            if not separator or not source_id_valid:
                 self._set_notice(self._tr("Selected evidence source is invalid."))
                 return
             source_record: dict[str, Any] = {
