@@ -566,8 +566,12 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 ],
             }
             engagement_focus_state["palette_push_traces"] = palette_push_traces
-            assert app.screen.id == "_default", engagement_focus_state
-            assert app.focused.id == "engagement-name", engagement_focus_state
+            palette_diagnostic = (
+                "\\n".join(palette_push_traces) if palette_push_traces
+                else repr(engagement_focus_state)
+            )
+            assert app.screen.id == "_default", palette_diagnostic
+            assert app.focused.id == "engagement-name", palette_diagnostic
             for widget_id, expected in (
                 ("engagement-profile", "gray_box"),
                 ("engagement-mode", "assisted"),
