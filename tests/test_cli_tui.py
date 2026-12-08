@@ -1733,7 +1733,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             app.query_one("#planner-plan-select", Select).value = "planner-plan-1"
             app.query_one("#planner-tool-select", Select).value = "nmap"
             app.query_one("#planner-handoff-confirm", Input).value = "HANDOFF"
-            await app.query_one("#main").scroll_to_widget(
+            app.query_one("#main").scroll_to_widget(
                 app.query_one("#planner-handoff"), animate=False
             )
             await pilot.pause()
