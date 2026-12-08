@@ -544,7 +544,7 @@ _RU = {
     "Diagnostics & Backups": "Диагностика и резервные копии",
     "Help & keyboard shortcuts": "Справка и горячие клавиши",
     "Color theme": "Цветовая тема", "Result density": "Подробность результатов",
-    "Automatic": "Автоматически", "Dark": "Тёмная", "Light": "Светлая",
+    "Default": "Автоматически", "Dark": "Тёмная", "Light": "Светлая",
     "Detailed": "Подробно", "Compact": "Компактно",
     "Save workspace settings": "Сохранить настройки интерфейса",
     "Refresh reports": "Обновить отчёты", "Compare two reports": "Сравнить два отчёта",
@@ -1713,7 +1713,7 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(self._tr("Russian"), id="language-ru")
                     yield Label(self._tr("Color theme"), id="settings-theme-label")
                     yield Select(
-                        [(self._tr("Automatic"), "auto"), (self._tr("Dark"), "dark"),
+                        [(self._tr("Default"), "auto"), (self._tr("Dark"), "dark"),
                          (self._tr("Light"), "light")],
                         value=self.workspace_theme, allow_blank=False, id="settings-theme",
                     )
@@ -3592,7 +3592,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#settings-output-label", Label).update(self._tr("Result density"))
         self._set_select_options_preserving_value(
             self.query_one("#settings-theme", Select),
-            [(self._tr("Automatic"), "auto"), (self._tr("Dark"), "dark"),
+            [(self._tr("Default"), "auto"), (self._tr("Dark"), "dark"),
              (self._tr("Light"), "light")],
         )
         self._set_select_options_preserving_value(
