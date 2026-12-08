@@ -3,10 +3,17 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
-from textual.widgets import Button, DataTable, Input, Select, Static, Label
+from textual.widgets import (
+    Button,
+    DataTable,
+    Input,
+    Label,
+    Select,
+    Static,
+)
 
-from vre.cli.tui import OperatorWorkspaceApp
 from vre.application.preferences import WorkspacePreferencesStore
+from vre.cli.tui import OperatorWorkspaceApp
 
 
 class _ContextService:

@@ -47,7 +47,6 @@ _RU = {
     "Created and selected project": "Проект создан и выбран",
     "Created and selected engagement": "Кампания создана и выбрана",
     "Closed engagement": "Кампания закрыта",
-    "Projects": "Проекты", "Project": "Проект", "Status": "Статус",
     "Description": "Описание", "Engagement": "Кампания", "Objective": "Цель",
     "＋ New project": "＋ Новый проект", "Archive active project": "Архивировать проект",
     "Create project": "Создать проект", "Cancel": "Отмена",
@@ -64,21 +63,37 @@ _RU = {
     "Passive": "Пассивный", "Low impact": "Низкое воздействие",
     "Active": "Активный", "Intrusive": "Интенсивный",
     "Loading workspace…": "Загрузка рабочего пространства…",
-    "Welcome to APTT. Select a workspace section from the sidebar.": "Добро пожаловать в APTT. Выберите раздел в боковом меню.",
-    "Select a project row to make it the active workspace.": "Выберите проект в таблице, чтобы открыть его рабочее пространство.",
-    "Select an engagement to activate it. A Project must be active.": "Выберите кампанию. Для этого сначала должен быть активен проект.",
-    "Select a Project before managing its Engagements.": "Сначала выберите проект для управления кампаниями.",
-    "Select an engagement row to view its configuration.": "Выберите кампанию в таблице, чтобы увидеть её параметры.",
-    "Choose a section to continue your assessment.": "Выберите раздел, чтобы продолжить тестирование.",
+    "Welcome to APTT. Select a workspace section from the sidebar.": (
+        "Добро пожаловать в APTT. Выберите раздел в боковом меню."
+    ),
+    "Select a project row to make it the active workspace.": (
+        "Выберите проект в таблице, чтобы открыть его рабочее пространство."
+    ),
+    "Select an engagement to activate it. A Project must be active.": (
+        "Выберите кампанию. Для этого сначала должен быть активен проект."
+    ),
+    "Select a Project before managing its Engagements.": (
+        "Сначала выберите проект для управления кампаниями."
+    ),
+    "Select an engagement row to view its configuration.": (
+        "Выберите кампанию в таблице, чтобы увидеть её параметры."
+    ),
+    "Choose a section to continue your assessment.": (
+        "Выберите раздел, чтобы продолжить тестирование."
+    ),
     "Workspace language": "Язык интерфейса",
-    "Choose the language used by the interactive workspace.": "Выберите язык интерактивного рабочего пространства.",
+    "Choose the language used by the interactive workspace.": (
+        "Выберите язык интерактивного рабочего пространства."
+    ),
     "English": "Английский", "Russian": "Русский",
     "No description": "Описание отсутствует", "No project selected": "Проект не выбран",
     "No engagement selected": "Кампания не выбрана", "None": "Нет",
     "Project name is required.": "Укажите название проекта.",
     "Engagement name is required.": "Укажите название кампании.",
     "Select a Project before creating an Engagement.": "Сначала выберите проект.",
-    "An Engagement can only be created in an active Project.": "Кампанию можно создать только в активном проекте.",
+    "An Engagement can only be created in an active Project.": (
+        "Кампанию можно создать только в активном проекте."
+    ),
     "Select a Project before archiving it.": "Сначала выберите проект для архивации.",
     "Select an active Engagement before closing it.": "Сначала выберите активную кампанию.",
     "Active workspace": "Рабочее пространство",
