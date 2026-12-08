@@ -62,6 +62,7 @@ _RU = {
     ),
     "No Tasks exist in this Engagement.": "В этой кампании пока нет задач.",
     "No task events.": "Событий задачи нет.", "No task artifacts.": "Артефактов задачи нет.",
+    "No Tasks match the selected status filter.": "Нет задач с выбранным статусом.",
     "Task is unavailable in the active Engagement.": "Задача недоступна в текущей кампании.",
     "Select a Task and an action.": "Выберите задачу и действие.",
     "Task actor is required.": "Необходимо указать оператора.",
