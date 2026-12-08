@@ -1748,7 +1748,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             app.query_one("#planner-review-actor", Input).value = "reviewer"
             app.query_one("#planner-review-rationale", Input).value = "Validated source and scope."
             app.query_one("#planner-review-confirm", Input).value = "REVIEW"
-            await app.query_one("#main").scroll_to_widget(
+            app.query_one("#main").scroll_to_widget(
                 app.query_one("#planner-review-save"), animate=False
             )
             await pilot.pause()
