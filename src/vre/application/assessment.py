@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from vre.api.schemas import AnalyzeRequest
-from vre.core.exceptions import ScanParseError
 from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport, ServiceResearch
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
