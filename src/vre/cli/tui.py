@@ -128,19 +128,7 @@ _RU = {
     "Scope policy history": "История политик Scope", "Scope decisions": "Решения Scope",
     "No active Engagement": "Нет активной кампании",
     "Select an active Engagement to manage campaign data.": "Выберите активную кампанию для управления данными.",
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+
     "Scope policy saved": "Политика Scope сохранена",
         "Scope decision recorded": "Решение Scope записано",
     "Asset type": "Тип актива", "Asset value": "Значение актива",
@@ -149,75 +137,17 @@ _RU = {
     "Add asset observation": "Добавить наблюдение актива", "Assets": "Активы",
     "Evidence observations": "Наблюдения и доказательства",
         "Select an asset to inspect its evidence provenance.": "Выберите актив, чтобы просмотреть происхождение доказательств.",
-            
-            
-            
-            
-            
-            
-            
-            
-            
-            
-            
-            
+
     "No asset selected": "Актив не выбран", "Asset observation saved": "Наблюдение актива сохранено",
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+
     "Finding status": "Статус уязвимости", "Update finding": "Обновить уязвимость",
     "Finding events": "История уязвимости",
         "Select a finding to inspect its lifecycle.": "Выберите уязвимость, чтобы просмотреть её историю.",
-            
-            
-            
-            
-            
-            
-            
-            
-            
-            
-            
-            
+
     "Recommendation status": "Статус рекомендации", "Update recommendation": "Обновить рекомендацию",
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+
     "Select a recommendation to update its lifecycle.": "Выберите рекомендацию для изменения её статуса.",
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+
     "No campaign selected": "Кампания не выбрана",
     "Severity": "Критичность", "Host": "Узел", "Occurrences": "Повторы",
     "Status": "Статус", "Source": "Источник", "Observed": "Наблюдалось",
@@ -229,33 +159,9 @@ _RU = {
     "Inclusion rules separated by ;": "Правила включения через ;",
     "Exclusion rules separated by ; (optional)": "Правила исключения через ; (необязательно)",
     "Ports applied to every rule (optional, comma-separated)": "Порты для всех правил (через запятую, необязательно)",
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+
     "Protocols applied to every rule (optional, comma-separated)": "Протоколы для всех правил (через запятую, необязательно)",
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+
     "Evidence source reference (optional)": "Ссылка на источник доказательства (необязательно)",
     "Path to scanner output file": "Путь к файлу результатов сканирования",
     "new": "Новая", "confirmed": "Подтверждена", "false_positive": "Ложное срабатывание",
@@ -265,19 +171,7 @@ _RU = {
     "Mode": "Режим", "explicit": "Явные правила",
     "unrestricted_targets": "Без ограничения по целям",
     "Unscoped mode does not establish legal authorization or override action controls.": "Режим без Scope не подтверждает наличие разрешения и не отменяет ограничения действий.",
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+
     "Stealth Strategy": "Стратегия скрытности", "Lifecycle entry point": "Начальный этап кампании",
     "Report": "Отчёт", "Hosts": "Узлы", "Services": "Службы", "Components": "Компоненты",
     "Vulnerabilities": "Уязвимости", "Warnings": "Предупреждения",
@@ -307,19 +201,7 @@ _RU = {
     "Reason for strategy change": "Причина изменения стратегии",
     "Strategy changes require a reason.": "Укажите причину изменения стратегии.",
     "Select an active Engagement before editing its strategy.": "Выберите активную кампанию для изменения стратегии.",
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+
     "Stealth Strategy could not be updated: ": "Не удалось обновить стратегию скрытности: ",
     "Stealth Strategy updated to version ": "Стратегия скрытности обновлена до версии ",
 }
@@ -741,32 +623,10 @@ class OperatorWorkspaceApp(App[None]):
                         yield Input(placeholder="Exclusion rules separated by ; (optional)",
                             id="scope-exclusion")
                         yield Input(placeholder="Ports applied to every rule (optional, comma-separated)",
-                            
-                            
-                            
-                            
-                            
-                            
-                            
-                            
-                            
-                            
-                            
-                            
+
                             id="scope-ports")
                         yield Input(placeholder="Protocols applied to every rule (optional, comma-separated)",
-                            
-                            
-                            
-                            
-                            
-                            
-                            
-                            
-                            
-                            
-                            
-                            
+
                             id="scope-protocols")
                         yield Input(value="passive_collection,low_impact_discovery,active_scanning",
                             placeholder="passive_collection,active_scanning", id="scope-actions")
@@ -833,18 +693,7 @@ class OperatorWorkspaceApp(App[None]):
                         )
                         yield Button("Import artifact", id="evidence-import", variant="success")
                     yield Static("Scanner imports are parsed locally; online enrichment is not run by this workflow.",
-                        
-                        
-                        
-                        
-                        
-                        
-                        
-                        
-                        
-                        
-                        
-                        
+
                         id="evidence-import-note")
                     yield DataTable(id="evidence-report-table")
                     yield Static("", id="evidence-report-details")
@@ -914,18 +763,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#finding-table", DataTable).add_columns("Severity", "Title", "Host",
             "Status", "Occurrences")
         self.query_one("#finding-events-table", DataTable).add_columns("From", "To", "Actor", "Note",
-            
-            
-            
-            
-            
-            
-            
-            
-            
-            
-            
-            
+
             "Created")
         self.query_one("#recommendation-table", DataTable).add_columns("Priority", "Objective",
             "Target", "Tool", "Status", "Seen")
@@ -1687,7 +1525,6 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_dashboard()
         self._set_notice(f"{self._tr('Closed engagement')}: {engagement_name}")
 
-
     def _active_engagement_id(self) -> str | None:
         if self.active_engagement is None or self.active_engagement.status != "active":
             return None
@@ -1698,7 +1535,6 @@ class OperatorWorkspaceApp(App[None]):
         if engagement_id is None:
             self._set_notice("Select an active Engagement to manage campaign data.")
         return engagement_id
-
 
     def _refresh_stealth_history(self) -> None:
         table = self.query_one("#strategy-history-table", DataTable)
@@ -1760,19 +1596,7 @@ class OperatorWorkspaceApp(App[None]):
                 scheduling_windows=[x.strip() for x in self.query_one("#strategy-windows",
                     Input).value.split(",") if x.strip()],
                 defenders_informed=None if defenders_value == "unknown" else defenders_value == "true",
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
+
                 expected_telemetry=[x.strip() for x in self.query_one("#strategy-telemetry",
                     Input).value.split(",") if x.strip()],
                 detection_objectives=[x.strip() for x in self.query_one("#strategy-objectives",
@@ -1899,19 +1723,7 @@ class OperatorWorkspaceApp(App[None]):
                 inclusions=inclusions, exclusions=exclusions,
                 permitted_actions=actions, valid_from=valid_from, valid_until=valid_until,
                 unrestricted_reason=reason if mode == self._scope_mode_type.UNRESTRICTED_TARGETS else None,
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
-                    
+
             )
             self.scope_policy_saver(policy, created_by="operator", change_reason=reason)
         except (ValueError, TypeError, OSError) as exc:
@@ -2025,7 +1837,6 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-form").add_class("hidden")
         self._refresh_assets()
         self._set_notice(f"Asset observation saved: {asset.canonical_value}")
-
 
     def _import_evidence_report(self) -> None:
         engagement_id = self._require_active_engagement()
@@ -2199,7 +2010,6 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_recommendations()
         self._select_recommendation(self.selected_recommendation_id)
         self._set_notice("Recommendation updated")
-
 
 def run_textual_workspace() -> None:
     """Launch the native Textual Operator Workspace."""
