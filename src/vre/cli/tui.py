@@ -536,6 +536,82 @@ _RU = {
     "low_impact_discovery": "обнаружение с низким воздействием",
     "passive_collection": "пассивный сбор",
     "linux": "Linux", "windows": "Windows",
+    "Timeline": "Хронология", "Knowledge Base": "База знаний",
+    "Adapters": "Адаптеры", "Diagnostics": "Диагностика",
+    "Help & shortcuts": "Справка и клавиши",
+    "Engagement Timeline": "Хронология кампании",
+    "Reports & History": "Отчёты и история",
+    "Adapter management": "Управление адаптерами",
+    "Diagnostics & Backups": "Диагностика и резервные копии",
+    "Help & keyboard shortcuts": "Справка и горячие клавиши",
+    "Color theme": "Цветовая тема", "Result density": "Подробность результатов",
+    "Automatic": "Автоматически", "Dark": "Тёмная", "Light": "Светлая",
+    "Detailed": "Подробно", "Compact": "Компактно",
+    "Save workspace settings": "Сохранить настройки интерфейса",
+    "Refresh reports": "Обновить отчёты", "Compare two reports": "Сравнить два отчёта",
+    "Earlier report": "Предыдущий отчёт", "Later report": "Следующий отчёт",
+    "Compare": "Сравнить", "All reports": "Все отчёты",
+    "Active Engagement": "Активная кампания", "Saved reports": "Сохранённые отчёты",
+    "Select a report to inspect its saved results.": "Выберите отчёт для просмотра результатов.",
+    "Select an active Engagement or switch the filter to all reports.": (
+        "Выберите активную кампанию или переключите фильтр на все отчёты."
+    ),
+    "No saved reports in this selection.": "В выбранной области нет сохранённых отчётов.",
+    "Choose two different reports to compare.": "Выберите два разных отчёта для сравнения.",
+    "One of the selected reports is unavailable.": "Один из выбранных отчётов недоступен.",
+    "Could not load reports": "Не удалось загрузить отчёты",
+    "Timeline events": "События хронологии",
+    "Select an active Engagement to view its timeline.": (
+        "Выберите активную кампанию для просмотра хронологии."
+    ),
+    "Event limit (1–500)": "Лимит событий (1–500)",
+    "Refresh timeline": "Обновить хронологию",
+    "Select an event to inspect its provenance.": "Выберите событие для просмотра подробностей.",
+    "Could not load timeline": "Не удалось загрузить хронологию",
+    "Could not load timeline event": "Не удалось загрузить событие хронологии",
+    "Offline reference library. Reading articles does not change assessment state.": (
+        "Локальная библиотека справки. Чтение статей не меняет состояние оценки."
+    ),
+    "Search articles": "Поиск статей", "All categories": "Все категории",
+    "Validate Knowledge Base": "Проверить базу знаний",
+    "Offline articles": "Локальные статьи", "Categories": "Категории",
+    "Knowledge Base unavailable": "База знаний недоступна",
+    "Could not open KB article": "Не удалось открыть статью базы знаний",
+    "Source provenance": "Источники и происхождение",
+    "No source records are declared.": "Источники не указаны.",
+    "Validation passed": "Проверка пройдена", "articles checked": "статей проверено",
+    "Validation issues": "Проблемы проверки",
+    "Registered capabilities": "Зарегистрированные возможности",
+    "Execution adapters": "Исполняемые адаптеры",
+    "Refresh adapters": "Обновить адаптеры",
+    "This inventory reports registered capabilities; it does not enable or execute tools. "
+    "Only explicitly implemented adapters are executable.": (
+        "Этот список показывает зарегистрированные возможности, но не включает и не запускает "
+        "инструменты. Выполнять задачи могут только явно реализованные адаптеры."
+    ),
+    "Read-only environment checks. Credential values are never displayed.": (
+        "Проверки окружения только для чтения. Значения учётных данных не отображаются."
+    ),
+    "Run diagnostics": "Запустить диагностику",
+    "Environment checks": "Проверки окружения", "Errors": "Ошибки",
+    "Warnings": "Предупреждения", "Database configuration": "Настройка базы данных",
+    "Database connectivity": "Подключение к базе данных", "Tool registry": "Реестр инструментов",
+    "Database backup": "Резервная копия базы данных",
+    "Destination .dump file path": "Путь к файлу резервной копии .dump",
+    "Type BACKUP to confirm": "Введите BACKUP для подтверждения",
+    "Create PostgreSQL backup": "Создать резервную копию PostgreSQL",
+    "Backup created": "Резервная копия создана", "Backup failed": "Ошибка резервного копирования",
+    "Type BACKUP to confirm database backup creation.": (
+        "Введите BACKUP для подтверждения создания резервной копии."
+    ),
+    "Choose a destination path for the backup.": "Укажите путь для резервной копии.",
+    "Database backup completed.": "Резервное копирование базы данных завершено.",
+    "Workspace settings saved.": "Настройки интерфейса сохранены.",
+    "Settings could not be saved": "Не удалось сохранить настройки",
+    "Preferences are local to this workstation; secrets are not stored here.": (
+        "Настройки хранятся локально; секреты здесь не сохраняются."
+    ),
+    "Registered capabilities": "Зарегистрированные возможности",
 }
 class OperatorWorkspaceApp(App[None]):
     """Native terminal workspace; workflows are migrated screen by screen."""
@@ -546,219 +622,105 @@ class OperatorWorkspaceApp(App[None]):
     Screen { background: $surface; }
     #workspace { height: 1fr; }
     #sidebar {
-        width: 29;
-        min-width: 24;
+        width: 30;
+        min-width: 22;
         border: round $primary;
         padding: 1;
         overflow-y: auto;
     }
     #sidebar Button { width: 100%; margin-bottom: 1; }
+    #sidebar Button:focus { border: tall $accent; }
     #main { width: 1fr; height: 1fr; padding: 1 2; overflow-y: auto; }
-    .section-title { text-style: bold; color: $accent; margin-bottom: 1; }
-    #context { color: $text-muted; margin-bottom: 1; padding: 0 1; }
+    .section-title {
+        color: $accent;
+        text-style: bold;
+        margin-top: 1;
+        margin-bottom: 1;
+    }
+    #context {
+        color: $text-muted;
+        border-bottom: solid $secondary;
+        padding: 0 1 1 1;
+        margin-bottom: 1;
+    }
     #workspace-notice {
         border: round $secondary;
+        background: $panel;
         padding: 0 1;
         min-height: 3;
         margin-top: 1;
     }
-    #dashboard-view, #projects-view, #engagements-view,
-    #scope-view, #assets-view, #findings-view, #recommendations-view,
-    #inventory-view, #planner-view, #tasks-view, #tools-view, #settings-view,
-    #reports-view, #timeline-view, #kb-view, #diagnostics-view, #adapters-view,
-    #help-view {
+    DataTable {
         height: auto;
-        min-height: 1;
+        min-height: 7;
+        max-height: 18;
+        border: round $primary;
+        margin-bottom: 1;
     }
-    #reports-overview, #report-detail, #timeline-detail, #kb-article,
-    #kb-sources, #diagnostics-summary, #backup-summary, #adapter-detail, #help-content {
+    DataTable > .datatable--header {
+        background: $primary 25%;
+        color: $text;
+        text-style: bold;
+    }
+    DataTable > .datatable--cursor {
+        background: $accent 22%;
+        color: $text;
+    }
+    DataTable:focus > .datatable--cursor {
+        background: $accent 40%;
+    }
+    .editor, #tasks-detail, #tasks-events, #tasks-artifacts,
+    #planner-preview-details, #planner-task-results, #planner-review-history,
+    #tools-details, #scope-summary, #asset-details, #finding-details,
+    #recommendation-details, #project-details, #engagement-details,
+    #reports-overview, #report-detail, #reports-compare-result,
+    #timeline-detail, #kb-article, #kb-sources, #diagnostics-summary,
+    #backup-summary, #adapter-detail, #help-content {
         border: round $secondary;
-        background: $surface;
+        background: $panel;
         padding: 1;
         margin-top: 1;
         margin-bottom: 1;
     }
+    .editor { border: round $accent; height: auto; }
+    .editor Input, .editor Select { margin-bottom: 1; }
+    .editor Button { width: 1fr; }
+    #tasks-overview {
+        border: round $primary;
+        background: $surface;
+        min-height: 3;
+        padding: 1;
+    }
+    #tasks-result {
+        border: round $success;
+        background: $surface;
+        padding: 1;
+        min-height: 3;
+    }
+    #tasks-intro {
+        border: round $primary;
+        color: $text-muted;
+        padding: 1;
+        margin-bottom: 1;
+    }
+    #tasks-toolbar { height: auto; align: center middle; }
+    #tasks-select, #tasks-action, #tasks-actor,
+    #planner-input-0, #planner-input-1, #planner-input-2, #planner-input-3,
+    #planner-target, #tools-search, #tools-target, #scope-target,
+    #finding-note, #reports-filter, #kb-category, #kb-search,
+    #timeline-limit, #backup-path, #settings-theme, #settings-output-style {
+        width: 1fr;
+    }
+    #tasks-status-filter { width: 28; }
+    #tasks-detail { border: round $accent; min-height: 8; }
+    #tasks-events, #tasks-artifacts { min-height: 4; }
+    #planner-history-table, #tools-table, #reports-table, #timeline-table,
+    #kb-table, #diagnostics-table, #adapters-table { min-height: 8; }
     #kb-article { min-height: 12; }
-    #reports-table, #timeline-table, #kb-table, #diagnostics-table, #adapters-table {
-        min-height: 8;
-    }
-    #reports-filter, #kb-category, #kb-search, #timeline-limit, #backup-path {
-        width: 1fr;
-    }
-    #settings-theme, #settings-output-style { width: 1fr; }
+    #reports-view, #timeline-view, #kb-view, #diagnostics-view, #adapters-view,
+    #help-view { height: auto; min-height: 1; padding-bottom: 1; }
     #reports-compare, #diagnostics-run, #backup-create, #kb-validate { width: auto; }
-    #reports-view, #timeline-view, #kb-view, #diagnostics-view, #adapters-view {
-        padding-bottom: 1;
-    }
-    #sidebar { border: round $primary; }
-    #main { padding: 1 2; }
-    #workspace-notice { border: round $secondary; padding: 0 1; min-height: 3; margin-top: 1; }
-    #dashboard-view, #projects-view, #engagements-view,
-    #scope-view, #assets-view, #findings-view, #recommendations-view,
-    #inventory-view, #planner-view, #tasks-view, #tools-view, #settings-view {
-        height: auto;
-        min-height: 1;
-    }
-    #planner-preview-details, #planner-task-results, #planner-review-history,
-    #tools-details, #tasks-intro, #tasks-detail, #tasks-events, #tasks-artifacts {
-        border: round $secondary;
-        padding: 1;
-        margin-top: 1;
-        margin-bottom: 1;
-    }
-    #tasks-overview {
-        border: round $primary;
-        background: $surface;
-        min-height: 3;
-    }
-    #tasks-result {
-        border: round $success;
-        background: $surface;
-        padding: 1;
-        min-height: 3;
-    }
-    #planner-input-0, #planner-input-1, #planner-input-2, #planner-input-3,
-    #planner-target, #tools-search, #tools-target {
-        width: 1fr;
-    }
-    #planner-history-table, #tools-table { min-height: 8; }
-    #tasks-title { margin-bottom: 0; }
-    #tasks-intro {
-        border: round $primary;
-        color: $text-muted;
-        margin-bottom: 1;
-    }
-    #tasks-toolbar { height: auto; align: center middle; }
-    #tasks-select { width: 1fr; }
-    #tasks-status-filter { width: 28; }
-    #tasks-detail {
-        border: round $accent;
-        background: $surface;
-        min-height: 8;
-    }
-    #tasks-action { width: 1fr; }
-    #tasks-actor { width: 1fr; }
-    #tasks-events, #tasks-artifacts {
-        border: round $secondary;
-        background: $surface;
-        min-height: 4;
-    }
-    #tasks-events-title, #tasks-artifacts-title { margin-top: 1; }
-    DataTable {
-        height: 1fr;
-        min-height: 7;
-        border: round $primary;
-        margin-bottom: 1;
-    }
-    DataTable > .datatable--header {
-        background: $primary 25%;
-        color: $text;
-        text-style: bold;
-    }
-    DataTable > .datatable--cursor {
-        background: $accent 22%;
-        color: $text;
-    }
-    #scope-summary, #asset-details, #finding-details, #recommendation-details,
-    #project-details, #engagement-details {
-        border: round $secondary;
-        padding: 1;
-        margin-bottom: 1;
-    }
-    .editor {
-        border: round $accent;
-        padding: 1;
-        height: auto;
-        margin-top: 1;
-        margin-bottom: 1;
-    }
-    .editor Input, .editor Select { margin-bottom: 1; }
-    .editor Button { width: 1fr; }
-    #scope-target { width: 1fr; }
     #scope-eval-action { width: 34; }
-    #finding-note { width: 1fr; }
-    .hidden { display: none; }
-        height: auto;
-        min-height: 1;
-    }
-    #planner-preview-details, #planner-task-results, #planner-review-history,
-    #tools-details, #tasks-intro, #tasks-detail, #tasks-events, #tasks-artifacts {
-        border: round $secondary;
-        padding: 1;
-        margin-top: 1;
-        margin-bottom: 1;
-    }
-    #tasks-overview {
-        border: round $primary;
-        background: $surface;
-        min-height: 3;
-    }
-    #tasks-result {
-        border: round $success;
-        background: $surface;
-        padding: 1;
-        min-height: 3;
-    }
-    #planner-input-0, #planner-input-1, #planner-input-2, #planner-input-3,
-    #planner-target, #tools-search, #tools-target {
-        width: 1fr;
-    }
-    #planner-history-table, #tools-table { min-height: 8; }
-    #tasks-title { margin-bottom: 0; }
-    #tasks-intro {
-        border: round $primary;
-        color: $text-muted;
-        margin-bottom: 1;
-    }
-    #tasks-toolbar { height: auto; align: center middle; }
-    #tasks-select { width: 1fr; }
-    #tasks-status-filter { width: 28; }
-    #tasks-detail {
-        border: round $accent;
-        background: $surface;
-        min-height: 8;
-    }
-    #tasks-action { width: 1fr; }
-    #tasks-actor { width: 1fr; }
-    #tasks-events, #tasks-artifacts {
-        border: round $secondary;
-        background: $surface;
-        min-height: 4;
-    }
-    #tasks-events-title, #tasks-artifacts-title { margin-top: 1; }
-    DataTable {
-        height: 1fr;
-        min-height: 7;
-        border: round $primary;
-        margin-bottom: 1;
-    }
-    DataTable > .datatable--header {
-        background: $primary 25%;
-        color: $text;
-        text-style: bold;
-    }
-    DataTable > .datatable--cursor {
-        background: $accent 22%;
-        color: $text;
-    }
-    #scope-summary, #asset-details, #finding-details, #recommendation-details,
-    #project-details, #engagement-details {
-        border: round $secondary;
-        padding: 1;
-        margin-bottom: 1;
-    }
-    .editor {
-        border: round $accent;
-        padding: 1;
-        height: auto;
-        margin-top: 1;
-        margin-bottom: 1;
-    }
-    .editor Input, .editor Select { margin-bottom: 1; }
-    .editor Button { width: 1fr; }
-    #scope-target { width: 1fr; }
-    #scope-eval-action { width: 34; }
-    #finding-note { width: 1fr; }
     .hidden { display: none; }
     """
 
@@ -867,6 +829,7 @@ class OperatorWorkspaceApp(App[None]):
             get_engagement_recommendations,
             get_engagement_report_source,
             get_engagement_sbom_document,
+            get_engagement_timeline,
             get_kubernetes_assessment_analysis,
             get_report,
             get_scope_policy,
@@ -891,7 +854,6 @@ class OperatorWorkspaceApp(App[None]):
             list_task_artifacts,
             list_task_events,
             list_tasks,
-            get_engagement_timeline,
             record_scope_decision,
             resolve_core_task_artifact_evidence,
             review_core_task_artifact,
@@ -3100,7 +3062,6 @@ class OperatorWorkspaceApp(App[None]):
         import importlib.metadata
         import platform
         import shutil
-        import sys
         table = self.query_one("#diagnostics-table", DataTable)
         table.clear()
         checks: list[tuple[str, str, str]] = [
