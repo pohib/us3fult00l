@@ -1049,7 +1049,8 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(f"Language preference could not be saved: {exc}")
             return
         self.language = language
-        self._apply_language()
+        # Let Textual dismiss the Select overlay before relabelling the workspace.
+        self.call_after_refresh(self._apply_language)
         message = "Язык интерфейса изменён." if language == "ru" else "Workspace language updated."
         self._set_notice(message)
 
