@@ -1490,7 +1490,7 @@ class OperatorWorkspaceApp(App[None]):
             else:
                 self._refresh_asset_relationship_options()
                 target = self.query_one("#asset-relationship-target", Select)
-                if target.value == Select.BLANK:
+                if target.value is None:
                     self._set_notice(self._tr("Select a different target asset."))
                 else:
                     self.query_one("#asset-relationship-form").remove_class("hidden")
@@ -2070,7 +2070,7 @@ class OperatorWorkspaceApp(App[None]):
         if options:
             target.value = options[0][1]
         else:
-            target.value = Select.BLANK
+            target.clear()
 
     def _select_asset(self, asset_id: str) -> None:
         engagement_id = self._require_active_engagement()
@@ -2124,7 +2124,7 @@ class OperatorWorkspaceApp(App[None]):
         if engagement_id is None or self.selected_asset_id is None:
             return
         target_id = self.query_one("#asset-relationship-target", Select).value
-        if target_id == Select.BLANK or str(target_id) == self.selected_asset_id:
+        if target_id is None or str(target_id) == self.selected_asset_id:
             self._set_notice(self._tr("Select a different target asset."))
             return
         source_ref = self.query_one("#asset-relationship-ref", Input).value.strip()
