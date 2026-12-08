@@ -390,6 +390,10 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             await pilot.pause()
             assert store.load_language() == "ru"
 
+        # A queued language-change notification can arrive during shutdown.
+        # Applying the current preference after unmount must be a harmless no-op.
+        app._apply_language()
+
         restarted = OperatorWorkspaceApp(
             context_service=_ContextService(),
             project_loader=lambda: [],
