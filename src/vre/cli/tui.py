@@ -287,6 +287,117 @@ _RU = {
 
     "Stealth Strategy could not be updated: ": "Не удалось обновить стратегию скрытности: ",
     "Stealth Strategy updated to version ": "Стратегия скрытности обновлена до версии ",
+    "Operation": "Операция", "Phase": "Этап", "Entry point": "Начальная точка",
+    "Lifecycle entry point": "Начальный этап кампании",
+    "Required operator inputs": "Обязательные входные данные",
+    "Preview plan": "Предпросмотр плана", "Save plan": "Сохранить план",
+    "Saved plan history": "История сохранённых планов",
+    "Refresh history": "Обновить историю", "Task handoff": "Передача в менеджер задач",
+    "Create Task from ready plan": "Создать задачу из готового плана",
+    "Task target": "Цель задачи", "Created by": "Кем создано",
+    "Approval required": "Требуется подтверждение",
+    "No additional approval": "Без дополнительного подтверждения",
+    "Third-party unknown": "Сторонняя цель: неизвестно",
+    "Third-party: yes": "Сторонняя цель: да", "Third-party: no": "Сторонняя цель: нет",
+    "Type HANDOFF to create a Task (not execute it)": (
+        "Введите HANDOFF для создания задачи (без запуска)"
+    ),
+    "Select a saved plan": "Выберите сохранённый план",
+    "Select an active Engagement and saved plan.": (
+        "Выберите активную кампанию и сохранённый план."
+    ),
+    "Task target, tool and actor are required.": (
+        "Укажите цель задачи, инструмент и оператора."
+    ),
+    "Type HANDOFF exactly; no Task was created.": (
+        "Введите HANDOFF точно; задача не создана."
+    ),
+    "Task created; execution was not started": (
+        "Задача создана; выполнение не запускалось"
+    ),
+    "The Worker has not been started by this action.": (
+        "Эта операция не запускала Worker."
+    ),
+    "Plan saved": "План сохранён",
+    "Status": "Статус", "Assessment profile compatible": "Профиль тестирования совместим",
+    "Impact profile allows action": "Профиль воздействия разрешает действие",
+    "Stealth Strategy version": "Версия Stealth Strategy",
+    "Verified evidence": "Проверенные доказательства",
+    "Missing prerequisites": "Недостающие предпосылки",
+    "None": "Нет", "Unverified claim (not accepted)": "Непроверенное утверждение (не принято)",
+    "Prerequisite operation": "Операция для выполнения предпосылки",
+    "Next possible operation": "Следующая возможная операция",
+    "Complete the required inputs, then preview the plan.": (
+        "Заполните обязательные данные и просмотрите план."
+    ),
+    "Select an active Engagement before planning.": (
+        "Выберите активную кампанию перед планированием."
+    ),
+    "Choose an operation and a compatible entry point.": (
+        "Выберите операцию и совместимую начальную точку."
+    ),
+    "Operations require an active Engagement.": (
+        "Для работы с операциями нужна активная кампания."
+    ),
+    "Operation plan could not be built": "Не удалось построить план операции",
+    "Plan details could not be loaded": "Не удалось загрузить сведения о плане",
+    "Selected plan could not be loaded.": "Не удалось загрузить выбранный план.",
+    "No Task results are linked to this plan.": "К этому плану не привязаны результаты задач.",
+    "No artifact reviews have been recorded.": "Проверки артефактов ещё не выполнялись.",
+    "Artifact review": "Проверка артефакта",
+    "Select a verified Task artifact": "Выберите проверенный артефакт задачи",
+    "Accept as evidence": "Принять как доказательство",
+    "Reject": "Отклонить",
+    "Evidence category": "Категория доказательства",
+    "Reviewer": "Проверяющий", "Review rationale": "Обоснование проверки",
+    "Type REVIEW to append an immutable review": (
+        "Введите REVIEW для добавления неизменяемой записи проверки"
+    ),
+    "Record artifact review": "Записать результат проверки",
+    "Select a saved plan and verified artifact first.": (
+        "Сначала выберите сохранённый план и проверенный артефакт."
+    ),
+    "Reviewer and rationale are required.": "Укажите проверяющего и обоснование.",
+    "Type REVIEW exactly; no review was recorded.": (
+        "Введите REVIEW точно; запись не создана."
+    ),
+    "Choose an allowed evidence category.": "Выберите допустимую категорию доказательства.",
+    "Artifact review recorded": "Проверка артефакта записана",
+    "Artifact review failed": "Не удалось проверить артефакт",
+    "Tools": "Инструменты",
+    "The catalog describes declared capabilities. Presence in the catalog does not imply execution support.": (
+        "Каталог описывает заявленные возможности. Наличие инструмента не означает поддержку запуска."
+    ),
+    "Select a tool to inspect its integration and execution limits.": (
+        "Выберите инструмент, чтобы просмотреть интеграцию и ограничения запуска."
+    ),
+    "Search": "Найти", "Search tool, ID, domain, action or platform": (
+        "Поиск инструмента, ID, домена, действия или платформы"
+    ),
+    "Tool": "Инструмент", "Integration": "Интеграция", "Execution": "Запуск",
+    "Domains": "Домены", "Platforms": "Платформы",
+    "Prepare supported Nmap task": "Подготовка задачи Nmap",
+    "Target IP address": "IP-адрес цели", "Operator": "Оператор",
+    "Type CREATE to submit through Scope/impact preflight": (
+        "Введите CREATE для проверки через Scope и профиль воздействия"
+    ),
+    "Create Nmap Task": "Создать задачу Nmap",
+    "Select the Nmap capability first.": "Сначала выберите возможность Nmap.",
+    "Target IP and operator are required.": "Укажите IP-адрес цели и оператора.",
+    "Type CREATE exactly; no Task was created.": (
+        "Введите CREATE точно; задача не создана."
+    ),
+    "Nmap Task created": "Задача Nmap создана",
+    "The Worker has not been started by this action.": "Worker не запускался этой операцией.",
+    "Nmap Task blocked by Scope or impact policy": (
+        "Задача Nmap заблокирована политикой Scope или воздействия"
+    ),
+    "Nmap Task could not be created": "Не удалось создать задачу Nmap",
+    "ready_for_analysis": "Готова к анализу",
+    "needs_prerequisites": "Не хватает предпосылок",
+    "incompatible_entry_point": "Несовместимая начальная точка",
+    "profile_incompatible": "Несовместимый профиль тестирования",
+    "impact_profile_blocked": "Заблокировано профилем воздействия",
 }
 class OperatorWorkspaceApp(App[None]):
     """Native terminal workspace; workflows are migrated screen by screen."""
