@@ -1860,3 +1860,16 @@ Order/dependency: finish UX-CLI-1 through UX-CLI-6 and establish full feature pa
 
 **Permanent rule after UX-CLI-6:** every subsequent product/Core capability is developed for the explicit CLI and Textual TUI in the same iteration, through shared Application Services/Core. There is no CLI-only backlog and no TUI follow-up phase. Tests must cover both interfaces and cross-interface state/result parity. Existing capabilities changed by a new feature or fix must also be regression-tested in both interfaces.
 
+
+
+### Native Textual Project and Engagement workflows — 2026-12-08
+
+- [x] Add Project archive action backed by the shared storage lifecycle API; preserve the storage rule that every active Engagement must be closed before its Project can be archived.
+- [x] Clear the persisted active workspace context after a successful Project archive; retain the active context when archival is rejected.
+- [x] Add Engagement listing, creation, selection, and close actions to the Textual workspace.
+- [x] Route Project and Engagement selection through the shared `WorkspaceContextService`, retaining its Project ownership validation.
+- [x] Add Pilot regression coverage for Project creation/selection, archive success and rejection, Engagement creation, selection, and closure.
+- [ ] Verify the complete Textual lifecycle workflow in CI and qualify keyboard navigation/resizing on Windows and Kali.
+- [ ] Continue UX-CLI-1 with full Project/Engagement detail and editing workflows; Scope, Assets, Evidence, Findings, and all remaining screens are not yet migrated.
+
+UX-CLI-1 remains in progress. The presence of navigation entries or placeholder notices does not count as feature parity.

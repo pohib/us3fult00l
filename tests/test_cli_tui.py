@@ -11,16 +11,42 @@ from vre.cli.tui import OperatorWorkspaceApp
 class _ContextService:
     def __init__(self) -> None:
         self.project = None
+        self.engagement = None
+        self.clear_calls = 0
 
     def restore(self):
-        return SimpleNamespace(project=self.project, engagement=None, notice=None)
+        return SimpleNamespace(
+            project=self.project,
+            engagement=self.engagement,
+            notice=None,
+        )
 
     def select(self, project_id, engagement_id):
-        del engagement_id
         self.project = SimpleNamespace(
-            project_id=project_id, name="Pilot project", status="active", description=""
+            project_id=project_id,
+            name="Pilot project",
+            status="active",
+            description="",
         )
-        return SimpleNamespace(project=self.project, engagement=None)
+        self.engagement = (
+            SimpleNamespace(
+                engagement_id=engagement_id,
+                name="Pilot engagement",
+                status="active",
+                objective="Validate the environment",
+            )
+            if engagement_id
+            else None
+        )
+        return SimpleNamespace(
+            project=self.project,
+            engagement=self.engagement,
+        )
+
+    def clear(self):
+        self.clear_calls += 1
+        self.project = None
+        self.engagement = None
 
 
 def test_textual_workspace_navigation_and_project_creation() -> None:
@@ -30,7 +56,10 @@ def test_textual_workspace_navigation_and_project_creation() -> None:
 
         def create(name, description):
             project = SimpleNamespace(
-                project_id="project-1", name=name, status="active", description=description
+                project_id="project-1",
+                name=name,
+                status="active",
+                description=description,
             )
             projects.append(project)
             return project
@@ -79,7 +108,6 @@ def test_textual_project_form_requires_a_name() -> None:
     asyncio.run(scenario())
 
 
-
 def test_textual_project_row_selection_persists_active_context() -> None:
     async def scenario() -> None:
         context = _ContextService()
@@ -105,5 +133,135 @@ def test_textual_project_row_selection_persists_active_context() -> None:
             assert app.active_project.project_id == "existing-project"
             assert context.project.project_id == "existing-project"
             assert app.notice == "Selected project: Existing project"
+
+    asyncio.run(scenario())
+
+
+def test_textual_project_archive_clears_active_context() -> None:
+    async def scenario() -> None:
+        context = _ContextService()
+        archived = []
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            project_status_setter=lambda project_id, status: archived.append(
+                (project_id, status)
+            ),
+        )
+        async with app.run_test() as pilot:
+            app._select_project("project-1")
+            await pilot.pause()
+            await pilot.click("#nav-projects")
+            await pilot.click("#project-archive")
+            await pilot.pause()
+            assert archived == [("project-1", "archived")]
+            assert context.clear_calls == 1
+            assert app.active_project is None
+            assert app.active_engagement is None
+            assert app.notice == "Archived project: Pilot project"
+
+    asyncio.run(scenario())
+
+
+def test_textual_project_archive_preserves_context_when_engagements_block_it() -> None:
+    async def scenario() -> None:
+        context = _ContextService()
+
+        def reject_archive(_project_id, _status):
+            raise ValueError("Project has active Engagements.")
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            project_status_setter=reject_archive,
+        )
+        async with app.run_test() as pilot:
+            app._select_project("project-1")
+            await pilot.pause()
+            await pilot.click("#nav-projects")
+            await pilot.click("#project-archive")
+            await pilot.pause()
+            assert context.clear_calls == 0
+            assert app.active_project is not None
+            assert app.notice == (
+                "Project could not be archived: Project has active Engagements."
+            )
+
+    asyncio.run(scenario())
+
+
+def test_textual_engagement_creation_requires_active_project_and_selects_new_record() -> None:
+    async def scenario() -> None:
+        context = _ContextService()
+        created = []
+
+        def create(project_id, name, objective):
+            engagement = SimpleNamespace(
+                engagement_id="engagement-1",
+                name=name,
+                status="active",
+                objective=objective,
+            )
+            created.append((project_id, name, objective))
+            return engagement
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            engagement_creator=create,
+        )
+        async with app.run_test() as pilot:
+            await pilot.click("#nav-engagements")
+            await pilot.click("#engagement-new")
+            await pilot.pause()
+            assert app.notice == (
+                "Select a Project before creating an Engagement."
+            )
+            app._select_project("project-1")
+            await pilot.pause()
+            await pilot.click("#engagement-new")
+            await pilot.click("#engagement-name")
+            await pilot.press("P", "i", "l", "o", "t", "space", "e", "n", "g")
+            await pilot.click("#engagement-objective")
+            await pilot.press("V", "a", "l", "i", "d", "a", "t", "e")
+            await pilot.click("#engagement-save")
+            await pilot.pause()
+            assert created == [
+                ("project-1", "Pilot eng", "Validate")
+            ]
+            assert app.active_engagement is not None
+            assert app.active_engagement.engagement_id == "engagement-1"
+            assert context.engagement.engagement_id == "engagement-1"
+            assert app.notice == "Created and selected engagement: Pilot eng"
+
+    asyncio.run(scenario())
+
+
+def test_textual_engagement_close_clears_only_engagement_context() -> None:
+    async def scenario() -> None:
+        context = _ContextService()
+        closed = []
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            engagement_status_setter=lambda engagement_id, status: closed.append(
+                (engagement_id, status)
+            ),
+        )
+        async with app.run_test() as pilot:
+            app._select_project("project-1")
+            app._select_engagement("engagement-1")
+            await pilot.pause()
+            await pilot.click("#nav-engagements")
+            await pilot.click("#engagement-close")
+            await pilot.pause()
+            assert closed == [("engagement-1", "closed")]
+            assert app.active_project is not None
+            assert app.active_engagement is None
+            assert context.project.project_id == "project-1"
+            assert context.engagement is None
+            assert app.notice == "Closed engagement: Pilot engagement"
 
     asyncio.run(scenario())

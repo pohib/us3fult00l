@@ -14,7 +14,14 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static
 
 from vre.application.context import WorkspaceContextService
-from vre.storage import create_project, list_projects
+from vre.storage import (
+    create_engagement,
+    create_project,
+    list_engagements,
+    list_projects,
+    set_engagement_status,
+    set_project_status,
+)
 
 
 class OperatorWorkspaceApp(App[None]):
@@ -34,18 +41,18 @@ class OperatorWorkspaceApp(App[None]):
     }
     #sidebar Button { width: 100%; margin-bottom: 1; }
     #main { width: 1fr; height: 1fr; padding: 1 2; }
-    #dashboard-view, #projects-view { height: 1fr; }
     .section-title { text-style: bold; color: $accent; margin-bottom: 1; }
     #context { color: $text-muted; margin-bottom: 1; }
-    #project-table { height: 1fr; min-height: 5; }
-    #project-form {
+    #dashboard-view, #projects-view, #engagements-view { height: 1fr; }
+    #project-table, #engagement-table { height: 1fr; min-height: 5; }
+    .editor {
         border: round $accent;
         padding: 1;
         height: auto;
         margin-top: 1;
     }
-    #project-form Input { margin-bottom: 1; }
-    #project-form Button { width: 1fr; }
+    .editor Input { margin-bottom: 1; }
+    .editor Button { width: 1fr; }
     .hidden { display: none; }
     """
 
@@ -53,6 +60,7 @@ class OperatorWorkspaceApp(App[None]):
         ("q", "quit", "Quit"),
         ("d", "show_dashboard", "Dashboard"),
         ("p", "show_projects", "Projects"),
+        ("e", "show_engagements", "Engagements"),
     ]
 
     def __init__(
@@ -61,13 +69,30 @@ class OperatorWorkspaceApp(App[None]):
         context_service: Any | None = None,
         project_loader: Callable[[], Sequence[Any]] | None = None,
         project_creator: Callable[[str, str | None], Any] | None = None,
+        project_status_setter: Callable[[str, str], None] | None = None,
+        engagement_loader: Callable[[str], Sequence[Any]] | None = None,
+        engagement_creator: Callable[[str, str, str], Any] | None = None,
+        engagement_status_setter: Callable[[str, str], None] | None = None,
     ) -> None:
         super().__init__()
         self.context_service = context_service or WorkspaceContextService()
         self.project_loader = project_loader or list_projects
         self.project_creator = project_creator or create_project
+        self.project_status_setter = project_status_setter or set_project_status
+        self.engagement_loader = engagement_loader or (
+            lambda project_id: list_engagements(project_id=project_id)
+        )
+        self.engagement_creator = engagement_creator or (
+            lambda project_id, name, objective: create_engagement(
+                project_id, name, objective=objective
+            )
+        )
+        self.engagement_status_setter = (
+            engagement_status_setter or set_engagement_status
+        )
         self.active_project: Any | None = None
         self.active_engagement: Any | None = None
+        self.selected_engagement_id: str | None = None
         self.notice = ""
 
     def compose(self) -> ComposeResult:
@@ -101,22 +126,77 @@ class OperatorWorkspaceApp(App[None]):
                         id="project-details",
                     )
                     yield DataTable(id="project-table")
-                    yield Button("＋ New project", id="project-new", variant="primary")
-                    with Vertical(id="project-form", classes="hidden"):
+                    with Horizontal():
+                        yield Button(
+                            "＋ New project", id="project-new", variant="primary"
+                        )
+                        yield Button(
+                            "Archive active project",
+                            id="project-archive",
+                            variant="warning",
+                        )
+                    with Vertical(id="project-form", classes="editor hidden"):
                         yield Input(placeholder="Project name", id="project-name")
-                        yield Input(placeholder="Description (optional)", id="project-description")
+                        yield Input(
+                            placeholder="Description (optional)",
+                            id="project-description",
+                        )
                         with Horizontal():
-                            yield Button("Create project", id="project-save", variant="success")
+                            yield Button(
+                                "Create project", id="project-save", variant="success"
+                            )
                             yield Button("Cancel", id="project-cancel")
+                with Vertical(id="engagements-view", classes="hidden"):
+                    yield Label("Engagements", classes="section-title")
+                    yield Static(
+                        "Select an engagement to activate it. A Project must be active.",
+                        id="engagement-details",
+                    )
+                    yield DataTable(id="engagement-table")
+                    with Horizontal():
+                        yield Button(
+                            "＋ New engagement",
+                            id="engagement-new",
+                            variant="primary",
+                        )
+                        yield Button(
+                            "Close active engagement",
+                            id="engagement-close",
+                            variant="warning",
+                        )
+                    with Vertical(
+                        id="engagement-form", classes="editor hidden"
+                    ):
+                        yield Input(
+                            placeholder="Engagement name", id="engagement-name"
+                        )
+                        yield Input(
+                            placeholder="Objective (optional)",
+                            id="engagement-objective",
+                        )
+                        with Horizontal():
+                            yield Button(
+                                "Create engagement",
+                                id="engagement-save",
+                                variant="success",
+                            )
+                            yield Button(
+                                "Cancel", id="engagement-cancel"
+                            )
                 yield Static("", id="workspace-notice")
         yield Footer()
 
     def on_mount(self) -> None:
-        table = self.query_one("#project-table", DataTable)
-        table.add_columns("Project", "Status", "Description")
+        self.query_one("#project-table", DataTable).add_columns(
+            "Project", "Status", "Description"
+        )
+        self.query_one("#engagement-table", DataTable).add_columns(
+            "Engagement", "Status", "Objective"
+        )
         self._restore_context()
         self._refresh_dashboard()
         self._refresh_projects()
+        self._refresh_engagements()
 
     def _restore_context(self) -> None:
         try:
@@ -137,7 +217,10 @@ class OperatorWorkspaceApp(App[None]):
 
     def _update_context_label(self) -> None:
         project = getattr(self.active_project, "name", None) or "No project selected"
-        engagement = getattr(self.active_engagement, "name", None) or "No engagement selected"
+        engagement = (
+            getattr(self.active_engagement, "name", None)
+            or "No engagement selected"
+        )
         self.query_one("#context", Static).update(
             f"Active workspace  /  {project}  /  {engagement}"
         )
@@ -162,10 +245,34 @@ class OperatorWorkspaceApp(App[None]):
                 key=str(project.project_id),
             )
 
+    def _refresh_engagements(self) -> None:
+        table = self.query_one("#engagement-table", DataTable)
+        table.clear()
+        if self.active_project is None:
+            self.query_one("#engagement-details", Static).update(
+                "Select a Project before managing its Engagements."
+            )
+            return
+        for engagement in self.engagement_loader(
+            str(self.active_project.project_id)
+        ):
+            table.add_row(
+                engagement.name,
+                str(engagement.status),
+                engagement.objective or "—",
+                key=str(engagement.engagement_id),
+            )
+        self.query_one("#engagement-details", Static).update(
+            f"Project: {self.active_project.name}\n"
+            "Select an engagement row to activate it."
+        )
+
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
-        """Selecting a Project row switches the shared active workspace context."""
+        """Selecting a row changes the shared Project or Engagement context."""
         if event.data_table.id == "project-table":
             self._select_project(str(event.row_key.value))
+        elif event.data_table.id == "engagement-table":
+            self._select_engagement(str(event.row_key.value))
 
     def _select_project(self, project_id: str) -> None:
         try:
@@ -175,19 +282,42 @@ class OperatorWorkspaceApp(App[None]):
             return
         self.active_project = selected.project
         self.active_engagement = selected.engagement
+        self.selected_engagement_id = None
         self._update_context_label()
         self.query_one("#project-details", Static).update(
             f"{selected.project.name}  ·  {selected.project.status}\n"
             f"{selected.project.description or 'No description'}"
         )
         self._refresh_dashboard()
+        self._refresh_engagements()
         self._set_notice(f"Selected project: {selected.project.name}")
+
+    def _select_engagement(self, engagement_id: str) -> None:
+        if self.active_project is None:
+            self._set_notice("Select a Project before selecting an Engagement.")
+            return
+        try:
+            selected = self.context_service.select(
+                str(self.active_project.project_id), engagement_id
+            )
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"Engagement could not be selected: {exc}")
+            return
+        self.active_project = selected.project
+        self.active_engagement = selected.engagement
+        self.selected_engagement_id = str(selected.engagement.engagement_id)
+        self._update_context_label()
+        self._refresh_dashboard()
+        self._set_notice(f"Selected engagement: {selected.engagement.name}")
 
     def _show_view(self, view: str) -> None:
         self.query_one("#dashboard-view").display = view == "dashboard"
         self.query_one("#projects-view").display = view == "projects"
+        self.query_one("#engagements-view").display = view == "engagements"
         for button in self.query("#sidebar Button"):
-            button.variant = "primary" if button.id == f"nav-{view}" else "default"
+            button.variant = (
+                "primary" if button.id == f"nav-{view}" else "default"
+            )
 
     def action_show_dashboard(self) -> None:
         self._show_view("dashboard")
@@ -196,12 +326,18 @@ class OperatorWorkspaceApp(App[None]):
         self._show_view("projects")
         self._refresh_projects()
 
+    def action_show_engagements(self) -> None:
+        self._show_view("engagements")
+        self._refresh_engagements()
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
         button_id = event.button.id
         if button_id == "nav-dashboard":
             self.action_show_dashboard()
         elif button_id == "nav-projects":
             self.action_show_projects()
+        elif button_id == "nav-engagements":
+            self.action_show_engagements()
         elif button_id == "project-new":
             self.query_one("#project-form").remove_class("hidden")
             self.query_one("#project-name", Input).focus()
@@ -209,6 +345,16 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#project-form").add_class("hidden")
         elif button_id == "project-save":
             self._create_project()
+        elif button_id == "project-archive":
+            self._archive_active_project()
+        elif button_id == "engagement-new":
+            self._show_engagement_form()
+        elif button_id == "engagement-cancel":
+            self.query_one("#engagement-form").add_class("hidden")
+        elif button_id == "engagement-save":
+            self._create_engagement()
+        elif button_id == "engagement-close":
+            self._close_active_engagement()
         elif button_id and button_id.startswith("nav-"):
             section = button_id.removeprefix("nav-").replace("-", " ").title()
             self._set_notice(
@@ -230,13 +376,108 @@ class OperatorWorkspaceApp(App[None]):
             return
         self.active_project = selected.project
         self.active_engagement = selected.engagement
+        self.selected_engagement_id = None
         self._update_context_label()
         self.query_one("#project-name", Input).value = ""
         self.query_one("#project-description", Input).value = ""
         self.query_one("#project-form").add_class("hidden")
         self._set_notice(f"Created and selected project: {project.name}")
         self._refresh_projects()
+        self._refresh_engagements()
         self._refresh_dashboard()
+
+    def _archive_active_project(self) -> None:
+        if self.active_project is None:
+            self._set_notice("Select a Project before archiving it.")
+            return
+        project_id = str(self.active_project.project_id)
+        try:
+            self.project_status_setter(project_id, "archived")
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"Project could not be archived: {exc}")
+            return
+        try:
+            self.context_service.clear()
+        except (OSError, ValueError) as exc:
+            self._set_notice(
+                f"Project archived, but the saved workspace context could not "
+                f"be cleared: {exc}"
+            )
+            return
+        project_name = self.active_project.name
+        self.active_project = None
+        self.active_engagement = None
+        self.selected_engagement_id = None
+        self._update_context_label()
+        self._refresh_projects()
+        self._refresh_engagements()
+        self._refresh_dashboard()
+        self._set_notice(f"Archived project: {project_name}")
+
+    def _show_engagement_form(self) -> None:
+        if self.active_project is None:
+            self._set_notice("Select a Project before creating an Engagement.")
+            return
+        if str(self.active_project.status) != "active":
+            self._set_notice("An Engagement can only be created in an active Project.")
+            return
+        self.query_one("#engagement-form").remove_class("hidden")
+        self.query_one("#engagement-name", Input).focus()
+
+    def _create_engagement(self) -> None:
+        if self.active_project is None:
+            self._set_notice("Select a Project before creating an Engagement.")
+            return
+        name = self.query_one("#engagement-name", Input).value.strip()
+        objective = self.query_one("#engagement-objective", Input).value.strip()
+        if not name:
+            self._set_notice("Engagement name is required.")
+            self.query_one("#engagement-name", Input).focus()
+            return
+        try:
+            engagement = self.engagement_creator(
+                str(self.active_project.project_id), name, objective
+            )
+            selected = self.context_service.select(
+                str(self.active_project.project_id),
+                str(engagement.engagement_id),
+            )
+        except (OSError, ValueError) as exc:
+            self._set_notice(
+                f"Engagement could not be created or selected: {exc}"
+            )
+            return
+        self.active_project = selected.project
+        self.active_engagement = selected.engagement
+        self.selected_engagement_id = str(selected.engagement.engagement_id)
+        self.query_one("#engagement-name", Input).value = ""
+        self.query_one("#engagement-objective", Input).value = ""
+        self.query_one("#engagement-form").add_class("hidden")
+        self._update_context_label()
+        self._refresh_engagements()
+        self._refresh_dashboard()
+        self._set_notice(f"Created and selected engagement: {engagement.name}")
+
+    def _close_active_engagement(self) -> None:
+        if self.active_project is None or self.active_engagement is None:
+            self._set_notice("Select an active Engagement before closing it.")
+            return
+        engagement_id = str(self.active_engagement.engagement_id)
+        project_id = str(self.active_project.project_id)
+        engagement_name = self.active_engagement.name
+        try:
+            self.engagement_status_setter(engagement_id, "closed")
+            selected = self.context_service.select(project_id, None)
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"Engagement could not be closed: {exc}")
+            return
+        self.active_project = selected.project
+        self.active_engagement = None
+        self.selected_engagement_id = None
+        self._update_context_label()
+        self._refresh_engagements()
+        self._refresh_dashboard()
+        self._set_notice(f"Closed engagement: {engagement_name}")
 
 
 def run_textual_workspace() -> None:
