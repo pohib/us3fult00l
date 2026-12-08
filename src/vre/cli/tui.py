@@ -392,7 +392,6 @@ _RU = {
         "Введите CREATE точно; задача не создана."
     ),
     "Nmap Task created": "Задача Nmap создана",
-    "The Worker has not been started by this action.": "Worker не запускался этой операцией.",
     "Nmap Task blocked by Scope or impact policy": (
         "Задача Nmap заблокирована политикой Scope или воздействия"
     ),
