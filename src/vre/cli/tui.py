@@ -1322,6 +1322,10 @@ class OperatorWorkspaceApp(App[None]):
         for selector in self.query(Select):
             if selector.expanded:
                 selector.expanded = False
+        try:
+            active_screen = self.screen
+        except ScreenStackError:
+            return
         while type(active_screen).__name__ == "CommandPalette":
             self.pop_screen()
             try:
@@ -1603,13 +1607,13 @@ class OperatorWorkspaceApp(App[None]):
             self._render_engagement_details(self.active_project, self.active_engagement)
         # Updating options can affect Select's overlay state. Use the same
         # widget-aware dismissal path after all option and workspace refreshes.
+        for selector in self.query(Select):
+            if selector.expanded:
+                selector.expanded = False
         try:
             refreshed_screen = self.screen
         except ScreenStackError:
             return
-        for selector in self.query(Select):
-            if selector.expanded:
-                selector.expanded = False
         if type(refreshed_screen).__name__ == "CommandPalette":
             self.pop_screen()
 
