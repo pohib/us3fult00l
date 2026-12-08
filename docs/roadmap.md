@@ -1871,6 +1871,7 @@ Order/dependency: finish UX-CLI-1 through UX-CLI-6 and establish full feature pa
 - [x] Add Pilot regression coverage for Project creation/selection, archive success and rejection, Engagement creation, selection, and closure.
 - [ ] Verify the complete Textual lifecycle workflow in CI and qualify keyboard navigation/resizing on Windows and Kali.
 - [x] Add metadata editing for active Projects and Engagements to Textual forms, backed by shared PostgreSQL storage APIs; preserve Project/Engagement lifecycle, scope, stealth strategy, and immutable strategy history.
+- [x] Restore the selected Engagement ID together with the active Project/Engagement context, so edit/navigation workflows retain the same active campaign after application restart.
 - [ ] Verify Project/Engagement editing and persistence regression coverage in CI; Scope, Assets, Evidence, Findings, and all remaining screens are not yet migrated.
 - [x] Add a persistent English/Russian language preference to the Textual workspace Settings screen; keep the conventional CLI language independent.
 - [x] Apply runtime language changes to workspace navigation, Dashboard/Projects/Engagements headings, Engagement configuration labels and selector options, table status values, and supported validation/error notices without changing persisted enum values.
