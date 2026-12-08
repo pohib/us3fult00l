@@ -2248,3 +2248,14 @@ def test_new_admin_selects_remain_interactive_after_language_change(tmp_path) ->
             }
 
     asyncio.run(scenario())
+
+
+def test_aptt_tui_uses_red_team_visual_system() -> None:
+    css = OperatorWorkspaceApp.CSS
+    assert "background: #0B0D12" in css
+    assert "#651B2A" in css
+    assert "#A83A50" in css
+    assert "#E5A0AD" in css
+    assert "#sidebar Button.-primary" in css
+    assert "DataTable > .datatable--cursor" in css
+    assert "Input:focus, Select:focus" in css

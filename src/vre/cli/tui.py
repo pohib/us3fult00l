@@ -637,7 +637,90 @@ class OperatorWorkspaceApp(App[None]):
     TITLE = "APTT Operator Workspace"
     SUB_TITLE = "Assessment operations"
     CSS = """
-    Screen { background: $surface; }
+    /* APTT Red Team visual system — graphite surfaces and restrained crimson focus. */
+    Screen { background: #0B0D12; color: #E8E6E8; }
+    Header { background: #15151B; color: #F1ECEE; }
+    Header .header--title { color: #F1ECEE; text-style: bold; }
+    Footer { background: #111116; color: #A7A1A7; }
+    Footer > .footer--key { background: #651B2A; color: #FFF4F5; }
+    Footer > .footer--description { color: #C5BEC3; }
+    #workspace { height: 1fr; }
+    #sidebar {
+        background: #111116;
+        border: round #393039;
+        padding: 1;
+    }
+    #sidebar > Label { color: #D7C8CD; }
+    #sidebar Button {
+        width: 100%;
+        min-height: 3;
+        margin-bottom: 1;
+        background: #1A191F;
+        color: #C9C4C9;
+        border: tall #302B32;
+        text-align: left;
+    }
+    #sidebar Button:hover {
+        background: #302027;
+        color: #FFF0F2;
+        border: tall #743044;
+    }
+    #sidebar Button:focus {
+        border: tall #A83A50;
+        color: #FFFFFF;
+    }
+    #sidebar Button.-primary {
+        background: #651B2A;
+        color: #FFF4F5;
+        border: tall #A83A50;
+        text-style: bold;
+    }
+    #main { width: 1fr; height: 1fr; padding: 1 2; overflow-y: auto; }
+    .section-title {
+        text-style: bold;
+        color: #E5A0AD;
+        margin-bottom: 1;
+    }
+    #context {
+        color: #B5AEB4;
+        background: #15151B;
+        border: round #393039;
+        margin-bottom: 1;
+        padding: 0 1;
+        min-height: 3;
+    }
+    #workspace-notice {
+        border: round #8A3548;
+        background: #21151B;
+        color: #F0DDE1;
+        padding: 0 1;
+        min-height: 3;
+        margin-top: 1;
+    }
+    Button {
+        background: #242128;
+        color: #E4DFE3;
+        border: round #49414A;
+    }
+    Button:hover { background: #38232B; border: round #874052; }
+    Button:focus { border: round #B0445A; }
+    Button.-primary {
+        background: #651B2A;
+        color: #FFF4F5;
+        border: round #A83A50;
+        text-style: bold;
+    }
+    Button.-success { background: #17452F; border: round #347A55; color: #E4F6EA; }
+    Button.-warning { background: #50391B; border: round #9B7134; color: #FFF0D5; }
+    Input, Select {
+        background: #17161C;
+        color: #E8E3E7;
+        border: round #49414A;
+    }
+    Input:focus, Select:focus {
+        border: round #A83A50;
+    }
+    .section-title { text-style: bold; color: #E5A0AD; margin-bottom: 1; }
     #workspace { height: 1fr; }
     #sidebar {
         width: 29;
