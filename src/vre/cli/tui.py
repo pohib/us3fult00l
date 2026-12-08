@@ -27,6 +27,9 @@ _RU = {
     "Scope": "Область тестирования", "Assets & Evidence": "Активы и доказательства",
     "Findings": "Уязвимости", "Core Planner": "Планировщик", "Tasks": "Задачи",
     "Task Manager": "Менеджер задач", "Refresh queue": "Обновить очередь",
+    "All statuses": "Все статусы", "Queue overview": "Состояние очереди",
+    "Task result": "Результат задачи", "Payload": "Данные события",
+    "Started": "Начата", "Finished": "Завершена", "Updated": "Обновлена",
     "Select a Task": "Выберите задачу", "Select an action": "Выберите действие",
     "Apply action": "Применить действие", "Start manually": "Запустить вручную",
     "Approve": "Одобрить", "Cancel": "Отменить", "Retry": "Повторить",
@@ -43,6 +46,10 @@ _RU = {
     "blocked": "Заблокирована",
     "Worker": "Исполнитель",
     "Lease expires": "Аренда до",
+    "awaiting_operator": "Ожидает оператора", "awaiting_approval": "Ожидает подтверждения",
+    "queued": "В очереди", "running": "Выполняется",
+    "cancellation_requested": "Запрошена отмена", "succeeded": "Успешно",
+    "failed": "Ошибка", "cancelled": "Отменена", "blocked": "Заблокирована",
     "Heartbeat": "Последний сигнал",
     "Error": "Ошибка",
     "Input": "Входные данные",
@@ -562,7 +569,13 @@ class OperatorWorkspaceApp(App[None]):
         min-height: 1;
     }
     #planner-preview-details, #planner-task-results, #planner-review-history,
-    #tools-details, #tasks-intro, #tasks-detail, #tasks-events, #tasks-artifacts {
+    #tools-details, #tasks-intro, #tasks-overview, #tasks-detail, #tasks-result,
+    #tasks-result {
+        border: round $success;
+        background: $surface;
+        min-height: 3;
+    }
+    #tasks-events, #tasks-artifacts {
         border: round $secondary;
         padding: 1;
         margin-top: 1;
@@ -581,6 +594,12 @@ class OperatorWorkspaceApp(App[None]):
     }
     #tasks-toolbar { height: auto; align: center middle; }
     #tasks-select { width: 1fr; }
+    #tasks-overview {
+        border: round $primary;
+        background: $surface;
+        min-height: 3;
+    }
+    #tasks-status-filter { width: 28; }
     #tasks-detail {
         border: round $accent;
         background: $surface;
@@ -1449,7 +1468,18 @@ class OperatorWorkspaceApp(App[None]):
                     yield Static(self._tr(
                         "Engagement-scoped task queue. Dispatch remains Worker-controlled."
                     ), id="tasks-intro")
+                    yield Static("", id="tasks-overview")
                     with Horizontal(id="tasks-toolbar"):
+                        yield Select(
+                            [(self._tr("All statuses"), "all"),
+                             (self._tr("awaiting_operator"), "awaiting_operator"),
+                             (self._tr("awaiting_approval"), "awaiting_approval"),
+                             (self._tr("queued"), "queued"), (self._tr("running"), "running"),
+                             (self._tr("cancellation_requested"), "cancellation_requested"),
+                             (self._tr("succeeded"), "succeeded"), (self._tr("failed"), "failed"),
+                             (self._tr("cancelled"), "cancelled"), (self._tr("blocked"), "blocked")],
+                            value="all", allow_blank=False, id="tasks-status-filter",
+                        )
                         yield Select(
                             [],
                             allow_blank=True,
@@ -1462,6 +1492,7 @@ class OperatorWorkspaceApp(App[None]):
                             variant="primary",
                         )
                     yield Static("", id="tasks-detail")
+                    yield Static("", id="tasks-result")
                     with Horizontal():
                         yield Select(
                             [(self._tr("Approve"), "approve"),
@@ -2406,6 +2437,8 @@ class OperatorWorkspaceApp(App[None]):
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "tasks-select" and event.value is not Select.NULL:
             self._show_task_details(str(event.value))
+        elif event.select.id == "tasks-status-filter":
+            self._refresh_tasks()
         elif event.select.id == "planner-operation":
             self._configure_planner_operation()
         elif (
@@ -2488,22 +2521,46 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#tasks-artifacts", Static).update("")
             return
         try:
+            from vre.core.tasks import TaskStatus
+
             tasks = self.task_loader(engagement_id, limit=200)
+            counts = {status.value: 0 for status in TaskStatus}
+            for task in tasks:
+                counts[task.status.value] = counts.get(task.status.value, 0) + 1
+            self.query_one("#tasks-overview", Static).update(
+                f"{self._tr('Queue overview')} · {len(tasks)}\n"
+                + "  ".join(
+                    f"{self._tr(status)}: {count}"
+                    for status, count in counts.items() if count
+                )
+            )
+            filter_value = self.query_one("#tasks-status-filter", Select).value
+            visible_tasks = [
+                task for task in tasks
+                if filter_value in (Select.NULL, "all")
+                or task.status.value == str(filter_value)
+            ]
             options = [
-                (f"{task.task_type} · {task.target} · {task.status.value}",
-                 task.task_id)
-                for task in tasks
+                (f"{task.task_type} · {task.target} · "
+                 f"{self._tr(task.status.value)} · #{task.attempt}", task.task_id)
+                for task in visible_tasks
             ]
             self._set_select_options_preserving_value(select, options)
             if options:
-                selected = (str(select.value) if select.value is not Select.NULL
-                            else options[0][1])
+                available_ids = {option[1] for option in options}
+                selected = (
+                    str(select.value)
+                    if select.value is not Select.NULL and str(select.value) in available_ids
+                    else options[0][1]
+                )
                 self._show_task_details(selected)
             else:
                 self.selected_task_id = None
                 self.query_one("#tasks-detail", Static).update(
-                    self._tr("No Tasks exist in this Engagement.")
+                    self._tr("No Tasks match the selected status filter.")
+                    if tasks else self._tr("No Tasks exist in this Engagement.")
                 )
+                self.query_one("#tasks-result", Static).update("")
                 self.query_one("#tasks-events", Static).update("")
                 self.query_one("#tasks-artifacts", Static).update("")
         except (OSError, RuntimeError, ValueError) as exc:
@@ -2531,14 +2588,38 @@ class OperatorWorkspaceApp(App[None]):
         ]
         if task.error:
             detail_lines.append(f"{self._tr('Error')}: {task.error}")
-        detail_lines.append(f"{self._tr('Input')}: {task.input}")
+        detail_lines.extend([
+            f"{self._tr('Started')}: {task.started_at or '—'}",
+            f"{self._tr('Finished')}: {task.finished_at or '—'}",
+            f"{self._tr('Updated')}: {task.updated_at}",
+            f"{self._tr('Input')}: {task.input}",
+        ])
         self.query_one("#tasks-detail", Static).update("\n".join(detail_lines))
-        events = self.task_events_loader(task_id, limit=100)
+        self.query_one("#tasks-result", Static).update(
+            f"{self._tr('Task result')}\n{task.result if task.result is not None else '—'}"
+        )
+        events = self.task_events_loader(task_id, limit=200)
         self.query_one("#tasks-events", Static).update("\n".join(
-            f"{event.created_at} · {event.event_type} · "
-            f"{event.from_status or '—'} → {event.to_status} · {event.actor}"
+            f"#{event.event_id} · {event.created_at} · {event.event_type}\n"
+            f"{event.from_status or '—'} → {event.to_status} · {event.actor}\n"
+            f"{self._tr('Payload')}: {event.payload}"
             for event in events
         ) or self._tr("No task events."))
+        from vre.core.tasks import TaskAction, TaskStatus
+
+        allowed_actions = {
+            TaskStatus.AWAITING_OPERATOR: [TaskAction.OPERATOR_START, TaskAction.CANCEL],
+            TaskStatus.AWAITING_APPROVAL: [TaskAction.APPROVE, TaskAction.CANCEL],
+            TaskStatus.QUEUED: [TaskAction.CANCEL],
+            TaskStatus.RUNNING: [TaskAction.CANCEL],
+            TaskStatus.FAILED: [TaskAction.RETRY, TaskAction.CANCEL],
+        }.get(task.status, [])
+        action_select = self.query_one("#tasks-action", Select)
+        self._set_select_options_preserving_value(
+            action_select,
+            [(self._tr(action.value), action.value) for action in allowed_actions],
+        )
+        self.query_one("#tasks-apply", Button).disabled = not allowed_actions
         artifacts = self.task_artifacts_loader(task_id)
         self.query_one("#tasks-artifacts", Static).update("\n".join(
             f"{item.get('name') or item.get('artifact_id')} · "
