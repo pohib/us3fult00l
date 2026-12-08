@@ -3106,7 +3106,9 @@ class OperatorWorkspaceApp(App[None]):
         import platform
         import shutil
         import sys
+
         from sqlalchemy.exc import SQLAlchemyError
+
         table = self.query_one("#diagnostics-table", DataTable)
         table.clear()
         try:
