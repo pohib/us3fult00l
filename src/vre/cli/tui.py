@@ -241,6 +241,9 @@ class OperatorWorkspaceApp(App[None]):
         finding_events_loader: Callable[[str, str], Sequence[Any]] | None = None,
         recommendation_loader: Callable[[str], Sequence[Any]] | None = None,
         recommendation_status_updater: Callable[..., Any] | None = None,
+        report_importer: Callable[..., Any] | None = None,
+        report_loader: Callable[..., Sequence[Any]] | None = None,
+        report_detail_loader: Callable[[int], Any] | None = None,
     ) -> None:
         super().__init__()
         from vre.application.context import WorkspaceContextService
@@ -267,7 +270,10 @@ class OperatorWorkspaceApp(App[None]):
             list_finding_events,
             get_engagement_recommendations,
             update_recommendation_status,
+            list_reports,
+            get_report,
         )
+        from vre.application.assessment import import_scan_report_file
         from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
 
         self.context_service = context_service or WorkspaceContextService()
@@ -287,6 +293,9 @@ class OperatorWorkspaceApp(App[None]):
         self.finding_events_loader = finding_events_loader or list_finding_events
         self.recommendation_loader = recommendation_loader or get_engagement_recommendations
         self.recommendation_status_updater = recommendation_status_updater or update_recommendation_status
+        self.report_importer = report_importer or import_scan_report_file
+        self.report_loader = report_loader or list_reports
+        self.report_detail_loader = report_detail_loader or get_report
         self._scope_action_type = ScopeAction
         self._scope_mode_type = ScopeMode
         self._scope_policy_type = ScopePolicy
@@ -515,6 +524,23 @@ class OperatorWorkspaceApp(App[None]):
                             yield Button(self._tr("Cancel"), id="asset-cancel")
                     yield Label(self._tr("Evidence observations"), classes="section-title")
                     yield DataTable(id="asset-evidence-table")
+                    yield Label("Scanner evidence artifacts", classes="section-title")
+                    with Horizontal():
+                        yield Input(placeholder="Path to scanner output file", id="evidence-file")
+                        yield Select(
+                            [(x.replace("_", " ").upper(), x) for x in (
+                                "auto", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml",
+                                "zap_xml", "nuclei_jsonl", "nuclei_json", "nuclei_text",
+                                "sarif", "trivy_json", "sqlmap_text", "whatweb_json",
+                                "masscan_json", "openvas_xml", "nikto_text", "burp_xml",
+                                "grype_json", "osv_scanner_json", "cyclonedx_json", "spdx_json",
+                            )],
+                            value="auto", allow_blank=False, id="evidence-format",
+                        )
+                        yield Button("Import artifact", id="evidence-import", variant="success")
+                    yield Static("Scanner imports are parsed locally; online enrichment is not run by this workflow.", id="evidence-import-note")
+                    yield DataTable(id="evidence-report-table")
+                    yield Static("", id="evidence-report-details")
                 with Vertical(id="findings-view", classes="hidden"):
                     yield Label(self._tr("Findings"), id="findings-title", classes="section-title")
                     yield Static(self._tr("Select a finding to inspect its lifecycle."), id="finding-details")
@@ -559,6 +585,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#scope-decisions-table", DataTable).add_columns("Target", "Action", "Decision", "Reason")
         self.query_one("#asset-table", DataTable).add_columns("Type", "Asset", "Observations", "Last observed")
         self.query_one("#asset-evidence-table", DataTable).add_columns("Source", "Reference", "Confidence", "Observed", "Created by")
+        self.query_one("#evidence-report-table", DataTable).add_columns("ID", "Imported", "Parser", "Findings", "Services", "CVEs")
         self.query_one("#finding-table", DataTable).add_columns("Severity", "Title", "Host", "Status", "Occurrences")
         self.query_one("#finding-events-table", DataTable).add_columns("From", "To", "Actor", "Note", "Created")
         self.query_one("#recommendation-table", DataTable).add_columns("Priority", "Objective", "Target", "Tool", "Status", "Seen")
@@ -694,6 +721,8 @@ class OperatorWorkspaceApp(App[None]):
             self._select_engagement(str(event.row_key.value))
         elif event.data_table.id == "asset-table":
             self._select_asset(str(event.row_key.value))
+        elif event.data_table.id == "evidence-report-table":
+            self._select_evidence_report(int(event.row_key.value))
         elif event.data_table.id == "finding-table":
             self._select_finding(str(event.row_key.value))
         elif event.data_table.id == "recommendation-table":
@@ -871,6 +900,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-value", Input).placeholder = self._tr("Asset value")
         self.query_one("#asset-display-name", Input).placeholder = self._tr("Display name (optional)")
         self.query_one("#asset-source", Input).placeholder = self._tr("Evidence source")
+        self.query_one("#evidence-file", Input).placeholder = self._tr("Path to scanner output file")
         self.query_one("#finding-note", Input).placeholder = self._tr("Audit note (optional)")
         # Keep the language selector's option model stable while handling its
         # own Changed event. Replacing its options here emits another Changed
@@ -969,6 +999,8 @@ class OperatorWorkspaceApp(App[None]):
                 self.query_one("#asset-value", Input).focus()
         elif button_id == "asset-save":
             self._add_asset_observation()
+        elif button_id == "evidence-import":
+            self._import_evidence_report()
         elif button_id == "asset-cancel":
             self.query_one("#asset-form").add_class("hidden")
         elif button_id == "finding-update":
@@ -1347,6 +1379,8 @@ class OperatorWorkspaceApp(App[None]):
         table = self.query_one("#asset-table", DataTable)
         table.clear()
         self.query_one("#asset-evidence-table", DataTable).clear()
+        self.query_one("#evidence-report-table", DataTable).clear()
+        self.query_one("#evidence-report-details", Static).update("")
         engagement_id = self._require_active_engagement()
         if engagement_id is None:
             self.query_one("#asset-details", Static).update(self._tr("No active Engagement"))
@@ -1356,6 +1390,12 @@ class OperatorWorkspaceApp(App[None]):
             table.add_row(
                 asset.asset_type, asset.canonical_value, str(item["observation_count"]),
                 str(item["latest_observed_at"] or "—"), key=str(asset.asset_id),
+            )
+        for report in self.report_loader(engagement_id=engagement_id):
+            self.query_one("#evidence-report-table", DataTable).add_row(
+                str(report["id"]), str(report["created_at"]), str(report["parser"]),
+                str(report["finding_count"]), str(report["service_count"]),
+                str(report["vulnerability_count"]), key=str(report["id"]),
             )
         if self.selected_asset_id:
             self._select_asset(self.selected_asset_id)
@@ -1413,6 +1453,58 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-form").add_class("hidden")
         self._refresh_assets()
         self._set_notice(f"Asset observation saved: {asset.canonical_value}")
+
+
+    def _import_evidence_report(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        input_path = self.query_one("#evidence-file", Input).value.strip()
+        if not input_path:
+            self._set_notice("Scanner artifact path is required.")
+            self.query_one("#evidence-file", Input).focus()
+            return
+        try:
+            report_id, report = self.report_importer(
+                input_path,
+                input_format=str(self.query_one("#evidence-format", Select).value),
+                engagement_id=engagement_id,
+                enrich=False,
+            )
+        except (OSError, UnicodeError, ValueError) as exc:
+            from vre.core.exceptions import ScanParseError
+            if isinstance(exc, ScanParseError):
+                self._set_notice(f"Scanner artifact could not be parsed: {exc}")
+            else:
+                self._set_notice(f"Scanner artifact could not be imported: {exc}")
+            return
+        self.query_one("#evidence-file", Input).value = ""
+        self._refresh_assets()
+        self._refresh_findings()
+        self._refresh_recommendations()
+        self._set_notice(
+            f"Scanner evidence imported as report #{report_id}: "
+            f"{len(report.findings)} findings, {len(report.services)} services."
+        )
+
+    def _select_evidence_report(self, report_id: int) -> None:
+        report = self.report_detail_loader(report_id)
+        if report is None or (
+            self._active_engagement_id() is not None
+            and report.engagement_id != self._active_engagement_id()
+        ):
+            self.query_one("#evidence-report-details", Static).update(
+                "Report is unavailable in the active Engagement."
+            )
+            return
+        self.query_one("#evidence-report-details", Static).update(
+            f"Report #{report_id} · {report.parser} · {report.source_name}\n"
+            f"SHA-256: {report.source_sha256}\n"
+            f"Hosts: {len(report.hosts)} · Services: {len(report.services)} · "
+            f"Findings: {len(report.findings)} · Components: {len(report.components)} · "
+            f"Vulnerabilities: {len(report.vulnerabilities)}\n"
+            f"Warnings: {len(report.warnings)}"
+        )
 
     def _refresh_findings(self) -> None:
         table = self.query_one("#finding-table", DataTable)
