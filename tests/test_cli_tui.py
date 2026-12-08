@@ -1875,3 +1875,85 @@ def test_textual_nmap_task_requires_explicit_confirmation_and_uses_scope_preflig
             assert "blocked" in app.notice.lower()
 
     asyncio.run(scenario())
+
+
+def test_textual_planner_accepts_persisted_kubernetes_analysis_ids() -> None:
+    async def scenario() -> None:
+        from vre.core.operations import build_operation_plan, list_core_operations
+
+        engagement_data = {
+            "engagement_id": "k8s-planner-engagement",
+            "name": "Kubernetes campaign",
+            "status": "active",
+            "assessment_profile": "gray_box",
+            "operating_mode": "manual",
+            "scope_mode": "scoped",
+            "execution_impact_profile": "passive",
+            "lifecycle_entry_point": "internal_reconnaissance",
+            "stealth_strategy": {},
+            "stealth_strategy_version": 1,
+        }
+        engagement = SimpleNamespace(
+            engagement_id="k8s-planner-engagement",
+            name="Kubernetes campaign",
+            status="active",
+            model_dump=lambda **_kwargs: engagement_data,
+        )
+        project = SimpleNamespace(
+            project_id="k8s-planner-project",
+            name="Kubernetes project",
+            status="active",
+            description="",
+        )
+        context = _ContextService(projects={"k8s-planner-project": project})
+        context.engagements["k8s-planner-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        resolved_sources = []
+
+        def resolve_evidence(_engagement_id, sources, **_kwargs):
+            resolved_sources.extend(sources)
+            return {
+                key: {
+                    "resolver": "persisted_kubernetes_analysis",
+                    "sources": [{"cluster_id": "cluster-a"}],
+                }
+                for key in (
+                    "kubernetes.inventory",
+                    "kubernetes.rbac_bindings",
+                    "kubernetes.audit_events",
+                )
+            }
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            operation_loader=list_core_operations,
+            operation_plan_builder=build_operation_plan,
+            operation_evidence_resolver=resolve_evidence,
+            operation_reviewed_evidence_loader=lambda _engagement_id: {},
+            kubernetes_history_loader=lambda _engagement_id, *, limit: [{
+                "analysis_id": "analysis-uuid-1",
+                "cluster_id": "cluster-a",
+                "created_at": "2026-12-08T00:00:00Z",
+            }],
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-planner")
+            await pilot.pause()
+            app.query_one("#planner-operation", Select).value = (
+                "kubernetes.rbac_path_review"
+            )
+            await pilot.pause()
+            app.query_one("#planner-input-0", Input).value = "cluster-a"
+            app.query_one("#planner-evidence-source", Select).value = (
+                "kubernetes_assessment_analysis:analysis-uuid-1"
+            )
+            await pilot.click("#planner-preview")
+            await pilot.pause()
+            assert resolved_sources == [{
+                "source_type": "kubernetes_assessment_analysis",
+                "source_id": "analysis-uuid-1",
+            }]
+            assert app.pending_operation_plan["status"] == "ready_for_analysis"
+
+    asyncio.run(scenario())
