@@ -63,6 +63,7 @@ def create_postgres_backup(
     sslmode = url.query.get("sslmode")
     if isinstance(sslmode, str):
         environment["PGSSLMODE"] = sslmode
+    completed = False
     try:
         result = runner(
             command,
@@ -79,9 +80,10 @@ def create_postgres_backup(
             raise BackupError("pg_dump completed without producing a backup file.")
         if os.name != "nt":
             target.chmod(0o600)
+        completed = True
         return target.resolve()
     except (OSError, subprocess.SubprocessError) as exc:
         raise BackupError(f"Could not run pg_dump: {exc}") from exc
     finally:
-        if target.exists() and target.is_file() and target.stat().st_size == 0:
+        if not completed and target.exists():
             target.unlink()
