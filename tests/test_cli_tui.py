@@ -1995,7 +1995,9 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
         task = SimpleNamespace(
             task_id="task-1", engagement_id="task-engagement",
             task_type="network_discovery", target="192.0.2.10",
-            status=TaskStatus.QUEUED, tool_id="nmap", action=SimpleNamespace(value="active_scanning"),
+            status=TaskStatus.QUEUED,
+            tool_id="nmap",
+            action=SimpleNamespace(value="active_scanning"),
             attempt=0, created_by="operator", input_data={"profile": "quick_tcp"},
         )
         app = OperatorWorkspaceApp(context_service=context)
