@@ -31,7 +31,11 @@ def test_import_scan_report_uses_shared_parser_and_persists_engagement_provenanc
     engagement_id = str(uuid4())
     monkeypatch.setattr(assessment, "get_engagement", lambda _id: engagement)
     requests = []
-    monkeypatch.setattr(assessment, "parse_scan", lambda request: requests.append(request) or _parsed_scan())
+    monkeypatch.setattr(
+        assessment,
+        "parse_scan",
+        lambda request: requests.append(request) or _parsed_scan(),
+    )
     monkeypatch.setattr(assessment, "generate_follow_up_recommendations", lambda *args: [])
     monkeypatch.setattr(assessment, "get_recommendation_statuses", lambda *_args: {})
     monkeypatch.setattr(assessment, "save_report", lambda report: saved.append(report) or 27)
