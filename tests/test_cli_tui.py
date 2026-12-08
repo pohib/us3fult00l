@@ -2095,6 +2095,7 @@ def test_reports_history_compare_and_timeline_are_core_backed() -> None:
             ],
         )
         async with app.run_test(size=(150, 65)) as pilot:
+            app.query_one("#nav-reports", Button).scroll_visible(animate=False)
             await pilot.click("#nav-reports")
             await pilot.pause()
             assert app.query_one("#reports-table", DataTable).row_count == 2
@@ -2104,6 +2105,7 @@ def test_reports_history_compare_and_timeline_are_core_backed() -> None:
             app._compare_selected_reports()
             assert "hosts: +0" in str(app.query_one("#reports-compare-result", Static).render())
 
+            app.query_one("#nav-timeline", Button).scroll_visible(animate=False)
             await pilot.click("#nav-timeline")
             await pilot.pause()
             assert app.query_one("#timeline-table", DataTable).row_count == 1
@@ -2156,6 +2158,7 @@ def test_knowledge_base_screen_search_article_and_validation() -> None:
 
         app = OperatorWorkspaceApp(knowledge_base_factory=_KnowledgeBase)
         async with app.run_test(size=(140, 60)) as pilot:
+            app.query_one("#nav-kb", Button).scroll_visible(animate=False)
             await pilot.click("#nav-kb")
             await pilot.pause()
             assert app.query_one("#kb-table", DataTable).row_count == 1
@@ -2193,10 +2196,12 @@ def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
             assert store.load_preferences()["theme"] == "light"
             assert store.load_preferences()["output_style"] == "compact"
 
+            app.query_one("#nav-adapters", Button).scroll_visible(animate=False)
             await pilot.click("#nav-adapters")
             await pilot.pause()
             assert app.query_one("#adapters-table", DataTable).row_count > 0
 
+            app.query_one("#nav-diagnostics", Button).scroll_visible(animate=False)
             await pilot.click("#nav-diagnostics")
             await pilot.pause()
             app._run_diagnostics()
@@ -2207,6 +2212,11 @@ def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
             app._create_backup()
             assert backup_calls
             assert "Backup created" in str(
+                app.query_one("#backup-summary", Static).render()
+            )
+            app.backup_verifier = lambda source: source
+            app._verify_backup()
+            assert "Backup archive verified" in str(
                 app.query_one("#backup-summary", Static).render()
             )
 
