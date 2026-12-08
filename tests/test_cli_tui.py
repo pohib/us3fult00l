@@ -1040,6 +1040,13 @@ def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provena
             report_importer=import_report,
             report_loader=lambda **_kwargs: reports,
             report_detail_loader=lambda report_id: report if report_id == 41 else None,
+            report_source_loader=lambda _engagement_id, report_id: (
+                {
+                    "size_bytes": 128,
+                    "media_type": "application/xml",
+                    "sha256": "a" * 64,
+                } if report_id == 41 else None
+            ),
             finding_loader=lambda _engagement_id: [],
             recommendation_loader=lambda _engagement_id: [],
         )
@@ -1069,7 +1076,19 @@ def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provena
             assert "a" * 64 in details
             assert "Scanner evidence imported as report #41" in app.notice
             retention_note = app.query_one("#evidence-import-note", Static).render().plain
-            assert "Original scanner file bytes are not retained" in retention_note
+            assert "Original scanner bytes are retained" in retention_note
+            assert "Original source: 128 bytes" in details
+            assert "application/xml" in details
+            assert "SHA-256 verified" in details
+            app.report_source_loader = lambda _engagement_id, _report_id: (
+                (_ for _ in ()).throw(RuntimeError("source digest mismatch"))
+            )
+            app._select_evidence_report(41)
+            integrity_details = app.query_one(
+                "#evidence-report-details", Static
+            ).render().plain
+            assert "integrity verification failed" in integrity_details
+            assert "source digest mismatch" in integrity_details
 
     asyncio.run(scenario())
 
