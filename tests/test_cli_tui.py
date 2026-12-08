@@ -360,6 +360,8 @@ def test_workspace_restore_focuses_active_project_and_engagement_rows() -> None:
         )
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.pause()
+            await pilot.click("#nav-projects")
+            await pilot.pause()
             project_table = app.query_one("#project-table", DataTable)
             engagement_table = app.query_one("#engagement-table", DataTable)
             assert project_table.cursor_type == "row"
@@ -484,7 +486,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
                 "Выберите проект в таблице, чтобы открыть его рабочее пространство."
             )
             assert restarted.query_one("#engagement-details", Static).render().plain == (
-                "Сначала выберите проект для управления кампаниями."
+                "Выберите кампанию. Для этого сначала должен быть активен проект."
             )
             assert restarted.query_one("#context", Static).render().plain == (
                 "Рабочее пространство  /  Проект не выбран  /  Кампания не выбрана"
@@ -541,10 +543,13 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 await pilot.pause()
                 assert selector.value == expected
                 assert not selector.expanded
-                # Textual's searchable Select overlay consumes the first Escape
-                # to clear its query; the second closes the overlay itself.
-                await pilot.press("escape", "escape")
+                # Let Textual process the query-clear and overlay-dismiss events
+                # separately; sending both keys in one batch races screen updates.
+                await pilot.press("escape")
                 await pilot.pause()
+                if app.screen.id != "_default":
+                    await pilot.press("escape")
+                    await pilot.pause()
                 assert app.screen.id == "_default"
 
             app.query_one("#nav-settings", Button).scroll_visible(animate=False)
