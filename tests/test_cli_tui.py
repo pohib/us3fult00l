@@ -402,6 +402,8 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert app.selected_engagement_id == "engagement-1"
             await pilot.click("#nav-settings")
             settings_screen = app.screen
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
             await pilot.click("#language-ru")
             await pilot.pause()
             assert app.screen is settings_screen
@@ -435,6 +437,8 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert not app.query_one("#dashboard-view").display
             await pilot.click("#nav-settings")
 
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
             await pilot.click("#language-en")
             await pilot.pause()
             assert app.language == "en"
@@ -450,6 +454,8 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
                 app.query_one("#engagement-details", Static).render().plain
             )
 
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
             await pilot.click("#language-ru")
             await pilot.pause()
             assert store.load_language() == "ru"
@@ -498,6 +504,8 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
         )
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-settings")
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
             await pilot.click("#language-ru")
             await pilot.pause()
             assert app.language == "ru"
@@ -524,6 +532,8 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                 assert not selector.expanded
 
             await pilot.click("#nav-settings")
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
             await pilot.click("#language-en")
             await pilot.pause()
             assert app.language == "en"
@@ -734,6 +744,8 @@ def test_language_preference_save_failure_rolls_back_selector(tmp_path) -> None:
         )
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-settings")
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
             await pilot.click("#language-ru")
             await pilot.pause()
             assert app.language == "en"
@@ -818,7 +830,7 @@ def test_textual_scope_policy_editor_saves_version_and_records_decision() -> Non
                 now - timedelta(minutes=1)
             ).isoformat()
             app.query_one("#scope-valid-until", Input).value = (now + timedelta(days=2)).isoformat()
-            app.query_one("#scope-save", Button).scroll_visible()
+            app.query_one("#main").scroll_end(animate=False)
             await pilot.pause()
             await pilot.click("#scope-save")
             await pilot.pause()
@@ -827,7 +839,7 @@ def test_textual_scope_policy_editor_saves_version_and_records_decision() -> Non
             assert saved[0][0].inclusions[0].value == "example.org"
             assert app.query_one("#scope-history-table", DataTable).row_count == 1
             app.query_one("#scope-target", Input).value = "api.example.org"
-            app.query_one("#scope-evaluate", Button).scroll_visible()
+            app.query_one("#main").scroll_end(animate=False)
             await pilot.pause()
             await pilot.click("#scope-evaluate")
             await pilot.pause()
@@ -934,7 +946,7 @@ def test_textual_findings_screen_updates_status_and_refreshes_events() -> None:
             assert app.selected_finding_id == "finding-1"
             app.query_one("#finding-status", Select).value = "confirmed"
             app.query_one("#finding-note", Input).value = "Verified manually"
-            app.query_one("#finding-update", Button).scroll_visible()
+            app.query_one("#main").scroll_end(animate=False)
             await pilot.pause()
             await pilot.click("#finding-update")
             await pilot.pause()
@@ -988,7 +1000,7 @@ def test_textual_recommendations_screen_updates_engagement_status() -> None:
             await pilot.pause()
             assert app.selected_recommendation_id == "recommendation-1"
             app.query_one("#recommendation-status", Select).value = "executed"
-            app.query_one("#recommendation-update", Button).scroll_visible()
+            app.query_one("#main").scroll_end(animate=False)
             await pilot.pause()
             await pilot.click("#recommendation-update")
             await pilot.pause()
@@ -1037,7 +1049,7 @@ def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provena
             await pilot.click("#nav-assets")
             await pilot.pause()
             app.query_one("#evidence-file", Input).value = "C:/scans/scan.xml"
-            app.query_one("#evidence-import", Button).scroll_visible()
+            app.query_one("#main").scroll_end(animate=False)
             await pilot.pause()
             await pilot.click("#evidence-import")
             await pilot.pause()
@@ -1073,6 +1085,8 @@ def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_
         )
         async with app.run_test(size=(150, 65)) as pilot:
             await pilot.click("#nav-settings")
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
             await pilot.click("#language-ru")
             await pilot.pause()
             await pilot.click("#nav-scope")
@@ -1204,7 +1218,7 @@ def test_textual_engagement_stealth_strategy_editor_versions_and_audits_changes(
             app.query_one("#strategy-concurrency", Input).value = "3"
             app.query_one("#strategy-telemetry", Input).value = "EDR alert, SIEM event"
             app.query_one("#strategy-reason", Input).value = "Tune collection posture"
-            app.query_one("#strategy-save", Button).scroll_visible()
+            app.query_one("#main").scroll_end(animate=False)
             await pilot.pause()
             await pilot.click("#strategy-save")
             await pilot.pause()
