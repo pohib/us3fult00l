@@ -689,8 +689,12 @@ class OperatorWorkspaceApp(App[None]):
     #planner-target, #tools-search, #tools-target {
         width: 1fr;
     }
-    #planner-history-table, #tools-table, #reports-table, #timeline-table,
-    #kb-table, #diagnostics-table, #adapters-table { min-height: 8; }
+    #planner-history-table, #tools-table { min-height: 8; }
+    #reports-table, #timeline-table, #kb-table, #diagnostics-table, #adapters-table {
+        height: 12;
+        min-height: 8;
+        max-height: 18;
+    }
     #reports-view, #timeline-view, #kb-view, #diagnostics-view, #adapters-view,
     #help-view { height: auto; min-height: 1; }
     #reports-filter, #kb-category, #kb-search, #timeline-limit, #backup-path,
