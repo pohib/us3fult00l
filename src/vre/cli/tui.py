@@ -1227,6 +1227,11 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_stealth_history()
         self._set_notice(f"{self._tr('Selected engagement')}: {selected.engagement.name}")
 
+    def _scroll_main_home(self) -> None:
+        """Reset the shared content viewport after the new section is laid out."""
+        if self.is_mounted:
+            self.query_one("#main").scroll_home(animate=False)
+
     def _show_view(self, view: str) -> None:
         self.query_one("#dashboard-view").display = view == "dashboard"
         self.query_one("#projects-view").display = view == "projects"
@@ -1241,10 +1246,10 @@ class OperatorWorkspaceApp(App[None]):
             button.variant = (
                 "primary" if button.id == f"nav-{view}" else "default"
             )
-        # Each workspace section has its own vertical content. Carrying the
-        # previous section's scroll offset can leave the new section's controls
-        # outside the viewport, causing clicks to land on the fixed Header.
-        self.query_one("#main").scroll_home(animate=False)
+        # Wait until display changes have been laid out before resetting the
+        # shared scroll container; doing this synchronously preserves its old
+        # offset when the new section changes the scrollable content height.
+        self.call_after_refresh(self._scroll_main_home)
 
     def action_show_dashboard(self) -> None:
         self._show_view("dashboard")
