@@ -664,7 +664,7 @@ class OperatorWorkspaceApp(App[None]):
             "Version", "Actor", "Reason", "Created"
         )
         self.query_one("#scope-history-table", DataTable).add_columns("Version", "Created", "Actor", "Reason")
-        self.query_one("#scope-decisions-table", DataTable).add_columns("Target", "Action", "Decision", "Reason")
+        self.query_one("#scope-decisions-table", DataTable).add_columns("Version", "Target", "Action", "Decision", "Reason")
         self.query_one("#asset-table", DataTable).add_columns("Type", "Asset", "Observations", "Last observed")
         self.query_one("#asset-evidence-table", DataTable).add_columns("Source", "Reference", "Confidence", "Observed", "Created by")
         self.query_one("#evidence-report-table", DataTable).add_columns("ID", "Imported", "Parser", "Findings", "Services", "CVEs")
@@ -1054,7 +1054,7 @@ class OperatorWorkspaceApp(App[None]):
         strategy_history_table.add_columns(*(self._tr(x) for x in ("Version", "Actor", "Reason", "Created")))
         table_columns = {
             "scope-history-table": ("Version", "Created", "Actor", "Reason"),
-            "scope-decisions-table": ("Target", "Action", "Decision", "Reason"),
+            "scope-decisions-table": ("Version", "Target", "Action", "Decision", "Reason"),
             "asset-table": ("Type", "Asset", "Observations", "Last observed"),
             "asset-evidence-table": ("Source", "Reference", "Confidence", "Observed", "Created by"),
             "evidence-report-table": ("ID", "Imported", "Parser", "Findings", "Services", "CVEs"),
@@ -1527,11 +1527,20 @@ class OperatorWorkspaceApp(App[None]):
         if policy is None:
             summary = "No Scope policy saved. Scoped decisions fail closed until a policy is configured."
         else:
-            inclusions = ", ".join(f"{r.kind}:{r.value}" for r in policy.inclusions) or "—"
-            exclusions = ", ".join(f"{r.kind}:{r.value}" for r in policy.exclusions) or "—"
+            def describe_rule(rule: Any) -> str:
+                constraints = []
+                if rule.ports:
+                    constraints.append("ports=" + ",".join(str(port) for port in rule.ports))
+                if rule.protocols:
+                    constraints.append("protocols=" + ",".join(rule.protocols))
+                suffix = " [" + "; ".join(constraints) + "]" if constraints else ""
+                return f"{rule.kind}:{rule.value}{suffix}"
+
+            inclusions = ", ".join(describe_rule(rule) for rule in policy.inclusions) or "—"
+            exclusions = ", ".join(describe_rule(rule) for rule in policy.exclusions) or "—"
             actions = ", ".join(a.value for a in policy.permitted_actions)
             summary = (
-                f"{self._tr('Policy version')}: {policy.version}\n"
+                f"{self._tr('Policy version')}: {policy.version} · Mode: {policy.mode.value}\n"
                 f"{self._tr('Inclusions')}: {inclusions}\n"
                 f"{self._tr('Exclusions')}: {exclusions}\n"
                 f"{self._tr('Permitted actions')}: {actions}\n"
@@ -1548,7 +1557,7 @@ class OperatorWorkspaceApp(App[None]):
         for item in self.scope_decision_loader(engagement_id, limit=100):
             decision = item["decision"]
             decisions_table.add_row(
-                decision.target, decision.action.value,
+                str(item["policy_version"] or "—"), decision.target, decision.action.value,
                 self._tr("Allowed") if decision.allowed else self._tr("Denied"),
                 decision.reason[:120], key=decision.decision_id,
             )
