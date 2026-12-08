@@ -819,7 +819,10 @@ class OperatorWorkspaceApp(App[None]):
                             self._tr("Confidence"), id="asset-relationship-confidence-label"
                         )
                         yield Select(
-                            [(self._tr(x.title()), x) for x in ("high", "medium", "low", "unverified")],
+                            [
+                                (self._tr(x.title()), x)
+                                for x in ("high", "medium", "low", "unverified")
+                            ],
                             value="medium", allow_blank=False, id="asset-relationship-confidence")
                         with Horizontal():
                             yield Button(
