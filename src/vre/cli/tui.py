@@ -1694,6 +1694,8 @@ class OperatorWorkspaceApp(App[None]):
         engagement_id = self._active_engagement_id()
         if engagement_id is None or operation is None:
             select.set_options([])
+            select.display = False
+            self.query_one("#planner-evidence-source-label", Label).display = False
             return
         domain = str(operation.get("domain", ""))
         operation_id = str(operation.get("operation_id", ""))
@@ -1803,6 +1805,7 @@ class OperatorWorkspaceApp(App[None]):
 
     def _refresh_planner(self) -> None:
         if self._require_active_engagement() is None:
+            self._refresh_planner_evidence_sources()
             self.query_one("#planner-history-table", DataTable).clear()
             self.query_one("#planner-plan-select", Select).set_options([])
             self.query_one("#planner-preview-details", Static).update(
