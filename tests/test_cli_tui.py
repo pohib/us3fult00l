@@ -354,8 +354,12 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert "Статус: Активен" in engagement_details
             assert "Чёрный ящик" in engagement_details
 
-            await pilot.click("#language-select")
-            await pilot.press("up", "enter")
+            await pilot.click("#nav-scope")
+            assert "Раздел «Область тестирования»" in app.notice
+            await pilot.click("#nav-settings")
+
+            selector = app.query_one("#language-select", Select)
+            selector.post_message(Select.Changed(selector, "en"))
             await pilot.pause()
             assert app.language == "en"
             assert store.load_language() == "en"
@@ -370,8 +374,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
                 app.query_one("#engagement-details", Static).render().plain
             )
 
-            await pilot.click("#language-select")
-            await pilot.press("down", "enter")
+            selector.post_message(Select.Changed(selector, "ru"))
             await pilot.pause()
             assert store.load_language() == "ru"
 
@@ -396,3 +399,21 @@ def test_workspace_language_defaults_to_english_and_rejects_unknown_values(tmp_p
         assert "Unsupported workspace language" in str(exc)
     else:
         raise AssertionError("Unsupported language was accepted")
+
+    try:
+        store.save_language([])
+    except ValueError as exc:
+        assert "Unsupported workspace language" in str(exc)
+    else:
+        raise AssertionError("Non-string language was accepted")
+
+    store.path.write_text(
+        '{"schema_version": 1, "language": []}',
+        encoding="utf-8",
+    )
+    try:
+        store.load_language()
+    except ValueError as exc:
+        assert "Unsupported workspace language" in str(exc)
+    else:
+        raise AssertionError("Malformed language preference was accepted")

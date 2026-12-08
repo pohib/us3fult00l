@@ -36,12 +36,12 @@ class WorkspacePreferencesStore:
         if not isinstance(payload, dict) or payload.get("schema_version") != 1:
             raise ValueError("Unsupported or malformed APTT settings file.")
         language = payload.get("language", "en")
-        if language not in _SUPPORTED_LANGUAGES:
+        if not isinstance(language, str) or language not in _SUPPORTED_LANGUAGES:
             raise ValueError(f"Unsupported workspace language: {language}")
         return language
 
     def save_language(self, language: str) -> None:
-        if language not in _SUPPORTED_LANGUAGES:
+        if not isinstance(language, str) or language not in _SUPPORTED_LANGUAGES:
             raise ValueError(f"Unsupported workspace language: {language}")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_name(f".{self.path.name}.tmp")

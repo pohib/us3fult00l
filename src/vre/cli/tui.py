@@ -655,10 +655,24 @@ class OperatorWorkspaceApp(App[None]):
         elif button_id == "engagement-close":
             self._close_active_engagement()
         elif button_id and button_id.startswith("nav-"):
-            section = button_id.removeprefix("nav-").replace("-", " ").title()
-            self._set_notice(
-                f"{section} is being migrated to the native Textual workspace."
-            )
+            sections = {
+                "nav-scope": "Scope",
+                "nav-assets": "Assets & Evidence",
+                "nav-findings": "Findings",
+                "nav-planner": "Core Planner",
+                "nav-tasks": "Tasks",
+                "nav-tools": "Tools",
+                "nav-reports": "Reports & History",
+            }
+            section = self._tr(sections.get(button_id, "Workspace"))
+            if self.language == "ru":
+                self._set_notice(
+                    f"Раздел «{section}» переносится в рабочее пространство Textual."
+                )
+            else:
+                self._set_notice(
+                    f"{section} is being migrated to the native Textual workspace."
+                )
 
     def _create_project(self) -> None:
         name = self.query_one("#project-name", Input).value.strip()
