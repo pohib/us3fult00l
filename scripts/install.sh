@@ -1,5 +1,3 @@
-Install
- · SH
 #!/usr/bin/env bash
 # APTT first-time installer and runtime provisioner.
 #
