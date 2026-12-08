@@ -486,7 +486,7 @@ def run_interactive_workspace(
             if choice == "0":
                 return
             try:
-                elif choice == "1":
+                if choice == "1":
                     if policy is None:
                         write("No policy is configured. Scoped decisions fail closed.")
                     else:
