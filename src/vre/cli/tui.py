@@ -94,7 +94,10 @@ class OperatorWorkspaceApp(App[None]):
                     )
                 with Vertical(id="projects-view", classes="hidden"):
                     yield Label("Projects", classes="section-title")
-                    yield Static("Select a project row to make it the active workspace.", id="project-details")
+                    yield Static(
+                        "Select a project row to make it the active workspace.",
+                        id="project-details",
+                    )
                     yield DataTable(id="project-table")
                     yield Button("＋ New project", id="project-new", variant="primary")
                     with Vertical(id="project-form", classes="hidden"):
