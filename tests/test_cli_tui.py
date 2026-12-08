@@ -50,10 +50,10 @@ def test_textual_workspace_navigation_and_project_creation() -> None:
             )
             assert app.query_one("#project-name", Input).value == "Pilot project"
             await pilot.click("#project-save")
+            await pilot.pause()
+            assert app.notice == "Created and selected project: Pilot project"
+            assert app.active_project is not None
             assert app.active_project.name == "Pilot project"
-            assert str(app.query_one("#workspace-notice", Static).render()) == (
-                "Created and selected project: Pilot project"
-            )
             assert app.query_one("#project-table", DataTable).row_count == 1
             await pilot.click("#nav-dashboard")
             assert app.query_one("#dashboard-view").display is True
@@ -72,9 +72,8 @@ def test_textual_project_form_requires_a_name() -> None:
             await pilot.click("#nav-projects")
             await pilot.click("#project-new")
             await pilot.click("#project-save")
-            assert "Project name is required" in str(
-                str(app.query_one("#workspace-notice", Static).render())
-            )
+            await pilot.pause()
+            assert app.notice == "Project name is required."
             assert app.query_one("#project-name", Input).has_focus
 
     asyncio.run(scenario())
