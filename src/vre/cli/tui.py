@@ -146,6 +146,26 @@ _RU = {
     "Asset observation saved": "Наблюдение актива сохранено",
     "Asset relationships": "Связи активов",
     "Add asset relationship": "Добавить связь активов",
+    "From": "От", "Relationship": "Связь", "To": "К",
+    "Source": "Источник", "High": "Высокая", "Medium": "Средняя",
+    "Low": "Низкая", "Unverified": "Не проверено", "unverified": "Не проверено",
+    "Contains Component": "Содержит компонент",
+    "Runs Component": "Запускает компонент",
+    "Serves Application": "Обслуживает приложение",
+    "Hosts Service": "Размещает службу",
+    "Depends On": "Зависит от",
+    "Runs Image": "Запускает образ",
+    "Runs On Host": "Работает на узле",
+    "Has Manifest": "Содержит манифест",
+    "Describes Image": "Описывает образ",
+    "Contains Node": "Содержит узел",
+    "Contains Namespace": "Содержит пространство имён",
+    "Contains Resource": "Содержит ресурс",
+    "Owns Workload": "Владеет нагрузкой",
+    "Manages Pod": "Управляет Pod",
+    "Schedules Pod": "Назначает Pod",
+    "Selects Pod": "Выбирает Pod",
+    "Routes To Pod": "Маршрутизирует к Pod",
     "Target asset": "Целевой актив",
     "Relationship type": "Тип связи",
     "Relationship source": "Источник связи",
@@ -754,7 +774,7 @@ class OperatorWorkspaceApp(App[None]):
                         yield Select([], prompt=self._tr("Target asset"), allow_blank=True,
                             id="asset-relationship-target")
                         yield Label(self._tr("Relationship type"), id="asset-relationship-type-label")
-                        yield Select([(label.replace("_", " ").title(), label) for label in (
+                        yield Select([(self._tr(label.replace("_", " ").title()), label) for label in (
                             "contains_component", "runs_component", "serves_application",
                             "hosts_service", "depends_on", "runs_image", "runs_on_host",
                             "has_manifest", "describes_image", "contains_node",
@@ -768,7 +788,7 @@ class OperatorWorkspaceApp(App[None]):
                         yield Input(placeholder=self._tr("Relationship evidence reference"),
                             id="asset-relationship-ref")
                         yield Label(self._tr("Confidence"), id="asset-relationship-confidence-label")
-                        yield Select([(x.title(), x) for x in ("high", "medium", "low", "unverified")],
+                        yield Select([(self._tr(x.title()), x) for x in ("high", "medium", "low", "unverified")],
                             value="medium", allow_blank=False, id="asset-relationship-confidence")
                         with Horizontal():
                             yield Button(self._tr("Save relationship"), id="asset-relationship-save",
@@ -1125,7 +1145,9 @@ class OperatorWorkspaceApp(App[None]):
             "nav-settings": "Settings", "nav-recommendations": "Recommendations",
             "scope-save": "Save scope policy", "scope-evaluate": "Evaluate target",
             "asset-new": "Add asset observation", "asset-save": "Add asset observation",
-            "asset-cancel": "Cancel", "finding-update": "Update finding",
+            "asset-cancel": "Cancel", "asset-relationship-new": "Add asset relationship",
+            "asset-relationship-save": "Save relationship", "asset-relationship-cancel": "Cancel",
+            "finding-update": "Update finding",
             "recommendation-update": "Update recommendation",
             "project-new": "＋ New project",
             "project-archive": "Archive active project",
@@ -1198,6 +1220,12 @@ class OperatorWorkspaceApp(App[None]):
             "scope-evaluate-title": "Evaluate target",
                 "evidence-observations-title": "Evidence observations",
             "evidence-artifacts-title": "Scanner evidence artifacts",
+            "asset-relationships-title": "Asset relationships",
+            "asset-relationship-target-label": "Target asset",
+            "asset-relationship-type-label": "Relationship type",
+            "asset-relationship-source-label": "Relationship source",
+            "asset-relationship-ref-label": "Relationship evidence reference",
+            "asset-relationship-confidence-label": "Confidence",
             "finding-events-title": "Finding events",
         }.items():
             self.query_one(f"#{widget_id}", Label).update(self._tr(label))
@@ -1220,6 +1248,9 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-source", Input).placeholder = self._tr("Evidence source")
         self.query_one("#asset-source-ref",
             Input).placeholder = self._tr("Evidence source reference (optional)")
+        self.query_one("#asset-relationship-source", Input).placeholder = self._tr("Relationship source")
+        self.query_one("#asset-relationship-ref",
+            Input).placeholder = self._tr("Relationship evidence reference")
         self.query_one("#evidence-file",
             Input).placeholder = self._tr("Path to scanner output file")
         self.query_one("#finding-note", Input).placeholder = self._tr("Audit note (optional)")
@@ -1250,6 +1281,21 @@ class OperatorWorkspaceApp(App[None]):
                 ("Active", "active"), ("Intrusive", "intrusive"),
             )]
         )
+        self.query_one("#asset-relationship-type", Select).set_options(
+            [
+                (self._tr(label.replace("_", " ").title()), label)
+                for label in (
+                    "contains_component", "runs_component", "serves_application",
+                    "hosts_service", "depends_on", "runs_image", "runs_on_host",
+                    "has_manifest", "describes_image", "contains_node",
+                    "contains_namespace", "contains_resource", "owns_workload",
+                    "manages_pod", "schedules_pod", "selects_pod", "routes_to_pod",
+                )
+            ]
+        )
+        self.query_one("#asset-relationship-confidence", Select).set_options(
+            [(self._tr(label.title()), label) for label in ("high", "medium", "low", "unverified")]
+        )
         projects = self.query_one("#project-table", DataTable)
         engagements = self.query_one("#engagement-table", DataTable)
         projects.clear(columns=True)
@@ -1265,6 +1311,7 @@ class OperatorWorkspaceApp(App[None]):
             "scope-decisions-table": ("Version", "Target", "Action", "Decision", "Reason"),
             "asset-table": ("Type", "Asset", "Observations", "Last observed"),
             "asset-evidence-table": ("Source", "Reference", "Confidence", "Observed", "Created by"),
+            "asset-relationship-table": ("From", "Relationship", "To", "Source", "Confidence"),
             "evidence-report-table": ("ID", "Imported", "Parser", "Findings", "Services", "CVEs"),
             "finding-table": ("Severity", "Title", "Host", "Status", "Occurrences"),
             "finding-events-table": ("From", "To", "Actor", "Note", "Created"),
