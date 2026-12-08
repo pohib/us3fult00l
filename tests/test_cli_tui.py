@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import traceback
 from types import SimpleNamespace
 
 from textual.widgets import (
@@ -517,6 +518,15 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             engagement_loader=lambda _project_id: [],
             preferences_store=store,
         )
+        palette_push_traces = []
+        original_push_screen = app.push_screen
+
+        def trace_palette_push(screen, *args, **kwargs):
+            if type(screen).__name__ == "CommandPalette":
+                palette_push_traces.append("".join(traceback.format_stack(limit=12)))
+            return original_push_screen(screen, *args, **kwargs)
+
+        app.push_screen = trace_palette_push
         async with app.run_test(size=(120, 50)) as pilot:
             app.query_one("#nav-settings", Button).scroll_visible(animate=False)
             await pilot.pause()
@@ -555,6 +565,7 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
                     for selector in app.query(Select)
                 ],
             }
+            engagement_focus_state["palette_push_traces"] = palette_push_traces
             assert app.screen.id == "_default", engagement_focus_state
             assert app.focused.id == "engagement-name", engagement_focus_state
             for widget_id, expected in (
