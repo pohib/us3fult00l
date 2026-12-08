@@ -119,7 +119,8 @@ _RU = {
     "Active workspace": "Рабочее пространство",
     "Recommendations": "Рекомендации", "Save scope policy": "Сохранить политику Scope",
     "Evaluate target": "Проверить цель", "Inclusion kind": "Тип включения",
-    "Inclusion value": "Значение включения", "Exclusion value (optional)": "Исключение (необязательно)",
+    "Inclusion value": "Значение включения",
+        "Exclusion value (optional)": "Исключение (необязательно)",
     "Permitted actions (comma-separated)": "Разрешённые действия (через запятую)",
     "Change reason": "Причина изменения", "Valid from (ISO-8601)": "Действует с (ISO-8601)",
     "Valid until (ISO-8601)": "Действует до (ISO-8601)", "Target": "Цель",
@@ -127,27 +128,134 @@ _RU = {
     "Scope policy history": "История политик Scope", "Scope decisions": "Решения Scope",
     "No active Engagement": "Нет активной кампании",
     "Select an active Engagement to manage campaign data.": "Выберите активную кампанию для управления данными.",
-    "Scope policy saved": "Политика Scope сохранена", "Scope decision recorded": "Решение Scope записано",
-    "Asset type": "Тип актива", "Asset value": "Значение актива", "Display name (optional)": "Отображаемое имя (необязательно)",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+    "Scope policy saved": "Политика Scope сохранена",
+        "Scope decision recorded": "Решение Scope записано",
+    "Asset type": "Тип актива", "Asset value": "Значение актива",
+        "Display name (optional)": "Отображаемое имя (необязательно)",
     "Evidence source": "Источник доказательства", "Confidence": "Достоверность",
     "Add asset observation": "Добавить наблюдение актива", "Assets": "Активы",
-    "Evidence observations": "Наблюдения и доказательства", "Select an asset to inspect its evidence provenance.": "Выберите актив, чтобы просмотреть происхождение доказательств.",
+    "Evidence observations": "Наблюдения и доказательства",
+        "Select an asset to inspect its evidence provenance.": "Выберите актив, чтобы просмотреть происхождение доказательств.",
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
     "No asset selected": "Актив не выбран", "Asset observation saved": "Наблюдение актива сохранено",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
     "Finding status": "Статус уязвимости", "Update finding": "Обновить уязвимость",
-    "Finding events": "История уязвимости", "Select a finding to inspect its lifecycle.": "Выберите уязвимость, чтобы просмотреть её историю.",
+    "Finding events": "История уязвимости",
+        "Select a finding to inspect its lifecycle.": "Выберите уязвимость, чтобы просмотреть её историю.",
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
     "Recommendation status": "Статус рекомендации", "Update recommendation": "Обновить рекомендацию",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
     "Select a recommendation to update its lifecycle.": "Выберите рекомендацию для изменения её статуса.",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
     "No campaign selected": "Кампания не выбрана",
     "Severity": "Критичность", "Host": "Узел", "Occurrences": "Повторы",
     "Status": "Статус", "Source": "Источник", "Observed": "Наблюдалось",
-    "Finding updated": "Статус уязвимости обновлён", "Recommendation updated": "Статус рекомендации обновлён",
+    "Finding updated": "Статус уязвимости обновлён",
+        "Recommendation updated": "Статус рекомендации обновлён",
     "Policy version": "Версия политики", "Inclusions": "Включения", "Exclusions": "Исключения",
     "Permitted actions": "Разрешённые действия", "Validity": "Период действия",
     "Allowed": "Разрешено", "Denied": "Запрещено",
     "Inclusion rules separated by ;": "Правила включения через ;",
     "Exclusion rules separated by ; (optional)": "Правила исключения через ; (необязательно)",
     "Ports applied to every rule (optional, comma-separated)": "Порты для всех правил (через запятую, необязательно)",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
     "Protocols applied to every rule (optional, comma-separated)": "Протоколы для всех правил (через запятую, необязательно)",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
     "Evidence source reference (optional)": "Ссылка на источник доказательства (необязательно)",
     "Path to scanner output file": "Путь к файлу результатов сканирования",
     "new": "Новая", "confirmed": "Подтверждена", "false_positive": "Ложное срабатывание",
@@ -157,13 +265,27 @@ _RU = {
     "Mode": "Режим", "explicit": "Явные правила",
     "unrestricted_targets": "Без ограничения по целям",
     "Unscoped mode does not establish legal authorization or override action controls.": "Режим без Scope не подтверждает наличие разрешения и не отменяет ограничения действий.",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
     "Stealth Strategy": "Стратегия скрытности", "Lifecycle entry point": "Начальный этап кампании",
     "Report": "Отчёт", "Hosts": "Узлы", "Services": "Службы", "Components": "Компоненты",
     "Vulnerabilities": "Уязвимости", "Warnings": "Предупреждения",
     "Priority": "Приоритет", "Reason": "Причина", "Tool": "Инструмент",
     "Tool selection": "Выбор инструмента", "Constraints": "Ограничения",
     "Missing data": "Недостающие данные", "Expected evidence": "Ожидаемые доказательства",
-    "Next action": "Следующее действие", "integration maturity unknown": "уровень интеграции неизвестен",
+    "Next action": "Следующее действие",
+        "integration maturity unknown": "уровень интеграции неизвестен",
     "medium": "Средняя", "low": "Низкая",
     "Scanner evidence artifacts": "Артефакты сканирования",
     "Edit Stealth Strategy": "Изменить стратегию скрытности",
@@ -185,6 +307,19 @@ _RU = {
     "Reason for strategy change": "Причина изменения стратегии",
     "Strategy changes require a reason.": "Укажите причину изменения стратегии.",
     "Select an active Engagement before editing its strategy.": "Выберите активную кампанию для изменения стратегии.",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
     "Stealth Strategy could not be updated: ": "Не удалось обновить стратегию скрытности: ",
     "Stealth Strategy updated to version ": "Стратегия скрытности обновлена до версии ",
 }
@@ -477,39 +612,58 @@ class OperatorWorkspaceApp(App[None]):
                             id="engagement-close",
                             variant="warning",
                         )
-                        yield Button("Edit Stealth Strategy", id="engagement-strategy-edit", disabled=True)
+                        yield Button("Edit Stealth Strategy", id="engagement-strategy-edit",
+                            disabled=True)
                     with Vertical(id="engagement-strategy-form", classes="editor hidden"):
-                        yield Label(self._tr("Stealth Strategy profile"), id="strategy-profile-label")
-                        yield Select([(x.replace("_", " ").title(), x) for x in ("standard", "low_observability", "controlled_detection_validation")], value="standard", allow_blank=False, id="strategy-profile")
+                        yield Label(self._tr("Stealth Strategy profile"),
+                            id="strategy-profile-label")
+                        yield Select([(x.replace("_", " ").title(), x) for x in ("standard",
+                            "low_observability", "controlled_detection_validation")],
+                                value="standard", allow_blank=False, id="strategy-profile")
                         yield Label(self._tr("Execution approach"), id="strategy-execution-label")
-                        yield Select([(x.replace("_", " ").title(), x) for x in ("simulation", "controlled_validation", "analysis")], value="controlled_validation", allow_blank=False, id="strategy-execution")
+                        yield Select([(x.replace("_", " ").title(), x) for x in ("simulation",
+                            "controlled_validation", "analysis")], value="controlled_validation",
+                                allow_blank=False, id="strategy-execution")
                         yield Label(self._tr("Request rate per second"), id="strategy-rate-label")
                         yield Input(value="5", id="strategy-rate")
-                        yield Label(self._tr("Maximum concurrency"), id="strategy-concurrency-label")
+                        yield Label(self._tr("Maximum concurrency"),
+                            id="strategy-concurrency-label")
                         yield Input(value="1", id="strategy-concurrency")
                         yield Label(self._tr("Collection depth"), id="strategy-depth-label")
-                        yield Select([(x.title(), x) for x in ("minimal", "standard", "comprehensive")], value="standard", allow_blank=False, id="strategy-depth")
+                        yield Select([(x.title(), x) for x in ("minimal", "standard",
+                            "comprehensive")], value="standard", allow_blank=False,
+                                id="strategy-depth")
                         yield Label(self._tr("Retry budget"), id="strategy-retries-label")
                         yield Input(value="2", id="strategy-retries")
-                        yield Label(self._tr("Scheduling windows (comma-separated)"), id="strategy-windows-label")
+                        yield Label(self._tr("Scheduling windows (comma-separated)"),
+                            id="strategy-windows-label")
                         yield Input(id="strategy-windows")
-                        yield Label(self._tr("Are defenders informed?"), id="strategy-defenders-label")
-                        yield Select([("Unknown", "unknown"), ("Yes", "true"), ("No", "false")], value="unknown", allow_blank=False, id="strategy-defenders")
-                        yield Label(self._tr("Expected telemetry (comma-separated)"), id="strategy-telemetry-label")
+                        yield Label(self._tr("Are defenders informed?"),
+                            id="strategy-defenders-label")
+                        yield Select([("Unknown", "unknown"), ("Yes", "true"), ("No", "false")],
+                            value="unknown", allow_blank=False, id="strategy-defenders")
+                        yield Label(self._tr("Expected telemetry (comma-separated)"),
+                            id="strategy-telemetry-label")
                         yield Input(id="strategy-telemetry")
-                        yield Label(self._tr("Detection objectives (comma-separated)"), id="strategy-objectives-label")
+                        yield Label(self._tr("Detection objectives (comma-separated)"),
+                            id="strategy-objectives-label")
                         yield Input(id="strategy-objectives")
-                        yield Label(self._tr("Stop conditions (comma-separated)"), id="strategy-stop-conditions-label")
+                        yield Label(self._tr("Stop conditions (comma-separated)"),
+                            id="strategy-stop-conditions-label")
                         yield Input(id="strategy-stop-conditions")
                         yield Label(self._tr("Recovery plan"), id="strategy-recovery-label")
                         yield Input(id="strategy-recovery")
-                        yield Label(self._tr("Pause between phases"), id="strategy-phase-pause-label")
-                        yield Select([("No", "false"), ("Yes", "true")], value="false", allow_blank=False, id="strategy-phase-pause")
+                        yield Label(self._tr("Pause between phases"),
+                            id="strategy-phase-pause-label")
+                        yield Select([("No", "false"), ("Yes", "true")], value="false",
+                            allow_blank=False, id="strategy-phase-pause")
                         yield Input(placeholder="Reason for strategy change", id="strategy-reason")
                         with Horizontal():
-                            yield Button("Save Stealth Strategy", id="strategy-save", variant="success")
+                            yield Button("Save Stealth Strategy", id="strategy-save",
+                                variant="success")
                             yield Button(self._tr("Cancel"), id="strategy-cancel")
-                    yield Label(self._tr("Stealth Strategy history"), id="strategy-history-title", classes="section-title")
+                    yield Label(self._tr("Stealth Strategy history"), id="strategy-history-title",
+                        classes="section-title")
                     yield DataTable(id="strategy-history-table")
                     with Vertical(
                         id="engagement-form", classes="editor hidden"
@@ -576,44 +730,95 @@ class OperatorWorkspaceApp(App[None]):
                     yield Label(self._tr("Scope"), id="scope-title", classes="section-title")
                     yield Static("", id="scope-summary")
                     yield DataTable(id="scope-history-table")
-                    yield Label(self._tr("Scope policy history"), id="scope-history-title", classes="section-title")
+                    yield Label(self._tr("Scope policy history"), id="scope-history-title",
+                        classes="section-title")
                     with Vertical(classes="editor"):
                         yield Label(self._tr("Inclusion kind"), id="scope-kind-label")
-                        yield Select([(x.title(), x) for x in ("ip", "cidr", "hostname", "domain")], value="hostname", allow_blank=False, id="scope-rule-kind")
-                        yield Input(placeholder="Inclusion rules separated by ;", id="scope-inclusion")
-                        yield Input(placeholder="Exclusion rules separated by ; (optional)", id="scope-exclusion")
-                        yield Input(placeholder="Ports applied to every rule (optional, comma-separated)", id="scope-ports")
-                        yield Input(placeholder="Protocols applied to every rule (optional, comma-separated)", id="scope-protocols")
-                        yield Input(value="passive_collection,low_impact_discovery,active_scanning", placeholder="passive_collection,active_scanning", id="scope-actions")
+                        yield Select([(x.title(), x) for x in ("ip", "cidr", "hostname", "domain")],
+                            value="hostname", allow_blank=False, id="scope-rule-kind")
+                        yield Input(placeholder="Inclusion rules separated by ;",
+                            id="scope-inclusion")
+                        yield Input(placeholder="Exclusion rules separated by ; (optional)",
+                            id="scope-exclusion")
+                        yield Input(placeholder="Ports applied to every rule (optional, comma-separated)",
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            id="scope-ports")
+                        yield Input(placeholder="Protocols applied to every rule (optional, comma-separated)",
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            id="scope-protocols")
+                        yield Input(value="passive_collection,low_impact_discovery,active_scanning",
+                            placeholder="passive_collection,active_scanning", id="scope-actions")
                         yield Input(placeholder="Reason for this policy change", id="scope-reason")
                         yield Input(id="scope-valid-from")
                         yield Input(id="scope-valid-until")
-                        yield Button(self._tr("Save scope policy"), id="scope-save", variant="success")
-                    yield Label(self._tr("Evaluate target"), id="scope-evaluate-title", classes="section-title")
+                        yield Button(self._tr("Save scope policy"), id="scope-save",
+                            variant="success")
+                    yield Label(self._tr("Evaluate target"), id="scope-evaluate-title",
+                        classes="section-title")
                     with Horizontal():
                         yield Input(placeholder="https://target.example/", id="scope-target")
-                        yield Select([(x.value, x.value) for x in self._scope_action_type], value="passive_collection", allow_blank=False, id="scope-eval-action")
-                        yield Button(self._tr("Evaluate target"), id="scope-evaluate", variant="primary")
+                        yield Select([(x.value, x.value) for x in self._scope_action_type],
+                            value="passive_collection", allow_blank=False, id="scope-eval-action")
+                        yield Button(self._tr("Evaluate target"), id="scope-evaluate",
+                            variant="primary")
                     yield DataTable(id="scope-decisions-table")
                 with Vertical(id="assets-view", classes="hidden"):
-                    yield Label(self._tr("Assets & Evidence"), id="assets-title", classes="section-title")
-                    yield Static(self._tr("Select an asset to inspect its evidence provenance."), id="asset-details")
+                    yield Label(self._tr("Assets & Evidence"), id="assets-title",
+                        classes="section-title")
+                    yield Static(self._tr("Select an asset to inspect its evidence provenance."),
+                        id="asset-details")
                     yield DataTable(id="asset-table")
                     with Horizontal():
-                        yield Button(self._tr("Add asset observation"), id="asset-new", variant="primary")
+                        yield Button(self._tr("Add asset observation"), id="asset-new",
+                            variant="primary")
                     with Vertical(id="asset-form", classes="editor hidden"):
-                        yield Select([(x.replace("_", " ").title(), x) for x in ("ip_address", "hostname", "domain", "network", "url", "application", "cloud_resource", "device", "software_component", "host", "container_instance", "container_image", "oci_image", "sbom_document", "k8s_cluster", "k8s_node", "k8s_namespace", "k8s_workload", "k8s_pod", "k8s_service")], value="hostname", allow_blank=False, id="asset-type")
+                        yield Select([(x.replace("_", " ").title(), x) for x in ("ip_address",
+                            "hostname", "domain", "network", "url", "application", "cloud_resource",
+                                "device", "software_component", "host", "container_instance",
+                                    "container_image", "oci_image", "sbom_document", "k8s_cluster",
+                                        "k8s_node", "k8s_namespace", "k8s_workload", "k8s_pod",
+                                            "k8s_service")], value="hostname", allow_blank=False,
+                                                id="asset-type")
                         yield Input(placeholder="Asset value", id="asset-value")
                         yield Input(placeholder="Display name (optional)", id="asset-display-name")
-                        yield Input(value="manual", placeholder="Evidence source", id="asset-source")
-                        yield Input(placeholder="Evidence source reference (optional)", id="asset-source-ref")
-                        yield Select([(x.title(), x) for x in ("high", "medium", "low", "unverified")], value="medium", allow_blank=False, id="asset-confidence")
+                        yield Input(value="manual", placeholder="Evidence source",
+                            id="asset-source")
+                        yield Input(placeholder="Evidence source reference (optional)",
+                            id="asset-source-ref")
+                        yield Select([(x.title(), x) for x in ("high", "medium", "low",
+                            "unverified")], value="medium", allow_blank=False,
+                                id="asset-confidence")
                         with Horizontal():
-                            yield Button(self._tr("Add asset observation"), id="asset-save", variant="success")
+                            yield Button(self._tr("Add asset observation"), id="asset-save",
+                                variant="success")
                             yield Button(self._tr("Cancel"), id="asset-cancel")
-                    yield Label(self._tr("Evidence observations"), id="evidence-observations-title", classes="section-title")
+                    yield Label(self._tr("Evidence observations"), id="evidence-observations-title",
+                        classes="section-title")
                     yield DataTable(id="asset-evidence-table")
-                    yield Label(self._tr("Scanner evidence artifacts"), id="evidence-artifacts-title", classes="section-title")
+                    yield Label(self._tr("Scanner evidence artifacts"),
+                        id="evidence-artifacts-title", classes="section-title")
                     with Horizontal():
                         yield Input(placeholder="Path to scanner output file", id="evidence-file")
                         yield Select(
@@ -627,26 +832,49 @@ class OperatorWorkspaceApp(App[None]):
                             value="auto", allow_blank=False, id="evidence-format",
                         )
                         yield Button("Import artifact", id="evidence-import", variant="success")
-                    yield Static("Scanner imports are parsed locally; online enrichment is not run by this workflow.", id="evidence-import-note")
+                    yield Static("Scanner imports are parsed locally; online enrichment is not run by this workflow.",
+                        
+                        
+                        
+                        
+                        
+                        
+                        
+                        
+                        
+                        
+                        
+                        
+                        id="evidence-import-note")
                     yield DataTable(id="evidence-report-table")
                     yield Static("", id="evidence-report-details")
                 with Vertical(id="findings-view", classes="hidden"):
                     yield Label(self._tr("Findings"), id="findings-title", classes="section-title")
-                    yield Static(self._tr("Select a finding to inspect its lifecycle."), id="finding-details")
+                    yield Static(self._tr("Select a finding to inspect its lifecycle."),
+                        id="finding-details")
                     yield DataTable(id="finding-table")
                     with Horizontal():
-                        yield Select([(x.replace("_", " ").title(), x) for x in ("new", "confirmed", "false_positive", "accepted", "fixed")], value="confirmed", allow_blank=False, id="finding-status")
+                        yield Select([(x.replace("_", " ").title(), x) for x in ("new", "confirmed",
+                            "false_positive", "accepted", "fixed")], value="confirmed",
+                                allow_blank=False, id="finding-status")
                         yield Input(placeholder="Audit note (optional)", id="finding-note")
-                        yield Button(self._tr("Update finding"), id="finding-update", variant="primary", disabled=True)
-                    yield Label(self._tr("Finding events"), id="finding-events-title", classes="section-title")
+                        yield Button(self._tr("Update finding"), id="finding-update",
+                            variant="primary", disabled=True)
+                    yield Label(self._tr("Finding events"), id="finding-events-title",
+                        classes="section-title")
                     yield DataTable(id="finding-events-table")
                 with Vertical(id="recommendations-view", classes="hidden"):
-                    yield Label(self._tr("Recommendations"), id="recommendations-title", classes="section-title")
-                    yield Static(self._tr("Select a recommendation to update its lifecycle."), id="recommendation-details")
+                    yield Label(self._tr("Recommendations"), id="recommendations-title",
+                        classes="section-title")
+                    yield Static(self._tr("Select a recommendation to update its lifecycle."),
+                        id="recommendation-details")
                     yield DataTable(id="recommendation-table")
                     with Horizontal():
-                        yield Select([(x.title(), x) for x in ("suggested", "executed", "inconclusive", "completed")], value="suggested", allow_blank=False, id="recommendation-status")
-                        yield Button(self._tr("Update recommendation"), id="recommendation-update", variant="primary", disabled=True)
+                        yield Select([(x.title(), x) for x in ("suggested", "executed",
+                            "inconclusive", "completed")], value="suggested", allow_blank=False,
+                                id="recommendation-status")
+                        yield Button(self._tr("Update recommendation"), id="recommendation-update",
+                            variant="primary", disabled=True)
                 with Vertical(id="settings-view", classes="hidden"):
                     yield Label(self._tr("Settings"), id="settings-title", classes="section-title")
                     yield Label(self._tr("Workspace language"), id="language-label")
@@ -673,14 +901,34 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#strategy-history-table", DataTable).add_columns(
             "Version", "Actor", "Reason", "Created"
         )
-        self.query_one("#scope-history-table", DataTable).add_columns("Version", "Created", "Actor", "Reason")
-        self.query_one("#scope-decisions-table", DataTable).add_columns("Version", "Target", "Action", "Decision", "Reason")
-        self.query_one("#asset-table", DataTable).add_columns("Type", "Asset", "Observations", "Last observed")
-        self.query_one("#asset-evidence-table", DataTable).add_columns("Source", "Reference", "Confidence", "Observed", "Created by")
-        self.query_one("#evidence-report-table", DataTable).add_columns("ID", "Imported", "Parser", "Findings", "Services", "CVEs")
-        self.query_one("#finding-table", DataTable).add_columns("Severity", "Title", "Host", "Status", "Occurrences")
-        self.query_one("#finding-events-table", DataTable).add_columns("From", "To", "Actor", "Note", "Created")
-        self.query_one("#recommendation-table", DataTable).add_columns("Priority", "Objective", "Target", "Tool", "Status", "Seen")
+        self.query_one("#scope-history-table", DataTable).add_columns("Version", "Created", "Actor",
+            "Reason")
+        self.query_one("#scope-decisions-table", DataTable).add_columns("Version", "Target",
+            "Action", "Decision", "Reason")
+        self.query_one("#asset-table", DataTable).add_columns("Type", "Asset", "Observations",
+            "Last observed")
+        self.query_one("#asset-evidence-table", DataTable).add_columns("Source", "Reference",
+            "Confidence", "Observed", "Created by")
+        self.query_one("#evidence-report-table", DataTable).add_columns("ID", "Imported", "Parser",
+            "Findings", "Services", "CVEs")
+        self.query_one("#finding-table", DataTable).add_columns("Severity", "Title", "Host",
+            "Status", "Occurrences")
+        self.query_one("#finding-events-table", DataTable).add_columns("From", "To", "Actor", "Note",
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            "Created")
+        self.query_one("#recommendation-table", DataTable).add_columns("Priority", "Objective",
+            "Target", "Tool", "Status", "Seen")
         self._restore_context()
         # _apply_language performs the initial localized render as well as
         # subsequent locale updates; avoid rebuilding the same tables twice.
@@ -987,7 +1235,8 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#engagement-objective", Input).placeholder = self._tr(
             "Objective (optional)"
         )
-        self.query_one("#strategy-reason", Input).placeholder = self._tr("Reason for strategy change")
+        self.query_one("#strategy-reason",
+            Input).placeholder = self._tr("Reason for strategy change")
         for widget_id, label in {
             "strategy-history-title": "Stealth Strategy history",
             "strategy-profile-label": "Stealth Strategy profile",
@@ -1009,24 +1258,32 @@ class OperatorWorkspaceApp(App[None]):
             "scope-title": "Scope", "assets-title": "Assets & Evidence",
             "findings-title": "Findings", "recommendations-title": "Recommendations",
             "scope-kind-label": "Inclusion kind", "scope-history-title": "Scope policy history",
-            "scope-evaluate-title": "Evaluate target", "evidence-observations-title": "Evidence observations",
+            "scope-evaluate-title": "Evaluate target",
+                "evidence-observations-title": "Evidence observations",
             "evidence-artifacts-title": "Scanner evidence artifacts",
             "finding-events-title": "Finding events",
         }.items():
             self.query_one(f"#{widget_id}", Label).update(self._tr(label))
-        self.query_one("#scope-inclusion", Input).placeholder = self._tr("Inclusion rules separated by ;")
-        self.query_one("#scope-exclusion", Input).placeholder = self._tr("Exclusion rules separated by ; (optional)")
-        self.query_one("#scope-ports", Input).placeholder = self._tr("Ports applied to every rule (optional, comma-separated)")
-        self.query_one("#scope-protocols", Input).placeholder = self._tr("Protocols applied to every rule (optional, comma-separated)")
+        self.query_one("#scope-inclusion",
+            Input).placeholder = self._tr("Inclusion rules separated by ;")
+        self.query_one("#scope-exclusion",
+            Input).placeholder = self._tr("Exclusion rules separated by ; (optional)")
+        self.query_one("#scope-ports",
+            Input).placeholder = self._tr("Ports applied to every rule (optional, comma-separated)")
+        self.query_one("#scope-protocols",
+            Input).placeholder = self._tr("Protocols applied to every rule (optional, comma-separated)")
         self.query_one("#scope-reason", Input).placeholder = self._tr("Change reason")
         self.query_one("#scope-valid-from", Input).placeholder = self._tr("Valid from (ISO-8601)")
         self.query_one("#scope-valid-until", Input).placeholder = self._tr("Valid until (ISO-8601)")
         self.query_one("#scope-target", Input).placeholder = self._tr("Target")
         self.query_one("#asset-value", Input).placeholder = self._tr("Asset value")
-        self.query_one("#asset-display-name", Input).placeholder = self._tr("Display name (optional)")
+        self.query_one("#asset-display-name",
+            Input).placeholder = self._tr("Display name (optional)")
         self.query_one("#asset-source", Input).placeholder = self._tr("Evidence source")
-        self.query_one("#asset-source-ref", Input).placeholder = self._tr("Evidence source reference (optional)")
-        self.query_one("#evidence-file", Input).placeholder = self._tr("Path to scanner output file")
+        self.query_one("#asset-source-ref",
+            Input).placeholder = self._tr("Evidence source reference (optional)")
+        self.query_one("#evidence-file",
+            Input).placeholder = self._tr("Path to scanner output file")
         self.query_one("#finding-note", Input).placeholder = self._tr("Audit note (optional)")
         # Keep the language selector's option model stable while handling its
         # own Changed event. Replacing its options here emits another Changed
@@ -1063,7 +1320,8 @@ class OperatorWorkspaceApp(App[None]):
         engagements.add_columns(*(self._tr(x) for x in ("Engagement", "Status", "Objective")))
         strategy_history_table = self.query_one("#strategy-history-table", DataTable)
         strategy_history_table.clear(columns=True)
-        strategy_history_table.add_columns(*(self._tr(x) for x in ("Version", "Actor", "Reason", "Created")))
+        strategy_history_table.add_columns(*(self._tr(x) for x in ("Version", "Actor", "Reason",
+            "Created")))
         table_columns = {
             "scope-history-table": ("Version", "Created", "Actor", "Reason"),
             "scope-decisions-table": ("Version", "Target", "Action", "Decision", "Reason"),
@@ -1469,10 +1727,13 @@ class OperatorWorkspaceApp(App[None]):
         defenders = "unknown" if strategy.defenders_informed is None else str(strategy.defenders_informed).lower()
         self.query_one("#strategy-defenders", Select).value = defenders
         self.query_one("#strategy-telemetry", Input).value = ", ".join(strategy.expected_telemetry)
-        self.query_one("#strategy-objectives", Input).value = ", ".join(strategy.detection_objectives)
-        self.query_one("#strategy-stop-conditions", Input).value = ", ".join(strategy.stop_conditions)
+        self.query_one("#strategy-objectives",
+            Input).value = ", ".join(strategy.detection_objectives)
+        self.query_one("#strategy-stop-conditions",
+            Input).value = ", ".join(strategy.stop_conditions)
         self.query_one("#strategy-recovery", Input).value = strategy.recovery_plan
-        self.query_one("#strategy-phase-pause", Select).value = str(strategy.operator_pause_between_phases).lower()
+        self.query_one("#strategy-phase-pause",
+            Select).value = str(strategy.operator_pause_between_phases).lower()
         self.query_one("#strategy-reason", Input).value = ""
         self.query_one("#engagement-strategy-form").remove_class("hidden")
         self.query_one("#strategy-reason", Input).focus()
@@ -1496,13 +1757,31 @@ class OperatorWorkspaceApp(App[None]):
                 max_concurrency=int(self.query_one("#strategy-concurrency", Input).value),
                 collection_depth=str(self.query_one("#strategy-depth", Select).value),
                 retry_budget=int(self.query_one("#strategy-retries", Input).value),
-                scheduling_windows=[x.strip() for x in self.query_one("#strategy-windows", Input).value.split(",") if x.strip()],
+                scheduling_windows=[x.strip() for x in self.query_one("#strategy-windows",
+                    Input).value.split(",") if x.strip()],
                 defenders_informed=None if defenders_value == "unknown" else defenders_value == "true",
-                expected_telemetry=[x.strip() for x in self.query_one("#strategy-telemetry", Input).value.split(",") if x.strip()],
-                detection_objectives=[x.strip() for x in self.query_one("#strategy-objectives", Input).value.split(",") if x.strip()],
-                stop_conditions=[x.strip() for x in self.query_one("#strategy-stop-conditions", Input).value.split(",") if x.strip()],
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                expected_telemetry=[x.strip() for x in self.query_one("#strategy-telemetry",
+                    Input).value.split(",") if x.strip()],
+                detection_objectives=[x.strip() for x in self.query_one("#strategy-objectives",
+                    Input).value.split(",") if x.strip()],
+                stop_conditions=[x.strip() for x in self.query_one("#strategy-stop-conditions",
+                    Input).value.split(",") if x.strip()],
                 recovery_plan=self.query_one("#strategy-recovery", Input).value,
-                operator_pause_between_phases=str(self.query_one("#strategy-phase-pause", Select).value) == "true",
+                operator_pause_between_phases=str(self.query_one("#strategy-phase-pause",
+                    Select).value) == "true",
             )
             updated = self.stealth_strategy_updater(
                 str(engagement.engagement_id),
@@ -1602,8 +1881,10 @@ class OperatorWorkspaceApp(App[None]):
             valid_until = datetime.fromisoformat(valid_until_raw.replace("Z", "+00:00"))
             history = self.scope_history_loader(engagement_id)
             version = int(history[-1]["version"]) + 1 if history else 1
-            ports = tuple(int(value.strip()) for value in self.query_one("#scope-ports", Input).value.split(",") if value.strip())
-            protocols = tuple(value.strip() for value in self.query_one("#scope-protocols", Input).value.split(",") if value.strip())
+            ports = tuple(int(value.strip()) for value in self.query_one("#scope-ports",
+                Input).value.split(",") if value.strip())
+            protocols = tuple(value.strip() for value in self.query_one("#scope-protocols",
+                Input).value.split(",") if value.strip())
             inclusions = tuple(
                 self._scope_rule_type(kind=kind, value=value, ports=ports, protocols=protocols)
                 for value in inclusion_values
@@ -1618,6 +1899,19 @@ class OperatorWorkspaceApp(App[None]):
                 inclusions=inclusions, exclusions=exclusions,
                 permitted_actions=actions, valid_from=valid_from, valid_until=valid_until,
                 unrestricted_reason=reason if mode == self._scope_mode_type.UNRESTRICTED_TARGETS else None,
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
             )
             self.scope_policy_saver(policy, created_by="operator", change_reason=reason)
         except (ValueError, TypeError, OSError) as exc:
@@ -1638,7 +1932,8 @@ class OperatorWorkspaceApp(App[None]):
         try:
             request = self._scope_request_type(
                 engagement_id=engagement_id, target=target,
-                action=self._scope_action_type(str(self.query_one("#scope-eval-action", Select).value)),
+                action=self._scope_action_type(str(self.query_one("#scope-eval-action",
+                    Select).value)),
                 requested_at=datetime.now(UTC), third_party=None,
             )
             decision = self.scope_decision_recorder(request, created_by="operator")
@@ -1850,7 +2145,8 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#recommendation-update", Button).disabled = True
         engagement_id = self._require_active_engagement()
         if engagement_id is None:
-            self.query_one("#recommendation-details", Static).update(self._tr("No active Engagement"))
+            self.query_one("#recommendation-details",
+                Static).update(self._tr("No active Engagement"))
             return
         for record in self.recommendation_loader(engagement_id):
             recommendation = record.recommendation
