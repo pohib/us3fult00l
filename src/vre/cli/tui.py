@@ -8,9 +8,9 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from textual import theme
 from textual.app import App, ComposeResult, ScreenStackError
 from textual.containers import Horizontal, Vertical
-from textual.theme import Theme
 from textual.widgets import (
     Button,
     DataTable,
@@ -25,7 +25,7 @@ from textual.widgets import (
 from vre.core.exceptions import ScanParseError
 
 
-_APTT_DARK_THEME = Theme(
+_APTT_DARK_THEME = theme.Theme(
     name="aptt-dark",
     primary="#651B2A",
     secondary="#8A3548",
@@ -45,7 +45,7 @@ _APTT_DARK_THEME = Theme(
         "block-cursor-text-style": "bold",
     },
 )
-_APTT_LIGHT_THEME = Theme(
+_APTT_LIGHT_THEME = theme.Theme(
     name="aptt-light",
     primary="#651B2A",
     secondary="#8A3548",
