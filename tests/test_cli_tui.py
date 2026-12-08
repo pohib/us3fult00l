@@ -2161,7 +2161,10 @@ def test_knowledge_base_screen_search_article_and_validation() -> None:
             app.query_one("#nav-kb", Button).scroll_visible(animate=False)
             await pilot.click("#nav-kb")
             await pilot.pause()
-            assert app.query_one("#kb-table", DataTable).row_count == 1
+            assert app.query_one("#kb-view").display
+            assert app.query_one("#kb-table", DataTable).row_count == 1, str(
+                app.query_one("#kb-intro", Static).render()
+            )
             app._show_kb_article(article.kb_id)
             assert "Local reference content" in str(
                 app.query_one("#kb-article", Static).render()
@@ -2192,6 +2195,7 @@ def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
             await pilot.pause()
             app.query_one("#settings-theme", Select).value = "light"
             app.query_one("#settings-output-style", Select).value = "compact"
+            app.query_one("#settings-save", Button).scroll_visible(animate=False)
             await pilot.click("#settings-save")
             await pilot.pause()
             assert store.load_preferences()["theme"] == "light"
