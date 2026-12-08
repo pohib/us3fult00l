@@ -1015,9 +1015,11 @@ class OperatorWorkspaceApp(App[None]):
                 "language": "en", "theme": "auto", "output_style": "detailed"
             }
             self.language = "en"
-        self.theme = self.workspace_preferences.get("theme", "auto")
+        self.workspace_theme = self.workspace_preferences.get("theme", "auto")
         self.output_style = self.workspace_preferences.get("output_style", "detailed")
-        self.dark = self.theme != "light"
+        self.theme = (
+            "textual-light" if self.workspace_theme == "light" else "textual-dark"
+        )
         self.project_loader = project_loader or list_projects
         self.project_creator = project_creator or create_project
         self.project_updater = project_updater or update_project
@@ -1713,7 +1715,7 @@ class OperatorWorkspaceApp(App[None]):
                     yield Select(
                         [(self._tr("Automatic"), "auto"), (self._tr("Dark"), "dark"),
                          (self._tr("Light"), "light")],
-                        value=self.theme, allow_blank=False, id="settings-theme",
+                        value=self.workspace_theme, allow_blank=False, id="settings-theme",
                     )
                     yield Label(self._tr("Result density"), id="settings-output-label")
                     yield Select(
@@ -2778,7 +2780,7 @@ class OperatorWorkspaceApp(App[None]):
 
     def action_show_settings(self) -> None:
         self._show_view("settings")
-        self.query_one("#settings-theme", Select).value = self.theme
+        self.query_one("#settings-theme", Select).value = self.workspace_theme
         self.query_one("#settings-output-style", Select).value = self.output_style
 
     def action_show_reports(self) -> None:
@@ -3226,9 +3228,9 @@ class OperatorWorkspaceApp(App[None]):
         except (AttributeError, OSError, ValueError) as exc:
             self._set_notice(f"{self._tr('Settings could not be saved')}: {exc}")
             return
-        self.theme = theme
+        self.workspace_theme = theme
         self.output_style = output_style
-        self.dark = theme != "light"
+        self.theme = "textual-light" if theme == "light" else "textual-dark"
         self.workspace_preferences.update({"theme": theme, "output_style": output_style})
         self._set_notice(self._tr("Workspace settings saved."))
 
