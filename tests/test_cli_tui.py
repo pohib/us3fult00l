@@ -463,6 +463,9 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert restarted.query_one("#engagement-details", Static).render().plain == (
                 "Сначала выберите проект для управления кампаниями."
             )
+            assert restarted.query_one("#context", Static).render().plain == (
+                "Рабочее пространство  /  Проект не выбран  /  Кампания не выбрана"
+            )
 
     asyncio.run(scenario())
 
