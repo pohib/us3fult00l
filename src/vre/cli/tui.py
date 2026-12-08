@@ -1872,8 +1872,9 @@ class OperatorWorkspaceApp(App[None]):
                 if not source_record["base_url"]:
                     self._set_notice(self._tr("Enter the base URL before using this evidence."))
                     return
-            elif source_type == "source_code_report_artifact":
+            elif source_type in {"sbom_report_artifact", "source_code_report_artifact"}:
                 source_record["source_ref"] = f"report:{source_id}"
+                inputs.setdefault("source_ref", f"report:{source_id}")
             evidence_sources.append(source_record)
         try:
             engagement_id = str(engagement.engagement_id)
