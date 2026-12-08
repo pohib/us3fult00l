@@ -184,7 +184,7 @@ class OperatorWorkspaceApp(App[None]):
     }
     #dashboard-view, #projects-view, #engagements-view,
     #scope-view, #assets-view, #findings-view, #recommendations-view,
-    #settings-view { height: auto; min-height: 1fr; }
+    #settings-view { height: auto; min-height: 1; }
     DataTable {
         height: 1fr;
         min-height: 7;
@@ -959,9 +959,28 @@ class OperatorWorkspaceApp(App[None]):
         engagements.clear(columns=True)
         projects.add_columns(*(self._tr(x) for x in ("Project", "Status", "Description")))
         engagements.add_columns(*(self._tr(x) for x in ("Engagement", "Status", "Objective")))
+        table_columns = {
+            "scope-history-table": ("Version", "Created", "Actor", "Reason"),
+            "scope-decisions-table": ("Target", "Action", "Decision", "Reason"),
+            "asset-table": ("Type", "Asset", "Observations", "Last observed"),
+            "asset-evidence-table": ("Source", "Reference", "Confidence", "Observed", "Created by"),
+            "evidence-report-table": ("ID", "Imported", "Parser", "Findings", "Services", "CVEs"),
+            "finding-table": ("Severity", "Title", "Host", "Status", "Occurrences"),
+            "finding-events-table": ("From", "To", "Actor", "Note", "Created"),
+            "recommendation-table": ("Priority", "Objective", "Target", "Tool", "Status", "Seen"),
+        }
+        for widget_id, columns in table_columns.items():
+            table = self.query_one(f"#{widget_id}", DataTable)
+            table.clear(columns=True)
+            table.add_columns(*(self._tr(column) for column in columns))
         self._refresh_projects()
         self._refresh_engagements()
         self._refresh_dashboard()
+        if self.active_engagement is not None:
+            self._refresh_scope()
+            self._refresh_assets()
+            self._refresh_findings()
+            self._refresh_recommendations()
         self._update_context_label()
         if self.active_project is not None:
             self._render_project_details(self.active_project)
