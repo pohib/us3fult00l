@@ -393,9 +393,12 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
         async with app.run_test(size=(120, 50)) as pilot:
             assert app.selected_engagement_id == "engagement-1"
             await pilot.click("#nav-settings")
+            settings_screen = app.screen
             await pilot.click("#language-select")
             await pilot.press("down", "enter")
             await pilot.pause()
+            assert app.screen is settings_screen
+            assert app.query_one("#settings-view").display
             assert app.language == "ru"
             assert store.load_language() == "ru"
             assert not app.query_one("#language-select", Select).expanded
