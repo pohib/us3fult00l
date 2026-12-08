@@ -451,6 +451,10 @@ class OperatorWorkspaceApp(App[None]):
         )
         table = self.query_one("#project-table", DataTable)
         table.clear()
+        if self.active_project is None:
+            self.query_one("#project-details", Static).update(
+                self._tr("Select a project row to make it the active workspace.")
+            )
         for project in self.project_loader():
             table.add_row(
                 project.name,
