@@ -332,9 +332,9 @@ class OperatorWorkspaceApp(App[None]):
         report_detail_loader: Callable[[int], Any] | None = None,
     ) -> None:
         super().__init__()
+        from vre.application.assessment import import_scan_report_file
         from vre.application.context import WorkspaceContextService
         from vre.application.preferences import WorkspacePreferencesStore
-        from vre.application.assessment import import_scan_report_file
         from vre.core.operating import StealthStrategy
         from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
         from vre.storage import (
