@@ -1803,9 +1803,10 @@ def test_textual_nmap_task_requires_explicit_confirmation_and_uses_scope_preflig
     monkeypatch,
 ) -> None:
     async def scenario() -> None:
+        import vre.storage
+
         from vre.core.scope import ScopeAction
         from vre.core.tasks import TaskStatus
-        import vre.storage
 
         engagement = SimpleNamespace(
             engagement_id="nmap-engagement",
