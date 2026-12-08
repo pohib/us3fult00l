@@ -32,6 +32,21 @@ _RU = {
     "Approve": "Одобрить", "Cancel": "Отменить", "Retry": "Повторить",
     "Actor": "Оператор", "Task events": "События задачи",
     "Task artifacts": "Артефакты задачи",
+    "awaiting_operator": "Ожидает оператора",
+    "awaiting_approval": "Ожидает подтверждения",
+    "queued": "В очереди",
+    "running": "Выполняется",
+    "cancellation_requested": "Запрошена отмена",
+    "succeeded": "Успешно завершена",
+    "failed": "Ошибка",
+    "cancelled": "Отменена",
+    "blocked": "Заблокирована",
+    "Worker": "Исполнитель",
+    "Lease expires": "Аренда до",
+    "Heartbeat": "Последний сигнал",
+    "Error": "Ошибка",
+    "Input": "Входные данные",
+    "Size": "Размер",
     "Engagement-scoped task queue. Dispatch remains Worker-controlled.": (
         "Очередь задач текущей кампании. Диспетчеризация остаётся под контролем Worker."
     ),
@@ -2500,21 +2515,35 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(self._tr("Task is unavailable in the active Engagement."))
             return
         self.selected_task_id = task_id
-        self.query_one("#tasks-detail", Static).update(
-            f"{task.task_type} · {task.status.value}\n"
-            f"ID: {task.task_id}\nTarget: {task.target}\nTool: {task.tool_id}\n"
-            f"Action: {task.action.value}\nAttempt: {task.attempt}\n"
-            f"Created by: {task.created_by}\nInput: {task.input_data}"
-        )
+        status = task.status.value
+        action = task.action.value if hasattr(task.action, "value") else task.action
+        detail_lines = [
+            f"{task.task_type} · {self._tr(status)}",
+            f"ID: {task.task_id}",
+            f"Target: {task.target}",
+            f"Tool: {task.tool_id}",
+            f"Action: {action}",
+            f"Attempt: {task.attempt}",
+            f"Created by: {task.created_by}",
+            f"{self._tr('Worker')}: {task.worker_id or '—'}",
+            f"{self._tr('Lease expires')}: {task.lease_expires_at or '—'}",
+            f"{self._tr('Heartbeat')}: {task.heartbeat_at or '—'}",
+        ]
+        if task.error:
+            detail_lines.append(f"{self._tr('Error')}: {task.error}")
+        detail_lines.append(f"{self._tr('Input')}: {task.input}")
+        self.query_one("#tasks-detail", Static).update("\n".join(detail_lines))
         events = self.task_events_loader(task_id, limit=100)
         self.query_one("#tasks-events", Static).update("\n".join(
             f"{event.created_at} · {event.event_type} · "
-            f"{event.from_status or '—'} → {event.to_status or '—'} · {event.actor}"
+            f"{event.from_status or '—'} → {event.to_status} · {event.actor}"
             for event in events
         ) or self._tr("No task events."))
         artifacts = self.task_artifacts_loader(task_id)
         self.query_one("#tasks-artifacts", Static).update("\n".join(
-            f"{item.get('artifact_id')} · {item.get('artifact_type')} · "
+            f"{item.get('name') or item.get('artifact_id')} · "
+            f"{item.get('media_type') or '—'} · "
+            f"{self._tr('Size')}: {item.get('size_bytes', '—')} bytes · "
             f"SHA-256 {item.get('sha256')}"
             for item in artifacts
         ) or self._tr("No task artifacts."))
