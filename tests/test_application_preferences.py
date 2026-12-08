@@ -26,7 +26,7 @@ def test_preferences_round_trip_and_preserve_existing_fields(tmp_path) -> None:
     [
         ("language", []),
         ("theme", {}),
-        ("output_style", None),
+        ("output_style", "ultra"),
     ],
 )
 def test_preferences_reject_invalid_types(tmp_path, field, value) -> None:
