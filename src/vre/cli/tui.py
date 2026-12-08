@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from textual.app import App, ComposeResult, ScreenStackError
+from textual.app import App, ComposeResult, ScreenStackError, Theme
 from textual.containers import Horizontal, Vertical
 from textual.widgets import (
     Button,
@@ -1970,8 +1970,6 @@ class OperatorWorkspaceApp(App[None]):
         yield Footer()
 
     def on_mount(self) -> None:
-        from textual.theme import Theme
-
         self.register_theme(Theme(
             name="aptt-dark",
             primary="#651B2A",
