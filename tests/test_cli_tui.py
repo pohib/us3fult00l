@@ -2158,8 +2158,7 @@ def test_knowledge_base_screen_search_article_and_validation() -> None:
 
         app = OperatorWorkspaceApp(knowledge_base_factory=_KnowledgeBase)
         async with app.run_test(size=(140, 60)) as pilot:
-            app.query_one("#nav-kb", Button).scroll_visible(animate=False)
-            await pilot.click("#nav-kb")
+            await pilot.press("b")
             await pilot.pause()
             assert app.query_one("#kb-view").display
             assert app.query_one("#kb-table", DataTable).row_count == 1, str(
@@ -2190,8 +2189,7 @@ def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
             ),
         )
         async with app.run_test(size=(150, 65)) as pilot:
-            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
-            await pilot.click("#nav-settings")
+            await pilot.press("s")
             await pilot.pause()
             app.query_one("#settings-theme", Select).value = "light"
             app.query_one("#settings-output-style", Select).value = "compact"
@@ -2201,13 +2199,11 @@ def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
             assert store.load_preferences()["theme"] == "light"
             assert store.load_preferences()["output_style"] == "compact"
 
-            app.query_one("#nav-adapters", Button).scroll_visible(animate=False)
-            await pilot.click("#nav-adapters")
+            await pilot.press("a")
             await pilot.pause()
             assert app.query_one("#adapters-table", DataTable).row_count > 0
 
-            app.query_one("#nav-diagnostics", Button).scroll_visible(animate=False)
-            await pilot.click("#nav-diagnostics")
+            await pilot.press("x")
             await pilot.pause()
             app._run_diagnostics()
             assert app.query_one("#diagnostics-table", DataTable).row_count >= 6
@@ -2237,8 +2233,7 @@ def test_new_admin_selects_remain_interactive_after_language_change(tmp_path) ->
             engagement_loader=lambda _project_id: [],
         )
         async with app.run_test(size=(150, 65)) as pilot:
-            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
-            await pilot.click("#nav-settings")
+            await pilot.press("s")
             await pilot.pause()
             app.query_one("#settings-theme", Select).value = "light"
             app.query_one("#settings-output-style", Select).value = "compact"
