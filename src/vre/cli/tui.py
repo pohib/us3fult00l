@@ -202,6 +202,10 @@ _RU = {
         "integration maturity unknown": "уровень интеграции неизвестен",
     "medium": "Средняя", "low": "Низкая",
     "Scanner evidence artifacts": "Артефакты сканирования",
+    "Scanner imports are parsed locally; online enrichment is not run. Original scanner file bytes are not retained; normalized report and source hash are stored.": (
+        "Файлы сканирования разбираются локально без онлайн-обогащения. "
+        "Исходные байты не сохраняются; хранятся нормализованный отчёт и хеш источника."
+    ),
     "Edit Stealth Strategy": "Изменить стратегию скрытности",
     "Save Stealth Strategy": "Сохранить стратегию скрытности",
     "Stealth Strategy history": "История стратегии скрытности",
@@ -727,8 +731,11 @@ class OperatorWorkspaceApp(App[None]):
                         )
                         yield Button("Import artifact", id="evidence-import", variant="success")
                     yield Static(
-                        "Scanner imports are parsed locally; online enrichment is not "
-                        "run by this workflow.",
+                        self._tr(
+                            "Scanner imports are parsed locally; online enrichment is not run. "
+                            "Original scanner file bytes are not retained; normalized report "
+                            "and source hash are stored."
+                        ),
                         id="evidence-import-note",
                     )
                     yield DataTable(id="evidence-report-table", cursor_type="row")
