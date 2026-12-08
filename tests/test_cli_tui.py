@@ -1975,3 +1975,48 @@ def test_textual_planner_accepts_persisted_kubernetes_analysis_ids() -> None:
             assert app.pending_operation_plan["status"] == "ready_for_analysis"
 
     asyncio.run(scenario())
+
+
+def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() -> None:
+    async def scenario() -> None:
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(
+            engagement_id="task-engagement", name="Task campaign", status="active"
+        )
+        project = SimpleNamespace(
+            project_id="task-project", name="Task project", status="active",
+            description="",
+        )
+        context = _ContextService(projects={"task-project": project})
+        context.engagements["task-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        task = SimpleNamespace(
+            task_id="task-1", engagement_id="task-engagement",
+            task_type="network_discovery", target="192.0.2.10",
+            status=TaskStatus.QUEUED, tool_id="nmap", action=SimpleNamespace(value="active_scanning"),
+            attempt=0, created_by="operator", input_data={"profile": "quick_tcp"},
+        )
+        app = OperatorWorkspaceApp(context_service=context)
+        app.task_loader = lambda _engagement_id, *, limit: [task]
+        app.task_getter = lambda task_id: task if task_id == "task-1" else None
+        app.task_events_loader = lambda _task_id, *, limit: [
+            SimpleNamespace(
+                created_at="2026-12-09T00:00:00Z", event_type="created",
+                from_status=None, to_status="queued", actor="operator",
+            )
+        ]
+        app.task_artifacts_loader = lambda _task_id: [
+            {"artifact_id": "artifact-1", "artifact_type": "nmap_xml",
+             "sha256": "abc123"}
+        ]
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-tasks")
+            await pilot.pause()
+            assert app.selected_task_id == "task-1"
+            assert "192.0.2.10" in str(app.query_one("#tasks-detail", Static).render())
+            assert "created" in str(app.query_one("#tasks-events", Static).render())
+            assert "artifact-1" in str(app.query_one("#tasks-artifacts", Static).render())
+
+    asyncio.run(scenario())
