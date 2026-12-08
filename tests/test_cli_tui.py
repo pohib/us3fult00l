@@ -2028,8 +2028,10 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
             await pilot.pause()
             assert app.selected_task_id == "task-1"
             assert "192.0.2.10" in str(app.query_one("#tasks-detail", Static).render())
-            assert "Queue overview" in str(app.query_one("#tasks-overview", Static).render())
-            assert "hosts" in str(app.query_one("#tasks-result", Static).render())
+            overview = str(app.query_one("#tasks-overview", Static).render())
+            result = str(app.query_one("#tasks-result", Static).render())
+            assert "Queue overview" in overview
+            assert "hosts" in result
             assert "created" in str(app.query_one("#tasks-events", Static).render())
             assert app.query_one("#tasks-apply", Button).disabled is False
             assert "artifact-1" in str(app.query_one("#tasks-artifacts", Static).render())
