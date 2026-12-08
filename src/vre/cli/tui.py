@@ -455,13 +455,21 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#project-details", Static).update(
                 self._tr("Select a project row to make it the active workspace.")
             )
-        for project in self.project_loader():
+        active_row = None
+        for row_index, project in enumerate(self.project_loader()):
             table.add_row(
                 project.name,
                 self._tr(str(project.status)),
                 project.description or "—",
                 key=str(project.project_id),
             )
+            if (
+                self.active_project is not None
+                and str(project.project_id) == str(self.active_project.project_id)
+            ):
+                active_row = row_index
+        if active_row is not None:
+            table.move_cursor(row=active_row)
 
     def _refresh_engagements(self) -> None:
         table = self.query_one("#engagement-table", DataTable)
@@ -475,8 +483,9 @@ class OperatorWorkspaceApp(App[None]):
                 self._tr("Select a Project before managing its Engagements.")
             )
             return
-        for engagement in self.engagement_loader(
-            str(self.active_project.project_id)
+        active_row = None
+        for row_index, engagement in enumerate(
+            self.engagement_loader(str(self.active_project.project_id))
         ):
             table.add_row(
                 engagement.name,
@@ -484,6 +493,14 @@ class OperatorWorkspaceApp(App[None]):
                 engagement.objective or "—",
                 key=str(engagement.engagement_id),
             )
+            if (
+                self.active_engagement is not None
+                and str(engagement.engagement_id)
+                == str(self.active_engagement.engagement_id)
+            ):
+                active_row = row_index
+        if active_row is not None:
+            table.move_cursor(row=active_row)
         if self.active_engagement is not None:
             self._render_engagement_details(
                 self.active_project,
