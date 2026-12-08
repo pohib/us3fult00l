@@ -580,7 +580,12 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             assert store.load_language() == "en"
             assert app.query_one("#language-en", Button).variant == "primary"
             assert profile.value == "gray_box"
-            await pilot.click("#engagement-profile")
+            # Re-localizing the workspace can move the scroll viewport back
+            # to Settings. Bring the engagement control into view before
+            # exercising the post-language-change interaction.
+            profile.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(profile)
             await pilot.pause()
             assert profile.expanded
             await pilot.press("escape")
