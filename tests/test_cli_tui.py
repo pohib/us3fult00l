@@ -1872,8 +1872,12 @@ def test_textual_nmap_task_requires_explicit_confirmation_and_uses_scope_preflig
         app = OperatorWorkspaceApp(context_service=context, tool_registry=_Registry())
         app.selected_tool_id = "nmap"
         async with app.run_test(size=(120, 50)) as pilot:
-            await pilot.click("#nav-tools")
+            nav_tools = app.query_one("#nav-tools", Button)
+            nav_tools.scroll_visible(animate=False)
             await pilot.pause()
+            await pilot.click(nav_tools)
+            await pilot.pause()
+            assert app.query_one("#tools-nmap-prepare", Button).disabled is False
             app.query_one("#tools-target", Input).value = "192.0.2.10"
             app.query_one("#tools-actor", Input).value = "operator"
             app.query_one("#tools-create-confirm", Input).value = "NO"
@@ -2193,8 +2197,10 @@ def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
             await pilot.pause()
             app.query_one("#settings-theme", Select).value = "light"
             app.query_one("#settings-output-style", Select).value = "compact"
-            app.query_one("#settings-save", Button).scroll_visible(animate=False)
-            await pilot.click("#settings-save")
+            settings_save = app.query_one("#settings-save", Button)
+            settings_save.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(settings_save)
             await pilot.pause()
             assert store.load_preferences()["theme"] == "light"
             assert store.load_preferences()["output_style"] == "compact"

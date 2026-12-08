@@ -3572,7 +3572,9 @@ class OperatorWorkspaceApp(App[None]):
         # transient Select palette.
         for selector in self.query(Select):
             if selector.expanded:
-                selector.expanded = False
+                # Ask the SelectOverlay to dismiss itself so Textual updates
+                # both the overlay and its owning Select reactive state.
+                selector.query_one("SelectOverlay").action_dismiss()
         try:
             active_screen = self.screen
         except ScreenStackError:
@@ -4034,7 +4036,9 @@ class OperatorWorkspaceApp(App[None]):
         # widget-aware dismissal path after all option and workspace refreshes.
         for selector in self.query(Select):
             if selector.expanded:
-                selector.expanded = False
+                # Ask the SelectOverlay to dismiss itself so Textual updates
+                # both the overlay and its owning Select reactive state.
+                selector.query_one("SelectOverlay").action_dismiss()
         try:
             refreshed_screen = self.screen
         except ScreenStackError:
@@ -4360,7 +4364,9 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#engagement-name", Input).focus()
         for selector in self.query(Select):
             if selector.expanded:
-                selector.expanded = False
+                # Ask the SelectOverlay to dismiss itself so Textual updates
+                # both the overlay and its owning Select reactive state.
+                selector.query_one("SelectOverlay").action_dismiss()
         try:
             active_screen = self.screen
         except ScreenStackError:
