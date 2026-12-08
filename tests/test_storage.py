@@ -2147,3 +2147,47 @@ def test_project_and_engagement_metadata_updates_validate_and_respect_lifecycle(
     set_project_status(project.project_id, "archived")
     with pytest.raises(ValueError, match="Archived projects are read-only"):
         update_project(project.project_id, "Archived project")
+
+
+def test_scanner_report_source_artifact_is_retained_and_engagement_scoped() -> None:
+    import hashlib
+
+    from vre.storage import get_engagement_report_source
+
+    project = create_project("Scanner source retention")
+    engagement = create_engagement(project.project_id, "Evidence provenance")
+    other_project = create_project("Isolated scanner source")
+    other_engagement = create_engagement(other_project.project_id, "Other campaign")
+    raw_source = json.dumps({
+        "services": [{"host": "192.0.2.10", "port": 443, "protocol": "tcp"}],
+        "hosts": [],
+        "findings": [],
+    })
+    parsed = parse_scan(ScanInput(
+        raw_text=raw_source,
+        format="json",
+        source_name="scanner.json",
+    ))
+    report = ResearchReport(
+        parser=parsed.parser,
+        engagement_id=engagement.engagement_id,
+        source_name=parsed.source_name,
+        source_sha256=parsed.source_sha256,
+        source_content=parsed.source_content,
+        services=[ServiceResearch(fingerprint=item) for item in parsed.services],
+        hosts=parsed.hosts,
+        findings=parsed.findings,
+        components=parsed.components,
+    )
+
+    report_id = save_report(report)
+    stored = get_engagement_report_source(engagement.engagement_id, report_id)
+
+    assert stored is not None
+    assert stored["content"] == raw_source.encode("utf-8")
+    assert stored["sha256"] == hashlib.sha256(raw_source.encode("utf-8")).hexdigest()
+    assert stored["size_bytes"] == len(raw_source.encode("utf-8"))
+    assert stored["media_type"] == "application/json"
+    assert stored["source_name"] == "scanner.json"
+    assert stored["report_id"] == report_id
+    assert get_engagement_report_source(other_engagement.engagement_id, report_id) is None
