@@ -1090,3 +1090,73 @@ def test_campaign_management_layout_mounts_in_narrow_terminal() -> None:
             assert app.query_one("#evidence-report-table", DataTable).region.width > 0
 
     asyncio.run(scenario())
+
+
+def test_textual_engagement_stealth_strategy_editor_versions_and_audits_changes() -> None:
+    async def scenario() -> None:
+        from datetime import UTC, datetime
+        from uuid import uuid4
+
+        from vre.core.operating import StealthStrategy
+
+        engagement_id = str(uuid4())
+        initial = SimpleNamespace(
+            engagement_id=engagement_id, project_id="project-1",
+            name="Pilot engagement", status="active",
+            objective="Validate the environment", assessment_profile="black_box",
+            operating_mode="manual", scope_mode="scoped",
+            execution_impact_profile="passive",
+            stealth_strategy=StealthStrategy(),
+            stealth_strategy_version=1,
+        )
+        context = _ContextService()
+        context.engagements[engagement_id] = initial
+        updates = []
+        history = []
+
+        def update(selected_id, strategy, **kwargs):
+            updates.append((selected_id, strategy, kwargs))
+            updated = SimpleNamespace(
+                **{
+                    **initial.__dict__,
+                    "stealth_strategy": strategy,
+                    "stealth_strategy_version": 2,
+                }
+            )
+            history.append(SimpleNamespace(
+                event_id=1, version=2, actor=kwargs["actor"],
+                change_reason=kwargs["change_reason"], created_at=datetime.now(UTC),
+            ))
+            return updated
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [initial],
+            stealth_strategy_updater=update,
+            stealth_history_loader=lambda _engagement_id: history,
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-engagements")
+            await pilot.click("#engagement-strategy-edit")
+            assert not app.query_one("#engagement-strategy-form").has_class("hidden")
+            app.query_one("#strategy-rate", Input).value = "10"
+            app.query_one("#strategy-concurrency", Input).value = "3"
+            app.query_one("#strategy-telemetry", Input).value = "EDR alert, SIEM event"
+            app.query_one("#strategy-reason", Input).value = "Tune collection posture"
+            await pilot.click("#strategy-save")
+            await pilot.pause()
+            assert len(updates) == 1
+            assert updates[0][0] == engagement_id
+            assert updates[0][1].request_rate_per_second == 10
+            assert updates[0][1].max_concurrency == 3
+            assert updates[0][1].expected_telemetry == ["EDR alert", "SIEM event"]
+            assert updates[0][2]["expected_version"] == 1
+            assert app.active_engagement.stealth_strategy_version == 2
+            assert app.query_one("#strategy-history-table", DataTable).row_count == 1
+            assert app.query_one("#engagement-strategy-form").has_class("hidden")
+            assert "Stealth Strategy updated to version 2" in app.notice
+
+    asyncio.run(scenario())
