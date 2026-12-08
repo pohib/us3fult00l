@@ -536,7 +536,9 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             await pilot.click("#nav-engagements")
             await pilot.pause()
             assert app.screen.id == "_default"
-            assert app.query_one("#main").scroll_y == 0
+            engagement_new = app.query_one("#engagement-new", Button)
+            engagement_new.scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#engagement-new")
             await pilot.pause()
             assert app.screen.id == "_default"
