@@ -1228,15 +1228,19 @@ class OperatorWorkspaceApp(App[None]):
         self._set_notice(f"{self._tr('Selected engagement')}: {selected.engagement.name}")
 
     def _show_view(self, view: str) -> None:
-        self.query_one("#dashboard-view").display = view == "dashboard"
-        self.query_one("#projects-view").display = view == "projects"
-        self.query_one("#engagements-view").display = view == "engagements"
-        self.query_one("#settings-view").display = view == "settings"
-        self.query_one("#scope-view").display = view == "scope"
-        self.query_one("#assets-view").display = view == "assets"
-        self.query_one("#findings-view").display = view == "findings"
-        self.query_one("#recommendations-view").display = view == "recommendations"
-        self.query_one("#inventory-view").display = view == "inventory"
+        views = {
+            "dashboard": "#dashboard-view",
+            "projects": "#projects-view",
+            "engagements": "#engagements-view",
+            "settings": "#settings-view",
+            "scope": "#scope-view",
+            "assets": "#assets-view",
+            "findings": "#findings-view",
+            "recommendations": "#recommendations-view",
+            "inventory": "#inventory-view",
+        }
+        for view_name, selector in views.items():
+            self.query_one(selector).set_class(view_name != view, "hidden")
         for button in self.query("#sidebar Button"):
             button.variant = (
                 "primary" if button.id == f"nav-{view}" else "default"
