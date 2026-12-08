@@ -5,7 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from vre.application.backup import BackupError, create_postgres_backup
+from vre.application.backup import (
+    BackupError,
+    create_postgres_backup,
+    verify_postgres_backup,
+)
 
 
 def test_postgres_backup_keeps_password_out_of_process_arguments(tmp_path: Path) -> None:
@@ -78,3 +82,32 @@ def test_postgres_backup_rejects_unsafe_or_unsupported_inputs(
         )
     if destination_exists:
         assert destination.read_bytes() == b"keep"
+
+
+def test_postgres_backup_verification_uses_pg_restore_list(tmp_path: Path) -> None:
+    archive = tmp_path / "verified.dump"
+    archive.write_bytes(b"custom-format-dump")
+    calls = []
+
+    def runner(command, **_kwargs):
+        calls.append(command)
+        return SimpleNamespace(returncode=0, stderr="")
+
+    result = verify_postgres_backup(archive, executable="pg_restore", runner=runner)
+
+    assert result == archive
+    assert calls == [["pg_restore", "--list", str(archive)]]
+
+
+def test_postgres_backup_verification_rejects_corrupt_archive(tmp_path: Path) -> None:
+    archive = tmp_path / "corrupt.dump"
+    archive.write_bytes(b"not-a-postgres-archive")
+
+    with pytest.raises(BackupError, match="Backup verification failed"):
+        verify_postgres_backup(
+            archive,
+            executable="pg_restore",
+            runner=lambda *_args, **_kwargs: SimpleNamespace(
+                returncode=1, stderr="unsupported version"
+            ),
+        )
