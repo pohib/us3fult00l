@@ -1314,9 +1314,14 @@ class OperatorWorkspaceApp(App[None]):
             return
         if not active_screen.is_mounted:
             return
-        # Textual's Select opens a temporary CommandPalette screen. Language
-        # refresh must target the workspace DOM, not that transient overlay;
-        # dismiss only this selector/command overlay before relabeling widgets.
+        # Textual's Select owns the expanded state that controls its
+        # temporary CommandPalette. Popping that screen directly leaves the
+        # Select expanded, allowing it to reopen during the next refresh.
+        # Collapse the owning widgets first, then discard only a leftover
+        # transient Select palette.
+        for selector in self.query(Select):
+            if selector.expanded:
+                selector.expanded = False
         while type(active_screen).__name__ == "CommandPalette":
             self.pop_screen()
             try:
@@ -1596,13 +1601,15 @@ class OperatorWorkspaceApp(App[None]):
             self._render_project_details(self.active_project)
         if self.active_engagement is not None and self.active_project is not None:
             self._render_engagement_details(self.active_project, self.active_engagement)
-        # Updating Select options can schedule its transient CommandPalette after
-        # the initial screen-stack check above. Re-check after the workspace
-        # refresh so subsequent navigation and clicks always target the base DOM.
+        # Updating options can affect Select's overlay state. Use the same
+        # widget-aware dismissal path after all option and workspace refreshes.
         try:
             refreshed_screen = self.screen
         except ScreenStackError:
             return
+        for selector in self.query(Select):
+            if selector.expanded:
+                selector.expanded = False
         if type(refreshed_screen).__name__ == "CommandPalette":
             self.pop_screen()
 
