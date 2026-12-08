@@ -4,8 +4,6 @@ The legacy prompt workspace remains available during the staged migration, but
 bare `aptt` launches this native terminal application.
 """
 
-from __future__ import annotations
-
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -21,17 +19,6 @@ from textual.widgets import (
     Select,
     Static,
 )
-
-from vre.application.context import WorkspaceContextService
-from vre.storage import (
-    create_engagement,
-    create_project,
-    list_engagements,
-    list_projects,
-    set_engagement_status,
-    set_project_status,
-)
-
 
 _RU = {
     "Scope": "Область тестирования", "Assets & Evidence": "Активы и доказательства",
@@ -55,7 +42,8 @@ _RU = {
     "Language preference could not be saved: ": "Не удалось сохранить язык интерфейса: ",
     "Select a Project before selecting an Engagement.": "Сначала выберите проект.",
     "Archived project: ": "Проект архивирован: ",
-    "Project archived, but the saved workspace context could not be cleared: ": "Проект архивирован, но не удалось очистить сохранённый контекст: ",
+    "Project archived, but the saved workspace context could not be cleared: ":
+        "Проект архивирован, но не удалось очистить сохранённый контекст: ",
     "APTT Operator Workspace": "Рабочее пространство APTT",
     "Assessment operations": "Операции тестирования безопасности",
     "Active project": "Активный проект", "Active engagement": "Активная кампания",
@@ -166,10 +154,19 @@ class OperatorWorkspaceApp(App[None]):
         preferences_store: Any | None = None,
     ) -> None:
         super().__init__()
+        from vre.application.context import WorkspaceContextService
+        from vre.application.preferences import WorkspacePreferencesStore
+        from vre.storage import (
+            create_engagement,
+            create_project,
+            list_engagements,
+            list_projects,
+            set_engagement_status,
+            set_project_status,
+        )
+
         self.context_service = context_service or WorkspaceContextService()
         if preferences_store is None:
-            from vre.application.preferences import WorkspacePreferencesStore
-
             preferences_store = WorkspacePreferencesStore()
         self.preferences_store = preferences_store
         try:
@@ -220,7 +217,11 @@ class OperatorWorkspaceApp(App[None]):
             with Vertical(id="main"):
                 yield Static("Loading workspace…", id="context")
                 with Vertical(id="dashboard-view"):
-                    yield Label(self._tr("Operator Dashboard"), id="dashboard-title", classes="section-title")
+                    yield Label(
+                        self._tr("Operator Dashboard"),
+                        id="dashboard-title",
+                        classes="section-title",
+                    )
                     yield Static(
                         self._tr("Welcome to APTT. Select a workspace section from the sidebar."),
                         id="dashboard-summary",
@@ -253,7 +254,11 @@ class OperatorWorkspaceApp(App[None]):
                             )
                             yield Button("Cancel", id="project-cancel")
                 with Vertical(id="engagements-view", classes="hidden"):
-                    yield Label(self._tr("Engagements"), id="engagements-title", classes="section-title")
+                    yield Label(
+                        self._tr("Engagements"),
+                        id="engagements-title",
+                        classes="section-title",
+                    )
                     yield Static(
                         self._tr("Select an engagement to activate it. A Project must be active."),
                         id="engagement-details",
@@ -454,10 +459,7 @@ class OperatorWorkspaceApp(App[None]):
         self.active_engagement = selected.engagement
         self.selected_engagement_id = None
         self._update_context_label()
-        self.query_one("#project-details", Static).update(
-            f"{selected.project.name}  ·  {selected.project.status}\n"
-            f"{selected.project.description or 'No description'}"
-        )
+        self._render_project_details(selected.project)
         self._refresh_dashboard()
         self._refresh_engagements()
         self._set_notice(f"{self._tr('Selected project')}: {selected.project.name}")
@@ -478,18 +480,7 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_engagement_id = str(selected.engagement.engagement_id)
         self._update_context_label()
         self._refresh_dashboard()
-        self.query_one("#engagement-details", Static).update(
-            f"{self._tr('Project')}: {selected.project.name}\n"
-            f"{self._tr('Engagement')}: {selected.engagement.name}\n"
-            f"{self._tr('Status')}: {selected.engagement.status}\n"
-            f"{self._tr('Objective')}: {selected.engagement.objective or '—'}\n"
-            f"{self._tr('Assessment profile')}: "
-            f"{self._tr(selected.engagement.assessment_profile)}\n"
-            f"{self._tr('Operating mode')}: {self._tr(selected.engagement.operating_mode)}\n"
-            f"{self._tr('Scope mode')}: {self._tr(selected.engagement.scope_mode)}\n"
-            f"{self._tr('Execution impact')}: "
-            f"{self._tr(selected.engagement.execution_impact_profile)}"
-        )
+        self._render_engagement_details(selected.project, selected.engagement)
         self._set_notice(f"{self._tr('Selected engagement')}: {selected.engagement.name}")
 
     def _show_view(self, view: str) -> None:
@@ -604,6 +595,31 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_engagements()
         self._refresh_dashboard()
         self._update_context_label()
+        if self.active_project is not None:
+            self._render_project_details(self.active_project)
+        if self.active_engagement is not None and self.active_project is not None:
+            self._render_engagement_details(self.active_project, self.active_engagement)
+
+    def _render_project_details(self, project: Any) -> None:
+        self.query_one("#project-details", Static).update(
+            f"{project.name}  ·  {self._tr(str(project.status))}\\n"
+            f"{project.description or self._tr('No description')}"
+        )
+
+    def _render_engagement_details(self, project: Any, engagement: Any) -> None:
+        self.query_one("#engagement-details", Static).update(
+            f"{self._tr('Project')}: {project.name}\\n"
+            f"{self._tr('Engagement')}: {engagement.name}\\n"
+            f"{self._tr('Status')}: {self._tr(str(engagement.status))}\\n"
+            f"{self._tr('Objective')}: {engagement.objective or '—'}\\n"
+            f"{self._tr('Assessment profile')}: "
+            f"{self._tr(str(engagement.assessment_profile))}\\n"
+            f"{self._tr('Operating mode')}: "
+            f"{self._tr(str(engagement.operating_mode))}\\n"
+            f"{self._tr('Scope mode')}: {self._tr(str(engagement.scope_mode))}\\n"
+            f"{self._tr('Execution impact')}: "
+            f"{self._tr(str(engagement.execution_impact_profile))}"
+        )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         button_id = event.button.id
@@ -747,18 +763,7 @@ class OperatorWorkspaceApp(App[None]):
         self._update_context_label()
         self._refresh_engagements()
         self._refresh_dashboard()
-        self.query_one("#engagement-details", Static).update(
-            f"{self._tr('Project')}: {selected.project.name}\n"
-            f"{self._tr('Engagement')}: {selected.engagement.name}\n"
-            f"{self._tr('Status')}: {selected.engagement.status}\n"
-            f"{self._tr('Objective')}: {selected.engagement.objective or '—'}\n"
-            f"{self._tr('Assessment profile')}: "
-            f"{self._tr(selected.engagement.assessment_profile)}\n"
-            f"{self._tr('Operating mode')}: {self._tr(selected.engagement.operating_mode)}\n"
-            f"{self._tr('Scope mode')}: {self._tr(selected.engagement.scope_mode)}\n"
-            f"{self._tr('Execution impact')}: "
-            f"{self._tr(selected.engagement.execution_impact_profile)}"
-        )
+        self._render_engagement_details(selected.project, selected.engagement)
         self._set_notice(f"{self._tr('Created and selected engagement')}: {engagement.name}")
 
     def _close_active_engagement(self) -> None:
