@@ -1448,6 +1448,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#tools-table", DataTable).add_columns(
             "Tool", "Integration", "Execution", "Domains", "Platforms"
         )
+        self.query_one("#planner-evidence-category", Select).display = False
         self._refresh_planner_operation_options()
         self._refresh_planner_tool_options()
         self._refresh_tools_catalog()
@@ -2039,6 +2040,7 @@ class OperatorWorkspaceApp(App[None]):
         table = self.query_one("#tools-table", DataTable)
         table.clear()
         normalized = query.strip().casefold()
+        matching_tools = []
         for item in self.tool_registry.list():
             searchable = " ".join((
                 item.display_name, item.tool_id, *item.domains, *item.actions,
@@ -2046,6 +2048,7 @@ class OperatorWorkspaceApp(App[None]):
             )).casefold()
             if normalized and normalized not in searchable:
                 continue
+            matching_tools.append(item)
             table.add_row(
                 item.display_name,
                 self._tr(item.integration_level),
@@ -2054,11 +2057,18 @@ class OperatorWorkspaceApp(App[None]):
                 ", ".join(self._tr(value) for value in item.supported_platforms),
                 key=item.tool_id,
             )
+        if self.selected_tool_id and not any(
+            item.tool_id == self.selected_tool_id for item in matching_tools
+        ):
+            self.selected_tool_id = None
+            self.query_one("#tools-details", Static).update(
+                self._tr("Select a tool to inspect its integration and execution limits.")
+            )
         self.query_one("#tools-nmap-prepare", Button).disabled = (
             self.selected_tool_id != "nmap"
             or not any(
                 item.tool_id == "nmap" and item.execution_adapter
-                for item in self.tool_registry.list()
+                for item in matching_tools
             )
         )
 
