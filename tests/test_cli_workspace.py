@@ -218,6 +218,137 @@ def test_workspace_worker_service_rejects_invalid_concurrency(monkeypatch) -> No
     assert any("Worker concurrency must be between 1 and 16" in line for line in output)
 
 
+def test_workspace_starts_and_stops_loopback_api_server(monkeypatch) -> None:
+    from threading import Event
+    from types import SimpleNamespace
+    import time
+
+    import uvicorn
+
+    from vre import config
+
+    monkeypatch.setattr(
+        config,
+        "settings",
+        SimpleNamespace(
+            host="127.0.0.1", port=8000, log_level="info",
+            api_token="", allow_non_loopback_api=False,
+        ),
+    )
+    started = Event()
+    stopped = Event()
+    configs = []
+
+    class FakeServer:
+        def __init__(self, server_config) -> None:
+            self.config = server_config
+            self.started = False
+            self.should_exit = False
+            self.force_exit = False
+            configs.append(server_config)
+
+        def run(self) -> None:
+            self.started = True
+            started.set()
+            while not self.should_exit:
+                time.sleep(0.005)
+            stopped.set()
+
+    monkeypatch.setattr(uvicorn, "Server", FakeServer)
+    output: list[str] = []
+    answers = iter(["18", "", "8765", "debug", "START API", "STOP", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert started.is_set()
+    assert stopped.is_set()
+    assert configs[0].host == "127.0.0.1"
+    assert configs[0].port == 8765
+    assert configs[0].log_level == "debug"
+    assert any("APTT API server stopped cleanly." in line for line in output)
+
+
+def test_workspace_refuses_non_loopback_api_without_security_configuration(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre import config
+
+    monkeypatch.setattr(
+        config,
+        "settings",
+        SimpleNamespace(
+            host="127.0.0.1", port=8000, log_level="info",
+            api_token="", allow_non_loopback_api=False,
+        ),
+    )
+    output: list[str] = []
+    answers = iter(["18", "0.0.0.0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert any("Refusing non-loopback API binding" in line for line in output)
+
+
+def test_workspace_rejects_invalid_api_port_before_starting_server(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre import config
+
+    monkeypatch.setattr(
+        config,
+        "settings",
+        SimpleNamespace(
+            host="127.0.0.1", port=8000, log_level="info",
+            api_token="", allow_non_loopback_api=False,
+        ),
+    )
+    output: list[str] = []
+    answers = iter(["18", "127.0.0.1", "70000", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert any("API port must be an integer" in line for line in output)
+
+
+def test_workspace_api_server_requires_explicit_start_confirmation(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import uvicorn
+
+    from vre import config
+
+    monkeypatch.setattr(
+        config,
+        "settings",
+        SimpleNamespace(
+            host="127.0.0.1", port=8000, log_level="info",
+            api_token="", allow_non_loopback_api=False,
+        ),
+    )
+    called: list[bool] = []
+
+    class FakeServer:
+        def __init__(self, _server_config) -> None:
+            called.append(True)
+
+    monkeypatch.setattr(uvicorn, "Server", FakeServer)
+    output: list[str] = []
+    answers = iter(["18", "", "", "", "no", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert called == []
+    assert any("API server start cancelled." in line for line in output)
+
+
 def test_workspace_exits_cleanly() -> None:
     output: list[str] = []
     answers = iter(["0"])

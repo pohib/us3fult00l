@@ -1899,3 +1899,11 @@ The explicit CLI and current interactive workspace have been inventoried in [CLI
 - [x] Require exact `START WORKER` confirmation; support graceful stop and wait for active executions to drain before returning to the workspace.
 - [x] Make the all-Engagement polling scope explicit to the operator; one-shot execution remains scoped to the active Engagement.
 - [x] Add regression coverage for configuration, start cancellation, invalid concurrency and graceful shutdown.
+
+
+### Local API server controls in the interactive workspace — 2026-12-08
+
+- [x] Add guided host, port and Uvicorn log-level configuration with defaults from shared application settings.
+- [x] Mirror the CLI's non-loopback guard: remote binding requires both an API token and explicit allow flag; surface the TLS requirement before startup.
+- [x] Require exact `START API` confirmation and support graceful foreground shutdown through Uvicorn's server lifecycle.
+- [x] Add regression coverage for loopback startup/shutdown, remote-bind rejection, invalid ports and cancellation.

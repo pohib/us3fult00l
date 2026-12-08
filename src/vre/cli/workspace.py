@@ -3095,6 +3095,108 @@ def run_interactive_workspace(
         else:
             write("Worker service stopped cleanly.")
 
+    def run_api_server() -> None:
+        import ipaddress
+        import time
+
+        import uvicorn
+
+        from vre.config import settings
+
+        default_host = settings.host
+        host = read(f"API bind host (Enter for {default_host}): ").strip() or default_host
+        normalized_host = host.strip().strip("[]").casefold()
+        is_loopback = normalized_host == "localhost"
+        if not is_loopback:
+            try:
+                is_loopback = ipaddress.ip_address(normalized_host).is_loopback
+            except ValueError:
+                is_loopback = False
+        if not is_loopback and not (
+            settings.api_token and settings.allow_non_loopback_api
+        ):
+            write(
+                "Refusing non-loopback API binding: configure APTT_API_TOKEN and "
+                "APTT_ALLOW_NON_LOOPBACK_API=true first; use TLS for remote access."
+            )
+            return
+        if not is_loopback:
+            write("Remote API binding enabled; ensure TLS termination and protect the API token.")
+        raw_port = read(f"API port (1–65535, Enter for {settings.port}): ").strip()
+        try:
+            port = int(raw_port) if raw_port else settings.port
+        except ValueError:
+            write("API port must be an integer from 1 to 65535.")
+            return
+        if not 1 <= port <= 65535:
+            write("API port must be an integer from 1 to 65535.")
+            return
+        log_levels = ("critical", "error", "warning", "info", "debug", "trace")
+        log_level = (
+            read(f"Uvicorn log level (Enter for {settings.log_level}): ").strip()
+            or settings.log_level
+        ).casefold()
+        if log_level not in log_levels:
+            write("Unsupported Uvicorn log level.")
+            return
+        if read("Type START API to launch the HTTP API: ").strip() != "START API":
+            write("API server start cancelled.")
+            return
+
+        server = uvicorn.Server(
+            uvicorn.Config(
+                "vre.api.app:app",
+                host=normalized_host,
+                port=port,
+                log_level=log_level,
+            )
+        )
+        errors: list[BaseException] = []
+
+        def serve_thread() -> None:
+            try:
+                server.run()
+            except BaseException as exc:
+                errors.append(exc)
+
+        thread = threading.Thread(
+            target=serve_thread,
+            name="aptt-api-server",
+            daemon=True,
+        )
+        thread.start()
+        deadline = time.monotonic() + 10
+        while thread.is_alive() and not server.started and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if not server.started:
+            if thread.is_alive():
+                server.should_exit = True
+                thread.join(timeout=5)
+                if thread.is_alive():
+                    server.force_exit = True
+                    thread.join()
+            if errors:
+                write(f"API server failed to start: {errors[0]}")
+            else:
+                write("API server did not become ready within 10 seconds.")
+            return
+        display_host = f"[{normalized_host}]" if ":" in normalized_host else normalized_host
+        write(f"APTT API is running at http://{display_host}:{port}")
+        try:
+            read("Type STOP (or press Enter) to stop the API server: ")
+        except KeyboardInterrupt:
+            write("Interrupt received; requesting API server shutdown.")
+        finally:
+            server.should_exit = True
+            thread.join(timeout=15)
+            if thread.is_alive():
+                server.force_exit = True
+                thread.join()
+        if errors:
+            write(f"API server stopped with an error: {errors[0]}")
+        else:
+            write("APTT API server stopped cleanly.")
+
     write("\nAPTT — Operator Workspace")
     write("Interactive terminal workspace · shared APTT Core")
     while True:
@@ -3117,6 +3219,7 @@ def run_interactive_workspace(
         write("  15. Run Worker once")
         write("  16. Switch active context (search)")
         write("  17. Run Worker service (continuous)")
+        write("  18. Run local HTTP API")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -3154,6 +3257,8 @@ def run_interactive_workspace(
             switch_context()
         elif choice == "17":
             run_worker_service()
+        elif choice == "18":
+            run_api_server()
         elif choice == "7":
             active_project = None
             active_engagement = None

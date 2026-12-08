@@ -29,7 +29,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Partial: guided creation with generated/optional idempotency key and JSON-object validation, task list/detail, operator-safe start/approve/cancel/retry transitions, immutable event history, and artifact metadata; worker-owned dispatch/completion and artifact download remain explicit/worker-only |
 | `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Guided: explicit/unrestricted policy mode, up to 100 inclusion and exclusion rules with optional port/protocol constraints, multiple permitted actions, validity window, immutable history, evaluation and decision history |
 | `worker` | Worker execution/operation controls and diagnostics | Guided: one-shot execution for the active Engagement plus continuous foreground service with Worker ID, polling interval, lease, concurrency and graceful stop; both reuse the shared `TaskWorker` and `WorkerConfig` |
-| `serve` | Explicit local API server launch | Not an interactive workspace action; retain as an explicit operational command |
+| `serve` | Start the local HTTP API with host/port/log-level configuration and remote-bind safety gate | Guided: loopback/remote-bind safety checks, host/port/log-level selection, explicit START confirmation and graceful stop through the shared Uvicorn application |
 
 The `analyze` command is a root command with a substantial option surface rather than a nested subcommand. The `worker` and `serve` families also have operational flags that must be included in the detailed argument-level audit before the parity milestone is declared complete.
 
