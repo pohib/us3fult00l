@@ -2187,6 +2187,7 @@ def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
             ),
         )
         async with app.run_test(size=(150, 65)) as pilot:
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
             await pilot.click("#nav-settings")
             await pilot.pause()
             app.query_one("#settings-theme", Select).value = "light"
