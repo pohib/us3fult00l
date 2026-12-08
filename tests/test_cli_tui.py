@@ -34,6 +34,10 @@ class _ContextService:
                 name="Pilot engagement",
                 status="active",
                 objective="Validate the environment",
+                assessment_profile="black_box",
+                operating_mode="manual",
+                scope_mode="scoped",
+                execution_impact_profile="passive",
             )
             if engagement_id
             else None
@@ -125,9 +129,10 @@ def test_textual_project_row_selection_persists_active_context() -> None:
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-projects")
             table = app.query_one("#project-table", DataTable)
+            table.cursor_type = "row"
             table.focus()
-            table.move_cursor(row=0, column=0)
-            table.action_select_cursor()
+            table.move_cursor(row=0)
+            await pilot.press("enter")
             await pilot.pause()
             assert app.active_project is not None
             assert app.active_project.project_id == "existing-project"
@@ -202,6 +207,10 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
                 name=name,
                 status="active",
                 objective=objective,
+                assessment_profile=configuration["assessment_profile"],
+                operating_mode=configuration["operating_mode"],
+                scope_mode=configuration["scope_mode"],
+                execution_impact_profile=configuration["execution_impact_profile"],
             )
             created.append((project_id, name, objective, configuration))
             return engagement

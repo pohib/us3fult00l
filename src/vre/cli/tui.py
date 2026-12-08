@@ -137,7 +137,7 @@ class OperatorWorkspaceApp(App[None]):
                         "Select a project row to make it the active workspace.",
                         id="project-details",
                     )
-                    yield DataTable(id="project-table")
+                    yield DataTable(id="project-table", cursor_type="row")
                     with Horizontal():
                         yield Button(
                             "＋ New project", id="project-new", variant="primary"
@@ -165,7 +165,7 @@ class OperatorWorkspaceApp(App[None]):
                         "A Project must be active.",
                         id="engagement-details",
                     )
-                    yield DataTable(id="engagement-table")
+                    yield DataTable(id="engagement-table", cursor_type="row")
                     with Horizontal():
                         yield Button(
                             "＋ New engagement",
