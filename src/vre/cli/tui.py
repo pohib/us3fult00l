@@ -568,6 +568,7 @@ class OperatorWorkspaceApp(App[None]):
 
     def action_show_dashboard(self) -> None:
         self._show_view("dashboard")
+        self._refresh_dashboard()
 
     def action_show_projects(self) -> None:
         self._show_view("projects")
