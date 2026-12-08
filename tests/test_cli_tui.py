@@ -1028,3 +1028,33 @@ def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provena
             assert "Scanner evidence imported as report #41" in app.notice
 
     asyncio.run(scenario())
+
+
+def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_path) -> None:
+    async def scenario() -> None:
+        store = WorkspacePreferencesStore(tmp_path / "settings.json")
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            preferences_store=store,
+            report_loader=lambda **_kwargs: [],
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            await pilot.click("#nav-settings")
+            await pilot.click("#language-select")
+            await pilot.press("down", "enter")
+            await pilot.pause()
+            await pilot.click("#nav-scope")
+            assert app.query_one("#scope-title", Label).render().plain == "Область тестирования"
+            assert app.query_one("#scope-kind-label", Label).render().plain == "Тип включения"
+            assert app.query_one("#scope-inclusion", Input).placeholder == "Правила включения через ;"
+            assert app.query_one("#scope-ports", Input).placeholder.startswith("Порты для всех правил")
+            await pilot.click("#nav-assets")
+            assert app.query_one("#evidence-artifacts-title", Label).render().plain == "Артефакты сканирования"
+            assert app.query_one("#evidence-file", Input).placeholder == "Путь к файлу результатов сканирования"
+            await pilot.click("#nav-findings")
+            assert app.query_one("#findings-title", Label).render().plain == "Уязвимости"
+            await pilot.click("#nav-recommendations")
+            assert app.query_one("#recommendations-title", Label).render().plain == "Рекомендации"
+
+    asyncio.run(scenario())
