@@ -627,6 +627,7 @@ class OperatorWorkspaceApp(App[None]):
         self.operation_loader = list_core_operations
         self.operation_plan_builder = build_operation_plan
         self.operation_plan_saver = save_core_operation_plan
+        self.operation_plan_getter = get_core_operation_plan
         self.operation_plan_history_loader = list_core_operation_plans
         self.operation_evidence_resolver = resolve_core_evidence_sources
         self.operation_reviewed_evidence_loader = resolve_core_task_artifact_evidence
@@ -1688,7 +1689,7 @@ class OperatorWorkspaceApp(App[None]):
         if engagement_id is None:
             return
         try:
-            stored = get_core_operation_plan(engagement_id, plan_id)
+            stored = self.operation_plan_getter(engagement_id, plan_id)
             if stored is None:
                 self._set_notice(self._tr("Selected plan could not be loaded."))
                 return
@@ -1768,7 +1769,7 @@ class OperatorWorkspaceApp(App[None]):
             return
         try:
             engagement_id = str(engagement.engagement_id)
-            stored = get_core_operation_plan(engagement_id, str(plan_id))
+            stored = self.operation_plan_getter(engagement_id, str(plan_id))
             if stored is None:
                 raise ValueError("Selected plan is unavailable.")
             result = self.operation_handoff(
@@ -1813,7 +1814,7 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(self._tr("Type REVIEW exactly; no review was recorded."))
             return
         try:
-            stored = get_core_operation_plan(engagement_id, str(plan_id))
+            stored = self.operation_plan_getter(engagement_id, str(plan_id))
             if stored is None:
                 raise ValueError("Selected plan is unavailable.")
             operation = next(
@@ -1959,7 +1960,7 @@ class OperatorWorkspaceApp(App[None]):
                 plan_id = self.query_one("#planner-plan-select", Select).value
                 engagement_id = self._active_engagement_id()
                 if plan_id and engagement_id:
-                    stored = get_core_operation_plan(engagement_id, str(plan_id))
+                    stored = self.operation_plan_getter(engagement_id, str(plan_id))
                     if stored is not None:
                         operation = next(
                             item for item in self.operation_loader()
