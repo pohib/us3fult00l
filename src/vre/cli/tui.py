@@ -1302,6 +1302,12 @@ class OperatorWorkspaceApp(App[None]):
         if engagement_id is None:
             self.query_one("#scope-summary", Static).update(self._tr("No active Engagement"))
             return
+        if not self.query_one("#scope-valid-from", Input).value:
+            self.query_one("#scope-valid-from", Input).value = datetime.now(UTC).isoformat()
+        if not self.query_one("#scope-valid-until", Input).value:
+            self.query_one("#scope-valid-until", Input).value = (
+                datetime.now(UTC) + timedelta(days=30)
+            ).isoformat()
         policy = self.scope_policy_loader(engagement_id)
         if policy is None:
             summary = "No Scope policy saved. Scoped decisions fail closed until a policy is configured."
@@ -1552,7 +1558,7 @@ class OperatorWorkspaceApp(App[None]):
         for record in self.finding_loader(engagement_id):
             finding = record.finding
             table.add_row(
-                str(finding.severity or "unknown"), finding.title, finding.host or "—",
+                self._tr(str(finding.severity or "unknown")), finding.title, finding.host or "—",
                 self._tr(str(record.status)), str(record.occurrence_count),
                 key=str(record.finding_id),
             )
@@ -1612,7 +1618,7 @@ class OperatorWorkspaceApp(App[None]):
             recommendation = record.recommendation
             table.add_row(
                 recommendation.priority, recommendation.objective[:100],
-                recommendation.target, recommendation.tool, recommendation.status,
+                recommendation.target, recommendation.tool, self._tr(recommendation.status),
                 str(record.last_seen), key=str(record.recommendation_id),
             )
 
