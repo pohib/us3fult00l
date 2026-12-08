@@ -539,9 +539,15 @@ def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -
             engagement_new = app.query_one("#engagement-new", Button)
             engagement_new.scroll_visible(animate=False)
             await pilot.pause()
-            await pilot.click("#engagement-new")
+            engagement_button_state = {
+                "button_region": engagement_new.region,
+                "button_on_screen": engagement_new.is_on_screen,
+                "main_region": app.query_one("#main").region,
+                "main_scroll": app.query_one("#main").scroll_y,
+            }
+            await pilot.click(engagement_new)
             await pilot.pause()
-            assert app.screen.id == "_default"
+            assert app.screen.id == "_default", engagement_button_state
             assert app.focused.id == "engagement-name"
             for widget_id, expected in (
                 ("engagement-profile", "gray_box"),
