@@ -1461,10 +1461,10 @@ class OperatorWorkspaceApp(App[None]):
         )
 
     def _preview_operation_plan(self, *, save: bool = False) -> None:
-        engagement = self._require_active_engagement()
-        if engagement is None:
+        if self._require_active_engagement() is None:
             return
-        if engagement.status != "active":
+        engagement = self.active_engagement
+        if engagement is None or engagement.status != "active":
             self._set_notice(self._tr("Operations require an active Engagement."))
             return
         operation_id = self.query_one("#planner-operation", Select).value
@@ -1637,7 +1637,9 @@ class OperatorWorkspaceApp(App[None]):
     def _handoff_operation_plan(self) -> None:
         from uuid import uuid4
 
-        engagement = self._require_active_engagement()
+        if self._require_active_engagement() is None:
+            return
+        engagement = self.active_engagement
         plan_id = self.query_one("#planner-plan-select", Select).value
         if engagement is None or not plan_id:
             self._set_notice(self._tr("Select an active Engagement and saved plan."))
@@ -1780,7 +1782,9 @@ class OperatorWorkspaceApp(App[None]):
         if self.selected_tool_id != "nmap":
             self._set_notice(self._tr("Select the Nmap capability first."))
             return
-        engagement = self._require_active_engagement()
+        if self._require_active_engagement() is None:
+            return
+        engagement = self.active_engagement
         if engagement is None:
             return
         target = self.query_one("#tools-target", Input).value.strip()
