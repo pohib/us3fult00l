@@ -1878,15 +1878,16 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_tool_id = tool_id
         self.query_one("#tools-details", Static).update(
             f"{item.display_name} ({item.tool_id})\\n"
-            f"Integration: {item.integration_level}\\n"
-            f"Execution adapter: {'available' if item.execution_adapter else 'not available'}\\n"
-            f"Domains: {', '.join(item.domains)}\\n"
-            f"Actions: {', '.join(item.actions)}\\n"
-            f"Platforms: {', '.join(item.supported_platforms)}\\n"
-            f"Import formats: {', '.join(item.import_formats) or 'None'}\\n"
-            f"Output formats: {', '.join(item.output_formats) or 'Not declared'}\\n"
-            f"Limitations: {item.notes or 'No additional notes.'}\\n"
-            "Catalog presence does not imply execution support."
+            f"{self._tr('Integration')}: {self._tr(item.integration_level)}\\n"
+            f"{self._tr('Execution adapter')}: "
+            f"{self._tr('available') if item.execution_adapter else self._tr('not available')}\\n"
+            f"{self._tr('Domains')}: {', '.join(item.domains)}\\n"
+            f"{self._tr('Actions')}: {', '.join(item.actions)}\\n"
+            f"{self._tr('Platforms')}: {', '.join(item.supported_platforms)}\\n"
+            f"{self._tr('Import formats')}: {', '.join(item.import_formats) or self._tr('None')}\\n"
+            f"{self._tr('Output formats')}: {', '.join(item.output_formats) or self._tr('Not declared')}\\n"
+            f"{self._tr('Limitations')}: {item.notes or self._tr('No additional notes.')}\\n"
+            f"{self._tr('Catalog presence does not imply execution support.')}"
         )
         self.query_one("#tools-nmap-prepare", Button).disabled = (
             tool_id != "nmap" or not bool(item.execution_adapter)
@@ -2291,6 +2292,17 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#planner-operation", Select),
             [(self._tr(str(item["title"])), str(item["operation_id"]))
              for item in self.operation_loader()],
+        )
+        selected_operation_id = self.query_one("#planner-operation", Select).value
+        selected_operation = next(
+            (item for item in self.operation_loader()
+             if item["operation_id"] == selected_operation_id),
+            None,
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#planner-entry-point", Select),
+            [(self._tr(str(value)), str(value))
+             for value in (selected_operation or {}).get("entry_points", [])],
         )
         self._set_select_options_preserving_value(
             self.query_one("#planner-tool-select", Select),
