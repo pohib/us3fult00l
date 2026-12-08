@@ -4,9 +4,10 @@ The legacy prompt workspace remains available during the staged migration, but
 bare `aptt` launches this native terminal application.
 """
 
+import importlib
+
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
-import importlib
 from typing import Any
 
 from textual.app import App, ComposeResult, ScreenStackError
