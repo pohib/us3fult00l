@@ -1874,6 +1874,21 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_dashboard()
         self._set_notice(f"Archived project: {project_name}")
 
+    def _focus_engagement_editor(self) -> None:
+        """Keep newly revealed Select controls from stealing focus into a palette."""
+        if not self.is_mounted:
+            return
+        self.query_one("#engagement-name", Input).focus()
+        for selector in self.query(Select):
+            if selector.expanded:
+                selector.expanded = False
+        try:
+            active_screen = self.screen
+        except ScreenStackError:
+            return
+        if type(active_screen).__name__ == "CommandPalette":
+            self.pop_screen()
+
     def _show_engagement_form(self) -> None:
         self.editing_engagement_id = None
         self.query_one("#engagement-name", Input).value = ""
@@ -1886,13 +1901,10 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice("An Engagement can only be created in an active Project.")
             return
         self.query_one("#engagement-form").remove_class("hidden")
-        # Newly displayed Select widgets can claim focus during the same
-        # refresh that mounts the form. Focus the name field after layout so
-        # the Select's CommandPalette is never opened as a side effect of
-        # revealing the editor.
-        self.call_after_refresh(
-            lambda: self.query_one("#engagement-name", Input).focus()
-        )
+        # Revealing the editor can auto-focus a Select and open its
+        # transient CommandPalette. Restore the intended input focus and
+        # collapse that widget-owned overlay after the layout has settled.
+        self.call_after_refresh(self._focus_engagement_editor)
 
     def _start_engagement_edit(self) -> None:
         if self.active_project is None or self.active_engagement is None:
@@ -1914,9 +1926,7 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one(f"#{widget_id}", Select).value = value
         self.query_one("#engagement-save", Button).label = self._tr("Save engagement")
         self.query_one("#engagement-form").remove_class("hidden")
-        self.call_after_refresh(
-            lambda: self.query_one("#engagement-name", Input).focus()
-        )
+        self.call_after_refresh(self._focus_engagement_editor)
 
     def _create_engagement(self) -> None:
         if self.active_project is None:
