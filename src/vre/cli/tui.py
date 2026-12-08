@@ -398,6 +398,30 @@ _RU = {
     "incompatible_entry_point": "Несовместимая начальная точка",
     "profile_incompatible": "Несовместимый профиль тестирования",
     "impact_profile_blocked": "Заблокировано профилем воздействия",
+    "external_reconnaissance": "Внешняя разведка",
+    "vulnerability_research": "Исследование уязвимостей",
+    "internal_reconnaissance": "Внутренняя разведка",
+    "network_target": "Сетевая цель", "web_url": "Веб-адрес",
+    "openapi_schema": "Схема OpenAPI", "graphql_schema": "Схема GraphQL",
+    "source_repository": "Репозиторий исходного кода",
+    "source_archive": "Архив исходного кода", "source_file": "Файл исходного кода",
+    "sbom": "SBOM", "kubernetes_cluster": "Кластер Kubernetes",
+    "kubernetes_inventory": "Инвентаризация Kubernetes", "audit_events": "События аудита",
+    "network": "Сеть", "web_api": "Веб/API", "source": "Исходный код",
+    "kubernetes": "Kubernetes", "Execution adapter": "Адаптер запуска",
+    "available": "доступен", "not available": "недоступен",
+    "Import formats": "Форматы импорта", "Output formats": "Форматы вывода",
+    "Limitations": "Ограничения", "Actions": "Действия",
+    "Catalog presence does not imply execution support.": (
+        "Наличие в каталоге не означает поддержку запуска."
+    ),
+    "No additional notes.": "Дополнительных примечаний нет.",
+    "Not declared": "Не указано", "Import formats": "Форматы импорта",
+    "Expected evidence": "Ожидаемые доказательства",
+    "Plan SHA-256": "SHA-256 плана", "Missing": "Не хватает",
+    "Verified": "Проверено", "Linked Task results and artifacts:": (
+        "Связанные результаты задач и артефакты:"
+    ),
 }
 class OperatorWorkspaceApp(App[None]):
     """Native terminal workspace; workflows are migrated screen by screen."""
@@ -426,7 +450,28 @@ class OperatorWorkspaceApp(App[None]):
     }
     #dashboard-view, #projects-view, #engagements-view,
     #scope-view, #assets-view, #findings-view, #recommendations-view,
-    #settings-view { height: auto; min-height: 1; }
+    #inventory-view, #planner-view, #tools-view, #settings-view {
+        height: auto;
+        min-height: 1;
+    }
+    #planner-preview-details, #planner-task-results, #planner-review-history,
+    #tools-details {
+        border: round $secondary;
+        padding: 1;
+        margin-top: 1;
+        margin-bottom: 1;
+    }
+    #planner-input-0, #planner-input-1, #planner-input-2, #planner-input-3,
+    #planner-target, #tools-search, #tools-target {
+        width: 1fr;
+    }
+    #planner-history-table, #tools-table { min-height: 8; }
+    @media (width < 90) {
+        #sidebar { width: 22; min-width: 18; }
+        #main { padding: 1; }
+        #planner-handoff-confirm, #planner-review-confirm,
+        #tools-create-confirm { width: 1fr; }
+    }
     DataTable {
         height: 1fr;
         min-height: 7;
