@@ -679,7 +679,7 @@ class OperatorWorkspaceApp(App[None]):
     #sidebar Button {
         width: 100%;
         min-height: 3;
-        margin-bottom: 1;
+        margin-bottom: 0;
         padding: 0 1;
         background: $surface;
         color: $foreground;
@@ -776,7 +776,6 @@ class OperatorWorkspaceApp(App[None]):
         background: $surface;
         color: $foreground;
         border: round $panel-lighten-1;
-        margin-bottom: 1;
     }
     Input:focus, Select:focus {
         border: round $accent;
