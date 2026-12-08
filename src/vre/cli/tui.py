@@ -23,7 +23,6 @@ from textual.widgets import (
 )
 
 from vre.application.context import WorkspaceContextService
-from vre.application.preferences import WorkspacePreferencesStore
 from vre.storage import (
     create_engagement,
     create_project,
@@ -39,6 +38,24 @@ _RU = {
     "Findings": "Уязвимости", "Core Planner": "Планировщик", "Tasks": "Задачи",
     "Tools": "Инструменты", "Reports & History": "Отчёты и история",
     "Settings": "Настройки", "Operator Dashboard": "Панель оператора",
+    "Dashboard": "Обзор", "Projects": "Проекты", "Project": "Проект",
+    "Engagements": "Кампании", "Status": "Статус", "active": "Активен",
+    "archived": "В архиве", "closed": "Закрыта", "black_box": "Чёрный ящик",
+    "gray_box": "Серый ящик", "white_box": "Белый ящик", "hybrid": "Комбинированный",
+    "manual": "Ручной", "assisted": "С поддержкой", "automated": "Автоматический",
+    "scoped": "В рамках Scope", "unscoped": "Без Scope", "passive": "Пассивный",
+    "low_impact": "Низкое воздействие", "intrusive": "Интенсивный",
+    "Project could not be selected: ": "Не удалось выбрать проект: ",
+    "Engagement could not be selected: ": "Не удалось выбрать кампанию: ",
+    "Project could not be created or selected: ": "Не удалось создать или выбрать проект: ",
+    "Engagement could not be created or selected: ": "Не удалось создать или выбрать кампанию: ",
+    "Project could not be archived: ": "Не удалось архивировать проект: ",
+    "Engagement could not be closed: ": "Не удалось закрыть кампанию: ",
+    "Could not restore workspace context: ": "Не удалось восстановить контекст: ",
+    "Language preference could not be saved: ": "Не удалось сохранить язык интерфейса: ",
+    "Select a Project before selecting an Engagement.": "Сначала выберите проект.",
+    "Archived project: ": "Проект архивирован: ",
+    "Project archived, but the saved workspace context could not be cleared: ": "Проект архивирован, но не удалось очистить сохранённый контекст: ",
     "APTT Operator Workspace": "Рабочее пространство APTT",
     "Assessment operations": "Операции тестирования безопасности",
     "Active project": "Активный проект", "Active engagement": "Активная кампания",
@@ -151,6 +168,8 @@ class OperatorWorkspaceApp(App[None]):
         super().__init__()
         self.context_service = context_service or WorkspaceContextService()
         if preferences_store is None:
+            from vre.application.preferences import WorkspacePreferencesStore
+
             preferences_store = WorkspacePreferencesStore()
         self.preferences_store = preferences_store
         try:
@@ -201,13 +220,13 @@ class OperatorWorkspaceApp(App[None]):
             with Vertical(id="main"):
                 yield Static("Loading workspace…", id="context")
                 with Vertical(id="dashboard-view"):
-                    yield Label(self._tr("Operator Dashboard"), classes="section-title")
+                    yield Label(self._tr("Operator Dashboard"), id="dashboard-title", classes="section-title")
                     yield Static(
                         self._tr("Welcome to APTT. Select a workspace section from the sidebar."),
                         id="dashboard-summary",
                     )
                 with Vertical(id="projects-view", classes="hidden"):
-                    yield Label("Projects", classes="section-title")
+                    yield Label(self._tr("Projects"), id="projects-title", classes="section-title")
                     yield Static(
                         self._tr("Select a project row to make it the active workspace."),
                         id="project-details",
@@ -234,7 +253,7 @@ class OperatorWorkspaceApp(App[None]):
                             )
                             yield Button("Cancel", id="project-cancel")
                 with Vertical(id="engagements-view", classes="hidden"):
-                    yield Label("Engagements", classes="section-title")
+                    yield Label(self._tr("Engagements"), id="engagements-title", classes="section-title")
                     yield Static(
                         self._tr("Select an engagement to activate it. A Project must be active."),
                         id="engagement-details",
@@ -261,7 +280,7 @@ class OperatorWorkspaceApp(App[None]):
                             placeholder="Objective (optional)",
                             id="engagement-objective",
                         )
-                        yield Label(self._tr("Assessment profile"))
+                        yield Label(self._tr("Assessment profile"), id="engagement-profile-label")
                         yield Select(
                             [
                                 (self._tr("Black box"), "black_box"),
@@ -273,7 +292,7 @@ class OperatorWorkspaceApp(App[None]):
                             allow_blank=False,
                             id="engagement-profile",
                         )
-                        yield Label(self._tr("Operating mode"))
+                        yield Label(self._tr("Operating mode"), id="engagement-mode-label")
                         yield Select(
                             [
                                 (self._tr("Manual"), "manual"),
@@ -284,14 +303,14 @@ class OperatorWorkspaceApp(App[None]):
                             allow_blank=False,
                             id="engagement-mode",
                         )
-                        yield Label(self._tr("Scope mode"))
+                        yield Label(self._tr("Scope mode"), id="engagement-scope-mode-label")
                         yield Select(
                             [(self._tr("Scoped"), "scoped"), (self._tr("Unscoped"), "unscoped")],
                             value="scoped",
                             allow_blank=False,
                             id="engagement-scope-mode",
                         )
-                        yield Label(self._tr("Execution impact"))
+                        yield Label(self._tr("Execution impact"), id="engagement-impact-label")
                         yield Select(
                             [
                                 (self._tr("Passive"), "passive"),
@@ -355,8 +374,14 @@ class OperatorWorkspaceApp(App[None]):
 
     def _set_notice(self, message: str) -> None:
         """Keep a testable, stable notice value and render it in the workspace."""
-        self.notice = message
-        self.query_one("#workspace-notice", Static).update(message)
+        translated = self._tr(message)
+        if self.language == "ru" and translated == message:
+            for english, russian in _RU.items():
+                if english.endswith(": ") and message.startswith(english):
+                    translated = russian + message[len(english):]
+                    break
+        self.notice = translated
+        self.query_one("#workspace-notice", Static).update(translated)
 
     def _update_context_label(self) -> None:
         project = getattr(self.active_project, "name", None) or "No project selected"
@@ -385,7 +410,7 @@ class OperatorWorkspaceApp(App[None]):
         for project in self.project_loader():
             table.add_row(
                 project.name,
-                str(project.status),
+                self._tr(str(project.status)),
                 project.description or "—",
                 key=str(project.project_id),
             )
@@ -403,7 +428,7 @@ class OperatorWorkspaceApp(App[None]):
         ):
             table.add_row(
                 engagement.name,
-                str(engagement.status),
+                self._tr(str(engagement.status)),
                 engagement.objective or "—",
                 key=str(engagement.engagement_id),
             )
@@ -519,7 +544,17 @@ class OperatorWorkspaceApp(App[None]):
         }
         for widget_id, label in labels.items():
             self.query_one(f"#{widget_id}", Button).label = self._tr(label)
+        self.query_one("#dashboard-title", Label).update(self._tr("Operator Dashboard"))
+        self.query_one("#projects-title", Label).update(self._tr("Projects"))
+        self.query_one("#engagements-title", Label).update(self._tr("Engagements"))
         self.query_one("#settings-title", Label).update(self._tr("Settings"))
+        for widget_id, label in {
+            "engagement-profile-label": "Assessment profile",
+            "engagement-mode-label": "Operating mode",
+            "engagement-scope-mode-label": "Scope mode",
+            "engagement-impact-label": "Execution impact",
+        }.items():
+            self.query_one(f"#{widget_id}", Label).update(self._tr(label))
         self.query_one("#language-label", Label).update(self._tr("Workspace language"))
         self.query_one("#language-description", Static).update(
             self._tr("Choose the language used by the interactive workspace.")
@@ -536,6 +571,29 @@ class OperatorWorkspaceApp(App[None]):
             [(self._tr("English"), "en"), (self._tr("Russian"), "ru")]
         )
         self.query_one("#language-select", Select).value = self.language
+        self.query_one("#engagement-profile", Select).set_options(
+            [(self._tr(label), value) for label, value in (
+                ("Black box", "black_box"), ("Gray box", "gray_box"),
+                ("White box", "white_box"), ("Hybrid", "hybrid"),
+            )]
+        )
+        self.query_one("#engagement-mode", Select).set_options(
+            [(self._tr(label), value) for label, value in (
+                ("Manual", "manual"), ("Assisted", "assisted"),
+                ("Automated", "automated"),
+            )]
+        )
+        self.query_one("#engagement-scope-mode", Select).set_options(
+            [(self._tr(label), value) for label, value in (
+                ("Scoped", "scoped"), ("Unscoped", "unscoped"),
+            )]
+        )
+        self.query_one("#engagement-impact", Select).set_options(
+            [(self._tr(label), value) for label, value in (
+                ("Passive", "passive"), ("Low impact", "low_impact"),
+                ("Active", "active"), ("Intrusive", "intrusive"),
+            )]
+        )
         projects = self.query_one("#project-table", DataTable)
         engagements = self.query_one("#engagement-table", DataTable)
         projects.clear(columns=True)

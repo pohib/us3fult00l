@@ -319,7 +319,36 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             assert app.language == "ru"
             assert store.load_language() == "ru"
             assert str(app.query_one("#nav-projects", Button).label) == "Проекты"
-            assert app.query_one("#settings-title", Label).render() is not None
+            assert app.query_one("#projects-title", Label).render().plain == "Проекты"
+            assert app.query_one("#engagement-profile-label", Label).render().plain == (
+                "Профиль тестирования"
+            )
+            assert app.query_one("#engagement-profile", Select).value == "black_box"
+            assert app.query_one("#engagement-mode-label", Label).render().plain == (
+                "Режим работы"
+            )
+
+            selector.value = "en"
+            await pilot.pause()
+            assert app.language == "en"
+            assert store.load_language() == "en"
+            assert app.query_one("#projects-title", Label).render().plain == "Projects"
+            assert app.query_one("#engagement-profile-label", Label).render().plain == (
+                "Assessment profile"
+            )
+
+            selector.value = "ru"
+            await pilot.pause()
+            assert store.load_language() == "ru"
+
+        restarted = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            preferences_store=store,
+        )
+        async with restarted.run_test(size=(120, 50)):
+            assert restarted.language == "ru"
+            assert restarted.query_one("#projects-title", Label).render().plain == "Проекты"
 
     asyncio.run(scenario())
 
