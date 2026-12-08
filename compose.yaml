@@ -91,6 +91,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./input:/input:ro
+      - aptt-cli-config:/home/aptt/.config
     entrypoint: ["aptt"]
     command: []
     depends_on:
@@ -99,3 +100,4 @@ services:
 
 volumes:
   aptt-postgres-data:
+  aptt-cli-config:
