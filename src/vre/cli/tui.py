@@ -848,6 +848,8 @@ class OperatorWorkspaceApp(App[None]):
         self._update_context_label()
         self._refresh_dashboard()
         self._render_engagement_details(selected.project, selected.engagement)
+        if self.query_one("#engagements-view").display:
+            self._refresh_stealth_history()
         self._set_notice(f"{self._tr('Selected engagement')}: {selected.engagement.name}")
 
     def _show_view(self, view: str) -> None:
