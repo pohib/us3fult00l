@@ -79,20 +79,15 @@ Do not fabricate implementation status, CI evidence, standards, tool support, or
 
 **Workstream:** Consolidated product documentation and requirements traceability.
 
-**Current task:** Create the canonical 12-stage lifecycle specification and map each stage to the existing product definition and milestones without changing the agreed lifecycle.
+**Current task:** Build the canonical lifecycle specification and requirements traceability without changing the agreed 12-stage lifecycle.
 
-**Next concrete action:** Inspect the complete lifecycle-related sections in `docs/roadmap.md`, `docs/architecture.md`, and the relevant knowledge-base workflows. Create `docs/lifecycle/` with:
-- `README.md` — lifecycle overview, stage map, arbitrary entry, shared contracts.
-- One specification per stage, named with stable numbered prefixes (`01-engagement-setup.md` through `12-reporting.md`).
-- `traceability.md` — requirement-to-milestone/component/interface/test/status matrix.
+**Completed:** DOC-01 — Lifecycle source inventory. The stage-by-stage audit is in [docs/lifecycle/source-inventory.md](lifecycle/source-inventory.md). It distinguishes implemented slices from documented targets and records the architecture/roadmap boundary.
 
-Start with a source inventory and mark each statement as **documented target**, **implemented and verified**, **partially implemented**, **not implemented**, or **unknown/not audited**. Do not infer completion from a navigation entry, catalog record, roadmap checkbox, or old conversation alone.
-
-**Do not jump ahead to PoC-only documentation and leave the other eleven stages as headings.** The lifecycle overview and all twelve stage specifications must be structurally complete; then deepen PoC Engine as its own subsystem specification.
+**Next concrete action:** DOC-02 — Create `docs/lifecycle/README.md` with the 12-stage map, arbitrary-entry rules, shared domain contracts, lifecycle-wide evidence/state invariants, cross-stage handoffs, and milestone relationships. Use the source inventory as the implementation baseline; do not copy target entities into the claim of current schema support.
 
 ## Ordered backlog
 
-- [ ] **DOC-01 — Lifecycle source inventory:** collect canonical requirements, current implementation references, contradictions, and source links for all twelve stages.
+- [x] **DOC-01 — Lifecycle source inventory:** collect canonical requirements, current implementation references, contradictions, and source links for all twelve stages.
 - [ ] **DOC-02 — Lifecycle overview:** define the twelve-stage model, arbitrary entry, stage relationships, shared entities, and lifecycle-wide invariants.
 - [ ] **DOC-03 — Stage specifications 01–12:** create complete, consistent specifications for all stages using the quality rules above.
 - [ ] **DOC-04 — PoC Engine specification:** detail discovery, analysis, diagnostic/exploit generation, user PoCs, validation, repair, CVSS, versioning, execution boundary, and evidence lineage.
@@ -103,21 +98,18 @@ Start with a source inventory and mark each statement as **documented target**, 
 
 ## Status vocabulary
 
-Use these exact labels consistently:
-
-- **Documented target** — required by the product specification; implementation not established.
-- **Implemented and verified** — source implementation exists and relevant tests/CI or other explicit verification support the claim.
+- **Documented target** — required by the product specification; implementation is not established.
+- **Implemented and verified** — source implementation and relevant tests/CI or explicit verification support the claim.
 - **Partially implemented** — a limited subset exists; state exactly what is and is not covered.
 - **Not implemented** — inspected implementation provides no support for the requirement.
 - **Unknown / not audited** — insufficient source or test evidence to decide.
-
-A requirement can be documented even when implementation status is unknown. Never turn unknown into not implemented without inspecting the relevant source.
 
 ## Progress log
 
 | Date | Commit / reference | Work completed | Next action |
 |---|---|---|---|
-| 2026-12-09 | Created with documentation continuation setup | Added this resumable workstream, canonical lifecycle invariants, backlog, and continuation procedure; linked it from roadmap and README. | DOC-01: inventory lifecycle sources and implementation evidence. |
+| 2026-12-09 | `228a10c72ecc30bc5c54f8fb4672ccbd2150abc9` | Added resumable documentation cursor and linked it from roadmap/README. | DOC-01 |
+| 2026-12-09 | Pending commit | Completed DOC-01 inventory for all 12 stages; inspected roadmap/architecture, lifecycle and evidence KB workflows, Core models/policy/planner/tasks/assets/findings, tool registry, research sources, CLI/API, and relevant tests. CI run `48167054237` was still running at audit time (schema, fuzz smoke, Windows installer and Ruff passed; quality pytest in progress). | DOC-02 |
 
 ## Per-turn handoff template
 
