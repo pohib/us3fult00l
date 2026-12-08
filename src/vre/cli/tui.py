@@ -1148,6 +1148,15 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#k8s-history-table", DataTable).add_columns(
             "Cluster", "Created", "Capture window", "Analyzer", "Operator"
         )
+        self.query_one("#planner-history-table", DataTable).add_columns(
+            "Created", "Operation", "Entry point", "Status", "SHA-256"
+        )
+        self.query_one("#tools-table", DataTable).add_columns(
+            "Tool", "Integration", "Execution", "Domains", "Platforms"
+        )
+        self._refresh_planner_operation_options()
+        self._refresh_planner_tool_options()
+        self._refresh_tools_catalog()
         self._restore_context()
         # _apply_language performs the initial localized render as well as
         # subsequent locale updates; avoid rebuilding the same tables twice.
@@ -1352,6 +1361,8 @@ class OperatorWorkspaceApp(App[None]):
             "findings": "#findings-view",
             "recommendations": "#recommendations-view",
             "inventory": "#inventory-view",
+            "planner": "#planner-view",
+            "tools": "#tools-view",
         }
         for view_name, selector in views.items():
             self.query_one(selector).set_class(view_name != view, "hidden")
@@ -1374,6 +1385,14 @@ class OperatorWorkspaceApp(App[None]):
 
     def action_show_settings(self) -> None:
         self._show_view("settings")
+
+    def action_show_planner(self) -> None:
+        self._show_view("planner")
+        self._refresh_planner()
+
+    def action_show_tools(self) -> None:
+        self._show_view("tools")
+        self._refresh_tools_catalog()
 
     def action_show_scope(self) -> None:
         self._show_view("scope")
