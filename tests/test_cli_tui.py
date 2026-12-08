@@ -44,7 +44,10 @@ def test_textual_workspace_navigation_and_project_creation() -> None:
             await pilot.click("#nav-projects")
             await pilot.click("#project-new")
             await pilot.click("#project-name")
-            await pilot.press(*"Pilot project")
+            await pilot.press(
+                "P", "i", "l", "o", "t", "space",
+                "p", "r", "o", "j", "e", "c", "t",
+            )
             await pilot.click("#project-save")
             assert context.project.name == "Pilot project"
             assert app.query_one("#workspace-notice", Static).renderable == (
@@ -52,7 +55,7 @@ def test_textual_workspace_navigation_and_project_creation() -> None:
             )
             assert app.query_one("#project-table", DataTable).row_count == 1
             await pilot.click("#nav-dashboard")
-            assert app.query_one("#dashboard-summary", Static).display is not None
+            assert app.query_one("#dashboard-view").display is True
 
     asyncio.run(scenario())
 
