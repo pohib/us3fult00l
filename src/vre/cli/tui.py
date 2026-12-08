@@ -194,6 +194,10 @@ _RU = {
 
     "Stealth Strategy": "Стратегия скрытности", "Lifecycle entry point": "Начальный этап кампании",
     "Report": "Отчёт", "Hosts": "Узлы", "Services": "Службы", "Components": "Компоненты",
+    "Original source": "Исходный файл",
+    "retained · SHA-256 verified": "сохранён · SHA-256 проверен",
+    "Original source artifact is unavailable for this report.": "Исходный артефакт для этого отчёта недоступен.",
+    "Original source integrity verification failed: ": "Не удалось проверить целостность исходного файла: ",
     "Vulnerabilities": "Уязвимости", "Warnings": "Предупреждения",
     "Priority": "Приоритет", "Reason": "Причина", "Tool": "Инструмент",
     "Tool selection": "Выбор инструмента", "Constraints": "Ограничения",
@@ -204,11 +208,11 @@ _RU = {
     "Scanner evidence artifacts": "Артефакты сканирования",
     (
         "Scanner imports are parsed locally; online enrichment is not run. "
-        "Original scanner file bytes are not retained; normalized report and "
-        "source hash are stored."
+        "Original scanner bytes are retained as immutable report evidence "
+        "with SHA-256 integrity verification."
     ): (
         "Файлы сканирования разбираются локально без онлайн-обогащения. "
-        "Исходные байты не сохраняются; хранятся нормализованный отчёт и хеш источника."
+        "Исходные байты сохраняются как неизменяемые доказательства с проверкой SHA-256."
     ),
     "Edit Stealth Strategy": "Изменить стратегию скрытности",
     "Save Stealth Strategy": "Сохранить стратегию скрытности",
@@ -338,6 +342,7 @@ class OperatorWorkspaceApp(App[None]):
         report_importer: Callable[..., Any] | None = None,
         report_loader: Callable[..., Sequence[Any]] | None = None,
         report_detail_loader: Callable[[int], Any] | None = None,
+        report_source_loader: Callable[[str, int], Any] | None = None,
     ) -> None:
         super().__init__()
         from vre.application.assessment import import_scan_report_file
@@ -352,6 +357,7 @@ class OperatorWorkspaceApp(App[None]):
             get_engagement_findings,
             get_engagement_recommendations,
             get_report,
+            get_engagement_report_source,
             get_scope_policy,
             list_asset_observations,
             list_assets,
@@ -401,6 +407,7 @@ class OperatorWorkspaceApp(App[None]):
         self.report_importer = report_importer or import_scan_report_file
         self.report_loader = report_loader or list_reports
         self.report_detail_loader = report_detail_loader or get_report
+        self.report_source_loader = report_source_loader or get_engagement_report_source
         self._scope_action_type = ScopeAction
         self._scope_mode_type = ScopeMode
         self._scope_policy_type = ScopePolicy
@@ -1965,6 +1972,21 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Vulnerabilities')}: {len(report.vulnerabilities)}\n"
             f"{self._tr('Warnings')}: {len(report.warnings)}"
         )
+        try:
+            source = self.report_source_loader(self._active_engagement_id(), report_id)
+        except (OSError, RuntimeError, ValueError) as exc:
+            source_status = f"{self._tr('Original source integrity verification failed: ')}{exc}"
+        else:
+            if source is None:
+                source_status = self._tr("Original source artifact is unavailable for this report.")
+            else:
+                source_status = (
+                    f"{self._tr('Original source')}: {source['size_bytes']} bytes · "
+                    f"{source['media_type']} · "
+                    f"{self._tr('retained · SHA-256 verified')}"
+                )
+        details = self.query_one("#evidence-report-details", Static)
+        details.update(f"{details.render().plain}\\n{source_status}")
 
     def _refresh_findings(self) -> None:
         table = self.query_one("#finding-table", DataTable)
