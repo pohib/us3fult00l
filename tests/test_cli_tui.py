@@ -235,6 +235,7 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
             project_loader=lambda: [],
             engagement_loader=lambda _project_id: [],
             engagement_creator=create,
+            stealth_history_loader=lambda _engagement_id: [],
         )
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-engagements")
@@ -291,6 +292,7 @@ def test_textual_engagement_close_clears_only_engagement_context() -> None:
             engagement_status_setter=lambda engagement_id, status: closed.append(
                 (engagement_id, status)
             ),
+            stealth_history_loader=lambda _engagement_id: [],
         )
         async with app.run_test(size=(120, 50)) as pilot:
             app._select_project("project-1")
@@ -678,6 +680,7 @@ def test_textual_engagement_metadata_edit_preserves_scope_and_updates_configurat
                 engagement.engagement_id
             ]],
             engagement_updater=update_engagement,
+            stealth_history_loader=lambda _engagement_id: [],
         )
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#nav-engagements")
