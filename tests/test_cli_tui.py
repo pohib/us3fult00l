@@ -1665,6 +1665,13 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             entry = app.query_one("#planner-entry-point", Select)
             assert entry.value == "network_target"
             target = app.query_one("#planner-input-0", Input)
+            await pilot.click("#planner-preview")
+            await pilot.pause()
+            missing_preview = str(
+                app.query_one("#planner-preview-details", Static).render()
+            )
+            assert "needs_prerequisites" in missing_preview
+            assert "target" in missing_preview
             target.value = "192.0.2.10"
             await pilot.click("#planner-preview")
             await pilot.pause()
