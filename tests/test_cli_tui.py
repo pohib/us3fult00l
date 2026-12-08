@@ -336,6 +336,7 @@ def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) 
             preferences_store=store,
         )
         async with app.run_test(size=(120, 50)) as pilot:
+            assert app.selected_engagement_id == "engagement-1"
             await pilot.click("#nav-settings")
             await pilot.click("#language-select")
             await pilot.press("down", "enter")
