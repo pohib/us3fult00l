@@ -152,8 +152,8 @@ class OperatorWorkspaceApp(App[None]):
     Screen { background: $surface; }
     #workspace { height: 1fr; }
     #sidebar {
-        width: 27;
-        min-width: 22;
+        width: 29;
+        min-width: 24;
         border: round $primary;
         padding: 1;
         overflow-y: auto;
@@ -161,17 +161,49 @@ class OperatorWorkspaceApp(App[None]):
     #sidebar Button { width: 100%; margin-bottom: 1; }
     #main { width: 1fr; height: 1fr; padding: 1 2; overflow-y: auto; }
     .section-title { text-style: bold; color: $accent; margin-bottom: 1; }
-    #context { color: $text-muted; margin-bottom: 1; }
-    #dashboard-view, #projects-view, #engagements-view { height: 1fr; }
-    #project-table, #engagement-table { height: 1fr; min-height: 5; }
+    #context { color: $text-muted; margin-bottom: 1; padding: 0 1; }
+    #workspace-notice {
+        border: round $secondary;
+        padding: 0 1;
+        min-height: 3;
+        margin-top: 1;
+    }
+    #dashboard-view, #projects-view, #engagements-view,
+    #scope-view, #assets-view, #findings-view, #recommendations-view,
+    #settings-view { height: auto; min-height: 1fr; }
+    DataTable {
+        height: 1fr;
+        min-height: 7;
+        border: round $primary;
+        margin-bottom: 1;
+    }
+    DataTable > .datatable--header {
+        background: $primary 25%;
+        color: $text;
+        text-style: bold;
+    }
+    DataTable > .datatable--cursor {
+        background: $accent 22%;
+        color: $text;
+    }
+    #scope-summary, #asset-details, #finding-details, #recommendation-details,
+    #project-details, #engagement-details {
+        border: round $secondary;
+        padding: 1;
+        margin-bottom: 1;
+    }
     .editor {
         border: round $accent;
         padding: 1;
         height: auto;
         margin-top: 1;
+        margin-bottom: 1;
     }
-    .editor Input { margin-bottom: 1; }
+    .editor Input, .editor Select { margin-bottom: 1; }
     .editor Button { width: 1fr; }
+    #scope-target { width: 1fr; }
+    #scope-eval-action { width: 34; }
+    #finding-note { width: 1fr; }
     .hidden { display: none; }
     """
 
