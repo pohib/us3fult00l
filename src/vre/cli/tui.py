@@ -1678,6 +1678,57 @@ class OperatorWorkspaceApp(App[None]):
             [(f"{item.display_name} ({item.tool_id})", item.tool_id) for item in tools],
         )
 
+    def _refresh_planner_evidence_sources(self, operation: dict[str, Any] | None = None) -> None:
+        select = self.query_one("#planner-evidence-source", Select)
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None or operation is None:
+            select.set_options([])
+            return
+        domain = str(operation.get("domain", ""))
+        operation_id = str(operation.get("operation_id", ""))
+        parser_sources: dict[str, str] = {}
+        if domain == "network":
+            parser_sources = {
+                parser: "network_report_artifact"
+                for parser in (
+                    "nmap", "nmap_text", "nmap_xml", "nmap_grepable",
+                    "masscan_json", "json",
+                )
+            }
+        elif domain == "web_api":
+            parser_sources = {
+                parser: "web_report_artifact"
+                for parser in ("zap_xml", "burp_xml", "nuclei_json", "nuclei_text")
+            }
+        elif domain == "source" and operation_id == "source.dependency_review":
+            parser_sources = {
+                parser: "sbom_report_artifact"
+                for parser in ("cyclonedx_json", "spdx_json")
+            }
+        elif domain == "source" and operation_id == "source.code_review":
+            parser_sources = {
+                parser: "source_code_report_artifact"
+                for parser in ("source_code", "sarif")
+            }
+        try:
+            reports = self.report_loader(engagement_id=engagement_id)
+        except (OSError, RuntimeError, ValueError):
+            reports = []
+        options = []
+        for report in reports:
+            parser = str(report.get("parser", ""))
+            source_type = parser_sources.get(parser)
+            if source_type is None:
+                continue
+            report_id = str(report.get("id", ""))
+            if not report_id.isdecimal():
+                continue
+            options.append((
+                f"#{report_id} · {self._tr(parser)} · {source_type}",
+                f"{source_type}:{report_id}",
+            ))
+        self._set_select_options_preserving_value(select, options)
+
     def _configure_planner_operation(self) -> None:
         selected = self.query_one("#planner-operation", Select).value
         operation = next(
@@ -1714,6 +1765,7 @@ class OperatorWorkspaceApp(App[None]):
             else:
                 field.value = ""
                 field.display = False
+        self._refresh_planner_evidence_sources(operation)
         if operation_changed:
             self.pending_operation_plan = None
             self.query_one("#planner-save", Button).disabled = True
