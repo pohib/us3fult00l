@@ -585,7 +585,6 @@ class OperatorWorkspaceApp(App[None]):
         from vre.core.operations import build_operation_plan, list_core_operations
         from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
         from vre.core.task_handoff import handoff_core_operation_plan
-        from vre.tools.registry import create_default_tool_registry
         from vre.input.docker import parse_docker_inspect_json
         from vre.input.docker_image import parse_docker_image_inspect_json
         from vre.input.kubernetes import (
@@ -603,9 +602,9 @@ class OperatorWorkspaceApp(App[None]):
             add_asset_relationship,
             create_engagement,
             create_project,
+            get_core_operation_plan,
             get_engagement_findings,
             get_engagement_recommendations,
-            get_core_operation_plan,
             get_engagement_report_source,
             get_kubernetes_assessment_analysis,
             get_report,
@@ -619,18 +618,16 @@ class OperatorWorkspaceApp(App[None]):
             list_engagement_stealth_strategy_events,
             list_engagements,
             list_finding_events,
-            list_kubernetes_assessment_analyses,
             list_core_operation_plans,
             list_core_operation_task_results,
             list_core_task_artifact_reviews,
-            resolve_core_task_artifact_evidence,
-            review_core_task_artifact,
-            save_core_operation_plan,
-            list_projects,
             list_reports,
             list_scope_decisions,
             list_scope_policy_history,
             record_scope_decision,
+            resolve_core_task_artifact_evidence,
+            review_core_task_artifact,
+            save_core_operation_plan,
             save_kubernetes_assessment_analysis,
             save_scope_policy,
             set_engagement_status,
@@ -641,6 +638,8 @@ class OperatorWorkspaceApp(App[None]):
             update_project,
             update_recommendation_status,
         )
+        from vre.tools.registry import create_default_tool_registry
+
         self.context_service = context_service or WorkspaceContextService()
         if preferences_store is None:
             preferences_store = WorkspacePreferencesStore()
