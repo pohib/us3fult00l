@@ -564,7 +564,120 @@ class OperatorWorkspaceApp(App[None]):
     }
     #dashboard-view, #projects-view, #engagements-view,
     #scope-view, #assets-view, #findings-view, #recommendations-view,
+    #inventory-view, #planner-view, #tasks-view, #tools-view, #settings-view,
+    #reports-view, #timeline-view, #kb-view, #diagnostics-view, #adapters-view,
+    #help-view {
+        height: auto;
+        min-height: 1;
+    }
+    #reports-overview, #report-detail, #timeline-detail, #kb-article,
+    #kb-sources, #diagnostics-summary, #backup-summary, #adapter-detail, #help-content {
+        border: round $secondary;
+        background: $surface;
+        padding: 1;
+        margin-top: 1;
+        margin-bottom: 1;
+    }
+    #kb-article { min-height: 12; }
+    #reports-table, #timeline-table, #kb-table, #diagnostics-table, #adapters-table {
+        min-height: 8;
+    }
+    #reports-filter, #kb-category, #kb-search, #timeline-limit, #backup-path {
+        width: 1fr;
+    }
+    #settings-theme, #settings-output-style { width: 1fr; }
+    #reports-compare, #diagnostics-run, #backup-create, #kb-validate { width: auto; }
+    #reports-view, #timeline-view, #kb-view, #diagnostics-view, #adapters-view {
+        padding-bottom: 1;
+    }
+    #sidebar { border: round $primary; }
+    #main { padding: 1 2; }
+    #workspace-notice { border: round $secondary; padding: 0 1; min-height: 3; margin-top: 1; }
+    #dashboard-view, #projects-view, #engagements-view,
+    #scope-view, #assets-view, #findings-view, #recommendations-view,
     #inventory-view, #planner-view, #tasks-view, #tools-view, #settings-view {
+        height: auto;
+        min-height: 1;
+    }
+    #planner-preview-details, #planner-task-results, #planner-review-history,
+    #tools-details, #tasks-intro, #tasks-detail, #tasks-events, #tasks-artifacts {
+        border: round $secondary;
+        padding: 1;
+        margin-top: 1;
+        margin-bottom: 1;
+    }
+    #tasks-overview {
+        border: round $primary;
+        background: $surface;
+        min-height: 3;
+    }
+    #tasks-result {
+        border: round $success;
+        background: $surface;
+        padding: 1;
+        min-height: 3;
+    }
+    #planner-input-0, #planner-input-1, #planner-input-2, #planner-input-3,
+    #planner-target, #tools-search, #tools-target {
+        width: 1fr;
+    }
+    #planner-history-table, #tools-table { min-height: 8; }
+    #tasks-title { margin-bottom: 0; }
+    #tasks-intro {
+        border: round $primary;
+        color: $text-muted;
+        margin-bottom: 1;
+    }
+    #tasks-toolbar { height: auto; align: center middle; }
+    #tasks-select { width: 1fr; }
+    #tasks-status-filter { width: 28; }
+    #tasks-detail {
+        border: round $accent;
+        background: $surface;
+        min-height: 8;
+    }
+    #tasks-action { width: 1fr; }
+    #tasks-actor { width: 1fr; }
+    #tasks-events, #tasks-artifacts {
+        border: round $secondary;
+        background: $surface;
+        min-height: 4;
+    }
+    #tasks-events-title, #tasks-artifacts-title { margin-top: 1; }
+    DataTable {
+        height: 1fr;
+        min-height: 7;
+        border: round $primary;
+        margin-bottom: 1;
+    }
+    DataTable > .datatable--header {
+        background: $primary 25%;
+        color: $text;
+        text-style: bold;
+    }
+    DataTable > .datatable--cursor {
+        background: $accent 22%;
+        color: $text;
+    }
+    #scope-summary, #asset-details, #finding-details, #recommendation-details,
+    #project-details, #engagement-details {
+        border: round $secondary;
+        padding: 1;
+        margin-bottom: 1;
+    }
+    .editor {
+        border: round $accent;
+        padding: 1;
+        height: auto;
+        margin-top: 1;
+        margin-bottom: 1;
+    }
+    .editor Input, .editor Select { margin-bottom: 1; }
+    .editor Button { width: 1fr; }
+    #scope-target { width: 1fr; }
+    #scope-eval-action { width: 34; }
+    #finding-note { width: 1fr; }
+    .hidden { display: none; }
         height: auto;
         min-height: 1;
     }
@@ -658,6 +771,12 @@ class OperatorWorkspaceApp(App[None]):
         ("s", "show_settings", "Settings"),
         ("o", "show_planner", "Core Planner"),
         ("t", "show_tools", "Tools"),
+        ("r", "show_reports", "Reports"),
+        ("l", "show_timeline", "Timeline"),
+        ("b", "show_kb", "Knowledge Base"),
+        ("a", "show_adapters", "Adapters"),
+        ("x", "show_diagnostics", "Diagnostics"),
+        ("h", "show_help", "Help"),
     ]
 
     def __init__(
@@ -713,6 +832,9 @@ class OperatorWorkspaceApp(App[None]):
         operation_artifact_reviewer: Callable[..., Any] | None = None,
         sbom_document_loader: Callable[..., Any] | None = None,
         tool_registry: Any | None = None,
+        timeline_loader: Callable[..., Sequence[Any]] | None = None,
+        knowledge_base_factory: Callable[[], Any] | None = None,
+        backup_creator: Callable[[str, str], Any] | None = None,
     ) -> None:
         super().__init__()
         from vre.application.assessment import import_scan_report_file
@@ -769,6 +891,7 @@ class OperatorWorkspaceApp(App[None]):
             list_task_artifacts,
             list_task_events,
             list_tasks,
+            get_engagement_timeline,
             record_scope_decision,
             resolve_core_task_artifact_evidence,
             review_core_task_artifact,
@@ -857,6 +980,16 @@ class OperatorWorkspaceApp(App[None]):
             operation_artifact_reviewer or review_core_task_artifact
         )
         self.tool_registry = tool_registry or create_default_tool_registry()
+        self.timeline_loader = timeline_loader or get_engagement_timeline
+        from vre.knowledge_base import KnowledgeBase
+        self.knowledge_base_factory = knowledge_base_factory or KnowledgeBase
+        self._knowledge_base: Any | None = None
+        from vre.application.backup import create_postgres_backup
+        from vre.config import settings
+        self.backup_creator = backup_creator or create_postgres_backup
+        self.database_url = settings.database_url
+        self.selected_report_id: int | None = None
+        self.selected_timeline_event_id: str | None = None
         self.task_loader = list_tasks
         self.task_getter = get_task
         self.task_transition = transition_task_record
@@ -886,9 +1019,22 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_finding_id: str | None = None
         self.selected_recommendation_id: str | None = None
         try:
-            self.language = self.preferences_store.load_language()
+            if hasattr(self.preferences_store, "load_preferences"):
+                self.workspace_preferences = self.preferences_store.load_preferences()
+            else:
+                self.workspace_preferences = {
+                    "language": self.preferences_store.load_language(),
+                    "theme": "auto",
+                    "output_style": "detailed",
+                }
+            self.language = self.workspace_preferences["language"]
         except (OSError, ValueError):
+            self.workspace_preferences = {
+                "language": "en", "theme": "auto", "output_style": "detailed"
+            }
             self.language = "en"
+        self.theme = self.workspace_preferences.get("theme", "auto")
+        self.output_style = self.workspace_preferences.get("output_style", "detailed")
         self.project_loader = project_loader or list_projects
         self.project_creator = project_creator or create_project
         self.project_updater = project_updater or update_project
@@ -935,7 +1081,12 @@ class OperatorWorkspaceApp(App[None]):
                 yield Button(self._tr("Tasks"), id="nav-tasks")
                 yield Button(self._tr("Tools"), id="nav-tools")
                 yield Button(self._tr("Reports & History"), id="nav-reports")
+                yield Button(self._tr("Timeline"), id="nav-timeline")
+                yield Button(self._tr("Knowledge Base"), id="nav-kb")
+                yield Button(self._tr("Adapters"), id="nav-adapters")
+                yield Button(self._tr("Diagnostics"), id="nav-diagnostics")
                 yield Button(self._tr("Settings"), id="nav-settings")
+                yield Button(self._tr("Help & shortcuts"), id="nav-help")
             with Vertical(id="main"):
                 yield Static("Loading workspace…", id="context")
                 with Vertical(id="dashboard-view"):
@@ -1575,6 +1726,108 @@ class OperatorWorkspaceApp(App[None]):
                     with Horizontal(id="language-select"):
                         yield Button(self._tr("English"), id="language-en")
                         yield Button(self._tr("Russian"), id="language-ru")
+                    yield Label(self._tr("Color theme"), id="settings-theme-label")
+                    yield Select(
+                        [(self._tr("Automatic"), "auto"), (self._tr("Dark"), "dark"),
+                         (self._tr("Light"), "light")],
+                        value=self.theme, allow_blank=False, id="settings-theme",
+                    )
+                    yield Label(self._tr("Result density"), id="settings-output-label")
+                    yield Select(
+                        [(self._tr("Detailed"), "detailed"), (self._tr("Compact"), "compact")],
+                        value=self.output_style, allow_blank=False, id="settings-output-style",
+                    )
+                    yield Button(self._tr("Save workspace settings"), id="settings-save",
+                        variant="success")
+                    yield Static(self._tr(
+                        "Preferences are local to this workstation; secrets are not stored here."
+                    ), id="settings-note")
+                with Vertical(id="reports-view", classes="hidden"):
+                    yield Label(self._tr("Reports & History"), id="reports-title",
+                        classes="section-title")
+                    yield Static("", id="reports-overview")
+                    with Horizontal():
+                        yield Select(
+                            [(self._tr("Active Engagement"), "active"),
+                             (self._tr("All reports"), "all")],
+                            value="active", allow_blank=False, id="reports-filter",
+                        )
+                        yield Button(self._tr("Refresh reports"), id="reports-refresh",
+                            variant="primary")
+                    yield DataTable(id="reports-table", cursor_type="row")
+                    yield Static(self._tr("Select a report to inspect its saved results."),
+                        id="report-detail")
+                    yield Label(self._tr("Compare two reports"), id="reports-compare-title",
+                        classes="section-title")
+                    with Horizontal():
+                        yield Select([], allow_blank=True, prompt=self._tr("Earlier report"),
+                            id="reports-before")
+                        yield Select([], allow_blank=True, prompt=self._tr("Later report"),
+                            id="reports-after")
+                        yield Button(self._tr("Compare"), id="reports-compare",
+                            variant="primary")
+                    yield Static("", id="reports-compare-result")
+                with Vertical(id="timeline-view", classes="hidden"):
+                    yield Label(self._tr("Engagement Timeline"), id="timeline-title",
+                        classes="section-title")
+                    with Horizontal():
+                        yield Input(value="200", id="timeline-limit",
+                            placeholder=self._tr("Event limit (1–500)"))
+                        yield Button(self._tr("Refresh timeline"), id="timeline-refresh",
+                            variant="primary")
+                    yield DataTable(id="timeline-table", cursor_type="row")
+                    yield Static(self._tr("Select an event to inspect its provenance."),
+                        id="timeline-detail")
+                with Vertical(id="kb-view", classes="hidden"):
+                    yield Label(self._tr("Knowledge Base"), id="kb-title",
+                        classes="section-title")
+                    yield Static(self._tr(
+                        "Offline reference library. Reading articles does not change assessment state."
+                    ), id="kb-intro")
+                    with Horizontal():
+                        yield Select([], allow_blank=False, id="kb-category")
+                        yield Input(placeholder=self._tr("Search articles"), id="kb-search")
+                        yield Button(self._tr("Search"), id="kb-search-button",
+                            variant="primary")
+                    yield DataTable(id="kb-table", cursor_type="row")
+                    yield Static("", id="kb-article")
+                    yield Static("", id="kb-sources")
+                    with Horizontal():
+                        yield Button(self._tr("Validate Knowledge Base"), id="kb-validate")
+                        yield Static("", id="kb-validation")
+                with Vertical(id="adapters-view", classes="hidden"):
+                    yield Label(self._tr("Adapter management"), id="adapters-title",
+                        classes="section-title")
+                    yield Static(self._tr(
+                        "This inventory reports registered capabilities; it does not enable "
+                        "or execute tools. Only explicitly implemented adapters are executable."
+                    ), id="adapters-intro")
+                    yield Button(self._tr("Refresh adapters"), id="adapters-refresh",
+                        variant="primary")
+                    yield DataTable(id="adapters-table", cursor_type="row")
+                    yield Static("", id="adapter-detail")
+                with Vertical(id="diagnostics-view", classes="hidden"):
+                    yield Label(self._tr("Diagnostics & Backups"), id="diagnostics-title",
+                        classes="section-title")
+                    yield Static(self._tr(
+                        "Read-only environment checks. Credential values are never displayed."
+                    ), id="diagnostics-summary")
+                    yield Button(self._tr("Run diagnostics"), id="diagnostics-run",
+                        variant="primary")
+                    yield DataTable(id="diagnostics-table")
+                    yield Label(self._tr("Database backup"), id="backup-title",
+                        classes="section-title")
+                    yield Input(placeholder=self._tr("Destination .dump file path"),
+                        id="backup-path")
+                    yield Input(placeholder=self._tr("Type BACKUP to confirm"),
+                        id="backup-confirm")
+                    yield Button(self._tr("Create PostgreSQL backup"), id="backup-create",
+                        variant="warning")
+                    yield Static("", id="backup-summary")
+                with Vertical(id="help-view", classes="hidden"):
+                    yield Label(self._tr("Help & keyboard shortcuts"), id="help-title",
+                        classes="section-title")
+                    yield Static("", id="help-content")
                 yield Static("", id="workspace-notice")
         yield Footer()
 
@@ -1616,6 +1869,21 @@ class OperatorWorkspaceApp(App[None]):
         )
         self.query_one("#tools-table", DataTable).add_columns(
             "Tool", "Integration", "Execution", "Domains", "Platforms"
+        )
+        self.query_one("#reports-table", DataTable).add_columns(
+            "ID", "Imported", "Parser", "Services", "Findings", "CVEs"
+        )
+        self.query_one("#timeline-table", DataTable).add_columns(
+            "Occurred", "Type", "Entity", "Actor", "Summary"
+        )
+        self.query_one("#kb-table", DataTable).add_columns(
+            "Title", "Status", "Category", "KB ID"
+        )
+        self.query_one("#adapters-table", DataTable).add_columns(
+            "Tool", "Integration", "Execution", "Actions", "Platforms"
+        )
+        self.query_one("#diagnostics-table", DataTable).add_columns(
+            "Check", "Status", "Details"
         )
         self.query_one("#planner-evidence-category", Select).display = False
         self.query_one("#planner-evidence-source-label", Label).display = False
@@ -1785,6 +2053,14 @@ class OperatorWorkspaceApp(App[None]):
             self._select_operation_plan(plan_id)
         elif event.data_table.id == "tools-table":
             self._select_tool(str(event.row_key.value))
+        elif event.data_table.id == "reports-table":
+            self._show_report_details(int(event.row_key.value))
+        elif event.data_table.id == "timeline-table":
+            self._show_timeline_event(str(event.row_key.value))
+        elif event.data_table.id == "kb-table":
+            self._show_kb_article(str(event.row_key.value))
+        elif event.data_table.id == "adapters-table":
+            self._show_adapter_details(str(event.row_key.value))
 
     def _select_project(self, project_id: str) -> None:
         try:
@@ -2445,6 +2721,10 @@ class OperatorWorkspaceApp(App[None]):
             self._show_task_details(str(event.value))
         elif event.select.id == "tasks-status-filter":
             self._refresh_tasks()
+        elif event.select.id == "reports-filter":
+            self._refresh_reports()
+        elif event.select.id == "kb-category":
+            self._refresh_kb()
         elif event.select.id == "planner-operation":
             self._configure_planner_operation()
         elif (
@@ -2484,6 +2764,12 @@ class OperatorWorkspaceApp(App[None]):
             "planner": "#planner-view",
             "tasks": "#tasks-view",
             "tools": "#tools-view",
+            "reports": "#reports-view",
+            "timeline": "#timeline-view",
+            "kb": "#kb-view",
+            "adapters": "#adapters-view",
+            "diagnostics": "#diagnostics-view",
+            "help": "#help-view",
         }
         for view_name, selector in views.items():
             self.query_one(selector).set_class(view_name != view, "hidden")
@@ -2506,6 +2792,37 @@ class OperatorWorkspaceApp(App[None]):
 
     def action_show_settings(self) -> None:
         self._show_view("settings")
+        self.query_one("#settings-theme", Select).value = self.theme
+        self.query_one("#settings-output-style", Select).value = self.output_style
+
+    def action_show_reports(self) -> None:
+        self._show_view("reports")
+        self._refresh_reports()
+
+    def action_show_timeline(self) -> None:
+        self._show_view("timeline")
+        self._refresh_timeline()
+
+    def action_show_kb(self) -> None:
+        self._show_view("kb")
+        self._refresh_kb()
+
+    def action_show_adapters(self) -> None:
+        self._show_view("adapters")
+        self._refresh_adapters()
+
+    def action_show_diagnostics(self) -> None:
+        self._show_view("diagnostics")
+        self._run_diagnostics()
+
+    def action_show_help(self) -> None:
+        self._show_view("help")
+        self.query_one("#help-content", Static).update(self._tr(
+            "Navigation: arrows and Enter activate controls; Tab moves focus; Escape closes "
+            "an open selector. Shortcuts: D dashboard · P projects · E engagements · "
+            "S settings · O planner · T tools · R reports · L timeline · B knowledge base · "
+            "A adapters · X diagnostics · H help · Q quit. Press ? by opening this Help panel."
+        ))
 
     def action_show_planner(self) -> None:
         self._show_view("planner")
@@ -2514,6 +2831,350 @@ class OperatorWorkspaceApp(App[None]):
     def action_show_tasks(self) -> None:
         self._show_view("tasks")
         self._refresh_tasks()
+
+    def _refresh_reports(self) -> None:
+        table = self.query_one("#reports-table", DataTable)
+        table.clear()
+        engagement_id = self._active_engagement_id()
+        filter_value = self.query_one("#reports-filter", Select).value
+        if filter_value == "active" and engagement_id is None:
+            self.query_one("#reports-overview", Static).update(
+                self._tr("Select an active Engagement or switch the filter to all reports.")
+            )
+            self.query_one("#report-detail", Static).update("")
+            self.query_one("#reports-before", Select).set_options([])
+            self.query_one("#reports-after", Select).set_options([])
+            return
+        try:
+            records = self.report_loader(
+                limit=100,
+                engagement_id=engagement_id if filter_value == "active" else None,
+            )
+            options = []
+            for item in records:
+                report_id = int(item["id"])
+                created = item["created_at"]
+                table.add_row(
+                    str(report_id), str(created), str(item["parser"]),
+                    str(item["service_count"]), str(item["finding_count"]),
+                    str(item["vulnerability_count"]), key=str(report_id),
+                )
+                options.append((f"#{report_id} · {item['parser']} · {created}", str(report_id)))
+            self.query_one("#reports-before", Select).set_options(options)
+            self.query_one("#reports-after", Select).set_options(options)
+            self.query_one("#reports-overview", Static).update(
+                f"{self._tr('Saved reports')}: {len(records)} · "
+                f"{self._tr('Scope')}: {self._tr('Active Engagement') if filter_value == 'active' else self._tr('All reports')}"
+            )
+            if records:
+                first_id = str(records[0]["id"])
+                self.query_one("#reports-after", Select).value = first_id
+                self._show_report_details(int(first_id))
+            else:
+                self.query_one("#report-detail", Static).update(
+                    self._tr("No saved reports in this selection.")
+                )
+        except (OSError, RuntimeError, ValueError, KeyError) as exc:
+            self._set_notice(f"{self._tr('Could not load reports')}: {exc}")
+
+    def _show_report_details(self, report_id: int) -> None:
+        report = self.report_detail_loader(report_id)
+        if report is None:
+            self.query_one("#report-detail", Static).update(
+                self._tr("The selected report is no longer available.")
+            )
+            return
+        self.selected_report_id = report_id
+        summary = (
+            f"Report #{report_id} · {report.parser}\n"
+            f"Generated: {report.generated_at}\n"
+            f"Hosts: {len(report.hosts)} · Services: {len(report.services)} · "
+            f"Findings: {len(report.findings)} · CVE candidates: {len(report.vulnerabilities)} · "
+            f"Components: {len(report.components)}\n"
+            f"Source: {report.source_name or '—'}\n"
+            f"Source SHA-256: {report.source_sha256 or '—'}"
+        )
+        if self.output_style == "detailed":
+            import json
+            summary += "\n\n" + json.dumps(
+                report.model_dump(mode="json"), ensure_ascii=False, indent=2, default=str
+            )
+        self.query_one("#report-detail", Static).update(summary)
+
+    def _compare_selected_reports(self) -> None:
+        before_id = self.query_one("#reports-before", Select).value
+        after_id = self.query_one("#reports-after", Select).value
+        if before_id is Select.NULL or after_id is Select.NULL or before_id == after_id:
+            self._set_notice(self._tr("Choose two different reports to compare."))
+            return
+        before = self.report_detail_loader(int(str(before_id)))
+        after = self.report_detail_loader(int(str(after_id)))
+        if before is None or after is None:
+            self._set_notice(self._tr("One of the selected reports is unavailable."))
+            return
+        from vre.comparison import compare_reports
+        comparison = compare_reports(before, after)
+        lines = [f"Report #{before_id} → #{after_id}"]
+        for section in (
+            "hosts", "services", "findings", "components",
+            "component_research", "vulnerabilities",
+        ):
+            item = comparison[section]
+            lines.append(
+                f"{section}: +{len(item['added'])} / -{len(item['removed'])} / "
+                f"~{len(item['changed'])} / ={item['unchanged']}"
+            )
+        self.query_one("#reports-compare-result", Static).update("\n".join(lines))
+
+    def _refresh_timeline(self) -> None:
+        table = self.query_one("#timeline-table", DataTable)
+        table.clear()
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            self.query_one("#timeline-detail", Static).update(
+                self._tr("Select an active Engagement to view its timeline.")
+            )
+            return
+        raw_limit = self.query_one("#timeline-limit", Input).value.strip() or "200"
+        try:
+            limit = int(raw_limit)
+            if not 1 <= limit <= 500:
+                raise ValueError("Timeline limit must be between 1 and 500.")
+            events = self.timeline_loader(engagement_id, limit=limit)
+            for item in events:
+                table.add_row(
+                    str(item.occurred_at), str(item.event_type), str(item.entity_type),
+                    str(item.actor), str(item.summary), key=str(item.event_id),
+                )
+            self.query_one("#timeline-detail", Static).update(
+                f"{self._tr('Timeline events')}: {len(events)} · "
+                f"{self._tr('Engagement')}: {self.active_engagement.name}"
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Could not load timeline')}: {exc}")
+
+    def _show_timeline_event(self, event_id: str) -> None:
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            return
+        try:
+            limit = int(self.query_one("#timeline-limit", Input).value or "200")
+            events = self.timeline_loader(engagement_id, limit=max(1, min(limit, 500)))
+            event = next((item for item in events if str(item.event_id) == event_id), None)
+            if event is None:
+                return
+            self.selected_timeline_event_id = event_id
+            import json
+            self.query_one("#timeline-detail", Static).update(
+                f"{event.summary}\n"
+                f"ID: {event.event_id}\n"
+                f"Type: {event.event_type} · Entity: {event.entity_type}/{event.entity_id}\n"
+                f"Occurred: {event.occurred_at} · Actor: {event.actor}\n"
+                f"{json.dumps(event.details, ensure_ascii=False, indent=2, default=str)}"
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Could not load timeline event')}: {exc}")
+
+    def _refresh_kb(self) -> None:
+        table = self.query_one("#kb-table", DataTable)
+        table.clear()
+        try:
+            if self._knowledge_base is None:
+                self._knowledge_base = self.knowledge_base_factory()
+            categories = self._knowledge_base.categories()
+            category_select = self.query_one("#kb-category", Select)
+            options = [(self._tr("All categories"), "all")] + [
+                (f"{item['name']} ({item['article_count']})", item["path"])
+                for item in categories
+            ]
+            self._set_select_options_preserving_value(category_select, options)
+            selected_category = str(category_select.value)
+            query = self.query_one("#kb-search", Input).value.strip()
+            if query:
+                results = self._knowledge_base.search(
+                    query,
+                    category=None if selected_category == "all" else selected_category,
+                    limit=100,
+                )
+                entries = results
+            else:
+                entries = [
+                    {
+                        "kb_id": article.kb_id, "title": article.title,
+                        "path": article.path, "category": article.category,
+                        "status": article.status,
+                    }
+                    for article in self._knowledge_base.articles()
+                    if selected_category == "all"
+                    or article.path.startswith(selected_category.rstrip("/") + "/")
+                ]
+            for article in entries:
+                identifier = article.get("kb_id") or article["path"]
+                table.add_row(
+                    str(article["title"]), str(article["status"]),
+                    str(article["category"]), str(article.get("kb_id") or "—"),
+                    key=str(identifier),
+                )
+            self.query_one("#kb-intro", Static).update(
+                f"{self._tr('Offline articles')}: {len(entries)} · "
+                f"{self._tr('Categories')}: {len(categories)}"
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.query_one("#kb-intro", Static).update(
+                f"{self._tr('Knowledge Base unavailable')}: {exc}"
+            )
+
+    def _show_kb_article(self, identifier: str) -> None:
+        try:
+            if self._knowledge_base is None:
+                self._knowledge_base = self.knowledge_base_factory()
+            article = self._knowledge_base.show(identifier)
+            self.query_one("#kb-article", Static).update(
+                f"{article.title}\n"
+                f"KB ID: {article.kb_id or 'index'} · Category: {article.category}\n"
+                f"Status: {article.status} · Path: {article.path}\n"
+                f"Tags: {', '.join(article.tags) or '—'}\n\n"
+                f"{article.content.rstrip()}"
+            )
+            sources = self._knowledge_base.sources(article.kb_id or article.path)
+            self.query_one("#kb-sources", Static).update(
+                self._tr("Source provenance") + "\n" + "\n".join(
+                    f"{item.get('title', 'Untitled')} · {item.get('publisher', '—')} · "
+                    f"{item.get('url', '—')} · {item.get('reliability', '—')}"
+                    for item in sources
+                ) if sources else self._tr("No source records are declared.")
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Could not open KB article')}: {exc}")
+
+    def _validate_kb(self) -> None:
+        try:
+            if self._knowledge_base is None:
+                self._knowledge_base = self.knowledge_base_factory()
+            errors = self._knowledge_base.validate()
+            count = len(self._knowledge_base.articles())
+            self.query_one("#kb-validation", Static).update(
+                f"{self._tr('Validation passed')}: {count} {self._tr('articles checked')}."
+                if not errors else
+                f"{self._tr('Validation issues')}: {len(errors)}\n" + "\n".join(
+                    f"{item['path']}: {item['error']}" for item in errors[:30]
+                )
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.query_one("#kb-validation", Static).update(str(exc))
+
+    def _refresh_adapters(self) -> None:
+        table = self.query_one("#adapters-table", DataTable)
+        table.clear()
+        capabilities = self.tool_registry.list()
+        for item in capabilities:
+            table.add_row(
+                item.display_name, item.integration_level,
+                "Yes" if item.execution_adapter else "No",
+                ", ".join(item.actions), ", ".join(item.supported_platforms),
+                key=item.tool_id,
+            )
+        self.query_one("#adapter-detail", Static).update(
+            f"{self._tr('Registered capabilities')}: {len(capabilities)} · "
+            f"{self._tr('Execution adapters')}: "
+            f"{sum(1 for item in capabilities if item.execution_adapter)}"
+        )
+
+    def _show_adapter_details(self, tool_id: str) -> None:
+        item = self.tool_registry.get(tool_id)
+        if item is None:
+            return
+        self.query_one("#adapter-detail", Static).update(
+            f"{item.display_name} ({item.tool_id})\n"
+            f"Integration: {item.integration_level}\n"
+            f"Execution adapter: {'implemented' if item.execution_adapter else 'not implemented'}\n"
+            f"Domains: {', '.join(item.domains)}\n"
+            f"Actions: {', '.join(item.actions)}\n"
+            f"Platforms: {', '.join(item.supported_platforms)}\n"
+            f"Import formats: {', '.join(item.import_formats) or '—'}\n"
+            f"Output formats: {', '.join(item.output_formats) or '—'}\n"
+            f"Limitations: {item.notes or '—'}"
+        )
+
+    def _run_diagnostics(self) -> None:
+        import importlib.metadata
+        import platform
+        import shutil
+        import sys
+        table = self.query_one("#diagnostics-table", DataTable)
+        table.clear()
+        checks: list[tuple[str, str, str]] = [
+            ("Python", "OK", platform.python_version()),
+            ("Platform", "INFO", f"{platform.system()} {platform.release()}"),
+            ("Textual", "OK", importlib.metadata.version("textual")),
+            ("Database configuration", "OK" if self.database_url else "MISSING",
+             "Configured" if self.database_url else "APTT_DATABASE_URL is not set"),
+            ("pg_dump", "OK" if shutil.which("pg_dump") else "MISSING",
+             shutil.which("pg_dump") or "PostgreSQL client tools are not installed"),
+        ]
+        try:
+            projects = self.project_loader()
+            checks.append(("Database connectivity", "OK", f"Accessible · {len(projects)} projects"))
+        except (OSError, RuntimeError, ValueError) as exc:
+            checks.append(("Database connectivity", "ERROR", str(exc)))
+        try:
+            if self._knowledge_base is None:
+                self._knowledge_base = self.knowledge_base_factory()
+            checks.append(("Knowledge Base", "OK", f"{len(self._knowledge_base.articles())} articles"))
+        except (OSError, RuntimeError, ValueError) as exc:
+            checks.append(("Knowledge Base", "ERROR", str(exc)))
+        capabilities = self.tool_registry.list()
+        checks.append((
+            "Tool registry", "OK",
+            f"{len(capabilities)} capabilities · "
+            f"{sum(1 for item in capabilities if item.execution_adapter)} execution adapters",
+        ))
+        for name, status, detail in checks:
+            table.add_row(name, status, detail)
+        self.query_one("#diagnostics-summary", Static).update(
+            f"{self._tr('Environment checks')}: {len(checks)} · "
+            f"{self._tr('Errors')}: {sum(1 for _, status, _ in checks if status == 'ERROR')} · "
+            f"{self._tr('Warnings')}: {sum(1 for _, status, _ in checks if status == 'MISSING')}"
+        )
+
+    def _create_backup(self) -> None:
+        destination = self.query_one("#backup-path", Input).value.strip()
+        confirmation = self.query_one("#backup-confirm", Input).value.strip()
+        if confirmation != "BACKUP":
+            self._set_notice(self._tr("Type BACKUP to confirm database backup creation."))
+            return
+        if not destination:
+            self._set_notice(self._tr("Choose a destination path for the backup."))
+            return
+        try:
+            result = self.backup_creator(destination, self.database_url)
+            self.query_one("#backup-summary", Static).update(
+                f"{self._tr('Backup created')}: {result}"
+            )
+            self.query_one("#backup-confirm", Input).value = ""
+            self._set_notice(self._tr("Database backup completed."))
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.query_one("#backup-summary", Static).update(
+                f"{self._tr('Backup failed')}: {exc}"
+            )
+            self._set_notice(f"{self._tr('Backup failed')}: {exc}")
+
+    def _save_workspace_settings(self) -> None:
+        theme = str(self.query_one("#settings-theme", Select).value)
+        output_style = str(self.query_one("#settings-output-style", Select).value)
+        try:
+            self.preferences_store.save_preferences(
+                language=self.language, theme=theme, output_style=output_style
+            )
+        except (AttributeError, OSError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Settings could not be saved')}: {exc}")
+            return
+        self.theme = theme
+        self.output_style = output_style
+        if theme != "auto":
+            self.dark = theme == "dark"
+        self.workspace_preferences.update({"theme": theme, "output_style": output_style})
+        self._set_notice(self._tr("Workspace settings saved."))
 
     def _refresh_tasks(self) -> None:
         engagement_id = self._active_engagement_id()
@@ -2767,7 +3428,9 @@ class OperatorWorkspaceApp(App[None]):
             "nav-planner": "Core Planner", "nav-tasks": "Tasks",
             "nav-tools": "Tools", "nav-reports": "Reports & History",
             "nav-settings": "Settings", "nav-recommendations": "Recommendations",
-            "nav-inventory": "Container & Kubernetes",
+            "nav-inventory": "Container & Kubernetes", "nav-timeline": "Timeline",
+            "nav-kb": "Knowledge Base", "nav-adapters": "Adapters",
+            "nav-diagnostics": "Diagnostics", "nav-help": "Help & shortcuts",
             "planner-preview": "Preview plan", "planner-save": "Save plan",
             "planner-history-refresh": "Refresh history",
             "planner-handoff": "Create Task from ready plan",
@@ -2796,6 +3459,11 @@ class OperatorWorkspaceApp(App[None]):
             ),
             "engagement-cancel": "Cancel", "engagement-strategy-edit": "Edit Stealth Strategy",
             "strategy-save": "Save Stealth Strategy", "strategy-cancel": "Cancel",
+            "reports-refresh": "Refresh reports", "reports-compare": "Compare",
+            "timeline-refresh": "Refresh timeline", "kb-search-button": "Search",
+            "kb-validate": "Validate Knowledge Base", "adapters-refresh": "Refresh adapters",
+            "diagnostics-run": "Run diagnostics", "backup-create": "Create PostgreSQL backup",
+            "settings-save": "Save workspace settings",
         }
         for widget_id, label in labels.items():
             self.query_one(f"#{widget_id}", Button).label = self._tr(label)
@@ -2810,6 +3478,12 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#projects-title", Label).update(self._tr("Projects"))
         self.query_one("#engagements-title", Label).update(self._tr("Engagements"))
         self.query_one("#settings-title", Label).update(self._tr("Settings"))
+        self.query_one("#reports-title", Label).update(self._tr("Reports & History"))
+        self.query_one("#timeline-title", Label).update(self._tr("Engagement Timeline"))
+        self.query_one("#kb-title", Label).update(self._tr("Knowledge Base"))
+        self.query_one("#adapters-title", Label).update(self._tr("Adapter management"))
+        self.query_one("#diagnostics-title", Label).update(self._tr("Diagnostics & Backups"))
+        self.query_one("#help-title", Label).update(self._tr("Help & keyboard shortcuts"))
         self.query_one("#planner-title", Label).update(self._tr("Core Planner"))
         self.query_one("#tools-title", Label).update(self._tr("Tools"))
         for widget_id, label in {
@@ -2856,6 +3530,27 @@ class OperatorWorkspaceApp(App[None]):
             "does not imply execution support."
         ))
         self.query_one("#language-label", Label).update(self._tr("Workspace language"))
+        self.query_one("#settings-theme-label", Label).update(self._tr("Color theme"))
+        self.query_one("#settings-output-label", Label).update(self._tr("Result density"))
+        self.query_one("#settings-theme", Select).set_options([
+            (self._tr("Automatic"), "auto"), (self._tr("Dark"), "dark"),
+            (self._tr("Light"), "light"),
+        ])
+        self.query_one("#settings-output-style", Select).set_options([
+            (self._tr("Detailed"), "detailed"), (self._tr("Compact"), "compact"),
+        ])
+        for widget_id, label in {
+            "backup-title": "Database backup",
+            "reports-compare-title": "Compare two reports",
+        }.items():
+            self.query_one(f"#{widget_id}", Label).update(self._tr(label))
+        for widget_id, placeholder in {
+            "kb-search": "Search articles",
+            "timeline-limit": "Event limit (1–500)",
+            "backup-path": "Destination .dump file path",
+            "backup-confirm": "Type BACKUP to confirm",
+        }.items():
+            self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)
         self.query_one("#language-description", Static).update(
             self._tr("Choose the language used by the interactive workspace.")
         )
@@ -3191,6 +3886,36 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_engagements()
         elif button_id == "nav-settings":
             self.action_show_settings()
+        elif button_id == "nav-reports":
+            self.action_show_reports()
+        elif button_id == "nav-timeline":
+            self.action_show_timeline()
+        elif button_id == "nav-kb":
+            self.action_show_kb()
+        elif button_id == "nav-adapters":
+            self.action_show_adapters()
+        elif button_id == "nav-diagnostics":
+            self.action_show_diagnostics()
+        elif button_id == "nav-help":
+            self.action_show_help()
+        elif button_id == "reports-refresh":
+            self._refresh_reports()
+        elif button_id == "reports-compare":
+            self._compare_selected_reports()
+        elif button_id == "timeline-refresh":
+            self._refresh_timeline()
+        elif button_id == "kb-search-button":
+            self._refresh_kb()
+        elif button_id == "kb-validate":
+            self._validate_kb()
+        elif button_id == "adapters-refresh":
+            self._refresh_adapters()
+        elif button_id == "diagnostics-run":
+            self._run_diagnostics()
+        elif button_id == "backup-create":
+            self._create_backup()
+        elif button_id == "settings-save":
+            self._save_workspace_settings()
         elif button_id == "nav-scope":
             self.action_show_scope()
         elif button_id == "nav-assets":
