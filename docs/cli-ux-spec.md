@@ -34,6 +34,17 @@ Neither surface is allowed to be a second-class implementation. Interactive acti
 - Creating an Engagement is a guided setup flow with sensible defaults. Operating Mode, Scope Mode, Assessment Profile, Execution-Impact Profile, Stealth Strategy, and lifecycle entry point remain independent settings.
 - Scope preview explains target/action/time decisions. Unscoped mode is visibly distinguished and is not presented as legal authorization or a bypass of independent controls.
 
+## Campaign management workspace
+
+- Scope is an engagement-owned, versioned policy, not a free-form target note. The workspace must create immutable policy versions with inclusion/exclusion rules, optional port/protocol constraints, permitted action categories, timezone-aware validity bounds, actor, and change reason. It must show policy history and persisted decisions.
+- Scope evaluation must call the shared Core/storage policy path and show the exact target, action, matched rule, policy version, and allow/deny reason. A missing policy in scoped mode remains fail-closed. Unscoped mode must be clearly labelled as the absence of an allowlist, never as proof of authorization or permission to perform an action.
+- Assets are listed only in the active Engagement context. Operators can add normalized asset observations and inspect source, source reference, confidence, timestamps, and creator. Shared asset identity must not merge engagement-specific observations or authorization.
+- Evidence workflows must import supported scanner formats through a shared application service, enforce bounded input size, persist normalized reports, and show parser, source name, source SHA-256, findings/services/components, and warnings. Imports are bound to the active Engagement. The UI must state whether original source bytes are retained; a source hash alone must not be presented as a recoverable artifact.
+- Findings provide engagement-scoped detail, lifecycle state changes, optional audit notes, and append-only event history. Status updates must call the shared storage API and be unavailable for closed engagements.
+- Recommendations provide engagement-scoped rationale, target, missing data, expected evidence, tool/integration limitations, priority, and persisted lifecycle state. A recommendation is not an executed task; state changes must remain distinct from Task Manager handoff.
+- Engagement configuration exposes independent Assessment Profile, Operating Mode, Scope Mode, Execution-Impact Profile, lifecycle entry point, and versioned Stealth Strategy. Strategy editing includes rate/concurrency/depth/retry controls, scheduling windows, defender awareness, expected telemetry, detection objectives, stop conditions, recovery plan, and phase pauses. Every strategy revision requires a reason and optimistic version validation; prior versions remain inspectable.
+- Campaign screens must refuse writes without an active Engagement and must never silently substitute another project or campaign. Selection and every displayed record remain explicitly bound to the active Engagement.
+
 ## Planner, tools, and tasks
 
 - Users can enter at any supported lifecycle stage; the CLI must not force a Recon-first wizard.
