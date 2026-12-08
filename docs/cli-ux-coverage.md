@@ -28,7 +28,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Partial: guided manual assets/observations/relationships, Docker container/image and Kubernetes inventory import, plus Kubernetes snapshot/Audit Event assessment, immutable history browsing and integrity-checked detail retrieval; advanced inventory operations remain explicit-only |
 | `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Partial: guided creation with generated/optional idempotency key and JSON-object validation, task list/detail, operator-safe start/approve/cancel/retry transitions, immutable event history, and artifact metadata; worker-owned dispatch/completion and artifact download remain explicit/worker-only |
 | `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Partial: guided single-inclusion policy authoring, current policy, immutable history, persisted evaluation and decision history; advanced multi-rule editing remains explicit-only |
-| `worker` | Worker execution/operation controls and diagnostics | Not surfaced |
+| `worker` | Worker execution/operation controls and diagnostics | Partial: guided one-shot execution for the active Engagement; continuous service mode remains explicit CLI-only |
 | `serve` | Explicit local API server launch | Not an interactive workspace action; retain as an explicit operational command |
 
 The `analyze` command is a root command with a substantial option surface rather than a nested subcommand. The `worker` and `serve` families also have operational flags that must be included in the detailed argument-level audit before the parity milestone is declared complete.
@@ -52,6 +52,7 @@ Implemented in `src/vre/cli/workspace.py`:
 - Browse the Core operation catalog; build and persist prerequisite-aware plans; inspect plan history and Task results; hand off ready plans without dispatch; review artifacts and inspect append-only review history.
 - Browse and search the offline Knowledge Base; inspect article content and source provenance; validate corpus metadata and local links.
 - Analyze scanner output through a guided file/paste flow with format selection, optional enrichment, optional report persistence, and text/JSON display.
+- Run the shared Worker for at most one task in the active Engagement after exact `RUN ONCE` confirmation; continuous Worker service mode remains explicit CLI-only.
 - Clear the active context.
 
 Important gaps even in these areas:

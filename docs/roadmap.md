@@ -1847,3 +1847,12 @@ The parser computes a canonical JSON SHA-256 for the validated payload. This is 
 ## CLI UX parity and ongoing TUI delivery rule — 2026-12-08
 
 The explicit CLI and current interactive workspace have been inventoried in [CLI UX feature coverage](cli-ux-coverage.md). The workspace currently provides partial Project, Engagement, Tool Catalog, and Context flows; the remaining explicit CLI capability families are not yet exposed as guided workflows. Complete this parity milestone before expanding unrelated tool coverage. Once CLI UX parity is accepted, every subsequent Core/product capability must be implemented in the explicit CLI and interactive TUI in parallel, through shared application services, with cross-interface regression tests. The TUI must not become a lagging follow-up project.
+
+
+### Interactive Worker one-shot control — 2026-12-08
+
+- [x] Add an explicit TUI action to run the shared Worker for at most one task in the active Engagement.
+- [x] Require an active Engagement and exact `RUN ONCE` confirmation; show task-state counts and explain that normal claim, lease, Scope, and execution-impact checks remain in force.
+- [x] Reuse `TaskWorker.run_once` and `WorkerConfig`; do not duplicate task execution or policy logic in the presentation layer.
+- [x] Keep continuous Worker service mode and API server startup as explicit script/CLI operations; they are long-running process and network-listener controls.
+- [x] Add regression coverage for successful one-shot invocation and cancellation before Worker construction.

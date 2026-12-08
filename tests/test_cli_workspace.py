@@ -18,6 +18,51 @@ def isolate_workspace_context_file(tmp_path, monkeypatch):
     )
 
 
+def test_workspace_runs_worker_once_for_active_engagement(monkeypatch) -> None:
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    calls: list[str | None] = []
+
+    class FakeWorker:
+        def __init__(self, _config) -> None:
+            pass
+
+        async def run_once(self, *, engagement_id=None):
+            calls.append(engagement_id)
+            return True
+
+    monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
+    output: list[str] = []
+    answers = iter(["15", "RUN ONCE", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert calls == [engagement.engagement_id]
+    assert any("One-shot mode processes at most one eligible task" in line for line in output)
+    assert any("Worker processed one task." in line for line in output)
+
+
+def test_workspace_worker_run_requires_explicit_confirmation(monkeypatch) -> None:
+    _workspace_with_active_engagement(scope_mode="unscoped")
+    called: list[bool] = []
+
+    class FakeWorker:
+        def __init__(self, _config) -> None:
+            called.append(True)
+
+    monkeypatch.setattr("vre.worker.TaskWorker", FakeWorker)
+    output: list[str] = []
+    answers = iter(["15", "no", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert called == []
+    assert any("Worker run cancelled." in line for line in output)
+
+
 def test_workspace_exits_cleanly() -> None:
     output: list[str] = []
     answers = iter(["0"])

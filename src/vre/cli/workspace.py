@@ -40,7 +40,11 @@ def run_interactive_workspace(
     output_fn: Output | None = None,
 ) -> None:
     """Run the portable operator workspace backed by shared APTT services."""
+    import asyncio
+    import getpass
     import hashlib
+    import os
+    import socket
     from datetime import UTC, datetime, timedelta
 
     from vre.application.context import WorkspaceContext, WorkspaceContextService
@@ -2562,6 +2566,55 @@ def run_interactive_workspace(
                 continue
             write("Choose one of the displayed History actions.")
 
+    def run_worker_once() -> None:
+        if active_engagement is None:
+            write("Select an active Engagement before running the Worker.")
+            return
+        if active_engagement.status != "active":
+            write("Worker execution requires an active Engagement.")
+            return
+
+        from vre.storage import list_tasks
+        from vre.worker import TaskWorker, WorkerConfig
+
+        tasks = list_tasks(active_engagement.engagement_id)
+        status_counts: dict[str, int] = {}
+        for task in tasks:
+            status = task.status.value
+            status_counts[status] = status_counts.get(status, 0) + 1
+        write(f"Worker scope: {active_engagement.name}")
+        write(f"Recorded tasks: {len(tasks)}")
+        if status_counts:
+            write("Task states: " + ", ".join(
+                f"{status}={count}" for status, count in sorted(status_counts.items())
+            ))
+        write("One-shot mode processes at most one eligible task; it does not start a background loop.")
+        write("The Worker performs its normal claim, lease, Scope and execution-impact checks.")
+        confirmation = read(
+            f"Type RUN ONCE to let the Worker process one task for "
+            f"'{active_engagement.name}': "
+        ).strip()
+        if confirmation != "RUN ONCE":
+            write("Worker run cancelled.")
+            return
+
+        worker_id = (
+            os.environ.get("APTT_WORKER_ID")
+            or f"{getpass.getuser()}-{socket.gethostname()}-{os.getpid()}"
+        )
+        try:
+            worker = TaskWorker(WorkerConfig(worker_id=worker_id))
+            processed = asyncio.run(
+                worker.run_once(engagement_id=active_engagement.engagement_id)
+            )
+        except (ValueError, RuntimeError) as exc:
+            write(f"Worker execution failed: {exc}")
+            return
+        if processed:
+            write("Worker processed one task. Inspect its lifecycle and artifacts in Task Manager.")
+        else:
+            write("Worker found no eligible task for this Engagement.")
+
     write("\nAPTT — Operator Workspace")
     write("Interactive terminal workspace · shared APTT Core")
     while True:
@@ -2581,6 +2634,7 @@ def run_interactive_workspace(
         write("  12. Knowledge Base")
         write("  13. Analyze scanner output")
         write("  14. Report history")
+        write("  15. Run Worker once")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -2612,6 +2666,8 @@ def run_interactive_workspace(
             manage_analysis()
         elif choice == "14":
             manage_history()
+        elif choice == "15":
+            run_worker_once()
         elif choice == "7":
             active_project = None
             active_engagement = None
