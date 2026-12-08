@@ -48,6 +48,7 @@ def test_textual_workspace_navigation_and_project_creation() -> None:
                 "P", "i", "l", "o", "t", "space",
                 "p", "r", "o", "j", "e", "c", "t",
             )
+            assert app.query_one("#project-name", Input).value == "Pilot project"
             await pilot.click("#project-save")
             assert app.active_project.name == "Pilot project"
             assert str(app.query_one("#workspace-notice", Static).render()) == (
