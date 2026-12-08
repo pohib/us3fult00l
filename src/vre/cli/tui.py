@@ -286,8 +286,8 @@ class OperatorWorkspaceApp(App[None]):
         from vre.application.context import WorkspaceContextService
         from vre.application.preferences import WorkspacePreferencesStore
         from vre.application.assessment import import_scan_report_file
-        from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
         from vre.core.operating import StealthStrategy
+        from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
         from vre.storage import (
             add_asset_observation,
             create_engagement,
@@ -298,6 +298,7 @@ class OperatorWorkspaceApp(App[None]):
             get_scope_policy,
             list_asset_observations,
             list_assets,
+            list_engagement_stealth_strategy_events,
             list_engagements,
             list_finding_events,
             list_projects,
@@ -309,11 +310,10 @@ class OperatorWorkspaceApp(App[None]):
             set_engagement_status,
             set_project_status,
             update_engagement,
+            update_engagement_stealth_strategy,
             update_finding_status,
             update_project,
             update_recommendation_status,
-            update_engagement_stealth_strategy,
-            list_engagement_stealth_strategy_events,
         )
         self.context_service = context_service or WorkspaceContextService()
         if preferences_store is None:
