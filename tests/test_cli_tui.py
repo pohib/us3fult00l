@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+
+import pytest
 from types import SimpleNamespace
 
 from textual.widgets import (
@@ -1065,8 +1067,9 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
             )
             observation = SimpleNamespace(
                 observation_id="observation-1", source=kwargs["source"],
-                source_ref=None, confidence=kwargs["confidence"],
-                observed_at="2026-12-08T00:00:00Z", created_by=kwargs["created_by"],
+                source_ref=kwargs.get("source_ref"), confidence=kwargs["confidence"],
+                details=kwargs["details"], observed_at=kwargs["observed_at"],
+                created_by=kwargs["created_by"],
             )
             assets.append({
                 "asset": asset,
@@ -1114,6 +1117,8 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
             assert app.query_one("#asset-table", DataTable).row_count == 1
             assert app.query_one("#asset-evidence-table", DataTable).row_count == 1
             assert observations and observations[0].created_by == "analyst"
+            assert observations[0].details == {"owner": "blue-team"}
+            assert observations[0].observed_at.isoformat() == "2026-12-08T10:00:00+00:00"
             assert app.selected_asset_id == "asset-1"
             assert "Asset observation saved" in app.notice
 
@@ -1176,6 +1181,13 @@ def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() ->
             assert target.value == "asset-target"
             app.query_one("#asset-relationship-source", Input).value = "nmap"
             app.query_one("#asset-relationship-ref", Input).value = "scan:host-a"
+            app.query_one("#asset-relationship-evidence", Input).value = (
+                '{"scanner":"nmap","finding":"host-discovery"}'
+            )
+            app.query_one("#asset-relationship-observed-at", Input).value = (
+                "2026-12-08T11:00:00Z"
+            )
+            app.query_one("#asset-relationship-created-by", Input).value = "analyst"
             app.query_one("#main").scroll_end(animate=False)
             app.query_one("#asset-relationship-save", Button).scroll_visible(animate=False)
             await pilot.pause()
@@ -1193,9 +1205,9 @@ def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() ->
                     "source": "nmap",
                     "source_ref": "scan:host-a",
                     "confidence": "medium",
-                    "evidence": {},
-                    "observed_at": None,
-                    "created_by": "operator",
+                    "evidence": {"scanner": "nmap", "finding": "host-discovery"},
+                    "observed_at": datetime.fromisoformat("2026-12-08T11:00:00+00:00"),
+                    "created_by": "analyst",
                 },
             )]
             table = app.query_one("#asset-relationship-table", DataTable)
@@ -2516,6 +2528,19 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             if isinstance(action, _SubParsersAction)
         )
         assert set(nested_action.choices) == expected_actions, family
+
+
+def test_asset_metadata_parsers_reject_non_object_json_and_accept_utc_timestamps() -> None:
+    assert OperatorWorkspaceApp._parse_json_object('{"source":"nmap"}', "Details") == {
+        "source": "nmap"
+    }
+    assert OperatorWorkspaceApp._parse_optional_timestamp(
+        "2026-12-08T11:00:00Z"
+    ).isoformat() == "2026-12-08T11:00:00+00:00"
+    with pytest.raises(ValueError, match="Details must be a JSON object"):
+        OperatorWorkspaceApp._parse_json_object("[]", "Details")
+    with pytest.raises(ValueError):
+        OperatorWorkspaceApp._parse_optional_timestamp("not-a-timestamp")
 
 
 def test_tui_honors_no_color_environment(monkeypatch) -> None:
