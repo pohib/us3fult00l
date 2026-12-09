@@ -87,7 +87,8 @@ _RU = {
     "Observed at (ISO-8601, optional)": "Время наблюдения (ISO-8601, необязательно)",
     "Analyze": "Анализ", "Analyze scanner output": "Анализ вывода сканера",
     "Choose a local file or paste scanner output. Parsing uses the shared assessment service.": (
-        "Выберите локальный файл или вставьте вывод сканера. Разбор выполняется общей службой анализа."\n    ),
+        "Выберите локальный файл или вставьте вывод сканера. Разбор выполняется общей службой анализа."
+    ),
     "Input file path (optional when pasting)": "Путь к файлу (не нужен при вставке)",
     "Enrichment off": "Обогащение выключено", "Enrichment on": "Обогащение включено",
     "Save to history": "Сохранить в историю", "Do not save": "Не сохранять",
