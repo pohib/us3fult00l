@@ -163,7 +163,7 @@ _RU = {
     "gray_box": "Серый ящик", "white_box": "Белый ящик", "hybrid": "Комбинированный",
     "manual": "Ручной", "assisted": "С поддержкой", "automated": "Автоматический",
     "scoped": "В рамках Scope", "unscoped": "Без Scope", "passive": "Пассивный",
-    "low_impact": "Низкое воздействие", "intrusive": "Интенсивный",
+    "low_impact": "Низкое воздействие", "intrusive": "Инвазивное",
     "Project could not be selected: ": "Не удалось выбрать проект: ",
     "Engagement could not be selected: ": "Не удалось выбрать кампанию: ",
     "Project could not be created or selected: ": "Не удалось создать или выбрать проект: ",
@@ -554,7 +554,7 @@ _RU = {
     "Web/API endpoint inventory": "Инвентаризация веб/API-точек",
     "Source and dependency review": "Проверка исходного кода и зависимостей",
     "Import source/SBOM inventory": "Импорт инвентаризации исходного кода/SBOM",
-    "Source code security review": "Проверка безопасности исходного кода",
+    "Source code security review": "Анализ безопасности исходного кода",
     "Kubernetes RBAC and audit-path review": "Проверка RBAC и аудита Kubernetes",
     "Import Kubernetes inventory": "Импорт инвентаризации Kubernetes",
     "Import Kubernetes audit events": "Импорт событий аудита Kubernetes",
@@ -726,7 +726,6 @@ class OperatorWorkspaceApp(App[None]):
     Screen {
         background: #111116;
         color: #E8E3E5;
-        scrollbar-gutter: stable;
         scrollbar-size-vertical: 1;
         scrollbar-background: #101015;
         scrollbar-color: #651B2A;

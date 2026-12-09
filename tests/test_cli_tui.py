@@ -2585,10 +2585,10 @@ def test_new_admin_selects_remain_interactive_after_language_change(tmp_path) ->
 
 def test_aptt_tui_uses_red_team_visual_system() -> None:
     css = OperatorWorkspaceApp.CSS
-    assert "background: $background" in css
-    assert "color: $foreground" in css
-    assert "$primary" in css
-    assert "$accent" in css
+    assert "background: #111116" in css
+    assert "color: #E8E3E5" in css
+    assert "#651B2A" in css
+    assert "#A83A50" in css
     assert "#sidebar Button.-primary" in css
     assert "DataTable > .datatable--cursor" in css
     assert "Input:focus, Select:focus" in css
@@ -2955,6 +2955,7 @@ def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() ->
             assert app.query_one("#dashboard-planner", Button).display
             assert app.query_one("#dashboard-tasks", Button).display
             app._select_project("workflow-project")
+            app.action_show_dashboard()
             await pilot.pause()
             await pilot.click("#dashboard-engagements")
             assert app.query_one("#engagements-view").display
@@ -2979,7 +2980,7 @@ def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() ->
 def test_textual_visual_system_has_resting_panel_and_scrollbar_contrast() -> None:
     css = OperatorWorkspaceApp.CSS
     assert "border: round #4A2630" in css
-    assert "background: $panel" in css
+    assert "background: #25252E" in css
     assert "scrollbar-color: #651B2A" in css
     assert "scrollbar-color-hover: #A83A50" in css
     assert "scrollbar-size-vertical: 1" in css
