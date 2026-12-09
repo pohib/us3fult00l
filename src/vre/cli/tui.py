@@ -5440,6 +5440,10 @@ class OperatorWorkspaceApp(App[None]):
                 source_name = "interactive paste"
             if len(raw_text) > MAX_SCAN_INPUT_CHARS:
                 raise ValueError(f"input exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit")
+            output_path = self.query_one("#analyze-output-path", Input).value.strip()
+            destination = Path(output_path).expanduser() if output_path else None
+            if destination is not None and destination.exists():
+                raise FileExistsError(destination)
             engagement_id = self._active_engagement_id()
             store = self.query_one("#analyze-store", Select).value == "true"
             report_id, report = self.report_analyzer(
@@ -5457,9 +5461,7 @@ class OperatorWorkspaceApp(App[None]):
             else:
                 from vre.main import _render_text
                 rendered = _render_text(report)
-            output_path = self.query_one("#analyze-output-path", Input).value.strip()
-            if output_path:
-                destination = Path(output_path).expanduser()
+            if destination is not None:
                 with destination.open("x", encoding="utf-8", newline="") as stream:
                     stream.write(
                         json.dumps(
@@ -5467,7 +5469,7 @@ class OperatorWorkspaceApp(App[None]):
                             indent=2, default=str,
                         )
                     )
-                    stream.write("\\n")
+                    stream.write("\n")
             summary = (
                 f"Analysis complete · {report.parser} · {len(report.hosts)} hosts · "
                 f"{len(report.services)} services · {len(report.findings)} findings · "
@@ -5477,9 +5479,9 @@ class OperatorWorkspaceApp(App[None]):
                 summary += f" · saved as report #{report_id}"
             else:
                 summary += " · not saved to local history"
-            if output_path:
+            if destination is not None:
                 summary += f" · JSON written to {destination}"
-            self.query_one("#analyze-result", Static).update(f"{summary}\\n\\n{rendered}")
+            self.query_one("#analyze-result", Static).update(f"{summary}\n\n{rendered}")
             if store:
                 self._refresh_reports()
                 self._refresh_assets()

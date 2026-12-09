@@ -11,6 +11,7 @@ from textual.widgets import (
     Label,
     Select,
     Static,
+    TextArea,
 )
 
 from vre.application.preferences import WorkspacePreferencesStore
@@ -2579,5 +2580,53 @@ def test_tui_renders_in_narrow_no_color_terminals(monkeypatch) -> None:
                 assert sidebar.region.height > 0
                 assert main.region.height > 0
                 assert app.query_one("#nav-projects", Button).display
+
+    asyncio.run(scenario())
+
+
+def test_analyze_workspace_supports_paste_no_store_enrichment_and_json_export(tmp_path) -> None:
+    async def scenario() -> None:
+        calls = []
+        report_data = {"parser": "nmap", "findings": [], "services": []}
+        report = SimpleNamespace(
+            parser="nmap", hosts=[], services=[], findings=[], vulnerabilities=[],
+            model_dump=lambda **_kwargs: report_data,
+        )
+
+        def analyze(raw_text, **kwargs):
+            calls.append((raw_text, kwargs))
+            return None, report
+
+        app = OperatorWorkspaceApp(report_analyzer=analyze)
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-analyze")
+            app.query_one("#analyze-paste", TextArea).text = "Nmap scan output"
+            app.query_one("#analyze-enrich", Select).value = "true"
+            app.query_one("#analyze-store", Select).value = "false"
+            app.query_one("#analyze-output-format", Select).value = "json"
+            destination = tmp_path / "analysis.json"
+            app.query_one("#analyze-output-path", Input).value = str(destination)
+            await pilot.click("#analyze-run")
+            await pilot.pause()
+            assert calls == [(
+                "Nmap scan output",
+                {
+                    "input_format": "auto",
+                    "source_name": "interactive paste",
+                    "engagement_id": None,
+                    "enrich": True,
+                    "store": False,
+                },
+            )]
+            assert destination.read_text(encoding="utf-8").endswith("\\n")
+            assert '"parser": "nmap"' in destination.read_text(encoding="utf-8")
+            assert "not saved to local history" in str(
+                app.query_one("#analyze-result", Static).render()
+            )
+            app.query_one("#analyze-paste", TextArea).text = "another scan"
+            await pilot.click("#analyze-run")
+            await pilot.pause()
+            assert len(calls) == 1
+            assert "already exists" in app.notice
 
     asyncio.run(scenario())
