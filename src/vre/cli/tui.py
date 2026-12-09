@@ -81,6 +81,10 @@ _RU = {
     ),
     "Could not export report": "Не удалось экспортировать отчёт",
     "Report exported": "Отчёт экспортирован",
+    "Asset details JSON object": "JSON-объект дополнительных данных актива",
+    "Relationship evidence JSON object": "JSON-объект доказательств связи",
+    "Observed at (ISO-8601, optional)": "Время наблюдения (ISO-8601, необязательно)",
+    "Created by": "Кем создано",
     "Settings": "Настройки", "Container & Kubernetes": "Контейнеры и Kubernetes",
     "Operator Dashboard": "Панель оператора",
     "Dashboard": "Обзор", "Projects": "Проекты", "Project": "Проект",
@@ -1487,6 +1491,12 @@ class OperatorWorkspaceApp(App[None]):
                         yield Select([(self._tr(x.title()), x) for x in ("high", "medium", "low",
                             "unverified")], value="medium", allow_blank=False,
                                 id="asset-confidence")
+                        yield Input(value="{}", placeholder=self._tr("Asset details JSON object"),
+                            id="asset-details-json")
+                        yield Input(placeholder=self._tr("Observed at (ISO-8601, optional)"),
+                            id="asset-observed-at")
+                        yield Input(value="operator", placeholder=self._tr("Created by"),
+                            id="asset-created-by")
                         with Horizontal():
                             yield Button(self._tr("Add asset observation"), id="asset-save",
                                 variant="success")
@@ -1536,6 +1546,12 @@ class OperatorWorkspaceApp(App[None]):
                                 for x in ("high", "medium", "low", "unverified")
                             ],
                             value="medium", allow_blank=False, id="asset-relationship-confidence")
+                        yield Input(value="{}", placeholder=self._tr("Relationship evidence JSON object"),
+                            id="asset-relationship-evidence")
+                        yield Input(placeholder=self._tr("Observed at (ISO-8601, optional)"),
+                            id="asset-relationship-observed-at")
+                        yield Input(value="operator", placeholder=self._tr("Created by"),
+                            id="asset-relationship-created-by")
                         with Horizontal():
                             yield Button(
                                 self._tr("Save relationship"), id="asset-relationship-save",
@@ -5261,6 +5277,20 @@ class OperatorWorkspaceApp(App[None]):
             )
         self._refresh_asset_relationship_options()
 
+    @staticmethod
+    def _parse_json_object(value: str, label: str) -> dict[str, Any]:
+        parsed = json.loads(value or "{}")
+        if not isinstance(parsed, dict):
+            raise ValueError(f"{label} must be a JSON object.")
+        return parsed
+
+    @staticmethod
+    def _parse_optional_timestamp(value: str) -> datetime | None:
+        normalized = value.strip()
+        if not normalized:
+            return None
+        return datetime.fromisoformat(normalized.replace("Z", "+00:00"))
+
     def _add_asset_relationship(self) -> None:
         engagement_id = self._require_active_engagement()
         if engagement_id is None or self.selected_asset_id is None:
@@ -5285,7 +5315,17 @@ class OperatorWorkspaceApp(App[None]):
                 ),
                 source_ref=source_ref,
                 confidence=str(self.query_one("#asset-relationship-confidence", Select).value),
-                created_by="operator",
+                evidence=self._parse_json_object(
+                    self.query_one("#asset-relationship-evidence", Input).value,
+                    "Relationship evidence",
+                ),
+                observed_at=self._parse_optional_timestamp(
+                    self.query_one("#asset-relationship-observed-at", Input).value
+                ),
+                created_by=(
+                    self.query_one("#asset-relationship-created-by", Input).value.strip()
+                    or "operator"
+                ),
             )
         except (ValueError, TypeError, OSError) as exc:
             self._set_notice(f"{self._tr('Asset relationship could not be saved: ')}{exc}")
@@ -5314,7 +5354,16 @@ class OperatorWorkspaceApp(App[None]):
                 source=self.query_one("#asset-source", Input).value.strip() or "manual",
                 source_ref=self.query_one("#asset-source-ref", Input).value.strip() or None,
                 confidence=str(self.query_one("#asset-confidence", Select).value),
-                created_by="operator",
+                details=self._parse_json_object(
+                    self.query_one("#asset-details-json", Input).value,
+                    "Asset details",
+                ),
+                observed_at=self._parse_optional_timestamp(
+                    self.query_one("#asset-observed-at", Input).value
+                ),
+                created_by=(
+                    self.query_one("#asset-created-by", Input).value.strip() or "operator"
+                ),
             )
         except (ValueError, TypeError, OSError) as exc:
             self._set_notice(f"Asset observation could not be saved: {exc}")

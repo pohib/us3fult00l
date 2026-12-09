@@ -1099,6 +1099,9 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
             assert not app.query_one("#asset-form").has_class("hidden")
             app.query_one("#asset-value", Input).value = "WWW.Example.Test."
             app.query_one("#asset-source", Input).value = "manual"
+            app.query_one("#asset-details-json", Input).value = '{"owner":"blue-team"}'
+            app.query_one("#asset-observed-at", Input).value = "2026-12-08T10:00:00Z"
+            app.query_one("#asset-created-by", Input).value = "analyst"
             save_button = app.query_one("#asset-save", Button)
             app.query_one("#main").scroll_end(animate=False)
             save_button.scroll_visible(animate=False)
@@ -1110,6 +1113,7 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
             await pilot.pause()
             assert app.query_one("#asset-table", DataTable).row_count == 1
             assert app.query_one("#asset-evidence-table", DataTable).row_count == 1
+            assert observations and observations[0].created_by == "analyst"
             assert app.selected_asset_id == "asset-1"
             assert "Asset observation saved" in app.notice
 
@@ -1189,6 +1193,8 @@ def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() ->
                     "source": "nmap",
                     "source_ref": "scan:host-a",
                     "confidence": "medium",
+                    "evidence": {},
+                    "observed_at": None,
                     "created_by": "operator",
                 },
             )]
