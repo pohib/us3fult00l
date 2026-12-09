@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -1616,10 +1617,8 @@ def test_textual_engagement_stealth_strategy_editor_versions_and_audits_changes(
     asyncio.run(scenario())
 
 
-def test_native_inventory_workspace_imports_docker_container_inventory(tmp_path) -> None:
-    async def scenario() -> None:
-        source = tmp_path / "docker-inspect.json"
-        source.write_text("[]", encoding="utf-8")
+def test_native_inventory_workspace_imports_docker_container_inventory() -> None:
+    async def scenario() -> None
         inventory = SimpleNamespace(containers=[object()], source_sha256="a" * 64, warnings=[])
         calls = []
         app = OperatorWorkspaceApp(
@@ -1640,22 +1639,23 @@ def test_native_inventory_workspace_imports_docker_container_inventory(tmp_path)
             app._select_project("project-1")
             app._select_engagement("engagement-1")
             app.action_show_inventory()
-            app.query_one("#docker-container-file", Input).value = str(source)
+            app.query_one("#inventory-paste", TextArea).text = "[]"
+            app.query_one("#docker-container-source-name", Input).value = "nightly daemon snapshot"
+            app.query_one("#docker-container-created-by", Input).value = "red-team"
             app._import_docker_inventory(image=False)
             assert calls == [(
                 "engagement-1", inventory,
-                {"source_name": str(source), "created_by": "operator"},
+                {"source_name": "nightly daemon snapshot", "created_by": "red-team"},
             )]
             assert "Docker containers imported: 1 records" in app.notice
             assert app.query_one("#docker-container-file", Input).value == ""
+            assert app.query_one("#inventory-paste", TextArea).text == ""
 
     asyncio.run(scenario())
 
 
-def test_native_inventory_workspace_reviews_and_imports_kubernetes_rbac(tmp_path) -> None:
+def test_native_inventory_workspace_reviews_and_imports_kubernetes_rbac() -> None:
     async def scenario() -> None:
-        source = tmp_path / "kubernetes.json"
-        source.write_text("{}", encoding="utf-8")
         inventory = SimpleNamespace(
             cluster_id="cluster-prod", objects=[object(), object()], warnings=["unsupported kind"]
         )
@@ -1683,18 +1683,21 @@ def test_native_inventory_workspace_reviews_and_imports_kubernetes_rbac(tmp_path
             app._select_engagement("engagement-1")
             app.action_show_inventory()
             app.query_one("#k8s-cluster-id", Input).value = "cluster-prod"
-            app.query_one("#k8s-inventory-file", Input).value = str(source)
+            app.query_one("#k8s-source-name", Input).value = "cluster-prod snapshot"
+            app.query_one("#k8s-created-by", Input).value = "assessment-bot"
+            app.query_one("#inventory-paste", TextArea).text = "{}"
             app._review_kubernetes_rbac()
             assert "grants: 3" in app.query_one("#k8s-rbac-summary", Static).render().plain
             app._import_kubernetes_inventory()
             assert calls == [(
                 "engagement-1", inventory,
-                {"source_name": str(source), "created_by": "operator"},
+                {"source_name": "cluster-prod snapshot", "created_by": "assessment-bot"},
             )]
             summary = app.query_one("#k8s-rbac-summary", Static).render().plain
             assert "candidate privilege paths: 2" in summary
             assert "unsupported kind" in summary
             assert "Kubernetes inventory imported: 2 objects" in app.notice
+            assert app.query_one("#inventory-paste", TextArea).text == ""
 
     asyncio.run(scenario())
 
@@ -2714,7 +2717,8 @@ def test_asset_cli_argument_parity_is_exposed_by_guided_tui_controls() -> None:
         "asset-relationship-source", "asset-relationship-ref",
         "asset-relationship-confidence", "asset-relationship-evidence",
         "asset-relationship-observed-at", "asset-relationship-created-by",
-        "docker-container-file", "docker-container-source-name", "docker-container-created-by",
+        "inventory-paste", "docker-container-file", "docker-container-source-name",
+        "docker-container-created-by",
         "docker-image-file", "docker-image-source-name", "docker-image-created-by",
         "k8s-cluster-id", "k8s-cluster-name", "k8s-inventory-file", "k8s-source-name",
         "k8s-created-by", "k8s-previous-file", "k8s-current-file", "k8s-audit-file",
@@ -2723,6 +2727,7 @@ def test_asset_cli_argument_parity_is_exposed_by_guided_tui_controls() -> None:
         "k8s-history-limit",
         "k8s-history-table", "k8s-analysis-details", "asset-table", "asset-details",
         "asset-evidence-table", "asset-relationship-table",
+        "scope-policy-json-file", "scope-created-by",
     }
 
     async def scenario() -> None:
@@ -2775,6 +2780,64 @@ def test_analyze_cli_arguments_are_mapped_to_guided_workspace_controls() -> None
                 "analyze-run", "context",
             ):
                 app.query_one(f"#{widget_id}")
+
+    asyncio.run(scenario())
+
+
+def test_scope_workspace_imports_cli_policy_json_with_version_and_actor(tmp_path) -> None:
+    async def scenario() -> None:
+        policy_file = tmp_path / "scope-policy.json"
+        policy_file.write_text(
+            json.dumps(
+                {
+                    "mode": "explicit",
+                    "inclusions": [],
+                    "exclusions": [],
+                    "permitted_actions": ["passive_collection"],
+                    "valid_from": "2026-12-01T00:00:00Z",
+                    "valid_until": "2027-01-01T00:00:00Z",
+                }
+            ),
+            encoding="utf-8",
+        )
+        saved = []
+
+        class PolicyFactory:
+            @classmethod
+            def model_validate(cls, payload):
+                return SimpleNamespace(version=payload["version"], payload=payload)
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            scope_policy_saver=lambda policy, **kwargs: saved.append((policy, kwargs)),
+            scope_policy_loader=lambda _engagement_id: None,
+            scope_history_loader=lambda _engagement_id: [{
+                "version": 4,
+                "created_at": "2026-11-30T00:00:00+00:00",
+                "created_by": "previous-operator",
+                "change_reason": "Previous policy",
+            }],
+            scope_decision_loader=lambda _engagement_id, **_kwargs: [],
+        )
+        app._scope_policy_type = PolicyFactory
+        async with app.run_test(size=(150, 65)):
+            app._select_project("project-1")
+            app._select_engagement("engagement-1")
+            app.query_one("#scope-policy-json-file", Input).value = str(policy_file)
+            app.query_one("#scope-created-by", Input).value = "scope-reviewer"
+            app.query_one("#scope-reason", Input).value = "Approved scope revision"
+            app._save_scope_policy()
+            assert len(saved) == 1
+            policy, metadata = saved[0]
+            assert policy.payload["engagement_id"] == "engagement-1"
+            assert policy.payload["version"] == 5
+            assert metadata == {
+                "created_by": "scope-reviewer",
+                "change_reason": "Approved scope revision",
+            }
+            assert "version 5" in app.notice
 
     asyncio.run(scenario())
 

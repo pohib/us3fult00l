@@ -85,6 +85,10 @@ _RU = {
     "Asset details JSON object": "JSON-объект дополнительных данных актива",
     "Relationship evidence JSON object": "JSON-объект доказательств связи",
     "Observed at (ISO-8601, optional)": "Время наблюдения (ISO-8601, необязательно)",
+    "Optional scope policy JSON file": "Путь к JSON-файлу политики Scope (необязательно)",
+    "Paste Docker/Kubernetes inventory JSON when the corresponding file path is empty.": (
+        "Вставьте JSON инвентаризации Docker/Kubernetes, если путь к файлу не указан."
+    ),
     "Source name (optional)": "Имя источника (необязательно)",
     "Filter history by cluster ID": "Фильтр истории по ID кластера",
     "History limit": "Лимит записей истории",
@@ -1553,6 +1557,15 @@ class OperatorWorkspaceApp(App[None]):
                         yield Input(placeholder="Reason for this policy change", id="scope-reason")
                         yield Input(id="scope-valid-from")
                         yield Input(id="scope-valid-until")
+                        yield Input(
+                            placeholder=self._tr("Optional scope policy JSON file"),
+                            id="scope-policy-json-file",
+                        )
+                        yield Input(
+                            value="operator",
+                            placeholder=self._tr("Created by"),
+                            id="scope-created-by",
+                        )
                         yield Button(self._tr("Save scope policy"), id="scope-save",
                             variant="success")
                     yield Label(self._tr("Evaluate target"), id="scope-evaluate-title",
@@ -1738,6 +1751,14 @@ class OperatorWorkspaceApp(App[None]):
                             id="docker-image-created-by")
                         yield Button(self._tr("Import images"), id="docker-image-import",
                             variant="success")
+                    yield Label(
+                        self._tr(
+                            "Paste Docker/Kubernetes inventory JSON when the corresponding "
+                            "file path is empty."
+                        ),
+                        id="inventory-paste-label",
+                    )
+                    yield TextArea(id="inventory-paste", soft_wrap=True)
                     yield Label(self._tr("Kubernetes inventory and RBAC"), id="k8s-inventory-title",
                         classes="section-title")
                     with Horizontal():
@@ -3979,6 +4000,10 @@ class OperatorWorkspaceApp(App[None]):
             "planner-handoff-title": "Task handoff",
             "planner-review-title": "Artifact review",
             "tools-nmap-form-title": "Prepare supported Nmap task",
+            "inventory-paste-label": (
+                "Paste Docker/Kubernetes inventory JSON when the corresponding "
+                "file path is empty."
+            ),
         }.items():
             self.query_one(f"#{widget_id}", Label).update(self._tr(label))
         for widget_id, label in {
@@ -3999,6 +4024,8 @@ class OperatorWorkspaceApp(App[None]):
             "k8s-assessment-created-by": "Created by",
             "k8s-history-cluster-filter": "Filter history by cluster ID",
             "k8s-history-limit": "History limit",
+            "scope-policy-json-file": "Optional scope policy JSON file",
+            "scope-created-by": "Created by",
             "planner-actor": "Created by",
             "planner-handoff-confirm": "Type HANDOFF to create a Task (not execute it)",
             "planner-review-actor": "Reviewer",
@@ -4986,63 +5013,99 @@ class OperatorWorkspaceApp(App[None]):
         if engagement_id is None:
             return
         from datetime import datetime
-        kind = str(self.query_one("#scope-rule-kind", Select).value)
-        inclusion = self.query_one("#scope-inclusion", Input).value.strip()
-        exclusion = self.query_one("#scope-exclusion", Input).value.strip()
+
         reason = self.query_one("#scope-reason", Input).value.strip()
-        actions_raw = self.query_one("#scope-actions", Input).value
-        valid_from_raw = self.query_one("#scope-valid-from", Input).value.strip()
-        valid_until_raw = self.query_one("#scope-valid-until", Input).value.strip()
-        inclusion_values = [value.strip() for value in inclusion.split(";") if value.strip()]
-        exclusion_values = [value.strip() for value in exclusion.split(";") if value.strip()]
-        if not inclusion_values:
-            self._set_notice("At least one Scope inclusion rule is required.")
-            self.query_one("#scope-inclusion", Input).focus()
-            return
         if not reason:
             self._set_notice("Scope policy change reason is required.")
             self.query_one("#scope-reason", Input).focus()
             return
+        policy_json_path = self.query_one("#scope-policy-json-file", Input).value.strip()
+        created_by = self.query_one("#scope-created-by", Input).value.strip() or "operator"
         try:
-            actions = tuple(
-                self._scope_action_type(value.strip())
-                for value in actions_raw.split(",")
-                if value.strip()
-            )
-            valid_from = datetime.fromisoformat(valid_from_raw.replace("Z", "+00:00"))
-            valid_until = datetime.fromisoformat(valid_until_raw.replace("Z", "+00:00"))
             history = self.scope_history_loader(engagement_id)
             version = int(history[-1]["version"]) + 1 if history else 1
-            ports = tuple(int(value.strip()) for value in self.query_one("#scope-ports",
-                Input).value.split(",") if value.strip())
-            protocols = tuple(value.strip() for value in self.query_one("#scope-protocols",
-                Input).value.split(",") if value.strip())
-            inclusions = tuple(
-                self._scope_rule_type(kind=kind, value=value, ports=ports, protocols=protocols)
-                for value in inclusion_values
+            if policy_json_path:
+                raw_policy = Path(policy_json_path).expanduser().read_text(encoding="utf-8")
+                if len(raw_policy.encode("utf-8")) > 2_000_000:
+                    raise ValueError("Scope policy JSON exceeds the 2,000,000-byte limit.")
+                payload = json.loads(raw_policy)
+                if not isinstance(payload, dict):
+                    raise ValueError("Scope policy JSON must contain an object.")
+                policy = self._scope_policy_type.model_validate(
+                    {
+                        **payload,
+                        "engagement_id": engagement_id,
+                        "version": version,
+                    }
+                )
+            else:
+                kind = str(self.query_one("#scope-rule-kind", Select).value)
+                inclusion = self.query_one("#scope-inclusion", Input).value.strip()
+                exclusion = self.query_one("#scope-exclusion", Input).value.strip()
+                inclusion_values = [
+                    value.strip() for value in inclusion.split(";") if value.strip()
+                ]
+                exclusion_values = [
+                    value.strip() for value in exclusion.split(";") if value.strip()
+                ]
+                if not inclusion_values:
+                    self._set_notice("At least one Scope inclusion rule is required.")
+                    self.query_one("#scope-inclusion", Input).focus()
+                    return
+                actions_raw = self.query_one("#scope-actions", Input).value
+                valid_from_raw = self.query_one("#scope-valid-from", Input).value.strip()
+                valid_until_raw = self.query_one("#scope-valid-until", Input).value.strip()
+                actions = tuple(
+                    self._scope_action_type(value.strip())
+                    for value in actions_raw.split(",")
+                    if value.strip()
+                )
+                valid_from = datetime.fromisoformat(valid_from_raw.replace("Z", "+00:00"))
+                valid_until = datetime.fromisoformat(valid_until_raw.replace("Z", "+00:00"))
+                ports = tuple(
+                    int(value.strip())
+                    for value in self.query_one("#scope-ports", Input).value.split(",")
+                    if value.strip()
+                )
+                protocols = tuple(
+                    value.strip()
+                    for value in self.query_one("#scope-protocols", Input).value.split(",")
+                    if value.strip()
+                )
+                inclusions = tuple(
+                    self._scope_rule_type(
+                        kind=kind, value=value, ports=ports, protocols=protocols
+                    )
+                    for value in inclusion_values
+                )
+                exclusions = tuple(
+                    self._scope_rule_type(
+                        kind=kind, value=value, ports=ports, protocols=protocols
+                    )
+                    for value in exclusion_values
+                )
+                mode = (
+                    self._scope_mode_type.UNRESTRICTED_TARGETS
+                    if self.active_engagement.scope_mode == "unscoped"
+                    else self._scope_mode_type.EXPLICIT
+                )
+                policy = self._scope_policy_type(
+                    engagement_id=engagement_id,
+                    version=version,
+                    mode=mode,
+                    inclusions=inclusions,
+                    exclusions=exclusions,
+                    permitted_actions=actions,
+                    valid_from=valid_from,
+                    valid_until=valid_until,
+                    unrestricted_reason=(
+                        reason if mode == self._scope_mode_type.UNRESTRICTED_TARGETS else None
+                    ),
+                )
+            self.scope_policy_saver(
+                policy, created_by=created_by, change_reason=reason
             )
-            exclusions = tuple(
-                self._scope_rule_type(kind=kind, value=value, ports=ports, protocols=protocols)
-                for value in exclusion_values
-            )
-            mode = (
-                self._scope_mode_type.UNRESTRICTED_TARGETS
-                if self.active_engagement.scope_mode == "unscoped"
-                else self._scope_mode_type.EXPLICIT
-            )
-            policy = self._scope_policy_type(
-                engagement_id=engagement_id, version=version, mode=mode,
-                inclusions=inclusions, exclusions=exclusions,
-                permitted_actions=actions, valid_from=valid_from, valid_until=valid_until,
-                unrestricted_reason=(
-                    reason
-                    if mode == self._scope_mode_type.UNRESTRICTED_TARGETS
-                    else None
-                ),
-
-            )
-            self.scope_policy_saver(policy, created_by="operator", change_reason=reason)
-        except (ValueError, TypeError, OSError) as exc:
+        except (OSError, UnicodeError, ValueError, TypeError) as exc:
             self._set_notice(f"Scope policy could not be saved: {exc}")
             return
         self._set_notice(f"Scope policy saved (version {policy.version}).")
@@ -5098,9 +5161,7 @@ class OperatorWorkspaceApp(App[None]):
             return
         widget_id = "#docker-image-file" if image else "#docker-container-file"
         try:
-            raw, source_name = self._read_inventory_file(
-                self.query_one(widget_id, Input).value, 2_000_000
-            )
+            raw, source_name = self._read_inventory_source(widget_id, 2_000_000)
             inventory = (
                 self.parse_docker_image_inspect_json(raw)
                 if image else self.parse_docker_inspect_json(raw)
@@ -5121,6 +5182,7 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(f"Docker inventory import failed: {exc}")
             return
         self.query_one(widget_id, Input).value = ""
+        self.query_one("#inventory-paste", TextArea).text = ""
         self._refresh_assets()
         count = result.get("image_count", 0) if image else result.get("container_count", 0)
         self._set_notice(
@@ -5136,10 +5198,27 @@ class OperatorWorkspaceApp(App[None]):
             raise ValueError("An explicit Kubernetes cluster ID is required.")
         return value
 
-    def _read_kubernetes_inventory(self, widget_id: str) -> tuple[Any, str]:
-        raw, source_name = self._read_inventory_file(
-            self.query_one(widget_id, Input).value, 8_000_000
-        )
+    def _read_inventory_source(self, widget_id: str, limit: int) -> tuple[str, str]:
+        path_value = self.query_one(widget_id, Input).value.strip()
+        pasted = self.query_one("#inventory-paste", TextArea).text
+        if bool(path_value) == bool(pasted.strip()):
+            raise ValueError("Provide exactly one inventory source: a file path or pasted JSON.")
+        if path_value:
+            return self._read_inventory_file(path_value, limit)
+        raw_bytes = pasted.encode("utf-8")
+        if len(raw_bytes) > limit:
+            raise ValueError(f"Inventory input exceeds the {limit:,}-byte limit.")
+        return pasted, "interactive paste"
+
+    def _read_kubernetes_inventory(
+        self, widget_id: str, *, allow_paste: bool = False
+    ) -> tuple[Any, str]:
+        if allow_paste:
+            raw, source_name = self._read_inventory_source(widget_id, 8_000_000)
+        else:
+            raw, source_name = self._read_inventory_file(
+                self.query_one(widget_id, Input).value, 8_000_000
+            )
         cluster_name = self.query_one("#k8s-cluster-name", Input).value.strip() or None
         inventory = self.parse_kubernetes_inventory_json(
             raw, cluster_id=self._kubernetes_cluster_id(), cluster_name=cluster_name
@@ -5148,7 +5227,9 @@ class OperatorWorkspaceApp(App[None]):
 
     def _review_kubernetes_rbac(self) -> None:
         try:
-            inventory, source_name = self._read_kubernetes_inventory("#k8s-inventory-file")
+            inventory, source_name = self._read_kubernetes_inventory(
+                "#k8s-inventory-file", allow_paste=True
+            )
             summary = self.summarize_kubernetes_privilege_analysis(inventory)
         except (OSError, UnicodeError, ValueError, ScanParseError) as exc:
             self._set_notice(f"Kubernetes RBAC review failed: {exc}")
@@ -5169,7 +5250,9 @@ class OperatorWorkspaceApp(App[None]):
         if engagement_id is None:
             return
         try:
-            inventory, source_name = self._read_kubernetes_inventory("#k8s-inventory-file")
+            inventory, source_name = self._read_kubernetes_inventory(
+                "#k8s-inventory-file", allow_paste=True
+            )
             summary = self.summarize_kubernetes_privilege_analysis(inventory)
             source_override = self.query_one("#k8s-source-name", Input).value.strip()
             created_by = self.query_one("#k8s-created-by", Input).value.strip() or "operator"
@@ -5192,6 +5275,7 @@ class OperatorWorkspaceApp(App[None]):
             + "\n".join(f"Warning: {warning}" for warning in result.get("warnings", []))
         )
         self.query_one("#k8s-inventory-file", Input).value = ""
+        self.query_one("#inventory-paste", TextArea).text = ""
         self._refresh_assets()
         self._set_notice(
             f"Kubernetes inventory imported: {result['object_count']} objects, "
