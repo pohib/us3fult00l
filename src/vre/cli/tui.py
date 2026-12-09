@@ -22,6 +22,7 @@ from textual.widgets import (
     Label,
     Select,
     Static,
+    TextArea,
 )
 
 from vre.core.exceptions import ScanParseError
@@ -84,6 +85,17 @@ _RU = {
     "Asset details JSON object": "JSON-объект дополнительных данных актива",
     "Relationship evidence JSON object": "JSON-объект доказательств связи",
     "Observed at (ISO-8601, optional)": "Время наблюдения (ISO-8601, необязательно)",
+    "Analyze": "Анализ", "Analyze scanner output": "Анализ вывода сканера",
+    "Choose a local file or paste scanner output. Parsing uses the shared assessment service.": "Выберите локальный файл или вставьте вывод сканера. Разбор выполняется общей службой анализа.",
+    "Input file path (optional when pasting)": "Путь к файлу (не нужен при вставке)",
+    "Enrichment off": "Обогащение выключено", "Enrichment on": "Обогащение включено",
+    "Save to history": "Сохранить в историю", "Do not save": "Не сохранять",
+    "Text result": "Текстовый результат", "JSON result": "Результат JSON",
+    "Optional JSON output path (new file only)": "Путь для JSON (только новый файл)",
+    "Run analysis": "Запустить анализ",
+    "Provide exactly one input source: a file path or pasted content.": "Укажите ровно один источник: путь к файлу или вставленный текст.",
+    "Output file already exists; choose another path.": "Файл уже существует; выберите другой путь.",
+    "Analysis failed": "Ошибка анализа",
     "Settings": "Настройки", "Container & Kubernetes": "Контейнеры и Kubernetes",
     "Operator Dashboard": "Панель оператора",
     "Dashboard": "Обзор", "Projects": "Проекты", "Project": "Проект",
@@ -952,6 +964,7 @@ class OperatorWorkspaceApp(App[None]):
         stealth_strategy_updater: Callable[..., Any] | None = None,
         stealth_history_loader: Callable[[str], Sequence[Any]] | None = None,
         report_importer: Callable[..., Any] | None = None,
+        report_analyzer: Callable[..., Any] | None = None,
         report_loader: Callable[..., Sequence[Any]] | None = None,
         report_detail_loader: Callable[[int], Any] | None = None,
         report_source_loader: Callable[[str, int], Any] | None = None,
@@ -980,7 +993,7 @@ class OperatorWorkspaceApp(App[None]):
         backup_verifier: Callable[[str], Any] | None = None,
     ) -> None:
         super().__init__()
-        from vre.application.assessment import import_scan_report_file
+        from vre.application.assessment import import_scan_report, import_scan_report_file
         from vre.application.context import WorkspaceContextService
         from vre.application.preferences import WorkspacePreferencesStore
         from vre.core.evidence_resolver import resolve_core_evidence_sources
@@ -1081,6 +1094,7 @@ class OperatorWorkspaceApp(App[None]):
         )
         self._stealth_strategy_type = StealthStrategy
         self.report_importer = report_importer or import_scan_report_file
+        self.report_analyzer = report_analyzer or import_scan_report
         self.report_loader = report_loader or list_reports
         self.report_detail_loader = report_detail_loader or get_report
         self.report_source_loader = report_source_loader or get_engagement_report_source
@@ -1219,6 +1233,7 @@ class OperatorWorkspaceApp(App[None]):
                 yield Label("APTT", classes="section-title")
                 yield Button(self._tr("Dashboard"), id="nav-dashboard", variant="primary")
                 yield Button(self._tr("Projects"), id="nav-projects")
+                yield Button(self._tr("Analyze"), id="nav-analyze")
                 yield Button(self._tr("Engagements"), id="nav-engagements")
                 yield Button(self._tr("Scope"), id="nav-scope")
                 yield Button(self._tr("Assets & Evidence"), id="nav-assets")
@@ -1247,6 +1262,25 @@ class OperatorWorkspaceApp(App[None]):
                         self._tr("Welcome to APTT. Select a workspace section from the sidebar."),
                         id="dashboard-summary",
                     )
+                with Vertical(id="analyze-view", classes="hidden"):
+                    yield Label(self._tr("Analyze scanner output"), id="analyze-title", classes="section-title")
+                    yield Static(self._tr("Choose a local file or paste scanner output. Parsing uses the shared assessment service."), id="analyze-description")
+                    yield Input(placeholder=self._tr("Input file path (optional when pasting)"), id="analyze-file")
+                    yield TextArea(id="analyze-paste", soft_wrap=True)
+                    yield Select([(x.replace("_", " ").upper(), x) for x in (
+                        "auto", "source_code", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml",
+                        "zap_xml", "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif",
+                        "trivy_json", "sqlmap_text", "whatweb_json", "masscan_json",
+                        "openvas_xml", "nikto_text", "burp_xml", "grype_json",
+                        "osv_scanner_json", "cyclonedx_json", "spdx_json", "json",
+                    )], value="auto", allow_blank=False, id="analyze-format")
+                    with Horizontal():
+                        yield Select([(self._tr("Enrichment off"), "false"), (self._tr("Enrichment on"), "true")], value="false", allow_blank=False, id="analyze-enrich")
+                        yield Select([(self._tr("Save to history"), "true"), (self._tr("Do not save"), "false")], value="true", allow_blank=False, id="analyze-store")
+                        yield Select([(self._tr("Text result"), "text"), (self._tr("JSON result"), "json")], value="text", allow_blank=False, id="analyze-output-format")
+                    yield Input(placeholder=self._tr("Optional JSON output path (new file only)"), id="analyze-output-path")
+                    yield Button(self._tr("Run analysis"), id="analyze-run", variant="primary")
+                    yield Static("", id="analyze-result")
                 with Vertical(id="projects-view", classes="hidden"):
                     yield Label(self._tr("Projects"), id="projects-title", classes="section-title")
                     yield Static(
@@ -2966,6 +3000,7 @@ class OperatorWorkspaceApp(App[None]):
     def _show_view(self, view: str) -> None:
         views = {
             "dashboard": "#dashboard-view",
+            "analyze": "#analyze-view",
             "projects": "#projects-view",
             "engagements": "#engagements-view",
             "settings": "#settings-view",
@@ -2994,6 +3029,10 @@ class OperatorWorkspaceApp(App[None]):
     def action_show_dashboard(self) -> None:
         self._show_view("dashboard")
         self._refresh_dashboard()
+
+    def action_show_analyze(self) -> None:
+        self._show_view("analyze")
+        self.query_one("#analyze-result", Static).update("")
 
     def action_show_projects(self) -> None:
         self._show_view("projects")
@@ -4267,6 +4306,10 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_dashboard()
         elif button_id == "nav-projects":
             self.action_show_projects()
+        elif button_id == "nav-analyze":
+            self.action_show_analyze()
+        elif button_id == "analyze-run":
+            self._run_analysis()
         elif button_id == "nav-engagements":
             self.action_show_engagements()
         elif button_id == "nav-settings":
@@ -5377,6 +5420,76 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-form").add_class("hidden")
         self._refresh_assets()
         self._set_notice(f"Asset observation saved: {asset.canonical_value}")
+
+    def _run_analysis(self) -> None:
+        from vre.core.models import MAX_SCAN_INPUT_CHARS
+
+        file_value = self.query_one("#analyze-file", Input).value.strip()
+        pasted = self.query_one("#analyze-paste", TextArea).text
+        if bool(file_value) == bool(pasted.strip()):
+            self._set_notice(self._tr("Provide exactly one input source: a file path or pasted content."))
+            return
+        try:
+            if file_value:
+                source_path = Path(file_value).expanduser()
+                with source_path.open("r", encoding="utf-8", newline="") as stream:
+                    raw_text = stream.read(MAX_SCAN_INPUT_CHARS + 1)
+                source_name = str(source_path)
+            else:
+                raw_text = pasted
+                source_name = "interactive paste"
+            if len(raw_text) > MAX_SCAN_INPUT_CHARS:
+                raise ValueError(f"input exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit")
+            engagement_id = self._active_engagement_id()
+            store = self.query_one("#analyze-store", Select).value == "true"
+            report_id, report = self.report_analyzer(
+                raw_text,
+                input_format=str(self.query_one("#analyze-format", Select).value),
+                source_name=source_name,
+                engagement_id=engagement_id,
+                enrich=self.query_one("#analyze-enrich", Select).value == "true",
+                store=store,
+            )
+            if self.query_one("#analyze-output-format", Select).value == "json":
+                rendered = json.dumps(
+                    report.model_dump(mode="json"), ensure_ascii=False, indent=2, default=str
+                )
+            else:
+                from vre.main import _render_text
+                rendered = _render_text(report)
+            output_path = self.query_one("#analyze-output-path", Input).value.strip()
+            if output_path:
+                destination = Path(output_path).expanduser()
+                with destination.open("x", encoding="utf-8", newline="") as stream:
+                    stream.write(
+                        json.dumps(
+                            report.model_dump(mode="json"), ensure_ascii=False,
+                            indent=2, default=str,
+                        )
+                    )
+                    stream.write("\\n")
+            summary = (
+                f"Analysis complete · {report.parser} · {len(report.hosts)} hosts · "
+                f"{len(report.services)} services · {len(report.findings)} findings · "
+                f"{len(report.vulnerabilities)} vulnerability candidates"
+            )
+            if report_id is not None:
+                summary += f" · saved as report #{report_id}"
+            else:
+                summary += " · not saved to local history"
+            if output_path:
+                summary += f" · JSON written to {destination}"
+            self.query_one("#analyze-result", Static).update(f"{summary}\\n\\n{rendered}")
+            if store:
+                self._refresh_reports()
+                self._refresh_assets()
+                self._refresh_findings()
+                self._refresh_recommendations()
+            self._set_notice(summary)
+        except FileExistsError:
+            self._set_notice(self._tr("Output file already exists; choose another path."))
+        except (OSError, UnicodeError, ValueError, TypeError, ScanParseError) as exc:
+            self._set_notice(f"{self._tr('Analysis failed')}: {exc}")
 
     def _import_evidence_report(self) -> None:
         engagement_id = self._require_active_engagement()
