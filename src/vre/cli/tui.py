@@ -1524,7 +1524,6 @@ class OperatorWorkspaceApp(App[None]):
             "Source": "Источник",
             "Source SHA-256": "SHA-256 источника",
             "Report": "Отчёт",
-            "unknown": "Неизвестно",
             "operator": "Оператор",
             "integrity": "целостность",
             "sha256": "SHA-256",
@@ -3232,6 +3231,10 @@ class OperatorWorkspaceApp(App[None]):
                 item for item in self.operation_loader()
                 if item["operation_id"] == stored["operation_id"]
             )
+            expected_evidence = ", ".join(
+                self._tr(str(item))
+                for item in plan_data.get("expected_evidence", [])
+            ) or self._tr("None")
             plan_lines = [
                 f"{self._tr('Operation')}: {self._tr(str(operation['title']))}",
                 f"{self._tr('Entry point')}: {self._tr(str(stored.get('entry_point', 'unknown')))}",
