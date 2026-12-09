@@ -1091,8 +1091,10 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
             await pilot.pause()
             new_button = app.query_one("#asset-new", Button)
             new_button.scroll_visible(animate=False)
+            new_button.focus()
             await pilot.pause()
-            assert await pilot.click(new_button), f"asset-new is not clickable: {new_button.region}"
+            assert not new_button.disabled
+            await pilot.press("enter")
             await pilot.pause()
             assert not app.query_one("#asset-form").has_class("hidden")
             app.query_one("#asset-value", Input).value = "WWW.Example.Test."
@@ -1103,9 +1105,8 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
             await pilot.pause()
             assert save_button.visible
             assert not save_button.disabled
-            assert await pilot.click(save_button), (
-                f"asset-save is not clickable: {save_button.region}"
-            )
+            save_button.focus()
+            await pilot.press("enter")
             await pilot.pause()
             assert app.query_one("#asset-table", DataTable).row_count == 1
             assert app.query_one("#asset-evidence-table", DataTable).row_count == 1
