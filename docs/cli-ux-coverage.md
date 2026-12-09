@@ -148,3 +148,10 @@ Vertical layout no longer assigns an unbounded `1fr` height to every DataTable. 
 Core Planner option labels now localize operation titles, lifecycle entry points, evidence keys, and operation identifiers without changing their stable internal values. The saved-plan selector and history table show translated operation names and statuses while retaining plan IDs as internal values. Selecting a saved plan renders its operation, entry point, status, expected evidence, missing prerequisites, verified evidence, linked Task results, and artifact verification state through the Russian localization layer. Prerequisite descriptions for the built-in operation registry are localized as well.
 
 Dynamic identifiers remain unchanged where they are data (plan IDs, hashes, CVE/CWE identifiers, hostnames, addresses, tool IDs). Stable machine-readable phase/domain/evidence identifiers are presented as readable localized labels rather than raw snake_case. Regression coverage verifies representative operation, phase, evidence-key, and status translations.
+
+
+## Workspace-wide Russian labels and control styling
+
+The localization layer now covers the remaining navigation labels and common lifecycle vocabulary used by the workspace, including campaign creation, project/assets navigation, Planner, Tasks, Reports, Knowledge Base, operating profiles, scope modes, execution impact, and queue states. Dynamic identifiers remain unchanged where they are operational data; display labels are translated before rendering.
+
+Multiline text input, checkboxes, radio buttons, switches, and scrollbar tracks now have explicit graphite/crimson styling and visible focus treatment. These styles are shared across workspace screens rather than depending on terminal defaults.

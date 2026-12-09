@@ -930,6 +930,41 @@ class OperatorWorkspaceApp(App[None]):
         border: round #C65A70;
     }
 
+    TextArea {
+        background: #25252E;
+        color: #E8E3E5;
+        border: round #4A2630;
+        scrollbar-gutter: stable;
+        scrollbar-size-vertical: 1;
+        scrollbar-background: #101015;
+        scrollbar-color: #651B2A;
+        scrollbar-color-hover: #A83A50;
+        scrollbar-color-active: #C65A70;
+    }
+    TextArea:focus {
+        border: round #A83A50;
+    }
+    Select:focus {
+        border: round #A83A50;
+    }
+    Checkbox, RadioButton {
+        color: #E8E3E5;
+    }
+    Checkbox:focus, RadioButton:focus {
+        color: #F0C5CC;
+    }
+    Switch {
+        color: #D8798A;
+    }
+    Switch > .switch--slider {
+        background: #4A2630;
+    }
+    Switch.-on > .switch--slider {
+        background: #A83A50;
+    }
+    ScrollBar {
+        background: #101015;
+    }
     DataTable {
         height: auto;
         min-height: 5;
@@ -1411,7 +1446,6 @@ class OperatorWorkspaceApp(App[None]):
             "cluster_id": "Идентификатор кластера",
             "inventory_source": "Источник инвентаризации",
             "audit_source": "Источник событий аудита",
-            "source.components": "Компоненты исходного кода",
             "source.findings": "Находки анализа исходного кода",
             "network.service_inventory": "Инвентаризация сетевых служб",
             "web.endpoint_inventory": "Инвентаризация веб/API",
@@ -1428,6 +1462,159 @@ class OperatorWorkspaceApp(App[None]):
             "inconclusive": "Недостаточно данных",
             "unknown": "Неизвестно",
             "unavailable": "Недоступно",
+            "Docker container inventory": "Инвентаризация контейнеров Docker",
+            "Path to Docker container inspect JSON": "Путь к JSON-инвентаризации контейнера Docker",
+            "Import containers": "Импортировать контейнеры",
+            "Docker image inventory": "Инвентаризация образов Docker",
+            "Path to Docker image inspect JSON": "Путь к JSON-инвентаризации образа Docker",
+            "Import images": "Импортировать образы",
+            "Kubernetes inventory and RBAC": "Инвентаризация Kubernetes и RBAC",
+            "Explicit cluster ID": "Идентификатор кластера",
+            "Cluster display name (optional)": "Отображаемое имя кластера (необязательно)",
+            "Path to Kubernetes inventory JSON": "Путь к JSON-инвентаризации Kubernetes",
+            "Review RBAC": "Проверить RBAC",
+            "Import Kubernetes": "Импортировать данные Kubernetes",
+            "Temporal assessment and workload comparison": "Анализ изменений и сравнение рабочих нагрузок",
+            "Previous snapshot JSON": "JSON предыдущего снимка",
+            "Current snapshot JSON": "JSON текущего снимка",
+            "Kubernetes Audit Events JSON": "JSON событий аудита Kubernetes",
+            "Previous capture time (ISO-8601)": "Время предыдущего снимка (ISO-8601)",
+            "Current capture time (ISO-8601)": "Время текущего снимка (ISO-8601)",
+            "Compare workloads": "Сравнить рабочие нагрузки",
+            "Type SAVE to persist immutable analysis": "Введите SAVE для сохранения неизменяемого анализа",
+            "Analyze and save": "Проанализировать и сохранить",
+            "Kubernetes assessment history": "История анализа Kubernetes",
+            "Select an analysis to inspect its integrity-checked details.": "Выберите анализ, чтобы проверить его целостность и подробности.",
+            "Select a tool for Task handoff": "Выберите инструмент для передачи задачи",
+            "Task": "Задача",
+            "Artifact": "Артефакт",
+            "SHA-256 verified": "SHA-256 проверен",
+            "semantic review required": "требуется семантическая проверка",
+            "Task handoff failed": "Не удалось передать задачу",
+            "The selected report is no longer available.": "Выбранный отчёт больше недоступен.",
+            "Audit note (optional)": "Примечание аудита (необязательно)",
+            "Task created; execution was not started": "Задача создана; выполнение не запускалось",
+            "new": "Новая",
+            "confirmed": "Подтверждена",
+            "false_positive": "Ложное срабатывание",
+            "accepted": "Принята",
+            "fixed": "Исправлена",
+            "suggested": "Предложена",
+            "executed": "Выполнена",
+            "completed": "Завершена",
+            "failed": "Ошибка",
+            "pending": "Ожидает",
+            "running": "Выполняется",
+            "cancelled": "Отменена",
+            "succeeded": "Успешно",
+            "created": "Создана",
+            "Generated": "Сформирован",
+            "Engagement": "Кампания",
+            "Hosts": "Узлы",
+            "Services": "Службы",
+            "Findings": "Находки",
+            "CVE candidates": "Кандидаты CVE",
+            "Components": "Компоненты",
+            "Source": "Источник",
+            "Source SHA-256": "SHA-256 источника",
+            "Report": "Отчёт",
+            "unknown": "Неизвестно",
+            "operator": "Оператор",
+            "integrity": "целостность",
+            "sha256": "SHA-256",
+            "Projects": "Проекты",
+            "Assets & Evidence": "Активы и доказательства",
+            "Container & Kubernetes": "Контейнеры и Kubernetes",
+            "Core Planner": "Планировщик",
+            "Tasks": "Задачи",
+            "Reports & History": "Отчёты и история",
+            "Knowledge Base": "База знаний",
+            "Diagnostics": "Диагностика",
+            "2 · Campaigns": "2 · Кампании",
+            "4 · Tasks": "4 · Задачи",
+            "Cancel": "Отмена",
+            "Gray box": "Серая коробка",
+            "Hybrid": "Гибридный",
+            "Operating mode": "Режим работы",
+            "Assisted": "С ассистированием",
+            "Automated": "Автоматический",
+            "Unscoped": "Без ограничения области",
+            "Execution impact": "Воздействие выполнения",
+            "Low impact": "Низкое воздействие",
+            "Intrusive": "Инвазивное",
+            "Inclusion kind": "Тип включения",
+            "Created by": "Создатель",
+            "Create engagement": "Создать кампанию",
+            "Save scope policy": "Сохранить политику области тестирования",
+            "Confidence": "Уверенность",
+            "Update finding": "Обновить находку",
+            "Lifecycle entry point": "Начальная точка этапа",
+            "Save plan": "Сохранить план",
+            "Task handoff": "Передача задачи",
+            "Third-party: no": "Сторонняя система: нет",
+            "Review rationale": "Обоснование проверки",
+            "Refresh queue": "Обновить очередь",
+            "Start manually": "Запустить вручную",
+            "Retry": "Повторить",
+            "Select an action": "Выберите действие",
+            "Task events": "События задачи",
+            "Search tool, ID, domain, action or platform": "Поиск инструмента, ID, домена, действия или платформы",
+            "Operator": "Оператор",
+            "Russian": "Русский",
+            "Dark": "Тёмная",
+            "Light": "Светлая",
+            "Result density": "Подробность результатов",
+            "Compact": "Компактный",
+            "All reports": "Все отчёты",
+            "Compare two reports": "Сравнить два отчёта",
+            "Later report": "Более поздний отчёт",
+            "No project selected": "Проект не выбран",
+            "None": "Нет",
+            "Active engagement": "Активная кампания",
+            "Project": "Проект",
+            "Selected engagement": "Выбранная кампания",
+            "Status": "Статус",
+            "Phase": "Этап",
+            "Entry point": "Начальная точка",
+            "Expected evidence": "Ожидаемые доказательства",
+            "Missing": "Отсутствует",
+            "Linked Task results and artifacts:": "Связанные результаты задач и артефакты:",
+            "Yes": "Да",
+            "No": "Нет",
+            "Execution adapter": "Адаптер выполнения",
+            "not available": "недоступен",
+            "Actions": "Действия",
+            "Platforms": "Платформы",
+            "Output formats": "Форматы вывода",
+            "Saved reports": "Сохранённые отчёты",
+            "All categories": "Все категории",
+            "Categories": "Категории",
+            "articles checked": "статей проверено",
+            "Errors": "Ошибки",
+            "Warnings": "Предупреждения",
+            "Backup failed": "Ошибка резервного копирования",
+            "Queue overview": "Состояние очереди",
+            "Finished": "Завершено",
+            "Updated": "Обновлено",
+            "Payload": "Полезная нагрузка",
+            "Valid from (ISO-8601)": "Действует с (ISO-8601)",
+            "Target": "Цель",
+            "Asset value": "Значение актива",
+            "Objective": "Цель",
+            "Inclusions": "Включения",
+            "Exclusions": "Исключения",
+            "Validity": "Срок действия",
+            "Denied": "Запрещено",
+            "Reason": "Причина",
+            "Tool": "Инструмент",
+            "Constraints": "Ограничения",
+            "awaiting_operator": "Ожидает оператора",
+            "awaiting_approval": "Ожидает подтверждения",
+            "queued": "В очереди",
+            "cancellation_requested": "Запрошена отмена",
+            "available": "Доступен",
+            "not_available": "Недоступен",
+            "rejected": "Отклонено",
             "trusted source": "доверенный источник",
         }
         if value in machine_labels:
@@ -3145,7 +3332,8 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#planner-handoff-confirm", Input).value = ""
             self._set_notice(
                 f"{self._tr('Task created; execution was not started')}: "
-                f"{result['task']['task_id']} · {result['task']['status']}"
+                f"{result['task']['task_id']} · "
+                f"{self._tr(str(result['task']['status']))}"
             )
             self._select_operation_plan(str(plan_id))
         except (OSError, RuntimeError, ValueError, KeyError) as exc:
@@ -3507,14 +3695,16 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_report_id = report_id
         self.query_one("#report-export", Button).disabled = False
         summary = (
-            f"Report #{report_id} · {report.parser}\n"
-            f"Generated: {report.generated_at}\n"
-            f"Engagement: {getattr(report, 'engagement_id', None) or '—'}\n"
-            f"Hosts: {len(report.hosts)} · Services: {len(report.services)} · "
-            f"Findings: {len(report.findings)} · CVE candidates: {len(report.vulnerabilities)} · "
-            f"Components: {len(report.components)}\n"
-            f"Source: {report.source_name or '—'}\n"
-            f"Source SHA-256: {report.source_sha256 or '—'}"
+            f"{self._tr('Report')} #{report_id} · {self._tr(str(report.parser))}\n"
+            f"{self._tr('Generated')}: {report.generated_at}\n"
+            f"{self._tr('Engagement')}: {getattr(report, 'engagement_id', None) or '—'}\n"
+            f"{self._tr('Hosts')}: {len(report.hosts)} · "
+            f"{self._tr('Services')}: {len(report.services)} · "
+            f"{self._tr('Findings')}: {len(report.findings)} · "
+            f"{self._tr('CVE candidates')}: {len(report.vulnerabilities)} · "
+            f"{self._tr('Components')}: {len(report.components)}\n"
+            f"{self._tr('Source')}: {report.source_name or '—'}\n"
+            f"{self._tr('Source SHA-256')}: {report.source_sha256 or '—'}"
         )
         if self.output_style == "detailed":
             import json

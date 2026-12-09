@@ -3020,3 +3020,28 @@ def test_russian_translation_covers_dynamic_core_plan_metadata() -> None:
     assert app._tr("source_ref") == "Источник исходного кода"
     assert app._tr("proposed") == "Предложено"
     assert app._tr("Network service inventory") != "Network service inventory"
+
+
+
+def test_russian_translation_covers_remaining_workspace_navigation_and_lifecycle() -> None:
+    app = OperatorWorkspaceApp(context_service=_ContextService(), project_loader=lambda: [])
+    app.language = "ru"
+    assert app._tr("Projects") == "Проекты"
+    assert app._tr("Assets & Evidence") == "Активы и доказательства"
+    assert app._tr("Core Planner") == "Планировщик"
+    assert app._tr("Reports & History") == "Отчёты и история"
+    assert app._tr("Knowledge Base") == "База знаний"
+    assert app._tr("Create engagement") == "Создать кампанию"
+    assert app._tr("awaiting_approval") == "Ожидает подтверждения"
+    assert app._tr("cancellation_requested") == "Запрошена отмена"
+    assert app._tr("Intrusive") == "Инвазивное"
+
+
+def test_textual_red_team_styles_cover_multiline_and_choice_controls() -> None:
+    css = OperatorWorkspaceApp.CSS
+    assert "TextArea {" in css
+    assert "TextArea:focus {" in css
+    assert "Checkbox, RadioButton {" in css
+    assert "Switch.-on > .switch--slider" in css
+    assert "ScrollBar {" in css
+    assert "scrollbar-color-active: #C65A70;" in css
