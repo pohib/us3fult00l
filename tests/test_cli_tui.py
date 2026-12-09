@@ -1618,7 +1618,7 @@ def test_textual_engagement_stealth_strategy_editor_versions_and_audits_changes(
 
 
 def test_native_inventory_workspace_imports_docker_container_inventory() -> None:
-    async def scenario() -> None
+    async def scenario() -> None:
         inventory = SimpleNamespace(containers=[object()], source_sha256="a" * 64, warnings=[])
         calls = []
         app = OperatorWorkspaceApp(
