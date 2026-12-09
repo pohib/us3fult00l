@@ -2618,7 +2618,7 @@ def test_analyze_workspace_supports_paste_no_store_enrichment_and_json_export(tm
                     "store": False,
                 },
             )]
-            assert destination.read_text(encoding="utf-8").endswith("\\n")
+            assert destination.read_text(encoding="utf-8").endswith("\n")
             assert '"parser": "nmap"' in destination.read_text(encoding="utf-8")
             assert "not saved to local history" in str(
                 app.query_one("#analyze-result", Static).render()
