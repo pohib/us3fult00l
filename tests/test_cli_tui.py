@@ -272,6 +272,7 @@ def test_textual_engagement_creation_requires_active_project_and_selects_new_rec
                         "operating_mode": "manual",
                         "scope_mode": "scoped",
                         "execution_impact_profile": "passive",
+                        "lifecycle_entry_point": "external_reconnaissance",
                     },
                 )
             ]
@@ -2942,3 +2943,44 @@ def test_analyze_workspace_supports_paste_no_store_enrichment_and_json_export(tm
             assert "already exists" in app.notice
 
     asyncio.run(scenario())
+
+
+def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        async with app.run_test(size=(140, 50)) as pilot:
+            assert app.query_one("#dashboard-workflow-guide", Static).display
+            assert app.query_one("#dashboard-projects", Button).display
+            assert app.query_one("#dashboard-engagements", Button).display
+            assert app.query_one("#dashboard-planner", Button).display
+            assert app.query_one("#dashboard-tasks", Button).display
+            app._select_project("workflow-project")
+            await pilot.pause()
+            await pilot.click("#dashboard-engagements")
+            assert app.query_one("#engagements-view").display
+            assert app.query_one("#engagement-form").display
+            phase = app.query_one("#engagement-entry-point", Select)
+            assert phase.value == "external_reconnaissance"
+            await pilot.click("#engagement-cancel")
+            await pilot.click("#nav-dashboard")
+            await pilot.click("#dashboard-planner")
+            assert app.query_one("#engagements-view").display
+            assert "active Engagement" in app.notice
+            await pilot.click("#nav-dashboard")
+            await pilot.click("#dashboard-tasks")
+            assert app.query_one("#engagements-view").display
+            assert "active Engagement" in app.notice
+            assert app.query_one("#main").styles.scrollbar_size_vertical == 1
+            assert app.query_one("#sidebar").styles.scrollbar_size_vertical == 1
+
+    asyncio.run(scenario())
+
+
+def test_textual_visual_system_has_resting_panel_and_scrollbar_contrast() -> None:
+    css = OperatorWorkspaceApp.CSS
+    assert "border: round #4A2630" in css
+    assert "background: $panel" in css
+    assert "scrollbar-color: #651B2A" in css
+    assert "scrollbar-color-hover: #A83A50" in css
+    assert "scrollbar-size-vertical: 1" in css
+    assert "scrollbar-gutter: stable" in css

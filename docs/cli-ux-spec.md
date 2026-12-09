@@ -199,3 +199,12 @@ The native Textual workspace now includes dedicated Results and Administration v
 - **Visual system:** result and administration screens reuse the same semantic surfaces, section hierarchy, table headers/focus states, detail panels, and spacing rules as the existing workspace. New labels and table headers participate in runtime English/Russian switching without resetting current Select values.
 
 Automated Textual Pilot coverage exercises report history/comparison, timeline details, KB search/article/source/validation, persisted settings, adapter inventory, diagnostics, and backup confirmation. Backup service tests cover password redaction from argv, failed-dump cleanup, unsupported databases, existing destinations, and archive verification. The stage remains subject to full GitHub Actions validation and the existing manual Windows/Kali terminal qualification gate.
+
+
+## Visual hierarchy and scroll affordances
+
+The full-screen workspace uses persistent resting-state separation rather than relying on focus or hover to reveal structure. Each major workspace view is framed as a distinct panel; section headings use the APTT crimson accent; information/detail surfaces, editable forms, tables, and action groups use consistent graphite/crimson contrast. Focus remains an additional interaction state, not the only visual indicator of component boundaries.
+
+The main workspace and navigation sidebar reserve a stable scrollbar gutter and use a visible one-cell scrollbar with a crimson thumb, darker track, and brighter hover/drag states. Scrollbars remain keyboard- and mouse-operable; the reserved gutter prevents content from shifting when overflow appears.
+
+The Dashboard provides the primary campaign-start workflow and direct actions for Projects, Campaigns, Core Planner, and Tasks. Engagement creation exposes the campaign lifecycle entry point explicitly. The Planner remains the place to select an operation, inspect prerequisites, preview and save a plan; Task Manager is the place to approve/start eligible tasks and inspect their progress. Worker dispatch remains a separate operational control.

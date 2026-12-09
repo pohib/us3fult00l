@@ -127,3 +127,10 @@ The UX-CLI-6 work is split into automated qualification and platform release qua
 The interactive workspace deliberately distinguishes guided human workflows from operational controls. Worker execution and API serving are explicit operational functions, not ordinary assessment screens. Asset workflows expose every registered asset subcommand and parser argument through guided controls, and call the same Core services as the explicit CLI. The Analyze workspace writes the same JSON report artifact contract as `analyze --output`, including when local history is disabled; it refuses to overwrite an existing destination. Saved reports can also be exported from Report History without overwriting an existing file.
 
 Automated UX-CLI-6 implementation acceptance requires the command/argument inventory, parity tests, full CI, and narrow-terminal/NO_COLOR checks to pass. Manual clean-install, update, keyboard, contrast, and clipping checks on supported Windows and Kali terminals remain platform release qualification tasks; automated CI does not claim those physical-host checks have been performed.
+
+
+## Campaign start and lifecycle navigation
+
+The Dashboard is the guided entry point for the assessment workflow. It exposes direct navigation to Projects, Campaigns (Engagements), Core Planner, and Tasks, and explains the sequence from workspace setup through Task handoff. Creating an Engagement now includes an explicit starting lifecycle phase selector covering all supported entry points, including campaign planning, reconnaissance, vulnerability assessment/research, PoC research, access, internal operations, cleanup, and reporting. The selected phase is persisted through the existing Core `create_engagement` service. Editing campaign metadata does not silently rewrite the original entry point.
+
+The Dashboard guards Planner and Task Manager navigation when no active Engagement exists and directs the operator to campaign selection instead of opening an empty workspace.

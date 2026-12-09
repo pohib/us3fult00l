@@ -28,6 +28,20 @@ from textual.widgets import (
 from vre.core.exceptions import ScanParseError
 
 _RU = {
+    "Assessment workflow": "Процесс тестирования",
+    "1 · Projects": "1 · Проекты", "2 · Campaigns": "2 · Кампании",
+    "3 · Core Planner": "3 · Планировщик", "4 · Tasks": "4 · Задачи",
+    "1. Select or create a Project.  2. Create an Engagement (campaign). 3. Choose its starting lifecycle phase and operating profile. 4. Configure Scope and evidence. 5. Open Core Planner, choose an operation and phase, inspect prerequisites, then preview and save the plan. 6. Hand off a ready plan to Tasks. 7. Start/approve the Task in Task Manager or run the Worker separately.": "1. Выберите или создайте проект. 2. Создайте кампанию (Engagement). 3. Выберите начальный этап и профиль работы. 4. Настройте Scope и доказательства. 5. В Планировщике выберите операцию и этап, проверьте предпосылки, просмотрите и сохраните план. 6. Передайте готовый план в Задачи. 7. Запустите/подтвердите задачу в Менеджере задач либо отдельно запустите Worker.",
+    "Starting lifecycle phase": "Начальный этап тестирования",
+    "This sets the campaign starting context; it does not force a fixed phase order. You can enter any supported phase.": "Задаёт начальный контекст кампании, но не навязывает фиксированный порядок. Можно начать с любого поддерживаемого этапа.",
+    "Campaign Planning": "Планирование кампании", "External Reconnaissance": "Внешняя разведка",
+    "Enumeration": "Перечисление", "Vulnerability Assessment": "Оценка уязвимостей",
+    "Vulnerability Research": "Исследование уязвимостей", "Exploit Research": "Исследование эксплойтов",
+    "Exploit Poc": "Эксплуатационный PoC", "Initial Access": "Первичный доступ",
+    "Internal Reconnaissance": "Внутренняя разведка", "Privilege Escalation": "Повышение привилегий",
+    "Persistence Assessment": "Оценка закрепления", "Lateral Movement": "Горизонтальное перемещение",
+    "Post Exploitation": "Постэксплуатация", "Cleanup Recovery": "Очистка и восстановление",
+    "Reporting": "Отчётность",
     "Scope": "Область тестирования", "Assets & Evidence": "Активы и доказательства",
     "Findings": "Уязвимости", "Core Planner": "Планировщик", "Tasks": "Задачи",
     "Task Manager": "Менеджер задач", "Refresh queue": "Обновить очередь",
@@ -686,6 +700,15 @@ class OperatorWorkspaceApp(App[None]):
     Screen {
         background: $background;
         color: $foreground;
+        scrollbar-gutter: stable;
+        scrollbar-size-vertical: 1;
+        scrollbar-background: #101015;
+        scrollbar-color: #651B2A;
+        scrollbar-background-hover: #1B151A;
+        scrollbar-color-hover: #A83A50;
+        scrollbar-background-active: #24151B;
+        scrollbar-color-active: #C65A70;
+        scrollbar-corner-color: #101015;
     }
     Header {
         background: $panel;
@@ -715,6 +738,12 @@ class OperatorWorkspaceApp(App[None]):
         border: round $secondary-darken-2;
         padding: 1;
         overflow-y: auto;
+        scrollbar-gutter: stable;
+        scrollbar-size-vertical: 1;
+        scrollbar-background: #101015;
+        scrollbar-color: #651B2A;
+        scrollbar-color-hover: #A83A50;
+        scrollbar-color-active: #C65A70;
     }
     #sidebar > Label {
         color: $text-secondary;
@@ -752,11 +781,49 @@ class OperatorWorkspaceApp(App[None]):
         height: 1fr;
         padding: 1 2;
         overflow-y: auto;
+        scrollbar-gutter: stable;
+        scrollbar-size-vertical: 1;
+        scrollbar-background: #101015;
+        scrollbar-color: #651B2A;
+        scrollbar-color-hover: #A83A50;
+        scrollbar-color-active: #C65A70;
     }
     .section-title {
-        color: $text-accent;
+        color: #D8798A;
         text-style: bold;
         margin: 1 0;
+        padding: 0 1;
+        border-left: tall #A83A50;
+        background: #651B2A 16%;
+    }
+    .view-panel {
+        background: $panel;
+        border: round #4A2630;
+        padding: 1 2;
+        margin-bottom: 1;
+    }
+    .view-intro {
+        color: $foreground-muted;
+        background: $surface;
+        border: round #39232A;
+        padding: 1;
+        margin-bottom: 1;
+    }
+    .workflow-step {
+        background: $surface;
+        border: round #5A2936;
+        padding: 1;
+        margin: 0 0 1 0;
+    }
+    .workflow-actions {
+        height: auto;
+        margin: 1 0;
+    }
+    .workflow-actions Button { width: 1fr; min-width: 16; }
+    .field-label {
+        color: #D8798A;
+        text-style: bold;
+        margin-top: 1;
     }
     #context {
         color: $foreground;
@@ -852,13 +919,17 @@ class OperatorWorkspaceApp(App[None]):
         background: $secondary 14%;
     }
 
-    #dashboard-view, #projects-view, #engagements-view,
+    #dashboard-view, #analyze-view, #projects-view, #engagements-view,
     #scope-view, #assets-view, #findings-view, #recommendations-view,
     #inventory-view, #planner-view, #tasks-view, #tools-view, #settings-view,
     #reports-view, #timeline-view, #kb-view, #diagnostics-view, #adapters-view,
     #help-view {
         height: auto;
         min-height: 1;
+        background: $panel;
+        border: round #4A2630;
+        padding: 1 2;
+        margin-bottom: 1;
     }
     #planner-preview-details, #planner-task-results, #planner-review-history,
     #tools-details, #tasks-intro, #tasks-detail, #tasks-events, #tasks-artifacts,
@@ -1284,7 +1355,26 @@ class OperatorWorkspaceApp(App[None]):
                     yield Static(
                         self._tr("Welcome to APTT. Select a workspace section from the sidebar."),
                         id="dashboard-summary",
+                        classes="view-intro",
                     )
+                    yield Label(self._tr("Assessment workflow"), classes="section-title")
+                    yield Static(
+                        self._tr(
+                            "1. Select or create a Project.  2. Create an Engagement (campaign). "
+                            "3. Choose its starting lifecycle phase and operating profile. "
+                            "4. Configure Scope and evidence. 5. Open Core Planner, choose an "
+                            "operation and phase, inspect prerequisites, then preview and save "
+                            "the plan. 6. Hand off a ready plan to Tasks. 7. Start/approve the "
+                            "Task in Task Manager or run the Worker separately."
+                        ),
+                        id="dashboard-workflow-guide",
+                        classes="workflow-step",
+                    )
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(self._tr("1 · Projects"), id="dashboard-projects", variant="primary")
+                        yield Button(self._tr("2 · Campaigns"), id="dashboard-engagements")
+                        yield Button(self._tr("3 · Core Planner"), id="dashboard-planner")
+                        yield Button(self._tr("4 · Tasks"), id="dashboard-tasks")
                 with Vertical(id="analyze-view", classes="hidden"):
                     yield Label(
                         self._tr("Analyze scanner output"),
@@ -1504,6 +1594,23 @@ class OperatorWorkspaceApp(App[None]):
                             value="scoped",
                             allow_blank=False,
                             id="engagement-scope-mode",
+                        )
+                        yield Label(self._tr("Starting lifecycle phase"), id="engagement-entry-point-label", classes="field-label")
+                        yield Select(
+                            [(self._tr(x.replace("_", " ").title()), x) for x in (
+                                "campaign_planning", "external_reconnaissance", "enumeration",
+                                "vulnerability_assessment", "vulnerability_research",
+                                "exploit_research", "exploit_poc", "initial_access",
+                                "internal_reconnaissance", "privilege_escalation",
+                                "persistence_assessment", "lateral_movement",
+                                "post_exploitation", "cleanup_recovery", "reporting",
+                            )],
+                            value="external_reconnaissance", allow_blank=False,
+                            id="engagement-entry-point",
+                        )
+                        yield Static(
+                            self._tr("This sets the campaign starting context; it does not force a fixed phase order. You can enter any supported phase."),
+                            id="engagement-entry-point-help", classes="view-intro",
                         )
                         yield Label(self._tr("Execution impact"), id="engagement-impact-label")
                         yield Select(
@@ -4428,6 +4535,24 @@ class OperatorWorkspaceApp(App[None]):
             self._change_language("en")
         elif button_id == "language-ru":
             self._change_language("ru")
+        elif button_id == "dashboard-projects":
+            self.action_show_projects()
+        elif button_id == "dashboard-engagements":
+            self.action_show_engagements()
+            if self.active_project is not None:
+                self._show_engagement_form()
+        elif button_id == "dashboard-planner":
+            if self._active_engagement_id() is None:
+                self._set_notice("Create or select an active Engagement before planning.")
+                self.action_show_engagements()
+            else:
+                self.action_show_planner()
+        elif button_id == "dashboard-tasks":
+            if self._active_engagement_id() is None:
+                self._set_notice("Create or select an active Engagement before managing Tasks.")
+                self.action_show_engagements()
+            else:
+                self.action_show_tasks()
         elif button_id == "nav-dashboard":
             self.action_show_dashboard()
         elif button_id == "nav-projects":
@@ -4725,6 +4850,8 @@ class OperatorWorkspaceApp(App[None]):
         self.editing_engagement_id = None
         self.query_one("#engagement-name", Input).value = ""
         self.query_one("#engagement-objective", Input).value = ""
+        self.query_one("#engagement-entry-point", Select).value = "external_reconnaissance"
+        self.query_one("#engagement-entry-point", Select).disabled = False
         self.query_one("#engagement-save", Button).label = self._tr("Create engagement")
         if self.active_project is None:
             self._set_notice("Select a Project before creating an Engagement.")
@@ -4750,6 +4877,10 @@ class OperatorWorkspaceApp(App[None]):
         self.editing_engagement_id = str(engagement.engagement_id)
         self.query_one("#engagement-name", Input).value = engagement.name
         self.query_one("#engagement-objective", Input).value = engagement.objective
+        self.query_one("#engagement-entry-point", Select).value = str(
+            getattr(engagement, "lifecycle_entry_point", "external_reconnaissance")
+        )
+        self.query_one("#engagement-entry-point", Select).disabled = True
         for widget_id, value in (
             ("engagement-profile", engagement.assessment_profile),
             ("engagement-mode", engagement.operating_mode),
@@ -4759,6 +4890,7 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one(f"#{widget_id}", Select).value = value
         self.query_one("#engagement-save", Button).label = self._tr("Save engagement")
         self.query_one("#engagement-form").remove_class("hidden")
+        self.query_one("#engagement-entry-point", Select).disabled = False
         self._refresh_engagement_select_options()
         self.call_after_refresh(self._focus_engagement_editor)
 
@@ -4783,6 +4915,10 @@ class OperatorWorkspaceApp(App[None]):
                 self.query_one("#engagement-impact", Select).value
             ),
         }
+        if not editing_id:
+            configuration["lifecycle_entry_point"] = str(
+                self.query_one("#engagement-entry-point", Select).value
+            )
         try:
             if editing_id:
                 engagement = self.engagement_updater(
@@ -4814,6 +4950,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#engagement-name", Input).value = ""
         self.query_one("#engagement-objective", Input).value = ""
         self.query_one("#engagement-form").add_class("hidden")
+        self.query_one("#engagement-entry-point", Select).disabled = False
         self.query_one("#engagement-save", Button).label = self._tr("Create engagement")
         self._update_context_label()
         self._refresh_engagements()
