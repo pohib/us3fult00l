@@ -6,9 +6,9 @@ bare `aptt` launches this native terminal application.
 
 import importlib
 import json
-from pathlib import Path
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from textual.app import App, ComposeResult, ScreenStackError
@@ -76,7 +76,9 @@ _RU = {
     "Export selected report to JSON path": "Путь экспорта выбранного отчёта в JSON",
     "Select a report before exporting.": "Сначала выберите отчёт для экспорта.",
     "Enter a destination path for the report export.": "Укажите путь для экспорта отчёта.",
-    "Export destination already exists; choose another path.": "Файл уже существует; выберите другой путь.",
+    "Export destination already exists; choose another path.": (
+        "Файл уже существует; выберите другой путь."
+    ),
     "Could not export report": "Не удалось экспортировать отчёт",
     "Report exported": "Отчёт экспортирован",
     "Settings": "Настройки", "Container & Kubernetes": "Контейнеры и Kubernetes",
