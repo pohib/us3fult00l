@@ -134,3 +134,10 @@ Automated UX-CLI-6 implementation acceptance requires the command/argument inven
 The Dashboard is the guided entry point for the assessment workflow. It exposes direct navigation to Projects, Campaigns (Engagements), Core Planner, and Tasks, and explains the sequence from workspace setup through Task handoff. Creating an Engagement now includes an explicit starting lifecycle phase selector covering all supported entry points, including campaign planning, reconnaissance, vulnerability assessment/research, PoC research, access, internal operations, cleanup, and reporting. The selected phase is persisted through the existing Core `create_engagement` service. Editing campaign metadata does not silently rewrite the original entry point.
 
 The Dashboard guards Planner and Task Manager navigation when no active Engagement exists and directs the operator to campaign selection instead of opening an empty workspace.
+
+
+## Terminal visual regression hardening
+
+The workspace palette is now explicitly defined in APTT's graphite/crimson colors instead of inheriting semantic colors from the active Textual terminal theme. This prevents terminal theme defaults from reintroducing cyan/teal controls and inconsistent accent colors. Buttons, focus/hover states, data-table headers/cursors, notices, and semantic task states use the same red-team palette with contrast-adjusted shades.
+
+Vertical layout no longer assigns an unbounded `1fr` height to every DataTable. Tables use bounded content heights, with a tighter cap on the Engagement list so campaign history and the campaign editor remain reachable. Engagement editor content can scroll within its available area, and workflow action buttons have a lower minimum width so they can fit in narrower terminals. Added regression checks for explicit palette values, the absence of inherited semantic theme tokens, and bounded table/editor sizing.

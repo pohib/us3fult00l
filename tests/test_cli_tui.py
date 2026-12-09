@@ -2984,3 +2984,26 @@ def test_textual_visual_system_has_resting_panel_and_scrollbar_contrast() -> Non
     assert "scrollbar-color-hover: #A83A50" in css
     assert "scrollbar-size-vertical: 1" in css
     assert "scrollbar-gutter: stable" in css
+
+
+
+def test_textual_red_team_theme_is_independent_of_terminal_theme() -> None:
+    css = OperatorWorkspaceApp.CSS
+    assert "$secondary" not in css
+    assert "$accent" not in css
+    assert "$success" not in css
+    assert "$warning" not in css
+    assert "$error" not in css
+    assert "#111116" in css
+    assert "#651B2A" in css
+    assert "#A83A50" in css
+    assert "#7D293A" in css
+    assert "#008080" not in css.lower()
+
+
+def test_textual_tables_do_not_consume_entire_vertical_workspace() -> None:
+    css = OperatorWorkspaceApp.CSS
+    assert "DataTable {\n        height: auto;" in css
+    assert "max-height: 12;" in css
+    assert "#engagements-view DataTable { height: 7;" in css
+    assert "#engagement-form { height: auto; max-height: 1fr; overflow-y: auto; }" in css

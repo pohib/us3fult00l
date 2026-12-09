@@ -208,3 +208,10 @@ The full-screen workspace uses persistent resting-state separation rather than r
 The main workspace and navigation sidebar reserve a stable scrollbar gutter and use a visible one-cell scrollbar with a crimson thumb, darker track, and brighter hover/drag states. Scrollbars remain keyboard- and mouse-operable; the reserved gutter prevents content from shifting when overflow appears.
 
 The Dashboard provides the primary campaign-start workflow and direct actions for Projects, Campaigns, Core Planner, and Tasks. Engagement creation exposes the campaign lifecycle entry point explicitly. The Planner remains the place to select an operation, inspect prerequisites, preview and save a plan; Task Manager is the place to approve/start eligible tasks and inspect their progress. Worker dispatch remains a separate operational control.
+
+
+## Terminal palette and vertical sizing requirements
+
+The operator workspace must not inherit cyan/teal or unrelated semantic colors from the user's terminal theme. The base palette is graphite with crimson/red accents; all normal, hover, focus, selected, disabled, success, warning, and error states must remain within the same red-team family while preserving readable contrast.
+
+Data tables embedded in vertically stacked views must have bounded heights and must not consume the full remaining viewport by default. Long editors and detail sections must remain reachable through their own or the parent workspace scroll area. Campaign lists must not push campaign creation controls below the viewport without an accessible scroll path. Action groups must use flexible widths and remain operable in narrower terminal windows.

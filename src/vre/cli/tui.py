@@ -31,9 +31,28 @@ _RU = {
     "Assessment workflow": "Процесс тестирования",
     "1 · Projects": "1 · Проекты", "2 · Campaigns": "2 · Кампании",
     "3 · Core Planner": "3 · Планировщик", "4 · Tasks": "4 · Задачи",
-    "1. Select or create a Project.  2. Create an Engagement (campaign). 3. Choose its starting lifecycle phase and operating profile. 4. Configure Scope and evidence. 5. Open Core Planner, choose an operation and phase, inspect prerequisites, then preview and save the plan. 6. Hand off a ready plan to Tasks. 7. Start/approve the Task in Task Manager or run the Worker separately.": "1. Выберите или создайте проект. 2. Создайте кампанию (Engagement). 3. Выберите начальный этап и профиль работы. 4. Настройте Scope и доказательства. 5. В Планировщике выберите операцию и этап, проверьте предпосылки, просмотрите и сохраните план. 6. Передайте готовый план в Задачи. 7. Запустите/подтвердите задачу в Менеджере задач либо отдельно запустите Worker.",
+    (
+        "1. Select or create a Project.  2. Create an Engagement (campaign). "
+        "3. Choose its starting lifecycle phase and operating profile. "
+        "4. Configure Scope and evidence. 5. Open Core Planner, choose an operation "
+        "and phase, inspect prerequisites, then preview and save the plan. "
+        "6. Hand off a ready plan to Tasks. 7. Start/approve the Task in Task Manager "
+        "or run the Worker separately."
+    ): (
+        "1. Выберите или создайте проект. 2. Создайте кампанию (Engagement). "
+        "3. Выберите начальный этап и профиль работы. 4. Настройте Scope и доказательства. "
+        "5. В Планировщике выберите операцию и этап, проверьте предпосылки, "
+        "просмотрите и сохраните план. 6. Передайте готовый план в Задачи. "
+        "7. Запустите/подтвердите задачу в Менеджере задач либо отдельно запустите Worker."
+    ),
     "Starting lifecycle phase": "Начальный этап тестирования",
-    "This sets the campaign starting context; it does not force a fixed phase order. You can enter any supported phase.": "Задаёт начальный контекст кампании, но не навязывает фиксированный порядок. Можно начать с любого поддерживаемого этапа.",
+    (
+        "This sets the campaign starting context; it does not force a fixed phase order. "
+        "You can enter any supported phase."
+    ): (
+        "Задаёт начальный контекст кампании, но не навязывает фиксированный порядок. "
+        "Можно начать с любого поддерживаемого этапа."
+    ),
     "Campaign Planning": "Планирование кампании", "External Reconnaissance": "Внешняя разведка",
     "Enumeration": "Перечисление", "Vulnerability Assessment": "Оценка уязвимостей",
     "Vulnerability Research": "Исследование уязвимостей", "Exploit Research": "Исследование эксплойтов",
@@ -698,8 +717,8 @@ class OperatorWorkspaceApp(App[None]):
     SUB_TITLE = "Assessment operations"
     CSS = """
     Screen {
-        background: $background;
-        color: $foreground;
+        background: #111116;
+        color: #E8E3E5;
         scrollbar-gutter: stable;
         scrollbar-size-vertical: 1;
         scrollbar-background: #101015;
@@ -711,31 +730,31 @@ class OperatorWorkspaceApp(App[None]):
         scrollbar-corner-color: #101015;
     }
     Header {
-        background: $panel;
-        color: $foreground;
+        background: #1D1D24;
+        color: #E8E3E5;
     }
     Header .header--title {
-        color: $foreground;
+        color: #E8E3E5;
         text-style: bold;
     }
     Footer {
-        background: $panel;
-        color: $foreground-muted;
+        background: #1D1D24;
+        color: #B0A6AA;
     }
     Footer > .footer--key {
-        background: $primary;
+        background: #651B2A;
         color: #FFF4F5;
         text-style: bold;
     }
-    Footer > .footer--description { color: $foreground-muted; }
+    Footer > .footer--description { color: #B0A6AA; }
 
     #workspace { height: 1fr; }
     #sidebar {
         width: 28;
         min-width: 23;
         height: 1fr;
-        background: $panel;
-        border: round $secondary-darken-2;
+        background: #1D1D24;
+        border: round #4A2630;
         padding: 1;
         overflow-y: auto;
         scrollbar-gutter: stable;
@@ -746,7 +765,7 @@ class OperatorWorkspaceApp(App[None]):
         scrollbar-color-active: #C65A70;
     }
     #sidebar > Label {
-        color: $text-secondary;
+        color: #D8798A;
         text-style: bold;
         margin: 0 0 1 1;
     }
@@ -755,24 +774,24 @@ class OperatorWorkspaceApp(App[None]):
         min-height: 3;
         margin-bottom: 0;
         padding: 0 1;
-        background: $surface;
-        color: $foreground;
-        border: tall $panel-lighten-1;
+        background: #25252E;
+        color: #E8E3E5;
+        border: tall #393039;
         text-align: left;
     }
     #sidebar Button:hover {
-        background: $primary 18%;
-        color: $foreground;
-        border: tall $secondary;
+        background: #651B2A 18%;
+        color: #E8E3E5;
+        border: tall #7D293A;
     }
     #sidebar Button:focus {
-        border: tall $accent;
+        border: tall #A83A50;
         text-style: bold;
     }
     #sidebar Button.-primary {
-        background: $primary;
+        background: #651B2A;
         color: #FFF4F5;
-        border: tall $accent;
+        border: tall #A83A50;
         text-style: bold;
     }
 
@@ -797,20 +816,20 @@ class OperatorWorkspaceApp(App[None]):
         background: #651B2A 16%;
     }
     .view-panel {
-        background: $panel;
+        background: #1D1D24;
         border: round #4A2630;
         padding: 1 2;
         margin-bottom: 1;
     }
     .view-intro {
-        color: $foreground-muted;
-        background: $surface;
+        color: #B0A6AA;
+        background: #25252E;
         border: round #39232A;
         padding: 1;
         margin-bottom: 1;
     }
     .workflow-step {
-        background: $surface;
+        background: #25252E;
         border: round #5A2936;
         padding: 1;
         margin: 0 0 1 0;
@@ -819,24 +838,29 @@ class OperatorWorkspaceApp(App[None]):
         height: auto;
         margin: 1 0;
     }
-    .workflow-actions Button { width: 1fr; min-width: 16; }
+    .workflow-actions Button { width: 1fr; min-width: 12; max-width: 1fr; }
+    .workflow-actions { height: auto; min-height: 3; }
+    #engagement-form { height: auto; max-height: 1fr; overflow-y: auto; }
+    #engagement-form .editor { height: auto; max-height: 1fr; overflow-y: auto; }
+    #engagements-view DataTable { height: 7; min-height: 5; max-height: 9; }
+    #engagements-view .editor Button { min-width: 14; }
     .field-label {
         color: #D8798A;
         text-style: bold;
         margin-top: 1;
     }
     #context {
-        color: $foreground;
-        background: $surface;
-        border: round $secondary-darken-2;
+        color: #E8E3E5;
+        background: #25252E;
+        border: round #4A2630;
         padding: 0 1;
         margin-bottom: 1;
         min-height: 3;
     }
     #workspace-notice {
-        color: $foreground;
-        background: $secondary 18%;
-        border: round $secondary;
+        color: #E8E3E5;
+        background: #7D293A 18%;
+        border: round #7D293A;
         padding: 0 1;
         min-height: 3;
         margin-top: 1;
@@ -845,78 +869,79 @@ class OperatorWorkspaceApp(App[None]):
     Button {
         min-height: 3;
         padding: 0 1;
-        background: $surface;
-        color: $foreground;
-        border: round $secondary-darken-2;
+        background: #25252E;
+        color: #E8E3E5;
+        border: round #4A2630;
     }
     Button:hover {
-        background: $primary 16%;
-        border: round $secondary;
+        background: #651B2A 16%;
+        border: round #7D293A;
     }
     Button:focus {
-        border: round $accent;
+        border: round #A83A50;
         text-style: bold;
     }
     Button:disabled {
-        color: $text-disabled;
-        background: $surface;
-        border: round $panel-lighten-1;
+        color: #766D72;
+        background: #25252E;
+        border: round #393039;
     }
     Button.-primary {
-        background: $primary;
+        background: #651B2A;
         color: #FFF4F5;
-        border: round $accent;
+        border: round #A83A50;
         text-style: bold;
     }
     Button.-success {
-        background: $success 22%;
-        color: $text-success;
-        border: round $success;
+        background: #8C3548 22%;
+        color: #F0C5CC;
+        border: round #8C3548;
     }
     Button.-warning {
-        background: $warning 22%;
-        color: $text-warning;
-        border: round $warning;
+        background: #A85A46 22%;
+        color: #F0C5B9;
+        border: round #A85A46;
     }
     Button.-error {
-        background: $error 22%;
-        color: $text-error;
-        border: round $error;
+        background: #C65A70 22%;
+        color: #FFE4E8;
+        border: round #C65A70;
     }
 
     Input, Select {
-        background: $surface;
-        color: $foreground;
-        border: round $panel-lighten-1;
+        background: #25252E;
+        color: #E8E3E5;
+        border: round #393039;
     }
     Input:focus, Select:focus {
-        border: round $accent;
+        border: round #A83A50;
     }
     Input:disabled, Select:disabled {
-        color: $text-disabled;
+        color: #766D72;
     }
     Input.-invalid, Select.-invalid {
-        border: round $error;
+        border: round #C65A70;
     }
 
     DataTable {
-        height: 1fr;
-        min-height: 7;
-        border: round $secondary-darken-2;
+        height: auto;
+        min-height: 5;
+        max-height: 12;
+        border: round #4A2630;
         margin-bottom: 1;
     }
     DataTable > .datatable--header {
-        background: $primary 22%;
-        color: $foreground;
+        background: #651B2A 22%;
+        color: #E8E3E5;
         text-style: bold;
     }
     DataTable > .datatable--cursor {
-        background: $accent 26%;
-        color: $foreground;
+        background: #A83A50 26%;
+        color: #E8E3E5;
         text-style: bold;
     }
     DataTable > .datatable--hover {
-        background: $secondary 14%;
+        background: #7D293A 14%;
     }
 
     #dashboard-view, #analyze-view, #projects-view, #engagements-view,
@@ -926,7 +951,7 @@ class OperatorWorkspaceApp(App[None]):
     #help-view {
         height: auto;
         min-height: 1;
-        background: $panel;
+        background: #1D1D24;
         border: round #4A2630;
         padding: 1 2;
         margin-bottom: 1;
@@ -938,28 +963,28 @@ class OperatorWorkspaceApp(App[None]):
     #backup-summary, #adapter-detail, #help-content,
     #scope-summary, #asset-details, #finding-details, #recommendation-details,
     #project-details, #engagement-details {
-        background: $surface;
-        border: round $secondary-darken-2;
+        background: #25252E;
+        border: round #4A2630;
         padding: 1;
         margin-top: 1;
         margin-bottom: 1;
     }
     #tasks-overview {
-        background: $panel;
-        border: round $primary;
+        background: #1D1D24;
+        border: round #651B2A;
         padding: 0 1;
         min-height: 3;
     }
     #tasks-result {
-        background: $success 14%;
-        border: round $success;
+        background: #8C3548 14%;
+        border: round #8C3548;
         padding: 1;
         min-height: 3;
     }
     #tasks-title { margin-bottom: 0; }
     #tasks-intro {
-        color: $foreground-muted;
-        border: round $secondary-darken-2;
+        color: #B0A6AA;
+        border: round #4A2630;
         margin-bottom: 1;
     }
     #tasks-toolbar { height: auto; align: center middle; }
@@ -973,19 +998,19 @@ class OperatorWorkspaceApp(App[None]):
     #tasks-status-filter { width: 28; }
     #tasks-detail {
         min-height: 8;
-        border: round $accent;
+        border: round #A83A50;
     }
     #tasks-events, #tasks-artifacts {
         min-height: 4;
-        background: $surface;
+        background: #25252E;
     }
     #tasks-events-title, #tasks-artifacts-title { margin-top: 1; }
 
-    #planner-history-table, #tools-table { min-height: 8; }
+    #planner-history-table, #tools-table { min-height: 8; max-height: 12; }
     #reports-table, #timeline-table, #kb-table, #diagnostics-table, #adapters-table {
-        height: 12;
-        min-height: 8;
-        max-height: 18;
+        height: auto;
+        min-height: 6;
+        max-height: 12;
     }
     #kb-article { min-height: 12; }
     #reports-compare, #diagnostics-run, #backup-create, #backup-verify,
@@ -993,8 +1018,9 @@ class OperatorWorkspaceApp(App[None]):
 
     .editor {
         height: auto;
-        border: round $accent;
-        background: $panel;
+        max-height: 1fr;
+        border: round #A83A50;
+        background: #1D1D24;
         padding: 1;
         margin-top: 1;
         margin-bottom: 1;
@@ -1371,7 +1397,9 @@ class OperatorWorkspaceApp(App[None]):
                         classes="workflow-step",
                     )
                     with Horizontal(classes="workflow-actions"):
-                        yield Button(self._tr("1 · Projects"), id="dashboard-projects", variant="primary")
+                        yield Button(
+                            self._tr("1 · Projects"), id="dashboard-projects", variant="primary"
+                        )
                         yield Button(self._tr("2 · Campaigns"), id="dashboard-engagements")
                         yield Button(self._tr("3 · Core Planner"), id="dashboard-planner")
                         yield Button(self._tr("4 · Tasks"), id="dashboard-tasks")
@@ -1595,7 +1623,11 @@ class OperatorWorkspaceApp(App[None]):
                             allow_blank=False,
                             id="engagement-scope-mode",
                         )
-                        yield Label(self._tr("Starting lifecycle phase"), id="engagement-entry-point-label", classes="field-label")
+                        yield Label(
+                            self._tr("Starting lifecycle phase"),
+                            id="engagement-entry-point-label",
+                            classes="field-label",
+                        )
                         yield Select(
                             [(self._tr(x.replace("_", " ").title()), x) for x in (
                                 "campaign_planning", "external_reconnaissance", "enumeration",
@@ -1609,7 +1641,10 @@ class OperatorWorkspaceApp(App[None]):
                             id="engagement-entry-point",
                         )
                         yield Static(
-                            self._tr("This sets the campaign starting context; it does not force a fixed phase order. You can enter any supported phase."),
+                            self._tr(
+                                "This sets the campaign starting context; it does not force "
+                                "a fixed phase order. You can enter any supported phase."
+                            ),
                             id="engagement-entry-point-help", classes="view-intro",
                         )
                         yield Label(self._tr("Execution impact"), id="engagement-impact-label")
