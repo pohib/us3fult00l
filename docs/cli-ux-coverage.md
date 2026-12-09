@@ -15,7 +15,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | Command family | Explicit CLI capabilities | Interactive workspace status |
 |---|---|---|
 | `kb` | `categories`, `search`, `show`, `sources`, `validate` | Guided Knowledge Base workspace: category browsing, ranked search with optional category/tag filters, article display by result or ID/path, source provenance inspection, and corpus validation |
-| `analyze` | Parse/import scanner output; format selection; paste mode; enrichment controls; report output/history controls | Guided workspace: file or multiline paste input, scanner-format selection, optional active-Engagement association, online enrichment and local-history controls, text/JSON output; output-file export remains explicit-only |
+| `analyze` | Parse/import scanner output; format selection; paste mode; enrichment controls; report output/history controls | Guided workspace: file or multiline paste input, scanner-format selection, optional active-Engagement association, online enrichment and local-history controls, text/JSON output, and JSON export of selected saved reports; direct `analyze --output` streaming and export when `--no-store` is selected remain explicit-CLI-only |
 | `history` | `list`, `show`, `compare` | Guided Report History: recent reports, active-Engagement/global filtering, report details with optional full JSON, and two-report comparison across hosts, services, findings, components, component research, and vulnerability candidates |
 | `timeline` | Engagement event timeline | Guided workspace: recent events, details, adjustable limit |
 | `findings` | `list`, details, `set-status`, immutable `events` history | Guided workspace |
@@ -98,7 +98,7 @@ UX-CLI-5 adds the following native Textual workflows on top of the earlier guide
 
 | Area | Native Textual coverage |
 |---|---|
-| Reports & History | Engagement-scoped/global saved-report listing, source provenance and SHA-256, result details, and two-report comparison across normalized report collections |
+| Reports & History | Engagement-scoped/global saved-report listing, source provenance and SHA-256, result details, JSON export to a new path (refuses overwrite), and two-report comparison across normalized report collections |
 | Timeline | Active-Engagement event list, bounded limit (1–500), event detail/provenance view |
 | Knowledge Base | Offline category browsing, local search, article reader, source records, and corpus validation |
 | Settings | Persisted language, default/dark/light theme, and detailed/compact result density; existing schema-v1 settings remain compatible |
@@ -125,6 +125,6 @@ The UX-CLI-6 work is split into automated qualification and platform release qua
 | Kali/Linux packaging | Linux installer contract and shell-level tests exist | Manual clean-install/update qualification on Kali Linux |
 | Accessibility/fallback | Semantic text labels, keyboard navigation, color-independent status text, theme-aware styling, NO_COLOR detection, and automated narrow-terminal rendering smoke coverage | Manual review of limited-color terminals, contrast, clipping, and screen-reader behavior where supported |
 
-The interactive workspace deliberately distinguishes guided human workflows from operational controls. Worker execution and API serving are explicit operational functions, not ordinary assessment screens. Asset coverage remains partial because some advanced import/analysis fields and structured operations are still easier to express through the explicit CLI. Scanner output-file export also remains explicit-CLI-only.
+The interactive workspace deliberately distinguishes guided human workflows from operational controls. Worker execution and API serving are explicit operational functions, not ordinary assessment screens. Asset coverage remains partial because some advanced import/analysis fields and structured operations are still easier to express through the explicit CLI. Direct `analyze --output` streaming and file export for reports explicitly excluded from local history (`--no-store`) remain explicit-CLI-only; saved reports can be exported from the TUI without overwriting an existing file.
 
 UX-CLI-6 is not declared fully accepted until the option-level exception audit, parity tests, full CI, and manual Windows/Kali qualification are complete. A passing CI run is necessary but does not substitute for manual terminal qualification.
