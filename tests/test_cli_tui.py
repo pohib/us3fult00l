@@ -1093,6 +1093,7 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
             app.query_one("#asset-value", Input).value = "WWW.Example.Test."
             app.query_one("#asset-source", Input).value = "manual"
             save_button = app.query_one("#asset-save", Button)
+            app.query_one("#main").scroll_end(animate=False)
             save_button.scroll_visible(animate=False)
             await pilot.pause()
             assert save_button.visible
