@@ -86,14 +86,14 @@ _RU = {
     "Relationship evidence JSON object": "JSON-объект доказательств связи",
     "Observed at (ISO-8601, optional)": "Время наблюдения (ISO-8601, необязательно)",
     "Analyze": "Анализ", "Analyze scanner output": "Анализ вывода сканера",
-    "Choose a local file or paste scanner output. Parsing uses the shared assessment service.": "Выберите локальный файл или вставьте вывод сканера. Разбор выполняется общей службой анализа.",
+    "Choose a local file or paste scanner output. Parsing uses the shared assessment service.": (\n        "Выберите локальный файл или вставьте вывод сканера. Разбор выполняется общей службой анализа."\n    ),
     "Input file path (optional when pasting)": "Путь к файлу (не нужен при вставке)",
     "Enrichment off": "Обогащение выключено", "Enrichment on": "Обогащение включено",
     "Save to history": "Сохранить в историю", "Do not save": "Не сохранять",
     "Text result": "Текстовый результат", "JSON result": "Результат JSON",
     "Optional JSON output path (new file only)": "Путь для JSON (только новый файл)",
     "Run analysis": "Запустить анализ",
-    "Provide exactly one input source: a file path or pasted content.": "Укажите ровно один источник: путь к файлу или вставленный текст.",
+    "Provide exactly one input source: a file path or pasted content.": (\n        "Укажите ровно один источник: путь к файлу или вставленный текст."\n    ),
     "Output file already exists; choose another path.": "Файл уже существует; выберите другой путь.",
     "Analysis failed": "Ошибка анализа",
     "Settings": "Настройки", "Container & Kubernetes": "Контейнеры и Kubernetes",
@@ -1263,22 +1263,71 @@ class OperatorWorkspaceApp(App[None]):
                         id="dashboard-summary",
                     )
                 with Vertical(id="analyze-view", classes="hidden"):
-                    yield Label(self._tr("Analyze scanner output"), id="analyze-title", classes="section-title")
-                    yield Static(self._tr("Choose a local file or paste scanner output. Parsing uses the shared assessment service."), id="analyze-description")
-                    yield Input(placeholder=self._tr("Input file path (optional when pasting)"), id="analyze-file")
+                    yield Label(
+                        self._tr("Analyze scanner output"),
+                        id="analyze-title",
+                        classes="section-title",
+                    )
+                    yield Static(
+                        self._tr(
+                            "Choose a local file or paste scanner output. "
+                            "Parsing uses the shared assessment service."
+                        ),
+                        id="analyze-description",
+                    )
+                    yield Input(
+                        placeholder=self._tr("Input file path (optional when pasting)"),
+                        id="analyze-file",
+                    )
                     yield TextArea(id="analyze-paste", soft_wrap=True)
-                    yield Select([(x.replace("_", " ").upper(), x) for x in (
-                        "auto", "source_code", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml",
-                        "zap_xml", "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif",
-                        "trivy_json", "sqlmap_text", "whatweb_json", "masscan_json",
-                        "openvas_xml", "nikto_text", "burp_xml", "grype_json",
-                        "osv_scanner_json", "cyclonedx_json", "spdx_json", "json",
-                    )], value="auto", allow_blank=False, id="analyze-format")
+                    yield Select(
+                        [
+                            (x.replace("_", " ").upper(), x)
+                            for x in (
+                                "auto", "source_code", "nmap", "nmap_xml", "nmap_grepable",
+                                "nessus_xml", "zap_xml", "nuclei_jsonl", "nuclei_json",
+                                "nuclei_text", "sarif", "trivy_json", "sqlmap_text",
+                                "whatweb_json", "masscan_json", "openvas_xml", "nikto_text",
+                                "burp_xml", "grype_json", "osv_scanner_json", "cyclonedx_json",
+                                "spdx_json", "json",
+                            )
+                        ],
+                        value="auto",
+                        allow_blank=False,
+                        id="analyze-format",
+                    )
                     with Horizontal():
-                        yield Select([(self._tr("Enrichment off"), "false"), (self._tr("Enrichment on"), "true")], value="false", allow_blank=False, id="analyze-enrich")
-                        yield Select([(self._tr("Save to history"), "true"), (self._tr("Do not save"), "false")], value="true", allow_blank=False, id="analyze-store")
-                        yield Select([(self._tr("Text result"), "text"), (self._tr("JSON result"), "json")], value="text", allow_blank=False, id="analyze-output-format")
-                    yield Input(placeholder=self._tr("Optional JSON output path (new file only)"), id="analyze-output-path")
+                        yield Select(
+                            [
+                                (self._tr("Enrichment off"), "false"),
+                                (self._tr("Enrichment on"), "true"),
+                            ],
+                            value="false",
+                            allow_blank=False,
+                            id="analyze-enrich",
+                        )
+                        yield Select(
+                            [
+                                (self._tr("Save to history"), "true"),
+                                (self._tr("Do not save"), "false"),
+                            ],
+                            value="true",
+                            allow_blank=False,
+                            id="analyze-store",
+                        )
+                        yield Select(
+                            [
+                                (self._tr("Text result"), "text"),
+                                (self._tr("JSON result"), "json"),
+                            ],
+                            value="text",
+                            allow_blank=False,
+                            id="analyze-output-format",
+                        )
+                    yield Input(
+                        placeholder=self._tr("Optional JSON output path (new file only)"),
+                        id="analyze-output-path",
+                    )
                     yield Button(self._tr("Run analysis"), id="analyze-run", variant="primary")
                     yield Static("", id="analyze-result")
                 with Vertical(id="projects-view", classes="hidden"):
@@ -5427,7 +5476,7 @@ class OperatorWorkspaceApp(App[None]):
         file_value = self.query_one("#analyze-file", Input).value.strip()
         pasted = self.query_one("#analyze-paste", TextArea).text
         if bool(file_value) == bool(pasted.strip()):
-            self._set_notice(self._tr("Provide exactly one input source: a file path or pasted content."))
+            self._set_notice(\n                self._tr("Provide exactly one input source: a file path or pasted content.")\n            )
             return
         try:
             if file_value:
