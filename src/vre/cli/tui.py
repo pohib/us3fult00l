@@ -5237,7 +5237,7 @@ class OperatorWorkspaceApp(App[None]):
                         "Kubernetes Audit Events correlation requires both snapshot timestamps."
                     )
                 audit_raw, _audit_source = self._read_inventory_file(
-                    "#k8s-audit-file", 8_000_000
+                    audit_path, 8_000_000
                 )
                 audit_events = self.parse_kubernetes_audit_events_json(audit_raw)
                 audit_event_count = len(audit_events)
