@@ -2474,3 +2474,39 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
     assert coverage["assets"] == "partial"
     assert coverage["worker"] == "operational"
     assert coverage["serve"] == "operational"
+
+    nested_coverage = {
+        "kb": {"categories", "search", "show", "sources", "validate"},
+        "history": {"list", "show", "compare"},
+        "findings": {"list", "set-status", "events"},
+        "recommendations": {"set-status", "list"},
+        "operations": {"list", "plan", "history", "handoff", "results", "review", "reviews"},
+        "tools": {"list"},
+        "context": {"show", "use", "clear"},
+        "projects": {"create", "list", "show", "set-status"},
+        "engagements": {
+            "create", "set-stealth-strategy", "stealth-history", "list", "show", "set-status",
+        },
+        "assets": {
+            "add", "import-docker", "import-docker-images", "import-kubernetes",
+            "diff-kubernetes-templates", "analyze-kubernetes", "list-kubernetes-analyses",
+            "show-kubernetes-analysis", "list", "show", "observations", "link", "links",
+        },
+        "tasks": {"create", "list", "show", "transition", "events", "artifacts"},
+        "scope": {"set", "show", "history", "evaluate", "decisions"},
+    }
+    for family, expected_actions in nested_coverage.items():
+        nested_action = next(
+            action for action in command_action.choices[family]._actions
+            if isinstance(action, _SubParsersAction)
+        )
+        assert set(nested_action.choices) == expected_actions, family
+
+
+def test_tui_honors_no_color_environment(monkeypatch) -> None:
+    monkeypatch.setenv("NO_COLOR", "1")
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        project_loader=lambda: [],
+    )
+    assert app.no_color
