@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from datetime import datetime
 from types import SimpleNamespace
 
 from textual.widgets import (
