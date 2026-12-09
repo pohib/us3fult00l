@@ -1,6 +1,6 @@
 # CLI UX feature coverage inventory
 
-Snapshot: 2026-12-08  
+Snapshot: 2026-12-09 (UX-CLI-5/6 qualification audit)  
 Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main`; Report History workflow added alongside scanner analysis.  
 Audited source: `src/vre/main.py` and `src/vre/cli/workspace.py` on `main`; Knowledge Base and guided scanner-analysis workflows added in this iteration.
 
@@ -31,7 +31,7 @@ The explicit CLI currently declares **16 top-level command families and 58 neste
 | `worker` | Worker execution/operation controls and diagnostics | Guided: one-shot execution scoped to the active Engagement or explicitly across all active Engagements (including with no active context), with exact global-scope confirmation; continuous foreground service with Worker ID, polling interval, lease, concurrency and graceful stop; both reuse the shared `TaskWorker` and `WorkerConfig` |
 | `serve` | Start the local HTTP API with host/port/log-level configuration and remote-bind safety gate | Guided: loopback/remote-bind safety checks, host/port/log-level selection, explicit START confirmation and graceful stop through the shared Uvicorn application |
 
-The `analyze` command is a root command with a substantial option surface rather than a nested subcommand. The `worker` and `serve` families also have operational flags that must be included in the detailed argument-level audit before the parity milestone is declared complete.
+The `analyze` command is a root command with a substantial option surface rather than a nested subcommand. The `worker` and `serve` families also have operational flags. These root-level options, positional arguments, defaults, and choices remain part of the option-level exception audit; the nested-command manifest is not evidence that every argument has a guided equivalent.
 
 ## Current interactive workspace
 
@@ -118,12 +118,12 @@ The UX-CLI-6 work is split into automated qualification and platform release qua
 |---|---|---|
 | Command inventory | Automated manifest covers all 16 root families and 58 nested subcommands | Keep option-level exceptions synchronized with workflow changes |
 | Core service reuse | TUI workflows call shared storage/application/Core services; no separate policy implementation is intended | Add targeted state-parity tests for any remaining CLI/TUI paths with divergent input surfaces |
-| Textual navigation and keyboard | Global shortcuts, help view, Select interaction and Pilot coverage exist | Manual keyboard-only review at narrow terminal sizes |
+| Textual navigation and keyboard | Global shortcuts, help view, Select interaction, Pilot coverage, and automated 80×24/100×30 layout smoke coverage | Manual keyboard-only review at narrow terminal sizes and supported terminal emulators |
 | Visual system | Shared APTT crimson/graphite themes, semantic focus/selection/status states, and persisted light/dark choice | Capture manual screenshots on supported terminals and review contrast |
 | Headless behavior | TTY detection, non-TTY help fallback and no implicit API startup are covered by launcher tests | Clean terminal checks on Windows and Kali |
 | Windows packaging | Installer contract and Windows installer CI job are automated | Manual clean-install/update qualification on a supported Windows host |
 | Kali/Linux packaging | Linux installer contract and shell-level tests exist | Manual clean-install/update qualification on Kali Linux |
-| Accessibility/fallback | Semantic text labels, keyboard navigation, color-independent status text and theme-aware styling are implemented | Review NO_COLOR/limited-color terminals and narrow dimensions |
+| Accessibility/fallback | Semantic text labels, keyboard navigation, color-independent status text, theme-aware styling, NO_COLOR detection, and automated narrow-terminal rendering smoke coverage | Manual review of limited-color terminals, contrast, clipping, and screen-reader behavior where supported |
 
 The interactive workspace deliberately distinguishes guided human workflows from operational controls. Worker execution and API serving are explicit operational functions, not ordinary assessment screens. Asset coverage remains partial because some advanced import/analysis fields and structured operations are still easier to express through the explicit CLI. Scanner output-file export also remains explicit-CLI-only.
 
