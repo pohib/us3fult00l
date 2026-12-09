@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import asyncio
-
-import pytest
 from datetime import datetime
 from types import SimpleNamespace
+
+import pytest
 
 from textual.widgets import (
     Button,
