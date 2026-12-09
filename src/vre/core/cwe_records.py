@@ -33,7 +33,9 @@ class CweHypothesisRecord(BaseModel):
     finding_id: str = Field(min_length=24, max_length=24)
     cwe_id: str = Field(pattern=r"^CWE-[0-9]+$")
     cwe_name: str = Field(min_length=1, max_length=256)
-    cwe_list_version: str | None = Field(default=None, max_length=32)
+    cwe_list_version: str | None = Field(
+        default=None, max_length=32, pattern=r"^\d+\.\d+(?:\.\d+)?$"
+    )
     mapping_source: CweMappingSource
     rationale: str = Field(min_length=1, max_length=4000)
     confidence: CweConfidence = "low"

@@ -222,7 +222,9 @@ class CweHypothesisCreateRequest(BaseModel):
 
     cwe_id: str = Field(pattern=r"^CWE-[0-9]+$")
     cwe_name: str = Field(min_length=1, max_length=256)
-    cwe_list_version: str | None = Field(default=None, max_length=32)
+    cwe_list_version: str | None = Field(
+        default=None, max_length=32, pattern=r"^\d+\.\d+(?:\.\d+)?$"
+    )
     mapping_source: Literal["scanner", "deterministic", "manual"] = "manual"
     rationale: str = Field(min_length=1, max_length=4000)
     confidence: Literal["low", "medium", "high"] = "low"

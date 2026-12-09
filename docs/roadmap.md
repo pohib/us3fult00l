@@ -869,7 +869,7 @@ The overall score is calculated as the sum of `stage weight × stage readiness`,
 
 > **Implementation progress (2026-12-05, provenance refinement):** Wording-derived CWE candidates now retain per-finding provenance in Planner context (scanner source, source record ID when present, affected host, port, matched URL, and the text field that triggered the rule). These candidates carry an explicitly low confidence label and remain unconfirmed. Provenance is limited to imported scanner finding metadata; it is not yet a durable Evidence entity or a complete asset/component attribution model.
 
-- [ ] Add CWE taxonomy/version provenance and mapping tests; retain stable CWE identifiers in storage, API, CLI JSON, reports, and cross-language interfaces.
+- [x] Add CWE taxonomy/version provenance and mapping tests; retain stable CWE identifiers in storage, API, CLI JSON, reports, and cross-language interfaces. Scanner-declared list versions are preserved only when valid metadata is supplied; deterministic APTT mappings are pinned to the reviewed MITRE CWE List 5.0 baseline; unknown scanner versions remain unknown.
 - [ ] Add Assessment Discovery Engine and initial-entry-point handling for network, web/API, mobile, Wi-Fi, Bluetooth, endpoint, cloud, container/Kubernetes, source-code/SBOM, IoT/firmware, network appliances, databases, and manual/unknown evidence
 - [ ] Implement arbitrary-entry workflow planning in Core: accept a selected lifecycle phase or individual step as the starting point; do not require or auto-run preceding phases
 - [ ] Evaluate only the selected operation's real prerequisites; identify exact missing inputs and request them or generate focused evidence-collection tasks

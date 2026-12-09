@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from vre.core.models import Finding
 
 _CWE_ID_RE = re.compile(r"^CWE-(\d+)$", re.IGNORECASE)
+_CWE_VERSION_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
+CWE_LIST_VERSION = "5.0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +22,7 @@ class CweHypothesis:
     validation_guidance: str
     confidence: str = "low"
     evidence_provenance: tuple[str, ...] = ()
+    cwe_list_version: str | None = CWE_LIST_VERSION
 
 
 @dataclass(frozen=True, slots=True)
@@ -473,6 +476,22 @@ _EXPLICIT_CWE_REFS = {
     "CWE-862": "aptt.vuln.authorization",
     "CWE-863": "aptt.vuln.authorization",
 }
+
+
+def extract_cwe_list_version(finding: Finding) -> str | None:
+    """Return a scanner-declared CWE List version without guessing its provenance."""
+    raw = finding.raw if isinstance(finding.raw, dict) else {}
+    candidates = (
+        raw.get("cwe_list_version"),
+        raw.get("cwe_version"),
+        raw.get("cweVersion"),
+    )
+    for candidate in candidates:
+        if isinstance(candidate, str):
+            value = candidate.strip()
+            if _CWE_VERSION_RE.fullmatch(value):
+                return value
+    return None
 
 
 def normalize_cwe_id(value: str) -> str | None:

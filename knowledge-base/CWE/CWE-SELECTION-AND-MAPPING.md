@@ -49,5 +49,11 @@ CWE describes a type of weakness in software, firmware, hardware, or a service c
 - A missing object-level authorization check may support an authorization weakness classification only when the relevant request, identity, object ownership, and unauthorized access are demonstrated.
 - A reflected string alone does not establish XSS; determine whether it is interpreted as executable content in the relevant browser context.
 
+## Taxonomy version and mapping provenance
+
+The current reviewed APTT mapping baseline is **MITRE CWE List 5.0**. The official release is published at https://cwe.mitre.org/data/ and older releases remain available in the MITRE archive. APTT must not silently relabel scanner-supplied classifications: retain a scanner-declared CWE List version when present, leave it unknown when the scanner does not declare one, and record the reviewed baseline version for APTT deterministic mappings.
+
+The CWE List version identifies the taxonomy snapshot, not the version of APTT's deterministic mapping rules. Those are separate provenance dimensions and must not be conflated.
+
 ## APTT integration
 Store CWE ID, official name, CWE List version, evidence references, mapping rationale, and confidence separately from CVE, CVSS, and finding status. Keep the source version because the CWE list evolves. An automated mapping is a hypothesis until evidence and analyst review support it.

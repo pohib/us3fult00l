@@ -1255,6 +1255,17 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
 
     assert hypothesis.status == "proposed"
     assert hypothesis.confidence == "low"
+    with pytest.raises(ValueError):
+        CweHypothesisRecord(
+            engagement_id=engagement.engagement_id,
+            finding_id=finding_record.finding_id,
+            cwe_id="CWE-862",
+            cwe_name="Missing Authorization",
+            cwe_list_version="latest",
+            mapping_source="manual",
+            rationale="Invalid unversioned taxonomy metadata.",
+            created_by="test-analyst",
+        )
     assert get_engagement_cwe_hypotheses(engagement.engagement_id)[0].cwe_id == "CWE-862"
 
     with pytest.raises(ValueError, match="high confidence"):
@@ -1342,6 +1353,7 @@ def test_report_import_materializes_deduplicated_cwe_hypotheses() -> None:
             matched_at="https://192.0.2.81/search?q=test",
             cwe_ids=["CWE-79"],
             raw={
+                "cwe_list_version": "4.21",
                 "package": "django",
                 "installed_version": "5.1.4",
                 "ecosystem": "python",
@@ -1373,6 +1385,9 @@ def test_report_import_materializes_deduplicated_cwe_hypotheses() -> None:
     }
     assert all(item.status == "proposed" for item in hypotheses)
     assert all(item.confidence == "low" for item in hypotheses)
+    assert {
+        item.cwe_id: item.cwe_list_version for item in hypotheses
+    } == {"CWE-79": "4.21", "CWE-862": "5.0"}
     assert all(
         item.evidence_refs == [
             f"report:{first_report_id}/finding:{item.finding_id}"

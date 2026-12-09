@@ -1318,6 +1318,37 @@ def test_cwe_indicator_rules_create_unconfirmed_hypotheses_and_kb_links() -> Non
     assert "aptt.vuln.xss" in refs
 
 
+def test_cwe_taxonomy_baseline_is_explicit_and_versioned() -> None:
+    from vre.core.models import Finding
+    from vre.cwe_intelligence import (
+        CWE_LIST_VERSION,
+        extract_cwe_list_version,
+        infer_cwe_hypotheses,
+    )
+
+    inferred = infer_cwe_hypotheses(
+        [Finding(source="nuclei", title="Potential server-side request forgery")]
+    )
+    assert CWE_LIST_VERSION == "5.0"
+    assert len(inferred) == 1
+    assert inferred[0].cwe_id == "CWE-918"
+    assert inferred[0].cwe_list_version == CWE_LIST_VERSION
+    assert extract_cwe_list_version(
+        Finding(
+            source="scanner",
+            title="Explicit scanner classification",
+            raw={"cwe_list_version": "4.21"},
+        )
+    ) == "4.21"
+    assert extract_cwe_list_version(
+        Finding(
+            source="scanner",
+            title="No scanner version",
+            raw={"cwe_list_version": "current"},
+        )
+    ) is None
+
+
 def test_cwe_id_normalization_rejects_non_identifiers_and_maps_known_articles() -> None:
     from vre.cwe_intelligence import normalize_cwe_id, references_for_cwe_ids
 

@@ -76,6 +76,7 @@ from vre.core.tasks import (
 from vre.core.timeline import EngagementTimelineEvent
 from vre.cwe_intelligence import (
     extract_component_context,
+    extract_cwe_list_version,
     infer_cwe_hypotheses,
     normalize_cwe_id,
 )
@@ -1316,6 +1317,11 @@ def save_report(report: ResearchReport) -> int:
                     inferred_item = inferred.get(cwe_id)
                     is_explicit = cwe_id in explicit_ids
                     mapping_source = "scanner" if is_explicit else "deterministic"
+                    cwe_list_version = (
+                        extract_cwe_list_version(finding)
+                        if is_explicit else
+                        inferred_item.cwe_list_version if inferred_item is not None else None
+                    )
                     cwe_name = (
                         inferred_item.label if inferred_item is not None
                         else f"{cwe_id} (scanner-reported)"
@@ -1355,12 +1361,12 @@ def save_report(report: ResearchReport) -> int:
                         """
                         INSERT INTO cwe_hypotheses (
                             hypothesis_id, engagement_id, finding_id, cwe_id, cwe_name,
-                            mapping_source, rationale, confidence, status,
+                            cwe_list_version, mapping_source, rationale, confidence, status,
                             evidence_refs_json, missing_evidence_json,
                             validation_guidance_json, component_context_json,
                             created_by, created_at, updated_at
                         ) VALUES (
-                            ?, ?, ?, ?, ?, ?, ?, 'low', 'proposed',
+                            ?, ?, ?, ?, ?, ?, ?, ?, 'low', 'proposed',
                             CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB),
                             CAST(? AS JSONB), 'aptt', ?, ?
                         )
@@ -1369,7 +1375,7 @@ def save_report(report: ResearchReport) -> int:
                         """,
                         (
                             hypothesis_id, report.engagement_id, finding_id, cwe_id,
-                            cwe_name, mapping_source, rationale,
+                            cwe_name, cwe_list_version, mapping_source, rationale,
                             json.dumps([f"report:{report_id}/finding:{finding_id}"]),
                             json.dumps(missing_evidence),
                             json.dumps(validation_guidance),
