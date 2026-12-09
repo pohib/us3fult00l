@@ -1474,17 +1474,23 @@ class OperatorWorkspaceApp(App[None]):
             "Path to Kubernetes inventory JSON": "Путь к JSON-инвентаризации Kubernetes",
             "Review RBAC": "Проверить RBAC",
             "Import Kubernetes": "Импортировать данные Kubernetes",
-            "Temporal assessment and workload comparison": "Анализ изменений и сравнение рабочих нагрузок",
+            "Temporal assessment and workload comparison": (
+                "Анализ изменений и сравнение рабочих нагрузок"
+            ),
             "Previous snapshot JSON": "JSON предыдущего снимка",
             "Current snapshot JSON": "JSON текущего снимка",
             "Kubernetes Audit Events JSON": "JSON событий аудита Kubernetes",
             "Previous capture time (ISO-8601)": "Время предыдущего снимка (ISO-8601)",
             "Current capture time (ISO-8601)": "Время текущего снимка (ISO-8601)",
             "Compare workloads": "Сравнить рабочие нагрузки",
-            "Type SAVE to persist immutable analysis": "Введите SAVE для сохранения неизменяемого анализа",
+            "Type SAVE to persist immutable analysis": (
+                "Введите SAVE для сохранения неизменяемого анализа"
+            ),
             "Analyze and save": "Проанализировать и сохранить",
             "Kubernetes assessment history": "История анализа Kubernetes",
-            "Select an analysis to inspect its integrity-checked details.": "Выберите анализ, чтобы проверить его целостность и подробности.",
+            "Select an analysis to inspect its integrity-checked details.": (
+                "Выберите анализ, чтобы проверить его целостность и подробности."
+            ),
             "Select a tool for Task handoff": "Выберите инструмент для передачи задачи",
             "Task": "Задача",
             "Artifact": "Артефакт",
@@ -1558,7 +1564,9 @@ class OperatorWorkspaceApp(App[None]):
             "Retry": "Повторить",
             "Select an action": "Выберите действие",
             "Task events": "События задачи",
-            "Search tool, ID, domain, action or platform": "Поиск инструмента, ID, домена, действия или платформы",
+            "Search tool, ID, domain, action or platform": (
+                "Поиск инструмента, ID, домена, действия или платформы"
+            ),
             "Operator": "Оператор",
             "Russian": "Русский",
             "Dark": "Тёмная",
@@ -2250,7 +2258,10 @@ class OperatorWorkspaceApp(App[None]):
                     )
                     yield Label(self._tr("Operation"), id="planner-operation-label")
                     yield Select(
-                        [(self._tr(str(item["title"])), item["operation_id"]) for item in self.operation_loader()],
+                        [
+                            (self._tr(str(item["title"])), item["operation_id"])
+                            for item in self.operation_loader()
+                        ],
                         allow_blank=False,
                         id="planner-operation",
                     )
@@ -3046,7 +3057,11 @@ class OperatorWorkspaceApp(App[None]):
                  if item["operation_id"] == operation_id),
                 None,
             )
-            operation_title = self._tr(str(operation["title"])) if operation else self._tr(operation_id)
+            operation_title = (
+                self._tr(str(operation["title"]))
+                if operation
+                else self._tr(operation_id)
+            )
             options.append(
                 (f"{operation_title} · {created} · {self._tr(status)}", plan_id)
             )
@@ -3222,8 +3237,7 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('Entry point')}: {self._tr(str(stored.get('entry_point', 'unknown')))}",
                 f"{self._tr('Status')}: {self._tr(str(plan_data.get('status', 'unknown')))}",
                 f"{self._tr('Plan SHA-256')}: {stored.get('plan_sha256', 'unavailable')}",
-                f"{self._tr('Expected evidence')}: "
-                f"{', '.join(self._tr(str(item)) for item in plan_data.get('expected_evidence', [])) or self._tr('None')}",
+                f"{self._tr('Expected evidence')}: {expected_evidence}",
             ]
             for prerequisite in plan_data.get("missing_prerequisites", []):
                 plan_lines.append(
