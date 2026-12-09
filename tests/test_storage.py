@@ -1422,6 +1422,70 @@ def test_report_import_materializes_deduplicated_cwe_hypotheses() -> None:
 
 
 
+def test_cve_and_cwe_intelligence_remain_independent_and_interoperable() -> None:
+    from vre.storage import get_engagement_cwe_hypotheses
+
+    project = create_project("Dual-track vulnerability intelligence")
+    engagement = create_engagement(project.project_id, "CVE and CWE separation")
+    findings = [
+        Finding(
+            source="manual_import",
+            finding_id="cve-only-001",
+            title="Observed product vulnerability",
+            description="A vendor advisory identifies a product vulnerability.",
+            host="192.0.2.91",
+            port=443,
+            cve_ids=["CVE-2024-11111"],
+        ),
+        Finding(
+            source="manual_import",
+            finding_id="cwe-only-001",
+            title="Cross-site scripting weakness",
+            description="A controlled input is reflected in an HTML response.",
+            host="192.0.2.92",
+            port=443,
+            cwe_ids=["CWE-79"],
+        ),
+        Finding(
+            source="manual_import",
+            finding_id="cve-and-cwe-001",
+            title="SQL injection in a product endpoint",
+            description="Scanner evidence identifies SQL injection.",
+            host="192.0.2.93",
+            port=8443,
+            cve_ids=["CVE-2024-22222"],
+            cwe_ids=["CWE-89"],
+        ),
+    ]
+    save_report(
+        ResearchReport(
+            parser="manual",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=findings,
+        )
+    )
+
+    persisted = get_engagement_findings(engagement.engagement_id)
+    by_source_id = {item.finding.finding_id: item.finding for item in persisted}
+    assert by_source_id["cve-only-001"].cve_ids == ["CVE-2024-11111"]
+    assert by_source_id["cve-only-001"].cwe_ids == []
+    assert by_source_id["cwe-only-001"].cve_ids == []
+    assert by_source_id["cwe-only-001"].cwe_ids == ["CWE-79"]
+    assert by_source_id["cve-and-cwe-001"].cve_ids == ["CVE-2024-22222"]
+    assert by_source_id["cve-and-cwe-001"].cwe_ids == ["CWE-89"]
+
+    hypotheses = get_engagement_cwe_hypotheses(engagement.engagement_id)
+    assert {(item.finding_id, item.cwe_id) for item in hypotheses} == {
+        (item.finding_id, "CWE-79")
+        for item in persisted if item.finding.finding_id == "cwe-only-001"
+    } | {
+        (item.finding_id, "CWE-89")
+        for item in persisted if item.finding.finding_id == "cve-and-cwe-001"
+    }
+    assert all(item.status == "proposed" for item in hypotheses)
+
+
 def test_sbom_declared_dependencies_persist_as_asset_relationships() -> None:
     project = create_project("SBOM dependency graph")
     engagement = create_engagement(project.project_id, "Dependency graph assessment")
