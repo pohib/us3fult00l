@@ -112,11 +112,11 @@ The adapter view intentionally remains inventory/availability management until t
 
 ## UX-CLI-6 — parity and release qualification
 
-The UX-CLI-6 work is split into automated qualification and platform release qualification. The current CLI exposes 16 top-level command families and 58 nested subcommands. A regression test now pins the top-level family inventory and requires each family to be classified as guided, partial, or operational in the interactive workspace. Current classifications are 13 guided families, one partial family (assets), and two operational families (worker and serve). This root-level manifest is a guard against silently adding an unmapped CLI family; it does not by itself prove argument-level parity.
+The UX-CLI-6 work is split into automated qualification and platform release qualification. The current CLI exposes 16 top-level command families and 58 nested subcommands. Regression tests pin all 16 top-level families and all 58 nested subcommands, and classify each family as guided, partial, or operational in the interactive workspace. Current classifications are 13 guided families, one partial family (assets), and two operational families (worker and serve). The inventory guard prevents silent addition or removal of command families/subcommands; it does not by itself prove parity for every individual option or data field.
 
 | Qualification area | Current state | Remaining acceptance evidence |
 |---|---|---|
-| Root command inventory | Automated manifest covers all 16 current command families | Extend manifest to every nested subcommand and argument-level exception |
+| Command inventory | Automated manifest covers all 16 root families and 58 nested subcommands | Keep option-level exceptions synchronized with workflow changes |
 | Core service reuse | TUI workflows call shared storage/application/Core services; no separate policy implementation is intended | Add targeted state-parity tests for any remaining CLI/TUI paths with divergent input surfaces |
 | Textual navigation and keyboard | Global shortcuts, help view, Select interaction and Pilot coverage exist | Manual keyboard-only review at narrow terminal sizes |
 | Visual system | Shared APTT crimson/graphite themes, semantic focus/selection/status states, and persisted light/dark choice | Capture manual screenshots on supported terminals and review contrast |
@@ -127,4 +127,4 @@ The UX-CLI-6 work is split into automated qualification and platform release qua
 
 The interactive workspace deliberately distinguishes guided human workflows from operational controls. Worker execution and API serving are explicit operational functions, not ordinary assessment screens. Asset coverage remains partial because some advanced import/analysis fields and structured operations are still easier to express through the explicit CLI. Scanner output-file export also remains explicit-CLI-only.
 
-UX-CLI-6 is not declared fully accepted until the nested command/argument audit, parity tests, full CI, and manual Windows/Kali qualification are complete. A passing CI run is necessary but does not substitute for manual terminal qualification.
+UX-CLI-6 is not declared fully accepted until the option-level exception audit, parity tests, full CI, and manual Windows/Kali qualification are complete. A passing CI run is necessary but does not substitute for manual terminal qualification.
