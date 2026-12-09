@@ -1103,7 +1103,9 @@ def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> Non
             await pilot.pause()
             assert save_button.visible
             assert not save_button.disabled
-            assert await pilot.click(save_button), f"asset-save is not clickable: {save_button.region}"
+            assert await pilot.click(save_button), (
+                f"asset-save is not clickable: {save_button.region}"
+            )
             await pilot.pause()
             assert app.query_one("#asset-table", DataTable).row_count == 1
             assert app.query_one("#asset-evidence-table", DataTable).row_count == 1
