@@ -86,7 +86,6 @@ _RU = {
     "Relationship evidence JSON object": "JSON-объект доказательств связи",
     "Observed at (ISO-8601, optional)": "Время наблюдения (ISO-8601, необязательно)",
     "Source name (optional)": "Имя источника (необязательно)",
-    "Created by": "Автор записи",
     "Filter history by cluster ID": "Фильтр истории по ID кластера",
     "History limit": "Лимит записей истории",
     "Preview full assessment": "Предпросмотр полной оценки",

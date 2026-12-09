@@ -1866,7 +1866,9 @@ def test_native_inventory_workspace_loads_integrity_checked_kubernetes_history()
             details = app.query_one("#k8s-analysis-details", Static).render().plain
             assert "SHA-256: " + "c" * 64 in details
             assert "workload changes: 2" in details
-            assert history_calls == [("engagement-1", {"limit": 100})]
+            assert history_calls == [(
+                "engagement-1", {"cluster_id": None, "limit": 100}
+            )]
             assert detail_calls == [("engagement-1", "analysis-1")]
 
     asyncio.run(scenario())
@@ -2265,7 +2267,7 @@ def test_textual_planner_accepts_persisted_kubernetes_analysis_ids() -> None:
             operation_plan_builder=build_operation_plan,
             operation_evidence_resolver=resolve_evidence,
             operation_reviewed_evidence_loader=lambda _engagement_id: {},
-            kubernetes_history_loader=lambda _engagement_id, *, limit: [{
+            kubernetes_history_loader=lambda _engagement_id, *, cluster_id=None, limit: [{
                 "analysis_id": "analysis-uuid-1",
                 "cluster_id": "cluster-a",
                 "created_at": "2026-12-08T00:00:00Z",
