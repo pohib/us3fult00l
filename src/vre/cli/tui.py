@@ -3131,7 +3131,7 @@ class OperatorWorkspaceApp(App[None]):
             )
             with destination.open("x", encoding="utf-8") as output:
                 output.write(payload)
-                output.write("\\n")
+                output.write("\n")
         except FileExistsError:
             self._set_notice(self._tr("Export destination already exists; choose another path."))
             return
