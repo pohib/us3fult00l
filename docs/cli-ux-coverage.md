@@ -141,3 +141,10 @@ The Dashboard guards Planner and Task Manager navigation when no active Engageme
 The workspace palette is now explicitly defined in APTT's graphite/crimson colors instead of inheriting semantic colors from the active Textual terminal theme. This prevents terminal theme defaults from reintroducing cyan/teal controls and inconsistent accent colors. Buttons, focus/hover states, data-table headers/cursors, notices, and semantic task states use the same red-team palette with contrast-adjusted shades.
 
 Vertical layout no longer assigns an unbounded `1fr` height to every DataTable. Tables use bounded content heights, with a tighter cap on the Engagement list so campaign history and the campaign editor remain reachable. Engagement editor content can scroll within its available area, and workflow action buttons have a lower minimum width so they can fit in narrower terminals. Added regression checks for explicit palette values, the absence of inherited semantic theme tokens, and bounded table/editor sizing.
+
+
+## Russian localization: Core Planner and selected plans
+
+Core Planner option labels now localize operation titles, lifecycle entry points, evidence keys, and operation identifiers without changing their stable internal values. The saved-plan selector and history table show translated operation names and statuses while retaining plan IDs as internal values. Selecting a saved plan renders its operation, entry point, status, expected evidence, missing prerequisites, verified evidence, linked Task results, and artifact verification state through the Russian localization layer. Prerequisite descriptions for the built-in operation registry are localized as well.
+
+Dynamic identifiers remain unchanged where they are data (plan IDs, hashes, CVE/CWE identifiers, hostnames, addresses, tool IDs). Stable machine-readable phase/domain/evidence identifiers are presented as readable localized labels rather than raw snake_case. Regression coverage verifies representative operation, phase, evidence-key, and status translations.

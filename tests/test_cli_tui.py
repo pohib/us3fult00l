@@ -3007,3 +3007,16 @@ def test_textual_tables_do_not_consume_entire_vertical_workspace() -> None:
     assert "max-height: 12;" in css
     assert "#engagements-view DataTable { height: 7;" in css
     assert "#engagement-form { height: auto; max-height: 1fr; overflow-y: auto; }" in css
+
+
+
+def test_russian_translation_covers_dynamic_core_plan_metadata() -> None:
+    app = OperatorWorkspaceApp(context_service=_ContextService(), project_loader=lambda: [])
+    app.language = "ru"
+    assert app._tr("Network service inventory") == "Инвентаризация сетевых служб"
+    assert app._tr("Source code security review") == "Анализ безопасности исходного кода"
+    assert app._tr("external_reconnaissance") == "Внешняя разведка"
+    assert app._tr("network.services") == "Сетевые службы"
+    assert app._tr("source_ref") == "Источник исходного кода"
+    assert app._tr("proposed") == "Предложено"
+    assert app._tr("Network service inventory") != "Network service inventory"

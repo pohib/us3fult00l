@@ -1344,7 +1344,92 @@ class OperatorWorkspaceApp(App[None]):
         self.notice = ""
 
     def _tr(self, value: str) -> str:
-        return _RU.get(value, value) if self.language == "ru" else value
+        if self.language != "ru":
+            return value
+        translated = _RU.get(value)
+        if translated is not None:
+            return translated
+        # Core metadata uses stable machine identifiers. Render those as readable
+        # Russian labels instead of leaking snake_case keys into the operator UI.
+        machine_labels = {
+            "Network service inventory": "Инвентаризация сетевых служб",
+            "Web/API endpoint inventory": "Инвентаризация веб/API",
+            "Source and dependency review": "Анализ исходного кода и зависимостей",
+            "Import source/SBOM inventory": "Импорт инвентаризации исходного кода/SBOM",
+            "Source code security review": "Анализ безопасности исходного кода",
+            "Kubernetes RBAC and audit-path review": "Анализ RBAC и событий аудита Kubernetes",
+            "Import Kubernetes inventory": "Импорт инвентаризации Kubernetes",
+            "Import Kubernetes audit events": "Импорт событий аудита Kubernetes",
+            "Kubernetes workload-change review": "Анализ изменений рабочих нагрузок Kubernetes",
+            "Import Kubernetes workload snapshots": "Импорт снимков рабочих нагрузок Kubernetes",
+            "external_reconnaissance": "Внешняя разведка",
+            "vulnerability_assessment": "Оценка уязвимостей",
+            "vulnerability_research": "Исследование уязвимостей",
+            "exploit_research": "Исследование эксплойтов",
+            "initial_access": "Первичный доступ",
+            "internal_reconnaissance": "Внутренняя разведка",
+            "privilege_escalation": "Повышение привилегий",
+            "persistence_assessment": "Оценка закрепления",
+            "lateral_movement": "Горизонтальное перемещение",
+            "post_exploitation": "Постэксплуатация",
+            "cleanup_recovery": "Очистка и восстановление",
+            "network_target": "Сетевая цель",
+            "web_url": "Веб-адрес",
+            "openapi_schema": "Схема OpenAPI",
+            "graphql_schema": "Схема GraphQL",
+            "source_repository": "Репозиторий исходного кода",
+            "source_archive": "Архив исходного кода",
+            "source_file": "Файл исходного кода",
+            "kubernetes_cluster": "Кластер Kubernetes",
+            "kubernetes_inventory": "Инвентаризация Kubernetes",
+            "audit_events": "События аудита",
+            "ip": "IP-адрес",
+            "cidr": "Сеть CIDR",
+            "hostname": "Имя узла",
+            "sbom": "Состав компонентов (SBOM)",
+            "network.hosts": "Сетевые узлы",
+            "network.services": "Сетевые службы",
+            "web.endpoints": "Веб-конечные точки",
+            "web.api_surface": "Поверхность API",
+            "source.components": "Компоненты исходного кода",
+            "source.dependencies": "Зависимости",
+            "source.advisories": "Бюллетени безопасности",
+            "source.code_findings": "Находки анализа исходного кода",
+            "kubernetes.rbac_paths": "Пути повышения привилегий RBAC",
+            "kubernetes.actor_target_links": "Связи субъектов и целей",
+            "kubernetes.audit_correlations": "Корреляции событий аудита",
+            "target": "Цель",
+            "base_url": "Базовый URL",
+            "source_ref": "Источник исходного кода",
+            "cluster_id": "Идентификатор кластера",
+            "inventory_source": "Источник инвентаризации",
+            "audit_source": "Источник событий аудита",
+            "source.components": "Компоненты исходного кода",
+            "source.findings": "Находки анализа исходного кода",
+            "network.service_inventory": "Инвентаризация сетевых служб",
+            "web.endpoint_inventory": "Инвентаризация веб/API",
+            "source.dependency_review": "Анализ зависимостей",
+            "source.sbom_import": "Импорт инвентаризации исходного кода/SBOM",
+            "source.code_review": "Анализ безопасности исходного кода",
+            "kubernetes.rbac_path_review": "Анализ RBAC и событий аудита Kubernetes",
+            "kubernetes.inventory_import": "Импорт инвентаризации Kubernetes",
+            "kubernetes.audit_import": "Импорт событий аудита Kubernetes",
+            "kubernetes.workload_change_review": "Анализ изменений рабочих нагрузок Kubernetes",
+            "proposed": "Предложено",
+            "ready": "Готов",
+            "blocked": "Заблокирован",
+            "inconclusive": "Недостаточно данных",
+            "unknown": "Неизвестно",
+            "unavailable": "Недоступно",
+            "trusted source": "доверенный источник",
+        }
+        if value in machine_labels:
+            return machine_labels[value]
+        if value.startswith("CWE-") or value.startswith("CVE-") or value.startswith("SHA-"):
+            return value
+        if value.replace("_", "").isalnum() and "_" in value:
+            return " ".join(part.capitalize() for part in value.split("_"))
+        return value
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -1971,7 +2056,7 @@ class OperatorWorkspaceApp(App[None]):
                     )
                     yield Label(self._tr("Operation"), id="planner-operation-label")
                     yield Select(
-                        [(item["title"], item["operation_id"]) for item in self.operation_loader()],
+                        [(self._tr(str(item["title"])), item["operation_id"]) for item in self.operation_loader()],
                         allow_blank=False,
                         id="planner-operation",
                     )
@@ -2600,7 +2685,7 @@ class OperatorWorkspaceApp(App[None]):
         operations = self.operation_loader()
         self._set_select_options_preserving_value(
             self.query_one("#planner-operation", Select),
-            [(str(item["title"]), str(item["operation_id"])) for item in operations],
+            [(self._tr(str(item["title"])), str(item["operation_id"])) for item in operations],
         )
         self._configure_planner_operation()
 
@@ -2755,11 +2840,22 @@ class OperatorWorkspaceApp(App[None]):
             created = str(plan.get("created_at", ""))
             digest = str(plan.get("plan_sha256", ""))
             table.add_row(
-                created, operation_id, entry_point, status,
+                created, self._tr(str(
+                    next((item["title"] for item in self.operation_loader()
+                          if item["operation_id"] == operation_id), operation_id)
+                )), self._tr(entry_point), self._tr(status),
                 digest[:12] if digest else "—",
                 key=plan_id,
             )
-            options.append((f"{operation_id} · {created} · {status}", plan_id))
+            operation = next(
+                (item for item in self.operation_loader()
+                 if item["operation_id"] == operation_id),
+                None,
+            )
+            operation_title = self._tr(str(operation["title"])) if operation else self._tr(operation_id)
+            options.append(
+                (f"{operation_title} · {created} · {self._tr(status)}", plan_id)
+            )
         self._set_select_options_preserving_value(
             self.query_one("#planner-plan-select", Select), options
         )
@@ -2928,22 +3024,22 @@ class OperatorWorkspaceApp(App[None]):
                 if item["operation_id"] == stored["operation_id"]
             )
             plan_lines = [
-                f"{self._tr('Operation')}: {stored['operation_id']}",
-                f"{self._tr('Entry point')}: {stored.get('entry_point', 'unknown')}",
+                f"{self._tr('Operation')}: {self._tr(str(operation['title']))}",
+                f"{self._tr('Entry point')}: {self._tr(str(stored.get('entry_point', 'unknown')))}",
                 f"{self._tr('Status')}: {self._tr(str(plan_data.get('status', 'unknown')))}",
                 f"{self._tr('Plan SHA-256')}: {stored.get('plan_sha256', 'unavailable')}",
                 f"{self._tr('Expected evidence')}: "
-                f"{', '.join(plan_data.get('expected_evidence', [])) or self._tr('None')}",
+                f"{', '.join(self._tr(str(item)) for item in plan_data.get('expected_evidence', [])) or self._tr('None')}",
             ]
             for prerequisite in plan_data.get("missing_prerequisites", []):
                 plan_lines.append(
-                    f"{self._tr('Missing')}: {prerequisite.get('key')} — "
-                    f"{prerequisite.get('description')}"
+                    f"{self._tr('Missing')}: {self._tr(str(prerequisite.get('key', '')))} — "
+                    f"{self._tr(str(prerequisite.get('description', '')))}"
                 )
             for evidence in plan_data.get("verified_evidence", []):
                 plan_lines.append(
-                    f"{self._tr('Verified')}: {evidence.get('key')} "
-                    f"({evidence.get('resolver', 'trusted source')})"
+                    f"{self._tr('Verified')}: {self._tr(str(evidence.get('key', '')))} "
+                    f"({self._tr(str(evidence.get('resolver', 'trusted source')))})"
                 )
             self.query_one("#planner-task-results", Static).update(
                 "\n".join(plan_lines)
@@ -2960,15 +3056,17 @@ class OperatorWorkspaceApp(App[None]):
             artifacts: list[dict[str, Any]] = []
             for result in results:
                 result_lines.append(
-                    f"Task {result['task_id']} · {result['status']} · "
+                    f"{self._tr('Task')} {result['task_id']} · "
+                    f"{self._tr(str(result['status']))} · "
                     f"{result['target']} · {result['tool_id']} · "
-                    f"{result['result_provenance_status']}"
+                    f"{self._tr(str(result['result_provenance_status']))}"
                 )
                 for artifact in result.get("artifacts", []):
                     artifacts.append(artifact)
                     result_lines.append(
-                        f"  Artifact {artifact['name']} · SHA-256 verified · "
-                        "semantic review required"
+                        f"  {self._tr('Artifact')}: {artifact['name']} · "
+                        f"{self._tr('SHA-256 verified')} · "
+                        f"{self._tr('semantic review required')}"
                     )
             if not results:
                 result_lines.append(self._tr("No Task results are linked to this plan."))
