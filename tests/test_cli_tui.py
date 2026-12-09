@@ -1699,6 +1699,129 @@ def test_native_inventory_workspace_reviews_and_imports_kubernetes_rbac(tmp_path
     asyncio.run(scenario())
 
 
+def test_native_inventory_workspace_compares_kubernetes_snapshots_with_runtime_and_audit(
+    tmp_path,
+) -> None:
+    async def scenario() -> None:
+        previous_file = tmp_path / "previous.json"
+        current_file = tmp_path / "current.json"
+        audit_file = tmp_path / "audit.json"
+        previous_file.write_text("{}", encoding="utf-8")
+        current_file.write_text("{}", encoding="utf-8")
+        audit_file.write_text("[]", encoding="utf-8")
+        previous = SimpleNamespace(cluster_id="cluster-prod")
+        current = SimpleNamespace(cluster_id="cluster-prod")
+        change = SimpleNamespace(
+            change_kind="updated",
+            workload_kind="Deployment",
+            namespace="payments",
+            workload_name="api",
+            changed_fields=("image",),
+        )
+        runtime = SimpleNamespace(workload_name="api")
+        audit = SimpleNamespace(
+            workload_kind="Deployment",
+            namespace="payments",
+            workload_name="api",
+            verb="patch",
+            event_outcome="successful",
+            identity_match="uid",
+            temporal_match=True,
+        )
+        calls = []
+        parsed_snapshots = []
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            asset_loader=lambda _engagement_id: [],
+            report_loader=lambda **_kwargs: [],
+            kubernetes_history_loader=lambda *_args, **_kwargs: [],
+        )
+
+        def parse_inventory(raw, **_kwargs):
+            parsed_snapshots.append(raw)
+            return previous if len(parsed_snapshots) == 1 else current
+
+        app.parse_kubernetes_inventory_json = parse_inventory
+        app.diff_kubernetes_workload_templates = lambda *_args: [change]
+        app.parse_kubernetes_audit_events_json = lambda raw: ["audit-event"]
+        app.correlate_kubernetes_workload_changes = (
+            lambda *args, **kwargs: calls.append(("runtime", kwargs)) or [runtime]
+        )
+        app.correlate_kubernetes_audit_events = (
+            lambda *args, **kwargs: calls.append(("audit", kwargs)) or [audit]
+        )
+        async with app.run_test(size=(150, 65)):
+            app.action_show_inventory()
+            app.query_one("#k8s-cluster-id", Input).value = "cluster-prod"
+            app.query_one("#k8s-previous-file", Input).value = str(previous_file)
+            app.query_one("#k8s-current-file", Input).value = str(current_file)
+            app.query_one("#k8s-audit-file", Input).value = str(audit_file)
+            app.query_one("#k8s-previous-time", Input).value = "2026-12-01T10:00:00Z"
+            app.query_one("#k8s-current-time", Input).value = "2026-12-01T11:00:00Z"
+            app._compare_kubernetes_workloads()
+            rendered = app.query_one("#k8s-assessment-summary", Static).render().plain
+            assert "Runtime correlations: 1" in rendered
+            assert "Audit Events: 1; matching correlations: 1" in rendered
+            assert "identity: uid" in rendered
+            assert [item[0] for item in calls] == ["runtime", "audit"]
+            assert "1 audit correlations" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_native_inventory_workspace_previews_kubernetes_assessment_without_persisting(
+    tmp_path,
+) -> None:
+    async def scenario() -> None:
+        previous_file = tmp_path / "previous.json"
+        current_file = tmp_path / "current.json"
+        audit_file = tmp_path / "audit.json"
+        previous_file.write_text("{}", encoding="utf-8")
+        current_file.write_text("{}", encoding="utf-8")
+        audit_file.write_text("[]", encoding="utf-8")
+        analysis = {
+            "workload_changes": {"count": 2},
+            "audit_analysis": {"correlation_count": 1},
+            "rbac_analysis": {"privilege_path_count": 3},
+            "runtime_analysis": {"correlation_count": 2},
+        }
+        calls = []
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            kubernetes_analysis_saver=lambda *_args, **_kwargs: (
+                calls.append("save") or {}
+            ),
+            kubernetes_history_loader=lambda *_args, **_kwargs: [],
+        )
+        app.parse_kubernetes_inventory_json = lambda *_args, **_kwargs: SimpleNamespace(
+            cluster_id="cluster-prod"
+        )
+        app.parse_kubernetes_audit_events_json = lambda _raw: ["event"]
+        app.analyze_kubernetes_assessment = lambda *_args, **_kwargs: (
+            calls.append("analyze") or analysis
+        )
+        async with app.run_test(size=(150, 65)):
+            app.action_show_inventory()
+            app.query_one("#k8s-cluster-id", Input).value = "cluster-prod"
+            app.query_one("#k8s-previous-file", Input).value = str(previous_file)
+            app.query_one("#k8s-current-file", Input).value = str(current_file)
+            app.query_one("#k8s-audit-file", Input).value = str(audit_file)
+            app.query_one("#k8s-previous-time", Input).value = "2026-12-01T10:00:00Z"
+            app.query_one("#k8s-current-time", Input).value = "2026-12-01T11:00:00Z"
+            app._preview_kubernetes_assessment()
+            summary = app.query_one("#k8s-assessment-summary", Static).render().plain
+            assert "Assessment preview: not persisted" in summary
+            assert "RBAC candidate paths: 3" in summary
+            assert calls == ["analyze"]
+            assert "preview complete" in app.notice
+
+    asyncio.run(scenario())
+
+
 def test_native_inventory_workspace_loads_integrity_checked_kubernetes_history() -> None:
     async def scenario() -> None:
         record = {
@@ -2488,7 +2611,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "context": "guided",
         "projects": "guided",
         "engagements": "guided",
-        "assets": "partial",
+        "assets": "guided",
         "tasks": "guided",
         "scope": "guided",
         "worker": "operational",
@@ -2496,7 +2619,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
     }
     assert set(command_action.choices) == set(coverage)
     assert set(coverage.values()) <= {"guided", "partial", "operational"}
-    assert coverage["assets"] == "partial"
+    assert coverage["assets"] == "guided"
     assert coverage["worker"] == "operational"
     assert coverage["serve"] == "operational"
 
@@ -2528,6 +2651,130 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             if isinstance(action, _SubParsersAction)
         )
         assert set(nested_action.choices) == expected_actions, family
+
+
+def test_asset_cli_argument_parity_is_exposed_by_guided_tui_controls() -> None:
+    from argparse import _SubParsersAction
+
+    from vre.main import _build_parser
+
+    parser = _build_parser()
+    commands = next(
+        action for action in parser._actions
+        if isinstance(action, _SubParsersAction) and action.dest == "command"
+    )
+    assets = commands.choices["assets"]
+    actions = next(
+        action for action in assets._actions if isinstance(action, _SubParsersAction)
+    )
+    expected_arguments = {
+        "add": {
+            "engagement_id", "asset_type", "value", "display_name", "source",
+            "source_ref", "confidence", "details_json", "observed_at", "created_by",
+        },
+        "import-docker": {"engagement_id", "input", "source_name", "created_by"},
+        "import-docker-images": {"engagement_id", "input", "source_name", "created_by"},
+        "import-kubernetes": {
+            "engagement_id", "cluster_id", "cluster_name", "input", "source_name",
+            "created_by",
+        },
+        "diff-kubernetes-templates": {
+            "cluster_id", "previous", "current", "previous_captured_at",
+            "current_captured_at", "audit_events",
+        },
+        "analyze-kubernetes": {
+            "cluster_id", "previous_captured_at", "current_captured_at", "audit_events",
+            "engagement_id", "created_by", "previous", "current",
+        },
+        "list-kubernetes-analyses": {"engagement_id", "cluster_id", "limit"},
+        "show-kubernetes-analysis": {"engagement_id", "analysis_id"},
+        "list": {"engagement_id"},
+        "show": {"asset_id", "engagement_id"},
+        "observations": {"asset_id", "engagement_id"},
+        "link": {
+            "engagement_id", "source_asset_id", "target_asset_id", "relationship_type",
+            "source", "source_ref", "confidence", "evidence_json", "observed_at", "created_by",
+        },
+        "links": {"engagement_id", "asset_id"},
+    }
+    assert set(actions.choices) == set(expected_arguments)
+    for command, expected in expected_arguments.items():
+        actual = {
+            action.dest for action in actions.choices[command]._actions
+            if action.dest != "help"
+        }
+        assert actual == expected, command
+
+    required_widgets = {
+        "asset-type", "asset-value", "asset-display-name", "asset-source",
+        "asset-source-ref", "asset-confidence", "asset-details-json", "asset-observed-at",
+        "asset-created-by", "asset-relationship-target", "asset-relationship-type",
+        "asset-relationship-source", "asset-relationship-ref",
+        "asset-relationship-confidence", "asset-relationship-evidence",
+        "asset-relationship-observed-at", "asset-relationship-created-by",
+        "docker-container-file", "docker-container-source-name", "docker-container-created-by",
+        "docker-image-file", "docker-image-source-name", "docker-image-created-by",
+        "k8s-cluster-id", "k8s-cluster-name", "k8s-inventory-file", "k8s-source-name",
+        "k8s-created-by", "k8s-previous-file", "k8s-current-file", "k8s-audit-file",
+        "k8s-previous-time", "k8s-current-time", "k8s-assessment-created-by",
+        "k8s-assess-preview", "k8s-save-confirm", "k8s-history-cluster-filter",
+        "k8s-history-limit",
+        "k8s-history-table", "k8s-analysis-details", "asset-table", "asset-details",
+        "asset-evidence-table", "asset-relationship-table",
+    }
+
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            asset_loader=lambda _engagement_id: [],
+            report_loader=lambda **_kwargs: [],
+            kubernetes_history_loader=lambda *_args, **_kwargs: [],
+        )
+        async with app.run_test(size=(160, 70)):
+            for widget_id in required_widgets:
+                app.query_one(f"#{widget_id}")
+
+    import asyncio
+    asyncio.run(scenario())
+
+
+def test_analyze_cli_arguments_are_mapped_to_guided_workspace_controls() -> None:
+    from argparse import _SubParsersAction
+
+    from vre.main import _build_parser
+
+    parser = _build_parser()
+    commands = next(
+        action for action in parser._actions
+        if isinstance(action, _SubParsersAction) and action.dest == "command"
+    )
+    analyze = commands.choices["analyze"]
+    actual = {
+        action.dest for action in analyze._actions if action.dest != "help"
+    }
+    assert actual == {
+        "input", "format", "output", "paste", "no_enrich", "json", "no_store",
+        "engagement_id",
+    }
+
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            report_loader=lambda **_kwargs: [],
+        )
+        async with app.run_test(size=(140, 60)):
+            for widget_id in (
+                "analyze-file", "analyze-paste", "analyze-format", "analyze-enrich",
+                "analyze-store", "analyze-output-format", "analyze-output-path",
+                "analyze-run", "context",
+            ):
+                app.query_one(f"#{widget_id}")
+
+    asyncio.run(scenario())
 
 
 def test_asset_metadata_parsers_reject_non_object_json_and_accept_utc_timestamps() -> None:

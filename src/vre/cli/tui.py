@@ -85,6 +85,11 @@ _RU = {
     "Asset details JSON object": "JSON-объект дополнительных данных актива",
     "Relationship evidence JSON object": "JSON-объект доказательств связи",
     "Observed at (ISO-8601, optional)": "Время наблюдения (ISO-8601, необязательно)",
+    "Source name (optional)": "Имя источника (необязательно)",
+    "Created by": "Автор записи",
+    "Filter history by cluster ID": "Фильтр истории по ID кластера",
+    "History limit": "Лимит записей истории",
+    "Preview full assessment": "Предпросмотр полной оценки",
     "Analyze": "Анализ",
     "Analyze scanner output": "Анализ вывода сканера",
     "Choose a local file or paste scanner output. Parsing uses the shared assessment service.": (
@@ -1015,6 +1020,8 @@ class OperatorWorkspaceApp(App[None]):
         from vre.input.docker import parse_docker_inspect_json
         from vre.input.docker_image import parse_docker_image_inspect_json
         from vre.input.kubernetes import (
+            correlate_kubernetes_audit_events,
+            correlate_kubernetes_workload_changes,
             parse_kubernetes_audit_events_json,
             parse_kubernetes_inventory_json,
         )
@@ -1176,6 +1183,8 @@ class OperatorWorkspaceApp(App[None]):
         self.parse_docker_image_inspect_json = parse_docker_image_inspect_json
         self.parse_kubernetes_inventory_json = parse_kubernetes_inventory_json
         self.parse_kubernetes_audit_events_json = parse_kubernetes_audit_events_json
+        self.correlate_kubernetes_audit_events = correlate_kubernetes_audit_events
+        self.correlate_kubernetes_workload_changes = correlate_kubernetes_workload_changes
         self.analyze_kubernetes_assessment = analyze_kubernetes_assessment
         self.diff_kubernetes_workload_templates = diff_kubernetes_workload_templates
         self.kubernetes_analyzer_version = KUBERNETES_ANALYZER_VERSION
@@ -1713,6 +1722,10 @@ class OperatorWorkspaceApp(App[None]):
                     with Horizontal():
                         yield Input(placeholder=self._tr("Path to Docker container inspect JSON"),
                             id="docker-container-file")
+                        yield Input(placeholder=self._tr("Source name (optional)"),
+                            id="docker-container-source-name")
+                        yield Input(value="operator", placeholder=self._tr("Created by"),
+                            id="docker-container-created-by")
                         yield Button(self._tr("Import containers"), id="docker-container-import",
                             variant="success")
                     yield Label(self._tr("Docker image inventory"), id="docker-image-title",
@@ -1720,6 +1733,10 @@ class OperatorWorkspaceApp(App[None]):
                     with Horizontal():
                         yield Input(placeholder=self._tr("Path to Docker image inspect JSON"),
                             id="docker-image-file")
+                        yield Input(placeholder=self._tr("Source name (optional)"),
+                            id="docker-image-source-name")
+                        yield Input(value="operator", placeholder=self._tr("Created by"),
+                            id="docker-image-created-by")
                         yield Button(self._tr("Import images"), id="docker-image-import",
                             variant="success")
                     yield Label(self._tr("Kubernetes inventory and RBAC"), id="k8s-inventory-title",
@@ -1733,6 +1750,10 @@ class OperatorWorkspaceApp(App[None]):
                     with Horizontal():
                         yield Input(placeholder=self._tr("Path to Kubernetes inventory JSON"),
                             id="k8s-inventory-file")
+                        yield Input(placeholder=self._tr("Source name (optional)"),
+                            id="k8s-source-name")
+                        yield Input(value="operator", placeholder=self._tr("Created by"),
+                            id="k8s-created-by")
                         yield Button(self._tr("Review RBAC"), id="k8s-rbac-review")
                         yield Button(self._tr("Import Kubernetes"), id="k8s-inventory-import",
                             variant="success")
@@ -1753,6 +1774,9 @@ class OperatorWorkspaceApp(App[None]):
                             id="k8s-current-time")
                     with Horizontal():
                         yield Button(self._tr("Compare workloads"), id="k8s-workload-diff")
+                        yield Button(self._tr("Preview full assessment"), id="k8s-assess-preview")
+                        yield Input(value="operator", placeholder=self._tr("Created by"),
+                            id="k8s-assessment-created-by")
                         yield Input(placeholder=self._tr("Type SAVE to persist immutable analysis"),
                             id="k8s-save-confirm")
                         yield Button(self._tr("Analyze and save"), id="k8s-assess-save",
@@ -1760,7 +1784,12 @@ class OperatorWorkspaceApp(App[None]):
                     yield Static("", id="k8s-assessment-summary")
                     yield Label(self._tr("Kubernetes assessment history"),
                         id="k8s-history-title", classes="section-title")
-                    yield Button(self._tr("Refresh history"), id="k8s-history-refresh")
+                    with Horizontal():
+                        yield Input(placeholder=self._tr("Filter history by cluster ID"),
+                            id="k8s-history-cluster-filter")
+                        yield Input(value="100", placeholder=self._tr("History limit"),
+                            id="k8s-history-limit")
+                        yield Button(self._tr("Refresh history"), id="k8s-history-refresh")
                     yield DataTable(id="k8s-history-table", cursor_type="row")
                     yield Static(
                         self._tr("Select an analysis to inspect its integrity-checked details."),
@@ -3895,7 +3924,9 @@ class OperatorWorkspaceApp(App[None]):
             "docker-container-import": "Import containers",
             "docker-image-import": "Import images", "k8s-rbac-review": "Review RBAC",
             "k8s-inventory-import": "Import Kubernetes",
-            "k8s-workload-diff": "Compare workloads", "k8s-assess-save": "Analyze and save",
+            "k8s-workload-diff": "Compare workloads",
+            "k8s-assess-preview": "Preview full assessment",
+            "k8s-assess-save": "Analyze and save",
             "k8s-history-refresh": "Refresh history",
             "scope-save": "Save scope policy", "scope-evaluate": "Evaluate target",
             "asset-new": "Add asset observation", "asset-save": "Add asset observation",
@@ -3960,6 +3991,15 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one(f"#{widget_id}", Label).update(self._tr(label))
         for widget_id, placeholder in {
             "planner-target": "Task target",
+            "docker-container-source-name": "Source name (optional)",
+            "docker-image-source-name": "Source name (optional)",
+            "k8s-source-name": "Source name (optional)",
+            "docker-container-created-by": "Created by",
+            "docker-image-created-by": "Created by",
+            "k8s-created-by": "Created by",
+            "k8s-assessment-created-by": "Created by",
+            "k8s-history-cluster-filter": "Filter history by cluster ID",
+            "k8s-history-limit": "History limit",
             "planner-actor": "Created by",
             "planner-handoff-confirm": "Type HANDOFF to create a Task (not execute it)",
             "planner-review-actor": "Reviewer",
@@ -4452,6 +4492,8 @@ class OperatorWorkspaceApp(App[None]):
             self._import_kubernetes_inventory()
         elif button_id == "k8s-workload-diff":
             self._compare_kubernetes_workloads()
+        elif button_id == "k8s-assess-preview":
+            self._preview_kubernetes_assessment()
         elif button_id == "k8s-assess-save":
             self._save_kubernetes_assessment()
         elif button_id == "k8s-history-refresh":
@@ -5065,8 +5107,16 @@ class OperatorWorkspaceApp(App[None]):
                 if image else self.parse_docker_inspect_json(raw)
             )
             importer = self.docker_image_importer if image else self.docker_container_importer
+            prefix = "docker-image" if image else "docker-container"
+            source_override = self.query_one(f"#{prefix}-source-name", Input).value.strip()
+            created_by = (
+                self.query_one(f"#{prefix}-created-by", Input).value.strip() or "operator"
+            )
             result = importer(
-                engagement_id, inventory, source_name=source_name, created_by="operator"
+                engagement_id,
+                inventory,
+                source_name=source_override or source_name,
+                created_by=created_by,
             )
         except (OSError, UnicodeError, ValueError, ScanParseError) as exc:
             self._set_notice(f"Docker inventory import failed: {exc}")
@@ -5122,8 +5172,13 @@ class OperatorWorkspaceApp(App[None]):
         try:
             inventory, source_name = self._read_kubernetes_inventory("#k8s-inventory-file")
             summary = self.summarize_kubernetes_privilege_analysis(inventory)
+            source_override = self.query_one("#k8s-source-name", Input).value.strip()
+            created_by = self.query_one("#k8s-created-by", Input).value.strip() or "operator"
             result = self.kubernetes_importer(
-                engagement_id, inventory, source_name=source_name, created_by="operator"
+                engagement_id,
+                inventory,
+                source_name=source_override or source_name,
+                created_by=created_by,
             )
         except (OSError, UnicodeError, ValueError, ScanParseError) as exc:
             self._set_notice(f"Kubernetes inventory import failed: {exc}")
@@ -5145,11 +5200,55 @@ class OperatorWorkspaceApp(App[None]):
         )
 
     def _compare_kubernetes_workloads(self) -> None:
+        from datetime import datetime
+
         try:
             previous, previous_name = self._read_kubernetes_inventory("#k8s-previous-file")
             current, current_name = self._read_kubernetes_inventory("#k8s-current-file")
             changes = self.diff_kubernetes_workload_templates(previous, current)
-        except (OSError, UnicodeError, ValueError, ScanParseError) as exc:
+            previous_raw_time = self.query_one("#k8s-previous-time", Input).value.strip()
+            current_raw_time = self.query_one("#k8s-current-time", Input).value.strip()
+            if bool(previous_raw_time) != bool(current_raw_time):
+                raise ValueError(
+                    "Both snapshot capture timestamps are required for temporal correlation."
+                )
+            runtime_correlations = []
+            if previous_raw_time:
+                previous_time = datetime.fromisoformat(
+                    previous_raw_time.replace("Z", "+00:00")
+                )
+                current_time = datetime.fromisoformat(
+                    current_raw_time.replace("Z", "+00:00")
+                )
+                if previous_time.utcoffset() is None or current_time.utcoffset() is None:
+                    raise ValueError("Snapshot capture timestamps must include a timezone.")
+                if current_time <= previous_time:
+                    raise ValueError("Current snapshot capture time must follow the previous time.")
+                runtime_correlations = self.correlate_kubernetes_workload_changes(
+                    previous, current, changes,
+                    previous_captured_at=previous_time,
+                    current_captured_at=current_time,
+                )
+            audit_path = self.query_one("#k8s-audit-file", Input).value.strip()
+            audit_correlations = []
+            audit_event_count = 0
+            if audit_path:
+                if not previous_raw_time:
+                    raise ValueError(
+                        "Kubernetes Audit Events correlation requires both snapshot timestamps."
+                    )
+                audit_raw, _audit_source = self._read_inventory_file(
+                    "#k8s-audit-file", 8_000_000
+                )
+                audit_events = self.parse_kubernetes_audit_events_json(audit_raw)
+                audit_event_count = len(audit_events)
+                audit_correlations = self.correlate_kubernetes_audit_events(
+                    changes, audit_events,
+                    cluster_id=current.cluster_id,
+                    previous_captured_at=previous_time,
+                    current_captured_at=current_time,
+                )
+        except (OSError, UnicodeError, ValueError, TypeError, ScanParseError) as exc:
             self._set_notice(f"Kubernetes workload comparison failed: {exc}")
             return
         lines = [
@@ -5165,17 +5264,51 @@ class OperatorWorkspaceApp(App[None]):
         )
         if len(changes) > 30:
             lines.append(f"… {len(changes) - 30} additional changes")
+        if previous_raw_time:
+            lines.append(
+                f"Runtime correlations: {len(runtime_correlations)} "
+                "(owner UID and capture-time bounded; not causal proof)."
+            )
+        if audit_path:
+            lines.append(
+                f"Audit Events: {audit_event_count}; matching correlations: "
+                f"{len(audit_correlations)}."
+            )
+            lines.extend(
+                f"Audit · {item.workload_kind}/{item.namespace or 'default'}/"
+                f"{item.workload_name} · {item.verb} · {item.event_outcome} · "
+                f"identity: {item.identity_match} · temporal: {item.temporal_match}"
+                for item in audit_correlations[:30]
+            )
+            if len(audit_correlations) > 30:
+                lines.append(f"… {len(audit_correlations) - 30} additional audit correlations")
+            lines.append(
+                "A matching audit event does not establish causation, admission, "
+                "controller reconciliation, or runtime access."
+            )
         self.query_one("#k8s-assessment-summary", Static).update("\n".join(lines))
-        self._set_notice(f"Kubernetes workload comparison: {len(changes)} changes.")
+        self._set_notice(
+            f"Kubernetes workload comparison: {len(changes)} changes, "
+            f"{len(runtime_correlations)} runtime correlations, "
+            f"{len(audit_correlations)} audit correlations."
+        )
+
+    def _preview_kubernetes_assessment(self) -> None:
+        self._run_kubernetes_assessment(persist=False)
 
     def _save_kubernetes_assessment(self) -> None:
-        engagement_id = self._require_active_engagement()
-        if engagement_id is None:
-            return
-        if self.query_one("#k8s-save-confirm", Input).value.strip() != "SAVE":
-            self._set_notice("Type SAVE to persist the immutable Kubernetes assessment.")
-            self.query_one("#k8s-save-confirm", Input).focus()
-            return
+        self._run_kubernetes_assessment(persist=True)
+
+    def _run_kubernetes_assessment(self, *, persist: bool) -> None:
+        engagement_id = self._active_engagement_id()
+        if persist:
+            engagement_id = self._require_active_engagement()
+            if engagement_id is None:
+                return
+            if self.query_one("#k8s-save-confirm", Input).value.strip() != "SAVE":
+                self._set_notice("Type SAVE to persist the immutable Kubernetes assessment.")
+                self.query_one("#k8s-save-confirm", Input).focus()
+                return
         import hashlib
         from datetime import datetime
 
@@ -5199,41 +5332,69 @@ class OperatorWorkspaceApp(App[None]):
             current_time = datetime.fromisoformat(
                 self.query_one("#k8s-current-time", Input).value.strip().replace("Z", "+00:00")
             )
+            if previous_time.utcoffset() is None or current_time.utcoffset() is None:
+                raise ValueError("Snapshot capture timestamps must include a timezone.")
+            if current_time <= previous_time:
+                raise ValueError("Current snapshot capture time must follow the previous time.")
             analysis = self.analyze_kubernetes_assessment(
                 previous, current, audit_events,
                 previous_captured_at=previous_time, current_captured_at=current_time,
             )
-            previous_bytes, current_bytes, audit_bytes = (
-                previous_raw.encode("utf-8"), current_raw.encode("utf-8"), audit_raw.encode("utf-8")
-            )
-            saved = self.kubernetes_analysis_saver(
-                engagement_id, cluster_id=cluster_id,
-                previous_source_sha256=hashlib.sha256(previous_bytes).hexdigest(),
-                current_source_sha256=hashlib.sha256(current_bytes).hexdigest(),
-                audit_source_sha256=hashlib.sha256(audit_bytes).hexdigest(),
-                previous_source_size_bytes=len(previous_bytes),
-                current_source_size_bytes=len(current_bytes),
-                audit_source_size_bytes=len(audit_bytes),
-                previous_captured_at=previous_time, current_captured_at=current_time,
-                analyzer_version=self.kubernetes_analyzer_version,
-                analysis=analysis, created_by="operator",
-            )
+            saved = None
+            if persist:
+                previous_bytes, current_bytes, audit_bytes = (
+                    previous_raw.encode("utf-8"),
+                    current_raw.encode("utf-8"),
+                    audit_raw.encode("utf-8"),
+                )
+                saved = self.kubernetes_analysis_saver(
+                    engagement_id,
+                    cluster_id=cluster_id,
+                    previous_source_sha256=hashlib.sha256(previous_bytes).hexdigest(),
+                    current_source_sha256=hashlib.sha256(current_bytes).hexdigest(),
+                    audit_source_sha256=hashlib.sha256(audit_bytes).hexdigest(),
+                    previous_source_size_bytes=len(previous_bytes),
+                    current_source_size_bytes=len(current_bytes),
+                    audit_source_size_bytes=len(audit_bytes),
+                    previous_captured_at=previous_time,
+                    current_captured_at=current_time,
+                    analyzer_version=self.kubernetes_analyzer_version,
+                    analysis=analysis,
+                    created_by=(
+                        self.query_one("#k8s-assessment-created-by", Input).value.strip()
+                        or "operator"
+                    ),
+                )
         except (OSError, UnicodeError, ValueError, TypeError, ScanParseError) as exc:
-            self._set_notice(f"Kubernetes assessment could not be saved: {exc}")
+            action = "saved" if persist else "analyzed"
+            self._set_notice(f"Kubernetes assessment could not be {action}: {exc}")
             return
-        self.query_one("#k8s-save-confirm", Input).value = ""
-        self.query_one("#k8s-assessment-summary", Static).update(
-            f"Saved analysis: {saved['analysis_id']}\n"
-            f"Analysis SHA-256: {saved['analysis_sha256']}\n"
+        summary = [
+            (
+                f"Saved analysis: {saved['analysis_id']}\n"
+                f"Analysis SHA-256: {saved['analysis_sha256']}"
+                if saved is not None
+                else "Assessment preview: not persisted to Engagement history."
+            ),
             f"Cluster: {cluster_id} · workload changes: {analysis['workload_changes']['count']} · "
             f"Audit correlations: {analysis['audit_analysis']['correlation_count']} · "
             f"RBAC candidate paths: {analysis['rbac_analysis'].get('privilege_path_count', 0)} · "
-            f"runtime correlations: {analysis['runtime_analysis']['correlation_count']}\n"
-            f"Sources: {previous_name}; {current_name}; {audit_name}\n"
-            "RBAC paths and temporal correlations are review evidence, not proof of causation."
-        )
-        self._refresh_kubernetes_history()
-        self._set_notice(f"Kubernetes assessment saved: {saved['analysis_id']}.")
+            f"runtime correlations: {analysis['runtime_analysis']['correlation_count']}",
+            f"Sources: {previous_name}; {current_name}; {audit_name}",
+            "RBAC paths and temporal correlations are review evidence, not proof of causation.",
+        ]
+        summary.append(json.dumps(analysis, ensure_ascii=False, indent=2, default=str))
+        self.query_one("#k8s-assessment-summary", Static).update("\n".join(summary))
+        if saved is not None:
+            self.query_one("#k8s-save-confirm", Input).value = ""
+            self._refresh_kubernetes_history()
+            self._set_notice(f"Kubernetes assessment saved: {saved['analysis_id']}.")
+        else:
+            self._set_notice(
+                f"Kubernetes assessment preview complete: "
+                f"{analysis['workload_changes']['count']} workload changes, "
+                f"{analysis['audit_analysis']['correlation_count']} audit correlations."
+            )
 
     def _refresh_kubernetes_history(self) -> None:
         table = self.query_one("#k8s-history-table", DataTable)
@@ -5242,7 +5403,14 @@ class OperatorWorkspaceApp(App[None]):
         if engagement_id is None:
             return
         try:
-            records = self.kubernetes_history_loader(engagement_id, limit=100)
+            cluster_filter = self.query_one("#k8s-history-cluster-filter", Input).value.strip()
+            raw_limit = self.query_one("#k8s-history-limit", Input).value.strip()
+            limit = int(raw_limit) if raw_limit else 100
+            if not 1 <= limit <= 1000:
+                raise ValueError("Kubernetes history limit must be between 1 and 1000.")
+            records = self.kubernetes_history_loader(
+                engagement_id, cluster_id=cluster_filter or None, limit=limit
+            )
         except (OSError, ValueError) as exc:
             self._set_notice(f"Kubernetes history could not be loaded: {exc}")
             return
@@ -5282,7 +5450,8 @@ class OperatorWorkspaceApp(App[None]):
             f"candidate privilege paths: "
             f"{analysis['rbac_analysis'].get('privilege_path_count', 0)} · "
             f"runtime correlations: {analysis['runtime_analysis']['correlation_count']}\n"
-            "Storage verified the immutable analysis record before returning its details."
+            "Storage verified the immutable analysis record before returning its details.\n\n"
+            + json.dumps(record, ensure_ascii=False, indent=2, default=str)
         )
 
     def _refresh_assets(self) -> None:
