@@ -2219,7 +2219,7 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
     asyncio.run(scenario())
 
 
-def test_reports_history_compare_and_timeline_are_core_backed() -> None:
+def test_reports_history_compare_and_timeline_are_core_backed(tmp_path) -> None:
     async def scenario() -> None:
         engagement = SimpleNamespace(
             engagement_id="results-engagement", name="Results campaign", status="active"
@@ -2275,6 +2275,13 @@ def test_reports_history_compare_and_timeline_are_core_backed() -> None:
             await pilot.pause()
             assert app.query_one("#reports-table", DataTable).row_count == 2
             assert "Report #2" in str(app.query_one("#report-detail", Static).render())
+            export_path = tmp_path / "report-2.json"
+            app.query_one("#report-export-path", Input).value = str(export_path)
+            app._export_selected_report()
+            assert export_path.exists()
+            assert '"report_id": 2' in export_path.read_text(encoding="utf-8")
+            app._export_selected_report()
+            assert "already exists" in app.notice
             app.query_one("#reports-before", Select).value = "1"
             app.query_one("#reports-after", Select).value = "2"
             app._compare_selected_reports()

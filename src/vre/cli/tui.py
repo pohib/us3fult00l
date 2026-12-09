@@ -5,6 +5,8 @@ bare `aptt` launches this native terminal application.
 """
 
 import importlib
+import json
+from pathlib import Path
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -70,6 +72,13 @@ _RU = {
     "Task action rejected": "Действие отклонено",
     "Could not load Tasks": "Не удалось загрузить задачи",
     "Tools": "Инструменты", "Reports & History": "Отчёты и история",
+    "Export report": "Экспортировать отчёт",
+    "Export selected report to JSON path": "Путь экспорта выбранного отчёта в JSON",
+    "Select a report before exporting.": "Сначала выберите отчёт для экспорта.",
+    "Enter a destination path for the report export.": "Укажите путь для экспорта отчёта.",
+    "Export destination already exists; choose another path.": "Файл уже существует; выберите другой путь.",
+    "Could not export report": "Не удалось экспортировать отчёт",
+    "Report exported": "Отчёт экспортирован",
     "Settings": "Настройки", "Container & Kubernetes": "Контейнеры и Kubernetes",
     "Operator Dashboard": "Панель оператора",
     "Dashboard": "Обзор", "Projects": "Проекты", "Project": "Проект",
@@ -1891,6 +1900,11 @@ class OperatorWorkspaceApp(App[None]):
                     yield DataTable(id="reports-table", cursor_type="row")
                     yield Static(self._tr("Select a report to inspect its saved results."),
                         id="report-detail")
+                    with Horizontal():
+                        yield Input(id="report-export-path",
+                            placeholder=self._tr("Export selected report to JSON path"))
+                        yield Button(self._tr("Export report"), id="report-export",
+                            variant="primary", disabled=True)
                     yield Label(self._tr("Compare two reports"), id="reports-compare-title",
                         classes="section-title")
                     with Horizontal():
@@ -3076,6 +3090,7 @@ class OperatorWorkspaceApp(App[None]):
             )
             return
         self.selected_report_id = report_id
+        self.query_one("#report-export", Button).disabled = False
         summary = (
             f"Report #{report_id} · {report.parser}\n"
             f"Generated: {report.generated_at}\n"
@@ -3092,6 +3107,38 @@ class OperatorWorkspaceApp(App[None]):
                 report.model_dump(mode="json"), ensure_ascii=False, indent=2, default=str
             )
         self.query_one("#report-detail", Static).update(summary)
+
+    def _export_selected_report(self) -> None:
+        if self.selected_report_id is None:
+            self._set_notice(self._tr("Select a report before exporting."))
+            return
+        destination_text = self.query_one("#report-export-path", Input).value.strip()
+        if not destination_text:
+            self._set_notice(self._tr("Enter a destination path for the report export."))
+            self.query_one("#report-export-path", Input).focus()
+            return
+        destination = Path(destination_text).expanduser()
+        try:
+            report = self.report_detail_loader(self.selected_report_id)
+            if report is None:
+                self._set_notice(self._tr("The selected report is no longer available."))
+                return
+            payload = json.dumps(
+                report.model_dump(mode="json"),
+                ensure_ascii=False,
+                indent=2,
+                default=str,
+            )
+            with destination.open("x", encoding="utf-8") as output:
+                output.write(payload)
+                output.write("\\n")
+        except FileExistsError:
+            self._set_notice(self._tr("Export destination already exists; choose another path."))
+            return
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self._set_notice(f"{self._tr('Could not export report')}: {exc}")
+            return
+        self._set_notice(f"{self._tr('Report exported')}: {destination}")
 
     def _compare_selected_reports(self) -> None:
         before_id = self.query_one("#reports-before", Select).value
@@ -4218,6 +4265,8 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_help()
         elif button_id == "reports-refresh":
             self._refresh_reports()
+        elif button_id == "report-export":
+            self._export_selected_report()
         elif button_id == "reports-compare":
             self._compare_selected_reports()
         elif button_id == "timeline-refresh":
