@@ -85,19 +85,27 @@ _RU = {
     "Asset details JSON object": "JSON-объект дополнительных данных актива",
     "Relationship evidence JSON object": "JSON-объект доказательств связи",
     "Observed at (ISO-8601, optional)": "Время наблюдения (ISO-8601, необязательно)",
-    "Analyze": "Анализ", "Analyze scanner output": "Анализ вывода сканера",
+    "Analyze": "Анализ",
+    "Analyze scanner output": "Анализ вывода сканера",
     "Choose a local file or paste scanner output. Parsing uses the shared assessment service.": (
-        "Выберите локальный файл или вставьте вывод сканера. Разбор выполняется общей службой анализа."
+        "Выберите локальный файл или вставьте вывод сканера. "
+        "Разбор выполняется общей службой анализа."
     ),
     "Input file path (optional when pasting)": "Путь к файлу (не нужен при вставке)",
-    "Enrichment off": "Обогащение выключено", "Enrichment on": "Обогащение включено",
-    "Save to history": "Сохранить в историю", "Do not save": "Не сохранять",
-    "Text result": "Текстовый результат", "JSON result": "Результат JSON",
+    "Enrichment off": "Обогащение выключено",
+    "Enrichment on": "Обогащение включено",
+    "Save to history": "Сохранить в историю",
+    "Do not save": "Не сохранять",
+    "Text result": "Текстовый результат",
+    "JSON result": "Результат JSON",
     "Optional JSON output path (new file only)": "Путь для JSON (только новый файл)",
     "Run analysis": "Запустить анализ",
-    "Provide exactly one input source: a file path or pasted content.": (\n        "Укажите ровно один источник: путь к файлу или вставленный текст."
+    "Provide exactly one input source: a file path or pasted content.": (
+        "Укажите ровно один источник: путь к файлу или вставленный текст."
     ),
-    "Output file already exists; choose another path.": "Файл уже существует; выберите другой путь.",
+    "Output file already exists; choose another path.": (
+        "Файл уже существует; выберите другой путь."
+    ),
     "Analysis failed": "Ошибка анализа",
     "Settings": "Настройки", "Container & Kubernetes": "Контейнеры и Kubernetes",
     "Operator Dashboard": "Панель оператора",
