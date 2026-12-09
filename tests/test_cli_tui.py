@@ -2512,3 +2512,27 @@ def test_tui_honors_no_color_environment(monkeypatch) -> None:
         project_loader=lambda: [],
     )
     assert app.no_color
+
+
+def test_tui_renders_in_narrow_no_color_terminals(monkeypatch) -> None:
+    async def scenario() -> None:
+        monkeypatch.setenv("NO_COLOR", "1")
+        for size in ((80, 24), (100, 30)):
+            app = OperatorWorkspaceApp(
+                context_service=_ContextService(),
+                project_loader=lambda: [],
+            )
+            async with app.run_test(size=size) as pilot:
+                await pilot.pause()
+                assert app.no_color
+                workspace = app.query_one("#workspace")
+                sidebar = app.query_one("#sidebar")
+                main = app.query_one("#main")
+                assert workspace.region.width == size[0]
+                assert sidebar.region.width > 0
+                assert main.region.width > 0
+                assert sidebar.region.height > 0
+                assert main.region.height > 0
+                assert app.query_one("#nav-projects", Button).display
+
+    asyncio.run(scenario())
