@@ -86,14 +86,16 @@ _RU = {
     "Relationship evidence JSON object": "JSON-объект доказательств связи",
     "Observed at (ISO-8601, optional)": "Время наблюдения (ISO-8601, необязательно)",
     "Analyze": "Анализ", "Analyze scanner output": "Анализ вывода сканера",
-    "Choose a local file or paste scanner output. Parsing uses the shared assessment service.": (\n        "Выберите локальный файл или вставьте вывод сканера. Разбор выполняется общей службой анализа."\n    ),
+    "Choose a local file or paste scanner output. Parsing uses the shared assessment service.": (
+        "Выберите локальный файл или вставьте вывод сканера. Разбор выполняется общей службой анализа."\n    ),
     "Input file path (optional when pasting)": "Путь к файлу (не нужен при вставке)",
     "Enrichment off": "Обогащение выключено", "Enrichment on": "Обогащение включено",
     "Save to history": "Сохранить в историю", "Do not save": "Не сохранять",
     "Text result": "Текстовый результат", "JSON result": "Результат JSON",
     "Optional JSON output path (new file only)": "Путь для JSON (только новый файл)",
     "Run analysis": "Запустить анализ",
-    "Provide exactly one input source: a file path or pasted content.": (\n        "Укажите ровно один источник: путь к файлу или вставленный текст."\n    ),
+    "Provide exactly one input source: a file path or pasted content.": (\n        "Укажите ровно один источник: путь к файлу или вставленный текст."
+    ),
     "Output file already exists; choose another path.": "Файл уже существует; выберите другой путь.",
     "Analysis failed": "Ошибка анализа",
     "Settings": "Настройки", "Container & Kubernetes": "Контейнеры и Kubernetes",
@@ -5476,7 +5478,9 @@ class OperatorWorkspaceApp(App[None]):
         file_value = self.query_one("#analyze-file", Input).value.strip()
         pasted = self.query_one("#analyze-paste", TextArea).text
         if bool(file_value) == bool(pasted.strip()):
-            self._set_notice(\n                self._tr("Provide exactly one input source: a file path or pasted content.")\n            )
+            self._set_notice(
+                self._tr("Provide exactly one input source: a file path or pasted content.")
+            )
             return
         try:
             if file_value:
