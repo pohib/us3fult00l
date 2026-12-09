@@ -4,8 +4,6 @@ import asyncio
 from datetime import datetime
 from types import SimpleNamespace
 
-import pytest
-
 from textual.widgets import (
     Button,
     DataTable,
@@ -2538,10 +2536,18 @@ def test_asset_metadata_parsers_reject_non_object_json_and_accept_utc_timestamps
     assert OperatorWorkspaceApp._parse_optional_timestamp(
         "2026-12-08T11:00:00Z"
     ).isoformat() == "2026-12-08T11:00:00+00:00"
-    with pytest.raises(ValueError, match="Details must be a JSON object"):
+    try:
         OperatorWorkspaceApp._parse_json_object("[]", "Details")
-    with pytest.raises(ValueError):
+    except ValueError as exc:
+        assert "Details must be a JSON object" in str(exc)
+    else:
+        raise AssertionError("non-object asset details were accepted")
+    try:
         OperatorWorkspaceApp._parse_optional_timestamp("not-a-timestamp")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid observation timestamp was accepted")
 
 
 def test_tui_honors_no_color_environment(monkeypatch) -> None:

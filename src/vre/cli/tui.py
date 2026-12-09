@@ -84,7 +84,6 @@ _RU = {
     "Asset details JSON object": "JSON-объект дополнительных данных актива",
     "Relationship evidence JSON object": "JSON-объект доказательств связи",
     "Observed at (ISO-8601, optional)": "Время наблюдения (ISO-8601, необязательно)",
-    "Created by": "Кем создано",
     "Settings": "Настройки", "Container & Kubernetes": "Контейнеры и Kubernetes",
     "Operator Dashboard": "Панель оператора",
     "Dashboard": "Обзор", "Projects": "Проекты", "Project": "Проект",
@@ -1546,8 +1545,11 @@ class OperatorWorkspaceApp(App[None]):
                                 for x in ("high", "medium", "low", "unverified")
                             ],
                             value="medium", allow_blank=False, id="asset-relationship-confidence")
-                        yield Input(value="{}", placeholder=self._tr("Relationship evidence JSON object"),
-                            id="asset-relationship-evidence")
+                        yield Input(
+                            value="{}",
+                            placeholder=self._tr("Relationship evidence JSON object"),
+                            id="asset-relationship-evidence",
+                        )
                         yield Input(placeholder=self._tr("Observed at (ISO-8601, optional)"),
                             id="asset-relationship-observed-at")
                         yield Input(value="operator", placeholder=self._tr("Created by"),
