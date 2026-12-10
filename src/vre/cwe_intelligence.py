@@ -453,6 +453,7 @@ _RULES = (
         "Improper Privilege Management",
         "aptt.cwe.selection-mapping",
         (
+            re.compile(r"\bclusterrolebinding\b", re.I),
             re.compile(r"\bcluster[- ]admin (?:role )?binding\b", re.I),
             re.compile(r"\b(?:wildcard|\*) (?:verbs?|resources?|permissions?)\b", re.I),
             re.compile(r"\ball verbs and resources\b", re.I),
