@@ -744,7 +744,6 @@ _RU = {
     "Selected assessment stage": "Выбран этап оценки",
     "Assessment lifecycle": "Жизненный цикл оценки",
     "1 · Assessment stages": "1 · Этапы оценки",
-    "Assessment stages": "Этапы оценки",
 }
 _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
     {
@@ -1158,7 +1157,8 @@ class OperatorWorkspaceApp(App[None]):
     }
     #tasks-events-title, #tasks-artifacts-title { margin-top: 1; }
 
-    #planner-history-table, #tools-table { min-height: 8; max-height: 12; }\n    #assessment-stages-table { height: 15; min-height: 10; max-height: 18; }
+    #planner-history-table, #tools-table { min-height: 8; max-height: 12; }
+    #assessment-stages-table { height: 15; min-height: 10; max-height: 18; }
     #reports-table, #timeline-table, #kb-table, #diagnostics-table, #adapters-table {
         height: auto;
         min-height: 6;
@@ -2784,7 +2784,11 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#k8s-history-table", DataTable).add_columns(
             "Cluster", "Created", "Capture window", "Analyzer", "Operator"
         )
-        self.query_one("#assessment-stages-table", DataTable).add_columns(\n            self._tr("Stage"), self._tr("Status"), self._tr("Available operations")\n        )\n        self.query_one("#planner-history-table", DataTable).add_columns(\n            "Created", "Operation", "Entry point", "Status", "SHA-256"
+        self.query_one("#assessment-stages-table", DataTable).add_columns(
+            self._tr("Stage"), self._tr("Status"), self._tr("Available operations")
+        )
+        self.query_one("#planner-history-table", DataTable).add_columns(
+            "Created", "Operation", "Entry point", "Status", "SHA-256"
         )
         self.query_one("#tools-table", DataTable).add_columns(
             "Tool", "Integration", "Execution", "Domains", "Platforms"
@@ -2807,7 +2811,9 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#planner-evidence-category", Select).display = False
         self.query_one("#planner-evidence-source-label", Label).display = False
         self.query_one("#planner-evidence-source", Select).display = False
-        self._refresh_planner_operation_options()\n        self._refresh_assessment_stages()\n        self._refresh_planner_tool_options()
+        self._refresh_planner_operation_options()
+        self._refresh_assessment_stages()
+        self._refresh_planner_tool_options()
         self._refresh_tools_catalog()
         self._restore_context()
         # _apply_language performs the initial localized render as well as
