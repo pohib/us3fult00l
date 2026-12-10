@@ -836,17 +836,12 @@ _RU = {
     ),
     "Selected assessment stage": "Выбран этап оценки",
     "Engagement Setup": "Настройка кампании",
-    "External Reconnaissance": "Внешняя разведка",
-    "Vulnerability Research": "Исследование уязвимостей",
     "PoC Engineering": "Разработка PoC",
-    "Initial Access": "Первичный доступ",
-    "Internal Reconnaissance": "Внутренняя разведка",
     "Privilege Escalation Research": "Исследование повышения привилегий",
     "Persistence Research": "Исследование закрепления",
     "Post-Exploitation Research": "Исследование после эксплуатации",
     "Lateral Movement & Pivot Research": "Горизонтальное перемещение и pivot",
     "Cleanup & Recovery": "Очистка и восстановление",
-    "Reporting": "Отчётность",
     (
         "Establish the Project and Engagement, objectives, assessment profile, "
         "operating mode, Scope, impact policy, and starting point."
@@ -942,6 +937,15 @@ _RU = {
     "No Core operation available for this stage": "Для этого этапа пока нет операции Core",
     "Assessment lifecycle": "Жизненный цикл оценки",
     "1 · Assessment stages": "1 · Этапы оценки",
+    "Choose any of the twelve stages. Start where context and evidence permit.": (
+        "Выберите любой из двенадцати этапов. Начинайте там, где есть контекст и доказательства."
+    ),
+    "Select a stage to inspect its workflow, status, and Core operations.": (
+        "Выберите этап, чтобы посмотреть его процесс, статус и операции Core."
+    ),
+    "No Core operation is registered for this stage yet; its dedicated workflow is not implemented.": (
+        "Для этого этапа пока нет операции Core; отдельный рабочий процесс ещё не реализован."
+    ),
 
 }
 _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
@@ -4158,7 +4162,9 @@ class OperatorWorkspaceApp(App[None]):
     def action_show_stages(self) -> None:
         self._show_view("stages")
         self._refresh_assessment_stages()
-\n    def action_show_analyze(self) -> None:
+
+
+    def action_show_analyze(self) -> None:
         self._show_view("analyze")
         self.query_one("#analyze-result", Static).update("")
 
