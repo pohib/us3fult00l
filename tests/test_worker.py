@@ -374,29 +374,72 @@ def test_worker_executes_subfinder_and_persists_domain_observations(monkeypatch)
     assert any(item["name"].endswith(".jsonl") for item in artifacts)
 
 
-def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch):
+def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch) -> None:
     from vre.tools.dnsx import DnsRecordObservation
     from vre.tools.dnsx_execution import DnsxExecutionService
-    project=create_project("Worker dnsx")
-    engagement=create_engagement(project.project_id,"DNS inventory",operating_mode="automated",scope_mode="unscoped")
-    task=create_task(engagement_id=engagement.engagement_id,task_type="external_reconnaissance",
-        target="example.com",action="low_impact_discovery",tool_id="dnsx",
-        idempotency_key="worker-dnsx-001",created_by="worker-test",third_party=False)
-    async def fake_run(self,**kwargs):
-        now=datetime.now(UTC)
-        return SimpleNamespace(process=ProcessResult(exit_code=0,stdout=b'{"host":"example.com","a":["192.0.2.44"]}',stderr=b"",
-            started_at=now,finished_at=now+timedelta(milliseconds=1),duration_seconds=.001),
-            observations=(DnsRecordObservation("example.com",a=("192.0.2.44",),mx=("10 mail.example.com.",)),),
-            parse_error=None,tool_version="1.3.1")
-    monkeypatch.setattr(DnsxExecutionService,"run",fake_run)
-    assert asyncio.run(TaskWorker(WorkerConfig(worker_id="worker-dnsx-test")).run_once(engagement_id=engagement.engagement_id))
-    done=get_task(task.task_id)
-    assert done is not None and done.status is TaskStatus.SUCCEEDED
-    assets=list_assets(engagement.engagement_id)
-    assert any(x["asset"].canonical_value=="192.0.2.44" for x in assets)
-    rels=list_asset_relationships(engagement.engagement_id)
-    dns=[x for x in rels if x.relationship_type=="resolves_to"]
-    assert len(dns)==1 and dns[0].confidence=="unverified"
+
+    project = create_project("Worker dnsx")
+    engagement = create_engagement(
+        project.project_id,
+        "DNS inventory",
+        operating_mode="automated",
+        scope_mode="unscoped",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="external_reconnaissance",
+        target="example.com",
+        action="low_impact_discovery",
+        tool_id="dnsx",
+        idempotency_key="worker-dnsx-001",
+        created_by="worker-test",
+        third_party=False,
+    )
+
+    async def fake_run(self, **kwargs):
+        now = datetime.now(UTC)
+        process = ProcessResult(
+            exit_code=0,
+            stdout=b'{"host":"example.com","a":["192.0.2.44"]}',
+            stderr=b"",
+            started_at=now,
+            finished_at=now + timedelta(milliseconds=1),
+            duration_seconds=0.001,
+        )
+        return SimpleNamespace(
+            process=process,
+            observations=(
+                DnsRecordObservation(
+                    "example.com",
+                    a=("192.0.2.44",),
+                    mx=("10 mail.example.com.",),
+                ),
+            ),
+            parse_error=None,
+            tool_version="1.3.1",
+        )
+
+    monkeypatch.setattr(DnsxExecutionService, "run", fake_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-dnsx-test"))
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id))
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assets = list_assets(engagement.engagement_id)
+    assert any(item["asset"].canonical_value == "192.0.2.44" for item in assets)
+    relationships = list_asset_relationships(engagement.engagement_id)
+    dns_relationships = [
+        item for item in relationships if item.relationship_type == "resolves_to"
+    ]
+    assert len(dns_relationships) == 1
+    assert dns_relationships[0].confidence == "unverified"
+    artifacts = list_task_artifacts(task.task_id)
+    assert {
+        item["name"] for item in artifacts
+    } >= {
+        f"dnsx-{task.task_id}-attempt-1.jsonl",
+        f"dnsx-{task.task_id}-attempt-1.normalized.json",
+    }
 
 
 def test_worker_leaves_unsupported_tool_queued_for_a_future_adapter() -> None:

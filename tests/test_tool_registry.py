@@ -135,7 +135,7 @@ def test_expanded_catalog_covers_major_pentest_domains_without_claiming_adapters
     catalog_only_ids = {
         "nmap", "subfinder", "dnsx", "host-shell", "windows-shell", "nuclei",
         "owasp-zap", "nikto", "sqlmap", "whatweb", "masscan", "trivy", "httpx",
-        "nessus", "openvas", "burp-suite", "grype", "osv-scanner", "dnsx",
+        "nessus", "openvas", "burp-suite", "grype", "osv-scanner",
     }
     assert all(
         item.integration_level == "catalog_only"
