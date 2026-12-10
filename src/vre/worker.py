@@ -379,6 +379,9 @@ class TaskWorker:
                 third_party=third_party,
                 task_id=task.task_id,
                 attempt=task.attempt,
+                ports=task.input.get("ports"),
+                timing=task.input.get("timing", "T2"),
+                retries=task.input.get("retries"),
             )
         else:
             profile_kwargs = {

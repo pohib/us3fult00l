@@ -246,6 +246,9 @@ class NmapExecutionService:
         third_party: bool | None,
         task_id: str | None = None,
         attempt: int = 1,
+        ports: str | None = None,
+        timing: str = "T2",
+        retries: str | None = None,
     ) -> NmapExecutionResult:
         """Backward-compatible entry point for the original quick TCP profile."""
         return await self.run_discovery_profile(
@@ -255,6 +258,9 @@ class NmapExecutionService:
             third_party=third_party,
             task_id=task_id,
             attempt=attempt,
+            ports=ports,
+            timing=timing,
+            retries=retries,
         )
 
     async def run_service_detection(

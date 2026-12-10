@@ -367,3 +367,29 @@ def test_hostname_execution_pins_dns_addresses_and_keeps_scope_on_hostname(monke
     command, context = executions[0]
     assert command.args[-1] == "192.0.2.20,2001:db8::20"
     assert context.target == "scanner.example.test"
+
+
+def test_quick_tcp_wrapper_forwards_custom_scan_options(monkeypatch) -> None:
+    service = NmapExecutionService(actor="profile-test", gate=object())
+    captured = {}
+
+    async def run_profile(**kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(service, "run_discovery_profile", run_profile)
+    asyncio.run(
+        service.run_quick_tcp(
+            engagement_id="12345678-1234-5678-1234-567812345678",
+            target="192.0.2.10",
+            third_party=False,
+            ports="22,443",
+            timing="T4",
+            retries="3",
+        )
+    )
+
+    assert captured["profile"] == "quick_tcp"
+    assert captured["ports"] == "22,443"
+    assert captured["timing"] == "T4"
+    assert captured["retries"] == "3"
