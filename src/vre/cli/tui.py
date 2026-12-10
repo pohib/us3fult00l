@@ -2123,12 +2123,15 @@ class OperatorWorkspaceApp(App[None]):
                         classes="section-title")
                     yield Static(
                         self._tr(
-                            "Choose any of the twelve stages. Start where context and evidence permit."
+                            "Choose any of the twelve stages. "
+                            "Start where context and evidence permit."
                         ),
                         id="stages-intro", classes="view-intro")
                     yield DataTable(id="assessment-stages-table", cursor_type="row")
                     yield Static(
-                        self._tr("Select a stage to inspect its workflow, status, and Core operations."),
+                        self._tr(
+                            "Select a stage to inspect its workflow, status, and Core operations."
+                        ),
                         id="stage-details", classes="view-panel")
                     yield Label(self._tr("Available operations"), id="stage-operation-label",
                         classes="field-label")
