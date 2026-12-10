@@ -716,7 +716,112 @@ _RU = {
     ),
     "Not found on PATH": "Не найден в PATH",
     "No execution adapter": "Адаптер запуска не реализован",
+    "Assessment stages": "Этапы оценки",
+    "Open stage workspace": "Открыть рабочую область этапа",
+    "Open selected operation in Core Planner": "Открыть выбранную операцию в планировщике",
+    "Choose one of the twelve assessment areas. Entry is independent: start wherever the required context and evidence exist.": "Выберите одну из двенадцати областей оценки. Начинать можно с любого этапа, если есть необходимые контекст и доказательства.",
+    "Stage": "Этап", "Status": "Статус", "Available operations": "Доступные операции",
+    "Select a stage to inspect its workflow, current implementation boundary, and available Core operations.": "Выберите этап, чтобы посмотреть его процесс, текущую степень реализации и доступные операции Core.",
+    "No registered Core operations for this stage yet. The stage remains selectable, but its dedicated workflow is not implemented.": "Для этого этапа пока нет зарегистрированных операций Core. Этап доступен для выбора, но отдельный рабочий процесс ещё не реализован.",
+    "Open the stage's related workspace. Existing capabilities remain subject to the active Engagement and its policies.": "Откройте связанную рабочую область. Доступные функции по-прежнему учитывают активную кампанию и её политики.",
+    "Partially implemented": "Реализовано частично",
+    "Not implemented": "Не реализовано",
+    "Documented target": "Описано в документации",
+    "PoC Engine not implemented": "PoC Engine не реализован",
+    "No exploit execution adapter or confirmed Access Context workflow.": "Адаптер эксплуатации и подтверждённый процесс управления контекстом доступа отсутствуют.",
+    "Public PoC references can be researched; authoring, revision history, validation, and repair are not available yet.": "Можно изучать публичные ссылки на PoC; создание, версии, проверка и исправление пока недоступны.",
+    "Use imported evidence and bounded Nmap support; broad autonomous discovery and adapters remain incomplete.": "Используйте импорт доказательств и ограниченный запуск Nmap; полноценная автоматическая разведка и адаптеры ещё не реализованы.",
+    "CVE and selected advisory research are available; complete CWE-first workflows and broad coverage remain incomplete.": "Доступны исследования CVE и отдельных бюллетеней; полноценные CWE-first процессы и широкий охват ещё не реализованы.",
+    "Kubernetes inventory and selected RBAC/audit analysis are available; general session-bound internal reconnaissance is incomplete.": "Доступны импорт Kubernetes и отдельный анализ RBAC/аудита; полноценная внутренняя разведка с привязкой к сессии ещё не реализована.",
+    "Selected Kubernetes RBAC privilege-path analysis is available; host privilege-escalation workflows are incomplete.": "Доступен отдельный анализ путей повышения привилегий Kubernetes RBAC; процессы для хостов ещё не реализованы.",
+    "Asset and evidence views are available, but a dedicated persistence assessment workflow is not implemented.": "Доступны представления активов и доказательств, но отдельный процесс исследования закрепления не реализован.",
+    "Asset and evidence views are available, but session-bound post-exploitation workflows are not implemented.": "Доступны представления активов и доказательств, но процессы постэксплуатации с привязкой к сессии не реализованы.",
+    "Asset and relationship views are available, but validated lateral-movement and pivot workflows are not implemented.": "Доступны представления активов и связей, но проверенные процессы горизонтального перемещения и pivot не реализованы.",
+    "Task history is available; cleanup obligations, restoration execution, and verification are not implemented.": "Доступна история задач; обязательства по очистке, восстановление и проверка результата не реализованы.",
+    "Engagement-linked reports and history are available; complete lifecycle coverage reporting remains in progress.": "Доступны отчёты и история кампании; полноценная отчётность по покрытию всего жизненного цикла ещё в разработке.",
+    "Select an active Engagement before opening this stage workspace.": "Перед открытием этой рабочей области выберите активную кампанию.",
+    "Select an active Engagement before planning this stage.": "Перед планированием этого этапа выберите активную кампанию.",
+    "Selected assessment stage": "Выбран этап оценки",
+    "Assessment lifecycle": "Жизненный цикл оценки",
+    "1 · Assessment stages": "1 · Этапы оценки",
+    "Assessment stages": "Этапы оценки",
 }
+_ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
+    {
+        "stage_id": "engagement_setup", "title": "Engagement Setup",
+        "summary": "Establish the Project and Engagement, objectives, assessment profile, operating mode, Scope, impact policy, and starting point.",
+        "status": "Partially implemented", "note": "Persistent Project/Engagement setup and policy foundations exist; complete campaign setup coverage is still in progress.",
+        "workspace": "engagements", "operations": (),
+    },
+    {
+        "stage_id": "external_reconnaissance", "title": "External Reconnaissance",
+        "summary": "Collect passive and permitted active observations, import scanner results, enumerate services and endpoints, and track coverage gaps.",
+        "status": "Partially implemented", "note": "Use imported evidence and bounded Nmap support; broad autonomous discovery and adapters remain incomplete.",
+        "workspace": "analyze", "operations": ("network.service_inventory", "web.endpoint_inventory", "source.sbom_import"),
+    },
+    {
+        "stage_id": "vulnerability_research", "title": "Vulnerability Research",
+        "summary": "Correlate assets, components, versions, CVE/CWE hypotheses, advisories, applicability evidence, and confidence.",
+        "status": "Partially implemented", "note": "CVE and selected advisory research are available; complete CWE-first workflows and broad coverage remain incomplete.",
+        "workspace": "findings", "operations": ("source.dependency_review", "source.code_review"),
+    },
+    {
+        "stage_id": "poc_engineering", "title": "PoC Engineering",
+        "summary": "Discover and review public PoCs, author diagnostic or exploit PoCs, manage revisions, validate, repair, and retain provenance.",
+        "status": "PoC Engine not implemented", "note": "Public PoC references can be researched; authoring, revision history, validation, and repair are not available yet.",
+        "workspace": "kb", "operations": (),
+    },
+    {
+        "stage_id": "initial_access", "title": "Initial Access",
+        "summary": "Review an access hypothesis, validate prerequisites and policy, select a PoC revision, and record only evidence-backed outcomes.",
+        "status": "Not implemented", "note": "No exploit execution adapter or confirmed Access Context workflow.",
+        "workspace": "tasks", "operations": (),
+    },
+    {
+        "stage_id": "internal_reconnaissance", "title": "Internal Reconnaissance",
+        "summary": "Review internal assets, services, identities, network context, Kubernetes inventory, RBAC, and audit evidence.",
+        "status": "Partially implemented", "note": "Kubernetes inventory and selected RBAC/audit analysis are available; general session-bound internal reconnaissance is incomplete.",
+        "workspace": "inventory", "operations": ("kubernetes.inventory_import", "kubernetes.audit_import", "kubernetes.rbac_path_review", "kubernetes.workload_snapshot_import", "kubernetes.workload_change_review"),
+    },
+    {
+        "stage_id": "privilege_escalation_research", "title": "Privilege Escalation Research",
+        "summary": "Inspect identity and privilege evidence, build candidate paths, and distinguish hypotheses from verified privilege transitions.",
+        "status": "Partially implemented", "note": "Selected Kubernetes RBAC privilege-path analysis is available; host privilege-escalation workflows are incomplete.",
+        "workspace": "inventory", "operations": ("kubernetes.rbac_path_review",),
+    },
+    {
+        "stage_id": "persistence_research", "title": "Persistence Research",
+        "summary": "Assess persistence mechanisms, ownership, changes, defensive controls, and restoration obligations.",
+        "status": "Not implemented", "note": "Asset and evidence views are available, but a dedicated persistence assessment workflow is not implemented.",
+        "workspace": "assets", "operations": (),
+    },
+    {
+        "stage_id": "post_exploitation_research", "title": "Post-Exploitation Research",
+        "summary": "Assess effective access, reachable resources, and impact with minimal, attributable evidence collection.",
+        "status": "Not implemented", "note": "Asset and evidence views are available, but session-bound post-exploitation workflows are not implemented.",
+        "workspace": "assets", "operations": (),
+    },
+    {
+        "stage_id": "lateral_movement_pivot_research", "title": "Lateral Movement & Pivot Research",
+        "summary": "Analyze trust relationships, candidate paths, vantage changes, and independently verified access transitions.",
+        "status": "Not implemented", "note": "Asset and relationship views are available, but validated lateral-movement and pivot workflows are not implemented.",
+        "workspace": "assets", "operations": (),
+    },
+    {
+        "stage_id": "cleanup_recovery", "title": "Cleanup & Recovery",
+        "summary": "Track temporary artifacts, restoration procedures, residual state, and independently verified cleanup results.",
+        "status": "Not implemented", "note": "Task history is available; cleanup obligations, restoration execution, and verification are not implemented.",
+        "workspace": "tasks", "operations": (),
+    },
+    {
+        "stage_id": "reporting", "title": "Reporting",
+        "summary": "Produce engagement-linked reports with findings, evidence lineage, limitations, unassessed areas, and coverage gaps.",
+        "status": "Partially implemented", "note": "Engagement-linked reports and history are available; complete lifecycle coverage reporting remains in progress.",
+        "workspace": "reports", "operations": (),
+    },
+)
+
+
 class OperatorWorkspaceApp(App[None]):
     """Native terminal workspace; workflows are migrated screen by screen."""
 
@@ -991,7 +1096,7 @@ class OperatorWorkspaceApp(App[None]):
         background: #7D293A 14%;
     }
 
-    #dashboard-view, #analyze-view, #projects-view, #engagements-view,
+    #dashboard-view, #stages-view, #analyze-view, #projects-view, #engagements-view,
     #scope-view, #assets-view, #findings-view, #recommendations-view,
     #inventory-view, #planner-view, #tasks-view, #tools-view, #settings-view,
     #reports-view, #timeline-view, #kb-view, #diagnostics-view, #adapters-view,
@@ -1053,7 +1158,7 @@ class OperatorWorkspaceApp(App[None]):
     }
     #tasks-events-title, #tasks-artifacts-title { margin-top: 1; }
 
-    #planner-history-table, #tools-table { min-height: 8; max-height: 12; }
+    #planner-history-table, #tools-table { min-height: 8; max-height: 12; }\n    #assessment-stages-table { height: 15; min-height: 10; max-height: 18; }
     #reports-table, #timeline-table, #kb-table, #diagnostics-table, #adapters-table {
         height: auto;
         min-height: 6;
@@ -1082,6 +1187,7 @@ class OperatorWorkspaceApp(App[None]):
     BINDINGS = [
         ("q", "quit", "Quit"),
         ("d", "show_dashboard", "Dashboard"),
+        ("g", "show_stages", "Assessment stages"),
         ("p", "show_projects", "Projects"),
         ("e", "show_engagements", "Engagements"),
         ("k", "show_inventory", "Container & Kubernetes"),
@@ -1323,6 +1429,7 @@ class OperatorWorkspaceApp(App[None]):
         self.pending_operation_plan: dict[str, Any] | None = None
         self.pending_operation_request: dict[str, Any] = {}
         self._configured_operation_id: str | None = None
+        self.selected_assessment_stage_id = "external_reconnaissance"
         self.selected_operation_plan_id: str | None = None
         self.selected_tool_id: str | None = None
         self._planner_artifacts: list[dict[str, Any]] = []
@@ -1643,6 +1750,7 @@ class OperatorWorkspaceApp(App[None]):
             with Vertical(id="sidebar"):
                 yield Label("APTT", classes="section-title")
                 yield Button(self._tr("Dashboard"), id="nav-dashboard", variant="primary")
+                yield Button(self._tr("Assessment stages"), id="nav-stages")
                 yield Button(self._tr("Projects"), id="nav-projects")
                 yield Button(self._tr("Analyze"), id="nav-analyze")
                 yield Button(self._tr("Engagements"), id="nav-engagements")
@@ -1694,6 +1802,26 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(self._tr("2 · Campaigns"), id="dashboard-engagements")
                         yield Button(self._tr("3 · Core Planner"), id="dashboard-planner")
                         yield Button(self._tr("4 · Tasks"), id="dashboard-tasks")
+                        yield Button(self._tr("1 · Assessment stages"), id="dashboard-stages")
+                with Vertical(id="stages-view", classes="hidden"):
+                    yield Label(self._tr("Assessment lifecycle"), id="stages-title",
+                        classes="section-title")
+                    yield Static(
+                        self._tr("Choose one of the twelve assessment areas. Entry is independent: start wherever the required context and evidence exist."),
+                        id="stages-intro", classes="view-intro")
+                    yield DataTable(id="assessment-stages-table", cursor_type="row")
+                    yield Static(self._tr("Select a stage to inspect its workflow, current implementation boundary, and available Core operations."),
+                        id="stage-details", classes="view-panel")
+                    yield Label(self._tr("Available operations"), id="stage-operation-label",
+                        classes="field-label")
+                    yield Select([], allow_blank=True,
+                        prompt=self._tr("No Core operation available for this stage"),
+                        id="stage-operation")
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(self._tr("Open stage workspace"), id="stage-open",
+                            variant="primary")
+                        yield Button(self._tr("Open selected operation in Core Planner"),
+                            id="stage-open-planner", disabled=True)
                 with Vertical(id="analyze-view", classes="hidden"):
                     yield Label(
                         self._tr("Analyze scanner output"),
@@ -2656,8 +2784,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#k8s-history-table", DataTable).add_columns(
             "Cluster", "Created", "Capture window", "Analyzer", "Operator"
         )
-        self.query_one("#planner-history-table", DataTable).add_columns(
-            "Created", "Operation", "Entry point", "Status", "SHA-256"
+        self.query_one("#assessment-stages-table", DataTable).add_columns(\n            self._tr("Stage"), self._tr("Status"), self._tr("Available operations")\n        )\n        self.query_one("#planner-history-table", DataTable).add_columns(\n            "Created", "Operation", "Entry point", "Status", "SHA-256"
         )
         self.query_one("#tools-table", DataTable).add_columns(
             "Tool", "Integration", "Execution", "Domains", "Platforms"
@@ -2680,8 +2807,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#planner-evidence-category", Select).display = False
         self.query_one("#planner-evidence-source-label", Label).display = False
         self.query_one("#planner-evidence-source", Select).display = False
-        self._refresh_planner_operation_options()
-        self._refresh_planner_tool_options()
+        self._refresh_planner_operation_options()\n        self._refresh_assessment_stages()\n        self._refresh_planner_tool_options()
         self._refresh_tools_catalog()
         self._restore_context()
         # _apply_language performs the initial localized render as well as
@@ -2889,6 +3015,113 @@ class OperatorWorkspaceApp(App[None]):
         if self.query_one("#engagements-view").display:
             self._refresh_stealth_history()
         self._set_notice(f"{self._tr('Selected engagement')}: {selected.engagement.name}")
+
+    def _refresh_assessment_stages(self) -> None:
+        table = self.query_one("#assessment-stages-table", DataTable)
+        table.clear(columns=True)
+        table.add_columns(
+            self._tr("Stage"), self._tr("Status"), self._tr("Available operations")
+        )
+        operations = {str(item["operation_id"]): item for item in self.operation_loader()}
+        for index, stage in enumerate(_ASSESSMENT_STAGES, start=1):
+            available = [
+                operations[operation_id]["title"]
+                for operation_id in stage["operations"]
+                if operation_id in operations
+            ]
+            table.add_row(
+                f"{index:02d} · {self._tr(stage['title'])}",
+                self._tr(stage["status"]),
+                ", ".join(self._tr(str(title)) for title in available)
+                if available else "—",
+                key=stage["stage_id"],
+            )
+        if not any(item["stage_id"] == self.selected_assessment_stage_id
+                   for item in _ASSESSMENT_STAGES):
+            self.selected_assessment_stage_id = "external_reconnaissance"
+        self._render_assessment_stage()
+
+    def _select_assessment_stage(self, stage_id: str) -> None:
+        if not any(item["stage_id"] == stage_id for item in _ASSESSMENT_STAGES):
+            return
+        self.selected_assessment_stage_id = stage_id
+        self._render_assessment_stage()
+        self._set_notice(
+            f"{self._tr('Selected assessment stage')}: "
+            f"{self._tr(next(item['title'] for item in _ASSESSMENT_STAGES
+                              if item['stage_id'] == stage_id))}"
+        )
+
+    def _render_assessment_stage(self) -> None:
+        stage = next(
+            item for item in _ASSESSMENT_STAGES
+            if item["stage_id"] == self.selected_assessment_stage_id
+        )
+        operation_index = {
+            str(item["operation_id"]): item for item in self.operation_loader()
+        }
+        available = [
+            operation_index[operation_id]
+            for operation_id in stage["operations"]
+            if operation_id in operation_index
+        ]
+        detail = (
+            f"{self._tr(stage['title'])}\n"
+            f"{self._tr(stage['summary'])}\n\n"
+            f"{self._tr('Status')}: {self._tr(stage['status'])}\n"
+            f"{self._tr(stage['note'])}"
+        )
+        if available:
+            detail += "\n\n" + self._tr("Available operations") + ":\n" + "\n".join(
+                f"• {self._tr(str(item['title']))} — {item['operation_id']}"
+                for item in available
+            )
+        else:
+            detail += "\n\n" + self._tr(
+                "No registered Core operations for this stage yet. The stage remains selectable, but its dedicated workflow is not implemented."
+            )
+        self.query_one("#stage-details", Static).update(detail)
+        self._set_select_options_preserving_value(
+            self.query_one("#stage-operation", Select),
+            [
+                (self._tr(str(item["title"])), str(item["operation_id"]))
+                for item in available
+            ],
+        )
+        self.query_one("#stage-open-planner", Button).disabled = not available
+
+    def _open_selected_stage_workspace(self) -> None:
+        stage = next(
+            item for item in _ASSESSMENT_STAGES
+            if item["stage_id"] == self.selected_assessment_stage_id
+        )
+        view = str(stage["workspace"])
+        if view in {"findings", "tasks", "inventory", "assets", "reports"}:
+            if self._active_engagement_id() is None:
+                self._set_notice(self._tr(
+                    "Select an active Engagement before opening this stage workspace."
+                ))
+                self.action_show_engagements()
+                return
+        action = getattr(self, f"action_show_{view}")
+        action()
+        self._set_notice(
+            f"{self._tr(stage['title'])}: {self._tr(stage['note'])}"
+        )
+
+    def _open_selected_stage_operation(self) -> None:
+        operation_id = self.query_one("#stage-operation", Select).value
+        if operation_id in (None, Select.NULL):
+            return
+        if self._active_engagement_id() is None:
+            self._set_notice(self._tr(
+                "Select an active Engagement before planning this stage."
+            ))
+            self.action_show_engagements()
+            return
+        self.query_one("#planner-operation", Select).value = str(operation_id)
+        self._configure_planner_operation()
+        self.action_show_planner()
 
     def _refresh_planner_operation_options(self) -> None:
         operations = self.operation_loader()
@@ -3566,6 +3799,7 @@ class OperatorWorkspaceApp(App[None]):
     def _show_view(self, view: str) -> None:
         views = {
             "dashboard": "#dashboard-view",
+            "stages": "#stages-view",
             "analyze": "#analyze-view",
             "projects": "#projects-view",
             "engagements": "#engagements-view",
@@ -3596,7 +3830,10 @@ class OperatorWorkspaceApp(App[None]):
         self._show_view("dashboard")
         self._refresh_dashboard()
 
-    def action_show_analyze(self) -> None:
+    def action_show_stages(self) -> None:
+        self._show_view("stages")
+        self._refresh_assessment_stages()
+\n    def action_show_analyze(self) -> None:
         self._show_view("analyze")
         self.query_one("#analyze-result", Static).update("")
 
@@ -4386,8 +4623,7 @@ class OperatorWorkspaceApp(App[None]):
         self.title = self._tr("APTT Operator Workspace")
         self.sub_title = self._tr("Assessment operations")
         labels = {
-            "nav-dashboard": "Dashboard", "nav-projects": "Projects",
-            "nav-engagements": "Engagements", "nav-scope": "Scope",
+            "nav-dashboard": "Dashboard", "nav-stages": "Assessment stages",\n            "nav-projects": "Projects",\n            "nav-engagements": "Engagements", "nav-scope": "Scope",
             "nav-assets": "Assets & Evidence", "nav-findings": "Findings",
             "nav-planner": "Core Planner", "nav-tasks": "Tasks",
             "nav-tools": "Tools", "nav-reports": "Reports & History",
@@ -4413,8 +4649,7 @@ class OperatorWorkspaceApp(App[None]):
             "asset-relationship-save": "Save relationship", "asset-relationship-cancel": "Cancel",
             "finding-update": "Update finding",
             "recommendation-update": "Update recommendation",
-            "project-new": "＋ New project",
-            "project-archive": "Archive active project",
+            "dashboard-stages": "1 · Assessment stages",\n            "stage-open": "Open stage workspace",\n            "stage-open-planner": "Open selected operation in Core Planner",\n            "project-new": "＋ New project",\n            "project-archive": "Archive active project",
             "project-edit": "Edit active project",
             "project-save": "Save project" if self.editing_project_id else "Create project",
             "project-cancel": "Cancel", "engagement-new": "＋ New engagement",
@@ -4440,8 +4675,7 @@ class OperatorWorkspaceApp(App[None]):
             button = self.query_one(f"#{widget_id}", Button)
             button.label = self._tr(label)
             button.variant = "primary" if self.language == language else "default"
-        self.query_one("#dashboard-title", Label).update(self._tr("Operator Dashboard"))
-        self.query_one("#projects-title", Label).update(self._tr("Projects"))
+        self.query_one("#dashboard-title", Label).update(self._tr("Operator Dashboard"))\n        self.query_one("#stages-title", Label).update(self._tr("Assessment lifecycle"))\n        self.query_one("#stage-operation-label", Label).update(self._tr("Available operations"))\n        self.query_one("#projects-title", Label).update(self._tr("Projects"))
         self.query_one("#engagements-title", Label).update(self._tr("Engagements"))
         self.query_one("#settings-title", Label).update(self._tr("Settings"))
         self.query_one("#reports-title", Label).update(self._tr("Reports & History"))
@@ -4801,6 +5035,7 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_projects()
         self._refresh_engagements()
         self._refresh_dashboard()
+        self._refresh_assessment_stages()
         if self.query_one("#reports-view").display:
             self._refresh_reports()
         if self.query_one("#timeline-view").display:
@@ -4887,6 +5122,14 @@ class OperatorWorkspaceApp(App[None]):
             self._change_language("en")
         elif button_id == "language-ru":
             self._change_language("ru")
+        elif button_id == "dashboard-stages":
+            self.action_show_stages()
+        elif button_id == "nav-stages":
+            self.action_show_stages()
+        elif button_id == "stage-open":
+            self._open_selected_stage_workspace()
+        elif button_id == "stage-open-planner":
+            self._open_selected_stage_operation()
         elif button_id == "dashboard-projects":
             self.action_show_projects()
         elif button_id == "dashboard-engagements":
