@@ -274,9 +274,7 @@ def test_cwe_hypothesis_uses_general_domain_for_cross_domain_evidence() -> None:
         item for item in reversed_hypotheses if item.cwe_id == "CWE-798"
     )
     assert reversed_hypothesis.domain == hypothesis.domain
-    assert set(reversed_hypothesis.evidence_provenance) == set(
-        hypothesis.evidence_provenance
-    )
+    assert reversed_hypothesis.evidence_provenance == hypothesis.evidence_provenance
 
 
 def test_cwe_hypothesis_retains_specific_domain_for_same_domain_evidence() -> None:

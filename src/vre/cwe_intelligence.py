@@ -992,7 +992,7 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
         hypotheses.append(
             CweHypothesis(
                 rule.cwe_id, rule.label, rule.kb_ref, rule.missing, rule.guidance,
-                confidence="low", evidence_provenance=tuple(provenance),
+                confidence="low", evidence_provenance=tuple(sorted(provenance)),
                 domain=domain,
                 preconditions=(
                     "The finding must refer to the active component and execution path.",
