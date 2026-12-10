@@ -252,3 +252,98 @@ def test_cwe_asset_resolution_requires_one_exact_engagement_identity():
 
     absent = _resolve_cwe_asset_context("192.0.2.161:443/api/items", assets)
     assert absent["status"] == "not_in_inventory"
+
+
+
+def test_cwe_asset_resolution_exposes_httpx_serving_relationships_without_binding():
+    from vre.core.planner import _resolve_cwe_asset_context
+
+    assets = [
+        {
+            "asset": {
+                "asset_id": "asset-ip",
+                "asset_type": "ip_address",
+                "canonical_value": "192.0.2.160",
+            },
+        },
+        {
+            "asset": {
+                "asset_id": "asset-url",
+                "asset_type": "url",
+                "canonical_value": "https://api.example.test/v1/items",
+            },
+        },
+    ]
+    relationship = {
+        "source_asset_id": "asset-ip",
+        "target_asset_id": "asset-url",
+        "relationship_type": "serves_application",
+        "confidence": "unverified",
+        "source": "httpx",
+        "source_ref": "httpx-task-artifact",
+        "evidence": {
+            "endpoint_ip": "192.0.2.160",
+            "requested_url": "https://api.example.test/v1/items",
+            "inference": False,
+        },
+    }
+
+    url_context = _resolve_cwe_asset_context(
+        "api.example.test:443/v1/items", assets, [relationship]
+    )
+    assert url_context["status"] == "resolved"
+    assert url_context["asset"]["asset_id"] == "asset-url"
+    assert url_context["target_binding"] is False
+    assert url_context["related_assets"] == [{
+        "asset_id": "asset-ip",
+        "asset_type": "ip_address",
+        "canonical_value": "192.0.2.160",
+        "role": "serving_endpoint",
+        "relationship_type": "serves_application",
+        "confidence": "unverified",
+        "source": "httpx",
+        "source_ref": "httpx-task-artifact",
+        "evidence": relationship["evidence"],
+    }]
+
+    ip_context = _resolve_cwe_asset_context(
+        "192.0.2.160:443/v1/items", assets, [relationship]
+    )
+    assert ip_context["status"] == "resolved"
+    assert ip_context["asset"]["asset_id"] == "asset-ip"
+    assert ip_context["related_assets"][0]["asset_id"] == "asset-url"
+    assert ip_context["related_assets"][0]["role"] == "served_application"
+    assert ip_context["target_binding"] is False
+
+
+def test_cwe_asset_resolution_ignores_unrelated_and_wrong_direction_relationships():
+    from vre.core.planner import _resolve_cwe_asset_context
+
+    assets = [{
+        "asset": {
+            "asset_id": "asset-url",
+            "asset_type": "url",
+            "canonical_value": "https://api.example.test/v1/items",
+        },
+    }, {
+        "asset": {
+            "asset_id": "asset-other",
+            "asset_type": "url",
+            "canonical_value": "https://other.example.test/",
+        },
+    }]
+    resolution = _resolve_cwe_asset_context(
+        "api.example.test:443/v1/items",
+        assets,
+        [{
+            "source_asset_id": "asset-url",
+            "target_asset_id": "asset-other",
+            "relationship_type": "serves_application",
+        }, {
+            "source_asset_id": "asset-other",
+            "target_asset_id": "asset-url",
+            "relationship_type": "unrelated",
+        }],
+    )
+    assert resolution["status"] == "resolved"
+    assert resolution["related_assets"] == []

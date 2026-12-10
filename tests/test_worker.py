@@ -13,9 +13,9 @@ from vre.storage import (
     create_task,
     get_report,
     get_task,
-    list_assets,
     list_asset_observations,
     list_asset_relationships,
+    list_assets,
     list_task_artifacts,
     list_task_events,
     set_engagement_status,
@@ -1087,7 +1087,10 @@ def test_worker_executes_httpx_and_persists_unverified_url_observations(monkeypa
     assert len(relationships) == 2
     assert {
         (
-            next(name for name, asset in ip_assets.items() if asset.asset_id == rel.source_asset_id),
+            next(
+                name for name, asset in ip_assets.items()
+                if asset.asset_id == rel.source_asset_id
+            ),
             rel.target_asset_id,
             rel.relationship_type,
             rel.confidence,
