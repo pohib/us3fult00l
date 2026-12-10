@@ -112,6 +112,87 @@ def test_worker_dispatches_top_udp_profile_through_scope_checked_service(monkeyp
     }]
 
 
+def test_worker_caps_top_tcp_service_detection_at_100_ports(monkeypatch) -> None:
+    project = create_project("Worker top TCP profile")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker top TCP engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.92",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-top-tcp-001",
+        created_by="worker-test",
+        input_data={"profile": "top_tcp", "enrich": False},
+        third_party=False,
+    )
+    services = [
+        ServiceFingerprint(
+            host=task.target,
+            port=port,
+            protocol="tcp",
+            service="unknown",
+            source="nmap_xml",
+        )
+        for port in range(1, 102)
+    ]
+    requested_ports = []
+
+    async def fake_profile(
+        self, *, engagement_id, target, profile, third_party, task_id=None, attempt=1
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun />",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml",
+                source_name="top-tcp.xml",
+                services=services,
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    async def fake_service_detection(
+        self, *, engagement_id, target, ports, third_party, task_id, attempt=1
+    ):
+        requested_ports.extend(ports)
+        return SimpleNamespace(
+            process=None,
+            parsed=None,
+            parse_error=None,
+            denied_ports=(),
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_discovery_profile", fake_profile)
+    monkeypatch.setattr(
+        NmapExecutionService, "run_service_detection", fake_service_detection
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-top-tcp-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert requested_ports == list(range(1, 101))
+    report = get_report(completed.result["report_id"])
+    assert report is not None
+    assert any("limited to the first 100" in warning for warning in report.warnings)
+
+
 def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypatch) -> None:
     engagement, task = _queued_nmap_task()
     raw_xml = b"<nmaprun><host /></nmaprun>"
