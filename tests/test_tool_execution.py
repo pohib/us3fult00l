@@ -134,6 +134,48 @@ def test_nmap_execution_service_preflights_before_executor(monkeypatch) -> None:
     assert result.task_id == recorded[0][2]
 
 
+def test_combined_tcp_udp_preflights_and_revalidates_each_protocol(monkeypatch) -> None:
+    engagement_id = str(uuid4())
+    recorded = []
+    gate = RecordingGate()
+
+    def record(request, *, created_by, task_id=None):
+        recorded.append(request.protocol)
+        return _decision(engagement_id, request.target, allowed=True)
+
+    monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
+    result = asyncio.run(
+        NmapExecutionService(actor="operator", gate=gate, adapter=FakeNmapAdapter()).run_discovery_profile(
+            engagement_id=engagement_id, target="192.0.2.15", profile="tcp_udp", third_party=False
+        )
+    )
+    assert recorded == ["tcp", "udp"]
+    assert [item.protocol for item in gate.contexts] == ["tcp", "udp"]
+    assert result.process.exit_code == 0
+    assert [item.protocol for item in result.preflight_decisions] == ["tcp", "udp"]
+
+
+def test_combined_tcp_udp_runs_only_protocol_with_scope_permission(monkeypatch) -> None:
+    engagement_id = str(uuid4())
+    gate = RecordingGate()
+    recorded = []
+
+    def record(request, *, created_by, task_id=None):
+        recorded.append(request.protocol)
+        return _decision(engagement_id, request.target, allowed=request.protocol == "udp")
+
+    monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
+    result = asyncio.run(
+        NmapExecutionService(actor="operator", gate=gate, adapter=FakeNmapAdapter()).run_discovery_profile(
+            engagement_id=engagement_id, target="192.0.2.15", profile="tcp_udp", third_party=False
+        )
+    )
+    assert recorded == ["tcp", "udp"]
+    assert len(gate.contexts) == 1
+    assert gate.contexts[0].protocol == "udp"
+    assert result.process.exit_code == 0
+
+
 def test_nmap_execution_service_does_not_execute_denied_target(monkeypatch) -> None:
     engagement_id = str(uuid4())
     recorded = False

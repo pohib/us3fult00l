@@ -100,14 +100,24 @@ class NmapAdapter:
                 "--max-retries", "1", "-p",
                 "53,67,68,69,123,137,138,161,162,389,500,514,520,623,631,1434,1900,4500,5353,11211",
             ),
+            "tcp_udp": ("-sT", "-sU", "-T2", "--top-ports", "100"),
         }
         if not isinstance(profile, str) or profile not in profile_args:
             raise ValueError(
                 "Supported Nmap discovery profiles are quick_tcp, top_tcp, "
-                "syn_tcp, full_tcp, os_detection, nse, top_udp, and common_udp."
+                "syn_tcp, full_tcp, os_detection, nse, top_udp, common_udp, and tcp_udp."
             )
         normalized_target = self.normalize_target(target)
         profile_options = profile_args[profile]
+        if profile == "tcp_udp":
+            protocols = options.get("protocols", "tcp,udp")
+            selected = protocols.split(",") if isinstance(protocols, str) else []
+            if not selected or any(item not in {"tcp", "udp"} for item in selected) or len(set(selected)) != len(selected):
+                raise ValueError("Combined Nmap protocols must be tcp, udp, or tcp,udp.")
+            profile_options = tuple(
+                flag for protocol, flag in (("tcp", "-sT"), ("udp", "-sU"))
+                if protocol in selected
+            ) + ("-T2", "--top-ports", "100")
         ports = options.get("ports")
         if ports is not None:
             if (
