@@ -197,3 +197,26 @@ def test_wireless_and_crypto_scans_map_only_explicit_weak_algorithm_evidence() -
     assert [item.cwe_id for item in bluetooth] == ["CWE-327"]
     assert [item.cwe_id for item in key_size] == ["CWE-326"]
     assert generic == []
+
+
+def test_cwe_hypothesis_domain_is_bound_to_its_matching_finding() -> None:
+    from vre.cwe_intelligence import infer_cwe_hypotheses
+
+    hypotheses = infer_cwe_hypotheses([
+        Finding(
+            source="bluetooth_audit",
+            finding_id="bt-domain-0001",
+            title="Bluetooth uses legacy pairing encryption",
+            host="192.0.2.130",
+        ),
+        Finding(
+            source="tls_audit",
+            finding_id="tls-domain-0001",
+            title="TLS certificate verification disabled",
+            host="192.0.2.131",
+        ),
+    ])
+    by_cwe = {item.cwe_id: item for item in hypotheses}
+
+    assert by_cwe["CWE-327"].domain == "wireless"
+    assert by_cwe["CWE-295"].domain == "network"

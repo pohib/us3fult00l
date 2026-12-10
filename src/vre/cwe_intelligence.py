@@ -906,7 +906,14 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
             )
             if not matched_fields:
                 continue
-            entry = candidates.setdefault(rule.cwe_id, {"rule": rule, "provenance": []})
+            entry = candidates.setdefault(
+                rule.cwe_id,
+                {
+                    "rule": rule,
+                    "provenance": [],
+                    "domain": classify_cwe_domain(rule.cwe_id, finding.source),
+                },
+            )
             provenance = entry["provenance"]
             assert isinstance(provenance, list)
             details = [f"source={finding.source}"]
@@ -928,21 +935,21 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
         entry = candidates[cwe_id]
         rule = entry["rule"]
         provenance = entry["provenance"]
+        domain = entry["domain"]
         assert isinstance(rule, _Rule)
         assert isinstance(provenance, list)
+        assert isinstance(domain, str)
         hypotheses.append(
             CweHypothesis(
                 rule.cwe_id, rule.label, rule.kb_ref, rule.missing, rule.guidance,
                 confidence="low", evidence_provenance=tuple(provenance),
-                domain=classify_cwe_domain(rule.cwe_id, finding.source),
+                domain=domain,
                 preconditions=(
                     "The finding must refer to the active component and execution path.",
                     "The required attacker capability and environmental prerequisites must be established.",
                 ),
                 alternative_explanations=tuple(
-                    alternative_explanations_for_domain(
-                        classify_cwe_domain(rule.cwe_id, finding.source)
-                    )
+                    alternative_explanations_for_domain(domain)
                 ),
             )
         )
