@@ -531,6 +531,9 @@ _RU = {
     "OS detection · TCP fingerprint": "Определение ОС · TCP fingerprint",
     "NSE · default and safe scripts": "NSE · скрипты default и safe",
     "NSE script selector (comma-separated)": "Список NSE-скриптов (через запятую)",
+    "Port selection (optional, e.g. 22,80,443 or 1-1024)": (
+        "Порты (необязательно, например 22,80,443 или 1-1024)"
+    ),
     "Top UDP · 100 common ports": "Основные UDP · 100 распространённых портов",
     "Target IP address": "IP-адрес цели", "Operator": "Оператор",
     "Create Nmap Task": "Создать задачу Nmap",
@@ -3038,6 +3041,12 @@ class OperatorWorkspaceApp(App[None]):
                         placeholder=self._tr("NSE script selector (comma-separated)"),
                         id="tools-nmap-scripts",
                     )
+                    yield Input(
+                        placeholder=self._tr(
+                            "Port selection (optional, e.g. 22,80,443 or 1-1024)"
+                        ),
+                        id="tools-nmap-ports",
+                    )
                     yield Input(placeholder=self._tr("Target IP address"), id="tools-target")
                     yield Input(
                         value="operator", placeholder=self._tr("Operator"), id="tools-actor"
@@ -4366,6 +4375,7 @@ class OperatorWorkspaceApp(App[None]):
         third_party = self.query_one("#tools-third-party", Select).value
         profile = str(self.query_one("#tools-nmap-profile", Select).value)
         scripts = self.query_one("#tools-nmap-scripts", Input).value.strip()
+        ports = self.query_one("#tools-nmap-ports", Input).value.strip()
         if not target or not actor:
             self._set_notice(self._tr("Target IP and operator are required."))
             return
@@ -4384,6 +4394,9 @@ class OperatorWorkspaceApp(App[None]):
                 scripts = scripts or "default,safe"
                 task_input["scripts"] = scripts
                 command_options["scripts"] = scripts
+            if ports:
+                task_input["ports"] = ports
+                command_options["ports"] = ports
             adapter.build_command(
                 target=normalized_target, options=command_options
             )
@@ -5451,6 +5464,9 @@ class OperatorWorkspaceApp(App[None]):
             "tools-search": "Search tool, ID, domain, action or platform",
             "tools-target": "Target IP address",
             "tools-nmap-scripts": "NSE script selector (comma-separated)",
+            "tools-nmap-ports": (
+                "Port selection (optional, e.g. 22,80,443 or 1-1024)"
+            ),
             "tools-actor": "Operator",
         }.items():
             self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)

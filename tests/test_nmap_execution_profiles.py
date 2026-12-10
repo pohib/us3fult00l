@@ -73,6 +73,8 @@ def test_top_udp_execution_uses_udp_scope_and_expected_argv(monkeypatch) -> None
     command, context = executions[0]
     assert command.args == (
         "-sU",
+        "-sV",
+        "--version-light",
         "-T2",
         "--max-retries",
         "2",

@@ -18,6 +18,7 @@ from vre.tools.registry import ToolCapability, create_default_tool_registry
 
 _HOST_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 _NSE_SELECTOR = re.compile(r"^[a-z0-9][a-z0-9_.-]*(?:,[a-z0-9][a-z0-9_.-]*)*$")
+_PORT_SELECTOR = re.compile(r"^[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*$")
 
 
 class NmapAdapter:
@@ -90,7 +91,10 @@ class NmapAdapter:
             "full_tcp": ("-sT", "-T2", "-p-"),
             "os_detection": ("-sS", "-T2", "--top-ports", "1000", "-O"),
             "nse": ("-sT", "-T2", "--top-ports", "1000", "--script"),
-            "top_udp": ("-sU", "-T2", "--max-retries", "2", "--top-ports", "100"),
+            "top_udp": (
+                "-sU", "-sV", "--version-light", "-T2",
+                "--max-retries", "2", "--top-ports", "100",
+            ),
         }
         if not isinstance(profile, str) or profile not in profile_args:
             raise ValueError(
@@ -106,6 +110,39 @@ class NmapAdapter:
                 "execution is unavailable until DNS and network ranges are Scope-bound."
             ) from exc
         profile_options = profile_args[profile]
+        ports = options.get("ports")
+        if ports is not None:
+            if (
+                not isinstance(ports, str)
+                or len(ports) > 1024
+                or not _PORT_SELECTOR.fullmatch(ports)
+            ):
+                raise ValueError(
+                    "Nmap ports must be comma-separated numbers or ranges from 1 to 65535."
+                )
+            parsed_ranges = []
+            for part in ports.split(","):
+                bounds = part.split("-", maxsplit=1)
+                start, end = int(bounds[0]), int(bounds[-1])
+                if not 1 <= start <= end <= 65535:
+                    raise ValueError(
+                        "Nmap port ranges must be ordered and between 1 and 65535."
+                    )
+                parsed_ranges.append((start, end))
+            parsed_ranges.sort()
+            if any(
+                current[0] <= previous[1]
+                for previous, current in zip(parsed_ranges, parsed_ranges[1:])
+            ):
+                raise ValueError("Nmap port ranges must not overlap or repeat.")
+            profile_options = tuple(
+                arg
+                for index, arg in enumerate(profile_options)
+                if not (
+                    arg in {"-F", "-p-", "--top-ports"}
+                    or (index > 0 and profile_options[index - 1] == "--top-ports")
+                )
+            ) + ("-p", ports)
         if profile == "nse":
             scripts = options.get("scripts", "default,safe")
             if (

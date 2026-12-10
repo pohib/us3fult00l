@@ -390,6 +390,8 @@ class TaskWorker:
             }
             if profile == "nse":
                 profile_kwargs["scripts"] = task.input.get("scripts", "default,safe")
+            if task.input.get("ports"):
+                profile_kwargs["ports"] = task.input["ports"]
             result = await service.run_discovery_profile(**profile_kwargs)
 
         process = result.process

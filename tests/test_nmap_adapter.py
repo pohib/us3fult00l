@@ -33,7 +33,10 @@ def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
         ("full_tcp", ("-sT", "-T2", "-p-")),
         ("os_detection", ("-sS", "-T2", "--top-ports", "1000", "-O")),
         ("nse", ("-sT", "-T2", "--top-ports", "1000", "--script", "default,safe")),
-        ("top_udp", ("-sU", "-T2", "--max-retries", "2", "--top-ports", "100")),
+        ("top_udp", (
+            "-sU", "-sV", "--version-light", "-T2",
+            "--max-retries", "2", "--top-ports", "100",
+        )),
     ],
 )
 def test_nmap_adapter_builds_supported_discovery_profiles(profile, expected_args) -> None:
@@ -49,6 +52,33 @@ def test_nmap_adapter_builds_supported_discovery_profiles(profile, expected_args
         "--reason",
         "192.0.2.10",
     )
+
+
+@pytest.mark.parametrize(
+    ("ports", "expected"),
+    [
+        ("22,80,443", ("-p", "22,80,443")),
+        ("1-1024", ("-p", "1-1024")),
+        ("22,80-90,443", ("-p", "22,80-90,443")),
+    ],
+)
+def test_nmap_adapter_overrides_profile_port_defaults(ports, expected) -> None:
+    command = NmapAdapter().build_command(
+        target="192.0.2.10", options={"profile": "top_tcp", "ports": ports}
+    )
+    assert "--top-ports" not in command.args
+    assert command.args[:4] == ("-sT", "-T2", *expected)
+
+
+@pytest.mark.parametrize(
+    "ports",
+    ["0", "65536", "80-22", "22,22", "20-30,25", "-p80", "80;id", "1-65536"],
+)
+def test_nmap_adapter_rejects_invalid_port_selectors(ports) -> None:
+    with pytest.raises(ValueError, match="ports"):
+        NmapAdapter().build_command(
+            target="192.0.2.10", options={"profile": "top_tcp", "ports": ports}
+        )
 
 
 def test_nmap_adapter_normalizes_ipv6_and_cidr_but_only_executes_single_ips() -> None:
