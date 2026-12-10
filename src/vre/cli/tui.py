@@ -4212,6 +4212,10 @@ class OperatorWorkspaceApp(App[None]):
             self._select_operation_plan(str(plan_id))
             if decision == "accepted":
                 self._refresh_campaign_operation_candidates()
+                self._set_notice(
+                    f"{self._tr('Artifact review recorded')}: {review['review_id']} · "
+                    f"{self._tr('Campaign operation candidates refreshed.')}"
+                )
         except (OSError, RuntimeError, ValueError, KeyError, StopIteration) as exc:
             self._set_notice(f"{self._tr('Artifact review failed')}: {exc}")
 
