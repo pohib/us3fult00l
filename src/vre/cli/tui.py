@@ -547,7 +547,7 @@ _RU = {
     "kubernetes_inventory": "Инвентаризация Kubernetes", "audit_events": "События аудита",
     "network": "Сеть", "web_api": "Веб/API", "source": "Исходный код",
     "kubernetes": "Kubernetes", "Execution adapter": "Адаптер запуска",
-    "available": "доступен", "not available": "недоступен",
+    "not available": "недоступен",
     "Import formats": "Форматы импорта", "Output formats": "Форматы вывода",
     "Limitations": "Ограничения", "Actions": "Действия",
     "Catalog presence does not imply execution support.": (
@@ -1676,8 +1676,8 @@ class OperatorWorkspaceApp(App[None]):
             update_project,
             update_recommendation_status,
         )
-        from vre.tools.registry import create_default_tool_registry
         from vre.tools.integrations import create_default_adapter_registry
+        from vre.tools.registry import create_default_tool_registry
 
         self.context_service = context_service or WorkspaceContextService()
         if preferences_store is None:
