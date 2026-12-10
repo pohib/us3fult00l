@@ -170,3 +170,30 @@ def test_source_code_deserialization_indicator_requires_untrusted_input_context(
     assert hypothesis[0].confidence == "low"
     assert "deserialization" in " ".join(hypothesis[0].missing_evidence)
     assert generic == []
+
+
+def test_wireless_and_crypto_scans_map_only_explicit_weak_algorithm_evidence() -> None:
+    wireless = _infer(
+        "WEP encryption enabled on wireless access point",
+        "The WLAN advertises WEP as an enabled security mode.",
+        source="wireless_audit",
+    )
+    bluetooth = _infer(
+        "Bluetooth uses legacy pairing encryption",
+        source="bluetooth_audit",
+    )
+    key_size = _infer(
+        "RSA key length is below 2048 bits",
+        "The TLS endpoint presents a 1024-bit RSA key.",
+        source="tls_audit",
+    )
+    generic = _infer(
+        "Wireless access point discovered",
+        "The device supports WPA2 and Bluetooth.",
+        source="inventory",
+    )
+
+    assert [item.cwe_id for item in wireless] == ["CWE-327"]
+    assert [item.cwe_id for item in bluetooth] == ["CWE-327"]
+    assert [item.cwe_id for item in key_size] == ["CWE-326"]
+    assert generic == []

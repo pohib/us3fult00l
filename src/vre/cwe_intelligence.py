@@ -470,6 +470,43 @@ _RULES = (
         "serialized data does not by itself prove code execution.",
     ),
     _Rule(
+        "CWE-327",
+        "Use of a Broken or Risky Cryptographic Algorithm",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bwep encryption enabled\\b", re.I),
+            re.compile(r"\\b(?:ssl|tls) (?:1\\.0|1\\.1|sslv3) enabled\\b", re.I),
+            re.compile(r"\\b(?:rc4|des|3des) cipher(?: suite)? enabled\\b", re.I),
+            re.compile(r"\\bwpa(?:2)? with tkip\\b", re.I),
+            re.compile(r"\\bbluetooth uses legacy pairing encryption\\b", re.I),
+        ),
+        (
+            "the negotiated protocol and cipher for the affected connection or radio link",
+            "the compatibility and downgrade conditions that make the weak algorithm reachable",
+            "a controlled handshake or configuration capture proving the weak algorithm is actually negotiated",
+        ),
+        "Verify negotiated—not merely configured—algorithms on the relevant endpoint or "
+        "wireless link. Account for protocol fallback and client compatibility; do not "
+        "treat an unused legacy option as an exploitable condition.",
+    ),
+    _Rule(
+        "CWE-326",
+        "Inadequate Encryption Strength",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\b(?:rsa|dh|dsa) key (?:length|size) (?:is )?(?:below|less than)\\s*\d+", re.I),
+            re.compile(r"\\bweak (?:wireless )?encryption key length\\b", re.I),
+            re.compile(r"\\binsufficient key length for (?:the )?(?:tls|ssh|vpn|wireless) connection\\b", re.I),
+        ),
+        (
+            "the cryptographic key type, effective bit length, and affected use",
+            "the security strength required by the applicable protocol and threat model",
+            "measured key parameters from the live configuration or handshake",
+        ),
+        "Record the actual key parameters and compare them with current protocol guidance; "
+        "distinguish a deprecated recommendation from a practically weak deployed key.",
+    ),
+    _Rule(
         "CWE-295",
         "Improper Certificate Validation",
         "aptt.cwe.selection-mapping",
