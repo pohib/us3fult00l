@@ -38,6 +38,19 @@ def test_builtin_registry_marks_the_implemented_nmap_adapter_as_executable() -> 
     assert not registry.can_execute("windows-shell", "authenticated_check")
 
 
+def test_builtin_registry_marks_the_implemented_subfinder_adapter_as_executable() -> None:
+    registry = create_default_tool_registry()
+
+    subfinder = registry.get("SUBFINDER")
+
+    assert subfinder is not None
+    assert subfinder.integration_level == "command_guidance"
+    assert subfinder.execution_adapter is True
+    assert registry.supports("subfinder", "passive_collection")
+    assert registry.can_execute("subfinder", "passive_collection")
+    assert not registry.can_execute("subfinder", "active_scan")
+
+
 def test_registry_filters_by_domain_and_action() -> None:
     registry = create_default_tool_registry()
 
@@ -105,10 +118,12 @@ def test_expanded_catalog_covers_major_pentest_domains_without_claiming_adapters
         "searchsploit",
     } <= {item.tool_id for item in tools}
     assert all(
-        not item.execution_adapter for item in tools if item.tool_id != "nmap"
+        not item.execution_adapter
+        for item in tools
+        if item.tool_id not in {"nmap", "subfinder"}
     )
     assert all(item.integration_level == "catalog_only" for item in tools if item.tool_id not in {
-        "nmap", "host-shell", "windows-shell", "nuclei", "owasp-zap", "nikto", "sqlmap", "whatweb",
+        "nmap", "subfinder", "host-shell", "windows-shell", "nuclei", "owasp-zap", "nikto", "sqlmap", "whatweb",
         "masscan", "trivy", "nessus", "openvas", "burp-suite", "grype",
         "osv-scanner",
     })
