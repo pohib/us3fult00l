@@ -42,7 +42,7 @@ def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
             "--max-retries", "1", "-p",
             "53,67,68,69,123,137,138,161,162,389,500,514,520,623,631,1434,1900,4500,5353,11211",
         )),
-        ("tcp_udp", ("-sT", "-sU", "-T2", "--top-ports", "100")),
+        ("tcp_udp", ("-sT", "-sU", "-T2", "--max-retries", "1", "--top-ports", "100")),
     ],
 )
 def test_nmap_adapter_builds_supported_discovery_profiles(profile, expected_args) -> None:
@@ -154,7 +154,7 @@ def test_nmap_adapter_combined_profile_selects_authorized_protocols() -> None:
     command = NmapAdapter().build_command(
         target="192.0.2.10", options={"profile": "tcp_udp", "protocols": "udp"}
     )
-    assert command.args[:4] == ("-sU", "-T2", "--top-ports", "100")
+    assert command.args[:6] == ("-sU", "-T2", "--max-retries", "1", "--top-ports", "100")
 
 
 def test_nmap_adapter_rejects_invalid_combined_protocol_selector() -> None:

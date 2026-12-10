@@ -37,6 +37,7 @@ class NmapExecutionResult:
     tool_version: str
     resolved_targets: tuple[str, ...] = ()
     preflight_decisions: tuple[ScopeDecision, ...] = ()
+    preflight_protocols: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -275,9 +276,12 @@ class NmapExecutionService:
             if len(contexts) > 1
             else self._gate
         )
-        process = await SubprocessExecutor(
-            execution_gate, self._limits
-        ).execute(command, context=context)
+        executor = (
+            self._executor
+            if len(contexts) == 1
+            else SubprocessExecutor(execution_gate, self._limits)
+        )
+        process = await executor.execute(command, context=context)
         parsed: ParseResult | None = None
         parse_error: str | None = None
         try:
@@ -295,6 +299,7 @@ class NmapExecutionService:
             tool_version=availability.version,
             resolved_targets=resolved_targets,
             preflight_decisions=tuple(preflight_decisions),
+            preflight_protocols=protocols,
         )
 
     async def run_quick_tcp(

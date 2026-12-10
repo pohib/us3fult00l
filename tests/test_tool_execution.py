@@ -154,7 +154,7 @@ def test_combined_tcp_udp_preflights_and_revalidates_each_protocol(monkeypatch) 
     assert recorded == ["tcp", "udp"]
     assert [item.protocol for item in gate.contexts] == ["tcp", "udp"]
     assert result.process.exit_code == 0
-    assert [item.protocol for item in result.preflight_decisions] == ["tcp", "udp"]
+    assert result.preflight_protocols == ("tcp", "udp")
 
 
 def test_combined_tcp_udp_runs_only_protocol_with_scope_permission(monkeypatch) -> None:
