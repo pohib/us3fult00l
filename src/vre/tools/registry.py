@@ -157,9 +157,10 @@ BUILTIN_TOOL_CAPABILITIES = (
             "(SYN scan of the top 1000 TCP ports), full_tcp (all 65535 TCP ports), "
             "os_detection (-O OS fingerprinting), nse (selected NSE categories or "
             "script names), top_udp (top 100 UDP ports), common_udp (common UDP "
-            "service ports), plus explicit-port "
+            "service ports), tcp_udp (top 100 ports on both protocols with independent "
+            "Scope decisions), plus explicit-port "
             "service/version detection. XML normalization retains OS matches and NSE "
-            "findings; the Worker executes all eight profiles."
+            "findings; the Worker executes all nine profiles."
         ),
     ),
     ToolCapability(

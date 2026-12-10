@@ -145,7 +145,9 @@ def test_combined_tcp_udp_preflights_and_revalidates_each_protocol(monkeypatch) 
 
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
     result = asyncio.run(
-        NmapExecutionService(actor="operator", gate=gate, adapter=FakeNmapAdapter()).run_discovery_profile(
+        NmapExecutionService(
+            actor="operator", gate=gate, adapter=FakeNmapAdapter()
+        ).run_discovery_profile(
             engagement_id=engagement_id, target="192.0.2.15", profile="tcp_udp", third_party=False
         )
     )

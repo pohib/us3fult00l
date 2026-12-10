@@ -112,12 +112,20 @@ class NmapAdapter:
         if profile == "tcp_udp":
             protocols = options.get("protocols", "tcp,udp")
             selected = protocols.split(",") if isinstance(protocols, str) else []
-            if not selected or any(item not in {"tcp", "udp"} for item in selected) or len(set(selected)) != len(selected):
+            if (
+                not selected
+                or any(item not in {"tcp", "udp"} for item in selected)
+                or len(set(selected)) != len(selected)
+            ):
                 raise ValueError("Combined Nmap protocols must be tcp, udp, or tcp,udp.")
-            profile_options = tuple(
-                flag for protocol, flag in (("tcp", "-sT"), ("udp", "-sU"))
-                if protocol in selected
-            ) + ("-T2", "--top-ports", "100")
+            profile_options = (
+                tuple(
+                    flag
+                    for protocol, flag in (("tcp", "-sT"), ("udp", "-sU"))
+                    if protocol in selected
+                )
+                + ("-T2", "--max-retries", "1", "--top-ports", "100")
+            )
         ports = options.get("ports")
         if ports is not None:
             if (

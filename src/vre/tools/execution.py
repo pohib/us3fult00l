@@ -100,7 +100,9 @@ class _MultiProtocolExecutionGate:
         permits = [await self._gate.authorize(item) for item in self._contexts]
         snapshots = {(item.scope_mode, item.policy_version) for item in permits}
         if len(snapshots) != 1:
-            raise ExecutionDenied("Scope policy changed while protocol decisions were being revalidated.")
+            raise ExecutionDenied(
+                "Scope policy changed while protocol decisions were being revalidated."
+            )
         return ExecutionPermit(
             scope_decision_id=context.scope_decision_id,
             expires_at=min(item.expires_at for item in permits),
@@ -233,7 +235,9 @@ class NmapExecutionService:
             )
         if profile != "tcp_udp" and len(authorized_protocols) != len(protocols):
             denied = next(item for item in preflight_decisions if not item.allowed)
-            raise ExecutionDenied("Nmap preflight Scope decision denied execution: " + denied.reason)
+            raise ExecutionDenied(
+                "Nmap preflight Scope decision denied execution: " + denied.reason
+            )
         preflight = next(item for item in preflight_decisions if item.allowed)
 
         command = self._adapter.build_command(
@@ -266,8 +270,14 @@ class NmapExecutionService:
             if decision.allowed
         )
         context = contexts[0]
-        execution_gate = _MultiProtocolExecutionGate(self._gate, contexts) if len(contexts) > 1 else self._gate
-        process = await SubprocessExecutor(execution_gate, self._limits).execute(command, context=context)
+        execution_gate = (
+            _MultiProtocolExecutionGate(self._gate, contexts)
+            if len(contexts) > 1
+            else self._gate
+        )
+        process = await SubprocessExecutor(
+            execution_gate, self._limits
+        ).execute(command, context=context)
         parsed: ParseResult | None = None
         parse_error: str | None = None
         try:
