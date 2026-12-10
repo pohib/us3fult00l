@@ -119,6 +119,65 @@ def test_cli_core_operation_registry_and_selected_operation_plan(capsys, monkeyp
     reviews = json.loads(capsys.readouterr().out)
     assert reviews == {"history": [], "current_evidence_grants": []}
 
+def test_cli_accepting_artifact_refreshes_campaign_candidates(
+    capsys, monkeypatch
+) -> None:
+    from vre.main import run
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("CLI accepted artifact refresh")
+    engagement = create_engagement(
+        project.project_id,
+        "CLI accepted artifact refresh",
+        assessment_profile="gray_box",
+        operating_mode="assisted",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    stored_plan = {
+        "operation_id": "internal.environment_review",
+        "entry_point": "session_ref",
+    }
+    monkeypatch.setattr("vre.main.get_core_operation_plan", lambda *_args: stored_plan)
+    monkeypatch.setattr(
+        "vre.main.review_core_task_artifact",
+        lambda *_args, **_kwargs: {"review_id": "review-accepted"},
+    )
+    monkeypatch.setattr("vre.main.resolve_core_evidence_sources", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(
+        "vre.main.resolve_core_task_artifact_evidence",
+        lambda _engagement_id: {
+            "access.session_observations": {
+                "resolver": "reviewed_artifact",
+                "sources": [{"artifact_id": "artifact-accepted", "session_ref": "session-a"}],
+            }
+        },
+    )
+
+    run([
+        "operations", "review-artifact",
+        "--engagement-id", engagement.engagement_id,
+        "--plan-id", "plan-1",
+        "--artifact-id", "artifact-1",
+        "--decision", "accepted",
+        "--evidence-category", "access.session_observations",
+        "--actor", "operator",
+        "--rationale", "Reviewed session observations",
+    ])
+
+    output = json.loads(capsys.readouterr().out)
+    assert output["review"]["review_id"] == "review-accepted"
+    refresh = output["campaign_refresh"]
+    assert refresh["automatic_task_creation"] is False
+    assert refresh["automatic_execution"] is False
+    candidate = next(
+        item for item in refresh["candidates"]
+        if item["operation_id"] == "internal.environment_review"
+    )
+    assert candidate["status"] == "blocked"
+    assert "session_ref" in candidate["missing_inputs"]
+
+
 def test_cli_campaign_operation_refresh_uses_verified_evidence(capsys, monkeypatch) -> None:
     from vre.main import run
     from vre.storage import create_engagement, create_project

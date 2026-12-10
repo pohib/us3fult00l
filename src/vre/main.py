@@ -1390,7 +1390,33 @@ def run(argv: Sequence[str] | None = None) -> None:
                     allowed_categories=operation["expected_evidence"],
                     actor=args.actor, rationale=args.rationale,
                 )
-                print(json.dumps(review, ensure_ascii=False, indent=2, default=str))
+                result = {"review": review}
+                if args.decision == "accepted":
+                    verified_evidence = resolve_core_evidence_sources(
+                        args.engagement_id,
+                        [],
+                        load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+                        load_sbom_document=get_engagement_sbom_document,
+                        load_network_report=get_engagement_report_source,
+                        load_web_report=get_engagement_report_source,
+                        load_source_code_report=get_engagement_report_source,
+                    )
+                    reviewed_artifact_evidence = resolve_core_task_artifact_evidence(
+                        args.engagement_id
+                    )
+                    for category, record in reviewed_artifact_evidence.items():
+                        current = verified_evidence.setdefault(
+                            category,
+                            {"resolver": "combined_verified_sources", "sources": []},
+                        )
+                        current["sources"].extend(record["sources"])
+                    result["campaign_refresh"] = build_campaign_operation_candidates(
+                        engagement=engagement.model_dump(mode="json"),
+                        inputs_by_operation={},
+                        evidence=(),
+                        verified_evidence=verified_evidence,
+                    )
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
             elif args.operation_action == "plan":
                 engagement = get_engagement(args.engagement_id)
                 if engagement is None:
