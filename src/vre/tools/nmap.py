@@ -114,7 +114,8 @@ class NmapAdapter:
                 or not _NSE_SELECTOR.fullmatch(scripts)
             ):
                 raise ValueError(
-                    "NSE scripts must be comma-separated Nmap categories or script names."
+                    "NSE scripts must be comma-separated Nmap categories "
+                    "or script names."
                 )
             profile_options = (*profile_options, scripts)
         return ToolCommand(

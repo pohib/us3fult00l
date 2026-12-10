@@ -148,7 +148,10 @@ def test_nmap_adapter_does_not_accept_nonzero_process_output() -> None:
 
 
 def test_nmap_adapter_rejects_nse_selector_injection() -> None:
-    for scripts in ("default;id", "../script", "default or vuln", "-sV", "default\n--script=all"):
+    invalid_selectors = (
+        "default;id", "../script", "default or vuln", "-sV", "default\n--script=all"
+    )
+    for scripts in invalid_selectors:
         with pytest.raises(ValueError, match="NSE scripts"):
             NmapAdapter().build_command(
                 target="192.0.2.10", options={"profile": "nse", "scripts": scripts}

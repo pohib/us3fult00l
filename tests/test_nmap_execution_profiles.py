@@ -100,7 +100,9 @@ def test_syn_tcp_execution_uses_tcp_scope_and_syn_argv(monkeypatch) -> None:
 
     def record_decision(request, *, created_by, task_id):
         recorded.append((request, created_by, task_id))
-        return SimpleNamespace(allowed=True, decision_id="scope-decision-syn", reason="authorized")
+        return SimpleNamespace(
+            allowed=True, decision_id="scope-decision-syn", reason="authorized"
+        )
 
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record_decision)
     now = datetime.now(UTC)
@@ -135,25 +137,48 @@ def test_syn_tcp_execution_uses_tcp_scope_and_syn_argv(monkeypatch) -> None:
 
 
 def test_os_detection_execution_uses_tcp_scope_and_os_flag(monkeypatch) -> None:
-    _assert_profile_execution(monkeypatch, "os_detection", ("-sS", "-T2", "--top-ports", "1000", "-O"), "tcp")
+    _assert_profile_execution(
+        monkeypatch, "os_detection", ("-sS", "-T2", "--top-ports", "1000", "-O"), "tcp"
+    )
 
 
 def test_nse_execution_uses_tcp_scope_and_script_selector(monkeypatch) -> None:
-    _assert_profile_execution(monkeypatch, "nse", ("-sT", "-T2", "--top-ports", "1000", "--script", "default,safe"), "tcp")
+    _assert_profile_execution(
+        monkeypatch,
+        "nse",
+        ("-sT", "-T2", "--top-ports", "1000", "--script", "default,safe"),
+        "tcp",
+    )
 
 
 def _assert_profile_execution(monkeypatch, profile, expected_prefix, protocol) -> None:
     adapter = NmapAdapter()
     async def detect():
-        return ToolAvailability(tool_id="nmap", available=True, executable_path="/usr/bin/nmap", version="7.99", version_supported=True, reason="detected")
+        return ToolAvailability(
+            tool_id="nmap",
+            available=True,
+            executable_path="/usr/bin/nmap",
+            version="7.99",
+            version_supported=True,
+            reason="detected",
+        )
     monkeypatch.setattr(adapter, "detect", detect)
     recorded = []
     def record_decision(request, *, created_by, task_id):
         recorded.append(request)
-        return SimpleNamespace(allowed=True, decision_id="scope-decision", reason="authorized")
+        return SimpleNamespace(
+            allowed=True, decision_id="scope-decision", reason="authorized"
+        )
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record_decision)
     now = datetime.now(UTC)
-    process_result = ProcessResult(exit_code=0, stdout=b"<nmaprun><host /></nmaprun>", stderr=b"", started_at=now, finished_at=now + timedelta(milliseconds=1), duration_seconds=0.001)
+    process_result = ProcessResult(
+        exit_code=0,
+        stdout=b"<nmaprun><host /></nmaprun>",
+        stderr=b"",
+        started_at=now,
+        finished_at=now + timedelta(milliseconds=1),
+        duration_seconds=0.001,
+    )
     executions = []
     class FakeExecutor:
         async def execute(self, command, *, context):
@@ -161,7 +186,15 @@ def _assert_profile_execution(monkeypatch, profile, expected_prefix, protocol) -
             return process_result
     service = NmapExecutionService(actor="profile-test", gate=object(), adapter=adapter)
     service._executor = FakeExecutor()
-    result = asyncio.run(service.run_discovery_profile(engagement_id="12345678-1234-5678-1234-567812345678", target="192.0.2.10", profile=profile, third_party=False, task_id="12345678-1234-5678-1234-567812345679"))
+    result = asyncio.run(
+        service.run_discovery_profile(
+            engagement_id="12345678-1234-5678-1234-567812345678",
+            target="192.0.2.10",
+            profile=profile,
+            third_party=False,
+            task_id="12345678-1234-5678-1234-567812345679",
+        )
+    )
     assert result.parsed is not None
     assert recorded[0].protocol == protocol
     command, context = executions[0]
