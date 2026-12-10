@@ -14,6 +14,8 @@ from vre.storage import (
     get_report,
     get_task,
     list_assets,
+    list_asset_observations,
+    list_asset_relationships,
     list_task_artifacts,
     list_task_events,
     set_engagement_status,
@@ -1015,7 +1017,10 @@ def test_worker_executes_httpx_and_persists_unverified_url_observations(monkeypa
         created_by="worker-test",
         third_party=False,
     )
-    raw = b'{"url":"https://192.0.2.20/","status_code":200}\n'
+    raw = (
+        b'{"url":"https://192.0.2.20/","status_code":200,"host_ip":"192.0.2.20"}\n'
+        b'{"url":"https://192.0.2.20/","status_code":204,"host_ip":"2001:db8::20"}\n'
+    )
 
     async def fake_run(
         self, *, engagement_id, target, third_party, task_id
@@ -1033,8 +1038,18 @@ def test_worker_executes_httpx_and_persists_unverified_url_observations(monkeypa
             observations=(
                 HttpxObservation(
                     url=target,
+                    host_ip="192.0.2.20",
                     status_code=200,
                     title="Example",
+                    webserver="test-server",
+                    content_type="text/html",
+                    technologies=("Python",),
+                ),
+                HttpxObservation(
+                    url=target,
+                    host_ip="2001:db8::20",
+                    status_code=204,
+                    title="Example IPv6",
                     webserver="test-server",
                     content_type="text/html",
                     technologies=("Python",),
@@ -1050,13 +1065,39 @@ def test_worker_executes_httpx_and_persists_unverified_url_observations(monkeypa
 
     completed = get_task(task.task_id)
     assert completed is not None and completed.status is TaskStatus.SUCCEEDED
-    assert completed.result["observations"] == 1
+    assert completed.result["observations"] == 2
+    assert completed.result["asset_relationships"] == 2
     assets = list_assets(engagement.engagement_id)
-    assert any(
-        item["asset"].asset_type == "url"
+    url_asset = next(
+        item["asset"] for item in assets
+        if item["asset"].asset_type == "url"
         and item["asset"].canonical_value == target
-        for item in assets
     )
+    observations = list_asset_observations(url_asset.asset_id, engagement.engagement_id)
+    assert {
+        (item.details["host_ip"], item.details["status_code"])
+        for item in observations
+    } == {("192.0.2.20", 200), ("2001:db8::20", 204)}
+    ip_assets = {
+        item["asset"].canonical_value: item["asset"]
+        for item in assets if item["asset"].asset_type == "ip_address"
+    }
+    assert set(ip_assets) == {"192.0.2.20", "2001:db8::20"}
+    relationships = list_asset_relationships(engagement.engagement_id)
+    assert len(relationships) == 2
+    assert {
+        (
+            next(name for name, asset in ip_assets.items() if asset.asset_id == rel.source_asset_id),
+            rel.target_asset_id,
+            rel.relationship_type,
+            rel.confidence,
+            rel.evidence["inference"],
+        )
+        for rel in relationships
+    } == {
+        ("192.0.2.20", url_asset.asset_id, "serves_application", "unverified", False),
+        ("2001:db8::20", url_asset.asset_id, "serves_application", "unverified", False),
+    }
     artifacts = list_task_artifacts(task.task_id)
     assert {
         item["name"] for item in artifacts

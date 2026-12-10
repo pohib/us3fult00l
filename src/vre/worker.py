@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 from dataclasses import dataclass
 from typing import Any
@@ -14,6 +15,7 @@ from vre.follow_up import generate_follow_up_recommendations
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
+    add_asset_relationship,
     claim_next_task,
     get_recommendation_statuses,
     get_scope_decision,
@@ -432,8 +434,19 @@ class TaskWorker:
             raise WorkerExecutionError(
                 f"HTTPX exited with status {result.process.exit_code}; raw output was retained."
             )
+        relationships_created = 0
         for observation in result.observations:
-            await asyncio.to_thread(
+            details = {
+                "status_code": observation.status_code,
+                "host_ip": getattr(observation, "host_ip", None),
+                "title": observation.title,
+                "webserver": observation.webserver,
+                "content_type": observation.content_type,
+                "technologies": list(observation.technologies),
+                "task_id": task.task_id,
+                "tool_version": result.tool_version,
+            }
+            url_asset, _ = await asyncio.to_thread(
                 add_asset_observation,
                 task.engagement_id,
                 "url",
@@ -442,22 +455,62 @@ class TaskWorker:
                 source="httpx",
                 source_ref=artifact_name,
                 confidence="unverified",
+                details=details,
+                created_by=self.config.worker_id,
+            )
+            # A responding endpoint is useful inventory evidence, but remains
+            # unverified. Only connect it to the URL when the adapter supplies
+            # a syntactically valid, pinned IP address.
+            raw_host_ip = getattr(observation, "host_ip", None)
+            if not isinstance(raw_host_ip, str) or not raw_host_ip.strip():
+                continue
+            try:
+                host_ip = str(ipaddress.ip_address(raw_host_ip.strip()))
+            except ValueError:
+                continue
+            host_asset, _ = await asyncio.to_thread(
+                add_asset_observation,
+                task.engagement_id,
+                "ip_address",
+                host_ip,
+                display_name=host_ip,
+                source="httpx",
+                source_ref=artifact_name,
+                confidence="unverified",
                 details={
-                    "status_code": observation.status_code,
-                    "host_ip": getattr(observation, "host_ip", None),
-                    "title": observation.title,
-                    "webserver": observation.webserver,
-                    "content_type": observation.content_type,
-                    "technologies": list(observation.technologies),
+                    "requested_url": observation.url,
                     "task_id": task.task_id,
                     "tool_version": result.tool_version,
                 },
                 created_by=self.config.worker_id,
             )
+            if host_asset.asset_id == url_asset.asset_id:
+                continue
+            await asyncio.to_thread(
+                add_asset_relationship,
+                task.engagement_id,
+                host_asset.asset_id,
+                url_asset.asset_id,
+                "serves_application",
+                source="httpx",
+                source_ref=artifact_name,
+                confidence="unverified",
+                evidence={
+                    "requested_url": observation.url,
+                    "endpoint_ip": host_ip,
+                    "http_status": observation.status_code,
+                    "task_id": task.task_id,
+                    "tool_version": result.tool_version,
+                    "inference": False,
+                },
+                created_by=self.config.worker_id,
+            )
+            relationships_created += 1
         return {
             "tool_id": "httpx",
             "target": task.target,
             "observations": len(result.observations),
+            "asset_relationships": relationships_created,
             "artifact": artifact_name,
             "tool_version": result.tool_version,
             "exit_code": result.process.exit_code,
