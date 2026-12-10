@@ -26,9 +26,9 @@ from vre.storage import (
 )
 from vre.tools.adapter import ExecutionError, ExecutionLimits
 from vre.tools.execution import ExecutionDenied, NmapExecutionService
+from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
 from vre.tools.scope_gate import PersistentScopeExecutionGate
 from vre.tools.subfinder_execution import SubfinderExecutionService
-from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
 
 
 @dataclass(frozen=True)
