@@ -9,6 +9,7 @@ from vre.core.assets import AssetConfidence, AssetType
 from vre.core.findings import FindingStatus
 from vre.core.models import ResearchReport, ScanInput
 from vre.core.operating import StealthStrategy
+from vre.core.poc import MAX_POC_SOURCE_CHARS, PoCOrigin
 from vre.core.scope import ScopeAction, ScopeMode, ScopeRule
 from vre.core.tasks import TaskAction
 
@@ -31,6 +32,32 @@ class FindingStatusUpdate(BaseModel):
     status: FindingStatus
     actor: str = Field(default="operator", min_length=1, max_length=256)
     note: str | None = Field(default=None, max_length=2000)
+
+
+class PoCCreateRequest(BaseModel):
+    """Create a PoC definition with its first immutable source revision."""
+
+    title: str = Field(min_length=1, max_length=256)
+    purpose: str = Field(min_length=1, max_length=4000)
+    origin: PoCOrigin = "user_authored"
+    language: str = Field(min_length=1, max_length=64)
+    runtime: str | None = Field(default=None, max_length=128)
+    source_code: str = Field(min_length=1, max_length=MAX_POC_SOURCE_CHARS)
+    author: str = Field(min_length=1, max_length=256)
+    engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
+    finding_id: str | None = Field(default=None, min_length=24, max_length=24)
+    cve_ids: list[str] = Field(default_factory=list, max_length=100)
+    cwe_ids: list[str] = Field(default_factory=list, max_length=100)
+    source_reference: dict[str, object] = Field(default_factory=dict)
+
+
+class PoCRevisionCreateRequest(BaseModel):
+    """Append a new immutable source revision."""
+
+    source_code: str = Field(min_length=1, max_length=MAX_POC_SOURCE_CHARS)
+    author: str = Field(min_length=1, max_length=256)
+    rationale: str = Field(min_length=1, max_length=4000)
+    source_reference: dict[str, object] = Field(default_factory=dict)
 
 
 class RecommendationStatusUpdate(BaseModel):

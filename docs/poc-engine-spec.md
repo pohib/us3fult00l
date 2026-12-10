@@ -1,12 +1,39 @@
 # PoC Engine specification
 
-**Status:** product specification; the complete subsystem is not implemented.
+**Status:** Core authoring, immutable revision history and non-executing static validation are implemented. Public-source discovery, code generation, applicability analysis, repair and Task/Worker execution integration remain in progress.
 
 ## Purpose
 
 The PoC Engine manages proof-of-concept artifacts through discovery, analysis, authoring, validation, repair, execution and result verification. It is not merely a text generator or script directory. It owns provenance, immutable revisions, applicability assessments, validation records, execution-attempt references, result classification and usage guides. The deterministic Core remains authoritative; optional providers may assist, but Core records and policy work without an LLM.
 
 PoC creation, validation and execution are separate. Syntax success does not prove a PoC works. A public repository or downloaded archive is never executed automatically.
+
+
+## Implemented Core slice
+
+The current implementation provides:
+- reusable PoC identities with optional Engagement/Finding association and CVE/CWE labels;
+- immutable, content-addressed source revisions with parent revision, author, rationale and source-reference metadata;
+- append-only validation history tied to the exact revision and SHA-256 digest;
+- deterministic metadata checks, Python syntax parsing and heuristic indicators for process, filesystem, network and credential-related behavior;
+- CLI commands for create, list, show, revise and validate;
+- API endpoints under `/v1/pocs`;
+- a TUI workbench reachable directly from the PoC Engineering lifecycle stage.
+
+Static validation parses Python but never imports, evaluates, compiles to executable bytecode, or runs the submitted source. Indicators are review prompts, not proof of maliciousness or safety. A successful syntax check does not establish exploitability or target applicability.
+
+Example CLI workflow:
+
+```bash
+aptt poc create --title "Diagnostic check" --purpose "Check a narrow hypothesis" \
+  --language python --source ./diagnostic.py --engagement-id "$ENGAGEMENT_ID"
+aptt poc list --engagement-id "$ENGAGEMENT_ID"
+aptt poc validate "$POC_ID"
+aptt poc revise "$POC_ID" --source ./diagnostic-v2.py --rationale "Correct response parsing"
+aptt poc show "$POC_ID"
+```
+
+The current slice does not download or execute public repositories, generate source with an LLM, perform runtime validation, or dispatch exploit attempts. Those capabilities must be added through source adapters, validation sandboxes and the existing Scope/Task/Worker policy path rather than bypassing it.
 
 ## Supported origins
 

@@ -1004,12 +1004,12 @@ _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
             "Discover and review public PoCs, author diagnostic or exploit PoCs, manage "
             "revisions, validate, repair, and retain provenance."
         ),
-        "status": "PoC Engine not implemented",
+        "status": "Partially implemented",
         "note": (
-            "Public PoC references can be researched; authoring, revision history, "
-            "validation, and repair are not available yet."
+            "Local authoring, immutable revisions, provenance hashes and non-executing "
+            "static validation are available; public discovery, generation and repair remain."
         ),
-        "workspace": "kb",
+        "workspace": "poc",
         "operations": (),
     },
     {
@@ -1412,7 +1412,7 @@ class OperatorWorkspaceApp(App[None]):
         background: #7D293A 14%;
     }
 
-    #dashboard-view, #stages-view, #analyze-view, #projects-view, #engagements-view,
+    #dashboard-view, #stages-view, #poc-view, #analyze-view, #projects-view, #engagements-view,
     #scope-view, #assets-view, #findings-view, #recommendations-view,
     #inventory-view, #planner-view, #tasks-view, #tools-view, #settings-view,
     #reports-view, #timeline-view, #kb-view, #diagnostics-view, #adapters-view,
@@ -1543,6 +1543,13 @@ class OperatorWorkspaceApp(App[None]):
         asset_relationship_adder: Callable[..., Any] | None = None,
         relationship_loader: Callable[..., Sequence[Any]] | None = None,
         finding_loader: Callable[[str], Sequence[Any]] | None = None,
+        poc_creator: Callable[..., Any] | None = None,
+        poc_loader: Callable[..., Sequence[Any]] | None = None,
+        poc_getter: Callable[[str], Any] | None = None,
+        poc_revision_loader: Callable[[str], Sequence[Any]] | None = None,
+        poc_revision_getter: Callable[[str, int], Any] | None = None,
+        poc_revision_adder: Callable[..., Any] | None = None,
+        poc_validator: Callable[..., Any] | None = None,
         finding_status_updater: Callable[..., Any] | None = None,
         finding_events_loader: Callable[[str, str], Sequence[Any]] | None = None,
         recommendation_loader: Callable[[str], Sequence[Any]] | None = None,
@@ -1651,6 +1658,10 @@ class OperatorWorkspaceApp(App[None]):
             update_project,
             update_recommendation_status,
         )
+        from vre.poc_engine import (
+            add_poc_revision, create_poc, get_poc, get_poc_revision,
+            list_poc_revisions, list_pocs, validate_poc,
+        )
         from vre.tools.registry import create_default_tool_registry
 
         self.context_service = context_service or WorkspaceContextService()
@@ -1667,6 +1678,15 @@ class OperatorWorkspaceApp(App[None]):
         self.observation_loader = observation_loader or list_asset_observations
         self.asset_relationship_adder = asset_relationship_adder or add_asset_relationship
         self.relationship_loader = relationship_loader or list_asset_relationships
+        self.poc_creator = poc_creator or create_poc
+        self.poc_loader = poc_loader or list_pocs
+        self.poc_getter = poc_getter or get_poc
+        self.poc_revision_loader = poc_revision_loader or list_poc_revisions
+        self.poc_revision_getter = poc_revision_getter or get_poc_revision
+        self.poc_revision_adder = poc_revision_adder or add_poc_revision
+        self.poc_validator = poc_validator or validate_poc
+        self.selected_poc_id: str | None = None
+        self.selected_poc_revision_number: int | None = None
         self.finding_loader = finding_loader or get_engagement_findings
         self.finding_status_updater = finding_status_updater or update_finding_status
         self.finding_events_loader = finding_events_loader or list_finding_events
@@ -2077,6 +2097,7 @@ class OperatorWorkspaceApp(App[None]):
                 yield Button(self._tr("Recommendations"), id="nav-recommendations")
                 yield Button(self._tr("Container & Kubernetes"), id="nav-inventory")
                 yield Button(self._tr("Core Planner"), id="nav-planner")
+                yield Button(self._tr("PoC Engine"), id="nav-poc")
                 yield Button(self._tr("Tasks"), id="nav-tasks")
                 yield Button(self._tr("Tools"), id="nav-tools")
                 yield Button(self._tr("Reports & History"), id="nav-reports")
@@ -2146,6 +2167,46 @@ class OperatorWorkspaceApp(App[None]):
                             variant="primary")
                         yield Button(self._tr("Open selected operation in Core Planner"),
                             id="stage-open-planner", disabled=True)
+                with Vertical(id="poc-view", classes="hidden"):
+                    yield Label(self._tr("PoC Engine"), id="poc-title", classes="section-title")
+                    yield Static(
+                        self._tr(
+                            "Create and maintain PoC source snapshots. Validation is static "
+                            "and never executes source code."
+                        ),
+                        id="poc-intro",
+                    )
+                    yield DataTable(id="poc-table", cursor_type="row")
+                    yield Static(self._tr("Select a PoC to inspect its revisions."),
+                        id="poc-details", classes="view-panel")
+                    yield DataTable(id="poc-revision-table", cursor_type="row")
+                    yield Label(self._tr("PoC title"), classes="field-label")
+                    yield Input(placeholder=self._tr("PoC title"), id="poc-name")
+                    yield Label(self._tr("Purpose"), classes="field-label")
+                    yield Input(placeholder=self._tr("Purpose"), id="poc-purpose")
+                    with Horizontal():
+                        yield Select(
+                            [("User authored", "user_authored"), ("Imported", "imported"),
+                             ("Diagnostic generated", "generated_diagnostic"),
+                             ("Exploit generated", "generated_exploit")],
+                            value="user_authored", allow_blank=False, id="poc-origin",
+                        )
+                        yield Select(
+                            [("Python", "python"), ("PowerShell", "powershell"),
+                             ("Bash", "bash"), ("JavaScript", "javascript"),
+                             ("Other", "other")],
+                            value="python", allow_blank=False, id="poc-language",
+                        )
+                    yield Input(value="operator", placeholder=self._tr("Author"), id="poc-author")
+                    yield Input(placeholder=self._tr("CVE identifiers (comma-separated)"), id="poc-cves")
+                    yield Input(placeholder=self._tr("CWE identifiers (comma-separated)"), id="poc-cwes")
+                    yield Input(placeholder=self._tr("Finding ID (optional)"), id="poc-finding")
+                    yield TextArea(id="poc-source", soft_wrap=True)
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(self._tr("Create PoC"), id="poc-create", variant="primary")
+                        yield Button(self._tr("Save new revision"), id="poc-revise")
+                        yield Button(self._tr("Validate selected revision"), id="poc-validate")
+                    yield Static("", id="poc-validation-result", classes="view-panel")
                 with Vertical(id="analyze-view", classes="hidden"):
                     yield Label(
                         self._tr("Analyze scanner output"),
@@ -3076,6 +3137,12 @@ class OperatorWorkspaceApp(App[None]):
             },
         ))
         self.theme = "aptt-light" if self.workspace_theme == "light" else "aptt-dark"
+        self.query_one("#poc-table", DataTable).add_columns(
+            "Title", "Language", "Origin", "Revision", "Updated"
+        )
+        self.query_one("#poc-revision-table", DataTable).add_columns(
+            "Revision", "SHA-256", "Author", "Created"
+        )
         self.query_one("#project-table", DataTable).add_columns(
             "Project", "Status", "Description"
         )
@@ -3288,6 +3355,10 @@ class OperatorWorkspaceApp(App[None]):
             self._select_evidence_report(int(event.row_key.value))
         elif event.data_table.id == "finding-table":
             self._select_finding(str(event.row_key.value))
+        elif event.data_table.id == "poc-table":
+            self._select_poc(str(event.row_key.value))
+        elif event.data_table.id == "poc-revision-table":
+            self._select_poc_revision(int(event.row_key.value))
         elif event.data_table.id == "recommendation-table":
             self._select_recommendation(str(event.row_key.value))
         elif event.data_table.id == "k8s-history-table":
@@ -3437,6 +3508,9 @@ class OperatorWorkspaceApp(App[None]):
                 ))
                 self.action_show_engagements()
                 return
+        if view == "poc":
+            self.action_show_poc()
+            return
         action = getattr(self, f"action_show_{view}")
         action()
         self._set_notice(
@@ -4134,6 +4208,7 @@ class OperatorWorkspaceApp(App[None]):
         views = {
             "dashboard": "#dashboard-view",
             "stages": "#stages-view",
+            "poc": "#poc-view",
             "analyze": "#analyze-view",
             "projects": "#projects-view",
             "engagements": "#engagements-view",
@@ -4168,6 +4243,10 @@ class OperatorWorkspaceApp(App[None]):
         self._show_view("stages")
         self._refresh_assessment_stages()
 
+
+    def action_show_poc(self) -> None:
+        self._show_view("poc")
+        self._refresh_pocs()
 
     def action_show_analyze(self) -> None:
         self._show_view("analyze")
@@ -5479,6 +5558,14 @@ class OperatorWorkspaceApp(App[None]):
             self._open_selected_stage_workspace()
         elif button_id == "stage-open-planner":
             self._open_selected_stage_operation()
+        elif button_id == "nav-poc":
+            self.action_show_poc()
+        elif button_id == "poc-create":
+            self._create_poc_from_form()
+        elif button_id == "poc-revise":
+            self._save_poc_revision()
+        elif button_id == "poc-validate":
+            self._validate_selected_poc()
         elif button_id == "dashboard-projects":
             self.action_show_projects()
         elif button_id == "dashboard-engagements":
@@ -6963,6 +7050,147 @@ class OperatorWorkspaceApp(App[None]):
                     )
         details = self.query_one("#evidence-report-details", Static)
         details.update(f"{report_details}\n{source_status}")
+
+    def _refresh_pocs(self) -> None:
+        table = self.query_one("#poc-table", DataTable)
+        table.clear()
+        try:
+            records = self.poc_loader()
+            for item in records:
+                table.add_row(
+                    item.title, item.language, item.origin, str(item.current_revision),
+                    str(item.updated_at), key=item.poc_id,
+                )
+            selected_exists = any(item.poc_id == self.selected_poc_id for item in records)
+            if selected_exists and self.selected_poc_id:
+                self._select_poc(self.selected_poc_id)
+            else:
+                self.selected_poc_id = None
+                self.query_one("#poc-details", Static).update(
+                    self._tr("Select a PoC to inspect its revisions.")
+                )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.query_one("#poc-details", Static).update(
+                f"{self._tr('Could not load PoCs')}: {exc}"
+            )
+
+    def _select_poc(self, poc_id: str) -> None:
+        record = self.poc_getter(poc_id)
+        if record is None:
+            self.selected_poc_id = None
+            return
+        self.selected_poc_id = poc_id
+        revisions = self.poc_revision_loader(poc_id)
+        table = self.query_one("#poc-revision-table", DataTable)
+        table.clear()
+        for revision in revisions:
+            table.add_row(
+                str(revision.revision_number), revision.source_sha256[:16],
+                revision.author, str(revision.created_at), key=str(revision.revision_number),
+            )
+        current = self.poc_revision_getter(poc_id, record.current_revision)
+        self.selected_poc_revision_number = record.current_revision
+        self.query_one("#poc-details", Static).update(
+            f"{record.title}\n{record.purpose}\n"
+            f"{record.language} · {record.origin} · revision {record.current_revision}\n"
+            f"SHA-256: {current.source_sha256 if current else 'unavailable'}"
+        )
+        if current is not None:
+            self.query_one("#poc-name", Input).value = record.title
+            self.query_one("#poc-purpose", Input).value = record.purpose
+            self.query_one("#poc-origin", Select).value = record.origin
+            self.query_one("#poc-author", Input).value = record.created_by
+            self.query_one("#poc-cves", Input).value = ", ".join(record.cve_ids)
+            self.query_one("#poc-cwes", Input).value = ", ".join(record.cwe_ids)
+            self.query_one("#poc-finding", Input).value = record.finding_id or ""
+            self.query_one("#poc-language", Select).value = (
+                record.language if record.language in {
+                    "python", "powershell", "bash", "javascript", "other"
+                } else "other"
+            )
+            self.query_one("#poc-source", TextArea).text = current.source_code
+
+    def _select_poc_revision(self, revision_number: int) -> None:
+        if self.selected_poc_id is None:
+            return
+        revision = self.poc_revision_getter(self.selected_poc_id, revision_number)
+        if revision is None:
+            return
+        self.selected_poc_revision_number = revision_number
+        self.query_one("#poc-source", TextArea).text = revision.source_code
+        self._set_notice(
+            f"{self._tr('Selected PoC revision')}: {revision_number} · "
+            f"{revision.source_sha256[:16]}"
+        )
+
+    def _create_poc_from_form(self) -> None:
+        try:
+            record = self.poc_creator(
+                title=self.query_one("#poc-name", Input).value,
+                purpose=self.query_one("#poc-purpose", Input).value,
+                origin=self.query_one("#poc-origin", Select).value,
+                language=self.query_one("#poc-language", Select).value,
+                source_code=self.query_one("#poc-source", TextArea).text,
+                author=self.query_one("#poc-author", Input).value,
+                engagement_id=self._active_engagement_id(),
+                finding_id=self.query_one("#poc-finding", Input).value.strip() or None,
+                cve_ids=[
+                    item.strip() for item in self.query_one("#poc-cves", Input).value.split(",")
+                    if item.strip()
+                ],
+                cwe_ids=[
+                    item.strip() for item in self.query_one("#poc-cwes", Input).value.split(",")
+                    if item.strip()
+                ],
+            )
+            self.selected_poc_id = record.poc_id
+            self.selected_poc_revision_number = record.current_revision
+            self._refresh_pocs()
+            self._set_notice(f"{self._tr('PoC created')}: {record.poc_id}")
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('PoC creation failed')}: {exc}")
+
+    def _save_poc_revision(self) -> None:
+        if self.selected_poc_id is None:
+            self._set_notice(self._tr("Select a PoC before saving a revision."))
+            return
+        try:
+            revision = self.poc_revision_adder(
+                self.selected_poc_id,
+                self.query_one("#poc-source", TextArea).text,
+                author=self.query_one("#poc-author", Input).value,
+                rationale="Operator-authored TUI revision",
+            )
+            self.selected_poc_revision_number = revision.revision_number
+            self._refresh_pocs()
+            self._set_notice(
+                f"{self._tr('PoC revision saved')}: {revision.revision_number} · "
+                f"{revision.source_sha256[:16]}"
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('PoC revision failed')}: {exc}")
+
+    def _validate_selected_poc(self) -> None:
+        if self.selected_poc_id is None:
+            self._set_notice(self._tr("Select a PoC before validation."))
+            return
+        try:
+            result = self.poc_validator(
+                self.selected_poc_id, revision_number=self.selected_poc_revision_number
+            )
+            rendered = [
+                f"{result.status.upper()} · revision {result.revision_number}",
+                f"SHA-256: {result.source_sha256}",
+            ]
+            rendered.extend(
+                f"{check.status.upper()} · {check.check_id}: {check.summary}"
+                + (f" ({', '.join(check.details)})" if check.details else "")
+                for check in result.checks
+            )
+            self.query_one("#poc-validation-result", Static).update("\n".join(rendered))
+            self._set_notice(self._tr("PoC validation recorded; source was not executed."))
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('PoC validation failed')}: {exc}")
 
     def _refresh_findings(self) -> None:
         table = self.query_one("#finding-table", DataTable)

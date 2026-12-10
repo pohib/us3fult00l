@@ -181,3 +181,13 @@ For a stage with registered operations, the operator may select one and open it 
 For a stage without a registered operation, the navigator disables the Planner action and explains the missing capability. Its related workspace is provided only for inspecting currently available records or guidance; it must not be interpreted as an implemented stage workflow. The navigator is therefore a discoverability and entry-point surface, not a lifecycle completion claim.
 
 Regression coverage verifies the twelve rows, operation availability for reconnaissance, the explicit PoC Engine gap, routing to the Analyze workspace, and the active-Engagement guard before planning.
+
+
+## PoC Engine vertical slice (2026-12-10)
+
+| Capability | CLI | TUI | Core/API | Current boundary |
+|---|---|---|---|---|
+| Create and list PoC definitions | Yes | Yes | Yes | User-authored/imported metadata; no remote discovery |
+| Immutable source revisions | Yes | Yes | Yes | Append-only revision snapshots with SHA-256 |
+| Static validation history | Yes | Yes | Yes | Metadata, Python syntax and heuristic source indicators; no execution |
+| Runtime validation and exploit dispatch | No | No | No | Must use an isolated validator and the Scope/Task/Worker policy path |

@@ -3171,3 +3171,21 @@ def test_textual_red_team_styles_cover_multiline_and_choice_controls() -> None:
     assert "Switch.-on > .switch--slider" in css
     assert "ScrollBar {" in css
     assert "scrollbar-color-active: #C65A70;" in css
+
+
+
+def test_tui_routes_poc_engineering_stage_to_poc_workbench() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            poc_loader=lambda: [],
+        )
+        async with app.run_test(size=(140, 50)) as pilot:
+            app.action_show_stages()
+            app._select_assessment_stage("poc_engineering")
+            app._open_selected_stage_workspace()
+            await pilot.pause()
+            assert app.query_one("#poc-view").display
+            assert app.query_one("#poc-table", DataTable).row_count == 0
+
+    asyncio.run(scenario())

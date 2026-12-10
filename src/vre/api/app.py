@@ -34,6 +34,8 @@ from vre.api.schemas import (
     KubernetesInventoryImportRequest,
     ProjectCreateRequest,
     ProjectStatusUpdate,
+    PoCCreateRequest,
+    PoCRevisionCreateRequest,
     RecommendationStatusUpdate,
     ScopeEvaluationRequest,
     ScopePolicyCreateRequest,
@@ -132,6 +134,10 @@ from vre.storage import (
     update_finding_status,
     update_recommendation_status,
     verify_database_connection,
+)
+from vre.poc_engine import (
+    add_poc_revision, create_poc, get_poc, list_poc_revisions,
+    list_poc_validations, list_pocs, validate_poc,
 )
 from vre.tools.registry import create_default_tool_registry
 
@@ -1771,6 +1777,78 @@ def task_events_endpoint(task_id: str, limit: int = 200) -> dict[str, object]:
             for item in list_task_events(task_id, limit=limit)
         ]
     }
+
+
+@app.post("/v1/pocs")
+def create_poc_endpoint(request: PoCCreateRequest) -> dict[str, object]:
+    """Create a PoC and its first immutable source snapshot; source is never executed."""
+    try:
+        record = create_poc(**request.model_dump())
+        revision = next(
+            item for item in list_poc_revisions(record.poc_id)
+            if item.revision_number == record.current_revision
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"poc": record.model_dump(mode="json"), "revision": revision.model_dump(mode="json")}
+
+
+@app.get("/v1/pocs")
+def list_pocs_endpoint(
+    engagement_id: str | None = None, finding_id: str | None = None, limit: int = 100
+) -> dict[str, object]:
+    """List reusable PoCs, optionally scoped to one campaign or finding."""
+    if engagement_id is not None and get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return {
+        "pocs": [
+            item.model_dump(mode="json")
+            for item in list_pocs(
+                engagement_id=engagement_id, finding_id=finding_id, limit=limit
+            )
+        ]
+    }
+
+
+@app.get("/v1/pocs/{poc_id}")
+def get_poc_endpoint(poc_id: str) -> dict[str, object]:
+    """Return a PoC identity, immutable revisions and validation history."""
+    record = get_poc(poc_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="PoC not found")
+    return {
+        "poc": record.model_dump(mode="json"),
+        "revisions": [item.model_dump(mode="json") for item in list_poc_revisions(poc_id)],
+        "validations": [
+            item.model_dump(mode="json") for item in list_poc_validations(poc_id)
+        ],
+    }
+
+
+@app.post("/v1/pocs/{poc_id}/revisions")
+def add_poc_revision_endpoint(
+    poc_id: str, request: PoCRevisionCreateRequest
+) -> dict[str, object]:
+    """Append a source revision without overwriting prior PoC content."""
+    try:
+        revision = add_poc_revision(poc_id, **request.model_dump())
+    except ValueError as exc:
+        status = 404 if str(exc) == "PoC not found." else 409
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+    return revision.model_dump(mode="json")
+
+
+@app.post("/v1/pocs/{poc_id}/validate")
+def validate_poc_endpoint(
+    poc_id: str, revision_number: int | None = None
+) -> dict[str, object]:
+    """Run static, non-executing checks against an exact PoC revision."""
+    try:
+        result = validate_poc(poc_id, revision_number=revision_number)
+    except ValueError as exc:
+        status = 404 if "not found" in str(exc).lower() else 409
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+    return result.model_dump(mode="json")
 
 
 @app.get("/v1/tools/capabilities")

@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from vre.core.models import ServiceResearch
-from vre.main import _analyze
+from vre.main import _analyze, _build_parser
 
 
 def _disable_external_research(monkeypatch, tmp_path: Path) -> None:
@@ -1304,3 +1304,23 @@ def test_cli_persists_and_retrieves_kubernetes_assessment_history(tmp_path, caps
     assert detail["analysis_id"] == analysis_id
     assert detail["analysis"]["analysis_type"] == "kubernetes_inventory_rbac_temporal"
 
+
+
+
+def test_cli_exposes_poc_create_revision_and_validation_commands() -> None:
+    parser = _build_parser()
+    create = parser.parse_args([
+        "poc", "create", "--title", "test", "--purpose", "test purpose",
+        "--language", "python", "--source", "probe.py",
+    ])
+    revise = parser.parse_args([
+        "poc", "revise", "00000000-0000-0000-0000-000000000001",
+        "--source", "probe.py", "--rationale", "test update",
+    ])
+    validate = parser.parse_args([
+        "poc", "validate", "00000000-0000-0000-0000-000000000001",
+        "--revision", "1",
+    ])
+    assert create.command == "poc" and create.poc_action == "create"
+    assert revise.poc_action == "revise"
+    assert validate.poc_action == "validate" and validate.revision == 1

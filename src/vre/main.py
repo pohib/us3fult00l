@@ -124,6 +124,45 @@ def _build_parser() -> argparse.ArgumentParser:
     kb_validate.add_argument("--json", action="store_true")
 
 
+    poc = subparsers.add_parser(
+        "poc", help="Manage PoC source, immutable revisions and validation."
+    )
+    poc_sub = poc.add_subparsers(dest="poc_action", required=True)
+    poc_create = poc_sub.add_parser("create", help="Create a PoC from a local source file.")
+    poc_create.add_argument("--title", required=True)
+    poc_create.add_argument("--purpose", required=True)
+    poc_create.add_argument("--language", required=True)
+    poc_create.add_argument("--source", required=True, help="Local source file; never executed.")
+    poc_create.add_argument("--author", default=getpass.getuser())
+    poc_create.add_argument("--origin", choices=(
+        "user_authored", "imported", "generated_diagnostic", "generated_exploit"
+    ), default="user_authored")
+    poc_create.add_argument("--runtime")
+    poc_create.add_argument("--engagement-id")
+    poc_create.add_argument("--finding-id")
+    poc_create.add_argument("--cve", action="append", default=[])
+    poc_create.add_argument("--cwe", action="append", default=[])
+    poc_create.add_argument("--json", action="store_true")
+    poc_list = poc_sub.add_parser("list", help="List managed PoCs.")
+    poc_list.add_argument("--engagement-id")
+    poc_list.add_argument("--finding-id")
+    poc_list.add_argument("--json", action="store_true")
+    poc_show = poc_sub.add_parser("show", help="Show one PoC and its revision history.")
+    poc_show.add_argument("poc_id")
+    poc_show.add_argument("--json", action="store_true")
+    poc_revise = poc_sub.add_parser("revise", help="Append an immutable source revision.")
+    poc_revise.add_argument("poc_id")
+    poc_revise.add_argument("--source", required=True)
+    poc_revise.add_argument("--author", default=getpass.getuser())
+    poc_revise.add_argument("--rationale", required=True)
+    poc_revise.add_argument("--json", action="store_true")
+    poc_validate = poc_sub.add_parser(
+        "validate", help="Run non-executing static validation."
+    )
+    poc_validate.add_argument("poc_id")
+    poc_validate.add_argument("--revision", type=int)
+    poc_validate.add_argument("--json", action="store_true")
+
     analyze = subparsers.add_parser(
         "analyze",
         help="Parse scan output and produce a structured report.",
@@ -931,6 +970,59 @@ def run(argv: Sequence[str] | None = None) -> None:
             run_textual_workspace()
         else:
             parser.print_help()
+        return
+    if args.command == "poc":
+        from vre.poc_engine import (
+            add_poc_revision, create_poc, get_poc, list_poc_revisions,
+            list_poc_validations, list_pocs, validate_poc,
+        )
+
+        def emit_poc(value: object, as_json: bool) -> None:
+            del as_json
+            print(json.dumps(value, ensure_ascii=False, indent=2, default=str))
+
+        try:
+            if args.poc_action == "create":
+                source = Path(args.source).read_text(encoding="utf-8")
+                record = create_poc(
+                    title=args.title, purpose=args.purpose, origin=args.origin,
+                    language=args.language, source_code=source, author=args.author,
+                    runtime=args.runtime, engagement_id=args.engagement_id,
+                    finding_id=args.finding_id, cve_ids=args.cve, cwe_ids=args.cwe,
+                )
+                emit_poc(record.model_dump(mode="json"), args.json)
+            elif args.poc_action == "list":
+                emit_poc(
+                    [item.model_dump(mode="json") for item in list_pocs(
+                        engagement_id=args.engagement_id, finding_id=args.finding_id
+                    )],
+                    args.json,
+                )
+            elif args.poc_action == "show":
+                record = get_poc(args.poc_id)
+                if record is None:
+                    raise ValueError("PoC not found.")
+                emit_poc({
+                    "poc": record.model_dump(mode="json"),
+                    "revisions": [item.model_dump(mode="json")
+                                  for item in list_poc_revisions(args.poc_id)],
+                    "validations": [item.model_dump(mode="json")
+                                    for item in list_poc_validations(args.poc_id)],
+                }, args.json)
+            elif args.poc_action == "revise":
+                source = Path(args.source).read_text(encoding="utf-8")
+                revision = add_poc_revision(
+                    args.poc_id, source, author=args.author, rationale=args.rationale
+                )
+                emit_poc(revision.model_dump(mode="json"), args.json)
+            elif args.poc_action == "validate":
+                result = validate_poc(args.poc_id, revision_number=args.revision)
+                emit_poc(result.model_dump(mode="json"), args.json)
+                if result.status == "failed":
+                    raise SystemExit(1)
+        except (OSError, UnicodeError, ValueError) as exc:
+            print(f"aptt poc: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
         return
     if args.command == "kb":
         from vre.knowledge_base_cli import run_kb_cli
