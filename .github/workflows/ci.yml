@@ -121,8 +121,17 @@ jobs:
         run: docker compose config --quiet
       - name: Build non-root Python 3.15 image
         run: docker build --pull --tag aptt:ci .
-      - name: Build Nmap-enabled non-root Worker image
-        run: docker build --pull --build-arg APTT_INSTALL_NMAP=1 --tag aptt-worker:ci .
+      - name: Build CLI image with checksum-verified Subfinder
+        run: |
+          docker build --pull --build-arg APTT_INSTALL_SUBFINDER=1 --tag aptt-cli:ci .
+          docker run --rm aptt-cli:ci subfinder -version
+      - name: Build Nmap and Subfinder-enabled non-root Worker image
+        run: |
+          docker build --pull \
+            --build-arg APTT_INSTALL_NMAP=1 \
+            --build-arg APTT_INSTALL_SUBFINDER=1 \
+            --tag aptt-worker:ci .
+          docker run --rm aptt-worker:ci sh -ec 'nmap --version && subfinder -version'
   fuzz-smoke:
     runs-on: ubuntu-latest
     steps:
