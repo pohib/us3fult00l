@@ -78,6 +78,16 @@ The explicit command inventory, current guided-workflow coverage, and CLI UX com
 
 The planned lifecycle documentation, its current coverage, and outstanding specification work are tracked in the [lifecycle documentation plan](docs/documentation-workstream.md).
 
+The Core Planner also provides a read-only campaign refresh in both interfaces:
+`aptt operations refresh --engagement-id <ID>` re-evaluates every registered
+operation against resolver-verified evidence and reviewed Task artifacts.
+Use `--inputs-by-operation-json` to bind context such as target, session, or
+finding references independently per operation, and `--evidence-sources-json`
+to include persisted source records. The TUI exposes the same refresh from Core
+Planner. Refreshing is advisory: it does not persist plans, create Tasks, or
+dispatch tools; normal Scope, approval, impact, and execution gates remain
+mandatory.
+
 ## Project Readiness
 
 <sub>Snapshot: 2026-12-10 · branch: `main` · overall progress: **33%**</sub>
