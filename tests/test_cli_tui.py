@@ -2634,6 +2634,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "recommendations": "guided",
         "operations": "guided",
         "tools": "guided",
+        "poc": "guided",
         "context": "guided",
         "projects": "guided",
         "engagements": "guided",
@@ -2658,6 +2659,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             "list", "plan", "history", "handoff", "task-results", "review-artifact", "reviews",
         },
         "tools": {"list"},
+        "poc": {"create", "list", "show", "revise", "validate"},
         "context": {"show", "use", "clear"},
         "projects": {"create", "list", "show", "set-status"},
         "engagements": {
