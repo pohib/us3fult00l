@@ -141,8 +141,9 @@ BUILTIN_TOOL_CAPABILITIES = (
         notes=(
             "The adapter builds quick_tcp, top_tcp (top 1000 TCP ports), and top_udp "
             "(top 100 UDP ports) discovery commands, plus bounded explicit-port service "
-            "detection. The Worker dispatch path executes quick_tcp, top_tcp, and top_udp discovery "
-            "profiles, followed by bounded TCP service detection for discovered ports."
+            "detection. The Worker dispatch path executes quick_tcp, top_tcp, and "
+            "top_udp discovery profiles, followed by bounded TCP service detection "
+            "for discovered ports."
         ),
     ),
     ToolCapability(
