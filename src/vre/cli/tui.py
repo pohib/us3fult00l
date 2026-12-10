@@ -841,11 +841,17 @@ class OperatorWorkspaceApp(App[None]):
         margin: 0 0 1 0;
     }
     .workflow-actions {
+        width: 100%;
         height: auto;
+        min-height: 3;
         margin: 1 0;
     }
-    .workflow-actions Button { width: 1fr; min-width: 12; max-width: 1fr; }
-    .workflow-actions { height: auto; min-height: 3; }
+    .workflow-actions Button {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        margin-bottom: 0;
+    }
     #engagement-form { height: auto; max-height: 1fr; overflow-y: auto; }
     #engagement-form .editor { height: auto; max-height: 1fr; overflow-y: auto; }
     #engagements-view DataTable { height: 7; min-height: 5; max-height: 9; }
@@ -1681,7 +1687,7 @@ class OperatorWorkspaceApp(App[None]):
                         id="dashboard-workflow-guide",
                         classes="workflow-step",
                     )
-                    with Horizontal(classes="workflow-actions"):
+                    with Vertical(classes="workflow-actions"):
                         yield Button(
                             self._tr("1 · Projects"), id="dashboard-projects", variant="primary"
                         )

@@ -2962,10 +2962,11 @@ def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() ->
                     "region": str(widget.region),
                 }
 
+            screen_stack = list(app.screen_stack)
             trace.append({
                 "event": label,
-                "screen": type(app.screen).__name__,
-                "screen_stack": [type(screen).__name__ for screen in app.screen_stack],
+                "screen": type(screen_stack[-1]).__name__ if screen_stack else None,
+                "screen_stack": [type(screen).__name__ for screen in screen_stack],
                 "project_id": getattr(app.active_project, "project_id", None),
                 "engagement_id": getattr(app.active_engagement, "engagement_id", None),
                 "notice": app.notice,
