@@ -719,28 +719,79 @@ _RU = {
     "Assessment stages": "Этапы оценки",
     "Open stage workspace": "Открыть рабочую область этапа",
     "Open selected operation in Core Planner": "Открыть выбранную операцию в планировщике",
-    "Choose one of the twelve assessment areas. Entry is independent: start wherever the required context and evidence exist.": "Выберите одну из двенадцати областей оценки. Начинать можно с любого этапа, если есть необходимые контекст и доказательства.",
-    "Stage": "Этап", "Status": "Статус", "Available operations": "Доступные операции",
-    "Select a stage to inspect its workflow, current implementation boundary, and available Core operations.": "Выберите этап, чтобы посмотреть его процесс, текущую степень реализации и доступные операции Core.",
-    "No registered Core operations for this stage yet. The stage remains selectable, but its dedicated workflow is not implemented.": "Для этого этапа пока нет зарегистрированных операций Core. Этап доступен для выбора, но отдельный рабочий процесс ещё не реализован.",
-    "Open the stage's related workspace. Existing capabilities remain subject to the active Engagement and its policies.": "Откройте связанную рабочую область. Доступные функции по-прежнему учитывают активную кампанию и её политики.",
+    "Choose one of the twelve assessment areas. Entry is independent: start wherever the required context and evidence exist.": (
+        "Выберите одну из двенадцати областей оценки. Начинать можно с любого этапа, "
+        "если есть необходимые контекст и доказательства."
+    ),
+    "Stage": "Этап",
+    "Status": "Статус",
+    "Available operations": "Доступные операции",
+    "Select a stage to inspect its workflow, current implementation boundary, and available Core operations.": (
+        "Выберите этап, чтобы посмотреть его процесс, текущую степень реализации "
+        "и доступные операции Core."
+    ),
+    "No registered Core operations for this stage yet. The stage remains selectable, but its dedicated workflow is not implemented.": (
+        "Для этого этапа пока нет зарегистрированных операций Core. Этап доступен "
+        "для выбора, но отдельный рабочий процесс ещё не реализован."
+    ),
+    "Open the stage's related workspace. Existing capabilities remain subject to the active Engagement and its policies.": (
+        "Откройте связанную рабочую область. Доступные функции по-прежнему учитывают "
+        "активную кампанию и её политики."
+    ),
     "Partially implemented": "Реализовано частично",
     "Not implemented": "Не реализовано",
     "Documented target": "Описано в документации",
     "PoC Engine not implemented": "PoC Engine не реализован",
-    "No exploit execution adapter or confirmed Access Context workflow.": "Адаптер эксплуатации и подтверждённый процесс управления контекстом доступа отсутствуют.",
-    "Public PoC references can be researched; authoring, revision history, validation, and repair are not available yet.": "Можно изучать публичные ссылки на PoC; создание, версии, проверка и исправление пока недоступны.",
-    "Use imported evidence and bounded Nmap support; broad autonomous discovery and adapters remain incomplete.": "Используйте импорт доказательств и ограниченный запуск Nmap; полноценная автоматическая разведка и адаптеры ещё не реализованы.",
-    "CVE and selected advisory research are available; complete CWE-first workflows and broad coverage remain incomplete.": "Доступны исследования CVE и отдельных бюллетеней; полноценные CWE-first процессы и широкий охват ещё не реализованы.",
-    "Kubernetes inventory and selected RBAC/audit analysis are available; general session-bound internal reconnaissance is incomplete.": "Доступны импорт Kubernetes и отдельный анализ RBAC/аудита; полноценная внутренняя разведка с привязкой к сессии ещё не реализована.",
-    "Selected Kubernetes RBAC privilege-path analysis is available; host privilege-escalation workflows are incomplete.": "Доступен отдельный анализ путей повышения привилегий Kubernetes RBAC; процессы для хостов ещё не реализованы.",
-    "Asset and evidence views are available, but a dedicated persistence assessment workflow is not implemented.": "Доступны представления активов и доказательств, но отдельный процесс исследования закрепления не реализован.",
-    "Asset and evidence views are available, but session-bound post-exploitation workflows are not implemented.": "Доступны представления активов и доказательств, но процессы постэксплуатации с привязкой к сессии не реализованы.",
-    "Asset and relationship views are available, but validated lateral-movement and pivot workflows are not implemented.": "Доступны представления активов и связей, но проверенные процессы горизонтального перемещения и pivot не реализованы.",
-    "Task history is available; cleanup obligations, restoration execution, and verification are not implemented.": "Доступна история задач; обязательства по очистке, восстановление и проверка результата не реализованы.",
-    "Engagement-linked reports and history are available; complete lifecycle coverage reporting remains in progress.": "Доступны отчёты и история кампании; полноценная отчётность по покрытию всего жизненного цикла ещё в разработке.",
-    "Select an active Engagement before opening this stage workspace.": "Перед открытием этой рабочей области выберите активную кампанию.",
-    "Select an active Engagement before planning this stage.": "Перед планированием этого этапа выберите активную кампанию.",
+    "No exploit execution adapter or confirmed Access Context workflow.": (
+        "Адаптер эксплуатации и подтверждённый процесс управления контекстом доступа "
+        "отсутствуют."
+    ),
+    "Public PoC references can be researched; authoring, revision history, validation, and repair are not available yet.": (
+        "Можно изучать публичные ссылки на PoC; создание, версии, проверка и "
+        "исправление пока недоступны."
+    ),
+    "Use imported evidence and bounded Nmap support; broad autonomous discovery and adapters remain incomplete.": (
+        "Используйте импорт доказательств и ограниченный запуск Nmap; полноценная "
+        "автоматическая разведка и адаптеры ещё не реализованы."
+    ),
+    "CVE and selected advisory research are available; complete CWE-first workflows and broad coverage remain incomplete.": (
+        "Доступны исследования CVE и отдельных бюллетеней; полноценные CWE-first "
+        "процессы и широкий охват ещё не реализованы."
+    ),
+    "Kubernetes inventory and selected RBAC/audit analysis are available; general session-bound internal reconnaissance is incomplete.": (
+        "Доступны импорт Kubernetes и отдельный анализ RBAC/аудита; полноценная "
+        "внутренняя разведка с привязкой к сессии ещё не реализована."
+    ),
+    "Selected Kubernetes RBAC privilege-path analysis is available; host privilege-escalation workflows are incomplete.": (
+        "Доступен отдельный анализ путей повышения привилегий Kubernetes RBAC; "
+        "процессы для хостов ещё не реализованы."
+    ),
+    "Asset and evidence views are available, but a dedicated persistence assessment workflow is not implemented.": (
+        "Доступны представления активов и доказательств, но отдельный процесс "
+        "исследования закрепления не реализован."
+    ),
+    "Asset and evidence views are available, but session-bound post-exploitation workflows are not implemented.": (
+        "Доступны представления активов и доказательств, но процессы постэксплуатации "
+        "с привязкой к сессии не реализованы."
+    ),
+    "Asset and relationship views are available, but validated lateral-movement and pivot workflows are not implemented.": (
+        "Доступны представления активов и связей, но проверенные процессы "
+        "горизонтального перемещения и pivot не реализованы."
+    ),
+    "Task history is available; cleanup obligations, restoration execution, and verification are not implemented.": (
+        "Доступна история задач; обязательства по очистке, восстановление и проверка "
+        "результата не реализованы."
+    ),
+    "Engagement-linked reports and history are available; complete lifecycle coverage reporting remains in progress.": (
+        "Доступны отчёты и история кампании; полноценная отчётность по покрытию "
+        "всего жизненного цикла ещё в разработке."
+    ),
+    "Select an active Engagement before opening this stage workspace.": (
+        "Перед открытием этой рабочей области выберите активную кампанию."
+    ),
+    "Select an active Engagement before planning this stage.": (
+        "Перед планированием этого этапа выберите активную кампанию."
+    ),
     "Selected assessment stage": "Выбран этап оценки",
     "Engagement Setup": "Настройка кампании",
     "External Reconnaissance": "Внешняя разведка",
@@ -754,95 +805,251 @@ _RU = {
     "Lateral Movement & Pivot Research": "Горизонтальное перемещение и pivot",
     "Cleanup & Recovery": "Очистка и восстановление",
     "Reporting": "Отчётность",
-    "Establish the Project and Engagement, objectives, assessment profile, operating mode, Scope, impact policy, and starting point.": "Настройте проект и кампанию, цели, профиль оценки, режим работы, Scope, политику воздействия и начальный этап.",
-    "Collect passive and permitted active observations, import scanner results, enumerate services and endpoints, and track coverage gaps.": "Собирайте пассивные и разрешённые активные наблюдения, импортируйте результаты сканеров, выявляйте сервисы и конечные точки, отслеживайте пробелы покрытия.",
-    "Correlate assets, components, versions, CVE/CWE hypotheses, advisories, applicability evidence, and confidence.": "Сопоставляйте активы, компоненты, версии, гипотезы CVE/CWE, бюллетени, применимость и достоверность.",
-    "Discover and review public PoCs, author diagnostic or exploit PoCs, manage revisions, validate, repair, and retain provenance.": "Ищите и анализируйте публичные PoC, создавайте диагностические и эксплуатационные PoC, управляйте версиями, проверяйте и исправляйте их, сохраняя происхождение.",
-    "Review an access hypothesis, validate prerequisites and policy, select a PoC revision, and record only evidence-backed outcomes.": "Проверяйте гипотезу первичного доступа, предварительные условия и политики, выбирайте версию PoC и фиксируйте только подтверждённые доказательствами результаты.",
-    "Review internal assets, services, identities, network context, Kubernetes inventory, RBAC, and audit evidence.": "Исследуйте внутренние активы, сервисы, учётные записи, сетевой контекст, инвентаризацию Kubernetes, RBAC и аудит.",
-    "Inspect identity and privilege evidence, build candidate paths, and distinguish hypotheses from verified privilege transitions.": "Анализируйте идентичности и привилегии, строьте возможные пути и отделяйте гипотезы от подтверждённых переходов привилегий.",
-    "Assess persistence mechanisms, ownership, changes, defensive controls, and restoration obligations.": "Оценивайте механизмы закрепления, владельцев, изменения, защитные меры и обязательства по восстановлению.",
-    "Assess effective access, reachable resources, and impact with minimal, attributable evidence collection.": "Оценивайте фактический доступ, доступные ресурсы и влияние, собирая минимальные доказательства с установленным происхождением.",
-    "Analyze trust relationships, candidate paths, vantage changes, and independently verified access transitions.": "Анализируйте доверительные отношения, возможные пути, изменение точки наблюдения и независимо подтверждённые переходы доступа.",
-    "Track temporary artifacts, restoration procedures, residual state, and independently verified cleanup results.": "Отслеживайте временные артефакты, процедуры восстановления, остаточные изменения и независимо проверенные результаты очистки.",
-    "Produce engagement-linked reports with findings, evidence lineage, limitations, unassessed areas, and coverage gaps.": "Формируйте отчёты кампании с результатами, происхождением доказательств, ограничениями, непроверенными областями и пробелами покрытия.",
-    "Persistent Project/Engagement setup and policy foundations exist; complete campaign setup coverage is still in progress.": "Реализованы основы проектов, кампаний и политик; полноценная настройка кампании ещё в разработке.",
+    "Establish the Project and Engagement, objectives, assessment profile, operating mode, Scope, impact policy, and starting point.": (
+        "Настройте проект и кампанию, цели, профиль оценки, режим работы, Scope, "
+        "политику воздействия и начальный этап."
+    ),
+    "Collect passive and permitted active observations, import scanner results, enumerate services and endpoints, and track coverage gaps.": (
+        "Собирайте пассивные и разрешённые активные наблюдения, импортируйте "
+        "результаты сканеров, выявляйте сервисы и конечные точки, отслеживайте пробелы покрытия."
+    ),
+    "Correlate assets, components, versions, CVE/CWE hypotheses, advisories, applicability evidence, and confidence.": (
+        "Сопоставляйте активы, компоненты, версии, гипотезы CVE/CWE, бюллетени, "
+        "применимость и достоверность."
+    ),
+    "Discover and review public PoCs, author diagnostic or exploit PoCs, manage revisions, validate, repair, and retain provenance.": (
+        "Ищите и анализируйте публичные PoC, создавайте диагностические и "
+        "эксплуатационные PoC, управляйте версиями, проверяйте и исправляйте их, "
+        "сохраняя происхождение."
+    ),
+    "Review an access hypothesis, validate prerequisites and policy, select a PoC revision, and record only evidence-backed outcomes.": (
+        "Проверяйте гипотезу первичного доступа, предварительные условия и политики, "
+        "выбирайте версию PoC и фиксируйте только подтверждённые доказательствами результаты."
+    ),
+    "Review internal assets, services, identities, network context, Kubernetes inventory, RBAC, and audit evidence.": (
+        "Исследуйте внутренние активы, сервисы, учётные записи, сетевой контекст, "
+        "инвентаризацию Kubernetes, RBAC и аудит."
+    ),
+    "Inspect identity and privilege evidence, build candidate paths, and distinguish hypotheses from verified privilege transitions.": (
+        "Анализируйте идентичности и привилегии, строьте возможные пути и отделяйте "
+        "гипотезы от подтверждённых переходов привилегий."
+    ),
+    "Assess persistence mechanisms, ownership, changes, defensive controls, and restoration obligations.": (
+        "Оценивайте механизмы закрепления, владельцев, изменения, защитные меры "
+        "и обязательства по восстановлению."
+    ),
+    "Assess effective access, reachable resources, and impact with minimal, attributable evidence collection.": (
+        "Оценивайте фактический доступ, доступные ресурсы и влияние, собирая "
+        "минимальные доказательства с установленным происхождением."
+    ),
+    "Analyze trust relationships, candidate paths, vantage changes, and independently verified access transitions.": (
+        "Анализируйте доверительные отношения, возможные пути, изменение точки "
+        "наблюдения и независимо подтверждённые переходы доступа."
+    ),
+    "Track temporary artifacts, restoration procedures, residual state, and independently verified cleanup results.": (
+        "Отслеживайте временные артефакты, процедуры восстановления, остаточные "
+        "изменения и независимо проверенные результаты очистки."
+    ),
+    "Produce engagement-linked reports with findings, evidence lineage, limitations, unassessed areas, and coverage gaps.": (
+        "Формируйте отчёты кампании с результатами, происхождением доказательств, "
+        "ограничениями, непроверенными областями и пробелами покрытия."
+    ),
+    "Persistent Project/Engagement setup and policy foundations exist; complete campaign setup coverage is still in progress.": (
+        "Реализованы основы проектов, кампаний и политик; полноценная настройка "
+        "кампании ещё в разработке."
+    ),
     "No Core operation available for this stage": "Для этого этапа пока нет операции Core",
     "Assessment lifecycle": "Жизненный цикл оценки",
     "1 · Assessment stages": "1 · Этапы оценки",
+
 }
 _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
     {
-        "stage_id": "engagement_setup", "title": "Engagement Setup",
-        "summary": "Establish the Project and Engagement, objectives, assessment profile, operating mode, Scope, impact policy, and starting point.",
-        "status": "Partially implemented", "note": "Persistent Project/Engagement setup and policy foundations exist; complete campaign setup coverage is still in progress.",
-        "workspace": "engagements", "operations": (),
+        "stage_id": "engagement_setup",
+        "title": "Engagement Setup",
+        "summary": (
+            "Establish the Project and Engagement, objectives, assessment profile, "
+            "operating mode, Scope, impact policy, and starting point."
+        ),
+        "status": "Partially implemented",
+        "note": (
+            "Persistent Project/Engagement setup and policy foundations exist; "
+            "complete campaign setup coverage is still in progress."
+        ),
+        "workspace": "engagements",
+        "operations": (),
     },
     {
-        "stage_id": "external_reconnaissance", "title": "External Reconnaissance",
-        "summary": "Collect passive and permitted active observations, import scanner results, enumerate services and endpoints, and track coverage gaps.",
-        "status": "Partially implemented", "note": "Use imported evidence and bounded Nmap support; broad autonomous discovery and adapters remain incomplete.",
-        "workspace": "analyze", "operations": ("network.service_inventory", "web.endpoint_inventory", "source.sbom_import"),
+        "stage_id": "external_reconnaissance",
+        "title": "External Reconnaissance",
+        "summary": (
+            "Collect passive and permitted active observations, import scanner results, "
+            "enumerate services and endpoints, and track coverage gaps."
+        ),
+        "status": "Partially implemented",
+        "note": (
+            "Use imported evidence and bounded Nmap support; broad autonomous discovery "
+            "and adapters remain incomplete."
+        ),
+        "workspace": "analyze",
+        "operations": (
+            "network.service_inventory",
+            "web.endpoint_inventory",
+            "source.sbom_import",
+        ),
     },
     {
-        "stage_id": "vulnerability_research", "title": "Vulnerability Research",
-        "summary": "Correlate assets, components, versions, CVE/CWE hypotheses, advisories, applicability evidence, and confidence.",
-        "status": "Partially implemented", "note": "CVE and selected advisory research are available; complete CWE-first workflows and broad coverage remain incomplete.",
-        "workspace": "findings", "operations": ("source.dependency_review", "source.code_review"),
+        "stage_id": "vulnerability_research",
+        "title": "Vulnerability Research",
+        "summary": (
+            "Correlate assets, components, versions, CVE/CWE hypotheses, advisories, "
+            "applicability evidence, and confidence."
+        ),
+        "status": "Partially implemented",
+        "note": (
+            "CVE and selected advisory research are available; complete CWE-first "
+            "workflows and broad coverage remain incomplete."
+        ),
+        "workspace": "findings",
+        "operations": ("source.dependency_review", "source.code_review"),
     },
     {
-        "stage_id": "poc_engineering", "title": "PoC Engineering",
-        "summary": "Discover and review public PoCs, author diagnostic or exploit PoCs, manage revisions, validate, repair, and retain provenance.",
-        "status": "PoC Engine not implemented", "note": "Public PoC references can be researched; authoring, revision history, validation, and repair are not available yet.",
-        "workspace": "kb", "operations": (),
+        "stage_id": "poc_engineering",
+        "title": "PoC Engineering",
+        "summary": (
+            "Discover and review public PoCs, author diagnostic or exploit PoCs, manage "
+            "revisions, validate, repair, and retain provenance."
+        ),
+        "status": "PoC Engine not implemented",
+        "note": (
+            "Public PoC references can be researched; authoring, revision history, "
+            "validation, and repair are not available yet."
+        ),
+        "workspace": "kb",
+        "operations": (),
     },
     {
-        "stage_id": "initial_access", "title": "Initial Access",
-        "summary": "Review an access hypothesis, validate prerequisites and policy, select a PoC revision, and record only evidence-backed outcomes.",
-        "status": "Not implemented", "note": "No exploit execution adapter or confirmed Access Context workflow.",
-        "workspace": "tasks", "operations": (),
+        "stage_id": "initial_access",
+        "title": "Initial Access",
+        "summary": (
+            "Review an access hypothesis, validate prerequisites and policy, select a "
+            "PoC revision, and record only evidence-backed outcomes."
+        ),
+        "status": "Not implemented",
+        "note": "No exploit execution adapter or confirmed Access Context workflow.",
+        "workspace": "tasks",
+        "operations": (),
     },
     {
-        "stage_id": "internal_reconnaissance", "title": "Internal Reconnaissance",
-        "summary": "Review internal assets, services, identities, network context, Kubernetes inventory, RBAC, and audit evidence.",
-        "status": "Partially implemented", "note": "Kubernetes inventory and selected RBAC/audit analysis are available; general session-bound internal reconnaissance is incomplete.",
-        "workspace": "inventory", "operations": ("kubernetes.inventory_import", "kubernetes.audit_import", "kubernetes.rbac_path_review", "kubernetes.workload_snapshot_import", "kubernetes.workload_change_review"),
+        "stage_id": "internal_reconnaissance",
+        "title": "Internal Reconnaissance",
+        "summary": (
+            "Review internal assets, services, identities, network context, Kubernetes "
+            "inventory, RBAC, and audit evidence."
+        ),
+        "status": "Partially implemented",
+        "note": (
+            "Kubernetes inventory and selected RBAC/audit analysis are available; "
+            "general session-bound internal reconnaissance is incomplete."
+        ),
+        "workspace": "inventory",
+        "operations": (
+            "kubernetes.inventory_import",
+            "kubernetes.audit_import",
+            "kubernetes.rbac_path_review",
+            "kubernetes.workload_snapshot_import",
+            "kubernetes.workload_change_review",
+        ),
     },
     {
-        "stage_id": "privilege_escalation_research", "title": "Privilege Escalation Research",
-        "summary": "Inspect identity and privilege evidence, build candidate paths, and distinguish hypotheses from verified privilege transitions.",
-        "status": "Partially implemented", "note": "Selected Kubernetes RBAC privilege-path analysis is available; host privilege-escalation workflows are incomplete.",
-        "workspace": "inventory", "operations": ("kubernetes.rbac_path_review",),
+        "stage_id": "privilege_escalation_research",
+        "title": "Privilege Escalation Research",
+        "summary": (
+            "Inspect identity and privilege evidence, build candidate paths, and "
+            "distinguish hypotheses from verified privilege transitions."
+        ),
+        "status": "Partially implemented",
+        "note": (
+            "Selected Kubernetes RBAC privilege-path analysis is available; host "
+            "privilege-escalation workflows are incomplete."
+        ),
+        "workspace": "inventory",
+        "operations": ("kubernetes.rbac_path_review",),
     },
     {
-        "stage_id": "persistence_research", "title": "Persistence Research",
-        "summary": "Assess persistence mechanisms, ownership, changes, defensive controls, and restoration obligations.",
-        "status": "Not implemented", "note": "Asset and evidence views are available, but a dedicated persistence assessment workflow is not implemented.",
-        "workspace": "assets", "operations": (),
+        "stage_id": "persistence_research",
+        "title": "Persistence Research",
+        "summary": (
+            "Assess persistence mechanisms, ownership, changes, defensive controls, "
+            "and restoration obligations."
+        ),
+        "status": "Not implemented",
+        "note": (
+            "Asset and evidence views are available, but a dedicated persistence "
+            "assessment workflow is not implemented."
+        ),
+        "workspace": "assets",
+        "operations": (),
     },
     {
-        "stage_id": "post_exploitation_research", "title": "Post-Exploitation Research",
-        "summary": "Assess effective access, reachable resources, and impact with minimal, attributable evidence collection.",
-        "status": "Not implemented", "note": "Asset and evidence views are available, but session-bound post-exploitation workflows are not implemented.",
-        "workspace": "assets", "operations": (),
+        "stage_id": "post_exploitation_research",
+        "title": "Post-Exploitation Research",
+        "summary": (
+            "Assess effective access, reachable resources, and impact with minimal, "
+            "attributable evidence collection."
+        ),
+        "status": "Not implemented",
+        "note": (
+            "Asset and evidence views are available, but session-bound "
+            "post-exploitation workflows are not implemented."
+        ),
+        "workspace": "assets",
+        "operations": (),
     },
     {
-        "stage_id": "lateral_movement_pivot_research", "title": "Lateral Movement & Pivot Research",
-        "summary": "Analyze trust relationships, candidate paths, vantage changes, and independently verified access transitions.",
-        "status": "Not implemented", "note": "Asset and relationship views are available, but validated lateral-movement and pivot workflows are not implemented.",
-        "workspace": "assets", "operations": (),
+        "stage_id": "lateral_movement_pivot_research",
+        "title": "Lateral Movement & Pivot Research",
+        "summary": (
+            "Analyze trust relationships, candidate paths, vantage changes, and "
+            "independently verified access transitions."
+        ),
+        "status": "Not implemented",
+        "note": (
+            "Asset and relationship views are available, but validated lateral-movement "
+            "and pivot workflows are not implemented."
+        ),
+        "workspace": "assets",
+        "operations": (),
     },
     {
-        "stage_id": "cleanup_recovery", "title": "Cleanup & Recovery",
-        "summary": "Track temporary artifacts, restoration procedures, residual state, and independently verified cleanup results.",
-        "status": "Not implemented", "note": "Task history is available; cleanup obligations, restoration execution, and verification are not implemented.",
-        "workspace": "tasks", "operations": (),
+        "stage_id": "cleanup_recovery",
+        "title": "Cleanup & Recovery",
+        "summary": (
+            "Track temporary artifacts, restoration procedures, residual state, and "
+            "independently verified cleanup results."
+        ),
+        "status": "Not implemented",
+        "note": (
+            "Task history is available; cleanup obligations, restoration execution, "
+            "and verification are not implemented."
+        ),
+        "workspace": "tasks",
+        "operations": (),
     },
     {
-        "stage_id": "reporting", "title": "Reporting",
-        "summary": "Produce engagement-linked reports with findings, evidence lineage, limitations, unassessed areas, and coverage gaps.",
-        "status": "Partially implemented", "note": "Engagement-linked reports and history are available; complete lifecycle coverage reporting remains in progress.",
-        "workspace": "reports", "operations": (),
+        "stage_id": "reporting",
+        "title": "Reporting",
+        "summary": (
+            "Produce engagement-linked reports with findings, evidence lineage, "
+            "limitations, unassessed areas, and coverage gaps."
+        ),
+        "status": "Partially implemented",
+        "note": (
+            "Engagement-linked reports and history are available; complete lifecycle "
+            "coverage reporting remains in progress."
+        ),
+        "workspace": "reports",
+        "operations": (),
     },
 )
 
@@ -4653,7 +4860,9 @@ class OperatorWorkspaceApp(App[None]):
         self.title = self._tr("APTT Operator Workspace")
         self.sub_title = self._tr("Assessment operations")
         labels = {
-            "nav-dashboard": "Dashboard", "nav-stages": "Assessment stages",\n            "nav-projects": "Projects",\n            "nav-engagements": "Engagements", "nav-scope": "Scope",
+            "nav-dashboard": "Dashboard", "nav-stages": "Assessment stages",
+            "nav-projects": "Projects",
+            "nav-engagements": "Engagements", "nav-scope": "Scope",
             "nav-assets": "Assets & Evidence", "nav-findings": "Findings",
             "nav-planner": "Core Planner", "nav-tasks": "Tasks",
             "nav-tools": "Tools", "nav-reports": "Reports & History",
@@ -4679,7 +4888,10 @@ class OperatorWorkspaceApp(App[None]):
             "asset-relationship-save": "Save relationship", "asset-relationship-cancel": "Cancel",
             "finding-update": "Update finding",
             "recommendation-update": "Update recommendation",
-            "dashboard-stages": "1 · Assessment stages",\n            "stage-open": "Open stage workspace",\n            "stage-open-planner": "Open selected operation in Core Planner",\n            "project-new": "＋ New project",\n            "project-archive": "Archive active project",
+            "dashboard-stages": "1 · Assessment stages",
+            "stage-open": "Open stage workspace",
+            "stage-open-planner": "Open selected operation in Core Planner",
+            "project-new": "＋ New project",\n            "project-archive": "Archive active project",
             "project-edit": "Edit active project",
             "project-save": "Save project" if self.editing_project_id else "Create project",
             "project-cancel": "Cancel", "engagement-new": "＋ New engagement",
@@ -4705,7 +4917,14 @@ class OperatorWorkspaceApp(App[None]):
             button = self.query_one(f"#{widget_id}", Button)
             button.label = self._tr(label)
             button.variant = "primary" if self.language == language else "default"
-        self.query_one("#dashboard-title", Label).update(self._tr("Operator Dashboard"))\n        self.query_one("#stages-title", Label).update(self._tr("Assessment lifecycle"))\n        self.query_one("#stage-operation-label", Label).update(self._tr("Available operations"))\n        self.query_one("#projects-title", Label).update(self._tr("Projects"))
+        self.query_one("#dashboard-title", Label).update(self._tr("Operator Dashboard"))
+        self.query_one("#stages-title", Label).update(self._tr("Assessment lifecycle"))
+        self.query_one("#stages-intro", Static).update(self._tr(
+            "Choose one of the twelve assessment areas. Entry is independent: "
+            "start wherever the required context and evidence exist."
+        ))
+        self.query_one("#stage-operation-label", Label).update(self._tr("Available operations"))
+        self.query_one("#projects-title", Label).update(self._tr("Projects"))
         self.query_one("#engagements-title", Label).update(self._tr("Engagements"))
         self.query_one("#settings-title", Label).update(self._tr("Settings"))
         self.query_one("#reports-title", Label).update(self._tr("Reports & History"))
