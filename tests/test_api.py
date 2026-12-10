@@ -2934,6 +2934,105 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     assert "kubernetes.inventory" in rejected_missing
 
 
+def test_core_operation_plan_explicit_asset_binding_is_engagement_scoped() -> None:
+    project = client.post("/v1/projects", json={"name": "Explicit asset binding"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Explicit asset binding",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    other_engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={"name": "Other asset boundary", "scope_mode": "unscoped"},
+    ).json()
+    base = f"/v1/engagements/{engagement['engagement_id']}"
+    asset = client.post(
+        f"{base}/assets",
+        json={"asset_type": "ip_address", "value": "192.0.2.44"},
+    ).json()["asset"]
+    foreign_asset = client.post(
+        f"/v1/engagements/{other_engagement['engagement_id']}/assets",
+        json={"asset_type": "ip_address", "value": "192.0.2.45"},
+    ).json()["asset"]
+    url_asset = client.post(
+        f"{base}/assets",
+        json={"asset_type": "url", "value": "https://app.example.test/api"},
+    ).json()["asset"]
+
+    planned = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "network.service_inventory",
+            "entry_point": "ip",
+            "asset_id": asset["asset_id"],
+        },
+    )
+    assert planned.status_code == 200
+    plan = planned.json()
+    assert plan["status"] == "ready_for_analysis"
+    assert plan["asset_binding"] == {
+        "asset_id": asset["asset_id"],
+        "asset_type": "ip_address",
+        "canonical_value": "192.0.2.44",
+        "input_key": "target",
+        "binding_mode": "operator_selected",
+    }
+    assert plan["plan_id"]
+    history = client.get(f"{base}/operation-plans/{plan['plan_id']}").json()
+    assert history["request"]["asset_id"] == asset["asset_id"]
+    assert history["request"]["inputs"]["target"] == "192.0.2.44"
+
+    handoff = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/tasks",
+        json={
+            "target": "192.0.2.44",
+            "tool_id": "nmap",
+            "idempotency_key": "explicit-asset-binding-001",
+            "created_by": "asset-operator",
+        },
+    )
+    assert handoff.status_code == 200
+    assert handoff.json()["task"]["target"] == "192.0.2.44"
+    assert handoff.json()["handoff"]["scope_rechecked"] is True
+
+    wrong_type = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "network.service_inventory",
+            "entry_point": "ip",
+            "asset_id": url_asset["asset_id"],
+        },
+    )
+    assert wrong_type.status_code == 422
+    assert "cannot populate 'target'" in wrong_type.json()["detail"]
+
+    foreign = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "network.service_inventory",
+            "entry_point": "ip",
+            "asset_id": foreign_asset["asset_id"],
+        },
+    )
+    assert foreign.status_code == 404
+
+    conflict = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "network.service_inventory",
+            "entry_point": "ip",
+            "asset_id": asset["asset_id"],
+            "inputs": {"target": "192.0.2.99"},
+        },
+    )
+    assert conflict.status_code == 422
+    assert "conflicts with the explicitly selected asset" in conflict.json()["detail"]
+
+
 def test_core_operation_handoff_binds_network_task_target_to_plan_context() -> None:
     project = client.post("/v1/projects", json={"name": "Network target binding"}).json()
     engagement = client.post(

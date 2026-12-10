@@ -1055,6 +1055,55 @@ def engagement_operation_plan_endpoint(
         raise HTTPException(status_code=404, detail="Engagement not found")
     if engagement.status != "active":
         raise HTTPException(status_code=409, detail="Engagement is not active")
+    effective_inputs = dict(request.inputs)
+    asset_binding: dict[str, object] | None = None
+    if request.asset_id is not None:
+        selected_asset = get_asset(request.asset_id, engagement_id)
+        if selected_asset is None:
+            raise HTTPException(status_code=404, detail="Asset not found in engagement")
+        asset = selected_asset["asset"]
+        binding_contracts = {
+            "network.service_inventory": (
+                "target", {"ip_address", "hostname", "domain", "host", "network"}
+            ),
+            "web.endpoint_inventory": ("base_url", {"url"}),
+            "kubernetes.inventory_import": ("cluster_id", {"k8s_cluster"}),
+            "kubernetes.rbac_path_review": ("cluster_id", {"k8s_cluster"}),
+            "kubernetes.audit_import": ("cluster_id", {"k8s_cluster"}),
+            "kubernetes.workload_change_review": ("cluster_id", {"k8s_cluster"}),
+        }
+        contract = binding_contracts.get(request.operation_id)
+        if contract is None:
+            raise HTTPException(
+                status_code=422,
+                detail="The selected Core operation does not accept explicit asset binding",
+            )
+        input_key, compatible_types = contract
+        if asset.asset_type not in compatible_types:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Asset type '{asset.asset_type}' cannot populate "
+                    f"'{input_key}' for operation '{request.operation_id}'"
+                ),
+            )
+        canonical_value = asset.canonical_value
+        supplied_value = effective_inputs.get(input_key)
+        if supplied_value not in (None, "") and str(supplied_value).strip() != canonical_value:
+            raise HTTPException(
+                status_code=422,
+                detail=f"inputs.{input_key} conflicts with the explicitly selected asset",
+            )
+        effective_inputs[input_key] = canonical_value
+        asset_binding = {
+            "asset_id": asset.asset_id,
+            "asset_type": asset.asset_type,
+            "canonical_value": canonical_value,
+            "input_key": input_key,
+            "binding_mode": "operator_selected",
+        }
+
+    plan_request = request.model_copy(update={"inputs": effective_inputs})
     try:
         verified_evidence = resolve_core_evidence_sources(
             engagement_id,
@@ -1089,13 +1138,15 @@ def engagement_operation_plan_endpoint(
             engagement=engagement.model_dump(mode="json"),
             operation_id=request.operation_id,
             entry_point=request.entry_point,
-            inputs=request.inputs,
+            inputs=effective_inputs,
             evidence=request.evidence,
             verified_evidence=verified_evidence,
         )
+        if asset_binding is not None:
+            plan["asset_binding"] = asset_binding
         stored = save_core_operation_plan(
             engagement_id,
-            request=request.model_dump(mode="json"),
+            request=plan_request.model_dump(mode="json"),
             plan=plan,
             created_by="api",
         )

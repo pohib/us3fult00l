@@ -1469,3 +1469,23 @@ identifies the Engagement Scope mode and states that this read-only projection
 does not evaluate Scope; the normal task lifecycle remains responsible for
 rechecking the configured policy. This preserves unscoped engagements without
 weakening explicit Scope enforcement.
+
+
+## 2026-12-10 explicit Engagement asset binding for Core plans
+
+Core operation planning now accepts an optional operator-selected `asset_id`.
+The API resolves that identity only through the selected Engagement's asset
+association and permits narrowly defined type-to-input contracts: network
+inventory accepts IP/hostname/domain/host/network assets, web endpoint inventory
+accepts URL assets, and the supported Kubernetes inventory/RBAC/audit/workload
+operations accept Kubernetes cluster assets. Unsupported operation/asset
+combinations are rejected; caller-supplied conflicting inputs are rejected
+rather than silently overwritten.
+
+The immutable plan request stores the selected asset ID and effective canonical
+input, while the plan records an explicit `operator_selected` binding summary.
+The existing Task handoff consumes the resulting plan context and still performs
+the normal Scope and impact checks. No task or tool is created by planning.
+Regression coverage includes successful network binding and handoff, asset type
+mismatch, cross-Engagement asset rejection, conflicting input rejection, and
+the Scope recheck marker.

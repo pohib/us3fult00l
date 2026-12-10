@@ -222,6 +222,7 @@ class CoreOperationPlanRequest(BaseModel):
 
     operation_id: str = Field(min_length=1, max_length=128)
     entry_point: str = Field(min_length=1, max_length=128)
+    asset_id: str | None = Field(default=None, min_length=36, max_length=36)
     inputs: dict[str, object] = Field(default_factory=dict)
     # Compatibility labels are not trusted evidence and cannot satisfy prerequisites.
     evidence: list[str] = Field(default_factory=list, max_length=500)
