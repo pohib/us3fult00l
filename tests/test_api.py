@@ -3879,3 +3879,16 @@ def test_engagement_cwe_correlations_are_asset_scoped_and_never_validate() -> No
             f"/v1/engagements/{engagement.engagement_id}/findings"
         ).json()["findings"]
     )
+
+    follow_up = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/follow-up-plan"
+    )
+    assert follow_up.status_code == 200
+    cwe_action = follow_up.json()["cwe_follow_up_actions"][0]
+    assert cwe_action["cwe_id"] == "CWE-89"
+    assert cwe_action["independent_source_count"] == 2
+    assert cwe_action["confirmation_status"] == "not_confirmed"
+    assert [
+        item["operation_id"] for item in cwe_action["operation_candidates"]
+    ] == ["vulnerability.finding_review"]
+    assert cwe_action["operation_candidates"][0]["status"] == "needs_prerequisites"
