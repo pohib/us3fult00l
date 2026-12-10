@@ -28,7 +28,6 @@ from vre.storage import (
 )
 from vre.tools.adapter import ExecutionError, ExecutionLimits
 from vre.tools.execution import ExecutionDenied, NmapExecutionService
-from vre.tools.dnsx_execution import DnsxExecutionService
 from vre.tools.httpx_execution import HttpxExecutionService
 from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
 from vre.tools.scope_gate import PersistentScopeExecutionGate
@@ -63,7 +62,7 @@ class TaskWorker:
     """Claim, execute, persist, and finalize supported background tasks.
 
     This worker supports Nmap discovery/service detection, Subfinder passive
-    subdomain collection, dnsx DNS inventory, and low-impact HTTPX service discovery through concrete
+    subdomain collection, and low-impact HTTPX service discovery through concrete
     adapters. Tasks for
     unsupported tool IDs are left queued for a future adapter rather than
     being consumed, failed, or executed through shell commands.
@@ -517,93 +516,8 @@ class TaskWorker:
             "exit_code": result.process.exit_code,
         }
 
-    async def _execute_dnsx_task(self, task: TaskRecord) -> dict[str, Any]:
-        """Run one scoped DNS query and persist unverified inventory evidence."""
-        if task.action != ScopeAction.LOW_IMPACT_DISCOVERY.value:
-            raise WorkerExecutionError(f"dnsx does not support task action {task.action!r}.")
-        if task.scope_decision_id is None:
-            raise WorkerExecutionError("Task has no persisted Scope decision.")
-        prior = await asyncio.to_thread(get_scope_decision, task.engagement_id, task.scope_decision_id)
-        if prior is None:
-            raise WorkerExecutionError("Task Scope decision could not be loaded.")
-        service = DnsxExecutionService(
-            actor=self.config.worker_id,
-            gate=PersistentScopeExecutionGate(actor=self.config.worker_id),
-        )
-        result = await service.run(
-            engagement_id=task.engagement_id, target=task.target,
-            third_party=prior["request"].third_party, task_id=task.task_id,
-        )
-        artifact = f"dnsx-{task.task_id}-attempt-{task.attempt}.jsonl"
-        await asyncio.to_thread(
-            save_task_artifact, task.task_id, name=artifact,
-            media_type="application/x-ndjson", content=result.process.stdout,
-            actor=self.config.worker_id,
-        )
-        if result.process.stderr:
-            await asyncio.to_thread(
-                save_task_artifact, task.task_id,
-                name=f"dnsx-{task.task_id}-attempt-{task.attempt}.stderr.txt",
-                media_type="text/plain; charset=utf-8", content=result.process.stderr,
-                actor=self.config.worker_id,
-            )
-        normalized = json.dumps(
-            [item.__dict__ for item in result.observations],
-            ensure_ascii=False, sort_keys=True, separators=(",", ":"),
-        ).encode("utf-8")
-        await asyncio.to_thread(
-            save_task_artifact, task.task_id,
-            name=f"dnsx-{task.task_id}-attempt-{task.attempt}.normalized.json",
-            media_type="application/json", content=normalized,
-            actor=self.config.worker_id,
-        )
-        if result.parse_error:
-            raise WorkerExecutionError("dnsx output was retained, but JSONL parsing failed: " + result.parse_error)
-        if result.process.exit_code:
-            raise WorkerExecutionError(f"dnsx exited with status {result.process.exit_code}; raw output was retained.")
-        relationships = 0
-        ip_count = 0
-        for item in result.observations:
-            domain_asset, _ = await asyncio.to_thread(
-                add_asset_observation, task.engagement_id, "domain", item.domain,
-                display_name=item.domain, source="dnsx", source_ref=artifact,
-                confidence="unverified",
-                details={"record_types": {
-                    "A": list(item.a), "AAAA": list(item.aaaa), "CNAME": list(item.cname),
-                    "MX": list(item.mx), "NS": list(item.ns), "TXT": list(item.txt),
-                }, "task_id": task.task_id, "tool_version": result.tool_version},
-                created_by=self.config.worker_id,
-            )
-            for record_type, addresses in (("A", item.a), ("AAAA", item.aaaa)):
-                for address in addresses:
-                    ip_asset, _ = await asyncio.to_thread(
-                        add_asset_observation, task.engagement_id, "ip_address", address,
-                        display_name=address, source="dnsx", source_ref=artifact,
-                        confidence="unverified",
-                        details={"domain": item.domain, "record_type": record_type,
-                                 "task_id": task.task_id, "tool_version": result.tool_version},
-                        created_by=self.config.worker_id,
-                    )
-                    ip_count += 1
-                    await asyncio.to_thread(
-                        add_asset_relationship, task.engagement_id,
-                        domain_asset.asset_id, ip_asset.asset_id, "resolves_to",
-                        source="dnsx", source_ref=artifact, confidence="unverified",
-                        evidence={"domain": item.domain, "record_type": record_type,
-                                  "address": address, "task_id": task.task_id,
-                                  "tool_version": result.tool_version, "inference": False},
-                        created_by=self.config.worker_id,
-                    )
-                    relationships += 1
-        return {"tool_id": "dnsx", "target": task.target,
-                "observations": len(result.observations), "ip_addresses": ip_count,
-                "asset_relationships": relationships, "artifact": artifact,
-                "tool_version": result.tool_version, "exit_code": result.process.exit_code}
-
     async def _execute_supported_task(self, task: TaskRecord) -> dict[str, Any]:
         """Dispatch only to the explicitly implemented adapter for this task."""
-        if task.tool_id == "dnsx":
-            return await self._execute_dnsx_task(task)
         if task.tool_id == "subfinder":
             return await self._execute_subfinder_task(task)
         if task.tool_id == "httpx":

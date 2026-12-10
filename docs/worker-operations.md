@@ -1,6 +1,6 @@
 # APTT Background Worker Operations
 
-The Worker executes queued Nmap discovery/service-detection tasks, passive Subfinder domain-enumeration tasks, and low-impact ProjectDiscovery HTTPX origin probes through concrete adapters. Other catalog entries remain non-executable until their adapters are implemented.
+The Worker executes queued Nmap discovery/service-detection tasks, passive Subfinder domain-enumeration tasks, bounded ProjectDiscovery dnsx DNS inventory tasks, and low-impact ProjectDiscovery HTTPX origin probes through concrete adapters. Other catalog entries remain non-executable until their adapters are implemented.
 
 ## Start the Worker
 
@@ -39,7 +39,7 @@ Task creation follows the Engagement operating mode:
 
 These are task scheduling controls, not legal authorization checks or consent attestations. APTT does not ask users to confirm that they have legal permission; that responsibility remains with the operator.
 
-The Worker claims only `tool_id=nmap`, `tool_id=subfinder`, and `tool_id=httpx` tasks. Tasks for other catalog entries remain queued until an executable adapter is implemented. Supported task inputs are:
+The Worker claims only `tool_id=nmap`, `tool_id=subfinder`, `tool_id=dnsx`, and `tool_id=httpx` tasks. Tasks for other catalog entries remain queued until an executable adapter is implemented. Supported task inputs are:
 
 **Nmap**
 
@@ -55,6 +55,14 @@ The Worker claims only `tool_id=nmap`, `tool_id=subfinder`, and `tool_id=httpx` 
 - `target` must be a valid DNS domain (not a URL, IP address, or CIDR range)
 - The Worker reuses the Task's persisted Scope decision and records a fresh execution-time decision before launching the process. It stores raw JSONL and stderr as immutable Task artifacts, then creates unverified domain observations with source names, root-domain context, Task ID, and tool version. Malformed JSONL is retained before the Task is failed; out-of-root results are discarded by the parser.
 
+
+**dnsx**
+
+- `action=low_impact_discovery`; `tool_id=dnsx`.
+- One explicit DNS domain only; URL, IP, CIDR, wildcard, wordlist, and expansion inputs are rejected.
+- Queries A, AAAA, CNAME, MX, NS, and TXT with one worker, no retries, a short timeout, and a strict rate limit. No subdomain enumeration, brute force, recursion, or AXFR.
+- The exact domain receives a fresh Scope decision before launch and is revalidated immediately before process creation. DNS-derived addresses are inventory observations only and are not independently probed or treated as authorized scan targets.
+- Raw JSONL, stderr, and normalized JSON are retained as immutable Task artifacts. Domain and A/AAAA IP assets are unverified observations connected by provenance-bound `resolves_to` relationships. Other record values remain on the domain observation; no vulnerability finding or confirmed Attack Graph edge is created.
 
 **HTTPX**
 

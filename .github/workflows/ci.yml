@@ -119,14 +119,15 @@ jobs:
         run: |
           docker build --pull --build-arg APTT_INSTALL_SUBFINDER=1 --tag aptt-cli:ci .
           docker run --rm aptt-cli:ci subfinder -version
-      - name: Build Nmap and Subfinder-enabled non-root Worker image
+      - name: Build Nmap, Subfinder, HTTPX, and dnsx non-root Worker image
         run: |
           docker build --pull \
             --build-arg APTT_INSTALL_NMAP=1 \
             --build-arg APTT_INSTALL_SUBFINDER=1 \
             --build-arg APTT_INSTALL_HTTPX=1 \
+            --build-arg APTT_INSTALL_DNSX=1 \
             --tag aptt-worker:ci .
-          docker run --rm aptt-worker:ci sh -ec 'nmap --version && subfinder -version && pd-httpx -version'
+          docker run --rm aptt-worker:ci sh -ec 'nmap --version && subfinder -version && pd-httpx -version && dnsx -version'
       - name: Execute TCP and UDP scans as the non-root Worker user
         run: |
           docker run --rm aptt-worker:ci sh -ec '

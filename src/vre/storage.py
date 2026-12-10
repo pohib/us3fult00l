@@ -1765,7 +1765,6 @@ def add_asset_relationship(
         "hosts_service", "depends_on", "runs_image", "runs_on_host", "has_manifest",
         "describes_image", "contains_node", "contains_namespace", "contains_resource",
         "owns_workload", "manages_pod", "schedules_pod", "selects_pod", "routes_to_pod",
-        "resolves_to",
     }
     if relationship_type not in allowed_types:
         raise ValueError("Unsupported asset relationship type.")
