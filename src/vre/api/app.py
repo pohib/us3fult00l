@@ -43,7 +43,6 @@ from vre.api.schemas import (
     TaskTransitionRequest,
 )
 from vre.comparison import compare_reports
-from vre.cwe_intelligence import correlate_cwe_evidence
 from vre.config import settings
 from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.exceptions import ScanParseError
@@ -53,6 +52,7 @@ from vre.core.planner import build_engagement_follow_up_plan
 from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.task_handoff import handoff_core_operation_plan
 from vre.core.tasks import TaskStatus
+from vre.cwe_intelligence import correlate_cwe_evidence
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
 from vre.input.docker_image import parse_docker_image_inspect_json
