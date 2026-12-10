@@ -139,24 +139,6 @@ class NmapExecutionService:
             is_hostname = True
         effective_task_id = task_id or str(uuid4())
         protocol = "udp" if profile == "top_udp" else "tcp"
-        request = ScopeRequest(
-            engagement_id=engagement_id,
-            target=normalized_target,
-            action=ScopeAction.ACTIVE_SCANNING,
-            protocol=protocol,
-            third_party=third_party,
-        )
-        preflight = await asyncio.to_thread(
-            record_scope_decision,
-            request,
-            created_by=self._actor,
-            task_id=effective_task_id,
-        )
-        if not preflight.allowed:
-            raise ExecutionDenied(
-                "Nmap preflight Scope decision denied execution: " + preflight.reason
-            )
-
         resolved_targets: tuple[str, ...] = ()
         if is_hostname:
             try:
@@ -194,6 +176,24 @@ class NmapExecutionService:
             raise ToolUnavailable(
                 "Nmap version could not be verified or is below the supported minimum: "
                 + availability.reason
+            )
+
+        request = ScopeRequest(
+            engagement_id=engagement_id,
+            target=normalized_target,
+            action=ScopeAction.ACTIVE_SCANNING,
+            protocol=protocol,
+            third_party=third_party,
+        )
+        preflight = await asyncio.to_thread(
+            record_scope_decision,
+            request,
+            created_by=self._actor,
+            task_id=effective_task_id,
+        )
+        if not preflight.allowed:
+            raise ExecutionDenied(
+                "Nmap preflight Scope decision denied execution: " + preflight.reason
             )
 
         command = self._adapter.build_command(
