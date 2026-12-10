@@ -373,16 +373,17 @@ class TaskWorker:
             limits=limits,
         )
         if profile == "quick_tcp":
-            result = await service.run_quick_tcp(
-                engagement_id=task.engagement_id,
-                target=task.target,
-                third_party=third_party,
-                task_id=task.task_id,
-                attempt=task.attempt,
-                ports=task.input.get("ports"),
-                timing=task.input.get("timing", "T2"),
-                retries=task.input.get("retries"),
-            )
+            quick_kwargs = {
+                "engagement_id": task.engagement_id,
+                "target": task.target,
+                "third_party": third_party,
+                "task_id": task.task_id,
+                "attempt": task.attempt,
+            }
+            for option in ("ports", "timing", "retries"):
+                if task.input.get(option) is not None:
+                    quick_kwargs[option] = task.input[option]
+            result = await service.run_quick_tcp(**quick_kwargs)
         else:
             profile_kwargs = {
                 "engagement_id": task.engagement_id,
@@ -403,11 +404,12 @@ class TaskWorker:
             result = await service.run_discovery_profile(**profile_kwargs)
 
         process = result.process
-        if result.resolved_targets:
+        resolved_targets = getattr(result, "resolved_targets", ())
+        if resolved_targets:
             resolution_artifact = json.dumps(
                 {
                     "requested_target": task.target,
-                    "resolved_addresses": list(result.resolved_targets),
+                    "resolved_addresses": list(resolved_targets),
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -474,7 +476,10 @@ class TaskWorker:
                     third_party=third_party,
                     task_id=task.task_id,
                     attempt=task.attempt,
-                    resolved_targets=result.resolved_targets,
+                    **(
+                        {"resolved_targets": resolved_targets}
+                        if resolved_targets else {}
+                    ),
                 )
             except ExecutionError as exc:
                 result.parsed.warnings.append(

@@ -376,12 +376,14 @@ class NmapExecutionService:
                 denied_ports=tuple(denied_ports),
             )
 
-        command = self._adapter.build_service_detection_command(
-            target=normalized_target,
-            ports=tuple(allowed_ports),
-            resolved_targets=",".join(resolved_targets) if resolved_targets else None,
-            executable_path=availability.executable_path,
-        )
+        command_options = {
+            "target": normalized_target,
+            "ports": tuple(allowed_ports),
+            "executable_path": availability.executable_path,
+        }
+        if resolved_targets:
+            command_options["resolved_targets"] = ",".join(resolved_targets)
+        command = self._adapter.build_service_detection_command(**command_options)
         contexts = tuple(
             ExecutionContext(
                 engagement_id=engagement_id,

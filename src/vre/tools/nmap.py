@@ -140,7 +140,7 @@ class NmapAdapter:
         if not isinstance(timing, str) or timing not in {f"T{i}" for i in range(6)}:
             raise ValueError("Nmap timing must be one of T0, T1, T2, T3, T4, or T5.")
         profile_options = tuple(
-            timing if arg.startswith("-T") and len(arg) == 3 else arg
+            f"-{timing}" if arg.startswith("-T") and len(arg) == 3 else arg
             for arg in profile_options
         )
         retries = options.get("retries")
