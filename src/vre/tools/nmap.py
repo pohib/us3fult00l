@@ -132,7 +132,7 @@ class NmapAdapter:
             parsed_ranges.sort()
             if any(
                 current[0] <= previous[1]
-                for previous, current in zip(parsed_ranges, parsed_ranges[1:])
+                for previous, current in zip(parsed_ranges, parsed_ranges[1:], strict=False)
             ):
                 raise ValueError("Nmap port ranges must not overlap or repeat.")
             profile_options = tuple(
