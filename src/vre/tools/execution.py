@@ -121,7 +121,7 @@ class NmapExecutionService:
         if not 1 <= attempt <= 10:
             raise ValueError("Nmap task attempt must be between 1 and 10.")
         if not isinstance(profile, str) or profile not in {
-            "quick_tcp", "top_tcp", "syn_tcp", "top_udp"
+            "quick_tcp", "top_tcp", "syn_tcp", "full_tcp", "top_udp"
         }:
             raise ValueError(f"Unsupported Nmap discovery profile: {profile!r}.")
         normalized_target = self._adapter.normalize_target(target)
@@ -239,8 +239,8 @@ class NmapExecutionService:
             raise ExecutionDenied(
                 "Nmap service detection requires a literal IP address."
             ) from exc
-        if not ports or len(ports) > 100:
-            raise ValueError("Service detection requires between 1 and 100 ports.")
+        if not ports or len(ports) > 65535:
+            raise ValueError("Service detection requires between 1 and 65535 ports.")
         if any(
             isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535
             for port in ports

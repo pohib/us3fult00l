@@ -30,6 +30,7 @@ def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
         ("quick_tcp", ("-sT", "-T2", "-F")),
         ("top_tcp", ("-sT", "-T2", "--top-ports", "1000")),
         ("syn_tcp", ("-sS", "-T2", "--top-ports", "1000")),
+        ("full_tcp", ("-sT", "-T2", "-p-")),
         ("top_udp", ("-sU", "-T2", "--max-retries", "2", "--top-ports", "100")),
     ],
 )
@@ -167,6 +168,16 @@ def test_nmap_adapter_builds_service_detection_for_explicit_ports() -> None:
     )
 
 
+def test_nmap_adapter_service_detection_accepts_more_than_100_ports() -> None:
+    ports = tuple(range(1, 102))
+    command = NmapAdapter().build_service_detection_command(
+        target="192.0.2.10", ports=ports
+    )
+
+    assert command.args[4] == "-p"
+    assert len(command.args[5].split(",")) == 101
+
+
 @pytest.mark.parametrize(
     "ports",
     [
@@ -175,7 +186,7 @@ def test_nmap_adapter_builds_service_detection_for_explicit_ports() -> None:
         (65536,),
         (True,),
         (22, 22),
-        tuple(range(1, 102)),
+        tuple(range(1, 65537)),
     ],
 )
 def test_nmap_adapter_rejects_invalid_service_detection_ports(ports) -> None:

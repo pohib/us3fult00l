@@ -113,7 +113,7 @@ def test_worker_dispatches_top_udp_profile_through_scope_checked_service(monkeyp
     }]
 
 
-def test_worker_caps_top_tcp_service_detection_at_100_ports(monkeypatch) -> None:
+def test_worker_detects_versions_for_all_discovered_tcp_ports(monkeypatch) -> None:
     project = create_project("Worker top TCP profile")
     engagement = create_engagement(
         project.project_id,
@@ -188,10 +188,10 @@ def test_worker_caps_top_tcp_service_detection_at_100_ports(monkeypatch) -> None
     assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
     completed = get_task(task.task_id)
     assert completed is not None and completed.status is TaskStatus.SUCCEEDED
-    assert requested_ports == list(range(1, 101))
+    assert requested_ports == list(range(1, 102))
     report = get_report(completed.result["report_id"])
     assert report is not None
-    assert any("limited to the first 100" in warning for warning in report.warnings)
+    assert not any("limited to the first 100" in warning for warning in report.warnings)
 
 
 def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypatch) -> None:

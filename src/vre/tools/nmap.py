@@ -20,7 +20,7 @@ _HOST_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 
 
 class NmapAdapter:
-    """Build bounded Nmap commands and normalize their XML output."""
+    """Build validated Nmap commands and normalize their XML output."""
 
     def __init__(self, binary_name: str = "nmap") -> None:
         self.binary_name = binary_name
@@ -86,11 +86,15 @@ class NmapAdapter:
             "quick_tcp": ("-sT", "-T2", "-F"),
             "top_tcp": ("-sT", "-T2", "--top-ports", "1000"),
             "syn_tcp": ("-sS", "-T2", "--top-ports", "1000"),
+            "full_tcp": ("-sT", "-T2", "-p-"),
             "top_udp": ("-sU", "-T2", "--max-retries", "2", "--top-ports", "100"),
         }
         if not isinstance(profile, str) or profile not in profile_args:
             raise ValueError(
-                "Supported Nmap discovery profiles are quick_tcp, top_tcp, syn_tcp, and top_udp."
+                (
+                    "Supported Nmap discovery profiles are quick_tcp, top_tcp, "
+                    "syn_tcp, full_tcp, and top_udp."
+                )
             )
         normalized_target = self.normalize_target(target)
         try:
@@ -119,7 +123,7 @@ class NmapAdapter:
         ports: tuple[int, ...] | list[int],
         executable_path: str | None = None,
     ) -> ToolCommand:
-        """Build a bounded TCP version-detection command for authorized open ports."""
+        """Build a TCP version-detection command for authorized open ports."""
         normalized_target = self.normalize_target(target)
         try:
             ipaddress.ip_address(normalized_target)
@@ -127,8 +131,8 @@ class NmapAdapter:
             raise ValueError(
                 "Nmap service detection requires a literal IP address."
             ) from exc
-        if not ports or len(ports) > 100:
-            raise ValueError("Service detection requires between 1 and 100 ports.")
+        if not ports or len(ports) > 65535:
+            raise ValueError("Service detection requires between 1 and 65535 ports.")
         if any(
             isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535
             for port in ports

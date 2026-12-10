@@ -527,6 +527,7 @@ _RU = {
     "Quick TCP · 100 common ports": "Быстрый TCP · 100 распространённых портов",
     "Top TCP · 1,000 common ports": "Основные TCP · 1000 распространённых портов",
     "SYN TCP · 1,000 common ports": "SYN TCP · 1000 распространённых портов",
+    "Full TCP · all 65,535 ports": "Полный TCP · все 65 535 портов",
     "Top UDP · 100 common ports": "Основные UDP · 100 распространённых портов",
     "Target IP address": "IP-адрес цели", "Operator": "Оператор",
     "Create Nmap Task": "Создать задачу Nmap",
@@ -3016,6 +3017,7 @@ class OperatorWorkspaceApp(App[None]):
                             (self._tr("Quick TCP · 100 common ports"), "quick_tcp"),
                             (self._tr("Top TCP · 1,000 common ports"), "top_tcp"),
                             (self._tr("SYN TCP · 1,000 common ports"), "syn_tcp"),
+                            (self._tr("Full TCP · all 65,535 ports"), "full_tcp"),
                             (self._tr("Top UDP · 100 common ports"), "top_udp"),
                         ],
                         value="quick_tcp",
@@ -5453,6 +5455,7 @@ class OperatorWorkspaceApp(App[None]):
                 (self._tr("Quick TCP · 100 common ports"), "quick_tcp"),
                 (self._tr("Top TCP · 1,000 common ports"), "top_tcp"),
                 (self._tr("SYN TCP · 1,000 common ports"), "syn_tcp"),
+                (self._tr("Full TCP · all 65,535 ports"), "full_tcp"),
                 (self._tr("Top UDP · 100 common ports"), "top_udp"),
             ],
         )

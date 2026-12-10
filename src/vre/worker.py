@@ -338,7 +338,7 @@ class TaskWorker:
             )
         profile = task.input.get("profile", "quick_tcp")
         if not isinstance(profile, str) or profile not in {
-            "quick_tcp", "top_tcp", "syn_tcp", "top_udp"
+            "quick_tcp", "top_tcp", "syn_tcp", "full_tcp", "top_udp"
         }:
             raise WorkerExecutionError(
                 f"Unsupported Nmap discovery profile {profile!r}."
@@ -356,7 +356,15 @@ class TaskWorker:
         third_party = prior["request"].third_party
 
         gate = PersistentScopeExecutionGate(actor=self.config.worker_id)
-        limits = ExecutionLimits(timeout_seconds=300) if profile == "top_udp" else None
+        limits = (
+            ExecutionLimits(timeout_seconds=300)
+            if profile == "top_udp"
+            else ExecutionLimits(
+                timeout_seconds=3600, max_output_bytes=64_000_000
+            )
+            if profile == "full_tcp"
+            else None
+        )
         service = NmapExecutionService(
             actor=self.config.worker_id,
             gate=gate,
@@ -425,12 +433,7 @@ class TaskWorker:
             )
         )
         if discovered_tcp_ports:
-            service_detection_ports = discovered_tcp_ports[:100]
-            if len(discovered_tcp_ports) > len(service_detection_ports):
-                result.parsed.warnings.append(
-                    "Nmap service version detection is limited to the first 100 "
-                    "discovered TCP ports per task; remaining ports retain discovery-only evidence."
-                )
+            service_detection_ports = discovered_tcp_ports
             service_detection = None
             try:
                 service_detection = await service.run_service_detection(

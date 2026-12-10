@@ -154,10 +154,10 @@ BUILTIN_TOOL_CAPABILITIES = (
         execution_adapter=True,
         notes=(
             "The adapter builds quick_tcp, top_tcp (top 1000 TCP ports), syn_tcp "
-            "(SYN scan of the top 1000 TCP ports), and top_udp (top 100 UDP ports) "
-            "discovery commands, plus bounded explicit-port service detection. The "
-            "Worker dispatch path executes all four discovery profiles, followed by "
-            "bounded TCP service detection for discovered ports."
+            "(SYN scan of the top 1000 TCP ports), full_tcp (all 65535 TCP ports), "
+            "and top_udp (top 100 UDP ports) discovery commands, plus explicit-port "
+            "service/version detection. The Worker dispatch path executes all five "
+            "discovery profiles and fingerprints every discovered TCP port."
         ),
     ),
     ToolCapability(
