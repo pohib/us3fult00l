@@ -152,3 +152,21 @@ def test_ad_group_membership_or_unquoted_path_without_explicit_weakness_is_not_e
     )
 
     assert hypotheses == []
+
+
+def test_source_code_deserialization_indicator_requires_untrusted_input_context() -> None:
+    hypothesis = _infer(
+        "Unsafe deserialization of untrusted data",
+        "The application passes attacker-controlled bytes to pickle.loads.",
+        source="sast_json",
+    )
+    generic = _infer(
+        "Serialization library detected",
+        "The project uses JSON serialization for internal data.",
+        source="dependency_inventory",
+    )
+
+    assert [item.cwe_id for item in hypothesis] == ["CWE-502"]
+    assert hypothesis[0].confidence == "low"
+    assert "deserializer" in " ".join(hypothesis[0].missing_evidence)
+    assert generic == []

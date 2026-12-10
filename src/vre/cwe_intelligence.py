@@ -451,6 +451,25 @@ _RULES = (
     ),
 
     _Rule(
+        "CWE-502",
+        "Deserialization of Untrusted Data",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\bunsafe deserialization of untrusted data\b", re.I),
+            re.compile(r"\buntrusted (?:java native )?deserialization\b", re.I),
+            re.compile(r"\bpickle\.loads? on untrusted input\b", re.I),
+            re.compile(r"\bdeserialize(?:s|d|r)? attacker[- ]controlled data\b", re.I),
+        ),
+        (
+            "the serialized input source and the deserialization call path",
+            "the concrete serializer, accepted object types, and reachable gadget or callback behavior",
+            "a controlled inert payload demonstrating unsafe object construction without side effects",
+        ),
+        "Trace attacker-controlled bytes to the deserializer and identify the concrete "
+        "format and object-construction behavior. Use inert test objects; a parser accepting "
+        "serialized data does not by itself prove code execution.",
+    ),
+    _Rule(
         "CWE-295",
         "Improper Certificate Validation",
         "aptt.cwe.selection-mapping",
