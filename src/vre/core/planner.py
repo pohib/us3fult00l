@@ -12,7 +12,9 @@ _PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
 def _resolve_cwe_asset_context(
-    asset_key: str, assets: list[dict[str, object]] | None,
+    asset_key: str,
+    assets: list[dict[str, object]] | None,
+    relationships: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     """Resolve a finding host/path only to one exact engagement asset identity."""
     try:
@@ -92,9 +94,48 @@ def _resolve_cwe_asset_context(
         str(item["asset_type"]), str(item["canonical_value"]), str(item["asset_id"])
     ))
     if len(matches) == 1:
+        selected = matches[0]
+        asset_id = str(selected["asset_id"])
+        asset_by_id = {
+            str(item.get("asset", {}).get("asset_id")): item.get("asset", {})
+            for item in (assets or [])
+            if isinstance(item, dict) and isinstance(item.get("asset"), dict)
+        }
+        related: list[dict[str, object]] = []
+        for relationship in relationships or []:
+            if not isinstance(relationship, dict):
+                continue
+            if relationship.get("relationship_type") != "serves_application":
+                continue
+            source_id = str(relationship.get("source_asset_id") or "")
+            target_id = str(relationship.get("target_asset_id") or "")
+            if selected["asset_type"] == "url" and target_id == asset_id:
+                related_id, relation_role = source_id, "serving_endpoint"
+            elif selected["asset_type"] == "ip_address" and source_id == asset_id:
+                related_id, relation_role = target_id, "served_application"
+            else:
+                continue
+            related_asset = asset_by_id.get(related_id)
+            if not isinstance(related_asset, dict):
+                continue
+            related.append({
+                "asset_id": related_id,
+                "asset_type": related_asset.get("asset_type"),
+                "canonical_value": related_asset.get("canonical_value"),
+                "role": relation_role,
+                "relationship_type": "serves_application",
+                "confidence": relationship.get("confidence"),
+                "source": relationship.get("source"),
+                "source_ref": relationship.get("source_ref"),
+                "evidence": relationship.get("evidence", {}),
+            })
+        related.sort(key=lambda item: (
+            str(item["role"]), str(item["canonical_value"]), str(item["asset_id"])
+        ))
         return {
-            "status": "resolved", "match_kind": matches[0]["match_kind"],
-            "asset": matches[0], "candidates": matches, "target_binding": False,
+            "status": "resolved", "match_kind": selected["match_kind"],
+            "asset": selected, "candidates": matches, "target_binding": False,
+            "related_assets": related,
         }
     if matches:
         return {
@@ -117,6 +158,7 @@ def build_engagement_follow_up_plan(
     cwe_correlations: list[dict[str, object]] | None = None,
     cwe_hypotheses: list[dict[str, object]] | None = None,
     assets: list[dict[str, object]] | None = None,
+    asset_relationships: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     """Correlate source-specific recommendations with canonical engagement gaps.
 
@@ -277,7 +319,9 @@ def build_engagement_follow_up_plan(
                 engagement=engagement,
                 cwe_action={"domains": domains},
             ),
-            "asset_resolution": _resolve_cwe_asset_context(asset_key, assets),
+            "asset_resolution": _resolve_cwe_asset_context(
+                asset_key, assets, asset_relationships
+            ),
             "scope_context": {
                 "mode": engagement.get("scope_mode"),
                 "checked_during_read_only_planning": False,
