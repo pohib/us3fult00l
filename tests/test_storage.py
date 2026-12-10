@@ -2317,3 +2317,85 @@ def test_report_import_persists_network_and_mobile_cwe_hypotheses() -> None:
     ] for item in hypotheses)
     assert all(item.missing_evidence for item in hypotheses)
     assert all("not proof" in item.rationale for item in hypotheses)
+
+
+def test_cwe_hypothesis_persists_domain_assets_preconditions_and_alternatives() -> None:
+    from vre.storage import get_engagement_cwe_hypotheses
+
+    project = create_project("Structured CWE hypothesis context")
+    engagement = create_engagement(project.project_id, "Context enrichment")
+    finding = Finding(
+        source="tls_audit_json",
+        finding_id="tls-context-0001",
+        title="TLS certificate verification disabled",
+        description="The API client skips hostname verification.",
+        host="192.0.2.111",
+        port=443,
+        matched_at="https://192.0.2.111/api",
+    )
+    report_id = save_report(
+        ResearchReport(
+            parser="tls_audit_json", engagement_id=engagement.engagement_id,
+            services=[], findings=[finding],
+        )
+    )
+
+    hypothesis = get_engagement_cwe_hypotheses(engagement.engagement_id)[0]
+    assert hypothesis.cwe_id == "CWE-295"
+    assert hypothesis.domain == "network"
+    assert "host:192.0.2.111" in hypothesis.affected_assets
+    assert "port:443/192.0.2.111" in hypothesis.affected_assets
+    assert "location:https://192.0.2.111/api" in hypothesis.affected_assets
+    assert hypothesis.preconditions
+    assert hypothesis.alternative_explanations
+    assert hypothesis.evidence_refs == [
+        f"report:{report_id}/finding:{hypothesis.finding_id}"
+    ]
+
+
+def test_manual_cwe_hypothesis_context_round_trips_through_postgres() -> None:
+    from vre.core.cwe_records import CweHypothesisRecord
+    from vre.storage import create_cwe_hypothesis, get_engagement_cwe_hypotheses
+
+    project = create_project("Manual CWE context roundtrip")
+    engagement = create_engagement(project.project_id, "Manual mapping")
+    save_report(
+        ResearchReport(
+            parser="manual", engagement_id=engagement.engagement_id,
+            services=[], findings=[
+                Finding(
+                    source="manual",
+                    finding_id="manual-context-0001",
+                    title="Potential weak cryptographic configuration",
+                    host="192.0.2.112",
+                )
+            ],
+        )
+    )
+    finding_record = get_engagement_findings(engagement.engagement_id)[0]
+    created = create_cwe_hypothesis(
+        CweHypothesisRecord(
+            engagement_id=engagement.engagement_id,
+            finding_id=finding_record.finding_id,
+            cwe_id="CWE-327",
+            cwe_name="Use of a Broken or Risky Cryptographic Algorithm",
+            mapping_source="manual",
+            rationale="Operator supplied a weak algorithm candidate for review.",
+            domain="wireless",
+            affected_assets=["host:192.0.2.112"],
+            preconditions=["Confirm the active negotiated cipher."],
+            alternative_explanations=["The weak cipher may not be negotiated."],
+            created_by="test-operator",
+        )
+    )
+
+    stored = get_engagement_cwe_hypotheses(
+        engagement.engagement_id, finding_record.finding_id
+    )[0]
+    assert stored.hypothesis_id == created.hypothesis_id
+    assert stored.domain == "wireless"
+    assert stored.affected_assets == ["host:192.0.2.112"]
+    assert stored.preconditions == ["Confirm the active negotiated cipher."]
+    assert stored.alternative_explanations == [
+        "The weak cipher may not be negotiated."
+    ]
