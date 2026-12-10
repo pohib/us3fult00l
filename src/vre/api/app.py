@@ -43,6 +43,7 @@ from vre.api.schemas import (
     TaskTransitionRequest,
 )
 from vre.comparison import compare_reports
+from vre.cwe_intelligence import correlate_cwe_evidence
 from vre.config import settings
 from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.exceptions import ScanParseError
@@ -1592,6 +1593,33 @@ def engagement_findings_endpoint(engagement_id: str) -> dict[str, object]:
             item.model_dump(mode="json")
             for item in get_engagement_findings(engagement_id)
         ]
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/cwe-correlations")
+def engagement_cwe_correlations_endpoint(engagement_id: str) -> dict[str, object]:
+    """Return cross-source CWE evidence correlations without validating findings."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    findings = [
+        item.finding for item in get_engagement_findings(engagement_id)
+    ]
+    return {
+        "correlations": [
+            item.__dict__ if hasattr(item, "__dict__") else {
+                "cwe_id": item.cwe_id,
+                "asset_key": item.asset_key,
+                "finding_ids": list(item.finding_ids),
+                "sources": list(item.sources),
+                "independent_source_count": item.independent_source_count,
+                "independently_corroborated": item.independently_corroborated,
+            }
+            for item in correlate_cwe_evidence(findings)
+        ],
+        "confirmation_policy": (
+            "Correlation organizes independent scanner observations only; it never "
+            "confirms a vulnerability or changes Finding/CWE lifecycle state."
+        ),
     }
 
 
