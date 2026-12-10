@@ -47,7 +47,14 @@ def _queued_nmap_task():
 
 
 def test_worker_dispatches_top_udp_profile_through_scope_checked_service(monkeypatch) -> None:
-    engagement, _ = _queued_nmap_task()
+    project = create_project("Worker top UDP profile")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker top UDP engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
     task = create_task(
         engagement_id=engagement.engagement_id,
         task_type="network_discovery",

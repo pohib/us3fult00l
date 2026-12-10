@@ -1,0 +1,85 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+from vre.tools.adapter import ProcessResult, ToolAvailability
+from vre.tools.execution import NmapExecutionService
+from vre.tools.nmap import NmapAdapter
+
+
+def test_top_udp_execution_uses_udp_scope_and_expected_argv(monkeypatch) -> None:
+    adapter = NmapAdapter()
+
+    async def detect():
+        return ToolAvailability(
+            tool_id="nmap",
+            available=True,
+            executable_path="/usr/bin/nmap",
+            version="7.99",
+            version_supported=True,
+            reason="detected",
+        )
+
+    monkeypatch.setattr(adapter, "detect", detect)
+    recorded = []
+
+    def record_decision(request, *, created_by, task_id):
+        recorded.append((request, created_by, task_id))
+        return SimpleNamespace(
+            allowed=True,
+            decision_id="scope-decision-1",
+            reason="authorized",
+        )
+
+    monkeypatch.setattr("vre.tools.execution.record_scope_decision", record_decision)
+    now = datetime.now(UTC)
+    process_result = ProcessResult(
+        exit_code=0,
+        stdout=b"<nmaprun><host /></nmaprun>",
+        stderr=b"",
+        started_at=now,
+        finished_at=now + timedelta(milliseconds=1),
+        duration_seconds=0.001,
+    )
+    executions = []
+
+    class FakeExecutor:
+        async def execute(self, command, *, context):
+            executions.append((command, context))
+            return process_result
+
+    service = NmapExecutionService(actor="profile-test", gate=object(), adapter=adapter)
+    service._executor = FakeExecutor()
+
+    result = asyncio.run(
+        service.run_discovery_profile(
+            engagement_id="12345678-1234-5678-1234-567812345678",
+            target="192.0.2.10",
+            profile="top_udp",
+            third_party=False,
+            task_id="12345678-1234-5678-1234-567812345679",
+        )
+    )
+
+    assert result.parsed is not None
+    assert len(recorded) == 1
+    request, actor, task_id = recorded[0]
+    assert request.protocol == "udp"
+    assert request.port is None
+    assert actor == "profile-test"
+    assert task_id == "12345678-1234-5678-1234-567812345679"
+    command, context = executions[0]
+    assert command.args == (
+        "-sU",
+        "-T2",
+        "--top-ports",
+        "100",
+        "-oX",
+        "-",
+        "--reason",
+        "192.0.2.10",
+    )
+    assert context.protocol == "udp"
+    assert context.scope_decision_id == "scope-decision-1"
