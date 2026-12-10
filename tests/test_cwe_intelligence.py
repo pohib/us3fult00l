@@ -115,3 +115,40 @@ def test_new_explicit_cwe_ids_have_reviewed_mapping_and_validation_guidance() ->
     guidance = validation_guidance_for_cwe_ids(identifiers)
     assert len(guidance) == len(identifiers)
     assert all(len(item) > 40 for item in guidance)
+
+
+def test_ad_windows_and_firmware_indicators_map_to_specific_cwes() -> None:
+    delegation = _infer(
+        "Active Directory unconstrained Kerberos delegation",
+        "The service account is configured for unconstrained delegation.",
+        source="active_directory",
+    )
+    service_path = _infer(
+        "Unquoted Windows service path",
+        "The service executable path contains spaces and is unquoted.",
+        source="windows_audit",
+    )
+    firmware = _infer(
+        "Default credentials for the router firmware",
+        "The management interface retains vendor default credentials.",
+        source="firmware_audit",
+    )
+
+    assert [item.cwe_id for item in delegation] == ["CWE-269"]
+    assert [item.cwe_id for item in service_path] == ["CWE-428"]
+    assert [item.cwe_id for item in firmware] == ["CWE-798"]
+    assert all(
+        item.confidence == "low"
+        for group in (delegation, service_path, firmware)
+        for item in group
+    )
+
+
+def test_ad_group_membership_or_unquoted_path_without_explicit_weakness_is_not_enough() -> None:
+    hypotheses = _infer(
+        "Domain Admins group and Windows service discovered",
+        "A service executable path is configured in the registry.",
+        source="inventory",
+    )
+
+    assert hypotheses == []

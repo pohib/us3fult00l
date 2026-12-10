@@ -377,6 +377,8 @@ _RULES = (
             re.compile(r"\bhard[- ]coded (?:passwords?|credentials?|secrets?)\b", re.I),
             re.compile(r"\bembedded default credentials\b", re.I),
             re.compile(r"\bcredentials embedded in (?:source|binary|image)\b", re.I),
+            re.compile(r"\bdefault credentials (?:on|for) (?:the )?(?:device|firmware|router|appliance)\b", re.I),
+            re.compile(r"\bdefault snmp community string\b", re.I),
         ),
         (
             "the credential location and affected build or deployment artifact",
@@ -538,6 +540,24 @@ _RULES = (
         "a reachable deep link or unverified parameter alone is not proof of an authorization flaw.",
     ),
     _Rule(
+        "CWE-428",
+        "Unquoted Search Path or Element",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\bunquoted (?:windows )?service path\b", re.I),
+            re.compile(r"\bunquoted executable path in (?:a )?windows service\b", re.I),
+            re.compile(r"\bservice executable path contains spaces and is unquoted\b", re.I),
+        ),
+        (
+            "the exact service image path and executable resolution order",
+            "write permissions on each directory considered before the intended executable",
+            "a controlled demonstration that an unprivileged principal can place an executable in a searched location",
+        ),
+        "Inspect the complete service image path and directory ACLs. Confirm that an "
+        "unprivileged principal can write to a location searched before the intended "
+        "binary; an unquoted path without a writable candidate directory is not sufficient.",
+    ),
+    _Rule(
         "CWE-269",
         "Improper Privilege Management",
         "aptt.cwe.selection-mapping",
@@ -547,6 +567,10 @@ _RULES = (
             re.compile(r"\b(?:wildcard|\*) (?:verbs?|resources?|permissions?)\b", re.I),
             re.compile(r"\ball verbs and resources\b", re.I),
             re.compile(r"\boverly permissive (?:iam|rbac) (?:role|policy)\b", re.I),
+            re.compile(r"\bunconstrained kerberos delegation\b", re.I),
+            re.compile(r"\bdcsync (?:rights|permissions?)\b", re.I),
+            re.compile(r"\bgenericall (?:permission|right|access) on (?:the )?(?:domain|domain object)\b", re.I),
+            re.compile(r"\bmember of (?:the )?domain admins group\b", re.I),
         ),
         (
             "the effective principal and complete role/policy binding chain",
