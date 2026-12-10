@@ -91,10 +91,8 @@ class NmapAdapter:
         }
         if not isinstance(profile, str) or profile not in profile_args:
             raise ValueError(
-                (
-                    "Supported Nmap discovery profiles are quick_tcp, top_tcp, "
-                    "syn_tcp, full_tcp, and top_udp."
-                )
+                "Supported Nmap discovery profiles are quick_tcp, top_tcp, "
+                "syn_tcp, full_tcp, and top_udp."
             )
         normalized_target = self.normalize_target(target)
         try:
