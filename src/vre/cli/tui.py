@@ -5431,7 +5431,6 @@ class OperatorWorkspaceApp(App[None]):
             "tools-search": "Search tool, ID, domain, action or platform",
             "tools-target": "Target IP address",
             "tools-actor": "Operator",
-            "tools-create-confirm": "Type CREATE to submit through Scope/impact preflight",
         }.items():
             self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)
         self.query_one("#planner-evidence-source", Select).prompt = self._tr(
