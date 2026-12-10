@@ -124,8 +124,9 @@ jobs:
           docker build --pull \
             --build-arg APTT_INSTALL_NMAP=1 \
             --build-arg APTT_INSTALL_SUBFINDER=1 \
+            --build-arg APTT_INSTALL_HTTPX=1 \
             --tag aptt-worker:ci .
-          docker run --rm aptt-worker:ci sh -ec 'nmap --version && subfinder -version'
+          docker run --rm aptt-worker:ci sh -ec 'nmap --version && subfinder -version && httpx -version'
       - name: Execute TCP and UDP scans as the non-root Worker user
         run: |
           docker run --rm aptt-worker:ci sh -ec '

@@ -39,6 +39,27 @@ RUN if [ "$APTT_INSTALL_SUBFINDER" = "1" ]; then \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
+ARG APTT_INSTALL_HTTPX=0
+RUN if [ "$APTT_INSTALL_HTTPX" = "1" ]; then \
+        case "$TARGETARCH" in \
+            amd64) archive="httpx_1.13.1_linux_amd64.zip"; checksum="04c90929d8b20afec1ba859036beb86277cefa91e48adeff770137c9b37a9866" ;; \
+            arm64) archive="httpx_1.13.1_linux_arm64.zip"; checksum="b31b6dab655705187cd739423125726f569286dbe11f320483e3352fa1a54e91" ;; \
+            *) echo "HTTPX image build does not support TARGETARCH=$TARGETARCH" >&2; exit 1 ;; \
+        esac; \
+        apt-get update \
+        && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+        && curl --fail --location --silent --show-error \
+            "https://github.com/projectdiscovery/httpx/releases/download/v1.13.1/$archive" \
+            --output /tmp/httpx.zip \
+        && echo "$checksum  /tmp/httpx.zip" | sha256sum --check --status \
+        && unzip -p /tmp/httpx.zip httpx > /usr/local/bin/httpx \
+        && chmod 0755 /usr/local/bin/httpx \
+        && httpx -version \
+        && rm -f /tmp/httpx.zip \
+        && apt-get purge -y --auto-remove curl unzip \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 RUN groupadd --system aptt \
     && useradd --system --gid aptt --create-home --home-dir /home/aptt aptt \
     && mkdir -p /home/aptt/.config \

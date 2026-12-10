@@ -64,6 +64,7 @@ services:
       args:
         APTT_INSTALL_NMAP: "1"
         APTT_INSTALL_SUBFINDER: "1"
+        APTT_INSTALL_HTTPX: "1"
     environment:
       APTT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aptt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aptt}
       APTT_WORKER_ID: ${APTT_WORKER_ID:-}

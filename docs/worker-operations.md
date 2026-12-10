@@ -1,6 +1,6 @@
 # APTT Background Worker Operations
 
-The Worker executes queued Nmap discovery/service-detection tasks and passive Subfinder domain-enumeration tasks through concrete adapters. Other catalog entries remain non-executable until their adapters are implemented.
+The Worker executes queued Nmap discovery/service-detection tasks, passive Subfinder domain-enumeration tasks, and low-impact ProjectDiscovery HTTPX origin probes through concrete adapters. Other catalog entries remain non-executable until their adapters are implemented.
 
 ## Start the Worker
 
@@ -20,7 +20,7 @@ Useful options:
 - `--once`: claim and process at most one eligible task, then exit.
 - `--engagement-id`: restrict `--once` to one Engagement.
 
-The Worker requires Nmap and Subfinder on `PATH`. The standard Compose Worker image installs Nmap and a checksum-verified Subfinder v2.17.0 binary for amd64/arm64; the interactive CLI image also includes Subfinder so adapter availability checks reflect the tool used by the Worker. Native/source deployments must install both binaries separately. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. If an external research source fails, the Worker records a warning and still saves the scan report rather than discarding successfully collected scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap installed:
+The Worker requires Nmap, Subfinder, and ProjectDiscovery HTTPX on `PATH`. The standard Compose Worker image installs Nmap, a checksum-verified Subfinder v2.17.0 binary, and a checksum-verified HTTPX v1.13.1 binary for amd64/arm64; the interactive CLI image also includes Subfinder. Native/source deployments must install all three binaries separately. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. If an external research source fails, the Worker records a warning and still saves the scan report rather than discarding successfully collected scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap, Subfinder, and HTTPX installed:
 
 ```bash
 docker compose --env-file .env up --build -d postgres api worker
@@ -39,7 +39,7 @@ Task creation follows the Engagement operating mode:
 
 These are task scheduling controls, not legal authorization checks or consent attestations. APTT does not ask users to confirm that they have legal permission; that responsibility remains with the operator.
 
-The Worker claims only `tool_id=nmap` and `tool_id=subfinder` tasks. Tasks for other catalog entries remain queued until an executable adapter is implemented. Supported task inputs are:
+The Worker claims only `tool_id=nmap`, `tool_id=subfinder`, and `tool_id=httpx` tasks. Tasks for other catalog entries remain queued until an executable adapter is implemented. Supported task inputs are:
 
 **Nmap**
 
@@ -54,6 +54,16 @@ The Worker claims only `tool_id=nmap` and `tool_id=subfinder` tasks. Tasks for o
 - `tool_id=subfinder`
 - `target` must be a valid DNS domain (not a URL, IP address, or CIDR range)
 - The Worker reuses the Task's persisted Scope decision and records a fresh execution-time decision before launching the process. It stores raw JSONL and stderr as immutable Task artifacts, then creates unverified domain observations with source names, root-domain context, Task ID, and tool version. Malformed JSONL is retained before the Task is failed; out-of-root results are discarded by the parser.
+
+
+**HTTPX**
+
+- `action=low_impact_discovery`
+- `tool_id=httpx`
+- `target` must be one absolute HTTP(S) origin with an IP-literal host, such as `https://192.0.2.10/`; paths other than `/`, credentials, query strings, and fragments are rejected.
+- The adapter binds the Scope decision to the exact protocol and port. It performs one GET probe, disables scheme fallback, redirects, retries, and stdin input, and uses a 10-second per-request timeout.
+- Raw JSONL, stderr, and normalized JSON are retained as immutable Task artifacts. A successful response becomes an unverified URL asset observation with HTTP status, title, server, content type, technology labels, Task ID, and tool version. These are inventory observations, not vulnerability findings.
+- Hostname targets are intentionally rejected until the execution boundary can pin the resolved address and prevent DNS rebinding between Scope authorization and connection.
 
 The Nmap adapter performs a bounded TCP connect scan of the fast-port set. For discovered open TCP ports, a second pass runs `-sV --version-light` only against ports with individual allowed Scope decisions; the execution-time gate revalidates every included port immediately before process creation and refuses the batch if the Scope policy version changes while those per-port checks are being made. Ports denied by Scope are omitted and recorded as report warnings. Neither pass uses raw SYN packets or NSE scripts. Service detection is capped at 100 distinct ports per task.
 
@@ -85,13 +95,13 @@ With the Compose CLI launcher, `/app/data` is mounted to the host app data direc
 
 ## Failure and recovery semantics
 
-- A missing Nmap binary, unsupported profile, nonzero exit, timeout, output-limit violation, or parse failure marks the task failed. When process output exists, raw bytes are retained before a parse failure is reported.
+- A missing Nmap, Subfinder, or HTTPX binary, unsupported profile, nonzero exit, timeout, output-limit violation, or parse failure marks the task failed. When process output exists, raw bytes are retained before a parse failure is reported.
 - A Scope denial immediately before launch marks the task blocked; no process is created.
 - Worker heartbeats renew leases only while the same Worker owns a non-expired lease.
 - Expired leases are marked failed with an uncertain-outcome message. APTT does not automatically replay work whose external side effects may have occurred.
 - A graceful shutdown stops new claims and drains active tasks. If a Worker is killed abruptly outside container supervision, an Nmap child process may outlive its parent; expired-lease recovery records uncertainty but does not yet provide cross-platform PID/process-group recovery. Review the target and host before manually retrying.
 
-Worker actor IDs are currently caller-supplied audit labels, not authenticated user identities. Remote API security, authenticated operator identity, distributed priorities/dependencies, and adapters beyond Nmap remain separate implementation work.
+Worker actor IDs are currently caller-supplied audit labels, not authenticated user identities. Remote API security, authenticated operator identity, distributed priorities/dependencies, and adapters beyond Nmap, Subfinder, and HTTPX remain separate implementation work.
 
 
 ## Task retries

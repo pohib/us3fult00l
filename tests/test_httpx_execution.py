@@ -92,8 +92,7 @@ def test_httpx_target_requires_ip_literal_and_rejects_redirect_surface() -> None
 def test_httpx_command_is_bounded_and_disables_redirects() -> None:
     command = HttpxAdapter().build_command(target="https://192.0.2.20")
     assert command.target == "https://192.0.2.20/"
-    assert "-maxr" in command.args
-    assert command.args[command.args.index("-maxr") + 1] == "0"
+    assert "-fr" not in command.args
     assert "-retries" in command.args
     assert command.args[command.args.index("-retries") + 1] == "0"
     assert command.args[command.args.index("-x") + 1] == "GET"

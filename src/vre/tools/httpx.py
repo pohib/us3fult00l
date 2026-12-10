@@ -111,7 +111,6 @@ class HttpxAdapter:
                 "-td",
                 "-timeout", "10",
                 "-retries", "0",
-                "-maxr", "0",
             ),
             target=normalized,
         )

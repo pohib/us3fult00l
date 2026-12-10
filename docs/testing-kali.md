@@ -359,6 +359,38 @@ dc logs --tail=200 worker
 
 This smoke test verifies the quick TCP discovery path. Service-version detection runs only when the discovery pass finds open TCP ports that can be individually permitted by the active Scope policy. A scan of the Worker's loopback may find no open ports, so it does not guarantee that the optional service-detection pass is exercised.
 
+
+### 7.1. Execute one low-impact HTTPX Worker task
+
+The Compose Worker image includes the checksum-verified ProjectDiscovery HTTPX binary. Start a tiny local HTTP server inside the Worker container so the probe has a deterministic in-scope response:
+
+```bash
+docker compose --env-file .env exec -T worker sh -c \
+  'python -m http.server 8766 --bind 127.0.0.1 >/tmp/aptt-smoke-http.log 2>&1 & echo $! >/tmp/aptt-smoke-http.pid'
+```
+
+Create one low-impact task against that loopback origin:
+
+```bash
+HTTPX_TASK_KEY="kali-httpx-smoke-$(date +%s)"
+aptt tasks create \
+  --engagement-id "$ENGAGEMENT_ID" \
+  --type web_discovery \
+  --target http://127.0.0.1:8766/ \
+  --action low_impact_discovery \
+  --tool-id httpx \
+  --idempotency-key "$HTTPX_TASK_KEY" \
+  --created-by kali-smoke-test \
+  --third-party no
+```
+
+Copy the returned Task ID, then wait for `completed`. A successful response should produce one unverified URL asset observation and the raw JSONL plus normalized JSON artifacts. HTTPX does not follow redirects or retry the request. Stop the temporary server afterwards:
+
+```bash
+docker compose --env-file .env exec -T worker sh -c \
+  'kill "$(cat /tmp/aptt-smoke-http.pid)" 2>/dev/null || true; rm -f /tmp/aptt-smoke-http.pid'
+```
+
 ## 8. Verify PostgreSQL persistence and API consistency
 
 Restart the application services (this does not delete the database volume):
@@ -409,7 +441,7 @@ Current fuzzing is an initial baseline, not complete coverage of every parser an
 ## What this test does not prove
 
 - It does not test the full GUI; the GUI is not implemented yet.
-- It does not prove that every catalogued tool can execute. Nmap is the only currently connected execution adapter.
-- It does not test hostnames, CIDR scanning, DNS/redirect binding, remote multi-user security, or adapters beyond Nmap.
+- It does not prove that every catalogued tool can execute. The Worker has concrete Nmap, Subfinder, and HTTPX adapters; the remaining catalog entries are not executable integrations.
+- It does not test Nmap hostname/CIDR scanning, HTTPX hostname probing, DNS/redirect binding, remote multi-user security, or adapters beyond Nmap, Subfinder, and HTTPX.
 - It does not automatically test every scanner's parser without a representative export for that format.
 - It does not establish legal authorization. You are responsible for ensuring that you have the legal right and permission to assess each system you select. APTT does not require an in-app authorization attestation.
