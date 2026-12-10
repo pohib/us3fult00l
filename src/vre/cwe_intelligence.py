@@ -453,10 +453,10 @@ _RULES = (
         "Improper Certificate Validation",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bcertificate validation (?:is )?disabled\\b", re.I),
-            re.compile(r"\\b(?:tls|ssl) certificate verification disabled\\b", re.I),
-            re.compile(r"\\baccept(?:s|ing)? (?:all|any) (?:tls )?certificates\\b", re.I),
-            re.compile(r"\\bhostname verification (?:is )?disabled\\b", re.I),
+            re.compile(r"\bcertificate validation (?:is )?disabled\b", re.I),
+            re.compile(r"\b(?:tls|ssl) certificate verification disabled\b", re.I),
+            re.compile(r"\baccept(?:s|ing)? (?:all|any) (?:tls )?certificates\b", re.I),
+            re.compile(r"\bhostname verification (?:is )?disabled\b", re.I),
         ),
         (
             "the client or service performing the TLS connection",
@@ -472,10 +472,10 @@ _RULES = (
         "Cleartext Transmission of Sensitive Information",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bcredentials? transmitted in clear(?:text)?\\b", re.I),
-            re.compile(r"\\bpassword transmitted over http\\b", re.I),
-            re.compile(r"\\bcleartext (?:http|ftp|telnet|ldap) authentication\\b", re.I),
-            re.compile(r"\\bsensitive data sent over unencrypted (?:http|protocol|channel)\\b", re.I),
+            re.compile(r"\bcredentials? transmitted in clear(?:text)?\b", re.I),
+            re.compile(r"\bpassword transmitted over http\b", re.I),
+            re.compile(r"\bcleartext (?:http|ftp|telnet|ldap) authentication\b", re.I),
+            re.compile(r"\bsensitive data sent over unencrypted (?:http|protocol|channel)\b", re.I),
         ),
         (
             "the sensitive data type and the client/server communication path",
@@ -490,10 +490,10 @@ _RULES = (
         "Weak Password Requirements",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bweak password (?:policy|requirements?)\\b", re.I),
-            re.compile(r"\\bpassword (?:minimum )?length (?:is )?(?:less than|below)\\s*\d+", re.I),
-            re.compile(r"\\bpassword complexity (?:is )?not enforced\\b", re.I),
-            re.compile(r"\\bno password (?:length|complexity) requirements?\\b", re.I),
+            re.compile(r"\bweak password (?:policy|requirements?)\b", re.I),
+            re.compile(r"\bpassword (?:minimum )?length (?:is )?(?:less than|below)\s*\d+", re.I),
+            re.compile(r"\bpassword complexity (?:is )?not enforced\b", re.I),
+            re.compile(r"\bno password (?:length|complexity) requirements?\b", re.I),
         ),
         (
             "the effective password policy for the affected authentication realm",
@@ -508,9 +508,9 @@ _RULES = (
         "Improper Export of Android Application Components",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bexported android (?:activity|service|receiver|provider)\\b", re.I),
-            re.compile(r"\\bexported component without (?:a )?permission\\b", re.I),
-            re.compile(r"\\bandroid:exported\\s*=\\s*true\\b", re.I),
+            re.compile(r"\bexported android (?:activity|service|receiver|provider)\b", re.I),
+            re.compile(r"\bexported component without (?:a )?permission\b", re.I),
+            re.compile(r"\bandroid:exported\s*=\s*true\b", re.I),
         ),
         (
             "the exported component type, intent filters, and effective manifest after build merging",
@@ -525,9 +525,9 @@ _RULES = (
         "Improper Authorization in Handler for Custom URL Scheme",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bcustom url scheme handler without authorization\\b", re.I),
-            re.compile(r"\\bdeep link (?:handler )?(?:bypasses|lacks) authorization\\b", re.I),
-            re.compile(r"\\bunauthorized (?:deep link|universal link) action\\b", re.I),
+            re.compile(r"\bcustom url scheme handler without authorization\b", re.I),
+            re.compile(r"\bdeep link (?:handler )?(?:bypasses|lacks) authorization\b", re.I),
+            re.compile(r"\bunauthorized (?:deep link|universal link) action\b", re.I),
         ),
         (
             "the registered scheme or deep-link route and the action it invokes",
