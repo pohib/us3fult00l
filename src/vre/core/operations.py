@@ -710,18 +710,39 @@ def build_operation_plan(
                 )
             ]
             remaining = [item["key"] for item in missing_prerequisites]
+            candidate_profile_compatible = (
+                assessment_profile in candidate.assessment_profiles
+            )
+            try:
+                candidate_impact_allowed = impact_profile_allows_action(
+                    impact_profile, candidate.action_category
+                )
+            except ValueError:
+                candidate_impact_allowed = False
+            if not candidate_profile_compatible:
+                projected_status = "profile_incompatible"
+            elif not candidate_impact_allowed:
+                projected_status = "impact_profile_blocked"
+            elif remaining:
+                projected_status = "needs_prerequisites"
+            else:
+                projected_status = "ready_for_analysis"
             forward_candidates.append({
                 "branch_type": "forward",
                 "operation_id": candidate.operation_id,
                 "title": candidate.title,
                 "domain": candidate.domain,
                 "phase": candidate.phase,
+                "entry_points": list(candidate.entry_points),
+                "assessment_profiles": list(candidate.assessment_profiles),
+                "expected_evidence": list(candidate.expected_evidence),
+                "action_category": candidate.action_category.value,
                 "enabled_by": newly_satisfied,
                 "remaining_prerequisites": remaining,
                 "missing_prerequisites": missing_prerequisites,
-                "status_after_selected_result": (
-                    "ready_for_analysis" if not remaining else "needs_prerequisites"
-                ),
+                "assessment_profile_compatible": candidate_profile_compatible,
+                "impact_profile_allows_action": candidate_impact_allowed,
+                "status_after_selected_result": projected_status,
                 "selection_required": True,
                 "automatic_task_creation": False,
                 "automatic_execution": False,

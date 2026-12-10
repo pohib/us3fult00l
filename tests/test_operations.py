@@ -155,6 +155,42 @@ def test_ready_inventory_import_exposes_forward_workflow_candidates() -> None:
 
 
 
+def test_forward_candidates_disclose_profile_incompatibility_without_hiding_transition() -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-forward-profile",
+            "assessment_profile": "black_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "manual",
+        },
+        operation_id="kubernetes.inventory_import",
+        entry_point="kubernetes_cluster",
+        inputs={"cluster_id": "cluster-forward", "inventory_source": "inventory.json"},
+    )
+
+    candidates = {
+        item["operation_id"]: item for item in plan["forward_candidates"]
+    }
+    rbac = candidates["kubernetes.rbac_path_review"]
+    assert rbac["enabled_by"] == [
+        "kubernetes.inventory", "kubernetes.rbac_bindings"
+    ]
+    assert rbac["assessment_profile_compatible"] is False
+    assert rbac["impact_profile_allows_action"] is True
+    assert rbac["status_after_selected_result"] == "profile_incompatible"
+    assert rbac["entry_points"] == [
+        "kubernetes_cluster", "kubernetes_inventory", "audit_events"
+    ]
+    assert rbac["expected_evidence"] == [
+        "kubernetes.rbac_paths",
+        "kubernetes.actor_target_links",
+        "kubernetes.audit_correlations",
+    ]
+    assert rbac["selection_required"] is True
+    assert rbac["automatic_task_creation"] is False
+    assert rbac["automatic_execution"] is False
+
+
 def test_kubernetes_rbac_review_respects_assessment_profile_and_mode_context() -> None:
     plan = build_operation_plan(
         engagement={

@@ -1515,3 +1515,16 @@ across reconnaissance, source, Kubernetes, and post-access operations.
 The Core Planner now recommends a downstream operation whenever the selected, ready operation is expected to produce evidence that satisfies one of its evidence prerequisites. A recommendation is no longer hidden merely because the next operation needs a different operator-supplied input (for example, an internal network reference after host inventory review).
 
 Each forward candidate exposes both the compatibility-preserving list of remaining prerequisite keys and structured missing-prerequisite records with kind, key, and description. The projected status remains needs_prerequisites until every required evidence item and explicit input is present. Candidates remain advisory: operator selection is required, and planning does not create Tasks or execute tools. A regression test covers the new-input case and checks that the missing network reference and privilege evidence are surfaced separately rather than silently filtering out the transition.
+
+
+## 2026-12-11 forward-transition policy compatibility
+
+Forward operation recommendations now disclose the next operation's selectable
+entry points, supported assessment profiles, expected evidence, and action
+category. The projected status is evaluated against the current Engagement
+assessment profile and execution impact profile in addition to remaining
+prerequisites. A transition that is evidence-enabled but incompatible with the
+current profile remains visible as `profile_incompatible`; it is not presented
+as ready and is not silently discarded. Operator selection and normal planning
+gates remain mandatory, and recommendations still create no Tasks or execute
+tools.
