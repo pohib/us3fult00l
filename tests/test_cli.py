@@ -1324,3 +1324,39 @@ def test_cli_exposes_poc_create_revision_and_validation_commands() -> None:
     assert create.command == "poc" and create.poc_action == "create"
     assert revise.poc_action == "revise"
     assert validate.poc_action == "validate" and validate.revision == 1
+
+
+def test_cli_tools_status_reports_runtime_adapter_availability(capsys, monkeypatch) -> None:
+    import asyncio
+
+    from vre.tools.adapter import ToolAvailability
+    from vre.main import run
+
+    class FakeAdapterRegistry:
+        async def detect_all(self):
+            return [
+                ToolAvailability(
+                    tool_id="nmap",
+                    available=False,
+                    reason="Nmap is not installed.",
+                )
+            ]
+
+    monkeypatch.setattr(
+        "vre.main.create_default_adapter_registry",
+        lambda: FakeAdapterRegistry(),
+    )
+
+    run(["tools", "status", "--json"])
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload == [
+        {
+            "tool_id": "nmap",
+            "available": False,
+            "executable_path": None,
+            "version": None,
+            "version_supported": None,
+            "reason": "Nmap is not installed.",
+        }
+    ]
