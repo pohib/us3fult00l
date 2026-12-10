@@ -55,3 +55,65 @@ def test_malformed_correlation_without_asset_or_findings_is_ignored():
         ],
     )
     assert plan["cwe_follow_up_actions"] == []
+
+
+
+def test_container_cwe_follow_up_exposes_kubernetes_import_and_review_operations():
+    plan = _build_plan(hypotheses=[{
+        "finding_id": "finding-000000000000000000000001",
+        "cwe_id": "CWE-269",
+        "hypothesis_id": "hypothesis-container",
+        "domain": "containers",
+        "status": "needs_evidence",
+        "confidence": "medium",
+    }])
+    action = plan["cwe_follow_up_actions"][0]
+    candidates = {
+        item["operation_id"]: item for item in action["operation_candidates"]
+    }
+
+    assert set(candidates) == {
+        "kubernetes.inventory_import",
+        "kubernetes.rbac_path_review",
+    }
+    assert "cluster_id" in {
+        item["key"] for item in candidates["kubernetes.inventory_import"]["missing_prerequisites"]
+    }
+    assert candidates["kubernetes.rbac_path_review"]["status"] == "needs_prerequisites"
+    assert candidates["kubernetes.rbac_path_review"]["automatic_execution"] is False
+    assert candidates["kubernetes.rbac_path_review"]["automatic_task_creation"] is False
+
+
+def test_source_code_cwe_follow_up_uses_source_review_operations():
+    action = _build_plan(hypotheses=[{
+        "finding_id": "finding-000000000000000000000001",
+        "cwe_id": "CWE-89",
+        "hypothesis_id": "hypothesis-source",
+        "domain": "source_code",
+        "status": "needs_evidence",
+        "confidence": "medium",
+    }])["cwe_follow_up_actions"][0]
+
+    candidates = {item["operation_id"] for item in action["operation_candidates"]}
+    assert candidates == {"source.code_review", "source.dependency_review"}
+    source_review = next(
+        item for item in action["operation_candidates"]
+        if item["operation_id"] == "source.code_review"
+    )
+    assert source_review["status"] == "needs_prerequisites"
+    assert any(
+        item["key"] == "source_ref"
+        for item in source_review["operator_input_requests"]
+    )
+
+
+def test_missing_cwe_domain_uses_generic_finding_review_operation():
+    action = _build_plan()["cwe_follow_up_actions"][0]
+
+    assert action["domains"] == ["general"]
+    assert [
+        item["operation_id"] for item in action["operation_candidates"]
+    ] == ["vulnerability.finding_review"]
+    candidate = action["operation_candidates"][0]
+    assert candidate["selection_required"] is True
+    assert candidate["automatic_execution"] is False
