@@ -4473,12 +4473,27 @@ def _cwe_task_target_matches_assets(
 def _validate_cwe_evidence_refs(
     connection: _ConnectionAdapter,
     engagement_id: str,
+    finding_id: str,
     evidence_refs: list[str],
-    affected_assets: list[str],
 ) -> None:
-    """Require intact evidence from succeeded tasks bound to this finding's assets."""
+    """Require intact task evidence bound to the canonical Finding asset identity."""
     if not evidence_refs:
         raise ValueError("A validated CWE hypothesis requires at least one task artifact.")
+    finding_row = connection.execute(
+        """
+        SELECT finding_json FROM engagement_findings
+        WHERE engagement_id = ? AND finding_id = ?
+        """,
+        (engagement_id, finding_id),
+    ).fetchone()
+    if finding_row is None:
+        raise ValueError("CWE hypothesis Finding is not present in the selected engagement.")
+    finding = Finding.model_validate(_json_load(finding_row["finding_json"]))
+    canonical_assets = affected_asset_references(finding)
+    if not canonical_assets:
+        raise ValueError(
+            "Validated CWE evidence requires an explicit host or URL on the linked Finding."
+        )
     for reference in evidence_refs:
         parts = reference.split(":")
         if len(parts) != 3 or parts[0] != "task-artifact" or not all(parts[1:]):
@@ -4509,7 +4524,7 @@ def _validate_cwe_evidence_refs(
                 "Validated CWE evidence must come from a succeeded Task."
             )
         if not _cwe_task_target_matches_assets(
-            artifact["task_target"], affected_assets
+            artifact["task_target"], canonical_assets
         ):
             raise ValueError(
                 "Validated CWE evidence task target does not match the Finding's affected assets."
@@ -4566,8 +4581,8 @@ def create_cwe_hypothesis(
             raise ValueError("Finding not found in the selected engagement.")
         if record.status == "validated":
             _validate_cwe_evidence_refs(
-                connection, record.engagement_id, record.evidence_refs,
-                record.affected_assets,
+                connection, record.engagement_id, record.finding_id,
+                record.evidence_refs,
             )
         duplicate = connection.execute(
             """
@@ -4733,13 +4748,9 @@ def update_cwe_hypothesis(
         ).fetchone()
         if current is None:
             raise ValueError("CWE hypothesis not found in the selected engagement.")
-        effective_assets = (
-            affected_assets if affected_assets is not None
-            else _json_load(current["affected_assets_json"])
-        )
         if status == "validated":
             _validate_cwe_evidence_refs(
-                connection, engagement_id, evidence_refs, effective_assets
+                connection, engagement_id, current["finding_id"], evidence_refs
             )
         previous = current["status"]
         connection.execute(

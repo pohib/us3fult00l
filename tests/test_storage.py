@@ -1375,6 +1375,7 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
                 f"task-artifact:{wrong_asset_task.task_id}:"
                 f"{wrong_asset_artifact['artifact_id']}"
             ],
+            affected_assets=["host:192.0.2.99"],
             missing_evidence=[], validation_guidance=[],
         )
 

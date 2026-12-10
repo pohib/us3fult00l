@@ -1089,7 +1089,10 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
     save_report(
         ResearchReport(
             parser="burp_xml", engagement_id=engagement.engagement_id,
-            services=[], findings=[Finding(source="burp", title="Authorization behavior")],
+            services=[], findings=[Finding(
+                source="burp", title="Authorization behavior",
+                host="192.0.2.140", matched_at="https://192.0.2.140/api/private",
+            )],
         )
     )
     finding = get_engagement_findings(engagement.engagement_id)[0]

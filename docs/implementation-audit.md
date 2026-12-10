@@ -1365,9 +1365,10 @@ Added `vre.application.context_store` and `vre.application.context.WorkspaceCont
 ## 2026-12-10 CWE evidence-to-asset binding
 
 CWE validation now checks more than artifact integrity, engagement ownership, and
-successful Task completion. Each evidence Task target must also resolve to an
-explicit asset recorded on the linked Finding. Exact host and URL-host matches
-are supported, as is an IP target contained by an explicitly supplied CIDR.
+successful Task completion. Each evidence Task target must also resolve to an explicit asset on the
+canonical Finding record; mutable CWE hypothesis context cannot override that
+identity. Exact host and URL-host matches are supported, as is an IP target
+contained by an explicitly supplied CIDR.
 Explicit finding ports are compared when the Task target also specifies a port.
 Relative paths and unresolvable asset references are not treated as identity
 proof. A successful Task against another host cannot validate the Finding.
