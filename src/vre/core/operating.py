@@ -218,33 +218,14 @@ class DispatchDecision(BaseModel):
     reason: str
 
 
-_ACTION_CEILINGS: dict[ExecutionImpactProfile, frozenset[ScopeAction]] = {
-    ExecutionImpactProfile.PASSIVE: frozenset({ScopeAction.PASSIVE_COLLECTION}),
-    ExecutionImpactProfile.LOW_IMPACT: frozenset(
-        {ScopeAction.PASSIVE_COLLECTION, ScopeAction.LOW_IMPACT_DISCOVERY}
-    ),
-    ExecutionImpactProfile.ACTIVE: frozenset(
-        {
-            ScopeAction.PASSIVE_COLLECTION,
-            ScopeAction.LOW_IMPACT_DISCOVERY,
-            ScopeAction.ACTIVE_SCANNING,
-            ScopeAction.AUTHENTICATED_CHECKS,
-            ScopeAction.DIAGNOSTIC_VALIDATION,
-        }
-    ),
-    ExecutionImpactProfile.INTRUSIVE: frozenset(ScopeAction),
-}
-
-
 def impact_profile_allows_action(
     profile: ExecutionImpactProfile | str,
     action: ScopeAction | str,
 ) -> bool:
-    """Return whether an action is below the engagement's impact ceiling."""
-    normalized_profile = ExecutionImpactProfile(profile)
-    normalized_action = ScopeAction(action)
-    return normalized_action in _ACTION_CEILINGS[normalized_profile]
-
+    """Validate configured values without treating impact profile as permission."""
+    ExecutionImpactProfile(profile)
+    ScopeAction(action)
+    return True
 
 def decide_task_dispatch(
     *,
@@ -261,11 +242,6 @@ def decide_task_dispatch(
         return DispatchDecision(
             state=DispatchState.BLOCKED_POLICY,
             reason="Independent target/action policy denied this task.",
-        )
-    if not impact_allowed:
-        return DispatchDecision(
-            state=DispatchState.BLOCKED_IMPACT,
-            reason="The engagement execution-impact profile does not permit this task.",
         )
     if mode is OperatingMode.MANUAL and not operator_started:
         return DispatchDecision(
