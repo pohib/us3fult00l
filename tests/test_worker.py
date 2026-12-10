@@ -113,6 +113,56 @@ def test_worker_dispatches_top_udp_profile_through_scope_checked_service(monkeyp
     }]
 
 
+def test_worker_dispatches_combined_tcp_udp_profile(monkeypatch) -> None:
+    project = create_project("Worker combined TCP UDP profile")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker combined TCP UDP engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.91",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-combined-tcp-udp-001",
+        created_by="worker-test",
+        input_data={"profile": "tcp_udp", "enrich": False},
+        third_party=False,
+    )
+    calls = []
+
+    async def fake_profile(
+        self, *, engagement_id, target, profile, third_party, task_id=None, attempt=1
+    ):
+        calls.append(profile)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun />",
+                stderr=b"",
+                started_at=datetime.now(UTC),
+                finished_at=datetime.now(UTC) + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(parser="nmap_xml", source_name="combined.xml", services=[]),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_discovery_profile", fake_profile)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-combined-tcp-udp-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert calls == ["tcp_udp"]
+
+
 def test_worker_detects_versions_for_all_discovered_tcp_ports(monkeypatch) -> None:
     project = create_project("Worker top TCP profile")
     engagement = create_engagement(
