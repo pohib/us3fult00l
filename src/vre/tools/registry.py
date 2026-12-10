@@ -312,14 +312,6 @@ ADDITIONAL_CATALOG_CAPABILITIES = (
         notes="Planned external attack-surface discovery integration.",
     ),
     ToolCapability(
-        tool_id="subfinder",
-        display_name="Subfinder",
-        domains=("network",),
-        supported_platforms=("kali", "linux", "macos", "windows"),
-        actions=("passive_collection", "low_impact_discovery"),
-        notes="Planned subdomain discovery integration.",
-    ),
-    ToolCapability(
         tool_id="assetfinder",
         display_name="Assetfinder",
         domains=("network",),
