@@ -3755,7 +3755,7 @@ class OperatorWorkspaceApp(App[None]):
             lines.append(self._tr(
                 "Refresh is advisory: it does not save plans, create Tasks, or execute tools."
             ))
-            self.query_one("#planner-preview-details", Static).update("\\n".join(lines))
+            self.query_one("#planner-preview-details", Static).update("\n".join(lines))
             self._set_notice(self._tr("Campaign operation candidates refreshed."))
         except (OSError, RuntimeError, ValueError, TypeError) as exc:
             self._set_notice(f"{self._tr('Campaign refresh failed')}: {exc}")
