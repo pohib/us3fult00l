@@ -139,7 +139,13 @@ class TaskRecord(BaseModel):
     status: TaskStatus
     scope_decision_id: str | None = Field(default=None, min_length=36, max_length=36)
     idempotency_key: str = Field(min_length=1, max_length=128)
-    input: dict[str, object] = Field(default_factory=dict)
+    input: dict[str, object] = Field(
+        default_factory=dict,
+        description=(
+            "Immutable task inputs. Optional finding_ids links evidence produced by this "
+            "task to canonical Findings in the same engagement."
+        ),
+    )
     result: dict[str, object] | None = None
     error: str | None = None
     attempt: int = Field(default=0, ge=0)

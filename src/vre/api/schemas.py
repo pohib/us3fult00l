@@ -186,7 +186,13 @@ class TaskCreateRequest(BaseModel):
     tool_id: str = Field(min_length=1, max_length=128)
     idempotency_key: str = Field(min_length=1, max_length=128)
     created_by: str = Field(min_length=1, max_length=256)
-    input_data: dict[str, object] = Field(default_factory=dict)
+    input_data: dict[str, object] = Field(
+        default_factory=dict,
+        description=(
+            "Task-specific input. Set finding_ids to one or more canonical Finding IDs "
+            "when the task is intended to collect evidence for those Findings."
+        ),
+    )
     approval_required: bool = False
     third_party: bool | None = None
 
