@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from vre.tools.adapter import ToolAdapter, ToolAvailability
 from vre.tools.nmap import NmapAdapter
 from vre.tools.registry import ToolCapabilityRegistry, create_default_tool_registry
+from vre.tools.subfinder import SubfinderAdapter
 
 
 class ToolAdapterRegistry:
@@ -82,4 +83,4 @@ def create_default_adapter_registry(
 ) -> ToolAdapterRegistry:
     """Return concrete runtime adapters supported by this APTT build."""
     catalog = capabilities or create_default_tool_registry()
-    return ToolAdapterRegistry(catalog, (NmapAdapter(),))
+    return ToolAdapterRegistry(catalog, (NmapAdapter(), SubfinderAdapter()))

@@ -73,7 +73,7 @@ to work around an authentication error.
 
 ## CLI and interactive workspace
 
-The explicit command inventory, current guided-workflow coverage, and CLI UX completion criteria are tracked in [CLI UX feature coverage](docs/cli-ux-coverage.md) and [the interaction specification](docs/cli-ux-spec.md). The interactive workspace now guides scanner analysis from a file or pasted output, including format selection and enrichment/history controls, and provides a Report History workflow for reviewing and comparing saved assessments. The Tool Catalog can prepare Nmap `quick_tcp`, `top_tcp`, and `top_udp` tasks through the same persisted Scope preflight as Task Manager; operator start/approval and Worker dispatch remain explicit, and catalog-only integrations are not shown as executable. After CLI UX parity is complete, new product capabilities will be delivered in the CLI and interactive TUI together. The TUI now also has a dedicated Assessment Stages navigator with all twelve lifecycle areas, arbitrary entry, stage-specific maturity notes, and links to the existing workspaces/Core operations. It does not imply that all twelve workflows are implemented: PoC authoring/validation, exploit execution, session management, persistence, lateral movement, and cleanup remain explicit product gaps.
+The explicit command inventory, current guided-workflow coverage, and CLI UX completion criteria are tracked in [CLI UX feature coverage](docs/cli-ux-coverage.md) and [the interaction specification](docs/cli-ux-spec.md). The interactive workspace now guides scanner analysis from a file or pasted output, including format selection and enrichment/history controls, and provides a Report History workflow for reviewing and comparing saved assessments. The Tool Catalog can prepare Nmap `quick_tcp`, `top_tcp`, and `top_udp` tasks through the same persisted Scope task flow as Task Manager; it also prepares passive Subfinder domain-enumeration tasks. Operator start/approval follows the selected operating mode, and catalog-only integrations are not shown as executable. New Core capabilities are developed with matching CLI and interactive TUI workflows in parallel. The TUI now also has a dedicated Assessment Stages navigator with all twelve lifecycle areas, arbitrary entry, stage-specific maturity notes, and links to the existing workspaces/Core operations. It does not imply that all twelve workflows are implemented: PoC authoring/validation, exploit execution, session management, persistence, lateral movement, and cleanup remain explicit product gaps.
 
 
 The planned lifecycle documentation, its current coverage, and outstanding specification work are tracked in the [lifecycle documentation plan](docs/documentation-workstream.md).
@@ -188,7 +188,7 @@ aptt tools status
 aptt tools status --json
 ```
 
-The capability catalog distinguishes command guidance from scanner-output import support and does not claim that a tool is installed. `tools status` probes only concrete APTT adapters (currently Nmap); it does not launch assessment scans. Catalog entries without an executable adapter are never probed or dispatched.
+The capability catalog distinguishes command guidance from scanner-output import support and does not claim that a tool is installed. `tools status` probes only concrete APTT adapters (Nmap and Subfinder); it does not launch assessment scans. Catalog entries without an executable adapter are never probed or dispatched.
 
 Select the Engagement's operating and impact modes when creating it:
 
@@ -202,6 +202,11 @@ aptt tasks create --engagement-id <ENGAGEMENT_ID> --type network_discovery \
   --target 198.51.100.40 --action active_scanning --tool-id nmap \
   --idempotency-key discovery-001 --created-by operator --third-party unknown \
   --input-json '{"profile":"quick_tcp"}'
+
+# Run passive subdomain enumeration and persist each discovered domain with provenance
+aptt tasks create --engagement-id <ENGAGEMENT_ID> --type external_reconnaissance \
+  --target example.com --action passive_collection --tool-id subfinder \
+  --idempotency-key subfinder-example-001 --created-by operator --third-party no
 
 # Use the bounded top-port profiles when the engagement policy allows active scanning
 aptt tasks create --engagement-id <ENGAGEMENT_ID> --type network_discovery \
@@ -222,7 +227,7 @@ aptt tasks artifacts <TASK_ID>
 aptt tasks artifacts <TASK_ID> --download <ARTIFACT_ID> --output /app/data/artifact.xml
 ```
 
-Operating modes control how tasks are scheduled and dispatched; they are not a legal authorization confirmation. Worker execution revalidates the current technical Scope policy at dispatch and immediately before process launch. The Compose deployment starts the Worker automatically. Use `aptt worker --once` only when deliberately running a separate one-shot Worker; avoid running it concurrently with the Compose Worker unless multiple workers are intended. The Worker supports Nmap `quick_tcp`, `top_tcp`, and `top_udp` discovery tasks. Service-version detection is separately re-authorized per discovered TCP port and limited to 100 ports per task; ports beyond that limit retain discovery-only evidence.
+Operating modes control how tasks are scheduled and dispatched; they are not a legal authorization confirmation. Worker execution revalidates the current technical Scope policy at dispatch and immediately before process launch. The Compose deployment starts the Worker automatically. Use `aptt worker --once` only when deliberately running a separate one-shot Worker; avoid running it concurrently with the Compose Worker unless multiple workers are intended. The Worker supports Nmap `quick_tcp`, `top_tcp`, and `top_udp` discovery tasks plus Subfinder passive domain enumeration. Subfinder JSONL output is retained as a task artifact; discovered in-scope hostnames become engagement-scoped domain observations with source and tool-version provenance. Service-version detection is separately re-authorized per discovered TCP port and limited to 100 ports per task; ports beyond that limit retain discovery-only evidence.
 
 Update a saved recommendation state directly from the terminal:
 

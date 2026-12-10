@@ -7,10 +7,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from vre.core.models import ResearchReport
+from vre.core.scope import ScopeAction
 from vre.core.tasks import TaskAction, TaskRecord, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
+    add_asset_observation,
     claim_next_task,
     get_recommendation_statuses,
     get_scope_decision,
@@ -24,6 +26,7 @@ from vre.storage import (
 from vre.tools.adapter import ExecutionError, ExecutionLimits
 from vre.tools.execution import ExecutionDenied, NmapExecutionService
 from vre.tools.scope_gate import PersistentScopeExecutionGate
+from vre.tools.subfinder_execution import SubfinderExecutionService
 
 
 @dataclass(frozen=True)
@@ -53,8 +56,8 @@ class WorkerExecutionError(RuntimeError):
 class TaskWorker:
     """Claim, execute, persist, and finalize supported background tasks.
 
-    This worker supports bounded Nmap quick_tcp, top_tcp, and top_udp discovery
-    profiles plus separately authorized TCP service detection. Tasks for
+    This worker supports Nmap discovery/service detection and Subfinder passive
+    subdomain collection through concrete executable adapters. Tasks for
     unsupported tool IDs are left queued for a future adapter rather than
     being consumed, failed, or executed through shell commands.
     """
@@ -63,19 +66,29 @@ class TaskWorker:
         self.config = config
         self._active: set[asyncio.Task[None]] = set()
 
+    async def _claim_next_supported_task(
+        self, *, engagement_id: str | None = None
+    ) -> TaskRecord | None:
+        """Claim only tasks backed by an executable Worker adapter."""
+        for tool_id in ("nmap", "subfinder"):
+            task = await asyncio.to_thread(
+                claim_next_task,
+                worker_id=self.config.worker_id,
+                actor=self.config.worker_id,
+                engagement_id=engagement_id,
+                tool_id=tool_id,
+                lease_seconds=self.config.lease_seconds,
+            )
+            if task is not None:
+                return task
+        return None
+
     async def run_once(self, *, engagement_id: str | None = None) -> bool:
         """Claim and execute at most one eligible task."""
         await asyncio.to_thread(
             recover_expired_task_leases, actor=self.config.worker_id
         )
-        task = await asyncio.to_thread(
-            claim_next_task,
-            worker_id=self.config.worker_id,
-            actor=self.config.worker_id,
-            engagement_id=engagement_id,
-            tool_id="nmap",
-            lease_seconds=self.config.lease_seconds,
-        )
+        task = await self._claim_next_supported_task(engagement_id=engagement_id)
         if task is None:
             return False
         await self._execute_claimed(task)
@@ -90,13 +103,7 @@ class TaskWorker:
             self._active = {item for item in self._active if not item.done()}
             while len(self._active) < self.config.max_concurrency and not stop_event.is_set():
                 try:
-                    task = await asyncio.to_thread(
-                        claim_next_task,
-                        worker_id=self.config.worker_id,
-                        actor=self.config.worker_id,
-                        tool_id="nmap",
-                        lease_seconds=self.config.lease_seconds,
-                    )
+                    task = await self._claim_next_supported_task()
                 except ValueError:
                     # A concurrent policy/engagement change can invalidate a
                     # candidate between selection and dispatch. Leave it queued
@@ -239,8 +246,88 @@ class TaskWorker:
                 heartbeat_due = loop.time() + self.config.lease_seconds / 3
         return "finished"
 
+    async def _execute_subfinder_task(self, task: TaskRecord) -> dict[str, Any]:
+        """Run Subfinder and persist raw output plus domain observations."""
+        if task.action != ScopeAction.PASSIVE_COLLECTION.value:
+            raise WorkerExecutionError(
+                f"Subfinder does not support task action {task.action!r}."
+            )
+        if task.scope_decision_id is None:
+            raise WorkerExecutionError("Task has no persisted Scope decision.")
+        prior = await asyncio.to_thread(
+            get_scope_decision, task.engagement_id, task.scope_decision_id
+        )
+        if prior is None:
+            raise WorkerExecutionError("Task Scope decision could not be loaded.")
+        third_party = prior["request"].third_party
+        service = SubfinderExecutionService(
+            actor=self.config.worker_id,
+            gate=PersistentScopeExecutionGate(actor=self.config.worker_id),
+        )
+        result = await service.run(
+            engagement_id=task.engagement_id,
+            target=task.target,
+            third_party=third_party,
+            task_id=task.task_id,
+        )
+        artifact_name = (
+            f"subfinder-{task.task_id}-attempt-{task.attempt}.jsonl"
+        )
+        await asyncio.to_thread(
+            save_task_artifact,
+            task.task_id,
+            name=artifact_name,
+            media_type="application/x-ndjson",
+            content=result.process.stdout,
+            actor=self.config.worker_id,
+        )
+        if result.process.stderr:
+            await asyncio.to_thread(
+                save_task_artifact,
+                task.task_id,
+                name=f"subfinder-{task.task_id}-attempt-{task.attempt}.stderr.txt",
+                media_type="text/plain; charset=utf-8",
+                content=result.process.stderr,
+                actor=self.config.worker_id,
+            )
+        if result.parse_error is not None:
+            raise WorkerExecutionError(
+                "Subfinder output was retained, but JSONL parsing failed: "
+                + result.parse_error
+            )
+        created = 0
+        for observation in result.observations:
+            await asyncio.to_thread(
+                add_asset_observation,
+                task.engagement_id,
+                "domain",
+                observation.hostname,
+                display_name=observation.hostname,
+                source="subfinder",
+                source_ref=artifact_name,
+                confidence="unverified",
+                details={
+                    "root_domain": task.target,
+                    "sources": list(observation.sources),
+                    "task_id": task.task_id,
+                    "tool_version": result.tool_version,
+                },
+                created_by=self.config.worker_id,
+            )
+            created += 1
+        return {
+            "tool_id": "subfinder",
+            "root_domain": task.target,
+            "observations": created,
+            "artifact": artifact_name,
+            "tool_version": result.tool_version,
+            "exit_code": result.process.exit_code,
+        }
+
     async def _execute_supported_task(self, task: TaskRecord) -> dict[str, Any]:
         """Dispatch only to the explicitly implemented adapter for this task."""
+        if task.tool_id == "subfinder":
+            return await self._execute_subfinder_task(task)
         if task.tool_id != "nmap":
             raise WorkerExecutionError(
                 f"No executable adapter is registered for tool {task.tool_id!r}."

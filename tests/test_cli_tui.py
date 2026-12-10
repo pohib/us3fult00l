@@ -2223,7 +2223,82 @@ def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
     asyncio.run(scenario())
 
 
-def test_textual_nmap_task_requires_explicit_confirmation_and_uses_scope_preflight(
+def test_textual_subfinder_task_is_available_without_extra_confirmation(monkeypatch) -> None:
+    async def scenario() -> None:
+        import vre.storage
+        from vre.core.scope import ScopeAction
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(
+            engagement_id="subfinder-engagement",
+            name="Subfinder campaign",
+            status="active",
+        )
+        project = SimpleNamespace(
+            project_id="subfinder-project",
+            name="Subfinder project",
+            status="active",
+            description="",
+        )
+        context = _ContextService(projects={"subfinder-project": project})
+        context.engagements["subfinder-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        created = []
+
+        def create_task(**kwargs):
+            created.append(kwargs)
+            return SimpleNamespace(
+                task_id="subfinder-task-1",
+                status=TaskStatus.AWAITING_OPERATOR,
+            )
+
+        monkeypatch.setattr(vre.storage, "create_task", create_task)
+
+        class _Registry:
+            def list(self):
+                return [
+                    SimpleNamespace(
+                        display_name="Subfinder",
+                        tool_id="subfinder",
+                        integration_level="command_guidance",
+                        execution_adapter=True,
+                        domains=("network",),
+                        actions=("passive_collection",),
+                        supported_platforms=("linux",),
+                        import_formats=(),
+                        output_formats=("subfinder_jsonl",),
+                        notes="Passive domain enumeration",
+                    )
+                ]
+
+        app = OperatorWorkspaceApp(context_service=context, tool_registry=_Registry())
+        app.selected_tool_id = "subfinder"
+        async with app.run_test(size=(120, 50)) as pilot:
+            nav_tools = app.query_one("#nav-tools", Button)
+            nav_tools.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(nav_tools)
+            await pilot.pause()
+            prepare_button = app.query_one("#tools-subfinder-prepare", Button)
+            assert prepare_button.disabled is False
+            app.query_one("#tools-subfinder-target", Input).value = "Example.COM."
+            app.query_one("#tools-actor", Input).value = "operator"
+            prepare_button.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(prepare_button)
+            await pilot.pause()
+
+        assert len(created) == 1
+        assert created[0]["action"] is ScopeAction.PASSIVE_COLLECTION
+        assert created[0]["target"] == "example.com"
+        assert created[0]["tool_id"] == "subfinder"
+        assert created[0]["input_data"] == {}
+
+    asyncio.run(scenario())
+
+
+def test_textual_nmap_task_is_created_without_extra_confirmation_and_uses_scope_preflight(
     monkeypatch,
 ) -> None:
     async def scenario() -> None:
@@ -2287,15 +2362,6 @@ def test_textual_nmap_task_requires_explicit_confirmation_and_uses_scope_preflig
             app.query_one("#tools-target", Input).value = "192.0.2.10"
             app.query_one("#tools-nmap-profile", Select).value = "top_udp"
             app.query_one("#tools-actor", Input).value = "operator"
-            app.query_one("#tools-create-confirm", Input).value = "NO"
-            prepare_button.scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click(prepare_button)
-            await pilot.pause()
-            assert created == []
-            assert "Type CREATE exactly" in app.notice
-
-            app.query_one("#tools-create-confirm", Input).value = "CREATE"
             prepare_button.scroll_visible(animate=False)
             await pilot.pause()
             await pilot.click(prepare_button)

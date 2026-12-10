@@ -129,6 +129,20 @@ class ToolCapabilityRegistry:
 
 BUILTIN_TOOL_CAPABILITIES = (
     ToolCapability(
+        tool_id="subfinder",
+        display_name="Subfinder",
+        domains=("network",),
+        supported_platforms=("kali", "linux", "macos", "windows"),
+        actions=("passive_collection",),
+        output_formats=("subfinder_jsonl",),
+        integration_level="command_guidance",
+        execution_adapter=True,
+        notes=(
+            "Executes passive subdomain enumeration for a domain and normalizes "
+            "JSONL observations into engagement-scoped domain assets."
+        ),
+    ),
+    ToolCapability(
         tool_id="nmap",
         display_name="Nmap",
         domains=("network", "linux", "windows"),
@@ -296,14 +310,6 @@ ADDITIONAL_CATALOG_CAPABILITIES = (
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("passive_collection", "low_impact_discovery"),
         notes="Planned external attack-surface discovery integration.",
-    ),
-    ToolCapability(
-        tool_id="subfinder",
-        display_name="Subfinder",
-        domains=("network",),
-        supported_platforms=("kali", "linux", "macos", "windows"),
-        actions=("passive_collection", "low_impact_discovery"),
-        notes="Planned subdomain discovery integration.",
     ),
     ToolCapability(
         tool_id="assetfinder",
