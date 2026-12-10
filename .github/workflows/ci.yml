@@ -278,7 +278,7 @@ jobs:
       actions: read
     steps:
       - name: Download platform GUI bundles
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: aptt-gui-*
           path: release-assets
