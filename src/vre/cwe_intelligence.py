@@ -380,7 +380,10 @@ _RULES = (
             re.compile(r"\bhard[- ]coded (?:passwords?|credentials?|secrets?)\b", re.I),
             re.compile(r"\bembedded default credentials\b", re.I),
             re.compile(r"\bcredentials embedded in (?:source|binary|image)\b", re.I),
-            re.compile(\n                r"\\bdefault credentials (?:on|for) (?:the )?(?:device|firmware|router|appliance)\\b",\n                re.I,\n            ),
+            re.compile(
+                r"\bdefault credentials (?:on|for) (?:the )?(?:device|firmware|router|appliance)\b",
+                re.I,
+            ),
             re.compile(r"\bdefault snmp community string\b", re.I),
         ),
         (
@@ -465,8 +468,10 @@ _RULES = (
         ),
         (
             "the serialized input source and the deserialization call path",
-            "the concrete serializer, accepted object types, and reachable gadget or callback "\n            "behavior",
-            "a controlled inert payload demonstrating unsafe object construction " \n            "without side effects",
+            "the concrete serializer, accepted object types, and reachable gadget or callback "
+            "behavior",
+            "a controlled inert payload demonstrating unsafe object construction "
+            "without side effects",
         ),
         "Trace attacker-controlled bytes to the deserializer and identify the concrete "
         "format and object-construction behavior. Use inert test objects; a parser accepting "
@@ -486,7 +491,8 @@ _RULES = (
         (
             "the negotiated protocol and cipher for the affected connection or radio link",
             "the compatibility and downgrade conditions that make the weak algorithm reachable",
-            "a controlled handshake or configuration capture proving the weak algorithm " \n            "is actually negotiated",
+            "a controlled handshake or configuration capture proving the weak algorithm "
+            "is actually negotiated",
         ),
         "Verify negotiated—not merely configured—algorithms on the relevant endpoint or "
         "wireless link. Account for protocol fallback and client compatibility; do not "
@@ -497,9 +503,15 @@ _RULES = (
         "Inadequate Encryption Strength",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(\n                r"\\b(?:rsa|dh|dsa) key (?:length|size) (?:is )?(?:below|less than)\\s*\\d+",\n                re.I,\n            ),
+            re.compile(
+                r"\b(?:rsa|dh|dsa) key (?:length|size) (?:is )?(?:below|less than)\s*\d+",
+                re.I,
+            ),
             re.compile(r"\bweak (?:wireless )?encryption key length\b", re.I),
-            re.compile(\n                r"\\binsufficient key length for (?:the )?(?:tls|ssh|vpn|wireless) connection\\b",\n                re.I,\n            ),
+            re.compile(
+                r"\binsufficient key length for (?:the )?(?:tls|ssh|vpn|wireless) connection\b",
+                re.I,
+            ),
         ),
         (
             "the cryptographic key type, effective bit length, and affected use",
@@ -522,7 +534,8 @@ _RULES = (
         (
             "the client or service performing the TLS connection",
             "the certificate-chain and hostname-validation behavior on the actual connection path",
-            "a controlled invalid or mismatched certificate test showing the connection " \n            "is accepted",
+            "a controlled invalid or mismatched certificate test showing the connection "
+            "is accepted",
         ),
         "Trace the affected connection path and verify chain and hostname checks with "
         "a controlled test certificate; a self-signed certificate in a test environment "
@@ -574,12 +587,15 @@ _RULES = (
             re.compile(r"\bandroid:exported\s*=\s*true\b", re.I),
         ),
         (
-            "the exported component type, intent filters, and effective manifest " \n            "after build merging",
+            "the exported component type, intent filters, and effective manifest "
+            "after build merging",
             "the component's permission and caller-identity enforcement",
-            "a controlled cross-application invocation showing an unintended operation " \n            "or data exposure",
+            "a controlled cross-application invocation showing an unintended operation "
+            "or data exposure",
         ),
         "Inspect the merged manifest and component implementation, then test invocation "
-        "from a separate unprivileged application; exported=true is not automatically " \n        "a vulnerability.",
+        "from a separate unprivileged application; exported=true is not automatically "
+        "a vulnerability.",
     ),
     _Rule(
         "CWE-939",
@@ -593,10 +609,12 @@ _RULES = (
         (
             "the registered scheme or deep-link route and the action it invokes",
             "authentication and authorization checks performed by the destination handler",
-            "a controlled invocation by an unauthorized principal proving access to " \n            "a protected action",
+            "a controlled invocation by an unauthorized principal proving access to "
+            "a protected action",
         ),
         "Trace the link through routing, authentication, and the final action handler; "
-        "a reachable deep link or unverified parameter alone is not proof of an " \n        "authorization flaw.",
+        "a reachable deep link or unverified parameter alone is not proof of an "
+        "authorization flaw.",
     ),
     _Rule(
         "CWE-428",
@@ -610,7 +628,8 @@ _RULES = (
         (
             "the exact service image path and executable resolution order",
             "write permissions on each directory considered before the intended executable",
-            "a controlled demonstration that an unprivileged principal can place an " \n            "executable in a searched location",
+            "a controlled demonstration that an unprivileged principal can place an "
+            "executable in a searched location",
         ),
         "Inspect the complete service image path and directory ACLs. Confirm that an "
         "unprivileged principal can write to a location searched before the intended "
@@ -628,7 +647,10 @@ _RULES = (
             re.compile(r"\boverly permissive (?:iam|rbac) (?:role|policy)\b", re.I),
             re.compile(r"\bunconstrained kerberos delegation\b", re.I),
             re.compile(r"\bdcsync (?:rights|permissions?)\b", re.I),
-            re.compile(\n                r"\\bgenericall (?:permission|right|access) on (?:the )?(?:domain|domain object)\\b",\n                re.I,\n            ),
+            re.compile(
+                r"\bgenericall (?:permission|right|access) on (?:the )?(?:domain|domain object)\b",
+                re.I,
+            ),
             re.compile(r"\bmember of (?:the )?domain admins group\b", re.I),
         ),
         (
@@ -829,19 +851,24 @@ def alternative_explanations_for_domain(domain: str) -> list[str]:
             "A reverse proxy, gateway, or application middleware may enforce the missing control.",
         ],
         "network": [
-            "The weak protocol or setting may be configured but not negotiated on " \n            "the observed path.",
-            "A proxy, tunnel, or upstream terminator may provide protection not " \n            "visible to the scanner.",
+            "The weak protocol or setting may be configured but not negotiated on "
+            "the observed path.",
+            "A proxy, tunnel, or upstream terminator may provide protection not "
+            "visible to the scanner.",
         ],
         "linux_windows": [
-            "The observed configuration may not be active or reachable by an " \n            "unprivileged principal.",
+            "The observed configuration may not be active or reachable by an "
+            "unprivileged principal.",
             "An ACL, service wrapper, or execution policy may prevent the suspected condition.",
         ],
         "identity_ad": [
             "The identity may be constrained by additional effective policies or tier boundaries.",
-            "The observed group, delegation, or policy setting may not grant the " \n            "suspected effective privilege.",
+            "The observed group, delegation, or policy setting may not grant the "
+            "suspected effective privilege.",
         ],
         "mobile": [
-            "The component may require a permission, authenticated caller, or trusted " \n            "application context.",
+            "The component may require a permission, authenticated caller, or trusted "
+            "application context.",
             "The observed manifest or link metadata may be overridden or constrained at runtime.",
         ],
         "wireless": [
@@ -849,11 +876,13 @@ def alternative_explanations_for_domain(domain: str) -> list[str]:
             "Client negotiation and deployment policy may prevent use of the weak mode.",
         ],
         "cloud": [
-            "Organization-level controls, inherited policy, or resource conditions " \n            "may deny the apparent access.",
+            "Organization-level controls, inherited policy, or resource conditions "
+            "may deny the apparent access.",
             "The resource may be intentionally public or contain no sensitive/critical data.",
         ],
         "containers": [
-            "Admission policy, runtime identity, or namespace boundaries may " \n            "constrain the observed permission.",
+            "Admission policy, runtime identity, or namespace boundaries may "
+            "constrain the observed permission.",
             "The manifest or inventory may not reflect the effective deployed workload state.",
         ],
         "database": [
@@ -861,16 +890,22 @@ def alternative_explanations_for_domain(domain: str) -> list[str]:
             "The observed setting may apply only to a test role or non-production instance.",
         ],
         "source_code": [
-            "The flagged code path may be unreachable or may validate/transform input " \n            "before the sensitive operation.",
-            "A safe wrapper, allowlist, or runtime constraint may neutralize the " \n            "suspected behavior.",
+            "The flagged code path may be unreachable or may validate/transform input "
+            "before the sensitive operation.",
+            "A safe wrapper, allowlist, or runtime constraint may neutralize the "
+            "suspected behavior.",
         ],
         "iot_firmware": [
-            "The affected interface may be disabled, isolated, or inaccessible in " \n            "the deployed configuration.",
-            "A management gateway or compensating control may prevent the observed " \n            "default behavior.",
+            "The affected interface may be disabled, isolated, or inaccessible in "
+            "the deployed configuration.",
+            "A management gateway or compensating control may prevent the observed "
+            "default behavior.",
         ],
         "general": [
-            "The indicator may be informational, stale, or unrelated to the affected " \n            "execution path.",
-            "An unobserved compensating control or environmental precondition may " \n            "prevent the suspected weakness.",
+            "The indicator may be informational, stale, or unrelated to the affected "
+            "execution path.",
+            "An unobserved compensating control or environmental precondition may "
+            "prevent the suspected weakness.",
         ],
     }
     return list(explanations.get(domain, explanations["general"]))
@@ -946,7 +981,8 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
                 domain=domain,
                 preconditions=(
                     "The finding must refer to the active component and execution path.",
-                    "The required attacker capability and environmental prerequisites " \n                    "must be established.",
+                    "The required attacker capability and environmental prerequisites "
+                    "must be established.",
                 ),
                 alternative_explanations=tuple(
                     alternative_explanations_for_domain(domain)
