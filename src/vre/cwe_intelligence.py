@@ -23,6 +23,9 @@ class CweHypothesis:
     confidence: str = "low"
     evidence_provenance: tuple[str, ...] = ()
     cwe_list_version: str | None = CWE_LIST_VERSION
+    domain: str = "general"
+    preconditions: tuple[str, ...] = ()
+    alternative_explanations: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -776,6 +779,115 @@ def extract_component_context(finding: Finding) -> list[dict[str, object]]:
     return [context]
 
 
+_CWE_DOMAIN_OVERRIDES = {
+    "CWE-295": "network",
+    "CWE-319": "network",
+    "CWE-326": "network",
+    "CWE-327": "network",
+    "CWE-428": "linux_windows",
+    "CWE-502": "source_code",
+    "CWE-521": "identity_ad",
+    "CWE-732": "cloud",
+    "CWE-926": "mobile",
+    "CWE-939": "mobile",
+}
+
+
+def classify_cwe_domain(cwe_id: str, source: str = "") -> str:
+    """Assign a coarse assessment domain from the weakness and evidence source."""
+    source_key = source.casefold().replace("-", "_")
+    if any(token in source_key for token in ("wifi", "wireless", "bluetooth", "wlan")):
+        return "wireless"
+    if any(token in source_key for token in ("kubernetes", "container", "docker", "k8s")):
+        return "containers"
+    if any(token in source_key for token in ("firmware", "iot", "embedded")):
+        return "iot_firmware"
+    if any(token in source_key for token in ("active_directory", "ldap", "kerberos", "ad_")):
+        return "identity_ad"
+    if any(token in source_key for token in ("android", "ios", "mobile", "manifest")):
+        return "mobile"
+    if any(token in source_key for token in ("database", "sql", "postgres", "mysql")):
+        return "database"
+    if any(token in source_key for token in ("sast", "source", "semgrep", "codeql")):
+        return "source_code"
+    if any(token in source_key for token in ("network", "nmap", "tls", "ssh", "snmp")):
+        return "network"
+    if any(token in source_key for token in ("cloud", "aws", "azure", "gcp")):
+        return "cloud"
+    if any(token in source_key for token in ("windows", "linux", "endpoint", "osquery")):
+        return "linux_windows"
+    if any(token in source_key for token in ("web", "burp", "zap", "nuclei", "http", "api")):
+        return "web_api"
+    return _CWE_DOMAIN_OVERRIDES.get(cwe_id, "general")
+
+
+def alternative_explanations_for_domain(domain: str) -> list[str]:
+    """Return review prompts that prevent a text indicator being treated as proof."""
+    explanations = {
+        "web_api": [
+            "The scanner wording may describe an informational behavior or a mitigated route.",
+            "A reverse proxy, gateway, or application middleware may enforce the missing control.",
+        ],
+        "network": [
+            "The weak protocol or setting may be configured but not negotiated on the observed path.",
+            "A proxy, tunnel, or upstream terminator may provide protection not visible to the scanner.",
+        ],
+        "linux_windows": [
+            "The observed configuration may not be active or reachable by an unprivileged principal.",
+            "An ACL, service wrapper, or execution policy may prevent the suspected condition.",
+        ],
+        "identity_ad": [
+            "The identity may be constrained by additional effective policies or tier boundaries.",
+            "The observed group, delegation, or policy setting may not grant the suspected effective privilege.",
+        ],
+        "mobile": [
+            "The component may require a permission, authenticated caller, or trusted application context.",
+            "The observed manifest or link metadata may be overridden or constrained at runtime.",
+        ],
+        "wireless": [
+            "The legacy mode may be advertised but disabled for the active connection.",
+            "Client negotiation and deployment policy may prevent use of the weak mode.",
+        ],
+        "cloud": [
+            "Organization-level controls, inherited policy, or resource conditions may deny the apparent access.",
+            "The resource may be intentionally public or contain no sensitive/critical data.",
+        ],
+        "containers": [
+            "Admission policy, runtime identity, or namespace boundaries may constrain the observed permission.",
+            "The manifest or inventory may not reflect the effective deployed workload state.",
+        ],
+        "database": [
+            "Database grants, network controls, or proxy policy may constrain the apparent access.",
+            "The observed setting may apply only to a test role or non-production instance.",
+        ],
+        "source_code": [
+            "The flagged code path may be unreachable or may validate/transform input before the sensitive operation.",
+            "A safe wrapper, allowlist, or runtime constraint may neutralize the suspected behavior.",
+        ],
+        "iot_firmware": [
+            "The affected interface may be disabled, isolated, or inaccessible in the deployed configuration.",
+            "A management gateway or compensating control may prevent the observed default behavior.",
+        ],
+        "general": [
+            "The indicator may be informational, stale, or unrelated to the affected execution path.",
+            "An unobserved compensating control or environmental precondition may prevent the suspected weakness.",
+        ],
+    }
+    return list(explanations.get(domain, explanations["general"]))
+
+
+def affected_asset_references(finding: Finding) -> list[str]:
+    """Build bounded, source-grounded asset references without guessing identity."""
+    values = []
+    if finding.host:
+        values.append(f"host:{finding.host}")
+    if finding.port is not None:
+        values.append(f"port:{finding.port}/{finding.host or 'unknown-host'}")
+    if finding.matched_at:
+        values.append(f"location:{finding.matched_at[:2048]}")
+    return list(dict.fromkeys(values))[:100]
+
+
 def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
     """Infer unconfirmed CWE candidates while retaining per-finding provenance."""
     candidates: dict[str, dict[str, object]] = {}
@@ -822,6 +934,16 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
             CweHypothesis(
                 rule.cwe_id, rule.label, rule.kb_ref, rule.missing, rule.guidance,
                 confidence="low", evidence_provenance=tuple(provenance),
+                domain=classify_cwe_domain(rule.cwe_id, finding.source),
+                preconditions=(
+                    "The finding must refer to the active component and execution path.",
+                    "The required attacker capability and environmental prerequisites must be established.",
+                ),
+                alternative_explanations=tuple(
+                    alternative_explanations_for_domain(
+                        classify_cwe_domain(rule.cwe_id, finding.source)
+                    )
+                ),
             )
         )
     return hypotheses

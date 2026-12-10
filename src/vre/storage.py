@@ -78,6 +78,9 @@ from vre.cwe_intelligence import (
     extract_cwe_list_version,
     infer_cwe_hypotheses,
     normalize_cwe_id,
+    classify_cwe_domain,
+    alternative_explanations_for_domain,
+    affected_asset_references,
 )
 from vre.input.docker import DockerInventory
 from vre.input.docker_image import DockerImageInventory
@@ -1352,10 +1355,13 @@ def save_report(report: ResearchReport) -> int:
                             cwe_list_version, mapping_source, rationale, confidence, status,
                             evidence_refs_json, missing_evidence_json,
                             validation_guidance_json, component_context_json,
+                            domain, affected_assets_json, preconditions_json,
+                            alternative_explanations_json,
                             created_by, created_at, updated_at
                         ) VALUES (
                             ?, ?, ?, ?, ?, ?, ?, ?, 'low', 'proposed',
                             CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB),
+                            CAST(? AS JSONB), ?, CAST(? AS JSONB), CAST(? AS JSONB),
                             CAST(? AS JSONB), 'aptt', ?, ?
                         )
                         ON CONFLICT (engagement_id, finding_id, cwe_id) DO NOTHING
@@ -1368,6 +1374,21 @@ def save_report(report: ResearchReport) -> int:
                             json.dumps(missing_evidence),
                             json.dumps(validation_guidance),
                             json.dumps(component_context),
+                            classify_cwe_domain(cwe_id, finding.source),
+                            json.dumps(affected_asset_references(finding)),
+                            json.dumps(
+                                list(inferred_item.preconditions)
+                                if inferred_item is not None else [
+                                    "The scanner classification must apply to the active component and execution path.",
+                                    "Establish the required attacker capability and environmental prerequisites.",
+                                ]
+                            ),
+                            json.dumps(
+                                list(inferred_item.alternative_explanations)
+                                if inferred_item is not None else alternative_explanations_for_domain(
+                                    classify_cwe_domain(cwe_id, finding.source)
+                                )
+                            ),
                             created_at, created_at,
                         ),
                     ).fetchone()
@@ -4466,9 +4487,11 @@ def create_cwe_hypothesis(
                 hypothesis_id, engagement_id, finding_id, cwe_id, cwe_name,
                 cwe_list_version, mapping_source, rationale, confidence, status,
                 evidence_refs_json, missing_evidence_json, validation_guidance_json,
-                component_context_json, created_by, created_at, updated_at
+                component_context_json, domain, affected_assets_json, preconditions_json,
+                alternative_explanations_json, created_by, created_at, updated_at
             ) VALUES (
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                CAST(? AS JSONB), CAST(? AS JSONB), ?, CAST(? AS JSONB),
                 CAST(? AS JSONB), CAST(? AS JSONB), ?, ?, ?
             )
             """,
@@ -4479,6 +4502,8 @@ def create_cwe_hypothesis(
                 record.status, json.dumps(record.evidence_refs),
                 json.dumps(record.missing_evidence), json.dumps(record.validation_guidance),
                 json.dumps([item.model_dump(mode="json") for item in record.component_context]),
+                record.domain, json.dumps(record.affected_assets), json.dumps(record.preconditions),
+                json.dumps(record.alternative_explanations),
                 record.created_by, now, now,
             ),
         )
@@ -4530,6 +4555,10 @@ def get_engagement_cwe_hypotheses(
                 CweComponentContext.model_validate(item)
                 for item in _json_load(row["component_context_json"])
             ],
+            domain=row["domain"],
+            affected_assets=_json_load(row["affected_assets_json"]),
+            preconditions=_json_load(row["preconditions_json"]),
+            alternative_explanations=_json_load(row["alternative_explanations_json"]),
             created_by=row["created_by"], created_at=row["created_at"],
             updated_at=row["updated_at"],
         )

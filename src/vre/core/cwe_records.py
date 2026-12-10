@@ -44,6 +44,14 @@ class CweHypothesisRecord(BaseModel):
     missing_evidence: list[str] = Field(default_factory=list, max_length=100)
     validation_guidance: list[str] = Field(default_factory=list, max_length=100)
     component_context: list[CweComponentContext] = Field(default_factory=list, max_length=20)
+    domain: Literal[
+        "web_api", "network", "linux_windows", "identity_ad", "mobile", "wireless",
+        "cloud", "containers", "database", "source_code", "iot_firmware",
+        "network_appliance", "general",
+    ] = "general"
+    affected_assets: list[str] = Field(default_factory=list, max_length=100)
+    preconditions: list[str] = Field(default_factory=list, max_length=100)
+    alternative_explanations: list[str] = Field(default_factory=list, max_length=100)
     created_by: str = Field(min_length=1, max_length=256)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
