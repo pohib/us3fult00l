@@ -4408,7 +4408,7 @@ def _validate_cwe_evidence_refs(
         artifact = connection.execute(
             """
             SELECT artifact.task_id, artifact.engagement_id, artifact.content,
-                   artifact.sha256, artifact.size_bytes
+                   artifact.sha256, artifact.size_bytes, tasks.status AS task_status
             FROM task_artifacts AS artifact
             JOIN tasks ON tasks.task_id = artifact.task_id
                 AND tasks.engagement_id = artifact.engagement_id
@@ -4420,6 +4420,10 @@ def _validate_cwe_evidence_refs(
         if artifact is None:
             raise ValueError(
                 "Validated CWE evidence must resolve to a task artifact in the same engagement."
+            )
+        if artifact["task_status"] != TaskStatus.SUCCEEDED.value:
+            raise ValueError(
+                "Validated CWE evidence must come from a succeeded Task."
             )
         content = artifact["content"]
         if (

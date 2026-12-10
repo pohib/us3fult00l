@@ -1355,3 +1355,9 @@ Added `vre.application.context_store` and `vre.application.context.WorkspaceCont
 - Distinct findings that share a host, port, and location no longer collapse into one provenance entry solely because the scanner omitted finding IDs. Exact duplicate evidence remains deduplicated, and sorted provenance remains stable when input order changes.
 - Regression coverage verifies two distinct no-ID findings remain separate, raw description text is absent from provenance, and reversed input order yields identical output.
 - Existing findings with stable IDs continue to use those IDs; no storage schema or readiness percentage change is required.
+
+## 2026-12-10 CWE validation task lifecycle binding
+
+- CWE hypothesis validation now requires every referenced task artifact to belong to a Task in the same engagement whose persisted lifecycle status is `succeeded`. Artifact existence and SHA-256 integrity alone are insufficient when its producing Task is still queued/running or has failed.
+- The check is performed in the same transaction that validates the CWE hypothesis and applies to both manual creation in `validated` status and later lifecycle updates.
+- Regression coverage rejects queued and failed Task artifacts, then completes a Task through the normal operator-start, dispatch, and completion transitions and verifies that its intact artifact can support validation. Cross-engagement and malformed-reference checks remain covered.

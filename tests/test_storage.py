@@ -1217,12 +1217,14 @@ def test_scope_decision_does_not_turn_impact_profile_into_action_gate() -> None:
 
 def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
     from vre.core.cwe_records import CweHypothesisRecord
+    from vre.core.tasks import TaskAction
     from vre.storage import (
         create_cwe_hypothesis,
         create_task,
         get_engagement_cwe_hypotheses,
         list_cwe_hypothesis_events,
         save_task_artifact,
+        transition_task_record,
         update_cwe_hypothesis,
     )
 
@@ -1322,6 +1324,52 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
         content=b"principal A denied; principal B allowed", actor="test-analyst",
     )
     evidence_ref = f"task-artifact:{task.task_id}:{artifact['artifact_id']}"
+    with pytest.raises(ValueError, match="succeeded Task"):
+        update_cwe_hypothesis(
+            engagement.engagement_id, hypothesis.hypothesis_id,
+            status="validated", confidence="high",
+            rationale="An artifact from a task that has not completed is not validation evidence.",
+            evidence_refs=[evidence_ref],
+            missing_evidence=[], validation_guidance=[],
+        )
+    transition_task_record(task.task_id, TaskAction.OPERATOR_START, actor="test-analyst")
+    transition_task_record(task.task_id, TaskAction.DISPATCH, actor="test-worker")
+    transition_task_record(
+        task.task_id, TaskAction.COMPLETE, actor="test-worker",
+        result={"evidence_capture": "completed"},
+    )
+
+    failed_task = create_task(
+        engagement_id=engagement.engagement_id, task_type="evidence_capture",
+        target="https://example.invalid/failed", action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="test-fixture", idempotency_key="failed-cwe-evidence",
+        created_by="test-analyst",
+    )
+    failed_artifact = save_task_artifact(
+        failed_task.task_id, name="failed-evidence.txt", media_type="text/plain",
+        content=b"capture did not complete", actor="test-analyst",
+    )
+    transition_task_record(
+        failed_task.task_id, TaskAction.OPERATOR_START, actor="test-analyst"
+    )
+    transition_task_record(
+        failed_task.task_id, TaskAction.DISPATCH, actor="test-worker"
+    )
+    transition_task_record(
+        failed_task.task_id, TaskAction.FAIL, actor="test-worker",
+        error="controlled test failure",
+    )
+    with pytest.raises(ValueError, match="succeeded Task"):
+        update_cwe_hypothesis(
+            engagement.engagement_id, hypothesis.hypothesis_id,
+            status="validated", confidence="high",
+            rationale="An artifact from a failed task cannot validate the hypothesis.",
+            evidence_refs=[
+                f"task-artifact:{failed_task.task_id}:{failed_artifact['artifact_id']}"
+            ],
+            missing_evidence=[], validation_guidance=[],
+        )
+
     validated = update_cwe_hypothesis(
         engagement.engagement_id, hypothesis.hypothesis_id,
         status="validated", confidence="high",
