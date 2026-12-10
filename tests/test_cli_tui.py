@@ -2139,7 +2139,11 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             assert reviews[0][2] == "artifact-1"
             assert reviews[0][3]["decision"] == "accepted"
             assert reviews[0][3]["evidence_category"] == "network.hosts"
-            assert "review-1" in app.notice
+            assert "Campaign operation refresh" in str(
+                app.query_one("#planner-preview-details", Static).render()
+            )
+            assert "Campaign operation candidates refreshed" in app.notice
+            assert "review-1" not in app.notice
 
     asyncio.run(scenario())
 
