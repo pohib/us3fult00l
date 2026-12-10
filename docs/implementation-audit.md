@@ -1428,3 +1428,8 @@ independent-source count. Two or more source families are labeled
 `independently_corroborated` for triage only. This is not a validated state:
 the endpoint does not change Finding or CWE lifecycle state, does not remove
 missing-evidence requirements, and does not resolve contradictory evidence.
+
+
+## 2026-12-10 CWE correlation in engagement follow-up planning
+
+The read-only Engagement Follow-up Planner consumes asset-scoped CWE correlations and persisted hypothesis context. It emits separate CWE follow-up actions: single-source signals request independent evidence, independently corroborated source families request focused non-destructive root-cause reproduction, and hypotheses with contradictory evidence prioritize analyst disposition. The planner preserves hypothesis status/confidence and source provenance; correlation never validates a CWE, changes Finding lifecycle state, creates tasks, or creates Attack Graph edges. CWE actions remain separate from canonical evidence-gap task handoffs because they are triage guidance rather than verified task inputs.
