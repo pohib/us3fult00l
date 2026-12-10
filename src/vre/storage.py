@@ -53,7 +53,6 @@ from vre.core.operating import (
     LifecycleEntryPoint,
     StealthStrategy,
     decide_task_dispatch,
-    impact_profile_allows_action,
 )
 from vre.core.runtime_attribution import (
     _derive_runtime_component_attributions_from_verified_sources,
@@ -3710,7 +3709,7 @@ def create_task(
     stealth_strategy_snapshot: StealthStrategy | dict[str, object] | None = None,
     stealth_strategy_version_snapshot: int | None = None,
 ) -> TaskRecord:
-    """Create one idempotent task after a persisted queue-time Scope/impact check."""
+    """Create one idempotent task after a persisted queue-time Scope decision."""
     actor = created_by.strip()
     key = idempotency_key.strip()
     if not actor or len(actor) > 256:
