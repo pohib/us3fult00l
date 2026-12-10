@@ -128,7 +128,6 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
                 "input",
                 "source_ref",
                 "The exact report reference for the imported source artifact.",
-                asset_types=("sbom_document",),
             ),
             OperationPrerequisite(
                 "evidence",
@@ -188,7 +187,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         entry_points=("kubernetes_cluster", "kubernetes_inventory"),
         prerequisites=(
             OperationPrerequisite(
-                "input", "cluster_id", "An operator-supplied stable cluster identifier."
+                "input", "cluster_id", "An operator-supplied stable cluster identifier.",
+                asset_types=("k8s_cluster",),
             ),
             OperationPrerequisite(
                 "input", "inventory_source", "A supplied manifest, export, or inventory artifact."
@@ -223,7 +223,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         entry_points=("kubernetes_cluster", "kubernetes_inventory", "audit_events"),
         prerequisites=(
             OperationPrerequisite(
-                "input", "cluster_id", "An operator-supplied stable cluster identifier."
+                "input", "cluster_id", "An operator-supplied stable cluster identifier.",
+                asset_types=("k8s_cluster",),
             ),
             OperationPrerequisite(
                 "evidence",
