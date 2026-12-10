@@ -21,7 +21,11 @@ from vre.config import settings
 from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.exceptions import ScanParseError
 from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
-from vre.core.operations import build_operation_plan, list_core_operations
+from vre.core.operations import (
+    build_campaign_operation_candidates,
+    build_operation_plan,
+    list_core_operations,
+)
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
 from vre.core.task_handoff import handoff_core_operation_plan
 from vre.core.tasks import TaskAction, TaskStatus
@@ -297,6 +301,14 @@ def _build_parser() -> argparse.ArgumentParser:
     operation_plan.add_argument("--inputs-json", default="{}")
     operation_plan.add_argument("--evidence-json", default="[]")
     operation_plan.add_argument("--evidence-sources-json", default="[]")
+    operation_refresh = operation_sub.add_parser(
+        "refresh", help="Re-evaluate every operation against current verified campaign evidence."
+    )
+    operation_refresh.add_argument("--engagement-id", required=True)
+    operation_refresh.add_argument("--inputs-by-operation-json", default="{}")
+    operation_refresh.add_argument("--evidence-json", default="[]")
+    operation_refresh.add_argument("--evidence-sources-json", default="[]")
+    operation_refresh.add_argument("--json", action="store_true", help="Print JSON.")
     operation_history = operation_sub.add_parser(
         "history", help="List persisted Core operation plan history."
     )
@@ -1252,6 +1264,52 @@ def run(argv: Sequence[str] | None = None) -> None:
                     ensure_ascii=False,
                     indent=2,
                 ))
+            elif args.operation_action == "refresh":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                if engagement.status != "active":
+                    raise ValueError("Engagement is not active.")
+                operation_inputs = json.loads(args.inputs_by_operation_json)
+                evidence = json.loads(args.evidence_json)
+                evidence_sources = json.loads(args.evidence_sources_json)
+                if not isinstance(operation_inputs, dict) or any(
+                    not isinstance(value, dict) for value in operation_inputs.values()
+                ):
+                    raise ValueError(
+                        "--inputs-by-operation-json must map operation IDs to JSON objects."
+                    )
+                if not isinstance(evidence, list) or any(
+                    not isinstance(item, str) for item in evidence
+                ):
+                    raise ValueError("--evidence-json must contain a JSON string list.")
+                if not isinstance(evidence_sources, list) or any(
+                    not isinstance(item, dict) for item in evidence_sources
+                ):
+                    raise ValueError(
+                        "--evidence-sources-json must contain a JSON object list."
+                    )
+                verified_evidence = resolve_core_evidence_sources(
+                    args.engagement_id,
+                    evidence_sources,
+                    load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+                )
+                reviewed_artifact_evidence = resolve_core_task_artifact_evidence(
+                    args.engagement_id
+                )
+                for category, record in reviewed_artifact_evidence.items():
+                    current = verified_evidence.setdefault(
+                        category,
+                        {"resolver": "combined_verified_sources", "sources": []},
+                    )
+                    current["sources"].extend(record["sources"])
+                refreshed = build_campaign_operation_candidates(
+                    engagement=engagement.model_dump(mode="json"),
+                    inputs_by_operation=operation_inputs,
+                    evidence=evidence,
+                    verified_evidence=verified_evidence,
+                )
+                print(json.dumps(refreshed, ensure_ascii=False, indent=2, default=str))
             elif args.operation_action == "history":
                 engagement = get_engagement(args.engagement_id)
                 if engagement is None:
