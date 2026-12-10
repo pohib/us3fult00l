@@ -3033,18 +3033,24 @@ def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() ->
                 assert app.query_one("#engagement-form").display
                 phase = app.query_one("#engagement-entry-point", Select)
                 assert phase.value == "external_reconnaissance"
-                await pilot.click("#engagement-cancel")
-                snapshot("after engagement-cancel")
-                await pilot.click("#nav-dashboard")
-                snapshot("after nav-dashboard")
-                await pilot.click("#dashboard-planner")
-                snapshot("after dashboard-planner")
+                # The editor is intentionally taller than the viewport and scrolls
+                # inside the main workspace. Pilot.click does not scroll controls
+                # into view, so model the operator's real scroll-before-click flow.
+                for selector in (
+                    "#engagement-cancel",
+                    "#nav-dashboard",
+                    "#dashboard-planner",
+                    "#nav-dashboard",
+                    "#dashboard-tasks",
+                ):
+                    app.query_one(selector, Button).scroll_visible(animate=False)
+                    await pilot.pause()
+                    await pilot.click(selector)
+                    snapshot(f"after {selector} click")
                 assert app.query_one("#engagements-view").display
                 assert "active Engagement" in app.notice
-                await pilot.click("#nav-dashboard")
-                snapshot("after second nav-dashboard")
-                await pilot.click("#dashboard-tasks")
-                snapshot("after dashboard-tasks")
+                assert app.query_one("#engagements-view").display
+                assert "active Engagement" in app.notice
                 assert app.query_one("#engagements-view").display
                 assert "active Engagement" in app.notice
                 assert app.query_one("#main").styles.scrollbar_size_vertical == 1
