@@ -1,7 +1,7 @@
 """Allow evidence-backed DNS resolution relationships."""
 from __future__ import annotations
 from alembic import op
-revision="0034_dns_resolution_relationships"
+revision = "0034_dns_resolution"
 down_revision="0033_cwe_contradictory_evidence"
 branch_labels=None
 depends_on=None
