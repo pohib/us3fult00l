@@ -93,6 +93,7 @@ from vre.storage import (
     update_recommendation_status,
 )
 from vre.tools.registry import create_default_tool_registry
+from vre.tools.integrations import create_default_adapter_registry
 from vre.worker import TaskWorker, WorkerConfig
 
 
@@ -342,6 +343,7 @@ def _build_parser() -> argparse.ArgumentParser:
     tool_list.add_argument("--platform")
     tool_list.add_argument("--import-format")
     tool_list.add_argument("--json", action="store_true", help="Print JSON.")
+    tool_sub.add_parser("status", help="Probe installed versions of implemented adapters.")
 
     context = subparsers.add_parser(
         "context", help="Show, select, or clear the active local workspace context."
@@ -1391,7 +1393,27 @@ def run(argv: Sequence[str] | None = None) -> None:
             raise SystemExit(2) from exc
         return
     if args.command == "tools":
-        if args.tools_action == "list":
+        if args.tools_action == "status":
+            try:
+                statuses = asyncio.run(create_default_adapter_registry().detect_all())
+            except (RuntimeError, ValueError) as exc:
+                print(f"aptt: tool status probe failed: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            if args.json:
+                print(json.dumps(
+                    [item.model_dump(mode="json") for item in statuses],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            else:
+                for status in statuses:
+                    version = f" ({status.version})" if status.version else ""
+                    print(
+                        f"{status.tool_id:<14} "
+                        f"{'available' if status.available else 'unavailable'}{version}"
+                    )
+                    print(f"    {status.reason}")
+        elif args.tools_action == "list":
             capabilities = create_default_tool_registry().list(
                 domain=args.domain,
                 action=args.action,
