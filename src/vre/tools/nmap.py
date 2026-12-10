@@ -145,7 +145,12 @@ class NmapAdapter:
         )
         retries = options.get("retries")
         if retries is not None:
-            if not isinstance(retries, str) or not retries.isascii() or not retries.isdecimal() or not 0 <= int(retries) <= 10:
+            if (
+                not isinstance(retries, str)
+                or not retries.isascii()
+                or not retries.isdecimal()
+                or not 0 <= int(retries) <= 10
+            ):
                 raise ValueError("Nmap retries must be an integer from 0 to 10.")
             profile_options = tuple(
                 arg for index, arg in enumerate(profile_options)

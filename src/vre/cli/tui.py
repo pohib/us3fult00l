@@ -3063,7 +3063,10 @@ class OperatorWorkspaceApp(App[None]):
                         placeholder=self._tr("Max retries (optional, 0–10)"),
                         id="tools-nmap-retries",
                     )
-                    yield Input(placeholder=self._tr("Target IP, CIDR or DNS hostname"), id="tools-target")
+                    yield Input(
+                        placeholder=self._tr("Target IP, CIDR or DNS hostname"),
+                        id="tools-target",
+                    )
                     yield Input(
                         value="operator", placeholder=self._tr("Operator"), id="tools-actor"
                     )
