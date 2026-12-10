@@ -1379,13 +1379,16 @@ def save_report(report: ResearchReport) -> int:
                             json.dumps(
                                 list(inferred_item.preconditions)
                                 if inferred_item is not None else [
-                                    "The scanner classification must apply to the active component and execution path.",
-                                    "Establish the required attacker capability and environmental prerequisites.",
+                                    "The scanner classification must apply to the active component "
+                                    "and execution path.",
+                                    "Establish the required attacker capability and environmental "
+                                    "prerequisites.",
                                 ]
                             ),
                             json.dumps(
                                 list(inferred_item.alternative_explanations)
-                                if inferred_item is not None else alternative_explanations_for_domain(
+                                if inferred_item is not None
+                                else alternative_explanations_for_domain(
                                     classify_cwe_domain(cwe_id, finding.source)
                                 )
                             ),
