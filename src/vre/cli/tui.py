@@ -520,14 +520,14 @@ _RU = {
     "Integration": "Интеграция", "Execution": "Запуск",
     "Domains": "Домены", "Platforms": "Платформы",
     "Prepare supported Nmap task": "Подготовка задачи Nmap",
+    "Prepare Subfinder task": "Подготовка задачи Subfinder",
+    "Subfinder domain": "Домен для Subfinder",
+    "Create Subfinder Task": "Создать задачу Subfinder",
     "Nmap discovery profile": "Профиль разведки Nmap",
     "Quick TCP · 100 common ports": "Быстрый TCP · 100 распространённых портов",
     "Top TCP · 1,000 common ports": "Основные TCP · 1000 распространённых портов",
     "Top UDP · 100 common ports": "Основные UDP · 100 распространённых портов",
     "Target IP address": "IP-адрес цели", "Operator": "Оператор",
-    "Type CREATE to submit through Scope/impact preflight": (
-        "Введите CREATE для проверки через Scope и профиль воздействия"
-    ),
     "Create Nmap Task": "Создать задачу Nmap",
     "Check installed adapters": "Проверить установленные адаптеры",
     "Adapter status has not been checked in this session.": (
@@ -543,10 +543,15 @@ _RU = {
         "Введите CREATE точно; задача не создана."
     ),
     "Nmap Task created": "Задача Nmap создана",
-    "Nmap Task blocked by Scope or impact policy": (
+    "Nmap Task blocked by Scope policy": (
         "Задача Nmap заблокирована политикой Scope или воздействия"
     ),
     "Nmap Task could not be created": "Не удалось создать задачу Nmap",
+    "Select the Subfinder capability first.": "Сначала выберите возможность Subfinder.",
+    "Domain and operator are required.": "Укажите домен и оператора.",
+    "Subfinder Task created": "Задача Subfinder создана",
+    "Subfinder Task blocked by Scope policy": "Задача Subfinder заблокирована политикой Scope",
+    "Subfinder Task could not be created": "Не удалось создать задачу Subfinder",
     "ready_for_analysis": "Готова к анализу",
     "needs_prerequisites": "Не хватает предпосылок",
     "incompatible_entry_point": "Несовместимая начальная точка",
@@ -3030,13 +3035,20 @@ class OperatorWorkspaceApp(App[None]):
                          (self._tr("Third-party: no"), "false")],
                         value="unknown", allow_blank=False, id="tools-third-party",
                     )
-                    yield Input(
-                        placeholder=self._tr(
-                            "Type CREATE to submit through Scope/impact preflight"
-                        ),
-                        id="tools-create-confirm")
                     yield Button(self._tr("Create Nmap Task"), id="tools-nmap-prepare",
                         variant="warning", disabled=True)
+                    yield Label(self._tr("Prepare Subfinder task"), id="tools-subfinder-title",
+                        classes="section-title")
+                    yield Input(
+                        placeholder=self._tr("Subfinder domain"),
+                        id="tools-subfinder-target",
+                    )
+                    yield Button(
+                        self._tr("Create Subfinder Task"),
+                        id="tools-subfinder-prepare",
+                        variant="warning",
+                        disabled=True,
+                    )
 
                 with Vertical(id="settings-view", classes="hidden"):
                     yield Label(self._tr("Settings"), id="settings-title", classes="section-title")
@@ -4269,6 +4281,13 @@ class OperatorWorkspaceApp(App[None]):
                 for item in matching_tools
             )
         )
+        self.query_one("#tools-subfinder-prepare", Button).disabled = (
+            self.selected_tool_id != "subfinder"
+            or not any(
+                item.tool_id == "subfinder" and item.execution_adapter
+                for item in matching_tools
+            )
+        )
 
     async def _probe_tool_adapter_status(self) -> None:
         """Probe installed versions only for adapters implemented by APTT."""
@@ -4316,6 +4335,9 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#tools-nmap-prepare", Button).disabled = (
             tool_id != "nmap" or not bool(item.execution_adapter)
         )
+        self.query_one("#tools-subfinder-prepare", Button).disabled = (
+            tool_id != "subfinder" or not bool(item.execution_adapter)
+        )
 
     def _prepare_nmap_tool_task(self) -> None:
         if self.selected_tool_id != "nmap":
@@ -4332,9 +4354,6 @@ class OperatorWorkspaceApp(App[None]):
         profile = str(self.query_one("#tools-nmap-profile", Select).value)
         if not target or not actor:
             self._set_notice(self._tr("Target IP and operator are required."))
-            return
-        if self.query_one("#tools-create-confirm", Input).value.strip() != "CREATE":
-            self._set_notice(self._tr("Type CREATE exactly; no Task was created."))
             return
         try:
             from uuid import uuid4
@@ -4361,7 +4380,6 @@ class OperatorWorkspaceApp(App[None]):
                     "unknown": None, "true": True, "false": False
                 }[str(third_party)],
             )
-            self.query_one("#tools-create-confirm", Input).value = ""
             status = task.status.value
             self._set_notice(
                 f"{self._tr('Nmap Task created')}: {task.task_id} · {status}. "
@@ -4374,6 +4392,59 @@ class OperatorWorkspaceApp(App[None]):
                 )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('Nmap Task could not be created')}: {exc}")
+
+    def _prepare_subfinder_tool_task(self) -> None:
+        if self.selected_tool_id != "subfinder":
+            self._set_notice(self._tr("Select the Subfinder capability first."))
+            return
+        if self._require_active_engagement() is None:
+            return
+        engagement = self.active_engagement
+        if engagement is None:
+            return
+        target = self.query_one("#tools-subfinder-target", Input).value.strip()
+        actor = self.query_one("#tools-actor", Input).value.strip()
+        third_party = self.query_one("#tools-third-party", Select).value
+        if not target or not actor:
+            self._set_notice(self._tr("Domain and operator are required."))
+            return
+        try:
+            from uuid import uuid4
+
+            from vre.core.scope import ScopeAction
+            from vre.core.tasks import TaskStatus
+            from vre.storage import create_task
+            from vre.tools.subfinder import SubfinderAdapter
+
+            adapter = SubfinderAdapter()
+            normalized_target = adapter.normalize_target(target)
+            adapter.build_command(target=normalized_target)
+            task = create_task(
+                engagement_id=engagement.engagement_id,
+                task_type="external_reconnaissance",
+                target=normalized_target,
+                action=ScopeAction.PASSIVE_COLLECTION,
+                tool_id="subfinder",
+                idempotency_key=str(uuid4()),
+                created_by=actor,
+                input_data={},
+                third_party={
+                    "unknown": None, "true": True, "false": False
+                }[str(third_party)],
+            )
+            self.query_one("#tools-subfinder-target", Input).value = ""
+            status = task.status.value
+            self._set_notice(
+                f"{self._tr('Subfinder Task created')}: {task.task_id} · {status}. "
+                f"{self._tr('The Worker has not been started by this action.')}"
+            )
+            if task.status is TaskStatus.BLOCKED:
+                self._set_notice(
+                    f"{self._tr('Subfinder Task blocked by Scope policy')}: "
+                    f"{task.task_id} · {status}"
+                )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Subfinder Task could not be created')}: {exc}")
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "tasks-select" and event.value is not Select.NULL:
@@ -5882,6 +5953,8 @@ class OperatorWorkspaceApp(App[None]):
             asyncio.create_task(self._probe_tool_adapter_status())
         elif button_id == "tools-nmap-prepare":
             self._prepare_nmap_tool_task()
+        elif button_id == "tools-subfinder-prepare":
+            self._prepare_subfinder_tool_task()
         elif button_id == "docker-container-import":
             self._import_docker_inventory(image=False)
         elif button_id == "docker-image-import":

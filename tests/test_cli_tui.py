@@ -2223,7 +2223,7 @@ def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
     asyncio.run(scenario())
 
 
-def test_textual_nmap_task_requires_explicit_confirmation_and_uses_scope_preflight(
+def test_textual_nmap_task_is_created_without_extra_confirmation_and_uses_scope_preflight(
     monkeypatch,
 ) -> None:
     async def scenario() -> None:
@@ -2287,15 +2287,6 @@ def test_textual_nmap_task_requires_explicit_confirmation_and_uses_scope_preflig
             app.query_one("#tools-target", Input).value = "192.0.2.10"
             app.query_one("#tools-nmap-profile", Select).value = "top_udp"
             app.query_one("#tools-actor", Input).value = "operator"
-            app.query_one("#tools-create-confirm", Input).value = "NO"
-            prepare_button.scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click(prepare_button)
-            await pilot.pause()
-            assert created == []
-            assert "Type CREATE exactly" in app.notice
-
-            app.query_one("#tools-create-confirm", Input).value = "CREATE"
             prepare_button.scroll_visible(animate=False)
             await pilot.pause()
             await pilot.click(prepare_button)
