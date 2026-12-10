@@ -1,12 +1,12 @@
 from vre.core.planner import build_engagement_follow_up_plan
 
 
-def _build_plan(*, count=1, hypotheses=None):
+def _build_plan(*, count=1, hypotheses=None, cwe_id="CWE-89"):
     return build_engagement_follow_up_plan(
         engagement={"engagement_id": "engagement-1", "assessment_profile": "hybrid"},
         gaps=[], recommendations=[],
         cwe_correlations=[{
-            "cwe_id": "CWE-89", "asset_key": "api.example.test:443/v1/items",
+            "cwe_id": cwe_id, "asset_key": "api.example.test:443/v1/items",
             "finding_ids": ["finding-000000000000000000000001"],
             "sources": ["nuclei"] if count == 1 else ["burp", "nuclei"],
             "independent_source_count": count,
@@ -59,7 +59,7 @@ def test_malformed_correlation_without_asset_or_findings_is_ignored():
 
 
 def test_container_cwe_follow_up_exposes_kubernetes_import_and_review_operations():
-    plan = _build_plan(hypotheses=[{
+    plan = _build_plan(cwe_id="CWE-269", hypotheses=[{
         "finding_id": "finding-000000000000000000000001",
         "cwe_id": "CWE-269",
         "hypothesis_id": "hypothesis-container",
