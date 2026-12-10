@@ -57,10 +57,16 @@ class DnsxAdapter:
         if not isinstance(target, str) or any(char in target for char in "\r\n\x00"):
             raise ValueError("dnsx target must be one explicit DNS domain.")
         value = target.strip()
-        if value.startswith("*.") or any(char in value for char in ("/", ":", "://")):
+        if "*" in value or any(char in value for char in ("/", ":", "://")):
             raise ValueError(
                 "dnsx accepts one DNS domain, not a wildcard, URL, IP, or CIDR."
             )
+        try:
+            ipaddress.ip_address(value)
+        except ValueError:
+            pass
+        else:
+            raise ValueError("dnsx target must be a DNS domain, not an IP address.")
         try:
             return SubfinderAdapter.normalize_target(value)
         except ValueError as exc:
