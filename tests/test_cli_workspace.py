@@ -588,7 +588,7 @@ def test_tool_catalog_prepares_scope_gated_nmap_task() -> None:
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
     output: list[str] = []
     answers = iter([
-        "3", "nmap", "1", "e", "192.0.2.44", "tester@example.test",
+        "3", "nmap", "1", "e", "192.0.2.44", "1", "tester@example.test",
         "2", "CREATE", "", "0", "0",
     ])
     run_interactive_workspace(
@@ -611,19 +611,19 @@ def test_tool_catalog_prepares_scope_gated_nmap_task() -> None:
 
 
 @pytest.mark.parametrize("target", ["bad..hostname"])
-def test_tool_catalog_rejects_unsupported_nmap_quick_tcp_targets(target: str) -> None:
+def test_tool_catalog_rejects_unsupported_nmap_targets(target: str) -> None:
     from vre.storage import list_tasks
 
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
     output: list[str] = []
-    answers = iter(["3", "nmap", "1", "e", target, "", "0", "0"])
+    answers = iter(["3", "nmap", "1", "e", target, "1", "", "0", "0"])
     run_interactive_workspace(
         input_fn=lambda _prompt: next(answers),
         output_fn=output.append,
     )
 
     assert list_tasks(engagement.engagement_id) == []
-    assert any("Unsupported quick_tcp target:" in line for line in output)
+    assert any("Unsupported Nmap target or profile:" in line for line in output)
 
 
 def test_tool_catalog_supports_search_and_capability_details(monkeypatch) -> None:
