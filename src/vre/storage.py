@@ -3777,11 +3777,10 @@ def create_task(
         created_by=actor,
         task_id=task_id,
     )
-    impact_denied = "Execution-impact profile" in decision.reason
     dispatch = decide_task_dispatch(
         operating_mode=engagement.operating_mode,
-        policy_allowed=decision.allowed or impact_denied,
-        impact_allowed=not impact_denied,
+        policy_allowed=decision.allowed,
+        impact_allowed=True,
         approval_required=approval_required,
     )
     status_map = {
