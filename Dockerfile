@@ -52,9 +52,9 @@ RUN if [ "$APTT_INSTALL_HTTPX" = "1" ]; then \
             "https://github.com/projectdiscovery/httpx/releases/download/v1.13.1/$archive" \
             --output /tmp/httpx.zip \
         && echo "$checksum  /tmp/httpx.zip" | sha256sum --check --status \
-        && unzip -p /tmp/httpx.zip httpx > /usr/local/bin/httpx \
-        && chmod 0755 /usr/local/bin/httpx \
-        && httpx -version \
+        && unzip -p /tmp/httpx.zip httpx > /usr/local/bin/pd-httpx \
+        && chmod 0755 /usr/local/bin/pd-httpx \
+        && pd-httpx -version \
         && rm -f /tmp/httpx.zip \
         && apt-get purge -y --auto-remove curl unzip \
         && rm -rf /var/lib/apt/lists/*; \

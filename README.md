@@ -409,7 +409,7 @@ host loopback. TLS and full user/project authorization are not implemented; do n
 publish the port on a LAN or the public internet.
 ## Testing and fuzzing
 
-For a step-by-step functional check of the installed application on Kali Linux—including CLI, parser, API, PostgreSQL persistence, Projects/Engagements, Scope modes, recommendations, and the Nmap Worker—follow the [Kali functional smoke-test runbook](docs/testing-kali.md), which covers Nmap and HTTPX Worker execution.
+For a step-by-step functional check of the installed application on Kali Linux—including CLI, parser, API, PostgreSQL persistence, Projects/Engagements, Scope modes, recommendations, and the Nmap Worker—follow the [Kali functional smoke-test runbook](docs/testing-kali.md), which covers Nmap, Subfinder, and HTTPX Worker execution.
 
 Run the ordinary regression suite with `pytest`. Run the initial Hypothesis property suite with `pytest tests/test_fuzz_properties.py`; run the Atheris coverage-guided scan-parser target with `python fuzz/fuzz_scan_input.py fuzz/corpus/scan -runs=1000 -max_len=65536` after installing `.[dev,fuzz]`. Fuzzing is an independent CI gate and is being expanded across parser, API, workflow, and database boundaries. See [docs/fuzzing.md](docs/fuzzing.md) for reproduction, corpus, and contribution rules.
 

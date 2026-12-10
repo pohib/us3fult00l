@@ -33,7 +33,7 @@ class HttpxAdapter:
     rebinding window between Scope authorization and the scanner connection.
     """
 
-    def __init__(self, binary_name: str = "httpx") -> None:
+    def __init__(self, binary_name: str = "pd-httpx") -> None:
         self.binary_name = binary_name
         capability = create_default_tool_registry().get("httpx")
         if capability is None:

@@ -71,6 +71,10 @@ def _decision(engagement_id: str, target: str, *, allowed: bool) -> ScopeDecisio
     )
 
 
+def test_httpx_adapter_uses_unambiguous_projectdiscovery_binary_name() -> None:
+    assert HttpxAdapter().binary_name == "pd-httpx"
+
+
 def test_httpx_target_requires_ip_literal_and_rejects_redirect_surface() -> None:
     assert HttpxAdapter.normalize_target("https://192.0.2.20") == (
         "https://192.0.2.20/", 443, "https"
