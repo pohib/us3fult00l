@@ -122,11 +122,16 @@ def test_expanded_catalog_covers_major_pentest_domains_without_claiming_adapters
         for item in tools
         if item.tool_id not in {"nmap", "subfinder"}
     )
-    assert all(item.integration_level == "catalog_only" for item in tools if item.tool_id not in {
-        "nmap", "subfinder", "host-shell", "windows-shell", "nuclei", "owasp-zap", "nikto", "sqlmap", "whatweb",
-        "masscan", "trivy", "nessus", "openvas", "burp-suite", "grype",
-        "osv-scanner",
-    })
+    catalog_only_ids = {
+        "nmap", "subfinder", "host-shell", "windows-shell", "nuclei",
+        "owasp-zap", "nikto", "sqlmap", "whatweb", "masscan", "trivy",
+        "nessus", "openvas", "burp-suite", "grype", "osv-scanner",
+    }
+    assert all(
+        item.integration_level == "catalog_only"
+        for item in tools
+        if item.tool_id not in catalog_only_ids
+    )
 
 
 def test_catalog_filters_cover_wireless_mobile_cloud_and_packet_capture() -> None:
