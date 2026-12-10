@@ -263,3 +263,50 @@ def test_full_tcp_execution_uses_tcp_scope_and_all_ports(monkeypatch) -> None:
         "-sT", "-T2", "-p-", "-oX", "-", "--reason", "192.0.2.10"
     )
     assert context.protocol == "tcp"
+
+
+
+def test_cidr_execution_is_bound_to_the_network_scope_target(monkeypatch) -> None:
+    adapter = NmapAdapter()
+
+    async def detect():
+        return ToolAvailability(
+            tool_id="nmap", available=True, executable_path="/usr/bin/nmap",
+            version="7.99", version_supported=True, reason="detected",
+        )
+
+    monkeypatch.setattr(adapter, "detect", detect)
+    recorded = []
+
+    def record_decision(request, *, created_by, task_id):
+        recorded.append(request)
+        return SimpleNamespace(
+            allowed=True, decision_id="scope-cidr", reason="authorized"
+        )
+
+    monkeypatch.setattr("vre.tools.execution.record_scope_decision", record_decision)
+    now = datetime.now(UTC)
+    process_result = ProcessResult(
+        exit_code=0, stdout=b"<nmaprun><host /></nmaprun>", stderr=b"",
+        started_at=now, finished_at=now + timedelta(milliseconds=1),
+        duration_seconds=0.001,
+    )
+
+    class FakeExecutor:
+        async def execute(self, command, *, context):
+            assert command.args[-1] == "192.0.2.0/24"
+            assert context.target == "192.0.2.0/24"
+            return process_result
+
+    service = NmapExecutionService(actor="profile-test", gate=object(), adapter=adapter)
+    service._executor = FakeExecutor()
+    result = asyncio.run(
+        service.run_discovery_profile(
+            engagement_id="12345678-1234-5678-1234-567812345678",
+            target="192.0.2.0/24", profile="top_tcp", third_party=False,
+            task_id="12345678-1234-5678-1234-567812345679",
+        )
+    )
+
+    assert result.parsed is not None
+    assert recorded[0].target == "192.0.2.0/24"

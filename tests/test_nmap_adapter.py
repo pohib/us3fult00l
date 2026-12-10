@@ -108,7 +108,6 @@ def test_nmap_adapter_normalizes_idn_but_does_not_execute_hostnames() -> None:
         "example.com,other.example",
         "example.com\n--script=default",
         "192.0.2.1/99",
-        "192.0.2.0/24",
         "example.com",
         "host;touch /tmp/pwned",
     ],
