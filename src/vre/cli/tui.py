@@ -539,9 +539,6 @@ _RU = {
     "available": "доступен", "unavailable": "недоступен",
     "Select the Nmap capability first.": "Сначала выберите возможность Nmap.",
     "Target IP and operator are required.": "Укажите IP-адрес цели и оператора.",
-    "Type CREATE exactly; no Task was created.": (
-        "Введите CREATE точно; задача не создана."
-    ),
     "Nmap Task created": "Задача Nmap создана",
     "Nmap Task blocked by Scope policy": "Задача Nmap заблокирована политикой Scope",
     "Nmap Task could not be created": "Не удалось создать задачу Nmap",
@@ -4385,7 +4382,7 @@ class OperatorWorkspaceApp(App[None]):
             )
             if task.status is TaskStatus.BLOCKED:
                 self._set_notice(
-                    f"{self._tr('Nmap Task blocked by Scope or impact policy')}: "
+                    f"{self._tr('Nmap Task blocked by Scope policy')}: "
                     f"{task.task_id} · {status}"
                 )
         except (OSError, RuntimeError, ValueError) as exc:
