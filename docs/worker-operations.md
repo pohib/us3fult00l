@@ -60,7 +60,7 @@ The Worker claims only `tool_id=nmap`, `tool_id=subfinder`, `tool_id=dnsx`, and 
 
 - `action=low_impact_discovery`; `tool_id=dnsx`.
 - One explicit DNS domain only; URL, IP, CIDR, wildcard, wordlist, and expansion inputs are rejected.
-- Queries A, AAAA, CNAME, MX, NS, and TXT with one worker, no retries, a short timeout, and a strict rate limit. No subdomain enumeration, brute force, recursion, or AXFR.
+- Queries A, AAAA, CNAME, MX, NS, and TXT with one worker, one DNS attempt, a short timeout, and a strict rate limit. No subdomain enumeration, brute force, recursion, or AXFR.
 - The exact domain receives a fresh Scope decision before launch and is revalidated immediately before process creation. DNS-derived addresses are inventory observations only and are not independently probed or treated as authorized scan targets.
 - Raw JSONL, stderr, and normalized JSON are retained as immutable Task artifacts. Domain and A/AAAA IP assets are unverified observations connected by provenance-bound `resolves_to` relationships. Other record values remain on the domain observation; no vulnerability finding or confirmed Attack Graph edge is created.
 

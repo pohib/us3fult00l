@@ -60,27 +60,6 @@ RUN if [ "$APTT_INSTALL_HTTPX" = "1" ]; then \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
-ARG APTT_INSTALL_DNSX=0
-RUN if [ "$APTT_INSTALL_DNSX" = "1" ]; then \
-        case "$TARGETARCH" in \
-            amd64) archive="dnsx_1.3.1_linux_amd64.zip"; checksum="438b964653056dd51dcfe614b1a16f8bced3cc48a1d27bc07cc6fdf2ef2a9533" ;; \
-            arm64) archive="dnsx_1.3.1_linux_arm64.zip"; checksum="dd657dd1ccee5e137eca2dbad0e97dbd067555f744adb97efcda774f1b2fbde1" ;; \
-            *) echo "dnsx image build does not support TARGETARCH=$TARGETARCH" >&2; exit 1 ;; \
-        esac; \
-        apt-get update \
-        && apt-get install -y --no-install-recommends ca-certificates curl unzip \
-        && curl --fail --location --silent --show-error \
-            "https://github.com/projectdiscovery/dnsx/releases/download/v1.3.1/$archive" \
-            --output /tmp/dnsx.zip \
-        && echo "$checksum  /tmp/dnsx.zip" | sha256sum --check --status \
-        && unzip -p /tmp/dnsx.zip dnsx > /usr/local/bin/dnsx \
-        && chmod 0755 /usr/local/bin/dnsx \
-        && dnsx -version \
-        && rm -f /tmp/dnsx.zip \
-        && apt-get purge -y --auto-remove curl unzip \
-        && rm -rf /var/lib/apt/lists/*; \
-    fi
-
 RUN groupadd --system aptt \
     && useradd --system --gid aptt --create-home --home-dir /home/aptt aptt \
     && mkdir -p /home/aptt/.config \

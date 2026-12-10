@@ -130,12 +130,12 @@ def test_expanded_catalog_covers_major_pentest_domains_without_claiming_adapters
     assert all(
         not item.execution_adapter
         for item in tools
-        if item.tool_id not in {"nmap", "subfinder", "httpx"}
+        if item.tool_id not in {"nmap", "subfinder", "httpx", "dnsx"}
     )
     catalog_only_ids = {
-        "nmap", "subfinder", "host-shell", "windows-shell", "nuclei",
+        "nmap", "subfinder", "dnsx", "host-shell", "windows-shell", "nuclei",
         "owasp-zap", "nikto", "sqlmap", "whatweb", "masscan", "trivy", "httpx",
-        "nessus", "openvas", "burp-suite", "grype", "osv-scanner",
+        "nessus", "openvas", "burp-suite", "grype", "osv-scanner", "dnsx",
     }
     assert all(
         item.integration_level == "catalog_only"
@@ -181,4 +181,4 @@ def test_executable_capability_contract_matches_worker_dispatch_registry() -> No
     }
 
     assert advertised == set(EXECUTABLE_WORKER_TOOL_IDS)
-    assert set(EXECUTABLE_WORKER_TOOL_IDS) == {"nmap", "subfinder", "httpx"}
+    assert set(EXECUTABLE_WORKER_TOOL_IDS) == {"nmap", "subfinder", "httpx", "dnsx"}

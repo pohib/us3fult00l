@@ -27,8 +27,8 @@ from vre.storage import (
     transition_task_record,
 )
 from vre.tools.adapter import ExecutionError, ExecutionLimits
-from vre.tools.execution import ExecutionDenied, NmapExecutionService
 from vre.tools.dnsx_execution import DnsxExecutionService
+from vre.tools.execution import ExecutionDenied, NmapExecutionService
 from vre.tools.httpx_execution import HttpxExecutionService
 from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
 from vre.tools.scope_gate import PersistentScopeExecutionGate
