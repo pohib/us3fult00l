@@ -3402,7 +3402,8 @@ class OperatorWorkspaceApp(App[None]):
             )
         else:
             detail += "\n\n" + self._tr(
-                "No Core operation is registered for this stage yet; its dedicated workflow is not implemented."
+                "No Core operation is registered for this stage yet; "
+                "its dedicated workflow is not implemented."
             )
         self.query_one("#stage-details", Static).update(detail)
         self._set_select_options_preserving_value(
