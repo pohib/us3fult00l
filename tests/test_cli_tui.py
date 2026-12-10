@@ -3084,12 +3084,16 @@ def test_tui_exposes_all_twelve_assessment_stages_and_routes_available_workflows
             # Stages without an implemented Core operation remain visible and
             # disclose the gap instead of presenting a decorative runnable action.
             app._select_assessment_stage("external_reconnaissance")
+            app.query_one("#stage-open", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#stage-open")
             await pilot.pause()
             assert app.query_one("#analyze-view").display
 
             app.action_show_stages()
             app._select_assessment_stage("external_reconnaissance")
+            app.query_one("#stage-open-planner", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#stage-open-planner")
             await pilot.pause()
             assert app.query_one("#engagements-view").display
