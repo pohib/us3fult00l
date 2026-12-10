@@ -330,12 +330,18 @@ class TaskWorker:
             )
         )
         if discovered_tcp_ports:
+            service_detection_ports = discovered_tcp_ports[:100]
+            if len(discovered_tcp_ports) > len(service_detection_ports):
+                result.parsed.warnings.append(
+                    "Nmap service version detection is limited to the first 100 "
+                    "discovered TCP ports per task; remaining ports retain discovery-only evidence."
+                )
             service_detection = None
             try:
                 service_detection = await service.run_service_detection(
                     engagement_id=task.engagement_id,
                     target=task.target,
-                    ports=discovered_tcp_ports,
+                    ports=service_detection_ports,
                     third_party=third_party,
                     task_id=task.task_id,
                     attempt=task.attempt,

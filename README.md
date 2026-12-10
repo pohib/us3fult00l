@@ -198,10 +198,21 @@ Select the Engagement's operating and impact modes when creating it:
 aptt engagements create --project-id <PROJECT_ID> --name "Assessment" \
   --profile gray_box --mode assisted --scope-mode unscoped --impact-profile active
 
-# Create an idempotent task; Manual mode waits for operator start
+# Create an idempotent quick TCP task; Manual mode waits for operator start
 aptt tasks create --engagement-id <ENGAGEMENT_ID> --type network_discovery \
   --target 198.51.100.40 --action active_scanning --tool-id nmap \
-  --idempotency-key discovery-001 --created-by operator --third-party unknown
+  --idempotency-key discovery-001 --created-by operator --third-party unknown \
+  --input-json '{"profile":"quick_tcp"}'
+
+# Use the bounded top-port profiles when the engagement policy allows active scanning
+aptt tasks create --engagement-id <ENGAGEMENT_ID> --type network_discovery \
+  --target 198.51.100.40 --action active_scanning --tool-id nmap \
+  --idempotency-key discovery-top-tcp-001 --created-by operator --third-party no \
+  --input-json '{"profile":"top_tcp"}'
+aptt tasks create --engagement-id <ENGAGEMENT_ID> --type network_discovery \
+  --target 198.51.100.40 --action active_scanning --tool-id nmap \
+  --idempotency-key discovery-top-udp-001 --created-by operator --third-party no \
+  --input-json '{"profile":"top_udp"}'
 
 # Inspect, start, and follow the task's append-only lifecycle history
 aptt tasks list --engagement-id <ENGAGEMENT_ID>
@@ -212,7 +223,7 @@ aptt tasks artifacts <TASK_ID>
 aptt tasks artifacts <TASK_ID> --download <ARTIFACT_ID> --output /app/data/artifact.xml
 ```
 
-Operating modes control how tasks are scheduled and dispatched; they are not a legal authorization confirmation. Worker execution revalidates the current technical Scope/impact policy at dispatch and immediately before process launch. The Compose deployment starts the Worker automatically. Use `aptt worker --once` only when deliberately running a separate one-shot Worker; avoid running it concurrently with the Compose Worker unless multiple workers are intended. The Worker currently supports only Nmap `quick_tcp` tasks.
+Operating modes control how tasks are scheduled and dispatched; they are not a legal authorization confirmation. Worker execution revalidates the current technical Scope/impact policy at dispatch and immediately before process launch. The Compose deployment starts the Worker automatically. Use `aptt worker --once` only when deliberately running a separate one-shot Worker; avoid running it concurrently with the Compose Worker unless multiple workers are intended. The Worker supports Nmap `quick_tcp`, `top_tcp`, and `top_udp` discovery tasks. Service-version detection is separately re-authorized per discovered TCP port and limited to 100 ports per task; ports beyond that limit retain discovery-only evidence.
 
 Update a saved recommendation state directly from the terminal:
 
