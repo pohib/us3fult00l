@@ -126,7 +126,7 @@ class NmapAdapter:
                 start, end = int(bounds[0]), int(bounds[-1])
                 if not 1 <= start <= end <= 65535:
                     raise ValueError(
-                        "Nmap port ranges must be ordered and between 1 and 65535."
+                        "Nmap ports must use ordered ranges between 1 and 65535."
                     )
                 parsed_ranges.append((start, end))
             parsed_ranges.sort()
@@ -134,7 +134,7 @@ class NmapAdapter:
                 current[0] <= previous[1]
                 for previous, current in zip(parsed_ranges, parsed_ranges[1:], strict=False)
             ):
-                raise ValueError("Nmap port ranges must not overlap or repeat.")
+                raise ValueError("Nmap ports must not contain overlapping or repeated ranges.")
             profile_options = tuple(
                 arg
                 for index, arg in enumerate(profile_options)
