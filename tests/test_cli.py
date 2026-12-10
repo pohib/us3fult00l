@@ -1327,8 +1327,6 @@ def test_cli_exposes_poc_create_revision_and_validation_commands() -> None:
 
 
 def test_cli_tools_status_reports_runtime_adapter_availability(capsys, monkeypatch) -> None:
-    import asyncio
-
     from vre.tools.adapter import ToolAvailability
     from vre.main import run
 
