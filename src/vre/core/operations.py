@@ -491,6 +491,7 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
             "and remediation evidence into a traceable report."
         ),
     ),
+)
 
 _OPERATION_INDEX = {item.operation_id: item for item in _OPERATIONS}
 def list_core_operations(*, domain: str | None = None) -> list[dict[str, object]]:
