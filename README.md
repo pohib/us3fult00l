@@ -86,7 +86,10 @@ finding references independently per operation, and `--evidence-sources-json`
 to include persisted source records. The TUI exposes the same refresh from Core
 Planner. Refreshing is advisory: it does not persist plans, create Tasks, or
 dispatch tools; normal Scope, approval, impact, and execution gates remain
-mandatory.
+mandatory. Accepting a Task artifact with
+`aptt operations review-artifact --decision accepted` also triggers this
+read-only refresh automatically; rejected artifacts do not. The CLI and TUI
+therefore refresh the campaign preview after operator-approved evidence review.
 
 ## Project Readiness
 

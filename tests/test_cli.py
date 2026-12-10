@@ -174,8 +174,11 @@ def test_cli_accepting_artifact_refreshes_campaign_candidates(
         item for item in refresh["candidates"]
         if item["operation_id"] == "internal.environment_review"
     )
-    assert candidate["status"] == "blocked"
-    assert "session_ref" in candidate["missing_inputs"]
+    assert candidate["status"] == "needs_prerequisites"
+    assert {
+        item["key"] for item in candidate["missing_prerequisites"]
+        if item["kind"] == "input"
+    } == {"session_ref"}
 
 
 def test_cli_campaign_operation_refresh_uses_verified_evidence(capsys, monkeypatch) -> None:
