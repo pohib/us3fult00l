@@ -808,6 +808,105 @@ def test_worker_runs_per_port_service_detection_and_merges_fingerprints(monkeypa
 
 
 
+
+def test_worker_combined_tcp_udp_keeps_protocol_specific_service_fingerprints(
+    monkeypatch,
+) -> None:
+    project = create_project("Worker combined protocol fingerprints")
+    engagement = create_engagement(
+        project.project_id,
+        "Combined protocol fingerprint engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.93",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-combined-protocol-fingerprints-001",
+        created_by="worker-test",
+        input_data={"profile": "tcp_udp", "enrich": False},
+        third_party=False,
+    )
+    tcp = ServiceFingerprint(
+        host=task.target, port=53, protocol="tcp", service="domain",
+        source="nmap_xml",
+    )
+    udp = ServiceFingerprint(
+        host=task.target, port=53, protocol="udp", service="domain",
+        product="Example DNS", version="1.2", source="nmap_xml",
+    )
+    enriched_tcp = ServiceFingerprint(
+        host=task.target, port=53, protocol="tcp", service="domain",
+        product="Example DNS over TCP", version="3.4", source="nmap_xml",
+    )
+    detected_ports = []
+
+    async def fake_profile(
+        self, *, engagement_id, target, profile, third_party, task_id=None, attempt=1
+    ):
+        now = datetime.now(UTC)
+        assert profile == "tcp_udp"
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0, stdout=b"<nmaprun />", stderr=b"",
+                started_at=now, finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml", source_name="combined.xml",
+                services=[tcp, udp],
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    async def fake_service_detection(
+        self, *, engagement_id, target, ports, third_party, task_id, attempt=1
+    ):
+        detected_ports.extend(ports)
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0, stdout=b"<nmaprun />", stderr=b"",
+                started_at=now, finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml", source_name="tcp-service-detection.xml",
+                services=[enriched_tcp],
+            ),
+            parse_error=None,
+            denied_ports=(),
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_discovery_profile", fake_profile)
+    monkeypatch.setattr(
+        NmapExecutionService, "run_service_detection", fake_service_detection
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-combined-protocol-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert detected_ports == [53]
+    report = get_report(completed.result["report_id"])
+    assert report is not None
+    fingerprints = {
+        item.fingerprint.protocol: item.fingerprint for item in report.services
+    }
+    assert set(fingerprints) == {"tcp", "udp"}
+    assert fingerprints["tcp"].product == "Example DNS over TCP"
+    assert fingerprints["tcp"].version == "3.4"
+    assert fingerprints["udp"].product == "Example DNS"
+    assert fingerprints["udp"].version == "1.2"
+
+
 def test_worker_keeps_discovery_report_when_service_detection_is_denied(monkeypatch) -> None:
     engagement, task = _queued_nmap_task()
     discovered = ServiceFingerprint(
