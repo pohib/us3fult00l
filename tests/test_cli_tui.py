@@ -2109,6 +2109,19 @@ def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
 
         app = OperatorWorkspaceApp(context_service=_ContextService())
         app.tool_registry = _Registry()
+
+        class _AdapterRegistry:
+            async def detect_all(self):
+                return [
+                    SimpleNamespace(
+                        tool_id="nmap",
+                        available=True,
+                        version="7.96",
+                        reason="Executable and version detected.",
+                    )
+                ]
+
+        app.tool_adapter_registry = _AdapterRegistry()
         async with app.run_test(size=(120, 45)) as pilot:
             app.query_one("#nav-tools", Button).scroll_visible(animate=False)
             await pilot.pause()
@@ -2127,6 +2140,13 @@ def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
             assert "import_only" in details
             assert "not available" in details
             assert app.query_one("#tools-nmap-prepare", Button).disabled
+            app.query_one("#tools-status-check", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#tools-status-check")
+            await pilot.pause()
+            await pilot.pause()
+            status = str(app.query_one("#tools-status", Static).render())
+            assert "nmap: available (7.96)" in status
 
     asyncio.run(scenario())
 
