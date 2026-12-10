@@ -520,6 +520,10 @@ _RU = {
     "Integration": "Интеграция", "Execution": "Запуск",
     "Domains": "Домены", "Platforms": "Платформы",
     "Prepare supported Nmap task": "Подготовка задачи Nmap",
+    "Nmap discovery profile": "Профиль разведки Nmap",
+    "Quick TCP · 100 common ports": "Быстрый TCP · 100 распространённых портов",
+    "Top TCP · 1,000 common ports": "Основные TCP · 1000 распространённых портов",
+    "Top UDP · 100 common ports": "Основные UDP · 100 распространённых портов",
     "Target IP address": "IP-адрес цели", "Operator": "Оператор",
     "Type CREATE to submit through Scope/impact preflight": (
         "Введите CREATE для проверки через Scope и профиль воздействия"
@@ -3005,6 +3009,17 @@ class OperatorWorkspaceApp(App[None]):
                         id="tools-details")
                     yield Label(self._tr("Prepare supported Nmap task"), id="tools-nmap-form-title",
                         classes="section-title")
+                    yield Label(self._tr("Nmap discovery profile"), id="tools-profile-label")
+                    yield Select(
+                        [
+                            (self._tr("Quick TCP · 100 common ports"), "quick_tcp"),
+                            (self._tr("Top TCP · 1,000 common ports"), "top_tcp"),
+                            (self._tr("Top UDP · 100 common ports"), "top_udp"),
+                        ],
+                        value="quick_tcp",
+                        allow_blank=False,
+                        id="tools-nmap-profile",
+                    )
                     yield Input(placeholder=self._tr("Target IP address"), id="tools-target")
                     yield Input(
                         value="operator", placeholder=self._tr("Operator"), id="tools-actor"
@@ -4314,6 +4329,7 @@ class OperatorWorkspaceApp(App[None]):
         target = self.query_one("#tools-target", Input).value.strip()
         actor = self.query_one("#tools-actor", Input).value.strip()
         third_party = self.query_one("#tools-third-party", Select).value
+        profile = str(self.query_one("#tools-nmap-profile", Select).value)
         if not target or not actor:
             self._set_notice(self._tr("Target IP and operator are required."))
             return
@@ -4330,7 +4346,7 @@ class OperatorWorkspaceApp(App[None]):
             adapter = NmapAdapter()
             normalized_target = adapter.normalize_target(target)
             adapter.build_command(
-                target=normalized_target, options={"profile": "quick_tcp"}
+                target=normalized_target, options={"profile": profile}
             )
             task = create_task(
                 engagement_id=engagement.engagement_id,
@@ -4340,7 +4356,7 @@ class OperatorWorkspaceApp(App[None]):
                 tool_id="nmap",
                 idempotency_key=str(uuid4()),
                 created_by=actor,
-                input_data={"profile": "quick_tcp"},
+                input_data={"profile": profile},
                 third_party={
                     "unknown": None, "true": True, "false": False
                 }[str(third_party)],
@@ -5364,6 +5380,14 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#language-label", Label).update(self._tr("Workspace language"))
         self.query_one("#settings-theme-label", Label).update(self._tr("Color theme"))
         self.query_one("#settings-output-label", Label).update(self._tr("Result density"))
+        self._set_select_options_preserving_value(
+            self.query_one("#tools-nmap-profile", Select),
+            [
+                (self._tr("Quick TCP · 100 common ports"), "quick_tcp"),
+                (self._tr("Top TCP · 1,000 common ports"), "top_tcp"),
+                (self._tr("Top UDP · 100 common ports"), "top_udp"),
+            ],
+        )
         self._set_select_options_preserving_value(
             self.query_one("#settings-theme", Select),
             [(self._tr("Default"), "auto"), (self._tr("Dark"), "dark"),
