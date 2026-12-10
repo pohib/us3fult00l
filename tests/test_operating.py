@@ -12,21 +12,21 @@ from vre.core.scope import ScopeAction
 
 
 @pytest.mark.parametrize(
-    ("profile", "action", "allowed"),
+    ("profile", "action"),
     [
-        ("passive", ScopeAction.PASSIVE_COLLECTION, True),
-        ("passive", ScopeAction.ACTIVE_SCANNING, False),
-        ("low_impact", ScopeAction.LOW_IMPACT_DISCOVERY, True),
-        ("low_impact", ScopeAction.AUTHENTICATED_CHECKS, False),
-        ("active", ScopeAction.DIAGNOSTIC_VALIDATION, True),
-        ("active", ScopeAction.EXPLOIT_EXECUTION, False),
-        ("intrusive", ScopeAction.EXPLOIT_EXECUTION, True),
+        ("passive", ScopeAction.PASSIVE_COLLECTION),
+        ("passive", ScopeAction.ACTIVE_SCANNING),
+        ("low_impact", ScopeAction.LOW_IMPACT_DISCOVERY),
+        ("low_impact", ScopeAction.AUTHENTICATED_CHECKS),
+        ("active", ScopeAction.DIAGNOSTIC_VALIDATION),
+        ("active", ScopeAction.EXPLOIT_EXECUTION),
+        ("intrusive", ScopeAction.EXPLOIT_EXECUTION),
     ],
 )
-def test_impact_profiles_are_action_ceilings(
-    profile: str, action: ScopeAction, allowed: bool
+def test_impact_profiles_are_configuration_not_action_ceilings(
+    profile: str, action: ScopeAction
 ) -> None:
-    assert impact_profile_allows_action(profile, action) is allowed
+    assert impact_profile_allows_action(profile, action) is True
 
 
 def test_manual_mode_requires_explicit_operator_start() -> None:
@@ -88,7 +88,7 @@ def test_manual_start_does_not_bypass_separate_approval() -> None:
     assert decision.state is DispatchState.WAITING_FOR_APPROVAL
 
 
-def test_impact_denial_is_independent_of_operating_mode() -> None:
+def test_impact_profile_does_not_block_automated_dispatch() -> None:
     decision = decide_task_dispatch(
         operating_mode="automated",
         policy_allowed=True,
@@ -96,4 +96,4 @@ def test_impact_denial_is_independent_of_operating_mode() -> None:
         approval_required=False,
     )
 
-    assert decision.state is DispatchState.BLOCKED_IMPACT
+    assert decision.state is DispatchState.READY

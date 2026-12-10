@@ -737,7 +737,7 @@ def test_task_manager_api_persists_idempotent_tasks_and_transitions() -> None:
 
 
 
-def test_task_manager_blocks_action_above_impact_profile() -> None:
+def test_task_manager_does_not_block_action_above_impact_profile() -> None:
     project = client.post("/v1/projects", json={"name": "Impact ceiling API"}).json()
     engagement = client.post(
         f"/v1/projects/{project['project_id']}/engagements",
@@ -761,7 +761,7 @@ def test_task_manager_blocks_action_above_impact_profile() -> None:
 
     assert created.status_code == 200
     task = created.json()
-    assert task["status"] == "blocked"
+    assert task["status"] == "awaiting_operator"
     assert task["scope_decision_id"]
 
 
