@@ -91,6 +91,14 @@ def test_nmap_adapter_rejects_unsupported_profiles() -> None:
         )
 
 
+def test_nmap_adapter_rejects_non_string_profile_values() -> None:
+    with pytest.raises(ValueError, match="Supported Nmap discovery profiles"):
+        NmapAdapter().build_command(
+            target="192.0.2.10",
+            options={"profile": ["top_udp"]},
+        )
+
+
 def test_nmap_adapter_parses_xml_and_preserves_source_hash() -> None:
     xml = (
         '<nmaprun><host><status state="up"/>'

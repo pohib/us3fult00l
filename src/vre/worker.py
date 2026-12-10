@@ -250,7 +250,7 @@ class TaskWorker:
                 f"Nmap worker does not support task action {task.action!r}."
             )
         profile = task.input.get("profile", "quick_tcp")
-        if profile not in {"quick_tcp", "top_tcp", "top_udp"}:
+        if not isinstance(profile, str) or profile not in {"quick_tcp", "top_tcp", "top_udp"}:
             raise WorkerExecutionError(
                 f"Unsupported Nmap discovery profile {profile!r}."
             )

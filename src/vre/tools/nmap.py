@@ -87,7 +87,7 @@ class NmapAdapter:
             "top_tcp": ("-sT", "-T2", "--top-ports", "1000"),
             "top_udp": ("-sU", "-T2", "--max-retries", "2", "--top-ports", "100"),
         }
-        if profile not in profile_args:
+        if not isinstance(profile, str) or profile not in profile_args:
             raise ValueError(
                 "Supported Nmap discovery profiles are quick_tcp, top_tcp, and top_udp."
             )
