@@ -70,6 +70,7 @@ def test_adapter_registry_probes_only_concrete_adapters(monkeypatch) -> None:
         )
 
     monkeypatch.setattr(adapter, "detect", detect)
+
     async def detect_subfinder():
         calls.append("subfinder")
         return ToolAvailability(

@@ -281,7 +281,7 @@ def test_worker_executes_subfinder_and_persists_domain_observations(monkeypatch)
         created_by="worker-test",
         third_party=False,
     )
-    raw = b'{"host":"api.example.com","source":"crtsh"}\\n'
+    raw = b'{"host":"api.example.com","source":"crtsh"}\n'
 
     async def fake_run(
         self, *, engagement_id, target, third_party, task_id
