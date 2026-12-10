@@ -1045,3 +1045,107 @@ def validation_guidance_for_cwe_ids(values: Sequence[str]) -> list[str]:
     return list(dict.fromkeys(
         guidance_by_id[item] for item in sorted(identifiers) if item in guidance_by_id
     ))
+
+
+@dataclass(frozen=True, slots=True)
+class CweEvidenceCorrelation:
+    """Same-CWE observations grouped by an exact normalized asset context."""
+
+    cwe_id: str
+    asset_key: str
+    finding_ids: tuple[str, ...]
+    sources: tuple[str, ...]
+    independent_source_count: int
+    independently_corroborated: bool
+
+
+def _canonical_finding_asset_key(finding: Finding) -> str | None:
+    """Return a conservative host/port/path key; never correlate hostless evidence."""
+    from urllib.parse import urlsplit
+
+    host = (finding.host or "").strip().lower().rstrip(".")
+    port = finding.port
+    path = ""
+    if finding.matched_at:
+        value = finding.matched_at.strip()
+        candidate = value if "://" in value else f"//{value}"
+        try:
+            parsed = urlsplit(candidate)
+            if parsed.hostname:
+                host = parsed.hostname.lower().rstrip(".")
+                port = parsed.port or port
+                path = parsed.path.rstrip("/")
+        except ValueError:
+            return None
+    if not host:
+        return None
+    try:
+        import ipaddress
+
+        host = ipaddress.ip_address(host).compressed
+    except ValueError:
+        pass
+    return f"{host}:{port or 0}{path}"
+
+
+def _independent_source_family(source: str) -> str:
+    """Collapse parser/format aliases so one scanner cannot count as two sources."""
+    normalized = re.sub(r"[^a-z0-9]+", "_", source.casefold()).strip("_")
+    aliases = (
+        (("nmap",), "nmap"),
+        (("nuclei",), "nuclei"),
+        (("burp",), "burp"),
+        (("zap", "owasp_zap"), "zap"),
+        (("semgrep",), "semgrep"),
+        (("bandit",), "bandit"),
+        (("trivy",), "trivy"),
+        (("grype",), "grype"),
+        (("checkov",), "checkov"),
+        (("prowler",), "prowler"),
+        (("kube", "kubernetes"), "kubernetes"),
+    )
+    for tokens, family in aliases:
+        if any(token in normalized for token in tokens):
+            return family
+    return normalized
+
+
+def correlate_cwe_evidence(
+    findings: Sequence[Finding],
+) -> list[CweEvidenceCorrelation]:
+    """Correlate same-CWE observations only when exact asset context is shared.
+
+    This is evidence organization, not vulnerability confirmation. Repeated output
+    from one scanner family counts as one source regardless of parser format.
+    """
+    grouped: dict[tuple[str, str], dict[str, set[str]]] = {}
+    for finding in findings:
+        asset_key = _canonical_finding_asset_key(finding)
+        if asset_key is None:
+            continue
+        source_family = _independent_source_family(finding.source)
+        for hypothesis in infer_cwe_hypotheses([finding]):
+            key = (hypothesis.cwe_id, asset_key)
+            entry = grouped.setdefault(key, {"finding_ids": set(), "sources": set()})
+            if finding.finding_id:
+                entry["finding_ids"].add(finding.finding_id)
+            else:
+                entry["finding_ids"].add(
+                    f"fingerprint:{_finding_provenance_fingerprint(finding)}"
+                )
+            entry["sources"].add(source_family)
+
+    results = []
+    for (cwe_id, asset_key), entry in sorted(grouped.items()):
+        sources = tuple(sorted(entry["sources"]))
+        results.append(
+            CweEvidenceCorrelation(
+                cwe_id=cwe_id,
+                asset_key=asset_key,
+                finding_ids=tuple(sorted(entry["finding_ids"])),
+                sources=sources,
+                independent_source_count=len(sources),
+                independently_corroborated=len(sources) >= 2,
+            )
+        )
+    return results
