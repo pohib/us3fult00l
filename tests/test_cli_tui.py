@@ -107,12 +107,17 @@ def test_planner_campaign_refresh_shows_operation_candidates(tmp_path) -> None:
             ) or {}
         ),
         operation_reviewed_evidence_loader=lambda _engagement_id: {},
+        report_loader=lambda **_kwargs: [{"id": 42, "parser": "nmap"}],
     )
 
     async def scenario() -> None:
         async with app.run_test(size=(140, 60)) as pilot:
             await pilot.click("#nav-planner")
             await pilot.pause()
+            app.query_one("#planner-operation", Select).value = (
+                "network.service_inventory"
+            )
+            app._configure_planner_operation()
             app.query_one("#planner-input-0", Input).value = "192.0.2.10"
             app.query_one("#planner-evidence-source", Select).value = (
                 "network_report_artifact:42"
@@ -2719,7 +2724,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "findings": {"list", "set-status", "events"},
         "recommendations": {"set-status", "list"},
         "operations": {
-            "list", "plan", "history", "handoff", "task-results", "review-artifact", "reviews",
+            "list", "plan", "refresh", "history", "handoff", "task-results", "review-artifact", "reviews",
         },
         "tools": {"list", "status"},
         "poc": {"create", "list", "show", "revise", "validate"},
