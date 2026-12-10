@@ -168,5 +168,5 @@ def test_source_code_deserialization_indicator_requires_untrusted_input_context(
 
     assert [item.cwe_id for item in hypothesis] == ["CWE-502"]
     assert hypothesis[0].confidence == "low"
-    assert "deserializer" in " ".join(hypothesis[0].missing_evidence)
+    assert "deserialization" in " ".join(hypothesis[0].missing_evidence)
     assert generic == []
