@@ -442,6 +442,6 @@ Current fuzzing is an initial baseline, not complete coverage of every parser an
 
 - It does not test the full GUI; the GUI is not implemented yet.
 - It does not prove that every catalogued tool can execute. The Worker has concrete Nmap, Subfinder, and HTTPX adapters; the remaining catalog entries are not executable integrations.
-- It does not test Nmap hostname/CIDR scanning, HTTPX hostname probing, DNS/redirect binding, remote multi-user security, or adapters beyond Nmap, Subfinder, and HTTPX.
+- It does not test Nmap hostname/CIDR scanning, HTTPX redirect/alias binding, remote multi-user security, or adapters beyond Nmap, Subfinder, and HTTPX. HTTPX hostname-to-IP pinning and per-address Scope behavior are covered by automated execution tests.
 - It does not automatically test every scanner's parser without a representative export for that format.
 - It does not establish legal authorization. You are responsible for ensuring that you have the legal right and permission to assess each system you select. APTT does not require an in-app authorization attestation.

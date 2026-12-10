@@ -189,7 +189,7 @@ class HttpxAdapter:
         except ValueError:
             expected_ip = None
         allowed_addresses = {str(ipaddress.ip_address(item)) for item in resolved_targets}
-        observations: dict[str, HttpxObservation] = {}
+        observations: dict[tuple[str, str], HttpxObservation] = {}
         try:
             output = process.stdout.decode("utf-8", errors="strict")
         except UnicodeDecodeError as exc:
@@ -242,7 +242,8 @@ class HttpxAdapter:
             webserver = item.get("webserver")
             content_type = item.get("content_type")
             technologies = item.get("tech") or []
-            observations[normalized] = HttpxObservation(
+            endpoint_ip = str(observed_ip or expected_ip or "")
+            observations[(normalized, endpoint_ip)] = HttpxObservation(
                 url=normalized,
                 status_code=status,
                 title=title[:512] if isinstance(title, str) else None,

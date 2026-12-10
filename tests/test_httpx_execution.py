@@ -146,6 +146,9 @@ def test_httpx_parser_discards_other_origins_and_rejects_malformed_jsonl() -> No
             + json.dumps(
                 {"url": "https://example.test/", "host_ip": "127.0.0.1", "status_code": 200}
             ) + "\n"
+            + json.dumps(
+                {"url": "https://example.test/", "host_ip": "2001:db8::20", "status_code": 204}
+            ) + "\n"
         ).encode(),
         stderr=b"",
         started_at=now,
@@ -156,8 +159,9 @@ def test_httpx_parser_discards_other_origins_and_rejects_malformed_jsonl() -> No
         hostname_output, target="https://example.test",
         resolved_targets=("192.0.2.20",),
     )
-    assert len(pinned) == 1
-    assert pinned[0].host_ip == "192.0.2.20"
+    assert len(pinned) == 2
+    assert {item.host_ip for item in pinned} == {"192.0.2.20", "2001:db8::20"}
+    assert {item.status_code for item in pinned} == {200, 204}
     malformed = process.model_copy(update={"stdout": b"{broken}\n"})
     with pytest.raises(ValueError, match="Invalid HTTPX JSONL"):
         adapter.parse_output(malformed, target="https://192.0.2.20")
