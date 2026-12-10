@@ -1,4 +1,5 @@
 import asyncio
+import socket
 import sys
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -236,6 +237,12 @@ def test_nmap_execution_service_persists_hostname_scope_decision(
 
     monkeypatch.setattr(NmapAdapter, "detect", available)
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
+    monkeypatch.setattr(
+        "vre.tools.execution.socket.getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("192.0.2.10", 0))
+        ],
+    )
 
     with pytest.raises(ExecutionDenied, match="not in scope"):
         asyncio.run(
