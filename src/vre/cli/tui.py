@@ -3409,13 +3409,19 @@ class OperatorWorkspaceApp(App[None]):
                 "its dedicated workflow is not implemented."
             )
         self.query_one("#stage-details", Static).update(detail)
+        stage_operation = self.query_one("#stage-operation", Select)
         self._set_select_options_preserving_value(
-            self.query_one("#stage-operation", Select),
+            stage_operation,
             [
                 (self._tr(str(item["title"])), str(item["operation_id"]))
                 for item in available
             ],
         )
+        # A newly selected stage must have an actionable default operation.
+        # The generic preservation helper intentionally leaves an empty
+        # selection untouched, which otherwise makes the planner action a no-op.
+        if available and stage_operation.value in (None, Select.NULL):
+            stage_operation.value = str(available[0]["operation_id"])
         self.query_one("#stage-open-planner", Button).disabled = not available
 
     def _open_selected_stage_workspace(self) -> None:
