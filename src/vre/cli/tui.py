@@ -3602,6 +3602,11 @@ class OperatorWorkspaceApp(App[None]):
         self._show_view("engagements")
         self._refresh_engagements()
 
+    def _ensure_engagements_view_visible(self) -> None:
+        """Keep dashboard campaign shortcuts on the campaigns workspace."""
+        if self.is_mounted and self.query_one("#engagements-view").has_class("hidden"):
+            self._show_view("engagements")
+
     def action_show_settings(self) -> None:
         self._show_view("settings")
         self.query_one("#settings-theme", Select).value = self.workspace_theme
@@ -4887,6 +4892,11 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_engagements()
             if self.active_project is not None:
                 self._show_engagement_form()
+            # Opening the campaign editor can schedule focus work for the next
+            # refresh cycle. Reassert the destination after that transition so
+            # the dashboard action cannot leave the campaigns workspace hidden.
+            self.call_after_refresh(self._ensure_engagements_view_visible)
+
         elif button_id == "dashboard-planner":
             if self._active_engagement_id() is None:
                 self._set_notice("Create or select an active Engagement before planning.")
