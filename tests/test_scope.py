@@ -75,6 +75,16 @@ def test_scope_exclusion_denies_overlapping_cidr_range() -> None:
     assert "exclusion" in result.reason
 
 
+def test_scope_cidr_requires_individual_targets_for_port_specific_rules() -> None:
+    policy = make_policy(
+        inclusions=(ScopeRule(kind="cidr", value="192.0.2.0/24", ports=(80,)),)
+    )
+    result = evaluate_scope(policy, make_request(target="192.0.2.0/24"))
+
+    assert result.allowed is False
+    assert "port-specific" in result.reason
+
+
 def test_scope_exclusions_take_precedence_over_inclusions() -> None:
     policy = make_policy(
         exclusions=(ScopeRule(kind="ip", value="192.0.2.10"),)

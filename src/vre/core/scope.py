@@ -302,6 +302,19 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
         return decision(False, "Requested protocol conflicts with the URL scheme.")
     port = request.port if request.port is not None else url_port
     protocol = request.protocol or url_scheme
+    try:
+        target_network = ipaddress.ip_network(target, strict=False)
+        is_network_target = target_network.prefixlen < target_network.max_prefixlen
+    except ValueError:
+        is_network_target = False
+    if is_network_target and any(
+        rule.ports for rule in (*policy.inclusions, *policy.exclusions)
+    ):
+        return decision(
+            False,
+            "CIDR target cannot be evaluated against port-specific Scope rules; "
+            "use individual IP targets.",
+        )
 
     matching_exclusion = next(
         (
