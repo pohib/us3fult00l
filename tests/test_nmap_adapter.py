@@ -81,15 +81,15 @@ def test_nmap_adapter_rejects_invalid_port_selectors(ports) -> None:
         )
 
 
-def test_nmap_adapter_normalizes_ipv6_and_cidr_but_only_executes_single_ips() -> None:
+def test_nmap_adapter_normalizes_and_executes_ipv6_and_cidr_targets() -> None:
     adapter = NmapAdapter()
 
     ipv6 = adapter.build_command(target="2001:db8::1", options={})
+    cidr = adapter.build_command(target="192.0.2.0/24", options={})
 
     assert ipv6.args[-1] == "2001:db8::1"
     assert adapter.normalize_target("192.0.2.0/24") == "192.0.2.0/24"
-    with pytest.raises(ValueError, match="literal IP address"):
-        adapter.build_command(target="192.0.2.0/24", options={})
+    assert cidr.args[-1] == "192.0.2.0/24"
 
 
 def test_nmap_adapter_normalizes_idn_but_does_not_execute_hostnames() -> None:

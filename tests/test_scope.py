@@ -50,6 +50,31 @@ def test_scope_allows_target_inside_authorized_cidr() -> None:
     assert result.matched_rule == "cidr:192.0.2.0/24"
 
 
+def test_scope_allows_cidr_fully_contained_by_inclusion() -> None:
+    result = evaluate_scope(make_policy(), make_request(target="192.0.2.64/26"))
+
+    assert result.allowed is True
+    assert result.target == "192.0.2.64/26"
+    assert result.matched_rule == "cidr:192.0.2.0/24"
+
+
+def test_scope_denies_cidr_not_fully_contained_by_inclusion() -> None:
+    result = evaluate_scope(make_policy(), make_request(target="192.0.2.0/23"))
+
+    assert result.allowed is False
+    assert "does not match" in result.reason
+
+
+def test_scope_exclusion_denies_overlapping_cidr_range() -> None:
+    policy = make_policy(
+        exclusions=(ScopeRule(kind="cidr", value="192.0.2.128/25"),)
+    )
+    result = evaluate_scope(policy, make_request(target="192.0.2.0/24"))
+
+    assert result.allowed is False
+    assert "exclusion" in result.reason
+
+
 def test_scope_exclusions_take_precedence_over_inclusions() -> None:
     policy = make_policy(
         exclusions=(ScopeRule(kind="ip", value="192.0.2.10"),)

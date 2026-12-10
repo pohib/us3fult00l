@@ -131,12 +131,11 @@ class NmapExecutionService:
             raise ValueError(f"Unsupported Nmap discovery profile: {profile!r}.")
         normalized_target = self._adapter.normalize_target(target)
         try:
-            ipaddress.ip_address(normalized_target)
+            ipaddress.ip_network(normalized_target, strict=False)
         except ValueError as exc:
             raise ExecutionDenied(
-                f"Nmap {profile} currently requires a literal IP address. "
-                "DNS resolution is not yet bound to Scope decisions, so hostnames "
-                "and CIDR ranges are not executed."
+                f"Nmap {profile} requires an IP address or CIDR network. "
+                "DNS resolution is not yet bound to Scope decisions."
             ) from exc
         availability = await self._adapter.detect()
         if not availability.available or availability.executable_path is None:

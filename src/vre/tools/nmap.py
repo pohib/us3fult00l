@@ -103,11 +103,11 @@ class NmapAdapter:
             )
         normalized_target = self.normalize_target(target)
         try:
-            ipaddress.ip_address(normalized_target)
+            ipaddress.ip_network(normalized_target, strict=False)
         except ValueError as exc:
             raise ValueError(
-                f"Nmap {profile} requires a literal IP address; hostname/CIDR "
-                "execution is unavailable until DNS and network ranges are Scope-bound."
+                f"Nmap {profile} requires an IP address or CIDR network; "
+                "hostname execution requires DNS results to be Scope-bound."
             ) from exc
         profile_options = profile_args[profile]
         ports = options.get("ports")

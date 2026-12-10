@@ -191,6 +191,12 @@ def _normalize_target(target: str) -> tuple[str, int | None, str | None]:
         if not 1 <= port <= 65535:
             raise ValueError("Target port is outside the valid range.")
     else:
+        if "/" in raw:
+            try:
+                network = ipaddress.ip_network(raw, strict=False)
+                return str(network), None, None
+            except ValueError:
+                pass
         try:
             address = ipaddress.ip_address(raw)
             return str(address), None, None
@@ -221,12 +227,27 @@ def _normalize_target(target: str) -> tuple[str, int | None, str | None]:
         return domain, port, scheme
 
 
-def _rule_matches(rule: ScopeRule, target: str) -> bool:
-    if rule.kind == "ip":
-        return target == rule.value
-    if rule.kind == "cidr":
+def _rule_matches(
+    rule: ScopeRule, target: str, *, exclusion: bool = False
+) -> bool:
+    try:
+        target_network = ipaddress.ip_network(target, strict=False)
+    except ValueError:
+        target_network = None
+    if rule.kind in {"ip", "cidr"}:
+        if rule.kind == "ip":
+            prefix = 32 if ":" not in rule.value else 128
+            rule_network = ipaddress.ip_network(f"{rule.value}/{prefix}")
+        else:
+            rule_network = ipaddress.ip_network(rule.value)
+        if target_network is not None:
+            if target_network.version != rule_network.version:
+                return False
+            if exclusion:
+                return target_network.overlaps(rule_network)
+            return target_network.subnet_of(rule_network)
         try:
-            return ipaddress.ip_address(target) in ipaddress.ip_network(rule.value)
+            return ipaddress.ip_address(target) in rule_network
         except ValueError:
             return False
     if rule.kind == "hostname":
@@ -286,7 +307,7 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
         (
             rule
             for rule in policy.exclusions
-            if _rule_matches(rule, target)
+            if _rule_matches(rule, target, exclusion=True)
             and (not rule.ports or port in rule.ports)
             and (not rule.protocols or protocol in rule.protocols)
         ),
