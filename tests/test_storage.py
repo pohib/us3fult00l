@@ -2270,3 +2270,50 @@ def test_scanner_report_source_artifact_is_retained_and_engagement_scoped() -> N
     assert stored["source_name"] == "scanner.json"
     assert stored["report_id"] == report_id
     assert get_engagement_report_source(other_engagement.engagement_id, report_id) is None
+
+
+
+def test_report_import_persists_network_and_mobile_cwe_hypotheses() -> None:
+    from vre.storage import get_engagement_cwe_hypotheses
+
+    project = create_project("Network and mobile CWE mapping")
+    engagement = create_engagement(project.project_id, "Network and mobile findings")
+    findings = [
+        Finding(
+            source="tls_audit_json",
+            finding_id="tls-verify-0001",
+            title="TLS certificate verification disabled",
+            description="Hostname verification is disabled for the API client.",
+            host="192.0.2.101",
+            port=443,
+        ),
+        Finding(
+            source="android_manifest",
+            finding_id="android-export-0001",
+            title="Exported Android activity without permission",
+            description="The merged manifest declares android:exported=true.",
+            host="mobile-app://sample",
+        ),
+    ]
+
+    report_id = save_report(
+        ResearchReport(
+            parser="mixed_scanner",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=findings,
+        )
+    )
+    hypotheses = get_engagement_cwe_hypotheses(engagement.engagement_id)
+    by_finding = {item.finding_id: item for item in hypotheses}
+
+    assert set(by_finding) == {"tls-verify-0001", "android-export-0001"}
+    assert by_finding["tls-verify-0001"].cwe_id == "CWE-295"
+    assert by_finding["android-export-0001"].cwe_id == "CWE-926"
+    assert all(item.mapping_source == "deterministic" for item in hypotheses)
+    assert all(item.status == "proposed" and item.confidence == "low" for item in hypotheses)
+    assert all(item.evidence_refs == [
+        f"report:{report_id}/finding:{item.finding_id}"
+    ] for item in hypotheses)
+    assert all(item.missing_evidence for item in hypotheses)
+    assert all("not proof" in item.rationale for item in hypotheses)

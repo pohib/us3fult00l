@@ -105,3 +105,13 @@ def test_generic_tls_android_and_password_mentions_do_not_create_cwe_hypotheses(
     )
 
     assert hypotheses == []
+
+
+def test_new_explicit_cwe_ids_have_reviewed_mapping_and_validation_guidance() -> None:
+    from vre.cwe_intelligence import references_for_cwe_ids, validation_guidance_for_cwe_ids
+
+    identifiers = ["CWE-295", "CWE-319", "CWE-521", "CWE-926", "CWE-939"]
+    assert references_for_cwe_ids(identifiers) == ["aptt.cwe.selection-mapping"]
+    guidance = validation_guidance_for_cwe_ids(identifiers)
+    assert len(guidance) == len(identifiers)
+    assert all(len(item) > 40 for item in guidance)
