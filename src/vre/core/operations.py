@@ -26,6 +26,7 @@ class OperationPrerequisite:
     key: str
     description: str
     providers: tuple[str, ...] = ()
+    asset_types: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -58,7 +59,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         entry_points=("network_target", "ip", "cidr", "hostname"),
         prerequisites=(
             OperationPrerequisite(
-                "input", "target", "One explicit IP, CIDR, or hostname."
+                "input", "target", "One explicit IP, CIDR, or hostname.",
+                asset_types=("ip_address", "hostname", "domain", "host", "network"),
             ),
         ),
         expected_evidence=("network.hosts", "network.services"),
@@ -72,7 +74,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         entry_points=("web_url", "openapi_schema", "graphql_schema"),
         prerequisites=(
             OperationPrerequisite(
-                "input", "base_url", "An explicit application URL or API base URL."
+                "input", "base_url", "An explicit application URL or API base URL.",
+                asset_types=("url",),
             ),
         ),
         expected_evidence=("web.endpoints", "web.api_surface"),
@@ -104,7 +107,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         entry_points=("source_repository", "source_archive", "sbom"),
         prerequisites=(
             OperationPrerequisite(
-                "input", "source_ref", "A repository, archive, or SBOM reference."
+                "input", "source_ref", "A repository, archive, or SBOM reference.",
+                asset_types=("sbom_document",),
             ),
         ),
         expected_evidence=("source.components",),
@@ -124,6 +128,7 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
                 "input",
                 "source_ref",
                 "The exact report reference for the imported source artifact.",
+                asset_types=("sbom_document",),
             ),
             OperationPrerequisite(
                 "evidence",
@@ -145,7 +150,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         entry_points=("kubernetes_cluster", "kubernetes_inventory", "audit_events"),
         prerequisites=(
             OperationPrerequisite(
-                "input", "cluster_id", "An operator-supplied stable cluster identifier."
+                "input", "cluster_id", "An operator-supplied stable cluster identifier.",
+                asset_types=("k8s_cluster",),
             ),
             OperationPrerequisite(
                 "evidence",
@@ -199,7 +205,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         entry_points=("kubernetes_cluster", "audit_events"),
         prerequisites=(
             OperationPrerequisite(
-                "input", "cluster_id", "The cluster identifier matching the inventory."
+                "input", "cluster_id", "The cluster identifier matching the inventory.",
+                asset_types=("k8s_cluster",),
             ),
             OperationPrerequisite(
                 "input", "audit_source", "A supplied audit-event export and capture window."
@@ -252,7 +259,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         entry_points=("kubernetes_cluster", "kubernetes_inventory"),
         prerequisites=(
             OperationPrerequisite(
-                "input", "cluster_id", "The cluster identifier matching other evidence."
+                "input", "cluster_id", "The cluster identifier matching other evidence.",
+                asset_types=("k8s_cluster",),
             ),
             OperationPrerequisite(
                 "input", "snapshot_sources", "Two or more timestamped workload snapshots."
@@ -382,6 +390,7 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         prerequisites=(
             OperationPrerequisite(
                 "input", "host_ref", "The host or system represented by collected evidence.",
+                asset_types=("host", "ip_address", "hostname", "device"),
             ),
             OperationPrerequisite(
                 "evidence", "access.session_observations",
@@ -434,6 +443,7 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         prerequisites=(
             OperationPrerequisite(
                 "input", "network_ref", "The assessed internal network or trust boundary.",
+                asset_types=("network",),
             ),
             OperationPrerequisite(
                 "evidence", "internal.network_inventory",

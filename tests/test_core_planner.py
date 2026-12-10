@@ -107,6 +107,30 @@ def test_source_code_cwe_follow_up_uses_source_review_operations():
     )
 
 
+def test_core_operation_catalog_declares_asset_binding_contracts():
+    from vre.core.operations import list_core_operations
+
+    operations = {
+        item["operation_id"]: item for item in list_core_operations()
+    }
+    expected = {
+        "network.service_inventory": ("target", {"ip_address", "hostname", "domain", "host", "network"}),
+        "web.endpoint_inventory": ("base_url", {"url"}),
+        "source.sbom_import": ("source_ref", {"sbom_document"}),
+        "kubernetes.inventory_import": ("cluster_id", {"k8s_cluster"}),
+        "persistence.research_review": ("host_ref", {"host", "ip_address", "hostname", "device"}),
+        "lateral_movement.path_review": ("network_ref", {"network"}),
+    }
+    for operation_id, (input_key, asset_types) in expected.items():
+        contracts = [
+            item for item in operations[operation_id]["prerequisites"]
+            if item["kind"] == "input" and item["asset_types"]
+        ]
+        assert len(contracts) == 1
+        assert contracts[0]["key"] == input_key
+        assert set(contracts[0]["asset_types"]) == asset_types
+
+
 def test_missing_cwe_domain_uses_generic_finding_review_operation():
     action = _build_plan()["cwe_follow_up_actions"][0]
 

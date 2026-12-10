@@ -1062,23 +1062,30 @@ def engagement_operation_plan_endpoint(
         if selected_asset is None:
             raise HTTPException(status_code=404, detail="Asset not found in engagement")
         asset = selected_asset["asset"]
-        binding_contracts = {
-            "network.service_inventory": (
-                "target", {"ip_address", "hostname", "domain", "host", "network"}
+        operation = next(
+            (
+                item for item in list_core_operations()
+                if item["operation_id"] == request.operation_id
             ),
-            "web.endpoint_inventory": ("base_url", {"url"}),
-            "kubernetes.inventory_import": ("cluster_id", {"k8s_cluster"}),
-            "kubernetes.rbac_path_review": ("cluster_id", {"k8s_cluster"}),
-            "kubernetes.audit_import": ("cluster_id", {"k8s_cluster"}),
-            "kubernetes.workload_change_review": ("cluster_id", {"k8s_cluster"}),
-        }
-        contract = binding_contracts.get(request.operation_id)
-        if contract is None:
+            None,
+        )
+        contracts = [
+            prerequisite
+            for prerequisite in (operation or {}).get("prerequisites", [])
+            if prerequisite.get("kind") == "input" and prerequisite.get("asset_types")
+        ]
+        if operation is None or not contracts:
             raise HTTPException(
                 status_code=422,
                 detail="The selected Core operation does not accept explicit asset binding",
             )
-        input_key, compatible_types = contract
+        if len(contracts) != 1:
+            raise HTTPException(
+                status_code=422,
+                detail="The selected Core operation has an ambiguous asset-binding contract",
+            )
+        input_key = str(contracts[0]["key"])
+        compatible_types = set(contracts[0]["asset_types"])
         if asset.asset_type not in compatible_types:
             raise HTTPException(
                 status_code=422,

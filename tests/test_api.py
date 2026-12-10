@@ -3022,10 +3022,47 @@ def test_core_operation_plan_explicit_asset_binding_is_engagement_scoped() -> No
     ).json()
     assert cluster_history["request"]["inputs"]["cluster_id"] == "cluster-prod"
 
-    unsupported = client.post(
+    host_asset = client.post(
+        f"{base}/assets",
+        json={"asset_type": "host", "value": "app-node-01"},
+    ).json()["asset"]
+    host_plan = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "persistence.research_review",
+            "entry_point": "host_context",
+            "asset_id": host_asset["asset_id"],
+        },
+    )
+    assert host_plan.status_code == 200
+    assert host_plan.json()["asset_binding"]["input_key"] == "host_ref"
+    host_history = client.get(
+        f"{base}/operation-plans/{host_plan.json()['plan_id']}"
+    ).json()
+    assert host_history["request"]["inputs"]["host_ref"] == "app-node-01"
+
+    sbom_asset = client.post(
+        f"{base}/assets",
+        json={"asset_type": "sbom_document", "value": "artifacts/sbom.json"},
+    ).json()["asset"]
+    sbom_plan = client.post(
         f"{base}/operation-plan",
         json={
             "operation_id": "source.sbom_import",
+            "entry_point": "sbom",
+            "asset_id": sbom_asset["asset_id"],
+        },
+    )
+    assert sbom_plan.status_code == 200
+    sbom_history = client.get(
+        f"{base}/operation-plans/{sbom_plan.json()['plan_id']}"
+    ).json()
+    assert sbom_history["request"]["inputs"]["source_ref"] == "artifacts/sbom.json"
+
+    unsupported = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "source.code_review",
             "entry_point": "source_repository",
             "asset_id": asset["asset_id"],
         },

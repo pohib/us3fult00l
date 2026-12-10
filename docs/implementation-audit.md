@@ -1489,3 +1489,22 @@ the normal Scope and impact checks. No task or tool is created by planning.
 Regression coverage includes successful network binding and handoff, asset type
 mismatch, cross-Engagement asset rejection, conflicting input rejection, and
 the Scope recheck marker.
+
+
+## 2026-12-10 catalog-driven Core asset binding contracts
+
+Explicit asset binding is now declared alongside each operation's input
+prerequisite in the Core operation registry. The API no longer maintains a
+separate operation-ID allowlist: it discovers the selected operation's
+asset-compatible input contract from registry metadata, then applies the same
+engagement-bound lookup, type validation, conflict detection, canonical input
+persistence, and explicit operator-selection semantics.
+
+Contracts currently cover network targets, web base URLs, Kubernetes cluster
+identifiers, SBOM document references, post-access host references, and internal
+network references. Inputs without a semantically safe asset identity (such as
+finding/session references) remain unbindable until their corresponding typed
+entities and validation lifecycle exist. This avoids treating arbitrary strings
+or similarly named asset types as interchangeable. Catalog tests ensure each
+contract is visible to clients and the API regression suite exercises bindings
+across reconnaissance, source, Kubernetes, and post-access operations.
