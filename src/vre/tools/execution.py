@@ -120,7 +120,7 @@ class NmapExecutionService:
         """Run one supported bounded discovery profile under current Scope policy."""
         if not 1 <= attempt <= 10:
             raise ValueError("Nmap task attempt must be between 1 and 10.")
-        if not isinstance(profile, str) or profile not in {"quick_tcp", "top_tcp", "top_udp"}:
+        if not isinstance(profile, str) or profile not in {"quick_tcp", "top_tcp", "syn_tcp", "top_udp"}:
             raise ValueError(f"Unsupported Nmap discovery profile: {profile!r}.")
         normalized_target = self._adapter.normalize_target(target)
         try:
