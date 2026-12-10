@@ -365,3 +365,76 @@ def test_contextual_evidence_is_not_promoted_without_explicit_operation_context(
     )
     verified = {item["key"] for item in plan["verified_evidence"]}
     assert evidence_key not in verified
+
+
+
+def test_post_access_workflow_operations_form_evidence_driven_branches() -> None:
+    operations = {
+        item["operation_id"]: item for item in list_core_operations()
+    }
+    assert {
+        "vulnerability.finding_review",
+        "poc.engineering_review",
+        "access.initial_access_readiness",
+        "internal.environment_review",
+        "privilege_escalation.path_review",
+        "persistence.research_review",
+        "post_exploitation.evidence_review",
+        "lateral_movement.path_review",
+        "cleanup.recovery_review",
+        "report.evidence_synthesis",
+    } <= set(operations)
+
+    internal = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-post-access",
+            "assessment_profile": "gray_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "assisted",
+        },
+        operation_id="internal.environment_review",
+        entry_point="operator_evidence",
+        inputs={"session_ref": "session-42"},
+        verified_evidence={
+            "access.session_observations": {
+                "resolver": "operator_reviewed_core_task_artifact",
+                "sources": [{"session_ref": "session-42"}],
+            },
+        },
+    )
+    assert internal["status"] == "ready_for_analysis"
+    assert internal["expected_evidence"] == [
+        "internal.host_inventory",
+        "internal.network_inventory",
+    ]
+    candidates = {item["operation_id"]: item for item in internal["forward_candidates"]}
+    assert {
+        "privilege_escalation.path_review",
+        "post_exploitation.evidence_review",
+    } <= set(candidates)
+    assert all(item["automatic_execution"] is False for item in candidates.values())
+    assert internal["execution_gate"]["automatic_execution"] is False
+
+
+def test_post_access_evidence_is_bound_to_session_context() -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-session-binding",
+            "assessment_profile": "gray_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "manual",
+        },
+        operation_id="internal.environment_review",
+        entry_point="operator_evidence",
+        inputs={"session_ref": "session-current"},
+        verified_evidence={
+            "access.session_observations": {
+                "resolver": "operator_reviewed_core_task_artifact",
+                "sources": [{"session_ref": "session-from-another-task"}],
+            },
+        },
+    )
+    assert plan["status"] == "needs_prerequisites"
+    assert {
+        item["key"] for item in plan["missing_prerequisites"]
+    } == {"access.session_observations"}
