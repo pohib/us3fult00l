@@ -1,6 +1,6 @@
 # APTT Background Worker Operations
 
-The first production-shaped Worker is intentionally narrow: it executes only queued Nmap `quick_tcp` tasks. It does not execute other tools from the capability catalog.
+The Worker executes queued Nmap discovery/service-detection tasks and passive Subfinder domain-enumeration tasks through concrete adapters. Other catalog entries remain non-executable until their adapters are implemented.
 
 ## Start the Worker
 
@@ -20,7 +20,7 @@ Useful options:
 - `--once`: claim and process at most one eligible task, then exit.
 - `--engagement-id`: restrict `--once` to one Engagement.
 
-The Worker requires Nmap on `PATH`. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. If an external research source fails, the Worker records a warning and still saves the scan report rather than discarding successfully collected scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap installed:
+The Worker requires Nmap and Subfinder on `PATH`. The standard Compose Worker image installs Nmap and a checksum-verified Subfinder v2.17.0 binary for amd64/arm64; the interactive CLI image also includes Subfinder so adapter availability checks reflect the tool used by the Worker. Native/source deployments must install both binaries separately. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. If an external research source fails, the Worker records a warning and still saves the scan report rather than discarding successfully collected scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap installed:
 
 ```bash
 docker compose --env-file .env up --build -d postgres api worker
@@ -39,20 +39,29 @@ Task creation follows the Engagement operating mode:
 
 These are task scheduling controls, not legal authorization checks or consent attestations. APTT does not ask users to confirm that they have legal permission; that responsibility remains with the operator.
 
-The Worker only claims `tool_id=nmap` tasks. Other queued tasks remain untouched until an executable adapter for their tool is implemented. Currently supported task parameters are:
+The Worker claims only `tool_id=nmap` and `tool_id=subfinder` tasks. Tasks for other catalog entries remain queued until an executable adapter is implemented. Supported task inputs are:
+
+**Nmap**
 
 - `action=active_scanning`
 - `tool_id=nmap`
-- `input.profile=quick_tcp` (or omitted, which defaults to `quick_tcp`)
+- `input.profile=quick_tcp` (or omitted), `top_tcp`, or `top_udp`
 - `target` must be one literal IPv4 or IPv6 address. Hostnames and CIDR ranges are blocked for this adapter until DNS resolution and network-range matching are bound to persisted Scope decisions.
 
-The first adapter pass performs a bounded TCP connect scan of the Nmap fast-port set. For discovered open TCP ports, a second pass runs `-sV --version-light` only against ports with individual allowed Scope decisions; the execution-time gate revalidates every included port immediately before process creation and refuses the batch if the Scope policy version changes while those per-port checks are being made. Ports denied by Scope are omitted and recorded as report warnings. Neither pass uses raw SYN packets or NSE scripts. Service detection is capped at 100 distinct ports per task.
+**Subfinder**
+
+- `action=passive_collection`
+- `tool_id=subfinder`
+- `target` must be a valid DNS domain (not a URL, IP address, or CIDR range)
+- The Worker reuses the Task's persisted Scope decision and records a fresh execution-time decision before launching the process. It stores raw JSONL and stderr as immutable Task artifacts, then creates unverified domain observations with source names, root-domain context, Task ID, and tool version. Malformed JSONL is retained before the Task is failed; out-of-root results are discarded by the parser.
+
+The Nmap adapter performs a bounded TCP connect scan of the fast-port set. For discovered open TCP ports, a second pass runs `-sV --version-light` only against ports with individual allowed Scope decisions; the execution-time gate revalidates every included port immediately before process creation and refuses the batch if the Scope policy version changes while those per-port checks are being made. Ports denied by Scope are omitted and recorded as report warnings. Neither pass uses raw SYN packets or NSE scripts. Service detection is capped at 100 distinct ports per task.
 
 ## Scope and execution boundary
 
 Before dispatch, APTT rechecks that the Engagement is active, its operating/impact profile has not changed, the task's Scope-decision lineage is intact, and the current Scope/impact policy still permits the task. Immediately before process creation, `PersistentScopeExecutionGate` checks the exact target/action/protocol context again and persists a fresh decision.
 
-A configured Scope policy with port-specific inclusions does not authorize this current all-fast-ports profile; such a task is denied rather than silently scanning ports outside the permitted list. Explicit Unscoped mode skips target allowlist matching only. It does not establish legal authorization or bypass impact/action controls.
+A configured Scope policy with port-specific inclusions does not authorize the current all-fast-ports Nmap profiles; such a task is denied rather than silently scanning ports outside the permitted list. Subfinder uses the `passive_collection` action and domain target, without a port context. Explicit Unscoped mode skips target allowlist matching only. It does not establish legal authorization or bypass impact/action controls.
 
 ## Observe, cancel, and retrieve results
 
