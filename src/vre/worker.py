@@ -21,7 +21,7 @@ from vre.storage import (
     save_task_artifact,
     transition_task_record,
 )
-from vre.tools.adapter import ExecutionError
+from vre.tools.adapter import ExecutionError, ExecutionLimits
 from vre.tools.execution import ExecutionDenied, NmapExecutionService
 from vre.tools.scope_gate import PersistentScopeExecutionGate
 
@@ -267,7 +267,12 @@ class TaskWorker:
         third_party = prior["request"].third_party
 
         gate = PersistentScopeExecutionGate(actor=self.config.worker_id)
-        service = NmapExecutionService(actor=self.config.worker_id, gate=gate)
+        limits = ExecutionLimits(timeout_seconds=300) if profile == "top_udp" else None
+        service = NmapExecutionService(
+            actor=self.config.worker_id,
+            gate=gate,
+            limits=limits,
+        )
         if profile == "quick_tcp":
             result = await service.run_quick_tcp(
                 engagement_id=task.engagement_id,

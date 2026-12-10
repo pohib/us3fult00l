@@ -29,7 +29,7 @@ def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
     [
         ("quick_tcp", ("-sT", "-T2", "-F")),
         ("top_tcp", ("-sT", "-T2", "--top-ports", "1000")),
-        ("top_udp", ("-sU", "-T2", "--top-ports", "100")),
+        ("top_udp", ("-sU", "-T2", "--max-retries", "2", "--top-ports", "100")),
     ],
 )
 def test_nmap_adapter_builds_supported_discovery_profiles(profile, expected_args) -> None:

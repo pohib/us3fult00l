@@ -85,7 +85,7 @@ class NmapAdapter:
         profile_args = {
             "quick_tcp": ("-sT", "-T2", "-F"),
             "top_tcp": ("-sT", "-T2", "--top-ports", "1000"),
-            "top_udp": ("-sU", "-T2", "--top-ports", "100"),
+            "top_udp": ("-sU", "-T2", "--max-retries", "2", "--top-ports", "100"),
         }
         if profile not in profile_args:
             raise ValueError(
