@@ -448,6 +448,46 @@ _RULES = (
         "headers alone.",
     ),
 
+    _Rule(
+        "CWE-269",
+        "Improper Privilege Management",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bcluster[- ]admin (?:role )?binding\\b", re.I),
+            re.compile(r"\\b(?:wildcard|\\*) (?:verbs?|resources?|permissions?)\\b", re.I),
+            re.compile(r"\\ball verbs and resources\\b", re.I),
+            re.compile(r"\\boverly permissive (?:iam|rbac) (?:role|policy)\\b", re.I),
+        ),
+        (
+            "the effective principal and complete role/policy binding chain",
+            "the exact actions and resources granted by the effective permissions",
+            "the expected privilege baseline and evidence that the grant exceeds it",
+        ),
+        "Resolve the principal's effective permissions across inherited and direct "
+        "bindings, then compare actions/resources with the intended role. A role name "
+        "or wildcard indicator alone does not prove reachable privilege or impact.",
+    ),
+    _Rule(
+        "CWE-732",
+        "Incorrect Permission Assignment for Critical Resource",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bpublicly writable (?:cloud )?(?:storage )?bucket\\b", re.I),
+            re.compile(r"\\bworld[- ]writable (?:cloud )?storage\\b", re.I),
+            re.compile(r"\\banonymous write access to (?:the )?(?:bucket|object storage)\\b", re.I),
+            re.compile(r"\\bpublic write access to (?:the )?(?:bucket|object storage)\\b", re.I),
+        ),
+        (
+            "the affected storage resource and its intended access classification",
+            "the effective anonymous/public permissions after policy inheritance",
+            "a controlled write test or policy evidence proving unauthorized write access",
+        ),
+        "Inspect the effective resource policy and inherited identity grants. Confirm "
+        "the intended audience before classifying public access as a weakness; use a "
+        "disposable object for any controlled write validation.",
+    ),
+
+
 )
 
 _EXPLICIT_CWE_REFS = {
