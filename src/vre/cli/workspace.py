@@ -2903,7 +2903,10 @@ def run_interactive_workspace(
                     adapter = NmapAdapter()
                     profile = _choose_value(
                         "Nmap discovery profile",
-                        ("quick_tcp", "top_tcp", "syn_tcp", "full_tcp", "os_detection", "nse", "top_udp", "common_udp", "tcp_udp"),
+                        (
+                            "quick_tcp", "top_tcp", "syn_tcp", "full_tcp",
+                            "os_detection", "nse", "top_udp", "common_udp", "tcp_udp",
+                        ),
                         input_fn=read,
                         output_fn=write,
                     )
