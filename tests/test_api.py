@@ -2731,6 +2731,50 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     )
     assert planned.status_code == 200
     plan = planned.json()
+    assert history["request"]["asset_id"] == asset["asset_id"]
+    assert history["request"]["inputs"]["target"] == "192.0.2.44"
+
+    web_plan = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "web.endpoint_inventory",
+            "entry_point": "web_url",
+            "asset_id": url_asset["asset_id"],
+        },
+    )
+    assert web_plan.status_code == 200
+    assert web_plan.json()["asset_binding"]["input_key"] == "base_url"
+    assert web_plan.json()["request"]["inputs"]["base_url"] == (
+        "https://app.example.test/api"
+    )
+
+    cluster_asset = client.post(
+        f"{base}/assets",
+        json={"asset_type": "k8s_cluster", "value": "cluster-prod"},
+    ).json()["asset"]
+    cluster_plan = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "kubernetes.rbac_path_review",
+            "entry_point": "kubernetes_cluster",
+            "asset_id": cluster_asset["asset_id"],
+        },
+    )
+    assert cluster_plan.status_code == 200
+    assert cluster_plan.json()["asset_binding"]["input_key"] == "cluster_id"
+    assert cluster_plan.json()["request"]["inputs"]["cluster_id"] == "cluster-prod"
+
+    unsupported = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "source.sbom_import",
+            "entry_point": "source_repository",
+            "asset_id": asset["asset_id"],
+        },
+    )
+    assert unsupported.status_code == 422
+    assert "does not accept explicit asset binding" in unsupported.json()["detail"]
+
     handoff = client.post(
         f"{base}/operation-plans/{plan['plan_id']}/tasks",
         json={

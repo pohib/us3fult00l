@@ -1111,11 +1111,11 @@ def engagement_operation_plan_endpoint(
                 {
                     **item.model_dump(mode="json"),
                     **(
-                        {"target": request.inputs.get("target")}
+                        {"target": effective_inputs.get("target")}
                         if item.source_type == "network_report_artifact"
-                        else {"base_url": request.inputs.get("base_url")}
+                        else {"base_url": effective_inputs.get("base_url")}
                         if item.source_type == "web_report_artifact"
-                        else {"source_ref": request.inputs.get("source_ref")}
+                        else {"source_ref": effective_inputs.get("source_ref")}
                         if item.source_type == "source_code_report_artifact"
                         else {}
                     ),
