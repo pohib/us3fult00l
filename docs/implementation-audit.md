@@ -1376,3 +1376,21 @@ proof. A successful Task against another host cannot validate the Finding.
 This remains an evidence-provenance check, not an automatic vulnerability verdict:
 the operator still supplies the validation rationale, confidence, and explicit
 lifecycle transition. The Finding lifecycle remains independent.
+
+
+## 2026-12-10 CWE evidence-to-Finding task lineage
+
+Task artifact validation now requires an explicit immutable association from the
+producing Task's input snapshot to the canonical Finding ID, using
+`input.finding_ids`. Task creation validates that each referenced Finding
+belongs to the same Engagement, normalizes IDs deterministically, and includes
+the association in idempotency comparisons. CWE validation still independently
+checks the Task's succeeded lifecycle, engagement ownership, canonical Finding
+asset/target match, and artifact SHA-256 integrity.
+
+This closes same-host cross-Finding evidence reuse: a successful Task against
+the correct host is not sufficient if it was linked to a different Finding or
+to no Finding at all. Tasks may link up to 100 Findings for shared evidence
+collection. Existing Tasks without explicit Finding links remain usable for
+ordinary work, but their artifacts cannot be used to validate a CWE hypothesis
+until a new linked evidence Task is created.

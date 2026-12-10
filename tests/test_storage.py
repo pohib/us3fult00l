@@ -1271,13 +1271,25 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
         source="burp", title="Potential authorization weakness",
         host="192.0.2.10", matched_at="https://192.0.2.10/api/private",
     )
+    unrelated_finding = Finding(
+        source="burp", title="Different endpoint observation",
+        host="192.0.2.10", matched_at="https://192.0.2.10/api/other",
+    )
     save_report(
         ResearchReport(
             parser="burp_xml", engagement_id=engagement.engagement_id,
-            services=[], findings=[finding],
+            services=[], findings=[finding, unrelated_finding],
         )
     )
-    finding_record = get_engagement_findings(engagement.engagement_id)[0]
+    finding_records = get_engagement_findings(engagement.engagement_id)
+    finding_record = next(
+        item for item in finding_records
+        if item.finding.title == "Potential authorization weakness"
+    )
+    unrelated_finding_record = next(
+        item for item in finding_records
+        if item.finding.title == "Different endpoint observation"
+    )
     hypothesis = create_cwe_hypothesis(
         CweHypothesisRecord(
             engagement_id=engagement.engagement_id,
@@ -1330,6 +1342,25 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
             missing_evidence=[], validation_guidance=[],
         )
 
+    with pytest.raises(ValueError, match="canonical Finding IDs"):
+        create_task(
+            engagement_id=engagement.engagement_id, task_type="evidence_capture",
+            target="https://192.0.2.10/api/private",
+            action=ScopeAction.PASSIVE_COLLECTION, tool_id="test-fixture",
+            idempotency_key="malformed-finding-link",
+            input_data={"finding_ids": ["not-a-canonical-id"]},
+            created_by="test-analyst",
+        )
+    with pytest.raises(ValueError, match="same engagement"):
+        create_task(
+            engagement_id=engagement.engagement_id, task_type="evidence_capture",
+            target="https://192.0.2.10/api/private",
+            action=ScopeAction.PASSIVE_COLLECTION, tool_id="test-fixture",
+            idempotency_key="unknown-finding-link",
+            input_data={"finding_ids": ["f" * 24]},
+            created_by="test-analyst",
+        )
+
     other_project = create_project("Separate CWE evidence workspace")
     other_engagement = create_engagement(
         other_project.project_id, "Separate evidence assessment", scope_mode="unscoped"
@@ -1355,11 +1386,79 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
             missing_evidence=[], validation_guidance=[],
         )
 
+    unlinked_task = create_task(
+        engagement_id=engagement.engagement_id, task_type="evidence_capture",
+        target="https://192.0.2.10/api/private",
+        action=ScopeAction.PASSIVE_COLLECTION, tool_id="test-fixture",
+        idempotency_key="unlinked-cwe-evidence", created_by="test-analyst",
+    )
+    unlinked_artifact = save_task_artifact(
+        unlinked_task.task_id, name="unlinked.txt", media_type="text/plain",
+        content=b"same-host but no Finding association", actor="test-analyst",
+    )
+    transition_task_record(
+        unlinked_task.task_id, TaskAction.OPERATOR_START, actor="test-analyst"
+    )
+    transition_task_record(
+        unlinked_task.task_id, TaskAction.DISPATCH, actor="test-worker"
+    )
+    transition_task_record(
+        unlinked_task.task_id, TaskAction.COMPLETE, actor="test-worker",
+        result={"evidence_capture": "completed"},
+    )
+    with pytest.raises(ValueError, match="explicitly linked to this Finding"):
+        update_cwe_hypothesis(
+            engagement.engagement_id, hypothesis.hypothesis_id,
+            status="validated", confidence="high",
+            rationale="Matching host alone does not bind evidence to a Finding.",
+            evidence_refs=[
+                f"task-artifact:{unlinked_task.task_id}:"
+                f"{unlinked_artifact['artifact_id']}"
+            ],
+            missing_evidence=[], validation_guidance=[],
+        )
+
+    wrong_finding_task = create_task(
+        engagement_id=engagement.engagement_id, task_type="evidence_capture",
+        target="https://192.0.2.10/api/private",
+        action=ScopeAction.PASSIVE_COLLECTION, tool_id="test-fixture",
+        idempotency_key="wrong-finding-cwe-evidence",
+        input_data={"finding_ids": [unrelated_finding_record.finding_id]},
+        created_by="test-analyst",
+    )
+    wrong_finding_artifact = save_task_artifact(
+        wrong_finding_task.task_id, name="other-finding.txt", media_type="text/plain",
+        content=b"same host but different Finding association", actor="test-analyst",
+    )
+    transition_task_record(
+        wrong_finding_task.task_id, TaskAction.OPERATOR_START, actor="test-analyst"
+    )
+    transition_task_record(
+        wrong_finding_task.task_id, TaskAction.DISPATCH, actor="test-worker"
+    )
+    transition_task_record(
+        wrong_finding_task.task_id, TaskAction.COMPLETE, actor="test-worker",
+        result={"evidence_capture": "completed"},
+    )
+    with pytest.raises(ValueError, match="explicitly linked to this Finding"):
+        update_cwe_hypothesis(
+            engagement.engagement_id, hypothesis.hypothesis_id,
+            status="validated", confidence="high",
+            rationale="Evidence for another Finding cannot validate this hypothesis.",
+            evidence_refs=[
+                f"task-artifact:{wrong_finding_task.task_id}:"
+                f"{wrong_finding_artifact['artifact_id']}"
+            ],
+            missing_evidence=[], validation_guidance=[],
+        )
+
     wrong_asset_task = create_task(
         engagement_id=engagement.engagement_id, task_type="evidence_capture",
         target="https://192.0.2.99/api/private",
         action=ScopeAction.PASSIVE_COLLECTION, tool_id="test-fixture",
-        idempotency_key="wrong-asset-cwe-evidence", created_by="test-analyst",
+        idempotency_key="wrong-asset-cwe-evidence",
+        input_data={"finding_ids": [finding_record.finding_id]},
+        created_by="test-analyst",
     )
     wrong_asset_artifact = save_task_artifact(
         wrong_asset_task.task_id, name="other-host.txt", media_type="text/plain",
@@ -1392,8 +1491,25 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
         engagement_id=engagement.engagement_id, task_type="evidence_capture",
         target="https://192.0.2.10/api/private", action=ScopeAction.PASSIVE_COLLECTION,
         tool_id="test-fixture", idempotency_key="local-cwe-evidence",
+        input_data={
+            "finding_ids": [
+                unrelated_finding_record.finding_id, finding_record.finding_id
+            ]
+        },
         created_by="test-analyst",
     )
+    assert task.input["finding_ids"] == sorted(
+        [finding_record.finding_id, unrelated_finding_record.finding_id]
+    )
+    with pytest.raises(ValueError, match="different parameters"):
+        create_task(
+            engagement_id=engagement.engagement_id, task_type="evidence_capture",
+            target="https://192.0.2.10/api/private",
+            action=ScopeAction.PASSIVE_COLLECTION, tool_id="test-fixture",
+            idempotency_key="local-cwe-evidence",
+            input_data={"finding_ids": [unrelated_finding_record.finding_id]},
+            created_by="test-analyst",
+        )
     artifact = save_task_artifact(
         task.task_id, name="controlled-auth-comparison.txt", media_type="text/plain",
         content=b"principal A denied; principal B allowed", actor="test-analyst",
@@ -1418,6 +1534,7 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
         engagement_id=engagement.engagement_id, task_type="evidence_capture",
         target="https://192.0.2.10/api/private", action=ScopeAction.PASSIVE_COLLECTION,
         tool_id="test-fixture", idempotency_key="failed-cwe-evidence",
+        input_data={"finding_ids": [finding_record.finding_id]},
         created_by="test-analyst",
     )
     failed_artifact = save_task_artifact(

@@ -3718,6 +3718,34 @@ def _validate_task_idempotency_match(
         )
 
 
+def _normalize_task_finding_links(
+    input_data: dict[str, object] | None,
+) -> tuple[dict[str, object], list[str]]:
+    """Normalize immutable Finding links carried by a Task's input snapshot."""
+    normalized = dict(input_data or {})
+    if "finding_ids" not in normalized:
+        return normalized, []
+    raw_ids = normalized["finding_ids"]
+    if (
+        not isinstance(raw_ids, list)
+        or not raw_ids
+        or len(raw_ids) > 100
+        or any(
+            not isinstance(item, str)
+            or re.fullmatch(r"[0-9a-f]{24}", item) is None
+            for item in raw_ids
+        )
+    ):
+        raise ValueError(
+            "Task input finding_ids must contain 1 to 100 canonical Finding IDs."
+        )
+    if len(set(raw_ids)) != len(raw_ids):
+        raise ValueError("Task input finding_ids cannot contain duplicates.")
+    normalized_ids = sorted(raw_ids)
+    normalized["finding_ids"] = normalized_ids
+    return normalized, normalized_ids
+
+
 def create_task(
     *,
     engagement_id: str,
@@ -3748,6 +3776,7 @@ def create_task(
         raise ValueError("Task tool ID must contain 1 to 128 characters.")
     if input_data is not None and not isinstance(input_data, dict):
         raise ValueError("Task input must be a JSON object.")
+    normalized_input, linked_finding_ids = _normalize_task_finding_links(input_data)
     action = ScopeAction(action)
     existing_id: str | None = None
     with _connect() as connection:
@@ -3767,7 +3796,7 @@ def create_task(
             target=target,
             action=action,
             tool_id=tool_id,
-            input_data=input_data,
+            input_data=normalized_input,
             approval_required=approval_required,
             third_party=third_party,
         )
@@ -3776,6 +3805,20 @@ def create_task(
     engagement = get_engagement(engagement_id)
     if engagement is None or engagement.status != "active":
         raise ValueError("Task creation requires an active engagement.")
+    if linked_finding_ids:
+        with _connect() as connection:
+            for linked_finding_id in linked_finding_ids:
+                linked_finding = connection.execute(
+                    """
+                    SELECT 1 FROM engagement_findings
+                    WHERE engagement_id = ? AND finding_id = ?
+                    """,
+                    (engagement_id, linked_finding_id),
+                ).fetchone()
+                if linked_finding is None:
+                    raise ValueError(
+                        "Task finding_ids must reference Findings in the same engagement."
+                    )
     if (stealth_strategy_snapshot is None) != (stealth_strategy_version_snapshot is None):
         raise ValueError("Strategy snapshot and version must be supplied together.")
     selected_strategy = (
@@ -3829,7 +3872,7 @@ def create_task(
         status=status_map[dispatch.state],
         scope_decision_id=decision.decision_id,
         idempotency_key=key,
-        input=input_data or {},
+        input=normalized_input,
         attempt=0,
         approval_required=approval_required,
         created_by=actor,
@@ -3923,7 +3966,7 @@ def create_task(
         target=target,
         action=action,
         tool_id=tool_id,
-        input_data=input_data,
+        input_data=normalized_input,
         approval_required=approval_required,
         third_party=third_party,
     )
@@ -4518,7 +4561,8 @@ def _validate_cwe_evidence_refs(
             """
             SELECT artifact.task_id, artifact.engagement_id, artifact.content,
                    artifact.sha256, artifact.size_bytes, tasks.status AS task_status,
-                   tasks.target AS task_target
+                   tasks.target AS task_target,
+                   tasks.input_json AS task_input_json
             FROM task_artifacts AS artifact
             JOIN tasks ON tasks.task_id = artifact.task_id
                 AND tasks.engagement_id = artifact.engagement_id
@@ -4534,6 +4578,16 @@ def _validate_cwe_evidence_refs(
         if artifact["task_status"] != TaskStatus.SUCCEEDED.value:
             raise ValueError(
                 "Validated CWE evidence must come from a succeeded Task."
+            )
+        task_input = _json_load(artifact["task_input_json"])
+        linked_finding_ids = (
+            task_input.get("finding_ids", [])
+            if isinstance(task_input, dict) else []
+        )
+        if finding_id not in linked_finding_ids:
+            raise ValueError(
+                "Validated CWE evidence Task must be explicitly linked to this Finding "
+                "through input.finding_ids."
             )
         if not _cwe_task_target_matches_assets(
             artifact["task_target"], canonical_assets

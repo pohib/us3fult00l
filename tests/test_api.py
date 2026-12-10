@@ -1138,6 +1138,7 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
         engagement_id=engagement.engagement_id, task_type="evidence_capture",
         target="https://192.0.2.140/api/private", action=ScopeAction.PASSIVE_COLLECTION,
         tool_id="test-fixture", idempotency_key="api-cwe-evidence",
+        input_data={"finding_ids": [finding.finding_id]},
         created_by="api-analyst",
     )
     artifact = save_task_artifact(
