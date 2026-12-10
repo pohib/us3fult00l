@@ -136,7 +136,10 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("network",), supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("low_impact_discovery",), output_formats=("dnsx_jsonl",),
         integration_level="command_guidance", execution_adapter=True,
-        notes="Bounded DNS record inventory for one scoped domain; no subdomain enumeration, brute force, recursion, or AXFR.",
+        notes=(
+            "Bounded DNS record inventory for one scoped domain; no subdomain "
+            "enumeration, brute force, recursion, or AXFR."
+        ),
     ),
     ToolCapability(
         tool_id="httpx",

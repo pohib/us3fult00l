@@ -63,7 +63,7 @@ class TaskWorker:
     """Claim, execute, persist, and finalize supported background tasks.
 
     This worker supports Nmap discovery/service detection, Subfinder passive
-    subdomain collection, dnsx DNS inventory, and low-impact HTTPX service discovery through concrete
+    subdomain collection, dnsx DNS inventory, and low-impact HTTPX service discovery
     adapters. Tasks for
     unsupported tool IDs are left queued for a future adapter rather than
     being consumed, failed, or executed through shell commands.
@@ -523,7 +523,9 @@ class TaskWorker:
             raise WorkerExecutionError(f"dnsx does not support task action {task.action!r}.")
         if task.scope_decision_id is None:
             raise WorkerExecutionError("Task has no persisted Scope decision.")
-        prior = await asyncio.to_thread(get_scope_decision, task.engagement_id, task.scope_decision_id)
+        prior = await asyncio.to_thread(
+            get_scope_decision, task.engagement_id, task.scope_decision_id
+        )
         if prior is None:
             raise WorkerExecutionError("Task Scope decision could not be loaded.")
         service = DnsxExecutionService(
@@ -558,9 +560,15 @@ class TaskWorker:
             actor=self.config.worker_id,
         )
         if result.parse_error:
-            raise WorkerExecutionError("dnsx output was retained, but JSONL parsing failed: " + result.parse_error)
+            raise WorkerExecutionError(
+                "dnsx output was retained, but JSONL parsing failed: "
+                + result.parse_error
+            )
         if result.process.exit_code:
-            raise WorkerExecutionError(f"dnsx exited with status {result.process.exit_code}; raw output was retained.")
+            raise WorkerExecutionError(
+                f"dnsx exited with status {result.process.exit_code}; "
+                "raw output was retained."
+            )
         relationships = 0
         ip_count = 0
         for item in result.observations:
