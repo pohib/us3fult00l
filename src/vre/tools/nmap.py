@@ -102,13 +102,6 @@ class NmapAdapter:
                 "syn_tcp, full_tcp, os_detection, nse, and top_udp."
             )
         normalized_target = self.normalize_target(target)
-        try:
-            ipaddress.ip_network(normalized_target, strict=False)
-        except ValueError as exc:
-            raise ValueError(
-                f"Nmap {profile} requires an IP address or CIDR network; "
-                "hostname execution requires DNS results to be Scope-bound."
-            ) from exc
         profile_options = profile_args[profile]
         ports = options.get("ports")
         if ports is not None:
@@ -161,6 +154,35 @@ class NmapAdapter:
                     or (index > 0 and profile_options[index - 1] == "--max-retries")
                 )
             ) + ("--max-retries", retries)
+        target_argument = normalized_target
+        resolved_targets = options.get("resolved_targets")
+        if resolved_targets is not None:
+            if (
+                not isinstance(resolved_targets, str)
+                or not resolved_targets
+                or len(resolved_targets) > 16384
+            ):
+                raise ValueError("Resolved Nmap targets must be a non-empty IP list.")
+            addresses = resolved_targets.split(",")
+            if len(addresses) > 256:
+                raise ValueError("Nmap hostname resolution returned more than 256 addresses.")
+            normalized_addresses = []
+            for address in addresses:
+                try:
+                    parsed_address = ipaddress.ip_address(address)
+                except ValueError as exc:
+                    raise ValueError(
+                        "Resolved Nmap targets must contain only IP addresses."
+                    ) from exc
+                normalized_addresses.append(str(parsed_address))
+            if len(set(normalized_addresses)) != len(normalized_addresses):
+                raise ValueError("Resolved Nmap target addresses must be unique.")
+            try:
+                ipaddress.ip_network(normalized_target, strict=False)
+            except ValueError:
+                target_argument = ",".join(normalized_addresses)
+            else:
+                raise ValueError("Resolved target addresses are only valid for DNS hostnames.")
         if profile == "nse":
             scripts = options.get("scripts", "default,safe")
             if (
@@ -181,7 +203,7 @@ class NmapAdapter:
                 "-oX",
                 "-",
                 "--reason",
-                normalized_target,
+                target_argument,
             ),
         )
 

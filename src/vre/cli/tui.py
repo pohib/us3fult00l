@@ -542,7 +542,7 @@ _RU = {
     "Aggressive": "Агрессивный",
     "Insane": "Максимальная скорость",
     "Top UDP · 100 common ports": "Основные UDP · 100 распространённых портов",
-    "Target IP address or CIDR": "IP-адрес или CIDR цели", "Operator": "Оператор",
+    "Target IP, CIDR or DNS hostname": "IP-адрес, CIDR или DNS-имя цели", "Operator": "Оператор",
     "Create Nmap Task": "Создать задачу Nmap",
     "Check installed adapters": "Проверить установленные адаптеры",
     "Adapter status has not been checked in this session.": (
@@ -553,7 +553,7 @@ _RU = {
     "Adapter status check failed": "Не удалось проверить адаптеры",
     "available": "доступен", "unavailable": "недоступен",
     "Select the Nmap capability first.": "Сначала выберите возможность Nmap.",
-    "Target IP and operator are required.": "Укажите IP-адрес/CIDR цели и оператора.",
+    "Target IP and operator are required.": "Укажите IP-адрес, CIDR или DNS-имя цели и оператора.",
     "Nmap Task created": "Задача Nmap создана",
     "Nmap Task blocked by Scope policy": "Задача Nmap заблокирована политикой Scope",
     "Nmap Task could not be created": "Не удалось создать задачу Nmap",
@@ -3063,7 +3063,7 @@ class OperatorWorkspaceApp(App[None]):
                         placeholder=self._tr("Max retries (optional, 0–10)"),
                         id="tools-nmap-retries",
                     )
-                    yield Input(placeholder=self._tr("Target IP address or CIDR"), id="tools-target")
+                    yield Input(placeholder=self._tr("Target IP, CIDR or DNS hostname"), id="tools-target")
                     yield Input(
                         value="operator", placeholder=self._tr("Operator"), id="tools-actor"
                     )
@@ -5485,7 +5485,7 @@ class OperatorWorkspaceApp(App[None]):
             "planner-review-rationale": "Review rationale",
             "planner-review-confirm": "Type REVIEW to append an immutable review",
             "tools-search": "Search tool, ID, domain, action or platform",
-            "tools-target": "Target IP address or CIDR",
+            "tools-target": "Target IP, CIDR or DNS hostname",
             "tools-nmap-scripts": "NSE script selector (comma-separated)",
             "tools-nmap-ports": (
                 "Port selection (optional, e.g. 22,80,443 or 1-1024)"

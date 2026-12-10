@@ -92,12 +92,33 @@ def test_nmap_adapter_normalizes_and_executes_ipv6_and_cidr_targets() -> None:
     assert cidr.args[-1] == "192.0.2.0/24"
 
 
-def test_nmap_adapter_normalizes_idn_but_does_not_execute_hostnames() -> None:
+def test_nmap_adapter_normalizes_idn_and_accepts_hostname_targets() -> None:
     adapter = NmapAdapter()
 
     assert adapter.normalize_target("пример.рф") == "xn--e1afmkfd.xn--p1ai"
-    with pytest.raises(ValueError, match="literal IP address"):
-        adapter.build_command(target="пример.рф", options={})
+    command = adapter.build_command(target="пример.рф", options={})
+    assert command.args[-1] == "xn--e1afmkfd.xn--p1ai"
+
+
+def test_nmap_adapter_pins_validated_resolved_hostname_addresses() -> None:
+    command = NmapAdapter().build_command(
+        target="scanner.example.test",
+        options={"resolved_targets": "192.0.2.10,2001:db8::10"},
+    )
+    assert command.target == "scanner.example.test"
+    assert command.args[-1] == "192.0.2.10,2001:db8::10"
+
+
+@pytest.mark.parametrize(
+    "resolved_targets",
+    ["", "192.0.2.1,example.test", "192.0.2.1,192.0.2.1"],
+)
+def test_nmap_adapter_rejects_invalid_resolved_hostname_addresses(resolved_targets) -> None:
+    with pytest.raises(ValueError, match="Resolved Nmap"):
+        NmapAdapter().build_command(
+            target="scanner.example.test",
+            options={"resolved_targets": resolved_targets},
+        )
 
 
 @pytest.mark.parametrize(

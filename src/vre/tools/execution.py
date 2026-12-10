@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import socket
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -34,6 +35,7 @@ class NmapExecutionResult:
     parse_error: str | None
     task_id: str
     tool_version: str
+    resolved_targets: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -132,11 +134,9 @@ class NmapExecutionService:
         normalized_target = self._adapter.normalize_target(target)
         try:
             ipaddress.ip_network(normalized_target, strict=False)
-        except ValueError as exc:
-            raise ExecutionDenied(
-                f"Nmap {profile} requires an IP address or CIDR network. "
-                "DNS resolution is not yet bound to Scope decisions."
-            ) from exc
+            is_hostname = False
+        except ValueError:
+            is_hostname = True
         availability = await self._adapter.detect()
         if not availability.available or availability.executable_path is None:
             raise ToolUnavailable(availability.reason)
@@ -165,12 +165,46 @@ class NmapExecutionService:
                 "Nmap preflight Scope decision denied execution: " + preflight.reason
             )
 
+        resolved_targets: tuple[str, ...] = ()
+        if is_hostname:
+            try:
+                records = await asyncio.to_thread(
+                    socket.getaddrinfo,
+                    normalized_target,
+                    None,
+                    socket.AF_UNSPEC,
+                    socket.SOCK_STREAM,
+                )
+            except OSError as exc:
+                raise ExecutionDenied(
+                    f"Could not resolve Nmap target hostname {normalized_target!r}: {exc}"
+                ) from exc
+            addresses = set()
+            for record in records:
+                try:
+                    addresses.add(str(ipaddress.ip_address(record[4][0])))
+                except ValueError:
+                    continue
+            if not addresses:
+                raise ExecutionDenied(
+                    f"Nmap target hostname {normalized_target!r} has no usable IP addresses."
+                )
+            if len(addresses) > 256:
+                raise ExecutionDenied(
+                    "Nmap target hostname resolved to more than 256 IP addresses."
+                )
+            resolved_targets = tuple(sorted(addresses))
+
         command = self._adapter.build_command(
             target=normalized_target,
             options={
                 "profile": profile,
                 **({"scripts": scripts} if scripts is not None else {}),
                 **({"ports": ports} if ports is not None else {}),
+                **(
+                    {"resolved_targets": ",".join(resolved_targets)}
+                    if resolved_targets else {}
+                ),
                 "timing": timing,
                 **({"retries": retries} if retries is not None else {}),
             },
@@ -201,6 +235,7 @@ class NmapExecutionService:
             parse_error=parse_error,
             task_id=effective_task_id,
             tool_version=availability.version,
+            resolved_targets=resolved_targets,
         )
 
     async def run_quick_tcp(

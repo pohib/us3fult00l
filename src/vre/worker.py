@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -399,6 +400,23 @@ class TaskWorker:
             result = await service.run_discovery_profile(**profile_kwargs)
 
         process = result.process
+        if result.resolved_targets:
+            resolution_artifact = json.dumps(
+                {
+                    "requested_target": task.target,
+                    "resolved_addresses": list(result.resolved_targets),
+                },
+                ensure_ascii=False,
+                indent=2,
+            ).encode("utf-8")
+            await asyncio.to_thread(
+                save_task_artifact,
+                task.task_id,
+                name=f"nmap-{task.task_id}-attempt-{task.attempt}.resolution.json",
+                media_type="application/json",
+                content=resolution_artifact,
+                actor=self.config.worker_id,
+            )
         await asyncio.to_thread(
             save_task_artifact,
             task.task_id,
