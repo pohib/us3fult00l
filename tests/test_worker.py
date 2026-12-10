@@ -14,6 +14,7 @@ from vre.storage import (
     get_report,
     get_task,
     list_task_artifacts,
+    list_assets,
     list_task_events,
     set_engagement_status,
     transition_task_record,
@@ -257,6 +258,67 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
     }
     raw_artifact = next(item for item in artifacts if item["name"].endswith(".xml"))
     assert raw_artifact["size_bytes"] == len(raw_xml)
+
+
+def test_worker_executes_subfinder_and_persists_domain_observations(monkeypatch) -> None:
+    from vre.tools.subfinder import SubdomainObservation
+    from vre.tools.subfinder_execution import SubfinderExecutionService
+
+    project = create_project("Worker Subfinder")
+    engagement = create_engagement(
+        project.project_id,
+        "Passive subdomain enumeration",
+        operating_mode="automated",
+        scope_mode="unscoped",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="external_reconnaissance",
+        target="example.com",
+        action="passive_collection",
+        tool_id="subfinder",
+        idempotency_key="worker-subfinder-001",
+        created_by="worker-test",
+        third_party=False,
+    )
+    raw = b'{"host":"api.example.com","source":"crtsh"}\\n'
+
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=raw,
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            observations=(
+                SubdomainObservation(
+                    hostname="api.example.com", sources=("crtsh",)
+                ),
+            ),
+            tool_version="2.6.6",
+        )
+
+    monkeypatch.setattr(SubfinderExecutionService, "run", fake_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-subfinder-test"))
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert completed.result["observations"] == 1
+    assets = list_assets(engagement.engagement_id)
+    assert any(
+        item["asset_type"] == "domain"
+        and item["canonical_value"] == "api.example.com"
+        for item in assets
+    )
+    artifacts = list_task_artifacts(task.task_id)
+    assert any(item["name"].endswith(".jsonl") for item in artifacts)
 
 
 def test_worker_leaves_unsupported_tool_queued_for_a_future_adapter() -> None:

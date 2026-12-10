@@ -13,8 +13,10 @@ def test_default_adapter_registry_exposes_only_implemented_adapters() -> None:
     registry = create_default_adapter_registry()
 
     assert registry.supports("NMAP")
+    assert registry.supports("Subfinder")
     assert not registry.supports("nuclei")
     assert registry.get("nmap") is not None
+    assert registry.get("subfinder") is not None
     assert registry.get("nuclei") is None
 
 
@@ -55,6 +57,8 @@ def test_adapter_registry_probes_only_concrete_adapters(monkeypatch) -> None:
     registry = create_default_adapter_registry()
     adapter = registry.get("nmap")
     assert adapter is not None
+    subfinder = registry.get("subfinder")
+    assert subfinder is not None
     calls = []
 
     async def detect():
@@ -66,7 +70,14 @@ def test_adapter_registry_probes_only_concrete_adapters(monkeypatch) -> None:
         )
 
     monkeypatch.setattr(adapter, "detect", detect)
+    async def detect_subfinder():
+        calls.append("subfinder")
+        return ToolAvailability(
+            tool_id="subfinder", available=False, reason="not installed"
+        )
+
+    monkeypatch.setattr(subfinder, "detect", detect_subfinder)
     results = asyncio.run(registry.detect_all())
 
-    assert calls == ["nmap"]
-    assert [item.tool_id for item in results] == ["nmap"]
+    assert calls == ["nmap", "subfinder"]
+    assert [item.tool_id for item in results] == ["nmap", "subfinder"]
