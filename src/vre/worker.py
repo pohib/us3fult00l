@@ -7,11 +7,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from vre.core.models import ResearchReport
-from vre.core.scope import ScopeAction\nfrom vre.core.tasks import TaskAction, TaskRecord, TaskStatus
+from vre.core.scope import ScopeAction
+from vre.core.tasks import TaskAction, TaskRecord, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
-    add_asset_observation,\n    claim_next_task,
+    add_asset_observation,
+    claim_next_task,
     get_recommendation_statuses,
     get_scope_decision,
     get_task,
@@ -22,7 +24,8 @@ from vre.storage import (
     transition_task_record,
 )
 from vre.tools.adapter import ExecutionError, ExecutionLimits
-from vre.tools.execution import ExecutionDenied, NmapExecutionService\nfrom vre.tools.subfinder_execution import SubfinderExecutionService
+from vre.tools.execution import ExecutionDenied, NmapExecutionService
+from vre.tools.subfinder_execution import SubfinderExecutionService
 from vre.tools.scope_gate import PersistentScopeExecutionGate
 
 
