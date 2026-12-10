@@ -132,6 +132,15 @@ jobs:
             --build-arg APTT_INSTALL_SUBFINDER=1 \
             --tag aptt-worker:ci .
           docker run --rm aptt-worker:ci sh -ec 'nmap --version && subfinder -version'
+      - name: Execute TCP and UDP scans as the non-root Worker user
+        run: |
+          docker run --rm aptt-worker:ci sh -ec '
+            test "$(id -u)" -ne 0
+            nmap -sT -T2 -p 1-10 -oX /tmp/nmap-tcp.xml 127.0.0.1
+            grep -q "</nmaprun>" /tmp/nmap-tcp.xml
+            nmap -sU -T2 --max-retries 0 -p 53,123 -oX /tmp/nmap-udp.xml 127.0.0.1
+            grep -q "</nmaprun>" /tmp/nmap-udp.xml
+          '
   fuzz-smoke:
     runs-on: ubuntu-latest
     steps:
