@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 
+from vre.core.operations import build_cwe_follow_up_operation_candidates
+
 _PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
@@ -109,8 +111,17 @@ def build_engagement_follow_up_plan(
         sources = sorted({str(v) for v in correlation.get("sources", []) if v})
         if not cwe_id or not asset_key or not finding_ids:
             continue
-        related = [h for fid in finding_ids for h in hypotheses_by_key.get((cwe_id, fid), [])
-                   if h.get("status") not in {"rejected", "superseded"}]
+        related = [
+            hypothesis
+            for finding_id in finding_ids
+            for hypothesis in hypotheses_by_key.get((cwe_id, finding_id), [])
+            if hypothesis.get("status") not in {"rejected", "superseded"}
+        ]
+        domains = sorted({
+            str(hypothesis.get("domain"))
+            for hypothesis in related
+            if hypothesis.get("domain")
+        }) or ["general"]
         contradictions = sorted({
             str(ref)
             for hypothesis in related
@@ -151,14 +162,20 @@ def build_engagement_follow_up_plan(
             "cwe_id": cwe_id, "asset_key": asset_key, "finding_ids": finding_ids,
             "source_families": sources, "independent_source_count": independent_count,
             "corroboration_state": state,
+            "domains": domains,
             "related_hypotheses": [
                 {
                     "hypothesis_id": hypothesis.get("hypothesis_id"),
+                    "domain": hypothesis.get("domain"),
                     "status": hypothesis.get("status"),
                     "confidence": hypothesis.get("confidence"),
                 }
                 for hypothesis in related
             ],
+            "operation_candidates": build_cwe_follow_up_operation_candidates(
+                engagement=engagement,
+                cwe_action={"domains": domains},
+            ),
             "contradictory_evidence_refs": contradictions,
             "missing_evidence": list(dict.fromkeys(missing)), "priority": priority,
             "next_action": next_action, "confirmation_status": "not_confirmed",
