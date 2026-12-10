@@ -780,6 +780,85 @@ def build_operation_plan(
 
 
 
+
+_CWE_DOMAIN_OPERATION_IDS: dict[str, tuple[str, ...]] = {
+    "web_api": ("web.endpoint_inventory", "vulnerability.finding_review"),
+    "network": ("network.service_inventory", "vulnerability.finding_review"),
+    "linux_windows": ("internal.environment_review", "privilege_escalation.path_review"),
+    "identity_ad": ("internal.environment_review", "privilege_escalation.path_review"),
+    "mobile": ("vulnerability.finding_review",),
+    "wireless": ("network.service_inventory",),
+    "cloud": ("vulnerability.finding_review",),
+    "containers": ("kubernetes.inventory_import", "kubernetes.rbac_path_review"),
+    "database": ("vulnerability.finding_review",),
+    "source_code": ("source.code_review", "source.dependency_review"),
+    "iot_firmware": ("network.service_inventory", "vulnerability.finding_review"),
+    "network_appliance": ("network.service_inventory", "vulnerability.finding_review"),
+    "general": ("vulnerability.finding_review",),
+}
+
+
+def build_cwe_follow_up_operation_candidates(
+    *,
+    engagement: Mapping[str, Any],
+    cwe_action: Mapping[str, Any],
+) -> list[dict[str, object]]:
+    """Project CWE evidence gaps onto compatible Core operations without handoff.
+
+    Candidate plans intentionally have no caller-supplied inputs or evidence.
+    They expose the real operation prerequisites and policy compatibility while
+    leaving target selection, evidence resolution, persistence, and task handoff
+    to their normal, separately reviewed workflows.
+    """
+    raw_domains = cwe_action.get("domains", [])
+    domains = sorted({
+        str(value) for value in raw_domains
+        if isinstance(value, str) and value in _CWE_DOMAIN_OPERATION_IDS
+    })
+    if not domains:
+        domains = ["general"]
+
+    operation_ids = list(dict.fromkeys(
+        operation_id
+        for domain in domains
+        for operation_id in _CWE_DOMAIN_OPERATION_IDS[domain]
+    ))
+    candidates: list[dict[str, object]] = []
+    for operation_id in operation_ids:
+        operation = _OPERATION_INDEX[operation_id]
+        entry_point = next(
+            (value for value in operation.entry_points if value != "*"),
+            "cwe_follow_up",
+        )
+        plan = build_operation_plan(
+            engagement=engagement,
+            operation_id=operation_id,
+            entry_point=entry_point,
+            inputs={},
+            evidence=(),
+            verified_evidence={},
+        )
+        candidates.append({
+            "operation_id": operation_id,
+            "title": operation.title,
+            "domain": operation.domain,
+            "phase": operation.phase,
+            "entry_point": entry_point,
+            "status": plan["status"],
+            "assessment_profile_compatible": plan["assessment_profile_compatible"],
+            "impact_profile_allows_action": plan["impact_profile_allows_action"],
+            "action_category": operation.action_category.value,
+            "missing_prerequisites": plan["missing_prerequisites"],
+            "operator_input_requests": plan["operator_input_requests"],
+            "suggested_branches": plan["suggested_branches"],
+            "expected_evidence": plan["expected_evidence"],
+            "selection_required": True,
+            "automatic_task_creation": False,
+            "automatic_execution": False,
+        })
+    return candidates
+
+
 def build_campaign_operation_candidates(
     *,
     engagement: Mapping[str, Any],
