@@ -350,14 +350,6 @@ ADDITIONAL_CATALOG_CAPABILITIES = (
         notes="Planned passive asset discovery integration.",
     ),
     ToolCapability(
-        tool_id="dnsx",
-        display_name="dnsx",
-        domains=("network",),
-        supported_platforms=("kali", "linux", "macos", "windows"),
-        actions=("passive_collection", "low_impact_discovery"),
-        notes="Planned DNS resolution and validation integration.",
-    ),
-    ToolCapability(
         tool_id="naabu",
         display_name="Naabu",
         domains=("network",),
