@@ -301,6 +301,7 @@ def test_worker_executes_subfinder_and_persists_domain_observations(monkeypatch)
                     hostname="api.example.com", sources=("crtsh",)
                 ),
             ),
+            parse_error=None,
             tool_version="2.6.6",
         )
 

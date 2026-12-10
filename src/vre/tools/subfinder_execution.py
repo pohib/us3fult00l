@@ -24,6 +24,7 @@ class SubfinderExecutionResult:
     preflight_decision: ScopeDecision
     process: ProcessResult
     observations: tuple[SubdomainObservation, ...]
+    parse_error: str | None
     task_id: str
     tool_version: str
 
@@ -96,11 +97,17 @@ class SubfinderExecutionService:
             task_id=task_id,
         )
         process = await self._executor.execute(command, context=context)
-        observations = self._adapter.parse_output(process, root_domain=domain)
+        try:
+            observations = self._adapter.parse_output(process, root_domain=domain)
+            parse_error = None
+        except ValueError as exc:
+            observations = ()
+            parse_error = str(exc)
         return SubfinderExecutionResult(
             preflight_decision=decision,
             process=process,
             observations=observations,
+            parse_error=parse_error,
             task_id=task_id,
             tool_version=availability.version,
         )

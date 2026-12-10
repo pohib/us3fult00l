@@ -290,6 +290,11 @@ class TaskWorker:
                 content=result.process.stderr,
                 actor=self.config.worker_id,
             )
+        if result.parse_error is not None:
+            raise WorkerExecutionError(
+                "Subfinder output was retained, but JSONL parsing failed: "
+                + result.parse_error
+            )
         created = 0
         for observation in result.observations:
             await asyncio.to_thread(

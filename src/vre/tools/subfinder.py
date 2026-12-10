@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -109,7 +108,3 @@ class SubfinderAdapter:
             SubdomainObservation(hostname=host, sources=tuple(sorted(sources)))
             for host, sources in sorted(found.items())
         )
-
-    @staticmethod
-    def source_digest(process: ProcessResult) -> str:
-        return hashlib.sha256(process.stdout).hexdigest()
