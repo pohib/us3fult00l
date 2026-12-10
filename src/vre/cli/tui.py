@@ -534,6 +534,13 @@ _RU = {
     "Port selection (optional, e.g. 22,80,443 or 1-1024)": (
         "Порты (необязательно, например 22,80,443 или 1-1024)"
     ),
+    "Max retries (optional, 0–10)": "Максимум повторов (необязательно, 0–10)",
+    "Paranoid": "Параноидальный",
+    "Sneaky": "Скрытный",
+    "Polite": "Вежливый",
+    "Normal": "Обычный",
+    "Aggressive": "Агрессивный",
+    "Insane": "Максимальная скорость",
     "Top UDP · 100 common ports": "Основные UDP · 100 распространённых портов",
     "Target IP address": "IP-адрес цели", "Operator": "Оператор",
     "Create Nmap Task": "Создать задачу Nmap",
