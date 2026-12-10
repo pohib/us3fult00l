@@ -543,9 +543,7 @@ _RU = {
         "Введите CREATE точно; задача не создана."
     ),
     "Nmap Task created": "Задача Nmap создана",
-    "Nmap Task blocked by Scope policy": (
-        "Задача Nmap заблокирована политикой Scope или воздействия"
-    ),
+    "Nmap Task blocked by Scope policy": "Задача Nmap заблокирована политикой Scope",
     "Nmap Task could not be created": "Не удалось создать задачу Nmap",
     "Select the Subfinder capability first.": "Сначала выберите возможность Subfinder.",
     "Domain and operator are required.": "Укажите домен и оператора.",

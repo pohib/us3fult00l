@@ -56,8 +56,8 @@ class WorkerExecutionError(RuntimeError):
 class TaskWorker:
     """Claim, execute, persist, and finalize supported background tasks.
 
-    This worker supports bounded Nmap quick_tcp, top_tcp, and top_udp discovery
-    profiles plus separately authorized TCP service detection. Tasks for
+    This worker supports Nmap discovery/service detection and Subfinder passive
+    subdomain collection through concrete executable adapters. Tasks for
     unsupported tool IDs are left queued for a future adapter rather than
     being consumed, failed, or executed through shell commands.
     """

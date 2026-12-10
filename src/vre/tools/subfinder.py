@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 
 from vre.core.assets import normalize_asset_value
@@ -47,7 +48,13 @@ class SubfinderAdapter:
 
     @staticmethod
     def normalize_target(target: str) -> str:
-        return normalize_asset_value("domain", target)
+        normalized = normalize_asset_value("domain", target)
+        label_pattern = re.compile(
+            r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+        )
+        if any(not label_pattern.fullmatch(label) for label in normalized.split(".")):
+            raise ValueError("Subfinder target must be a valid DNS domain.")
+        return normalized
 
     def build_command(
         self,

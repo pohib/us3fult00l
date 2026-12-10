@@ -313,8 +313,8 @@ def test_worker_executes_subfinder_and_persists_domain_observations(monkeypatch)
     assert completed.result["observations"] == 1
     assets = list_assets(engagement.engagement_id)
     assert any(
-        item["asset_type"] == "domain"
-        and item["canonical_value"] == "api.example.com"
+        item["asset"].asset_type == "domain"
+        and item["asset"].canonical_value == "api.example.com"
         for item in assets
     )
     artifacts = list_task_artifacts(task.task_id)
