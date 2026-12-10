@@ -1609,8 +1609,13 @@ class OperatorWorkspaceApp(App[None]):
         )
         from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
         from vre.poc_engine import (
-            add_poc_revision, create_poc, get_poc, get_poc_revision,
-            list_poc_revisions, list_pocs, validate_poc,
+            add_poc_revision,
+            create_poc,
+            get_poc,
+            get_poc_revision,
+            list_poc_revisions,
+            list_pocs,
+            validate_poc,
         )
         from vre.storage import (
             add_asset_observation,
