@@ -139,9 +139,11 @@ BUILTIN_TOOL_CAPABILITIES = (
         integration_level="command_guidance",
         execution_adapter=True,
         notes=(
-            "APTT can execute the bounded quick_tcp and authorized service-detection "
-            "profiles through its Worker, and can suggest follow-up commands and import "
-            "scan output. Other Nmap profiles are not implemented."
+            "The adapter builds quick_tcp, top_tcp (top 1000 TCP ports), and top_udp "
+            "(top 100 UDP ports) discovery commands, plus bounded explicit-port service "
+            "detection. The Worker dispatch path currently executes quick_tcp and "
+            "authorized service-detection tasks only; the top-port profiles are not "
+            "yet exposed to task dispatch."
         ),
     ),
     ToolCapability(

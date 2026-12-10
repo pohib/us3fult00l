@@ -82,23 +82,28 @@ class NmapAdapter:
         self, *, target: str, options: dict[str, str], executable_path: str | None = None
     ) -> ToolCommand:
         profile = options.get("profile", "quick_tcp")
-        if profile != "quick_tcp":
-            raise ValueError("Only the bounded quick_tcp profile is currently supported.")
+        profile_args = {
+            "quick_tcp": ("-sT", "-T2", "-F"),
+            "top_tcp": ("-sT", "-T2", "--top-ports", "1000"),
+            "top_udp": ("-sU", "-T2", "--top-ports", "100"),
+        }
+        if profile not in profile_args:
+            raise ValueError(
+                "Supported Nmap discovery profiles are quick_tcp, top_tcp, and top_udp."
+            )
         normalized_target = self.normalize_target(target)
         try:
             ipaddress.ip_address(normalized_target)
         except ValueError as exc:
             raise ValueError(
-                "Nmap quick_tcp requires a literal IP address; hostname/CIDR "
+                f"Nmap {profile} requires a literal IP address; hostname/CIDR "
                 "execution is unavailable until DNS and network ranges are Scope-bound."
             ) from exc
         return ToolCommand(
             executable=executable_path or self.binary_name,
             target=normalized_target,
             args=(
-                "-sT",
-                "-T2",
-                "-F",
+                *profile_args[profile],
                 "-oX",
                 "-",
                 "--reason",

@@ -24,6 +24,29 @@ def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("profile", "expected_args"),
+    [
+        ("quick_tcp", ("-sT", "-T2", "-F")),
+        ("top_tcp", ("-sT", "-T2", "--top-ports", "1000")),
+        ("top_udp", ("-sU", "-T2", "--top-ports", "100")),
+    ],
+)
+def test_nmap_adapter_builds_supported_discovery_profiles(profile, expected_args) -> None:
+    command = NmapAdapter().build_command(
+        target="192.0.2.10",
+        options={"profile": profile},
+    )
+
+    assert command.args == (
+        *expected_args,
+        "-oX",
+        "-",
+        "--reason",
+        "192.0.2.10",
+    )
+
+
 def test_nmap_adapter_normalizes_ipv6_and_cidr_but_only_executes_single_ips() -> None:
     adapter = NmapAdapter()
 
