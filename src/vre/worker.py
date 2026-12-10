@@ -474,6 +474,7 @@ class TaskWorker:
                     third_party=third_party,
                     task_id=task.task_id,
                     attempt=task.attempt,
+                    resolved_targets=result.resolved_targets,
                 )
             except ExecutionError as exc:
                 result.parsed.warnings.append(

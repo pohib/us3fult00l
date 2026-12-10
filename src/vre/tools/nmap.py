@@ -217,16 +217,41 @@ class NmapAdapter:
         *,
         target: str,
         ports: tuple[int, ...] | list[int],
+        resolved_targets: str | None = None,
         executable_path: str | None = None,
     ) -> ToolCommand:
         """Build a TCP version-detection command for authorized open ports."""
         normalized_target = self.normalize_target(target)
+        target_argument = normalized_target
         try:
-            ipaddress.ip_address(normalized_target)
+            ipaddress.ip_network(normalized_target, strict=False)
         except ValueError as exc:
-            raise ValueError(
-                "Nmap service detection requires a literal IP address."
-            ) from exc
+            if resolved_targets is None:
+                raise ValueError(
+                    "Nmap service detection requires pinned IP addresses for hostnames."
+                ) from exc
+        else:
+            if resolved_targets is not None:
+                raise ValueError(
+                    "Resolved target addresses are only valid for DNS hostnames."
+                )
+        if resolved_targets is not None:
+            if not isinstance(resolved_targets, str) or not resolved_targets:
+                raise ValueError("Resolved Nmap targets must be a non-empty IP list.")
+            addresses = resolved_targets.split(",")
+            if len(addresses) > 256:
+                raise ValueError("Nmap hostname resolution returned more than 256 addresses.")
+            normalized_addresses = []
+            for address in addresses:
+                try:
+                    normalized_addresses.append(str(ipaddress.ip_address(address)))
+                except ValueError as exc:
+                    raise ValueError(
+                        "Resolved Nmap targets must contain only IP addresses."
+                    ) from exc
+            if len(set(normalized_addresses)) != len(normalized_addresses):
+                raise ValueError("Resolved Nmap target addresses must be unique.")
+            target_argument = ",".join(normalized_addresses)
         if not ports or len(ports) > 65535:
             raise ValueError("Service detection requires between 1 and 65535 ports.")
         if any(
@@ -251,7 +276,7 @@ class NmapAdapter:
                 "-oX",
                 "-",
                 "--reason",
-                normalized_target,
+                target_argument,
             ),
         )
 

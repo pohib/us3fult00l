@@ -393,3 +393,55 @@ def test_quick_tcp_wrapper_forwards_custom_scan_options(monkeypatch) -> None:
     assert captured["ports"] == "22,443"
     assert captured["timing"] == "T4"
     assert captured["retries"] == "3"
+
+
+def test_service_detection_reuses_pinned_hostname_addresses(monkeypatch) -> None:
+    adapter = NmapAdapter()
+
+    async def detect():
+        return ToolAvailability(
+            tool_id="nmap", available=True, executable_path="/usr/bin/nmap",
+            version="7.99", version_supported=True, reason="detected",
+        )
+
+    monkeypatch.setattr(adapter, "detect", detect)
+    recorded = []
+
+    def record_decision(request, *, created_by, task_id):
+        recorded.append(request)
+        return SimpleNamespace(
+            allowed=True, decision_id=f"scope-{request.port}", reason="authorized"
+        )
+
+    monkeypatch.setattr("vre.tools.execution.record_scope_decision", record_decision)
+    now = datetime.now(UTC)
+    process_result = ProcessResult(
+        exit_code=0, stdout=b"<nmaprun><host /></nmaprun>", stderr=b"",
+        started_at=now, finished_at=now + timedelta(milliseconds=1),
+        duration_seconds=0.001,
+    )
+
+    class FakeExecutor:
+        async def execute(self, command, *, context):
+            assert command.args[-1] == "192.0.2.20,2001:db8::20"
+            assert context.target == "scanner.example.test"
+            return process_result
+
+    monkeypatch.setattr(
+        "vre.tools.execution.SubprocessExecutor",
+        lambda *args, **kwargs: FakeExecutor(),
+    )
+    service = NmapExecutionService(actor="profile-test", gate=object(), adapter=adapter)
+    result = asyncio.run(
+        service.run_service_detection(
+            engagement_id="12345678-1234-5678-1234-567812345678",
+            target="scanner.example.test",
+            ports=(443,),
+            third_party=False,
+            task_id="12345678-1234-5678-1234-567812345679",
+            resolved_targets=("192.0.2.20", "2001:db8::20"),
+        )
+    )
+
+    assert result.process is process_result
+    assert recorded[0].target == "scanner.example.test"

@@ -272,6 +272,7 @@ class NmapExecutionService:
         third_party: bool | None,
         task_id: str,
         attempt: int = 1,
+        resolved_targets: tuple[str, ...] = (),
     ) -> NmapServiceDetectionResult:
         """Fingerprint only discovered ports with independent Scope checks.
 
@@ -285,11 +286,40 @@ class NmapExecutionService:
             raise ValueError("Nmap task attempt must be between 1 and 10.")
         normalized_target = self._adapter.normalize_target(target)
         try:
-            ipaddress.ip_address(normalized_target)
-        except ValueError as exc:
-            raise ExecutionDenied(
-                "Nmap service detection requires a literal IP address."
-            ) from exc
+            ipaddress.ip_network(normalized_target, strict=False)
+            is_hostname = False
+        except ValueError:
+            is_hostname = True
+        if is_hostname and not resolved_targets:
+            try:
+                records = await asyncio.to_thread(
+                    socket.getaddrinfo,
+                    normalized_target,
+                    None,
+                    socket.AF_UNSPEC,
+                    socket.SOCK_STREAM,
+                )
+            except OSError as exc:
+                raise ExecutionDenied(
+                    f"Could not resolve Nmap target hostname {normalized_target!r}: {exc}"
+                ) from exc
+            addresses = set()
+            for record in records:
+                try:
+                    addresses.add(str(ipaddress.ip_address(record[4][0])))
+                except ValueError:
+                    continue
+            if not addresses:
+                raise ExecutionDenied(
+                    f"Nmap target hostname {normalized_target!r} has no usable IP addresses."
+                )
+            if len(addresses) > 256:
+                raise ExecutionDenied(
+                    "Nmap target hostname resolved to more than 256 IP addresses."
+                )
+            resolved_targets = tuple(sorted(addresses))
+        if not is_hostname and resolved_targets:
+            raise ValueError("Resolved addresses can only be used with DNS hostname targets.")
         if not ports or len(ports) > 65535:
             raise ValueError("Service detection requires between 1 and 65535 ports.")
         if any(
@@ -349,6 +379,7 @@ class NmapExecutionService:
         command = self._adapter.build_service_detection_command(
             target=normalized_target,
             ports=tuple(allowed_ports),
+            resolved_targets=",".join(resolved_targets) if resolved_targets else None,
             executable_path=availability.executable_path,
         )
         contexts = tuple(

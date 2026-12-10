@@ -299,9 +299,18 @@ def test_nmap_adapter_rejects_invalid_service_detection_ports(ports) -> None:
         )
 
 
-def test_nmap_adapter_service_detection_rejects_hostname_target() -> None:
-    with pytest.raises(ValueError, match="literal IP address"):
-        NmapAdapter().build_service_detection_command(
-            target="scanner.example.test",
-            ports=(443,),
-        )
+def test_nmap_adapter_service_detection_pins_hostname_targets() -> None:
+    command = NmapAdapter().build_service_detection_command(
+        target="scanner.example.test",
+        ports=(443,),
+        resolved_targets="192.0.2.10,2001:db8::10",
+    )
+    assert command.args[-1] == "192.0.2.10,2001:db8::10"
+
+
+def test_nmap_adapter_service_detection_accepts_cidr_targets() -> None:
+    command = NmapAdapter().build_service_detection_command(
+        target="192.0.2.0/24",
+        ports=(443,),
+    )
+    assert command.args[-1] == "192.0.2.0/24"

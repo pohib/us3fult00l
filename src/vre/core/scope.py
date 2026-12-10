@@ -307,7 +307,7 @@ def evaluate_scope(policy: ScopePolicy, request: ScopeRequest) -> ScopeDecision:
         is_network_target = target_network.prefixlen < target_network.max_prefixlen
     except ValueError:
         is_network_target = False
-    if is_network_target and any(
+    if request.port is None and is_network_target and any(
         rule.ports for rule in (*policy.inclusions, *policy.exclusions)
     ):
         return decision(
