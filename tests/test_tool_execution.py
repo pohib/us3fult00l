@@ -222,7 +222,9 @@ def test_nmap_execution_service_requires_detected_binary_before_scope(monkeypatc
 
 
 
-def test_nmap_execution_service_persists_hostname_scope_decision_before_resolution(monkeypatch) -> None:
+def test_nmap_execution_service_persists_hostname_scope_decision(
+    monkeypatch,
+) -> None:
     recorded = []
 
     async def available(self):
