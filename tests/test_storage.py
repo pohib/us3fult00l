@@ -2274,6 +2274,7 @@ def test_scanner_report_source_artifact_is_retained_and_engagement_scoped() -> N
 
 
 def test_report_import_persists_network_and_mobile_cwe_hypotheses() -> None:
+    from vre.core.findings import stable_finding_id
     from vre.storage import get_engagement_cwe_hypotheses
 
     project = create_project("Network and mobile CWE mapping")
@@ -2306,10 +2307,12 @@ def test_report_import_persists_network_and_mobile_cwe_hypotheses() -> None:
     )
     hypotheses = get_engagement_cwe_hypotheses(engagement.engagement_id)
     by_finding = {item.finding_id: item for item in hypotheses}
+    tls_finding_id = stable_finding_id(findings[0])
+    android_finding_id = stable_finding_id(findings[1])
 
-    assert set(by_finding) == {"tls-verify-0001", "android-export-0001"}
-    assert by_finding["tls-verify-0001"].cwe_id == "CWE-295"
-    assert by_finding["android-export-0001"].cwe_id == "CWE-926"
+    assert set(by_finding) == {tls_finding_id, android_finding_id}
+    assert by_finding[tls_finding_id].cwe_id == "CWE-295"
+    assert by_finding[android_finding_id].cwe_id == "CWE-926"
     assert all(item.mapping_source == "deterministic" for item in hypotheses)
     assert all(item.status == "proposed" and item.confidence == "low" for item in hypotheses)
     assert all(item.evidence_refs == [
