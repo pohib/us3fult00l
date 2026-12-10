@@ -97,15 +97,26 @@ def test_planner_campaign_refresh_shows_operation_candidates(tmp_path) -> None:
     context = _ContextService({"campaign-project": project})
     context.project = project
     context.engagement = engagement
+    resolver_arguments = {}
     app = OperatorWorkspaceApp(
         context_service=context,
         preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        operation_evidence_resolver=lambda engagement_id, sources, **loaders: (
+            resolver_arguments.update(
+                engagement_id=engagement_id, sources=sources, loaders=loaders
+            ) or {}
+        ),
         operation_reviewed_evidence_loader=lambda _engagement_id: {},
     )
+
     async def scenario() -> None:
         async with app.run_test(size=(140, 60)) as pilot:
             await pilot.click("#nav-planner")
             await pilot.pause()
+            app.query_one("#planner-input-0", Input).value = "192.0.2.10"
+            app.query_one("#planner-evidence-source", Select).value = (
+                "network_report_artifact:42"
+            )
             await pilot.click("#planner-campaign-refresh")
             await pilot.pause()
             rendered = str(
@@ -114,6 +125,9 @@ def test_planner_campaign_refresh_shows_operation_candidates(tmp_path) -> None:
             assert "Campaign operation refresh" in rendered
             assert "network.service_inventory" in rendered
             assert "does not save plans" in rendered
+            assert resolver_arguments["engagement_id"] == "campaign-engagement"
+            assert resolver_arguments["sources"][0]["target"] == "192.0.2.10"
+            assert callable(resolver_arguments["loaders"]["load_network_report"])
     asyncio.run(scenario())
 
 
