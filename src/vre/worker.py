@@ -53,9 +53,10 @@ class WorkerExecutionError(RuntimeError):
 class TaskWorker:
     """Claim, execute, persist, and finalize supported background tasks.
 
-    This first worker supports only the implemented Nmap quick_tcp adapter.
-    Tasks for unsupported tool IDs are left queued for a future adapter rather
-    than being consumed, failed, or executed through shell commands.
+    This worker supports bounded Nmap quick_tcp, top_tcp, and top_udp discovery
+    profiles plus separately authorized TCP service detection. Tasks for
+    unsupported tool IDs are left queued for a future adapter rather than
+    being consumed, failed, or executed through shell commands.
     """
 
     def __init__(self, config: WorkerConfig) -> None:
