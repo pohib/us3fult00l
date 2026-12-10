@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from vre.tools.adapter import ToolAdapter, ToolAvailability
-from vre.tools.nmap import NmapAdapter\nfrom vre.tools.subfinder import SubfinderAdapter
+from vre.tools.nmap import NmapAdapter
+from vre.tools.subfinder import SubfinderAdapter
 from vre.tools.registry import ToolCapabilityRegistry, create_default_tool_registry
 
 
