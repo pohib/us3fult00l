@@ -1528,3 +1528,13 @@ current profile remains visible as `profile_incompatible`; it is not presented
 as ready and is not silently discarded. Operator selection and normal planning
 gates remain mandatory, and recommendations still create no Tasks or execute
 tools.
+
+
+## 2026-12-11 executable Worker capability contract
+
+The tool capability registry now owns the explicit list of tools with concrete
+Worker execution adapters. Worker queue claiming uses that same declaration,
+and regression tests assert that every advertised executable adapter is
+claimable and that no catalog-only/import-only tool is dispatched accidentally.
+Adding a future adapter therefore requires updating the executable capability
+contract and its dispatch/tests together; unsupported tasks remain queued.

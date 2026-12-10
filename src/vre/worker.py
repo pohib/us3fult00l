@@ -28,6 +28,7 @@ from vre.tools.adapter import ExecutionError, ExecutionLimits
 from vre.tools.execution import ExecutionDenied, NmapExecutionService
 from vre.tools.scope_gate import PersistentScopeExecutionGate
 from vre.tools.subfinder_execution import SubfinderExecutionService
+from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,7 @@ class TaskWorker:
         self, *, engagement_id: str | None = None
     ) -> TaskRecord | None:
         """Claim only tasks backed by an executable Worker adapter."""
-        for tool_id in ("nmap", "subfinder"):
+        for tool_id in EXECUTABLE_WORKER_TOOL_IDS:
             task = await asyncio.to_thread(
                 claim_next_task,
                 worker_id=self.config.worker_id,
@@ -329,7 +330,7 @@ class TaskWorker:
         """Dispatch only to the explicitly implemented adapter for this task."""
         if task.tool_id == "subfinder":
             return await self._execute_subfinder_task(task)
-        if task.tool_id != "nmap":
+        if task.tool_id != "nmap" or task.tool_id not in EXECUTABLE_WORKER_TOOL_IDS:
             raise WorkerExecutionError(
                 f"No executable adapter is registered for tool {task.tool_id!r}."
             )

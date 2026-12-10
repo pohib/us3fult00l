@@ -37,6 +37,9 @@ ToolAction = Literal[
 ToolPlatform = Literal["kali", "linux", "macos", "windows"]
 IntegrationLevel = Literal["catalog_only", "command_guidance", "import_only"]
 
+# Keep Worker dispatch and advertised executable adapters in one explicit contract.
+EXECUTABLE_WORKER_TOOL_IDS = ("nmap", "subfinder")
+
 
 class ToolCapability(
         BaseModel,

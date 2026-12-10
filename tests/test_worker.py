@@ -974,3 +974,20 @@ def test_worker_keeps_discovery_report_when_service_detection_is_denied(monkeypa
     artifact_names = {item["name"] for item in list_task_artifacts(task.task_id)}
     assert f"nmap-{task.task_id}-attempt-1.xml" in artifact_names
     assert f"aptt-report-{task.task_id}-attempt-1.json" in artifact_names
+
+
+
+def test_worker_claims_only_registry_declared_executable_tool_ids(monkeypatch) -> None:
+    from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
+
+    claimed_tools: list[str] = []
+
+    def claim(**kwargs):
+        claimed_tools.append(kwargs["tool_id"])
+        return None
+
+    monkeypatch.setattr("vre.worker.claim_next_task", claim)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-capability-contract"))
+
+    assert asyncio.run(worker._claim_next_supported_task()) is None
+    assert tuple(claimed_tools) == EXECUTABLE_WORKER_TOOL_IDS

@@ -159,3 +159,16 @@ def test_macos_is_supported_as_a_target_domain_and_platform() -> None:
     assert "macos" in osquery.domains
     assert "macos" in osquery.supported_platforms
     assert registry.list(domain="macos")
+
+
+
+def test_executable_capability_contract_matches_worker_dispatch_registry() -> None:
+    from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
+
+    registry = create_default_tool_registry()
+    advertised = {
+        item.tool_id for item in registry.list() if item.execution_adapter
+    }
+
+    assert advertised == set(EXECUTABLE_WORKER_TOOL_IDS)
+    assert set(EXECUTABLE_WORKER_TOOL_IDS) == {"nmap", "subfinder"}
