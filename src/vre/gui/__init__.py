@@ -1,1 +1,0 @@
-"""APTT native desktop interface."""

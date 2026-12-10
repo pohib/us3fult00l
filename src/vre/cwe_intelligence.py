@@ -453,10 +453,10 @@ _RULES = (
         "Improper Privilege Management",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bcluster[- ]admin (?:role )?binding\\b", re.I),
-            re.compile(r"\\b(?:wildcard|\\*) (?:verbs?|resources?|permissions?)\\b", re.I),
-            re.compile(r"\\ball verbs and resources\\b", re.I),
-            re.compile(r"\\boverly permissive (?:iam|rbac) (?:role|policy)\\b", re.I),
+            re.compile(r"\bcluster[- ]admin (?:role )?binding\b", re.I),
+            re.compile(r"\b(?:wildcard|\*) (?:verbs?|resources?|permissions?)\b", re.I),
+            re.compile(r"\ball verbs and resources\b", re.I),
+            re.compile(r"\boverly permissive (?:iam|rbac) (?:role|policy)\b", re.I),
         ),
         (
             "the effective principal and complete role/policy binding chain",
@@ -472,10 +472,10 @@ _RULES = (
         "Incorrect Permission Assignment for Critical Resource",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bpublicly writable (?:cloud )?(?:storage )?bucket\\b", re.I),
-            re.compile(r"\\bworld[- ]writable (?:cloud )?storage\\b", re.I),
-            re.compile(r"\\banonymous write access to (?:the )?(?:bucket|object storage)\\b", re.I),
-            re.compile(r"\\bpublic write access to (?:the )?(?:bucket|object storage)\\b", re.I),
+            re.compile(r"\bpublicly writable (?:cloud )?(?:storage )?bucket\b", re.I),
+            re.compile(r"\bworld[- ]writable (?:cloud )?storage\b", re.I),
+            re.compile(r"\banonymous write access to (?:the )?(?:bucket|object storage)\b", re.I),
+            re.compile(r"\bpublic write access to (?:the )?(?:bucket|object storage)\b", re.I),
         ),
         (
             "the affected storage resource and its intended access classification",
