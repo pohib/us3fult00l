@@ -1248,7 +1248,7 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
     )
     assert events.status_code == 200
     assert [event["to_status"] for event in events.json()["events"]] == [
-        "proposed", "needs_evidence", "validated", "needs_evidence"
+        "proposed", "needs_evidence", "validated", "validated", "needs_evidence"
     ]
     assert any(
         event["from_status"] == event["to_status"] == "validated"

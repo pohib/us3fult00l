@@ -4792,7 +4792,8 @@ def update_cwe_hypothesis(
         for values in (
             evidence_refs, missing_evidence, validation_guidance,
             *(values for values in (
-                affected_assets, preconditions, alternative_explanations
+                affected_assets, preconditions, alternative_explanations,
+                contradictory_evidence_refs,
             ) if values is not None),
         )
     ):
@@ -4844,6 +4845,10 @@ def update_cwe_hypothesis(
             if contradictory_evidence_refs is not None
             else previous_contradictory_refs
         )
+        if status == "validated" and next_contradictory_refs:
+            raise ValueError(
+                "A CWE hypothesis with unresolved contradictory evidence cannot be validated."
+            )
         if set(evidence_refs) & set(next_contradictory_refs):
             raise ValueError("Supporting and contradictory CWE evidence references must be distinct.")
         if next_contradictory_refs:
