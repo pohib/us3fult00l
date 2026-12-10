@@ -231,3 +231,28 @@ def test_network_appliance_domain_is_classified_from_source() -> None:
 
     assert classify_cwe_domain("CWE-798", "router_audit") == "network_appliance"
     assert classify_cwe_domain("CWE-798", "firewall_inventory") == "network_appliance"
+
+
+def test_cwe_hypothesis_uses_general_domain_for_cross_domain_evidence() -> None:
+    hypotheses = infer_cwe_hypotheses([
+        Finding(
+            source="router_audit",
+            finding_id="router-credential-0001",
+            title="Default credentials for the router",
+            host="192.0.2.140",
+        ),
+        Finding(
+            source="firmware_audit",
+            finding_id="firmware-credential-0001",
+            title="Default credentials for the router firmware",
+            host="192.0.2.141",
+        ),
+    ])
+
+    hypothesis = next(item for item in hypotheses if item.cwe_id == "CWE-798")
+    assert hypothesis.domain == "general"
+    assert "indicator may be informational" in " ".join(
+        hypothesis.alternative_explanations
+    )
+    assert len(hypothesis.evidence_provenance) == 2
+\n

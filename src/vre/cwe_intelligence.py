@@ -955,11 +955,14 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
                 {
                     "rule": rule,
                     "provenance": [],
-                    "domain": classify_cwe_domain(rule.cwe_id, finding.source),
+                    "domains": {classify_cwe_domain(rule.cwe_id, finding.source)},
                 },
             )
             provenance = entry["provenance"]
+            domains = entry["domains"]
             assert isinstance(provenance, list)
+            assert isinstance(domains, set)
+            domains.add(classify_cwe_domain(rule.cwe_id, finding.source))
             details = [f"source={finding.source}"]
             if finding.finding_id:
                 details.append(f"finding_id={finding.finding_id}")
@@ -979,10 +982,14 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
         entry = candidates[cwe_id]
         rule = entry["rule"]
         provenance = entry["provenance"]
-        domain = entry["domain"]
+        domains = entry["domains"]
         assert isinstance(rule, _Rule)
         assert isinstance(provenance, list)
-        assert isinstance(domain, str)
+        assert isinstance(domains, set)
+        # A single CWE can be reported by scanners from different assessment
+        # domains. Do not let whichever finding happened to arrive first decide
+        # the domain for the entire aggregated hypothesis.
+        domain = next(iter(domains)) if len(domains) == 1 else "general"
         hypotheses.append(
             CweHypothesis(
                 rule.cwe_id, rule.label, rule.kb_ref, rule.missing, rule.guidance,
