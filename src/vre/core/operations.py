@@ -261,9 +261,6 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         expected_evidence=("kubernetes.workload_snapshots",),
         summary="Normalize operator-supplied snapshots; no cluster polling is initiated.",
     ),
-)
-
-
 
     # Post-reconnaissance workflow operations. These are evidence-driven
     # analysis/research steps; they do not execute exploits or alter targets.
