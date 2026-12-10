@@ -1341,3 +1341,10 @@ Added `aptt context show`, `aptt context use --project-id ... [--engagement-id .
 ## Shared application workspace context service — implementation added, CI pending (2026-12-07)
 
 Added `vre.application.context_store` and `vre.application.context.WorkspaceContextService`. Both interactive workspace restoration/persistence and `aptt context show/use/clear` now use the same application service. The service validates Project and Engagement ownership and repairs stale persisted Engagement references. Regression coverage added for selection/restoration, stale Engagement repair, and missing Project rejection. CLI compatibility exports remain in place. CI is pending; this is an interface foundation, not a GUI milestone or Core readiness increase.
+
+## 2026-12-10 CWE cross-domain aggregation
+
+- Deterministic CWE inference now aggregates the assessment domains represented by every finding contributing to a CWE candidate instead of inheriting the domain from the first matching finding.
+- A candidate retains a specific domain only when all contributing findings resolve to that same domain. Mixed-domain or generic-source evidence falls back to the neutral `general` domain and its conservative alternative explanations; the individual source/finding provenance entries remain intact.
+- Regression tests cover mixed-domain evidence, reversed finding order (same result and provenance set), and preservation of a specific domain when multiple findings share that domain.
+- This prevents order-dependent domain labels and avoids applying domain-specific assumptions to aggregated evidence from unrelated assessment areas. It does not confirm the weakness or close the broader CWE Intelligence roadmap.
