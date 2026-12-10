@@ -438,3 +438,52 @@ def test_post_access_evidence_is_bound_to_session_context() -> None:
     assert {
         item["key"] for item in plan["missing_prerequisites"]
     } == {"access.session_observations"}
+
+
+
+def test_campaign_refresh_re_evaluates_operations_against_verified_context() -> None:
+    from vre.core.operations import build_campaign_operation_candidates
+
+    engagement = {
+        "engagement_id": "engagement-campaign-refresh",
+        "assessment_profile": "gray_box",
+        "execution_impact_profile": "passive",
+        "operating_mode": "assisted",
+        "scope_mode": "unscoped",
+    }
+    inputs = {
+        "internal.environment_review": {"session_ref": "session-a"},
+    }
+    verified = {
+        "access.session_observations": {
+            "integrity_verified": True,
+            "sources": [{"session_ref": "session-a"}],
+        },
+    }
+    refreshed = build_campaign_operation_candidates(
+        engagement=engagement,
+        inputs_by_operation=inputs,
+        verified_evidence=verified,
+    )
+    selected = next(
+        item for item in refreshed["candidates"]
+        if item["operation_id"] == "internal.environment_review"
+    )
+    assert selected["status"] == "ready_for_analysis"
+    assert "internal.environment_review" in refreshed["ready_operations"]
+    assert refreshed["automatic_task_creation"] is False
+    assert refreshed["automatic_execution"] is False
+
+    untrusted = build_campaign_operation_candidates(
+        engagement=engagement,
+        inputs_by_operation=inputs,
+        evidence=["access.session_observations"],
+    )
+    selected_untrusted = next(
+        item for item in untrusted["candidates"]
+        if item["operation_id"] == "internal.environment_review"
+    )
+    assert selected_untrusted["status"] == "needs_prerequisites"
+    assert {
+        item["key"] for item in selected_untrusted["missing_prerequisites"]
+    } == {"access.session_observations"}
