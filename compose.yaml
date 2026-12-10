@@ -63,6 +63,7 @@ services:
       dockerfile: Dockerfile
       args:
         APTT_INSTALL_NMAP: "1"
+        APTT_INSTALL_SUBFINDER: "1"
     environment:
       APTT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aptt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aptt}
       APTT_WORKER_ID: ${APTT_WORKER_ID:-}
@@ -81,6 +82,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        APTT_INSTALL_SUBFINDER: "1"
     profiles: ["cli"]
     environment:
       APTT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aptt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aptt}
