@@ -4090,3 +4090,95 @@ def test_engagement_cwe_correlations_are_asset_scoped_and_never_validate() -> No
         item["operation_id"] for item in cwe_action["operation_candidates"]
     ] == ["vulnerability.finding_review"]
     assert cwe_action["operation_candidates"][0]["status"] == "needs_prerequisites"
+
+
+
+def test_engagement_follow_up_plan_includes_httpx_asset_relationship_context(
+    monkeypatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from vre.storage import (
+        add_asset_observation,
+        add_asset_relationship,
+        create_engagement,
+        create_project,
+    )
+
+    project = create_project("HTTPX Planner relationship integration")
+    engagement = create_engagement(
+        project.project_id,
+        "HTTPX Planner relationship integration",
+        scope_mode="unscoped",
+    )
+    ip_asset, _ = add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.160",
+        source="httpx",
+        source_ref="httpx-task-artifact",
+        confidence="unverified",
+        created_by="api-test",
+    )
+    url_asset, _ = add_asset_observation(
+        engagement.engagement_id,
+        "url",
+        "https://api.example.test/v1/items",
+        source="httpx",
+        source_ref="httpx-task-artifact",
+        confidence="unverified",
+        created_by="api-test",
+    )
+    add_asset_relationship(
+        engagement.engagement_id,
+        ip_asset.asset_id,
+        url_asset.asset_id,
+        "serves_application",
+        source="httpx",
+        source_ref="httpx-task-artifact",
+        confidence="unverified",
+        evidence={
+            "endpoint_ip": "192.0.2.160",
+            "requested_url": "https://api.example.test/v1/items",
+            "http_status": 200,
+            "inference": False,
+        },
+        created_by="api-test",
+    )
+    monkeypatch.setattr(
+        "vre.api.app.correlate_cwe_evidence",
+        lambda findings: [SimpleNamespace(
+            cwe_id="CWE-89",
+            asset_key="api.example.test:443/v1/items",
+            finding_ids=["finding-httpx-context"],
+            sources=["nuclei"],
+            independent_source_count=1,
+        )],
+    )
+
+    response = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/follow-up-plan"
+    )
+    assert response.status_code == 200
+    action = response.json()["cwe_follow_up_actions"][0]
+    resolution = action["asset_resolution"]
+    assert resolution["status"] == "resolved"
+    assert resolution["asset"]["asset_id"] == url_asset.asset_id
+    assert resolution["target_binding"] is False
+    assert resolution["related_assets"] == [{
+        "asset_id": ip_asset.asset_id,
+        "asset_type": "ip_address",
+        "canonical_value": "192.0.2.160",
+        "role": "serving_endpoint",
+        "relationship_type": "serves_application",
+        "confidence": "unverified",
+        "source": "httpx",
+        "source_ref": "httpx-task-artifact",
+        "evidence": {
+            "endpoint_ip": "192.0.2.160",
+            "requested_url": "https://api.example.test/v1/items",
+            "http_status": 200,
+            "inference": False,
+        },
+    }]
+    assert action["confirmation_status"] == "not_confirmed"

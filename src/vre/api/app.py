@@ -1032,6 +1032,18 @@ def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
             }
             for item in list_assets(engagement_id)
         ],
+        asset_relationships=[
+            {
+                "source_asset_id": item.source_asset_id,
+                "target_asset_id": item.target_asset_id,
+                "relationship_type": item.relationship_type,
+                "confidence": item.confidence,
+                "source": item.source,
+                "source_ref": item.source_ref,
+                "evidence": item.evidence,
+            }
+            for item in list_asset_relationships(engagement_id)
+        ],
     )
 
 
