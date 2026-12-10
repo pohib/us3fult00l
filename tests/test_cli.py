@@ -41,7 +41,7 @@ def test_cli_core_operation_registry_and_selected_operation_plan(capsys, monkeyp
     )
     monkeypatch.setattr(
         "vre.main.resolve_core_evidence_sources",
-        lambda engagement_id, sources, load_kubernetes_analysis: {
+        lambda engagement_id, sources, **loaders: {
             "kubernetes.inventory": {
                 "resolver": "test",
                 "sources": [{"source_id": "analysis-cli", "cluster_id": "cluster-cli"}],
