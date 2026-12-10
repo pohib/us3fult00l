@@ -474,11 +474,11 @@ _RULES = (
         "Use of a Broken or Risky Cryptographic Algorithm",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\bwep encryption enabled\\b", re.I),
-            re.compile(r"\\b(?:ssl|tls) (?:1\\.0|1\\.1|sslv3) enabled\\b", re.I),
-            re.compile(r"\\b(?:rc4|des|3des) cipher(?: suite)? enabled\\b", re.I),
-            re.compile(r"\\bwpa(?:2)? with tkip\\b", re.I),
-            re.compile(r"\\bbluetooth uses legacy pairing encryption\\b", re.I),
+            re.compile(r"\bwep encryption enabled\b", re.I),
+            re.compile(r"\b(?:ssl|tls) (?:1\.0|1\.1|sslv3) enabled\b", re.I),
+            re.compile(r"\b(?:rc4|des|3des) cipher(?: suite)? enabled\b", re.I),
+            re.compile(r"\bwpa(?:2)? with tkip\b", re.I),
+            re.compile(r"\bbluetooth uses legacy pairing encryption\b", re.I),
         ),
         (
             "the negotiated protocol and cipher for the affected connection or radio link",
@@ -494,9 +494,9 @@ _RULES = (
         "Inadequate Encryption Strength",
         "aptt.cwe.selection-mapping",
         (
-            re.compile(r"\\b(?:rsa|dh|dsa) key (?:length|size) (?:is )?(?:below|less than)\\s*\d+", re.I),
-            re.compile(r"\\bweak (?:wireless )?encryption key length\\b", re.I),
-            re.compile(r"\\binsufficient key length for (?:the )?(?:tls|ssh|vpn|wireless) connection\\b", re.I),
+            re.compile(r"\b(?:rsa|dh|dsa) key (?:length|size) (?:is )?(?:below|less than)\s*\d+", re.I),
+            re.compile(r"\bweak (?:wireless )?encryption key length\b", re.I),
+            re.compile(r"\binsufficient key length for (?:the )?(?:tls|ssh|vpn|wireless) connection\b", re.I),
         ),
         (
             "the cryptographic key type, effective bit length, and affected use",
