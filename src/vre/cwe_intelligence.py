@@ -449,6 +449,95 @@ _RULES = (
     ),
 
     _Rule(
+        "CWE-295",
+        "Improper Certificate Validation",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bcertificate validation (?:is )?disabled\\b", re.I),
+            re.compile(r"\\b(?:tls|ssl) certificate verification disabled\\b", re.I),
+            re.compile(r"\\baccept(?:s|ing)? (?:all|any) (?:tls )?certificates\\b", re.I),
+            re.compile(r"\\bhostname verification (?:is )?disabled\\b", re.I),
+        ),
+        (
+            "the client or service performing the TLS connection",
+            "the certificate-chain and hostname-validation behavior on the actual connection path",
+            "a controlled invalid or mismatched certificate test showing the connection is accepted",
+        ),
+        "Trace the affected connection path and verify chain and hostname checks with "
+        "a controlled test certificate; a self-signed certificate in a test environment "
+        "alone does not establish missing validation.",
+    ),
+    _Rule(
+        "CWE-319",
+        "Cleartext Transmission of Sensitive Information",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bcredentials? transmitted in clear(?:text)?\\b", re.I),
+            re.compile(r"\\bpassword transmitted over http\\b", re.I),
+            re.compile(r"\\bcleartext (?:http|ftp|telnet|ldap) authentication\\b", re.I),
+            re.compile(r"\\bsensitive data sent over unencrypted (?:http|protocol|channel)\\b", re.I),
+        ),
+        (
+            "the sensitive data type and the client/server communication path",
+            "whether transport encryption is absent on the complete path, including proxies",
+            "a controlled capture showing sensitive data exposed on an untrusted network segment",
+        ),
+        "Use synthetic credentials and inspect only an authorized test segment; account "
+        "for TLS termination and protected downstream links before classifying exposure.",
+    ),
+    _Rule(
+        "CWE-521",
+        "Weak Password Requirements",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bweak password (?:policy|requirements?)\\b", re.I),
+            re.compile(r"\\bpassword (?:minimum )?length (?:is )?(?:less than|below)\\s*\d+", re.I),
+            re.compile(r"\\bpassword complexity (?:is )?not enforced\\b", re.I),
+            re.compile(r"\\bno password (?:length|complexity) requirements?\\b", re.I),
+        ),
+        (
+            "the effective password policy for the affected authentication realm",
+            "the actual registration, password-change, and federation enforcement paths",
+            "policy evidence or a controlled test account demonstrating weak values are accepted",
+        ),
+        "Inspect effective identity-provider and application policies, including "
+        "federated paths; do not infer weak password requirements from one test account.",
+    ),
+    _Rule(
+        "CWE-926",
+        "Improper Export of Android Application Components",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bexported android (?:activity|service|receiver|provider)\\b", re.I),
+            re.compile(r"\\bexported component without (?:a )?permission\\b", re.I),
+            re.compile(r"\\bandroid:exported\\s*=\\s*true\\b", re.I),
+        ),
+        (
+            "the exported component type, intent filters, and effective manifest after build merging",
+            "the component's permission and caller-identity enforcement",
+            "a controlled cross-application invocation showing an unintended operation or data exposure",
+        ),
+        "Inspect the merged manifest and component implementation, then test invocation "
+        "from a separate unprivileged application; exported=true is not automatically a vulnerability.",
+    ),
+    _Rule(
+        "CWE-939",
+        "Improper Authorization in Handler for Custom URL Scheme",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\\bcustom url scheme handler without authorization\\b", re.I),
+            re.compile(r"\\bdeep link (?:handler )?(?:bypasses|lacks) authorization\\b", re.I),
+            re.compile(r"\\bunauthorized (?:deep link|universal link) action\\b", re.I),
+        ),
+        (
+            "the registered scheme or deep-link route and the action it invokes",
+            "authentication and authorization checks performed by the destination handler",
+            "a controlled invocation by an unauthorized principal proving access to a protected action",
+        ),
+        "Trace the link through routing, authentication, and the final action handler; "
+        "a reachable deep link or unverified parameter alone is not proof of an authorization flaw.",
+    ),
+    _Rule(
         "CWE-269",
         "Improper Privilege Management",
         "aptt.cwe.selection-mapping",

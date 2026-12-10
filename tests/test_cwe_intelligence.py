@@ -55,3 +55,53 @@ def test_generic_kubernetes_or_public_bucket_wording_does_not_infer_cwe() -> Non
     )
 
     assert hypotheses == []
+
+
+def test_network_transport_weaknesses_require_specific_scanner_evidence() -> None:
+    certificate = _infer(
+        "TLS certificate verification disabled",
+        "Hostname verification is disabled for the outbound API client.",
+        source="network_scanner",
+    )
+    cleartext = _infer(
+        "Credentials transmitted in cleartext",
+        "Password transmitted over HTTP on the test endpoint.",
+        source="web_scanner",
+    )
+
+    assert [item.cwe_id for item in certificate] == ["CWE-295"]
+    assert [item.cwe_id for item in cleartext] == ["CWE-319"]
+    assert all(item.confidence == "low" for item in certificate + cleartext)
+
+
+def test_identity_and_mobile_weaknesses_keep_distinct_cwe_mappings() -> None:
+    password_policy = _infer(
+        "Weak password policy",
+        "Password complexity is not enforced by the identity realm.",
+        source="identity_scanner",
+    )
+    android = _infer(
+        "Exported Android activity without permission",
+        "The merged manifest declares android:exported=true.",
+        source="mobile_scanner",
+    )
+    deep_link = _infer(
+        "Deep link handler bypasses authorization",
+        "The custom URL scheme invokes a protected action without authorization.",
+        source="mobile_scanner",
+    )
+
+    assert [item.cwe_id for item in password_policy] == ["CWE-521"]
+    assert [item.cwe_id for item in android] == ["CWE-926"]
+    assert [item.cwe_id for item in deep_link] == ["CWE-939"]
+    assert all(item.confidence == "low" for group in (password_policy, android, deep_link) for item in group)
+
+
+def test_generic_tls_android_and_password_mentions_do_not_create_cwe_hypotheses() -> None:
+    hypotheses = _infer(
+        "TLS enabled; Android application detected",
+        "The application has a password field and a deep link.",
+        source="inventory",
+    )
+
+    assert hypotheses == []
