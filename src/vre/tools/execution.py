@@ -116,12 +116,14 @@ class NmapExecutionService:
         third_party: bool | None,
         task_id: str | None = None,
         attempt: int = 1,
+        scripts: str | None = None,
     ) -> NmapExecutionResult:
-        """Run one supported bounded discovery profile under current Scope policy."""
+        """Run one supported discovery, OS-detection, or NSE profile under Scope."""
         if not 1 <= attempt <= 10:
             raise ValueError("Nmap task attempt must be between 1 and 10.")
         if not isinstance(profile, str) or profile not in {
-            "quick_tcp", "top_tcp", "syn_tcp", "full_tcp", "top_udp"
+            "quick_tcp", "top_tcp", "syn_tcp", "full_tcp",
+            "os_detection", "nse", "top_udp"
         }:
             raise ValueError(f"Unsupported Nmap discovery profile: {profile!r}.")
         normalized_target = self._adapter.normalize_target(target)
@@ -163,7 +165,10 @@ class NmapExecutionService:
 
         command = self._adapter.build_command(
             target=normalized_target,
-            options={"profile": profile},
+            options={
+                "profile": profile,
+                **({"scripts": scripts} if scripts is not None else {}),
+            },
             executable_path=availability.executable_path,
         )
         context = ExecutionContext(

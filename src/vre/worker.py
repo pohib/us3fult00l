@@ -338,7 +338,8 @@ class TaskWorker:
             )
         profile = task.input.get("profile", "quick_tcp")
         if not isinstance(profile, str) or profile not in {
-            "quick_tcp", "top_tcp", "syn_tcp", "full_tcp", "top_udp"
+            "quick_tcp", "top_tcp", "syn_tcp", "full_tcp",
+            "os_detection", "nse", "top_udp"
         }:
             raise WorkerExecutionError(
                 f"Unsupported Nmap discovery profile {profile!r}."
@@ -384,6 +385,11 @@ class TaskWorker:
                 target=task.target,
                 profile=profile,
                 third_party=third_party,
+                scripts=(
+                    task.input.get("scripts", "default,safe")
+                    if profile == "nse"
+                    else None
+                ),
                 task_id=task.task_id,
                 attempt=task.attempt,
             )
@@ -634,7 +640,7 @@ class TaskWorker:
         return {
             "tool_id": "nmap",
             "tool_version": result.tool_version,
-            "profile": "quick_tcp",
+            "profile": profile,
             "report_id": report_id,
             "exit_code": process.exit_code,
             "duration_seconds": process.duration_seconds,

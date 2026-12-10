@@ -31,6 +31,8 @@ def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
         ("top_tcp", ("-sT", "-T2", "--top-ports", "1000")),
         ("syn_tcp", ("-sS", "-T2", "--top-ports", "1000")),
         ("full_tcp", ("-sT", "-T2", "-p-")),
+        ("os_detection", ("-sS", "-T2", "--top-ports", "1000", "-O")),
+        ("nse", ("-sT", "-T2", "--top-ports", "1000", "--script", "default,safe")),
         ("top_udp", ("-sU", "-T2", "--max-retries", "2", "--top-ports", "100")),
     ],
 )
@@ -143,6 +145,14 @@ def test_nmap_adapter_does_not_accept_nonzero_process_output() -> None:
     with pytest.raises(ScanParseError, match="status 1"):
         NmapAdapter.parse_output(result)
 
+
+
+def test_nmap_adapter_rejects_nse_selector_injection() -> None:
+    for scripts in ("default;id", "../script", "default or vuln", "-sV", "default\n--script=all"):
+        with pytest.raises(ValueError, match="NSE scripts"):
+            NmapAdapter().build_command(
+                target="192.0.2.10", options={"profile": "nse", "scripts": scripts}
+            )
 
 
 def test_nmap_adapter_builds_service_detection_for_explicit_ports() -> None:
