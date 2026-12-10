@@ -4403,14 +4403,18 @@ def _cwe_task_target_matches_assets(
     except ValueError:
         pass
 
-    parsed_target = urlsplit(target if "://" in target else f"//{target}")
-    try:
-        target_host = parsed_target.hostname
-        target_port = parsed_target.port
-    except ValueError:
-        return False
-    if not target_host and target_network is None:
-        return False
+    if target_network is not None:
+        target_host = None
+        target_port = None
+    else:
+        parsed_target = urlsplit(target if "://" in target else f"//{target}")
+        try:
+            target_host = parsed_target.hostname
+            target_port = parsed_target.port
+        except ValueError:
+            return False
+        if not target_host:
+            return False
 
     def normalized_host(value: str) -> str:
         try:

@@ -1230,6 +1230,9 @@ def test_cwe_task_target_matches_explicit_finding_assets() -> None:
     assert _cwe_task_target_matches_assets(
         "2001:db8::/32", ["host:2001:db8::10"]
     )
+    assert _cwe_task_target_matches_assets(
+        "2001:db8::10", ["host:2001:db8::10"]
+    )
     assert not _cwe_task_target_matches_assets(
         "192.0.2.0/24", ["host:2001:db8::10"]
     )
