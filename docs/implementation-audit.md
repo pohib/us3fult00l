@@ -1412,3 +1412,19 @@ review action. The PostgreSQL migration adds a JSONB field with an empty-array
 backfill for existing hypotheses. Cross-source correlation and automated
 contradiction discovery remain separate follow-up work; APTT does not infer that
 two unrelated observations contradict each other merely because they share a CWE.
+
+
+## 2026-12-10 asset-scoped cross-source CWE correlation
+
+The engagement API now exposes `GET /v1/engagements/{engagement_id}/cwe-correlations`.
+It groups deterministic CWE indicators only when they resolve to the same
+canonical host, port, and (when present) endpoint path. Hostless observations
+are excluded rather than globally grouped. Scanner/parser aliases are collapsed
+to a source family (for example, Nmap XML and JSON remain one source), so
+repeated output from one engine cannot masquerade as independent corroboration.
+
+The response reports the participating Finding IDs, source families, and
+independent-source count. Two or more source families are labeled
+`independently_corroborated` for triage only. This is not a validated state:
+the endpoint does not change Finding or CWE lifecycle state, does not remove
+missing-evidence requirements, and does not resolve contradictory evidence.
