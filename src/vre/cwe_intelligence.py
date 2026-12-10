@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -932,6 +933,21 @@ def affected_asset_references(finding: Finding) -> list[str]:
     return list(dict.fromkeys(values))[:100]
 
 
+def _finding_provenance_fingerprint(finding: Finding) -> str:
+    """Identify a finding without copying its potentially sensitive text to provenance."""
+    material = "\0".join((
+        finding.source,
+        finding.title,
+        finding.description or "",
+        finding.template_id or "",
+        finding.matcher_name or "",
+        "\x1f".join(sorted(finding.tags)),
+        finding.host or "",
+        str(finding.port) if finding.port is not None else "",
+        finding.matched_at or "",
+    ))
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:20]
+
 def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
     """Infer unconfirmed CWE candidates while retaining per-finding provenance."""
     candidates: dict[str, dict[str, object]] = {}
@@ -966,6 +982,10 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
             details = [f"source={finding.source}"]
             if finding.finding_id:
                 details.append(f"finding_id={finding.finding_id}")
+            else:
+                details.append(
+                    f"finding_fingerprint={_finding_provenance_fingerprint(finding)}"
+                )
             if finding.host:
                 details.append(f"asset={finding.host}")
             if finding.port is not None:

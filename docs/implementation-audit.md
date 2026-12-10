@@ -1348,3 +1348,10 @@ Added `vre.application.context_store` and `vre.application.context.WorkspaceCont
 - A candidate retains a specific domain only when all contributing findings resolve to that same domain. Mixed-domain or generic-source evidence falls back to the neutral `general` domain and its conservative alternative explanations; the individual source/finding provenance entries remain intact.
 - Regression tests cover mixed-domain evidence, reversed finding order (same result and provenance set), and preservation of a specific domain when multiple findings share that domain.
 - This prevents order-dependent domain labels and avoids applying domain-specific assumptions to aggregated evidence from unrelated assessment areas. It does not confirm the weakness or close the broader CWE Intelligence roadmap.
+
+## 2026-12-10 CWE provenance identity
+
+- CWE inference now emits a deterministic SHA-256-derived fingerprint when a source Finding has no stable finding ID. The fingerprint covers the source and finding context fields used for identity, while the provenance record stores only a short digest rather than duplicating potentially sensitive finding text.
+- Distinct findings that share a host, port, and location no longer collapse into one provenance entry solely because the scanner omitted finding IDs. Exact duplicate evidence remains deduplicated, and sorted provenance remains stable when input order changes.
+- Regression coverage verifies two distinct no-ID findings remain separate, raw description text is absent from provenance, and reversed input order yields identical output.
+- Existing findings with stable IDs continue to use those IDs; no storage schema or readiness percentage change is required.

@@ -297,3 +297,38 @@ def test_cwe_hypothesis_retains_specific_domain_for_same_domain_evidence() -> No
     assert hypothesis.domain == "network_appliance"
     assert "management plane" in " ".join(hypothesis.alternative_explanations)
 
+def test_cwe_provenance_distinguishes_findings_without_ids_without_storing_text() -> None:
+    findings = [
+        Finding(
+            source="web_scanner",
+            title="Hard-coded credentials found in configuration",
+            description="Credential marker in config alpha.",
+            host="192.0.2.150",
+            port=443,
+            matched_at="https://example.test/config",
+        ),
+        Finding(
+            source="web_scanner",
+            title="Hard-coded credentials found in deployment manifest",
+            description="Credential marker in manifest beta.",
+            host="192.0.2.150",
+            port=443,
+            matched_at="https://example.test/config",
+        ),
+    ]
+
+    hypothesis = next(
+        item for item in infer_cwe_hypotheses(findings)
+        if item.cwe_id == "CWE-798"
+    )
+
+    assert len(hypothesis.evidence_provenance) == 2
+    assert all("finding_fingerprint=" in item for item in hypothesis.evidence_provenance)
+    assert all("Credential marker" not in item for item in hypothesis.evidence_provenance)
+    assert hypothesis.evidence_provenance == tuple(sorted(hypothesis.evidence_provenance))
+
+    reversed_hypothesis = next(
+        item for item in infer_cwe_hypotheses(list(reversed(findings)))
+        if item.cwe_id == "CWE-798"
+    )
+    assert reversed_hypothesis.evidence_provenance == hypothesis.evidence_provenance
