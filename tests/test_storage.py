@@ -1177,7 +1177,7 @@ def test_scoped_engagement_without_policy_fails_closed() -> None:
 
 
 
-def test_scope_decision_enforces_execution_impact_profile() -> None:
+def test_scope_decision_does_not_turn_impact_profile_into_action_gate() -> None:
     project = create_project("Impact profile enforcement")
     engagement = create_engagement(project.project_id, "Passive-only assessment")
     now = datetime.now(UTC)
@@ -1210,8 +1210,8 @@ def test_scope_decision_enforces_execution_impact_profile() -> None:
         created_by="operator",
     )
 
-    assert decision.allowed is False
-    assert "does not permit action" in decision.reason
+    assert decision.allowed is True
+    assert decision.action is ScopeAction.ACTIVE_SCANNING
 
 
 
