@@ -6,7 +6,7 @@ import pytest
 
 from vre.tools.adapter import ToolAvailability
 from vre.tools.integrations import ToolAdapterRegistry, create_default_adapter_registry
-from vre.tools.registry import ToolCapability, ToolCapabilityRegistry, create_default_tool_registry
+from vre.tools.registry import ToolCapability, ToolCapabilityRegistry
 
 
 def test_default_adapter_registry_exposes_only_implemented_adapters() -> None:
@@ -32,7 +32,6 @@ def test_unknown_tool_status_is_rejected() -> None:
 
 
 def test_adapter_must_match_declared_catalog_capability() -> None:
-    catalog = create_default_tool_registry()
     adapter = create_default_adapter_registry().get("nmap")
     assert adapter is not None
 
