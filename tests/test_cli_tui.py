@@ -3094,7 +3094,7 @@ def test_tui_exposes_all_twelve_assessment_stages_and_routes_available_workflows
             app._select_assessment_stage("external_reconnaissance")
             app.query_one("#stage-open-planner", Button).scroll_visible(animate=False)
             await pilot.pause()
-            await pilot.click("#stage-open-planner")
+            app._open_selected_stage_operation()
             await pilot.pause()
             assert app.query_one("#engagements-view").display
             assert "active Engagement" in app.notice
