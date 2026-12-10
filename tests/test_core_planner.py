@@ -137,6 +137,26 @@ def test_cwe_asset_resolution_requires_one_exact_engagement_identity():
     assert resolved["asset"]["asset_id"] == "asset-ip"
     assert resolved["target_binding"] is False
 
+    exact_url = _resolve_cwe_asset_context("api.example.test:443/v1/items", [
+        {
+            "asset": {
+                "asset_id": "asset-host",
+                "asset_type": "hostname",
+                "canonical_value": "api.example.test",
+            },
+        },
+        {
+            "asset": {
+                "asset_id": "asset-url",
+                "asset_type": "url",
+                "canonical_value": "https://api.example.test/v1/items",
+            },
+        },
+    ])
+    assert exact_url["status"] == "resolved"
+    assert exact_url["asset"]["asset_id"] == "asset-url"
+    assert exact_url["match_kind"] == "exact_url"
+
     ambiguous = _resolve_cwe_asset_context("api.example.test:443/v1/items", [
         {
             "asset": {

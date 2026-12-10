@@ -1452,3 +1452,20 @@ tool invocation. Every candidate requires explicit operator selection and a
 separate call through the normal operation-plan and task-handoff lifecycle.
 Unsupported or absent domains fall back to the generic vulnerability-review
 operation rather than guessing a specialized workflow.
+
+
+## 2026-12-10 CWE follow-up asset-context resolution
+
+The Engagement Follow-up Planner now compares each correlated CWE host/path key
+with assets explicitly linked to that Engagement. It prefers a unique exact URL
+identity, otherwise resolves only a unique exact host identity. Multiple matches
+are returned as an ambiguous candidate set; missing inventory matches remain
+unresolved. URL matching includes the effective port and normalized path, while
+host identities use normalized IP/IDNA values.
+
+The result is context for operator selection, not an operation target: no target
+input is populated and no operation plan or Task is created. The response
+identifies the Engagement Scope mode and states that this read-only projection
+does not evaluate Scope; the normal task lifecycle remains responsible for
+rechecking the configured policy. This preserves unscoped engagements without
+weakening explicit Scope enforcement.
