@@ -4579,6 +4579,14 @@ def update_cwe_hypothesis(
     evidence_refs: list[str],
     missing_evidence: list[str],
     validation_guidance: list[str],
+    domain: Literal[
+        "web_api", "network", "linux_windows", "identity_ad", "mobile", "wireless",
+        "cloud", "containers", "database", "source_code", "iot_firmware",
+        "network_appliance", "general",
+    ] | None = None,
+    affected_assets: list[str] | None = None,
+    preconditions: list[str] | None = None,
+    alternative_explanations: list[str] | None = None,
     actor: str = "operator",
     note: str | None = None,
 ) -> CweHypothesisRecord:
@@ -4589,7 +4597,7 @@ def update_cwe_hypothesis(
         raise ValueError("CWE hypothesis actor must contain 1 to 256 characters.")
     if not rationale.strip() or len(rationale) > 4000:
         raise ValueError("CWE mapping rationale must contain 1 to 4000 characters.")
-    if len(evidence_refs) > 100 or len(missing_evidence) > 100 or len(validation_guidance) > 100:
+    if any(len(values) > 100 for values in (evidence_refs, missing_evidence, validation_guidance)):
         raise ValueError("CWE hypothesis lists cannot contain more than 100 entries.")
     if status == "validated" and (confidence != "high" or not evidence_refs):
         raise ValueError(
@@ -4623,12 +4631,26 @@ def update_cwe_hypothesis(
             """
             UPDATE cwe_hypotheses SET status = ?, confidence = ?, rationale = ?,
                 evidence_refs_json = ?, missing_evidence_json = ?,
-                validation_guidance_json = ?, updated_at = ?
+                validation_guidance_json = ?, domain = ?, affected_assets_json = ?,
+                preconditions_json = ?, alternative_explanations_json = ?, updated_at = ?
             WHERE engagement_id = ? AND hypothesis_id = ?
             """,
             (
                 status, confidence, rationale, json.dumps(evidence_refs),
                 json.dumps(missing_evidence), json.dumps(validation_guidance),
+                domain if domain is not None else current["domain"],
+                json.dumps(
+                    affected_assets if affected_assets is not None
+                    else _json_load(current["affected_assets_json"])
+                ),
+                json.dumps(
+                    preconditions if preconditions is not None
+                    else _json_load(current["preconditions_json"])
+                ),
+                json.dumps(
+                    alternative_explanations if alternative_explanations is not None
+                    else _json_load(current["alternative_explanations_json"])
+                ),
                 now, engagement_id, hypothesis_id,
             ),
         )

@@ -261,6 +261,14 @@ class CweHypothesisCreateRequest(BaseModel):
     evidence_refs: list[str] = Field(default_factory=list, max_length=100)
     missing_evidence: list[str] = Field(default_factory=list, max_length=100)
     validation_guidance: list[str] = Field(default_factory=list, max_length=100)
+    domain: Literal[
+        "web_api", "network", "linux_windows", "identity_ad", "mobile", "wireless",
+        "cloud", "containers", "database", "source_code", "iot_firmware",
+        "network_appliance", "general",
+    ] = "general"
+    affected_assets: list[str] = Field(default_factory=list, max_length=100)
+    preconditions: list[str] = Field(default_factory=list, max_length=100)
+    alternative_explanations: list[str] = Field(default_factory=list, max_length=100)
     created_by: str = Field(default="operator", min_length=1, max_length=256)
 
 
@@ -275,6 +283,14 @@ class CweHypothesisUpdateRequest(BaseModel):
     evidence_refs: list[str] = Field(default_factory=list, max_length=100)
     missing_evidence: list[str] = Field(default_factory=list, max_length=100)
     validation_guidance: list[str] = Field(default_factory=list, max_length=100)
+    domain: Literal[
+        "web_api", "network", "linux_windows", "identity_ad", "mobile", "wireless",
+        "cloud", "containers", "database", "source_code", "iot_firmware",
+        "network_appliance", "general",
+    ] | None = None
+    affected_assets: list[str] | None = Field(default=None, max_length=100)
+    preconditions: list[str] | None = Field(default=None, max_length=100)
+    alternative_explanations: list[str] | None = Field(default=None, max_length=100)
     actor: str = Field(default="operator", min_length=1, max_length=256)
     note: str | None = Field(default=None, max_length=2000)
 

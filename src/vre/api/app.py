@@ -1925,6 +1925,10 @@ def update_engagement_cwe_hypothesis_endpoint(
             evidence_refs=request.evidence_refs,
             missing_evidence=request.missing_evidence,
             validation_guidance=request.validation_guidance,
+            domain=request.domain,
+            affected_assets=request.affected_assets,
+            preconditions=request.preconditions,
+            alternative_explanations=request.alternative_explanations,
             actor=request.actor,
             note=request.note,
         )

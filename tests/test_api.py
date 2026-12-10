@@ -1101,15 +1101,21 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
             "rationale": "Observed policy mismatch requires controlled validation.",
             "confidence": "low",
             "missing_evidence": ["Expected role policy", "Observed decision"],
+            "domain": "web_api",
+            "affected_assets": ["host:192.0.2.140"],
+            "preconditions": ["Identify the effective caller identity."],
+            "alternative_explanations": ["An upstream gateway may enforce authorization."],
         },
     )
     assert created.status_code == 200
     hypothesis = created.json()
     assert hypothesis["status"] == "proposed"
-    assert hypothesis["domain"] == "general"
-    assert hypothesis["affected_assets"] == []
-    assert hypothesis["preconditions"] == []
-    assert hypothesis["alternative_explanations"] == []
+    assert hypothesis["domain"] == "web_api"
+    assert hypothesis["affected_assets"] == ["host:192.0.2.140"]
+    assert hypothesis["preconditions"] == ["Identify the effective caller identity."]
+    assert hypothesis["alternative_explanations"] == [
+        "An upstream gateway may enforce authorization."
+    ]
 
     rejected_validation = client.put(
         f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses/"
@@ -1142,11 +1148,23 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
             "confidence": "high",
             "rationale": "Controlled principal/action matrix confirms policy mismatch.",
             "evidence_refs": [evidence_ref],
+            "domain": "web_api",
+            "affected_assets": ["host:192.0.2.140", "location:/api/private"],
+            "preconditions": ["Compare allowed and denied principals."],
+            "alternative_explanations": ["A route-level policy may account for the response."],
             "actor": "api-analyst",
         },
     )
     assert updated.status_code == 200
     assert updated.json()["status"] == "validated"
+    assert updated.json()["domain"] == "web_api"
+    assert updated.json()["affected_assets"] == [
+        "host:192.0.2.140", "location:/api/private"
+    ]
+    assert updated.json()["preconditions"] == ["Compare allowed and denied principals."]
+    assert updated.json()["alternative_explanations"] == [
+        "A route-level policy may account for the response."
+    ]
 
     listing = client.get(
         f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses"
