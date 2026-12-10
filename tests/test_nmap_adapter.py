@@ -37,6 +37,11 @@ def test_nmap_adapter_builds_bounded_argv_for_single_target() -> None:
             "-sU", "-sV", "--version-light", "-T2",
             "--max-retries", "2", "--top-ports", "100",
         )),
+        ("common_udp", (
+            "-sU", "-sV", "--version-light", "-T2",
+            "--max-retries", "1", "-p",
+            "53,67,68,69,123,137,138,161,162,389,500,514,520,623,631,1434,1900,4500,5353,11211",
+        )),
     ],
 )
 def test_nmap_adapter_builds_supported_discovery_profiles(profile, expected_args) -> None:

@@ -156,9 +156,10 @@ BUILTIN_TOOL_CAPABILITIES = (
             "The adapter builds quick_tcp, top_tcp (top 1000 TCP ports), syn_tcp "
             "(SYN scan of the top 1000 TCP ports), full_tcp (all 65535 TCP ports), "
             "os_detection (-O OS fingerprinting), nse (selected NSE categories or "
-            "script names), and top_udp (top 100 UDP ports), plus explicit-port "
+            "script names), top_udp (top 100 UDP ports), common_udp (common UDP "
+            "service ports), plus explicit-port "
             "service/version detection. XML normalization retains OS matches and NSE "
-            "findings; the Worker executes all seven profiles."
+            "findings; the Worker executes all eight profiles."
         ),
     ),
     ToolCapability(

@@ -340,7 +340,7 @@ class TaskWorker:
         profile = task.input.get("profile", "quick_tcp")
         if not isinstance(profile, str) or profile not in {
             "quick_tcp", "top_tcp", "syn_tcp", "full_tcp",
-            "os_detection", "nse", "top_udp"
+            "os_detection", "nse", "top_udp", "common_udp"
         }:
             raise WorkerExecutionError(
                 f"Unsupported Nmap discovery profile {profile!r}."
@@ -360,7 +360,7 @@ class TaskWorker:
         gate = PersistentScopeExecutionGate(actor=self.config.worker_id)
         limits = (
             ExecutionLimits(timeout_seconds=300)
-            if profile == "top_udp"
+            if profile in {"top_udp", "common_udp"}
             else ExecutionLimits(
                 timeout_seconds=3600, max_output_bytes=64_000_000
             )
