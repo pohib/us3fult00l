@@ -197,7 +197,7 @@ _RU = {
     "Manual": "Ручной", "Assisted": "С поддержкой", "Automated": "Автоматический",
     "Scoped": "В рамках Scope", "Unscoped": "Без Scope",
     "Passive": "Пассивный", "Low impact": "Низкое воздействие",
-    "Active": "Активный", "Intrusive": "Интенсивный",
+    "Active": "Активный", "Intrusive": "Инвазивное",
     "Loading workspace…": "Загрузка рабочего пространства…",
     "Welcome to APTT. Select a workspace section from the sidebar.": (
         "Добро пожаловать в APTT. Выберите раздел в боковом меню."
