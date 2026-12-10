@@ -136,26 +136,34 @@ def test_nmap_adapter_rejects_non_string_profile_values() -> None:
 
 @pytest.mark.parametrize("timing", ["T0", "T1", "T2", "T3", "T4", "T5"])
 def test_nmap_adapter_accepts_timing_templates(timing) -> None:
-    command = NmapAdapter().build_command(target="192.0.2.10", options={"profile": "top_tcp", "timing": timing})
+    command = NmapAdapter().build_command(
+        target="192.0.2.10", options={"profile": "top_tcp", "timing": timing}
+    )
     assert f"-{timing}" in command.args
 
 
 @pytest.mark.parametrize("timing", ["T6", "T-1", "4", "--script", "T2;id"])
 def test_nmap_adapter_rejects_invalid_timing_templates(timing) -> None:
     with pytest.raises(ValueError, match="timing"):
-        NmapAdapter().build_command(target="192.0.2.10", options={"profile": "top_tcp", "timing": timing})
+        NmapAdapter().build_command(
+            target="192.0.2.10", options={"profile": "top_tcp", "timing": timing}
+        )
 
 
 @pytest.mark.parametrize("retries", ["0", "1", "5", "10"])
 def test_nmap_adapter_accepts_retry_limits(retries) -> None:
-    command = NmapAdapter().build_command(target="192.0.2.10", options={"profile": "top_udp", "retries": retries})
+    command = NmapAdapter().build_command(
+        target="192.0.2.10", options={"profile": "top_udp", "retries": retries}
+    )
     assert command.args[command.args.index("--max-retries") + 1] == retries
 
 
 @pytest.mark.parametrize("retries", ["-1", "11", "1.5", "x", "--script"])
 def test_nmap_adapter_rejects_invalid_retry_limits(retries) -> None:
     with pytest.raises(ValueError, match="retries"):
-        NmapAdapter().build_command(target="192.0.2.10", options={"profile": "top_tcp", "retries": retries})
+        NmapAdapter().build_command(
+            target="192.0.2.10", options={"profile": "top_tcp", "retries": retries}
+        )
 
 
 def test_nmap_adapter_parses_xml_and_preserves_source_hash() -> None:

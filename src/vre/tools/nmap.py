@@ -156,7 +156,10 @@ class NmapAdapter:
                 raise ValueError("Nmap retries must be an integer from 0 to 10.")
             profile_options = tuple(
                 arg for index, arg in enumerate(profile_options)
-                if not (arg == "--max-retries" or (index > 0 and profile_options[index - 1] == "--max-retries"))
+                if not (
+                    arg == "--max-retries"
+                    or (index > 0 and profile_options[index - 1] == "--max-retries")
+                )
             ) + ("--max-retries", retries)
         if profile == "nse":
             scripts = options.get("scripts", "default,safe")
