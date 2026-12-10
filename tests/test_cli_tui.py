@@ -2592,7 +2592,7 @@ def test_aptt_tui_uses_red_team_visual_system() -> None:
     assert "#sidebar Button.-primary" in css
     assert "DataTable > .datatable--cursor" in css
     assert "Input:focus, Select:focus" in css
-    assert "border: round $accent" in css
+    assert "border: round #A83A50" in css
 
 
 def test_explicit_cli_command_families_have_tui_coverage() -> None:
@@ -2958,6 +2958,7 @@ def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() ->
             app.action_show_dashboard()
             await pilot.pause()
             await pilot.click("#dashboard-engagements")
+            await pilot.pause()
             assert app.query_one("#engagements-view").display
             assert app.query_one("#engagement-form").display
             phase = app.query_one("#engagement-entry-point", Select)
