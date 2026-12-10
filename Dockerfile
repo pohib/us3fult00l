@@ -17,6 +17,28 @@ RUN if [ "$APTT_INSTALL_NMAP" = "1" ]; then \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
+ARG APTT_INSTALL_SUBFINDER=0
+ARG TARGETARCH
+RUN if [ "$APTT_INSTALL_SUBFINDER" = "1" ]; then \
+        case "$TARGETARCH" in \
+            amd64) archive="subfinder_2.17.0_linux_amd64.zip"; checksum="a39c3e5c7a26ef3c430915c4d6cbf7716a00f26769a75e9405aba796142eba37" ;; \
+            arm64) archive="subfinder_2.17.0_linux_arm64.zip"; checksum="24913d49dddc1d3a5e99a4a7580da5be980959b9415b96f52c4f7f4124392190" ;; \
+            *) echo "Subfinder image build does not support TARGETARCH=$TARGETARCH" >&2; exit 1 ;; \
+        esac; \
+        apt-get update \
+        && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+        && curl --fail --location --silent --show-error \
+            "https://github.com/projectdiscovery/subfinder/releases/download/v2.17.0/$archive" \
+            --output /tmp/subfinder.zip \
+        && echo "$checksum  /tmp/subfinder.zip" | sha256sum --check --status \
+        && unzip -p /tmp/subfinder.zip subfinder > /usr/local/bin/subfinder \
+        && chmod 0755 /usr/local/bin/subfinder \
+        && subfinder -version \
+        && rm -f /tmp/subfinder.zip \
+        && apt-get purge -y --auto-remove curl unzip \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 RUN groupadd --system aptt \
     && useradd --system --gid aptt --create-home --home-dir /home/aptt aptt \
     && mkdir -p /home/aptt/.config \
