@@ -119,6 +119,51 @@ def test_cli_core_operation_registry_and_selected_operation_plan(capsys, monkeyp
     reviews = json.loads(capsys.readouterr().out)
     assert reviews == {"history": [], "current_evidence_grants": []}
 
+def test_cli_campaign_operation_refresh_uses_verified_evidence(capsys, monkeypatch) -> None:
+    from vre.main import run
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("CLI campaign refresh")
+    engagement = create_engagement(
+        project.project_id,
+        "CLI campaign refresh",
+        assessment_profile="gray_box",
+        operating_mode="assisted",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    monkeypatch.setattr(
+        "vre.main.resolve_core_evidence_sources",
+        lambda *_args, **_kwargs: {},
+    )
+    monkeypatch.setattr(
+        "vre.main.resolve_core_task_artifact_evidence",
+        lambda _engagement_id: {
+            "access.session_observations": {
+                "resolver": "reviewed_artifact",
+                "sources": [{"artifact_id": "artifact-1", "session_ref": "session-a"}],
+            }
+        },
+    )
+
+    run([
+        "operations", "refresh",
+        "--engagement-id", engagement.engagement_id,
+        "--inputs-by-operation-json",
+        '{"internal.environment_review":{"session_ref":"session-a"}}',
+        "--evidence-json", '["access.session_observations"]',
+        "--evidence-sources-json", "[]",
+    ])
+    refreshed = json.loads(capsys.readouterr().out)
+    candidate = next(
+        item for item in refreshed["candidates"]
+        if item["operation_id"] == "internal.environment_review"
+    )
+    assert candidate["status"] == "ready_for_analysis"
+    assert refreshed["summary"]["operation_count"] >= 10
+    assert refreshed["automatic_task_creation"] is False
+    assert refreshed["automatic_execution"] is False
+
 def test_cli_analyze_file_prints_service_summary(tmp_path: Path, capsys, monkeypatch) -> None:
     _disable_external_research(monkeypatch, tmp_path)
     scan_file = tmp_path / "scan.txt"
