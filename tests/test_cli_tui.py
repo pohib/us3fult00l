@@ -2948,32 +2948,114 @@ def test_analyze_workspace_supports_paste_no_store_enrichment_and_json_export(tm
 def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() -> None:
     async def scenario() -> None:
         app = OperatorWorkspaceApp(context_service=_ContextService())
-        async with app.run_test(size=(140, 50)) as pilot:
-            assert app.query_one("#dashboard-workflow-guide", Static).display
-            assert app.query_one("#dashboard-projects", Button).display
-            assert app.query_one("#dashboard-engagements", Button).display
-            assert app.query_one("#dashboard-planner", Button).display
-            assert app.query_one("#dashboard-tasks", Button).display
-            app._select_project("workflow-project")
-            app.action_show_dashboard()
-            await pilot.pause()
-            await pilot.click("#dashboard-engagements")
-            await pilot.pause()
-            assert app.query_one("#engagements-view").display
-            assert app.query_one("#engagement-form").display
-            phase = app.query_one("#engagement-entry-point", Select)
-            assert phase.value == "external_reconnaissance"
-            await pilot.click("#engagement-cancel")
-            await pilot.click("#nav-dashboard")
-            await pilot.click("#dashboard-planner")
-            assert app.query_one("#engagements-view").display
-            assert "active Engagement" in app.notice
-            await pilot.click("#nav-dashboard")
-            await pilot.click("#dashboard-tasks")
-            assert app.query_one("#engagements-view").display
-            assert "active Engagement" in app.notice
-            assert app.query_one("#main").styles.scrollbar_size_vertical == 1
-            assert app.query_one("#sidebar").styles.scrollbar_size_vertical == 1
+        trace: list[dict[str, object]] = []
+
+        def snapshot(label: str) -> None:
+            def widget_state(selector: str) -> dict[str, object]:
+                try:
+                    widget = app.query_one(selector)
+                except Exception as exc:
+                    return {"missing": str(exc)}
+                return {
+                    "display": widget.display,
+                    "classes": sorted(widget.classes),
+                    "region": str(widget.region),
+                }
+
+            trace.append({
+                "event": label,
+                "screen": type(app.screen).__name__,
+                "screen_stack": [type(screen).__name__ for screen in app.screen_stack],
+                "project_id": getattr(app.active_project, "project_id", None),
+                "engagement_id": getattr(app.active_engagement, "engagement_id", None),
+                "notice": app.notice,
+                "focused": (
+                    f"{type(app.focused).__name__}#{app.focused.id}"
+                    if app.focused is not None else None
+                ),
+                "views": {
+                    name: widget_state(f"#{name}-view")
+                    for name in (
+                        "dashboard", "projects", "engagements", "scope",
+                        "planner", "tasks", "settings",
+                    )
+                },
+                "engagement_form": widget_state("#engagement-form"),
+                "dashboard_button": widget_state("#dashboard-engagements"),
+            })
+
+        # Record the actual transition methods and their state before/after.
+        for method_name in (
+            "_show_view", "action_show_engagements", "_show_engagement_form",
+            "_ensure_engagements_view_visible", "on_button_pressed",
+        ):
+            original = getattr(app, method_name, None)
+            if original is None:
+                continue
+
+            def make_traced(name, callback):
+                def traced(*args, **kwargs):
+                    snapshot(f"{name}:before args={args!r}")
+                    try:
+                        result = callback(*args, **kwargs)
+                    except Exception as exc:
+                        trace.append({
+                            "event": f"{name}:exception",
+                            "exception": repr(exc),
+                        })
+                        raise
+                    snapshot(f"{name}:after")
+                    return result
+                return traced
+
+            setattr(app, method_name, make_traced(method_name, original))
+
+        try:
+            async with app.run_test(size=(140, 50)) as pilot:
+                snapshot("mounted")
+                assert app.query_one("#dashboard-workflow-guide", Static).display
+                assert app.query_one("#dashboard-projects", Button).display
+                assert app.query_one("#dashboard-engagements", Button).display
+                assert app.query_one("#dashboard-planner", Button).display
+                assert app.query_one("#dashboard-tasks", Button).display
+                app._select_project("workflow-project")
+                snapshot("after _select_project")
+                app.action_show_dashboard()
+                snapshot("after action_show_dashboard")
+                await pilot.pause()
+                snapshot("before dashboard-engagements click")
+                await pilot.click("#dashboard-engagements")
+                snapshot("after dashboard-engagements click")
+                await pilot.pause()
+                snapshot("after pause following dashboard-engagements click")
+                assert app.query_one("#engagements-view").display
+                assert app.query_one("#engagement-form").display
+                phase = app.query_one("#engagement-entry-point", Select)
+                assert phase.value == "external_reconnaissance"
+                await pilot.click("#engagement-cancel")
+                snapshot("after engagement-cancel")
+                await pilot.click("#nav-dashboard")
+                snapshot("after nav-dashboard")
+                await pilot.click("#dashboard-planner")
+                snapshot("after dashboard-planner")
+                assert app.query_one("#engagements-view").display
+                assert "active Engagement" in app.notice
+                await pilot.click("#nav-dashboard")
+                snapshot("after second nav-dashboard")
+                await pilot.click("#dashboard-tasks")
+                snapshot("after dashboard-tasks")
+                assert app.query_one("#engagements-view").display
+                assert "active Engagement" in app.notice
+                assert app.query_one("#main").styles.scrollbar_size_vertical == 1
+                assert app.query_one("#sidebar").styles.scrollbar_size_vertical == 1
+        except Exception:
+            import pprint
+            print("\\n===== APTT TUI NAVIGATION FAILURE TRACE =====")
+            pprint.pp(trace, sort_dicts=False)
+            print("===== APTT TUI FINAL STATE =====")
+            snapshot("failure-final-state")
+            pprint.pp(trace[-1], sort_dicts=False)
+            raise
 
     asyncio.run(scenario())
 
