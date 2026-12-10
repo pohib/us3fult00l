@@ -1166,6 +1166,27 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
         "A route-level policy may account for the response."
     ]
 
+    partial_update = client.put(
+        f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses/"
+        f"{hypothesis['hypothesis_id']}",
+        json={
+            "status": "needs_evidence",
+            "confidence": "medium",
+            "rationale": "The mapping remains plausible while additional evidence is collected.",
+        },
+    )
+    assert partial_update.status_code == 200
+    assert partial_update.json()["domain"] == "web_api"
+    assert partial_update.json()["affected_assets"] == [
+        "host:192.0.2.140", "location:/api/private"
+    ]
+    assert partial_update.json()["preconditions"] == [
+        "Compare allowed and denied principals."
+    ]
+    assert partial_update.json()["alternative_explanations"] == [
+        "A route-level policy may account for the response."
+    ]
+
     listing = client.get(
         f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses"
     )
