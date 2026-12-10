@@ -462,11 +462,14 @@ def test_worker_poll_loop_drains_active_task_after_stop_signal(monkeypatch) -> N
     engagement, task = _queued_nmap_task()
     raw_xml = b"<nmaprun />"
     stop_event = asyncio.Event()
+    started = asyncio.Event()
+    release = asyncio.Event()
 
     async def fake_run(
         self, *, engagement_id, target, third_party, task_id=None, attempt=1
     ):
-        stop_event.set()
+        started.set()
+        await release.wait()
         return SimpleNamespace(
             process=ProcessResult(
                 exit_code=0,
@@ -487,13 +490,19 @@ def test_worker_poll_loop_drains_active_task_after_stop_signal(monkeypatch) -> N
         WorkerConfig(worker_id="worker-loop-test", poll_interval_seconds=0.1)
     )
 
-    asyncio.run(worker.run_forever(stop_event))
+    async def scenario() -> None:
+        running = asyncio.create_task(worker.run_forever(stop_event))
+        await asyncio.wait_for(started.wait(), timeout=5)
+        stop_event.set()
+        release.set()
+        await asyncio.wait_for(running, timeout=5)
+
+    asyncio.run(scenario())
 
     completed = get_task(task.task_id)
     assert completed is not None
     assert completed.status is TaskStatus.SUCCEEDED
     assert len(list_task_artifacts(task.task_id)) == 3
-
 
 
 def test_worker_blocks_hostname_target_until_dns_scope_binding_exists() -> None:
