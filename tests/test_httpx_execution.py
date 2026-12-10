@@ -157,7 +157,7 @@ def test_httpx_parser_discards_other_origins_and_rejects_malformed_jsonl() -> No
     )
     pinned = adapter.parse_output(
         hostname_output, target="https://example.test",
-        resolved_targets=("192.0.2.20",),
+        resolved_targets=("192.0.2.20", "2001:db8::20"),
     )
     assert len(pinned) == 2
     assert {item.host_ip for item in pinned} == {"192.0.2.20", "2001:db8::20"}
