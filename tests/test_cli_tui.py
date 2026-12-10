@@ -2971,8 +2971,8 @@ def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() ->
                 "engagement_id": getattr(app.active_engagement, "engagement_id", None),
                 "notice": app.notice,
                 "focused": (
-                    f"{type(app.focused).__name__}#{app.focused.id}"
-                    if app.focused is not None else None
+                    f"{type(screen_stack[-1].focused).__name__}#{screen_stack[-1].focused.id}"
+                    if screen_stack and screen_stack[-1].focused is not None else None
                 ),
                 "views": {
                     name: widget_state(f"#{name}-view")
