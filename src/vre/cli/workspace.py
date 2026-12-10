@@ -2881,7 +2881,7 @@ def run_interactive_workspace(
                 write(f"Output formats: {', '.join(item.output_formats) or 'Not declared'}")
                 write(f"Notes: {item.notes or 'No additional notes.'}")
                 if item.tool_id == "nmap" and item.execution_adapter:
-                    write("  E. Prepare an execution task (quick_tcp)")
+                    write("  E. Prepare an Nmap execution task")
                 detail_action = read(
                     "Press Enter to return to the catalog"
                     + (" or E to prepare a task: " if item.tool_id == "nmap" else ": ")
@@ -2896,18 +2896,24 @@ def run_interactive_workspace(
                     from vre.storage import create_task
 
                     target = _prompt_nonempty(
-                        "Target IP address: ", input_fn=read, output_fn=write
+                        "Target IP, CIDR or DNS hostname: ", input_fn=read, output_fn=write
                     )
                     from vre.tools.nmap import NmapAdapter
 
                     adapter = NmapAdapter()
+                    profile = _choose_value(
+                        "Nmap discovery profile",
+                        ("quick_tcp", "top_tcp", "syn_tcp", "full_tcp", "os_detection", "nse", "top_udp", "common_udp", "tcp_udp"),
+                        input_fn=read,
+                        output_fn=write,
+                    )
                     try:
                         target = adapter.normalize_target(target)
                         adapter.build_command(
-                            target=target, options={"profile": "quick_tcp"}
+                            target=target, options={"profile": profile}
                         )
                     except ValueError as exc:
-                        write(f"Unsupported quick_tcp target: {exc}")
+                        write(f"Unsupported Nmap target or profile: {exc}")
                         read("Press Enter to return to the catalog: ")
                         continue
                     actor = _prompt_nonempty(
@@ -2920,7 +2926,7 @@ def run_interactive_workspace(
                         output_fn=write,
                     )
                     write(
-                        "Execution profile: Nmap quick_tcp (TCP discovery); "
+                        f"Execution profile: Nmap {profile}; "
                         "Scope action: active_scanning"
                     )
                     write(
@@ -2942,7 +2948,7 @@ def run_interactive_workspace(
                                 tool_id="nmap",
                                 idempotency_key=str(uuid4()),
                                 created_by=actor,
-                                input_data={"profile": "quick_tcp"},
+                                input_data={"profile": profile},
                                 third_party=(
                                     None if third_party_value == "unknown"
                                     else third_party_value == "yes"
