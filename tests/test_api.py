@@ -1193,7 +1193,10 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
         json={
             "status": "validated",
             "confidence": "high",
-            "rationale": "The gateway rule was checked and does not apply to this route; controlled principal/action matrix confirms the mismatch.",
+            "rationale": (
+                "The gateway rule was checked and does not apply to this route; "
+                "the controlled principal/action matrix confirms the mismatch."
+            ),
             "evidence_refs": [evidence_ref],
             "contradictory_evidence_refs": [],
             "note": "Reviewed gateway counter-evidence; it does not apply to the affected route.",

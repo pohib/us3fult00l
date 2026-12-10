@@ -4649,8 +4649,12 @@ def create_cwe_hypothesis(
         ).fetchone()
         if finding is None:
             raise ValueError("Finding not found in the selected engagement.")
+        if len(set(record.contradictory_evidence_refs)) != len(record.contradictory_evidence_refs):
+            raise ValueError("Contradictory CWE evidence references cannot contain duplicates.")
         if set(record.evidence_refs) & set(record.contradictory_evidence_refs):
-            raise ValueError("Supporting and contradictory CWE evidence references must be distinct.")
+            raise ValueError(
+                "Supporting and contradictory CWE evidence references must be distinct."
+            )
         if record.contradictory_evidence_refs:
             _validate_cwe_evidence_refs(
                 connection, record.engagement_id, record.finding_id,
@@ -4849,6 +4853,8 @@ def update_cwe_hypothesis(
             raise ValueError(
                 "A CWE hypothesis with unresolved contradictory evidence cannot be validated."
             )
+        if len(set(next_contradictory_refs)) != len(next_contradictory_refs):
+            raise ValueError("Contradictory CWE evidence references cannot contain duplicates.")
         if set(evidence_refs) & set(next_contradictory_refs):
             raise ValueError("Supporting and contradictory CWE evidence references must be distinct.")
         if next_contradictory_refs:
