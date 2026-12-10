@@ -36,6 +36,7 @@ class NmapExecutionResult:
     task_id: str
     tool_version: str
     resolved_targets: tuple[str, ...] = ()
+    preflight_decisions: tuple[ScopeDecision, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,30 @@ class _MultiPortExecutionGate:
             raise ExecutionDenied(
                 "Scope policy changed while per-port execution decisions were being revalidated."
             )
+        return ExecutionPermit(
+            scope_decision_id=context.scope_decision_id,
+            expires_at=min(item.expires_at for item in permits),
+            scope_mode=permits[0].scope_mode,
+            policy_version=permits[0].policy_version,
+        )
+
+
+class _MultiProtocolExecutionGate:
+    """Revalidate all protocol decisions immediately before a combined scan."""
+
+    def __init__(self, gate: ExecutionGate, contexts: tuple[ExecutionContext, ...]) -> None:
+        if not contexts:
+            raise ValueError("At least one protocol execution context is required.")
+        self._gate = gate
+        self._contexts = contexts
+
+    async def authorize(self, context: ExecutionContext) -> ExecutionPermit:
+        if context.scope_decision_id != self._contexts[0].scope_decision_id:
+            raise ExecutionDenied("Multi-protocol gate primary decision does not match.")
+        permits = [await self._gate.authorize(item) for item in self._contexts]
+        snapshots = {(item.scope_mode, item.policy_version) for item in permits}
+        if len(snapshots) != 1:
+            raise ExecutionDenied("Scope policy changed while protocol decisions were being revalidated.")
         return ExecutionPermit(
             scope_decision_id=context.scope_decision_id,
             expires_at=min(item.expires_at for item in permits),
@@ -128,7 +153,7 @@ class NmapExecutionService:
             raise ValueError("Nmap task attempt must be between 1 and 10.")
         if not isinstance(profile, str) or profile not in {
             "quick_tcp", "top_tcp", "syn_tcp", "full_tcp",
-            "os_detection", "nse", "top_udp"
+            "os_detection", "nse", "top_udp", "common_udp", "tcp_udp"
         }:
             raise ValueError(f"Unsupported Nmap discovery profile: {profile!r}.")
         normalized_target = self._adapter.normalize_target(target)
@@ -138,7 +163,11 @@ class NmapExecutionService:
         except ValueError:
             is_hostname = True
         effective_task_id = task_id or str(uuid4())
-        protocol = "udp" if profile == "top_udp" else "tcp"
+        protocols = (
+            ("tcp", "udp") if profile == "tcp_udp"
+            else ("udp",) if profile in {"top_udp", "common_udp"}
+            else ("tcp",)
+        )
         resolved_targets: tuple[str, ...] = ()
         if is_hostname:
             try:
@@ -178,28 +207,40 @@ class NmapExecutionService:
                 + availability.reason
             )
 
-        request = ScopeRequest(
-            engagement_id=engagement_id,
-            target=normalized_target,
-            action=ScopeAction.ACTIVE_SCANNING,
-            protocol=protocol,
-            third_party=third_party,
-        )
-        preflight = await asyncio.to_thread(
-            record_scope_decision,
-            request,
-            created_by=self._actor,
-            task_id=effective_task_id,
-        )
-        if not preflight.allowed:
-            raise ExecutionDenied(
-                "Nmap preflight Scope decision denied execution: " + preflight.reason
+        preflight_decisions = []
+        authorized_protocols = []
+        for protocol_item in protocols:
+            request = ScopeRequest(
+                engagement_id=engagement_id,
+                target=normalized_target,
+                action=ScopeAction.ACTIVE_SCANNING,
+                protocol=protocol_item,
+                third_party=third_party,
             )
+            decision = await asyncio.to_thread(
+                record_scope_decision, request, created_by=self._actor, task_id=effective_task_id
+            )
+            preflight_decisions.append(decision)
+            if decision.allowed:
+                authorized_protocols.append(protocol_item)
+        if not authorized_protocols:
+            raise ExecutionDenied(
+                "Nmap preflight Scope decisions denied execution: "
+                + "; ".join(
+                    f"{protocol_item}: {decision.reason}"
+                    for protocol_item, decision in zip(protocols, preflight_decisions, strict=True)
+                )
+            )
+        if profile != "tcp_udp" and len(authorized_protocols) != len(protocols):
+            denied = next(item for item in preflight_decisions if not item.allowed)
+            raise ExecutionDenied("Nmap preflight Scope decision denied execution: " + denied.reason)
+        preflight = next(item for item in preflight_decisions if item.allowed)
 
         command = self._adapter.build_command(
             target=normalized_target,
             options={
                 "profile": profile,
+                **({"protocols": ",".join(authorized_protocols)} if profile == "tcp_udp" else {}),
                 **({"scripts": scripts} if scripts is not None else {}),
                 **({"ports": ports} if ports is not None else {}),
                 **(
@@ -211,16 +252,22 @@ class NmapExecutionService:
             },
             executable_path=availability.executable_path,
         )
-        context = ExecutionContext(
-            engagement_id=engagement_id,
-            target=normalized_target,
-            action=ScopeAction.ACTIVE_SCANNING.value,
-            scope_decision_id=preflight.decision_id,
-            protocol=protocol,
-            third_party=third_party,
-            task_id=effective_task_id,
+        contexts = tuple(
+            ExecutionContext(
+                engagement_id=engagement_id,
+                target=normalized_target,
+                action=ScopeAction.ACTIVE_SCANNING.value,
+                scope_decision_id=decision.decision_id,
+                protocol=protocol_item,
+                third_party=third_party,
+                task_id=effective_task_id,
+            )
+            for protocol_item, decision in zip(protocols, preflight_decisions, strict=True)
+            if decision.allowed
         )
-        process = await self._executor.execute(command, context=context)
+        context = contexts[0]
+        execution_gate = _MultiProtocolExecutionGate(self._gate, contexts) if len(contexts) > 1 else self._gate
+        process = await SubprocessExecutor(execution_gate, self._limits).execute(command, context=context)
         parsed: ParseResult | None = None
         parse_error: str | None = None
         try:
@@ -237,6 +284,7 @@ class NmapExecutionService:
             task_id=effective_task_id,
             tool_version=availability.version,
             resolved_targets=resolved_targets,
+            preflight_decisions=tuple(preflight_decisions),
         )
 
     async def run_quick_tcp(
