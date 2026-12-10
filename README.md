@@ -170,9 +170,13 @@ Inspect the current tool capability catalog without launching any external progr
 aptt tools list
 aptt tools list --domain web --action active_scan --json
 aptt tools list --platform kali --import-format nmap_xml --json
+
+# Probe availability/version for adapters actually implemented by APTT
+aptt tools status
+aptt tools status --json
 ```
 
-The catalog distinguishes command guidance from scanner-output import support. It does not claim that a tool is installed and does not execute external binaries.
+The capability catalog distinguishes command guidance from scanner-output import support and does not claim that a tool is installed. `tools status` probes only concrete APTT adapters (currently Nmap); it does not launch assessment scans. Catalog entries without an executable adapter are never probed or dispatched.
 
 Select the Engagement's operating and impact modes when creating it:
 
