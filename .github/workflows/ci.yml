@@ -138,7 +138,7 @@ jobs:
             test "$(id -u)" -ne 0
             nmap -sT -T2 -p 1-10 -oX /tmp/nmap-tcp.xml 127.0.0.1
             grep -q "</nmaprun>" /tmp/nmap-tcp.xml
-            nmap -sU -T2 --max-retries 0 -p 53,123 -oX /tmp/nmap-udp.xml 127.0.0.1
+            nmap --privileged -sU -T2 --max-retries 0 -p 53,123 -oX /tmp/nmap-udp.xml 127.0.0.1
             grep -q "</nmaprun>" /tmp/nmap-udp.xml
           '
   fuzz-smoke:
