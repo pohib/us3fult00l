@@ -3067,6 +3067,37 @@ def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() ->
     asyncio.run(scenario())
 
 
+def test_tui_exposes_all_twelve_assessment_stages_and_routes_available_workflows() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        async with app.run_test(size=(140, 50)) as pilot:
+            app.action_show_stages()
+            await pilot.pause()
+            assert app.query_one("#stages-view").display
+            assert app.query_one("#assessment-stages-table", DataTable).row_count == 12
+
+            app._select_assessment_stage("external_reconnaissance")
+            assert not app.query_one("#stage-open-planner", Button).disabled
+            app._select_assessment_stage("poc_engineering")
+            assert app.query_one("#stage-open-planner", Button).disabled
+
+            # Stages without an implemented Core operation remain visible and
+            # disclose the gap instead of presenting a decorative runnable action.
+            app._select_assessment_stage("external_reconnaissance")
+            await pilot.click("#stage-open")
+            await pilot.pause()
+            assert app.query_one("#analyze-view").display
+
+            app.action_show_stages()
+            app._select_assessment_stage("external_reconnaissance")
+            await pilot.click("#stage-open-planner")
+            await pilot.pause()
+            assert app.query_one("#engagements-view").display
+            assert "active Engagement" in app.notice
+
+    asyncio.run(scenario())
+
+
 def test_textual_visual_system_has_resting_panel_and_scrollbar_contrast() -> None:
     css = OperatorWorkspaceApp.CSS
     assert "border: round #4A2630" in css
