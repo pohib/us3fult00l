@@ -4597,8 +4597,23 @@ def update_cwe_hypothesis(
         raise ValueError("CWE hypothesis actor must contain 1 to 256 characters.")
     if not rationale.strip() or len(rationale) > 4000:
         raise ValueError("CWE mapping rationale must contain 1 to 4000 characters.")
-    if any(len(values) > 100 for values in (evidence_refs, missing_evidence, validation_guidance)):
+    if any(
+        len(values) > 100
+        for values in (
+            evidence_refs, missing_evidence, validation_guidance,
+            *(values for values in (
+                affected_assets, preconditions, alternative_explanations
+            ) if values is not None),
+        )
+    ):
         raise ValueError("CWE hypothesis lists cannot contain more than 100 entries.")
+    allowed_domains = {
+        "web_api", "network", "linux_windows", "identity_ad", "mobile", "wireless",
+        "cloud", "containers", "database", "source_code", "iot_firmware",
+        "network_appliance", "general",
+    }
+    if domain is not None and domain not in allowed_domains:
+        raise ValueError("Unsupported CWE assessment domain.")
     if status == "validated" and (confidence != "high" or not evidence_refs):
         raise ValueError(
             "A validated CWE hypothesis requires high confidence and at least one "
