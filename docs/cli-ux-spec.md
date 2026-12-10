@@ -215,3 +215,14 @@ The Dashboard provides the primary campaign-start workflow and direct actions fo
 The operator workspace must not inherit cyan/teal or unrelated semantic colors from the user's terminal theme. The base palette is graphite with crimson/red accents; all normal, hover, focus, selected, disabled, success, warning, and error states must remain within the same red-team family while preserving readable contrast.
 
 Data tables embedded in vertically stacked views must have bounded heights and must not consume the full remaining viewport by default. Long editors and detail sections must remain reachable through their own or the parent workspace scroll area. Campaign lists must not push campaign creation controls below the viewport without an accessible scroll path. Action groups must use flexible widths and remain operable in narrower terminal windows.
+
+
+## Twelve-stage assessment navigator
+
+The interactive workspace must expose the complete twelve-area assessment lifecycle through a dedicated, keyboard-operable stage menu. The menu is an index of independent capabilities, not a mandatory wizard: operators may enter any stage when its Engagement context, prerequisites, and evidence are available, and may revisit stages as new evidence appears.
+
+For every stage, the menu must show its purpose, current implementation maturity, available shared-Core operations, and missing prerequisites/capabilities. Selecting a supported operation opens the existing Core Planner with that operation selected; the Planner remains responsible for prerequisite resolution, evidence binding, assessment-profile compatibility, impact checks, and plan preview. Saving a plan, handing it to Task Manager, operator approval/start, and Worker dispatch remain distinct transitions.
+
+A stage with no implemented operation may open a related evidence or guidance workspace, but must be labeled as incomplete and must not expose a decorative action that appears executable. In particular, PoC Engineering must not imply that public PoC reference lookup is equivalent to PoC authoring, revision management, validation, repair, or exploit execution. Initial Access must not imply that the generic Task Manager is an exploit adapter or that an attempt creates a confirmed Access Context.
+
+Acceptance requires all twelve stages to be discoverable, arbitrary entry to work without forcing earlier stages, stage-specific operation lists to match the Core registry, active Engagement context to be enforced before planning, unimplemented capabilities to be explicit, and all navigation/plan actions to reuse existing shared services without duplicating policy logic.

@@ -15,6 +15,7 @@ This contributor-facing index tracks APTT's public product and engineering docum
 | [Requirements traceability](lifecycle/traceability.md) | Stage-to-Core/milestone/interface/test mapping | Complete |
 | [Milestone reconciliation](lifecycle/milestone-reconciliation.md) | Lifecycle and development delivery dependencies | Complete |
 | [Consistency audit](lifecycle/documentation-audit.md) | Terminology, source hierarchy, readiness and maintenance | Complete |
+| [TUI stage navigation](lifecycle/operator-stage-navigation.md) | Twelve-stage menu behavior, arbitrary entry, workspace routing and current capability boundaries | Complete |
 
 The twelve areas are Engagement Setup; External Reconnaissance; Vulnerability Research; PoC Engineering; Initial Access; Internal Reconnaissance; Privilege Escalation Research; Persistence Research; Post-Exploitation Research; Lateral Movement & Pivot Research; Cleanup & Recovery; Reporting. They are assessment capabilities, not a mandatory sequence or development milestones. Entry is valid wherever prerequisites and evidence exist.
 

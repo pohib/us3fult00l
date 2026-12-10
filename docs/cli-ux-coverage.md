@@ -155,3 +155,29 @@ Dynamic identifiers remain unchanged where they are data (plan IDs, hashes, CVE/
 The localization layer now covers the remaining navigation labels and common lifecycle vocabulary used by the workspace, including campaign creation, project/assets navigation, Planner, Tasks, Reports, Knowledge Base, operating profiles, scope modes, execution impact, and queue states. Dynamic identifiers remain unchanged where they are operational data; display labels are translated before rendering.
 
 Multiline text input, checkboxes, radio buttons, switches, and scrollbar tracks now have explicit graphite/crimson styling and visible focus treatment. These styles are shared across workspace screens rather than depending on terminal defaults.
+
+
+## Twelve-stage assessment navigator — 2026-12-10
+
+The Textual workspace now exposes an **Assessment Stages** view from the sidebar, Dashboard, and the `G` keyboard shortcut. It lists all twelve lifecycle areas independently; the operator can select any stage without completing earlier stages. The detail panel shows the stage purpose, current implementation maturity, and any Core operations currently registered for that stage.
+
+| Stage | Navigator destination | Available Core operations / current boundary |
+|---|---|---|
+| Engagement Setup | Engagements | Project/Engagement creation and campaign settings are partially implemented. |
+| External Reconnaissance | Analyze | `network.service_inventory`, `web.endpoint_inventory`, `source.sbom_import`; import/analysis coverage is broader than executable discovery. |
+| Vulnerability Research | Findings | `source.dependency_review`, `source.code_review`; CVE and selected advisory research exist, while complete CWE-first coverage remains open. |
+| PoC Engineering | Knowledge Base | Public PoC references and guidance only; authoring, immutable revisions, validation, repair, and result lineage are not implemented. |
+| Initial Access | Tasks | Generic Task Manager only; exploit execution adapters and confirmed Access Context lifecycle are not implemented. |
+| Internal Reconnaissance | Container & Kubernetes | Kubernetes inventory/audit imports and selected RBAC/workload analyses are registered; general session-bound discovery remains open. |
+| Privilege Escalation Research | Container & Kubernetes | `kubernetes.rbac_path_review`; general host privilege-escalation workflows remain open. |
+| Persistence Research | Assets & Evidence | Evidence browsing only; no dedicated persistence workflow. |
+| Post-Exploitation Research | Assets & Evidence | Evidence browsing only; no session-bound post-exploitation workflow. |
+| Lateral Movement & Pivot Research | Assets & Evidence | Asset relationship browsing only; no validated transition workflow. |
+| Cleanup & Recovery | Tasks | Task history only; cleanup obligations and restoration verification are not implemented. |
+| Reporting | Reports & History | Engagement-linked reports/history exist; lifecycle-wide coverage reporting remains incomplete. |
+
+For a stage with registered operations, the operator may select one and open it in Core Planner. The Planner still evaluates prerequisites, profile compatibility, impact, and evidence; it does not execute tools. An active Engagement is required before a plan can be opened. Task handoff and Worker dispatch remain separate actions.
+
+For a stage without a registered operation, the navigator disables the Planner action and explains the missing capability. Its related workspace is provided only for inspecting currently available records or guidance; it must not be interpreted as an implemented stage workflow. The navigator is therefore a discoverability and entry-point surface, not a lifecycle completion claim.
+
+Regression coverage verifies the twelve rows, operation availability for reconnaissance, the explicit PoC Engine gap, routing to the Analyze workspace, and the active-Engagement guard before planning.

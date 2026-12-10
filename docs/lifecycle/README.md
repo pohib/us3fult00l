@@ -15,7 +15,7 @@ APTT defines twelve connected assessment capability areas. They are not a mandat
 11. Cleanup & Recovery
 12. Reporting
 
-Detailed workflows and acceptance criteria are in [stage specifications](stage-specifications.md). The [source inventory](source-inventory.md) records current implementation evidence; the [traceability matrix](traceability.md) maps requirements to Core services, milestones, interfaces, and tests.
+Detailed workflows and acceptance criteria are in [stage specifications](stage-specifications.md). The interactive twelve-stage menu and its current routing boundaries are described in the [TUI stage navigator guide](operator-stage-navigation.md). The [source inventory](source-inventory.md) records current implementation evidence; the [traceability matrix](traceability.md) maps requirements to Core services, milestones, interfaces, and tests.
 
 ## Domain model
 
