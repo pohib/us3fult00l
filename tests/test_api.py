@@ -1071,6 +1071,7 @@ def test_task_api_allows_retries_beyond_previous_attempt_limit() -> None:
 def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> None:
     from vre.core.models import Finding, ResearchReport
     from vre.core.scope import ScopeAction
+    from vre.core.tasks import TaskAction
     from vre.storage import (
         create_engagement,
         create_project,
@@ -1078,6 +1079,7 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
         get_engagement_findings,
         save_report,
         save_task_artifact,
+        transition_task_record,
     )
 
     project = create_project("CWE hypothesis API")
@@ -1140,6 +1142,12 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
         content=b"role A denied; role B allowed", actor="api-analyst",
     )
     evidence_ref = f"task-artifact:{task.task_id}:{artifact['artifact_id']}"
+    transition_task_record(task.task_id, TaskAction.OPERATOR_START, actor="api-analyst")
+    transition_task_record(task.task_id, TaskAction.DISPATCH, actor="api-worker")
+    transition_task_record(
+        task.task_id, TaskAction.COMPLETE, actor="api-worker",
+        result={"evidence_capture": "completed"},
+    )
     updated = client.put(
         f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses/"
         f"{hypothesis['hypothesis_id']}",
