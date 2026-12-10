@@ -12,7 +12,8 @@ ENV HOME=/home/aptt \
 ARG APTT_INSTALL_NMAP=0
 RUN if [ "$APTT_INSTALL_NMAP" = "1" ]; then \
         apt-get update \
-        && apt-get install -y --no-install-recommends nmap ca-certificates \
+        && apt-get install -y --no-install-recommends nmap libcap2-bin ca-certificates \
+        && setcap cap_net_raw+ep "$(command -v nmap)" \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
