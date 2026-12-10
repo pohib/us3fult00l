@@ -34,8 +34,13 @@ _RU = {
     "Campaign operation refresh": "Пересчёт операций кампании",
     "Ready for analysis": "Готово к анализу",
     "Campaign operation candidates refreshed.": "Кандидаты операций кампании обновлены.",
-    "Select an active Engagement before refreshing the campaign.": "Выберите активную кампанию перед пересчётом.",
-    "Refresh is advisory: it does not save plans, create Tasks, or execute tools.": "Пересчёт носит рекомендательный характер: планы не сохраняются, задачи не создаются, инструменты не запускаются.",
+    "Select an active Engagement before refreshing the campaign.": (
+        "Выберите активную кампанию перед пересчётом."
+    ),
+    "Refresh is advisory: it does not save plans, create Tasks, or execute tools.": (
+        "Пересчёт носит рекомендательный характер: планы не сохраняются, "
+        "задачи не создаются, инструменты не запускаются."
+    ),
     "Campaign refresh failed": "Не удалось пересчитать кампанию",
     "1 · Projects": "1 · Проекты", "2 · Campaigns": "2 · Кампании",
     "3 · Core Planner": "3 · Планировщик", "4 · Tasks": "4 · Задачи",
@@ -3724,7 +3729,9 @@ class OperatorWorkspaceApp(App[None]):
         """Re-evaluate registered operations against currently reviewed evidence."""
         engagement = self.active_engagement
         if engagement is None or engagement.status != "active":
-            self._set_notice(self._tr("Select an active Engagement before refreshing the campaign."))
+            self._set_notice(
+                self._tr("Select an active Engagement before refreshing the campaign.")
+            )
             return
         try:
             engagement_id = str(engagement.engagement_id)
