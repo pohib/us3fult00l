@@ -4856,7 +4856,9 @@ def update_cwe_hypothesis(
         if len(set(next_contradictory_refs)) != len(next_contradictory_refs):
             raise ValueError("Contradictory CWE evidence references cannot contain duplicates.")
         if set(evidence_refs) & set(next_contradictory_refs):
-            raise ValueError("Supporting and contradictory CWE evidence references must be distinct.")
+            raise ValueError(
+                "Supporting and contradictory CWE evidence references must be distinct."
+            )
         if next_contradictory_refs:
             _validate_cwe_evidence_refs(
                 connection, engagement_id, current["finding_id"], next_contradictory_refs
