@@ -370,10 +370,37 @@ class TaskWorker:
                 content=result.process.stderr,
                 actor=self.config.worker_id,
             )
+        if result.resolved_targets:
+            resolution_artifact = json.dumps(
+                {
+                    "requested_target": task.target,
+                    "resolved_addresses": list(result.resolved_targets),
+                    "scope_decisions": [
+                        {
+                            "target": item.target,
+                            "allowed": item.allowed,
+                            "decision_id": item.decision_id,
+                            "policy_version": item.policy_version,
+                        }
+                        for item in result.preflight_decisions
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            ).encode("utf-8")
+            await asyncio.to_thread(
+                save_task_artifact,
+                task.task_id,
+                name=f"httpx-{task.task_id}-attempt-{task.attempt}.resolution.json",
+                media_type="application/json",
+                content=resolution_artifact,
+                actor=self.config.worker_id,
+            )
         normalized = json.dumps(
             [
                 {
                     "url": item.url,
+                    "host_ip": item.host_ip,
                     "status_code": item.status_code,
                     "title": item.title,
                     "webserver": item.webserver,
@@ -415,6 +442,7 @@ class TaskWorker:
                 confidence="unverified",
                 details={
                     "status_code": observation.status_code,
+                    "host_ip": observation.host_ip,
                     "title": observation.title,
                     "webserver": observation.webserver,
                     "content_type": observation.content_type,

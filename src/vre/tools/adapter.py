@@ -39,6 +39,7 @@ class ToolCommand(BaseModel):
     target: str | None = None
     cwd: str | None = None
     environment: dict[str, str] = Field(default_factory=dict)
+    stdin_data: bytes | None = Field(default=None, max_length=65536)
 
 
 class ExecutionLimits(BaseModel):
@@ -269,7 +270,7 @@ class SubprocessExecutor:
         kwargs: dict[str, object] = {
             "cwd": command.cwd,
             "env": {**os.environ, **command.environment},
-            "stdin": asyncio.subprocess.DEVNULL,
+            "stdin": asyncio.subprocess.PIPE if command.stdin_data is not None else asyncio.subprocess.DEVNULL,
             "stdout": asyncio.subprocess.PIPE,
             "stderr": asyncio.subprocess.PIPE,
         }
@@ -320,30 +321,51 @@ class SubprocessExecutor:
         stdout_task = asyncio.create_task(read_bounded(process.stdout))
         stderr_task = asyncio.create_task(read_bounded(process.stderr))
         wait_task = asyncio.create_task(process.wait())
+        stdin_task: asyncio.Task[None] | None = None
+        if command.stdin_data is not None:
+            assert process.stdin is not None
+
+            async def write_stdin() -> None:
+                try:
+                    process.stdin.write(command.stdin_data)
+                    await process.stdin.drain()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                finally:
+                    process.stdin.close()
+                    try:
+                        await process.stdin.wait_closed()
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+
+            stdin_task = asyncio.create_task(write_stdin())
+        tasks = [stdout_task, stderr_task, wait_task]
+        if stdin_task is not None:
+            tasks.append(stdin_task)
         try:
             await asyncio.wait_for(
-                asyncio.gather(stdout_task, stderr_task, wait_task),
+                asyncio.gather(*tasks),
                 timeout=self._limits.timeout_seconds,
             )
         except TimeoutError as exc:
             await stop_process()
-            stdout_task.cancel()
-            stderr_task.cancel()
-            await asyncio.gather(stdout_task, stderr_task, return_exceptions=True)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             raise ExecutionTimedOut(
                 f"Process exceeded {self._limits.timeout_seconds} seconds."
             ) from exc
         except OutputLimitExceeded:
             await stop_process()
-            stdout_task.cancel()
-            stderr_task.cancel()
-            await asyncio.gather(stdout_task, stderr_task, return_exceptions=True)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             raise
         except asyncio.CancelledError:
             await stop_process()
-            stdout_task.cancel()
-            stderr_task.cancel()
-            await asyncio.gather(stdout_task, stderr_task, return_exceptions=True)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             raise
 
         finished_at = datetime.now(UTC)

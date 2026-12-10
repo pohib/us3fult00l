@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
 import sys
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -34,27 +35,22 @@ class RecordingGate:
 class FakeHttpxAdapter(HttpxAdapter):
     async def detect(self):
         return ToolAvailability(
-            tool_id="httpx",
-            available=True,
-            executable_path=sys.executable,
-            version="1.6.0",
-            version_supported=True,
-            reason="test binary",
+            tool_id="httpx", available=True, executable_path=sys.executable,
+            version="1.6.0", version_supported=True, reason="test binary",
         )
 
-    def build_command(self, *, target, executable_path=None):
+    def build_command(self, *, target, executable_path=None, resolved_targets=None):
         from vre.tools.adapter import ToolCommand
-
+        observation = {
+            "url": target, "status_code": 200, "title": "Example",
+            "webserver": "test-server", "content_type": "text/html",
+            "tech": ["Python"],
+        }
+        if resolved_targets:
+            observation["host_ip"] = resolved_targets[0]
         return ToolCommand(
             executable=executable_path or sys.executable,
-            args=("-c", "print(" + repr(json.dumps({
-                "url": target,
-                "status_code": 200,
-                "title": "Example",
-                "webserver": "test-server",
-                "content_type": "text/html",
-                "tech": ["Python"],
-            })) + ")"),
+            args=("-c", "print(" + repr(json.dumps(observation)) + ")"),
             target=target,
         )
 
@@ -75,23 +71,37 @@ def test_httpx_adapter_uses_unambiguous_projectdiscovery_binary_name() -> None:
     assert HttpxAdapter().binary_name == "pd-httpx"
 
 
-def test_httpx_target_requires_ip_literal_and_rejects_redirect_surface() -> None:
+def test_httpx_target_normalization_and_hostname_pinning() -> None:
     assert HttpxAdapter.normalize_target("https://192.0.2.20") == (
         "https://192.0.2.20/", 443, "https"
     )
     assert HttpxAdapter.normalize_target("http://[2001:db8::20]:8080") == (
         "http://[2001:db8::20]:8080/", 8080, "http"
     )
+    assert HttpxAdapter.normalize_target("https://Example.Test.") == (
+        "https://example.test/", 443, "https"
+    )
+    adapter = HttpxAdapter()
+    command = adapter.build_command(
+        target="https://example.test",
+        resolved_targets=("192.0.2.20", "2001:db8::20"),
+    )
+    assert command.target == "https://example.test/"
+    assert "-u" not in command.args
+    assert "-no-stdin" not in command.args
+    assert "-ip" in command.args
+    assert command.stdin_data == (
+        b'{"target":"https://example.test/","ip":"192.0.2.20"}\\n'
+        b'{"target":"https://example.test/","ip":"2001:db8::20"}\\n'
+    )
     for target in (
-        "https://example.test",
-        "https://192.0.2.20/path",
-        "https://user@192.0.2.20",
-        "https://192.0.2.20/?q=1",
-        "file:///etc/passwd",
+        "https://192.0.2.20/path", "https://user@192.0.2.20",
+        "https://192.0.2.20/?q=1", "file:///etc/passwd", "https://bad host.test",
     ):
         with pytest.raises(ValueError):
             HttpxAdapter.normalize_target(target)
-
+    with pytest.raises(ValueError, match="requires pinned"):
+        adapter.build_command(target="https://example.test")
 
 def test_httpx_command_is_bounded_and_disables_redirects() -> None:
     command = HttpxAdapter().build_command(target="https://192.0.2.20")
@@ -116,8 +126,8 @@ def test_httpx_parser_discards_other_origins_and_rejects_malformed_jsonl() -> No
     process = ProcessResult(
         exit_code=0,
         stdout=(
-            json.dumps({"url": "https://192.0.2.20/", "status_code": 200}) + "\n"
-            + json.dumps({"url": "https://192.0.2.21/", "status_code": 200}) + "\n"
+            json.dumps({"url": "https://192.0.2.20/", "status_code": 200}) + "\\n"
+            + json.dumps({"url": "https://192.0.2.21/", "status_code": 200}) + "\\n"
         ).encode(),
         stderr=b"",
         started_at=now,
@@ -127,10 +137,26 @@ def test_httpx_parser_discards_other_origins_and_rejects_malformed_jsonl() -> No
     parsed = adapter.parse_output(process, target="https://192.0.2.20")
     assert len(parsed) == 1
     assert parsed[0].status_code == 200
-    malformed = process.model_copy(update={"stdout": b"{broken}\n"})
+    hostname_output = ProcessResult(
+        exit_code=0,
+        stdout=(
+            json.dumps({"url": "https://example.test/", "host_ip": "192.0.2.20", "status_code": 200}) + "\\n"
+            + json.dumps({"url": "https://example.test/", "host_ip": "127.0.0.1", "status_code": 200}) + "\\n"
+        ).encode(),
+        stderr=b"",
+        started_at=now,
+        finished_at=now + timedelta(milliseconds=1),
+        duration_seconds=0.001,
+    )
+    pinned = adapter.parse_output(
+        hostname_output, target="https://example.test",
+        resolved_targets=("192.0.2.20",),
+    )
+    assert len(pinned) == 1
+    assert pinned[0].host_ip == "192.0.2.20"
+    malformed = process.model_copy(update={"stdout": b"{broken}\\n"})
     with pytest.raises(ValueError, match="Invalid HTTPX JSONL"):
         adapter.parse_output(malformed, target="https://192.0.2.20")
-
 
 def test_httpx_execution_persists_scope_and_rechecks_before_launch(monkeypatch) -> None:
     engagement_id = str(uuid4())
@@ -167,6 +193,77 @@ def test_httpx_execution_persists_scope_and_rechecks_before_launch(monkeypatch) 
     assert gate.contexts[0].target == target
     assert gate.contexts[0].port == 443
     assert result.observations[0].status_code == 200
+
+
+def test_httpx_hostname_execution_pins_all_dns_answers_and_scope_checks_them(monkeypatch) -> None:
+    engagement_id = str(uuid4())
+    target = "https://scanner.example.test/"
+    task_id = str(uuid4())
+    recorded = []
+    monkeypatch.setattr(
+        "vre.tools.httpx_execution.socket.getaddrinfo",
+        lambda *args: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.20", 443)),
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::20", 443, 0, 0)),
+        ],
+    )
+    def record(request, *, created_by, task_id=None):
+        recorded.append((request, created_by, task_id))
+        return _decision(engagement_id, request.target, allowed=True)
+    monkeypatch.setattr("vre.tools.httpx_execution.record_scope_decision", record)
+    gate = RecordingGate()
+    result = asyncio.run(
+        HttpxExecutionService(
+            actor="operator", gate=gate, adapter=FakeHttpxAdapter()
+        ).run(
+            engagement_id=engagement_id, target=target,
+            third_party=False, task_id=task_id,
+        )
+    )
+    assert result.resolved_targets == ("192.0.2.20", "2001:db8::20")
+    assert [item[0].target for item in recorded] == [
+        target, "192.0.2.20", "2001:db8::20"
+    ]
+    assert [item[0].port for item in recorded] == [443, 443, 443]
+    assert [item[0].protocol for item in recorded] == ["https", "https", "https"]
+    assert [item[2] for item in recorded] == [task_id, task_id, task_id]
+    assert [item.target for item in gate.contexts] == [
+        target, "192.0.2.20", "2001:db8::20"
+    ]
+    assert result.observations[0].host_ip == "192.0.2.20"
+    assert len(result.preflight_decisions) == 3
+
+
+def test_httpx_hostname_execution_denies_any_unscoped_dns_address(monkeypatch) -> None:
+    engagement_id = str(uuid4())
+    task_id = str(uuid4())
+    calls = []
+    monkeypatch.setattr(
+        "vre.tools.httpx_execution.socket.getaddrinfo",
+        lambda *args: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.20", 443)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443)),
+        ],
+    )
+    def record(request, *, created_by, task_id=None):
+        calls.append(request.target)
+        return _decision(
+            engagement_id, request.target,
+            allowed=request.target != "127.0.0.1",
+        )
+    monkeypatch.setattr("vre.tools.httpx_execution.record_scope_decision", record)
+    gate = RecordingGate()
+    with pytest.raises(ExecutionDenied, match="127.0.0.1.*not in Scope"):
+        asyncio.run(
+            HttpxExecutionService(
+                actor="operator", gate=gate, adapter=FakeHttpxAdapter()
+            ).run(
+                engagement_id=engagement_id, target="https://scanner.example.test",
+                third_party=False, task_id=task_id,
+            )
+        )
+    assert "127.0.0.1" in calls
+    assert gate.contexts == []
 
 
 def test_httpx_execution_stops_when_preflight_scope_denies(monkeypatch) -> None:
