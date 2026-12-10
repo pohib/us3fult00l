@@ -255,4 +255,47 @@ def test_cwe_hypothesis_uses_general_domain_for_cross_domain_evidence() -> None:
         hypothesis.alternative_explanations
     )
     assert len(hypothesis.evidence_provenance) == 2
-\n
+
+    reversed_hypotheses = infer_cwe_hypotheses([
+        Finding(
+            source="firmware_audit",
+            finding_id="firmware-credential-0001",
+            title="Default credentials for the router firmware",
+            host="192.0.2.141",
+        ),
+        Finding(
+            source="router_audit",
+            finding_id="router-credential-0001",
+            title="Default credentials for the router",
+            host="192.0.2.140",
+        ),
+    ])
+    reversed_hypothesis = next(
+        item for item in reversed_hypotheses if item.cwe_id == "CWE-798"
+    )
+    assert reversed_hypothesis.domain == hypothesis.domain
+    assert set(reversed_hypothesis.evidence_provenance) == set(
+        hypothesis.evidence_provenance
+    )
+
+
+def test_cwe_hypothesis_retains_specific_domain_for_same_domain_evidence() -> None:
+    hypotheses = infer_cwe_hypotheses([
+        Finding(
+            source="router_audit",
+            finding_id="router-credential-0002",
+            title="Default credentials for the router",
+            host="192.0.2.142",
+        ),
+        Finding(
+            source="firewall_audit",
+            finding_id="firewall-credential-0002",
+            title="Default credentials for the firewall",
+            host="192.0.2.143",
+        ),
+    ])
+
+    hypothesis = next(item for item in hypotheses if item.cwe_id == "CWE-798")
+    assert hypothesis.domain == "network_appliance"
+    assert "management plane" in " ".join(hypothesis.alternative_explanations)
+
