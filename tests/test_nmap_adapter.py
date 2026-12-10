@@ -107,6 +107,9 @@ def test_nmap_adapter_parses_xml_and_preserves_source_hash() -> None:
     xml = (
         '<nmaprun><host><status state="up"/>'
         '<address addr="192.0.2.10" addrtype="ipv4"/>'
+        '<os><osmatch name="Linux 5.x" accuracy="98"/></os>'
+        '<hostscript><script id="smb-os-discovery" '
+        'output="Linux CVE-2026-1234 https://example.test"/></hostscript>'
         '<ports><port protocol="tcp" portid="80"><state state="open"/>'
         '<service name="http" product="Example HTTP" version="1.2"/>'
         '</port></ports></host></nmaprun>'
@@ -129,6 +132,9 @@ def test_nmap_adapter_parses_xml_and_preserves_source_hash() -> None:
     assert parsed.services[0].host == "192.0.2.10"
     assert parsed.services[0].port == 80
     assert parsed.services[0].product == "Example HTTP"
+    assert parsed.hosts[0].os_matches == ["Linux 5.x"]
+    assert parsed.findings[0].finding_id == "smb-os-discovery"
+    assert parsed.findings[0].cve_ids == ["CVE-2026-1234"]
 
 
 def test_nmap_adapter_does_not_accept_nonzero_process_output() -> None:
