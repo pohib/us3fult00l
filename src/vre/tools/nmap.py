@@ -143,6 +143,21 @@ class NmapAdapter:
                     or (index > 0 and profile_options[index - 1] == "--top-ports")
                 )
             ) + ("-p", ports)
+        timing = options.get("timing", "T2")
+        if not isinstance(timing, str) or timing not in {f"T{i}" for i in range(6)}:
+            raise ValueError("Nmap timing must be one of T0, T1, T2, T3, T4, or T5.")
+        profile_options = tuple(
+            timing if arg.startswith("-T") and len(arg) == 3 else arg
+            for arg in profile_options
+        )
+        retries = options.get("retries")
+        if retries is not None:
+            if not isinstance(retries, str) or not retries.isascii() or not retries.isdecimal() or not 0 <= int(retries) <= 10:
+                raise ValueError("Nmap retries must be an integer from 0 to 10.")
+            profile_options = tuple(
+                arg for index, arg in enumerate(profile_options)
+                if not (arg == "--max-retries" or (index > 0 and profile_options[index - 1] == "--max-retries"))
+            ) + ("--max-retries", retries)
         if profile == "nse":
             scripts = options.get("scripts", "default,safe")
             if (

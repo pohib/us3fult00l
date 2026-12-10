@@ -118,6 +118,8 @@ class NmapExecutionService:
         attempt: int = 1,
         scripts: str | None = None,
         ports: str | None = None,
+        timing: str = "T2",
+        retries: str | None = None,
     ) -> NmapExecutionResult:
         """Run one supported discovery, OS-detection, or NSE profile under Scope."""
         if not 1 <= attempt <= 10:
@@ -170,6 +172,8 @@ class NmapExecutionService:
                 "profile": profile,
                 **({"scripts": scripts} if scripts is not None else {}),
                 **({"ports": ports} if ports is not None else {}),
+                "timing": timing,
+                **({"retries": retries} if retries is not None else {}),
             },
             executable_path=availability.executable_path,
         )

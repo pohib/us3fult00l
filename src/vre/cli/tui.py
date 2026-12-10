@@ -3047,6 +3047,15 @@ class OperatorWorkspaceApp(App[None]):
                         ),
                         id="tools-nmap-ports",
                     )
+                    yield Select(
+                        [(f"T{i} · {self._tr(label)}", f"T{i}") for i, label in enumerate(
+                            ("Paranoid", "Sneaky", "Polite", "Normal", "Aggressive", "Insane")
+                        )], value="T2", allow_blank=False, id="tools-nmap-timing",
+                    )
+                    yield Input(
+                        placeholder=self._tr("Max retries (optional, 0–10)"),
+                        id="tools-nmap-retries",
+                    )
                     yield Input(placeholder=self._tr("Target IP address"), id="tools-target")
                     yield Input(
                         value="operator", placeholder=self._tr("Operator"), id="tools-actor"
@@ -4376,6 +4385,8 @@ class OperatorWorkspaceApp(App[None]):
         profile = str(self.query_one("#tools-nmap-profile", Select).value)
         scripts = self.query_one("#tools-nmap-scripts", Input).value.strip()
         ports = self.query_one("#tools-nmap-ports", Input).value.strip()
+        timing = str(self.query_one("#tools-nmap-timing", Select).value)
+        retries = self.query_one("#tools-nmap-retries", Input).value.strip()
         if not target or not actor:
             self._set_notice(self._tr("Target IP and operator are required."))
             return
@@ -4397,6 +4408,11 @@ class OperatorWorkspaceApp(App[None]):
             if ports:
                 task_input["ports"] = ports
                 command_options["ports"] = ports
+            task_input["timing"] = timing
+            command_options["timing"] = timing
+            if retries:
+                task_input["retries"] = retries
+                command_options["retries"] = retries
             adapter.build_command(
                 target=normalized_target, options=command_options
             )
@@ -5467,6 +5483,7 @@ class OperatorWorkspaceApp(App[None]):
             "tools-nmap-ports": (
                 "Port selection (optional, e.g. 22,80,443 or 1-1024)"
             ),
+            "tools-nmap-retries": "Max retries (optional, 0–10)",
             "tools-actor": "Operator",
         }.items():
             self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)
@@ -5487,6 +5504,12 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#language-label", Label).update(self._tr("Workspace language"))
         self.query_one("#settings-theme-label", Label).update(self._tr("Color theme"))
         self.query_one("#settings-output-label", Label).update(self._tr("Result density"))
+        self._set_select_options_preserving_value(
+            self.query_one("#tools-nmap-timing", Select),
+            [(f"T{i} · {self._tr(label)}", f"T{i}") for i, label in enumerate(
+                ("Paranoid", "Sneaky", "Polite", "Normal", "Aggressive", "Insane")
+            )],
+        )
         self._set_select_options_preserving_value(
             self.query_one("#tools-nmap-profile", Select),
             [

@@ -392,6 +392,10 @@ class TaskWorker:
                 profile_kwargs["scripts"] = task.input.get("scripts", "default,safe")
             if task.input.get("ports"):
                 profile_kwargs["ports"] = task.input["ports"]
+            if task.input.get("timing") is not None:
+                profile_kwargs["timing"] = task.input["timing"]
+            if task.input.get("retries") is not None:
+                profile_kwargs["retries"] = task.input["retries"]
             result = await service.run_discovery_profile(**profile_kwargs)
 
         process = result.process
