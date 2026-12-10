@@ -68,6 +68,55 @@ class _ContextService:
         self.engagement = None
 
 
+def test_planner_campaign_refresh_shows_operation_candidates(tmp_path) -> None:
+    project = SimpleNamespace(
+        project_id="campaign-project",
+        name="Campaign project",
+        status="active",
+        description="",
+    )
+    engagement = SimpleNamespace(
+        engagement_id="campaign-engagement",
+        project_id="campaign-project",
+        name="Campaign",
+        status="active",
+        objective="",
+        assessment_profile="gray_box",
+        operating_mode="assisted",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+        model_dump=lambda mode="json": {
+            "engagement_id": "campaign-engagement",
+            "assessment_profile": "gray_box",
+            "operating_mode": "assisted",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+            "stealth_strategy": {},
+        },
+    )
+    context = _ContextService({"campaign-project": project})
+    context.project = project
+    context.engagement = engagement
+    app = OperatorWorkspaceApp(
+        context_service=context,
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        operation_reviewed_evidence_loader=lambda _engagement_id: {},
+    )
+    async def scenario() -> None:
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-planner")
+            await pilot.pause()
+            await pilot.click("#planner-campaign-refresh")
+            await pilot.pause()
+            rendered = str(
+                app.query_one("#planner-preview-details", Static).render()
+            )
+            assert "Campaign operation refresh" in rendered
+            assert "network.service_inventory" in rendered
+            assert "does not save plans" in rendered
+    asyncio.run(scenario())
+
+
 def test_textual_workspace_navigation_and_project_creation() -> None:
     async def scenario() -> None:
         context = _ContextService()
