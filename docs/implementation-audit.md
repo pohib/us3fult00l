@@ -1508,3 +1508,10 @@ entities and validation lifecycle exist. This avoids treating arbitrary strings
 or similarly named asset types as interchangeable. Catalog tests ensure each
 contract is visible to clients and the API regression suite exercises bindings
 across reconnaissance, source, Kubernetes, and post-access operations.
+
+
+## 2026-12-11 forward operation transitions and explicit gaps
+
+The Core Planner now recommends a downstream operation whenever the selected, ready operation is expected to produce evidence that satisfies one of its evidence prerequisites. A recommendation is no longer hidden merely because the next operation needs a different operator-supplied input (for example, an internal network reference after host inventory review).
+
+Each forward candidate exposes both the compatibility-preserving list of remaining prerequisite keys and structured missing-prerequisite records with kind, key, and description. The projected status remains needs_prerequisites until every required evidence item and explicit input is present. Candidates remain advisory: operator selection is required, and planning does not create Tasks or execute tools. A regression test covers the new-input case and checks that the missing network reference and privilege evidence are surfaced separately rather than silently filtering out the transition.

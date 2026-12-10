@@ -683,22 +683,19 @@ def build_operation_plan(
         for candidate in _OPERATIONS:
             if candidate.operation_id == operation.operation_id:
                 continue
-            candidate_inputs_present = all(
-                supplied_inputs.get(item.key) is not None
-                and supplied_inputs.get(item.key) != ""
-                and supplied_inputs.get(item.key) != []
-                for item in candidate.prerequisites
-                if item.kind == "input"
-            )
             newly_satisfied = [
                 item.key
                 for item in candidate.prerequisites
                 if item.kind == "evidence" and item.key in operation.expected_evidence
             ]
-            if not candidate_inputs_present or not newly_satisfied:
+            if not newly_satisfied:
                 continue
-            remaining = [
-                item.key
+            missing_prerequisites = [
+                {
+                    "kind": item.kind,
+                    "key": item.key,
+                    "description": item.description,
+                }
                 for item in candidate.prerequisites
                 if (
                     item.kind == "evidence" and item.key not in available_after_selected
@@ -712,6 +709,7 @@ def build_operation_plan(
                     )
                 )
             ]
+            remaining = [item["key"] for item in missing_prerequisites]
             forward_candidates.append({
                 "branch_type": "forward",
                 "operation_id": candidate.operation_id,
@@ -720,9 +718,12 @@ def build_operation_plan(
                 "phase": candidate.phase,
                 "enabled_by": newly_satisfied,
                 "remaining_prerequisites": remaining,
+                "missing_prerequisites": missing_prerequisites,
                 "status_after_selected_result": (
                     "ready_for_analysis" if not remaining else "needs_prerequisites"
                 ),
+                "selection_required": True,
+                "automatic_task_creation": False,
                 "automatic_execution": False,
             })
     return {
