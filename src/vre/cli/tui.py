@@ -704,12 +704,12 @@ _RU = {
         "Настройки хранятся локально; секреты здесь не сохраняются."
     ),
     "Navigation: arrows and Enter activate controls; Tab moves focus; Escape closes "
-    "an open selector. Shortcuts: D dashboard · P projects · E engagements · "
+    "an open selector. Shortcuts: D dashboard · G assessment stages · P projects · E engagements · "
     "K container/Kubernetes · S settings · O planner · T tools · R reports · "
     "L timeline · B knowledge base · A adapters · X diagnostics · H help · Q quit. "
     "Press H to open this Help panel.": (
         "Навигация: стрелки и Enter активируют элементы; Tab перемещает фокус; Escape "
-        "закрывает раскрытый список. Клавиши: D обзор · P проекты · E кампании · "
+        "закрывает раскрытый список. Клавиши: D обзор · G этапы · P проекты · E кампании · "
         "K контейнеры/Kubernetes · S настройки · O планировщик · T инструменты · "
         "R отчёты · L хронология · B база знаний · A адаптеры · X диагностика · "
         "H справка · Q выход."
