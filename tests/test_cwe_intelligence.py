@@ -332,3 +332,89 @@ def test_cwe_provenance_distinguishes_findings_without_ids_without_storing_text(
         if item.cwe_id == "CWE-798"
     )
     assert reversed_hypothesis.evidence_provenance == hypothesis.evidence_provenance
+
+
+def test_cwe_cross_source_correlation_requires_same_asset_and_independent_sources() -> None:
+    from vre.cwe_intelligence import correlate_cwe_evidence
+
+    findings = [
+        Finding(
+            source="nuclei_json",
+            finding_id="nuclei-1",
+            title="SQL injection detected",
+            host="API.EXAMPLE.TEST",
+            port=443,
+            matched_at="https://api.example.test:443/v1/items",
+        ),
+        Finding(
+            source="burp_xml",
+            finding_id="burp-1",
+            title="SQL injection in parameter",
+            host="api.example.test",
+            port=443,
+            matched_at="https://api.example.test/v1/items",
+        ),
+        Finding(
+            source="nuclei_json",
+            finding_id="nuclei-2",
+            title="SQL injection detected",
+            host="other.example.test",
+            port=443,
+            matched_at="https://other.example.test/v1/items",
+        ),
+    ]
+
+    correlations = correlate_cwe_evidence(findings)
+    matching = next(
+        item for item in correlations
+        if item.asset_key == "api.example.test:443/v1/items"
+    )
+    separate = next(
+        item for item in correlations
+        if item.asset_key == "other.example.test:443/v1/items"
+    )
+
+    assert matching.cwe_id == "CWE-89"
+    assert matching.finding_ids == ("burp-1", "nuclei-1")
+    assert matching.sources == ("burp", "nuclei")
+    assert matching.independent_source_count == 2
+    assert matching.independently_corroborated is True
+    assert separate.independently_corroborated is False
+
+
+def test_cwe_correlation_does_not_count_parser_aliases_as_independent_sources() -> None:
+    from vre.cwe_intelligence import correlate_cwe_evidence
+
+    correlations = correlate_cwe_evidence([
+        Finding(
+            source="nmap_xml",
+            finding_id="nmap-xml-1",
+            title="TLS certificate verification disabled",
+            host="192.0.2.150",
+            port=443,
+        ),
+        Finding(
+            source="nmap_json",
+            finding_id="nmap-json-1",
+            title="TLS certificate verification disabled",
+            host="192.0.2.150",
+            port=443,
+        ),
+    ])
+
+    assert len(correlations) == 1
+    assert correlations[0].sources == ("nmap",)
+    assert correlations[0].independent_source_count == 1
+    assert correlations[0].independently_corroborated is False
+
+
+def test_cwe_correlation_ignores_findings_without_canonical_asset_identity() -> None:
+    from vre.cwe_intelligence import correlate_cwe_evidence
+
+    assert correlate_cwe_evidence([
+        Finding(
+            source="burp_xml",
+            finding_id="hostless-1",
+            title="SQL injection detected",
+        )
+    ]) == []
