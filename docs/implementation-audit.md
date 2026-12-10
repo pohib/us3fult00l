@@ -1433,3 +1433,22 @@ missing-evidence requirements, and does not resolve contradictory evidence.
 ## 2026-12-10 CWE correlation in engagement follow-up planning
 
 The read-only Engagement Follow-up Planner consumes asset-scoped CWE correlations and persisted hypothesis context. It emits separate CWE follow-up actions: single-source signals request independent evidence, independently corroborated source families request focused non-destructive root-cause reproduction, and hypotheses with contradictory evidence prioritize analyst disposition. The planner preserves hypothesis status/confidence and source provenance; correlation never validates a CWE, changes Finding lifecycle state, creates tasks, or creates Attack Graph edges. CWE actions remain separate from canonical evidence-gap task handoffs because they are triage guidance rather than verified task inputs.
+
+
+## 2026-12-10 CWE follow-up to Core operation mapping
+
+CWE follow-up actions now expose domain-specific candidates from the shared Core
+operation registry. Web/API, network, source-code, container/Kubernetes,
+identity, operating-system, cloud, mobile, wireless, database, firmware, and
+general hypotheses map only to operations that exist in the registry. The
+planner evaluates each candidate through the same deterministic operation
+planner used by the API, so the response includes actual assessment-profile
+compatibility, impact-policy outcome, required operator inputs, missing
+verified evidence, and prerequisite-provider branches.
+
+Candidate generation deliberately supplies no target, credentials, or claimed
+evidence. It does not create or persist an operation plan, Task, approval, or
+tool invocation. Every candidate requires explicit operator selection and a
+separate call through the normal operation-plan and task-handoff lifecycle.
+Unsupported or absent domains fall back to the generic vulnerability-review
+operation rather than guessing a specialized workflow.
