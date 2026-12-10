@@ -727,7 +727,6 @@ _RU = {
         "если есть необходимые контекст и доказательства."
     ),
     "Stage": "Этап",
-    "Status": "Статус",
     "Available operations": "Доступные операции",
     (
         "Select a stage to inspect its workflow, current implementation boundary, and "
