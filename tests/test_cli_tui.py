@@ -2724,7 +2724,8 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "findings": {"list", "set-status", "events"},
         "recommendations": {"set-status", "list"},
         "operations": {
-            "list", "plan", "refresh", "history", "handoff", "task-results", "review-artifact", "reviews",
+            "list", "plan", "refresh", "history", "handoff", "task-results",
+            "review-artifact", "reviews",
         },
         "tools": {"list", "status"},
         "poc": {"create", "list", "show", "revise", "validate"},
