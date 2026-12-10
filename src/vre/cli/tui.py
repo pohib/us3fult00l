@@ -943,7 +943,7 @@ _RU = {
     "Select a stage to inspect its workflow, status, and Core operations.": (
         "Выберите этап, чтобы посмотреть его процесс, статус и операции Core."
     ),
-    "No Core operation is registered for this stage yet; its dedicated workflow is not implemented.": (
+    "No Core operation is registered for this stage; its workflow is not implemented.": (
         "Для этого этапа пока нет операции Core; отдельный рабочий процесс ещё не реализован."
     ),
 
