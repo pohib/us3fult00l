@@ -3727,12 +3727,81 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(self._tr("Select an active Engagement before refreshing the campaign."))
             return
         try:
-            verified = self.operation_reviewed_evidence_loader(
-                str(engagement.engagement_id)
+            engagement_id = str(engagement.engagement_id)
+            operation_id = self.query_one("#planner-operation", Select).value
+            operation = next(
+                (item for item in self.operation_loader()
+                 if item["operation_id"] == operation_id),
+                None,
             )
+            operation_inputs: dict[str, Any] = {}
+            evidence_sources: list[dict[str, Any]] = []
+            if operation is not None:
+                for index, requirement in enumerate(
+                    item for item in operation["prerequisites"]
+                    if item.get("kind") == "input"
+                ):
+                    value = self.query_one(
+                        f"#planner-input-{index}", Input
+                    ).value.strip()
+                    if value:
+                        operation_inputs[str(requirement["key"])] = value
+                selected_entry = self.query_one(
+                    "#planner-entry-point", Select
+                ).value
+                if selected_entry is not Select.NULL:
+                    operation_inputs["entry_point"] = str(selected_entry)
+            selected_source = self.query_one(
+                "#planner-evidence-source", Select
+            ).value
+            if selected_source is not Select.NULL:
+                source_type, separator, source_id = str(selected_source).partition(":")
+                source_id_valid = (
+                    bool(source_id.strip())
+                    if source_type == "kubernetes_assessment_analysis"
+                    else source_id.isdecimal()
+                )
+                if not separator or not source_id_valid:
+                    raise ValueError("Selected evidence source is invalid.")
+                source_record: dict[str, Any] = {
+                    "source_type": source_type,
+                    "source_id": source_id,
+                }
+                if source_type == "network_report_artifact":
+                    source_record["target"] = operation_inputs.get("target")
+                    if not source_record["target"]:
+                        raise ValueError("Enter the operation target before using this evidence.")
+                elif source_type == "web_report_artifact":
+                    source_record["base_url"] = operation_inputs.get("base_url")
+                    if not source_record["base_url"]:
+                        raise ValueError("Enter the base URL before using this evidence.")
+                elif source_type in {"sbom_report_artifact", "source_code_report_artifact"}:
+                    source_record["source_ref"] = operation_inputs.get(
+                        "source_ref", f"report:{source_id}"
+                    )
+                    operation_inputs.setdefault("source_ref", f"report:{source_id}")
+                evidence_sources.append(source_record)
+            verified = self.operation_evidence_resolver(
+                engagement_id,
+                evidence_sources,
+                load_kubernetes_analysis=self.kubernetes_analysis_loader,
+                load_sbom_document=self.sbom_document_loader,
+                load_network_report=self.report_source_loader,
+                load_web_report=self.report_source_loader,
+                load_source_code_report=self.report_source_loader,
+            )
+            reviewed = self.operation_reviewed_evidence_loader(engagement_id)
+            for category, record in reviewed.items():
+                current = verified.setdefault(
+                    category, {"resolver": "combined_verified_sources", "sources": []}
+                )
+                current["sources"].extend(record["sources"])
+            inputs_by_operation = {}
+            if operation is not None:
+                inputs_by_operation[str(operation_id)] = operation_inputs
             refreshed = self.campaign_operation_refresh_builder(
                 engagement=engagement.model_dump(mode="json"),
-                inputs_by_operation={},
+                inputs_by_operation=inputs_by_operation,
                 evidence=(),
                 verified_evidence=verified,
             )
