@@ -742,6 +742,32 @@ _RU = {
     "Select an active Engagement before opening this stage workspace.": "Перед открытием этой рабочей области выберите активную кампанию.",
     "Select an active Engagement before planning this stage.": "Перед планированием этого этапа выберите активную кампанию.",
     "Selected assessment stage": "Выбран этап оценки",
+    "Engagement Setup": "Настройка кампании",
+    "External Reconnaissance": "Внешняя разведка",
+    "Vulnerability Research": "Исследование уязвимостей",
+    "PoC Engineering": "Разработка PoC",
+    "Initial Access": "Первичный доступ",
+    "Internal Reconnaissance": "Внутренняя разведка",
+    "Privilege Escalation Research": "Исследование повышения привилегий",
+    "Persistence Research": "Исследование закрепления",
+    "Post-Exploitation Research": "Исследование после эксплуатации",
+    "Lateral Movement & Pivot Research": "Горизонтальное перемещение и pivot",
+    "Cleanup & Recovery": "Очистка и восстановление",
+    "Reporting": "Отчётность",
+    "Establish the Project and Engagement, objectives, assessment profile, operating mode, Scope, impact policy, and starting point.": "Настройте проект и кампанию, цели, профиль оценки, режим работы, Scope, политику воздействия и начальный этап.",
+    "Collect passive and permitted active observations, import scanner results, enumerate services and endpoints, and track coverage gaps.": "Собирайте пассивные и разрешённые активные наблюдения, импортируйте результаты сканеров, выявляйте сервисы и конечные точки, отслеживайте пробелы покрытия.",
+    "Correlate assets, components, versions, CVE/CWE hypotheses, advisories, applicability evidence, and confidence.": "Сопоставляйте активы, компоненты, версии, гипотезы CVE/CWE, бюллетени, применимость и достоверность.",
+    "Discover and review public PoCs, author diagnostic or exploit PoCs, manage revisions, validate, repair, and retain provenance.": "Ищите и анализируйте публичные PoC, создавайте диагностические и эксплуатационные PoC, управляйте версиями, проверяйте и исправляйте их, сохраняя происхождение.",
+    "Review an access hypothesis, validate prerequisites and policy, select a PoC revision, and record only evidence-backed outcomes.": "Проверяйте гипотезу первичного доступа, предварительные условия и политики, выбирайте версию PoC и фиксируйте только подтверждённые доказательствами результаты.",
+    "Review internal assets, services, identities, network context, Kubernetes inventory, RBAC, and audit evidence.": "Исследуйте внутренние активы, сервисы, учётные записи, сетевой контекст, инвентаризацию Kubernetes, RBAC и аудит.",
+    "Inspect identity and privilege evidence, build candidate paths, and distinguish hypotheses from verified privilege transitions.": "Анализируйте идентичности и привилегии, строьте возможные пути и отделяйте гипотезы от подтверждённых переходов привилегий.",
+    "Assess persistence mechanisms, ownership, changes, defensive controls, and restoration obligations.": "Оценивайте механизмы закрепления, владельцев, изменения, защитные меры и обязательства по восстановлению.",
+    "Assess effective access, reachable resources, and impact with minimal, attributable evidence collection.": "Оценивайте фактический доступ, доступные ресурсы и влияние, собирая минимальные доказательства с установленным происхождением.",
+    "Analyze trust relationships, candidate paths, vantage changes, and independently verified access transitions.": "Анализируйте доверительные отношения, возможные пути, изменение точки наблюдения и независимо подтверждённые переходы доступа.",
+    "Track temporary artifacts, restoration procedures, residual state, and independently verified cleanup results.": "Отслеживайте временные артефакты, процедуры восстановления, остаточные изменения и независимо проверенные результаты очистки.",
+    "Produce engagement-linked reports with findings, evidence lineage, limitations, unassessed areas, and coverage gaps.": "Формируйте отчёты кампании с результатами, происхождением доказательств, ограничениями, непроверенными областями и пробелами покрытия.",
+    "Persistent Project/Engagement setup and policy foundations exist; complete campaign setup coverage is still in progress.": "Реализованы основы проектов, кампаний и политик; полноценная настройка кампании ещё в разработке.",
+    "No Core operation available for this stage": "Для этого этапа пока нет операции Core",
     "Assessment lifecycle": "Жизненный цикл оценки",
     "1 · Assessment stages": "1 · Этапы оценки",
 }
@@ -1797,12 +1823,13 @@ class OperatorWorkspaceApp(App[None]):
                     )
                     with Vertical(classes="workflow-actions"):
                         yield Button(
-                            self._tr("1 · Projects"), id="dashboard-projects", variant="primary"
+                            self._tr("1 · Assessment stages"), id="dashboard-stages",
+                            variant="primary"
                         )
-                        yield Button(self._tr("2 · Campaigns"), id="dashboard-engagements")
-                        yield Button(self._tr("3 · Core Planner"), id="dashboard-planner")
-                        yield Button(self._tr("4 · Tasks"), id="dashboard-tasks")
-                        yield Button(self._tr("1 · Assessment stages"), id="dashboard-stages")
+                        yield Button(self._tr("2 · Projects"), id="dashboard-projects")
+                        yield Button(self._tr("3 · Campaigns"), id="dashboard-engagements")
+                        yield Button(self._tr("4 · Core Planner"), id="dashboard-planner")
+                        yield Button(self._tr("5 · Tasks"), id="dashboard-tasks")
                 with Vertical(id="stages-view", classes="hidden"):
                     yield Label(self._tr("Assessment lifecycle"), id="stages-title",
                         classes="section-title")
@@ -2783,9 +2810,6 @@ class OperatorWorkspaceApp(App[None]):
             "Target", "Tool", "Status", "Seen")
         self.query_one("#k8s-history-table", DataTable).add_columns(
             "Cluster", "Created", "Capture window", "Analyzer", "Operator"
-        )
-        self.query_one("#assessment-stages-table", DataTable).add_columns(
-            self._tr("Stage"), self._tr("Status"), self._tr("Available operations")
         )
         self.query_one("#planner-history-table", DataTable).add_columns(
             "Created", "Operation", "Entry point", "Status", "SHA-256"
