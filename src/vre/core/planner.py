@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 _PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
@@ -10,6 +12,8 @@ def build_engagement_follow_up_plan(
     engagement: dict[str, object],
     gaps: list[dict[str, object]],
     recommendations: list[dict[str, object]],
+    cwe_correlations: list[dict[str, object]] | None = None,
+    cwe_hypotheses: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     """Correlate source-specific recommendations with canonical engagement gaps.
 
@@ -92,6 +96,59 @@ def build_engagement_follow_up_plan(
             },
             "confirmation_status": "not_confirmed",
         })
+    hypotheses_by_key: dict[tuple[str, str], list[dict[str, object]]] = {}
+    for hypothesis in cwe_hypotheses or []:
+        key = (str(hypothesis.get("cwe_id") or ""), str(hypothesis.get("finding_id") or ""))
+        if all(key):
+            hypotheses_by_key.setdefault(key, []).append(hypothesis)
+    cwe_actions: list[dict[str, object]] = []
+    for correlation in cwe_correlations or []:
+        cwe_id, asset_key = str(correlation.get("cwe_id") or ""), str(correlation.get("asset_key") or "")
+        finding_ids = sorted({str(v) for v in correlation.get("finding_ids", []) if v})
+        sources = sorted({str(v) for v in correlation.get("sources", []) if v})
+        if not cwe_id or not asset_key or not finding_ids:
+            continue
+        related = [h for fid in finding_ids for h in hypotheses_by_key.get((cwe_id, fid), [])
+                   if h.get("status") not in {"rejected", "superseded"}]
+        contradictions = sorted({str(ref) for h in related for ref in h.get("contradictory_evidence_refs", []) if ref})
+        missing = [str(v) for h in related for v in h.get("missing_evidence", []) if v]
+        independent_count = int(correlation.get("independent_source_count") or len(sources))
+        if contradictions:
+            state, priority = "contradictory_evidence_review", "high"
+            next_action = ("Review and disposition contradictory evidence first; compare its target, "
+                           "preconditions, identity and provenance with supporting observations. "
+                           "Source corroboration is not validation.")
+            missing.insert(0, "analyst disposition of contradictory evidence")
+        elif independent_count >= 2:
+            state, priority = "independent_sources_correlated", "high"
+            next_action = ("Reproduce the reported weakness non-destructively on the exact affected "
+                           "asset and endpoint; preserve request/response or equivalent execution "
+                           "evidence and verify root cause and preconditions.")
+            missing.extend(["reproducible root-cause evidence on the exact affected asset",
+                            "verified preconditions and security impact"])
+        else:
+            state, priority = "single_source_follow_up", "medium"
+            next_action = ("Inspect the original scanner record, then obtain an independent source "
+                           "family or perform focused manual reproduction against the exact asset. "
+                           "Repeated output from one scanner family is not independent corroboration.")
+            missing.extend(["independent evidence from a different source family",
+                            "reproducible root-cause evidence on the exact affected asset"])
+        material = f"{cwe_id}|{asset_key}|{'|'.join(finding_ids)}"
+        cwe_actions.append({
+            "action_id": hashlib.sha256(material.encode("utf-8")).hexdigest()[:20],
+            "cwe_id": cwe_id, "asset_key": asset_key, "finding_ids": finding_ids,
+            "source_families": sources, "independent_source_count": independent_count,
+            "corroboration_state": state,
+            "related_hypotheses": [{"hypothesis_id": h.get("hypothesis_id"),
+                                   "status": h.get("status"), "confidence": h.get("confidence")} for h in related],
+            "contradictory_evidence_refs": contradictions,
+            "missing_evidence": list(dict.fromkeys(missing)), "priority": priority,
+            "next_action": next_action, "confirmation_status": "not_confirmed",
+            "automatic_validation": False, "automatic_task_creation": False,
+        })
+    cwe_actions.sort(key=lambda item: (_PRIORITY_ORDER.get(str(item["priority"]), 2),
+                                       str(item["cwe_id"]), str(item["asset_key"])))
+
     actions.sort(key=lambda item: (
         _PRIORITY_ORDER.get(str(item["priority"]), 2),
         str(item["domain"]),
@@ -112,15 +169,20 @@ def build_engagement_follow_up_plan(
                 1 for item in actions if item["task_handoff"]["available"]
             ),
             "status_counts": dict(sorted(status_counts.items())),
+            "cwe_correlation_count": len(cwe_actions),
         },
         "actions": actions,
+        "cwe_follow_up_actions": cwe_actions,
         "interpretation": (
             "This is a deterministic, read-only engagement plan over currently "
             "persisted evidence gaps. Source recommendations are correlated by "
             "stable gap ID; gaps without a source recommendation remain explicit "
             "manual evidence requests. The plan does not authorize or execute work. "
             "Every task must be selected by an operator and pass the normal Scope, "
-            "impact, operating-mode, approval, and audit lifecycle. Evidence gaps "
-            "remain unconfirmed and do not create findings or Attack Graph edges."
+            "impact, operating-mode, approval, and audit lifecycle. CWE correlation "
+            "actions request evidence only: independent source families do not confirm "
+            "a weakness, contradictory evidence must be reviewed, and no CWE or Finding "
+            "lifecycle state is changed. Evidence gaps remain unconfirmed and do not "
+            "create findings or Attack Graph edges."
         ),
     }
