@@ -132,9 +132,19 @@ def test_cli_campaign_operation_refresh_uses_verified_evidence(capsys, monkeypat
         scope_mode="unscoped",
         execution_impact_profile="passive",
     )
+    resolver_arguments = {}
+
+    def resolve_sources(engagement_id, sources, **loaders):
+        resolver_arguments.update(
+            engagement_id=engagement_id,
+            sources=sources,
+            loaders=loaders,
+        )
+        return {}
+
     monkeypatch.setattr(
         "vre.main.resolve_core_evidence_sources",
-        lambda *_args, **_kwargs: {},
+        resolve_sources,
     )
     monkeypatch.setattr(
         "vre.main.resolve_core_task_artifact_evidence",
@@ -152,9 +162,16 @@ def test_cli_campaign_operation_refresh_uses_verified_evidence(capsys, monkeypat
         "--inputs-by-operation-json",
         '{"internal.environment_review":{"session_ref":"session-a"}}',
         "--evidence-json", '["access.session_observations"]',
-        "--evidence-sources-json", "[]",
+        "--evidence-sources-json",
+        '[{"source_type":"network_report_artifact","source_id":"42","target":"192.0.2.10"}]',
     ])
     refreshed = json.loads(capsys.readouterr().out)
+    assert resolver_arguments["engagement_id"] == engagement.engagement_id
+    assert resolver_arguments["sources"][0]["source_type"] == "network_report_artifact"
+    assert callable(resolver_arguments["loaders"]["load_network_report"])
+    assert callable(resolver_arguments["loaders"]["load_web_report"])
+    assert callable(resolver_arguments["loaders"]["load_source_code_report"])
+    assert callable(resolver_arguments["loaders"]["load_sbom_document"])
     candidate = next(
         item for item in refreshed["candidates"]
         if item["operation_id"] == "internal.environment_review"
