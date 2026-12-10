@@ -4,6 +4,7 @@ The legacy prompt workspace remains available during the staged migration, but
 bare `aptt` launches this native terminal application.
 """
 
+import asyncio
 import importlib
 import json
 from collections.abc import Callable, Sequence
@@ -512,6 +513,14 @@ _RU = {
         "Введите CREATE для проверки через Scope и профиль воздействия"
     ),
     "Create Nmap Task": "Создать задачу Nmap",
+    "Check installed adapters": "Проверить установленные адаптеры",
+    "Adapter status has not been checked in this session.": (
+        "Состояние адаптеров в этой сессии ещё не проверялось."
+    ),
+    "Checking implemented adapters…": "Проверка реализованных адаптеров…",
+    "No executable adapters are registered.": "Исполняемые адаптеры не зарегистрированы.",
+    "Adapter status check failed": "Не удалось проверить адаптеры",
+    "available": "доступен", "unavailable": "недоступен",
     "Select the Nmap capability first.": "Сначала выберите возможность Nmap.",
     "Target IP and operator are required.": "Укажите IP-адрес цели и оператора.",
     "Type CREATE exactly; no Task was created.": (
@@ -1668,6 +1677,7 @@ class OperatorWorkspaceApp(App[None]):
             update_recommendation_status,
         )
         from vre.tools.registry import create_default_tool_registry
+        from vre.tools.integrations import create_default_adapter_registry
 
         self.context_service = context_service or WorkspaceContextService()
         if preferences_store is None:
@@ -1750,6 +1760,7 @@ class OperatorWorkspaceApp(App[None]):
             operation_artifact_reviewer or review_core_task_artifact
         )
         self.tool_registry = tool_registry or create_default_tool_registry()
+        self.tool_adapter_registry = create_default_adapter_registry()
         self.timeline_loader = timeline_loader or get_engagement_timeline
         from vre.knowledge_base import KnowledgeBase
         self.knowledge_base_factory = knowledge_base_factory or KnowledgeBase
@@ -2960,6 +2971,14 @@ class OperatorWorkspaceApp(App[None]):
                             id="tools-search")
                         yield Button(self._tr("Search"), id="tools-search-button",
                             variant="primary")
+                        yield Button(
+                            self._tr("Check installed adapters"),
+                            id="tools-status-check",
+                        )
+                    yield Static(
+                        self._tr("Adapter status has not been checked in this session."),
+                        id="tools-status",
+                    )
                     yield DataTable(id="tools-table", cursor_type="row")
                     yield Static(
                         self._tr(
@@ -4100,6 +4119,26 @@ class OperatorWorkspaceApp(App[None]):
                 for item in matching_tools
             )
         )
+
+    async def _probe_tool_adapter_status(self) -> None:
+        """Probe installed versions only for adapters implemented by APTT."""
+        status_widget = self.query_one("#tools-status", Static)
+        status_widget.update(self._tr("Checking implemented adapters…"))
+        try:
+            statuses = await self.tool_adapter_registry.detect_all()
+            if not statuses:
+                status_widget.update(self._tr("No executable adapters are registered."))
+                return
+            lines = []
+            for item in statuses:
+                state = self._tr("available") if item.available else self._tr("unavailable")
+                version = f" ({item.version})" if item.version else ""
+                lines.append(
+                    f"{item.tool_id}: {state}{version} — {item.reason}"
+                )
+            status_widget.update("\n".join(lines))
+        except (OSError, RuntimeError, ValueError) as exc:
+            status_widget.update(f"{self._tr('Adapter status check failed')}: {exc}")
 
     def _select_tool(self, tool_id: str) -> None:
         item = next(
@@ -5678,6 +5717,8 @@ class OperatorWorkspaceApp(App[None]):
             self._save_operation_artifact_review()
         elif button_id == "tools-search-button":
             self._refresh_tools_catalog(self.query_one("#tools-search", Input).value)
+        elif button_id == "tools-status-check":
+            asyncio.create_task(self._probe_tool_adapter_status())
         elif button_id == "tools-nmap-prepare":
             self._prepare_nmap_tool_task()
         elif button_id == "docker-container-import":
