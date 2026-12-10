@@ -38,7 +38,7 @@ ToolPlatform = Literal["kali", "linux", "macos", "windows"]
 IntegrationLevel = Literal["catalog_only", "command_guidance", "import_only"]
 
 # Keep Worker dispatch and advertised executable adapters in one explicit contract.
-EXECUTABLE_WORKER_TOOL_IDS = ("nmap", "subfinder")
+EXECUTABLE_WORKER_TOOL_IDS = ("nmap", "subfinder", "httpx")
 
 
 class ToolCapability(
@@ -131,6 +131,20 @@ class ToolCapabilityRegistry:
 
 
 BUILTIN_TOOL_CAPABILITIES = (
+    ToolCapability(
+        tool_id="httpx",
+        display_name="ProjectDiscovery HTTPX",
+        domains=("network", "web", "api"),
+        supported_platforms=("kali", "linux", "macos", "windows"),
+        actions=("low_impact_discovery",),
+        output_formats=("httpx_jsonl",),
+        integration_level="command_guidance",
+        execution_adapter=True,
+        notes=(
+            "Runs a single-origin, IP-literal HTTP service probe with redirects and "
+            "retries disabled; requires a fresh low-impact Scope decision."
+        ),
+    ),
     ToolCapability(
         tool_id="subfinder",
         display_name="Subfinder",
@@ -332,14 +346,6 @@ ADDITIONAL_CATALOG_CAPABILITIES = (
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("passive_collection", "low_impact_discovery"),
         notes="Planned DNS resolution and validation integration.",
-    ),
-    ToolCapability(
-        tool_id="httpx",
-        display_name="httpx",
-        domains=("network", "web", "api"),
-        supported_platforms=("kali", "linux", "macos", "windows"),
-        actions=("low_impact_discovery",),
-        notes="Planned HTTP service probing integration.",
     ),
     ToolCapability(
         tool_id="naabu",

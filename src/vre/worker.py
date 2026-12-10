@@ -26,6 +26,7 @@ from vre.storage import (
 )
 from vre.tools.adapter import ExecutionError, ExecutionLimits
 from vre.tools.execution import ExecutionDenied, NmapExecutionService
+from vre.tools.httpx_execution import HttpxExecutionService
 from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
 from vre.tools.scope_gate import PersistentScopeExecutionGate
 from vre.tools.subfinder_execution import SubfinderExecutionService
@@ -58,8 +59,9 @@ class WorkerExecutionError(RuntimeError):
 class TaskWorker:
     """Claim, execute, persist, and finalize supported background tasks.
 
-    This worker supports Nmap discovery/service detection and Subfinder passive
-    subdomain collection through concrete executable adapters. Tasks for
+    This worker supports Nmap discovery/service detection, Subfinder passive
+    subdomain collection, and low-impact HTTPX service discovery through concrete
+    adapters. Tasks for
     unsupported tool IDs are left queued for a future adapter rather than
     being consumed, failed, or executed through shell commands.
     """
@@ -326,10 +328,117 @@ class TaskWorker:
             "exit_code": result.process.exit_code,
         }
 
+    async def _execute_httpx_task(self, task: TaskRecord) -> dict[str, Any]:
+        """Run HTTPX and persist raw JSONL plus unverified URL observations."""
+        if task.action != ScopeAction.LOW_IMPACT_DISCOVERY.value:
+            raise WorkerExecutionError(
+                f"HTTPX does not support task action {task.action!r}."
+            )
+        if task.scope_decision_id is None:
+            raise WorkerExecutionError("Task has no persisted Scope decision.")
+        prior = await asyncio.to_thread(
+            get_scope_decision, task.engagement_id, task.scope_decision_id
+        )
+        if prior is None:
+            raise WorkerExecutionError("Task Scope decision could not be loaded.")
+        third_party = prior["request"].third_party
+        service = HttpxExecutionService(
+            actor=self.config.worker_id,
+            gate=PersistentScopeExecutionGate(actor=self.config.worker_id),
+        )
+        result = await service.run(
+            engagement_id=task.engagement_id,
+            target=task.target,
+            third_party=third_party,
+            task_id=task.task_id,
+        )
+        artifact_name = f"httpx-{task.task_id}-attempt-{task.attempt}.jsonl"
+        await asyncio.to_thread(
+            save_task_artifact,
+            task.task_id,
+            name=artifact_name,
+            media_type="application/x-ndjson",
+            content=result.process.stdout,
+            actor=self.config.worker_id,
+        )
+        if result.process.stderr:
+            await asyncio.to_thread(
+                save_task_artifact,
+                task.task_id,
+                name=f"httpx-{task.task_id}-attempt-{task.attempt}.stderr.txt",
+                media_type="text/plain; charset=utf-8",
+                content=result.process.stderr,
+                actor=self.config.worker_id,
+            )
+        normalized = json.dumps(
+            [
+                {
+                    "url": item.url,
+                    "status_code": item.status_code,
+                    "title": item.title,
+                    "webserver": item.webserver,
+                    "content_type": item.content_type,
+                    "technologies": list(item.technologies),
+                }
+                for item in result.observations
+            ],
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        await asyncio.to_thread(
+            save_task_artifact,
+            task.task_id,
+            name=f"httpx-{task.task_id}-attempt-{task.attempt}.normalized.json",
+            media_type="application/json",
+            content=normalized,
+            actor=self.config.worker_id,
+        )
+        if result.parse_error is not None:
+            raise WorkerExecutionError(
+                "HTTPX output was retained, but JSONL parsing failed: "
+                + result.parse_error
+            )
+        if result.process.exit_code != 0:
+            raise WorkerExecutionError(
+                f"HTTPX exited with status {result.process.exit_code}; raw output was retained."
+            )
+        for observation in result.observations:
+            await asyncio.to_thread(
+                add_asset_observation,
+                task.engagement_id,
+                "url",
+                observation.url,
+                display_name=observation.url,
+                source="httpx",
+                source_ref=artifact_name,
+                confidence="unverified",
+                details={
+                    "status_code": observation.status_code,
+                    "title": observation.title,
+                    "webserver": observation.webserver,
+                    "content_type": observation.content_type,
+                    "technologies": list(observation.technologies),
+                    "task_id": task.task_id,
+                    "tool_version": result.tool_version,
+                },
+                created_by=self.config.worker_id,
+            )
+        return {
+            "tool_id": "httpx",
+            "target": task.target,
+            "observations": len(result.observations),
+            "artifact": artifact_name,
+            "tool_version": result.tool_version,
+            "exit_code": result.process.exit_code,
+        }
+
     async def _execute_supported_task(self, task: TaskRecord) -> dict[str, Any]:
         """Dispatch only to the explicitly implemented adapter for this task."""
         if task.tool_id == "subfinder":
             return await self._execute_subfinder_task(task)
+        if task.tool_id == "httpx":
+            return await self._execute_httpx_task(task)
         if task.tool_id != "nmap" or task.tool_id not in EXECUTABLE_WORKER_TOOL_IDS:
             raise WorkerExecutionError(
                 f"No executable adapter is registered for tool {task.tool_id!r}."

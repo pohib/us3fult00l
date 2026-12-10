@@ -51,6 +51,16 @@ def test_builtin_registry_marks_the_implemented_subfinder_adapter_as_executable(
     assert not registry.can_execute("subfinder", "active_scan")
 
 
+def test_builtin_registry_marks_httpx_low_impact_adapter_as_executable() -> None:
+    registry = create_default_tool_registry()
+    httpx = registry.get("HTTPX")
+    assert httpx is not None
+    assert httpx.execution_adapter is True
+    assert registry.supports("httpx", "low_impact_discovery")
+    assert registry.can_execute("httpx", "low_impact_discovery")
+    assert not registry.can_execute("httpx", "active_scan")
+
+
 def test_registry_filters_by_domain_and_action() -> None:
     registry = create_default_tool_registry()
 
@@ -120,11 +130,11 @@ def test_expanded_catalog_covers_major_pentest_domains_without_claiming_adapters
     assert all(
         not item.execution_adapter
         for item in tools
-        if item.tool_id not in {"nmap", "subfinder"}
+        if item.tool_id not in {"nmap", "subfinder", "httpx"}
     )
     catalog_only_ids = {
         "nmap", "subfinder", "host-shell", "windows-shell", "nuclei",
-        "owasp-zap", "nikto", "sqlmap", "whatweb", "masscan", "trivy",
+        "owasp-zap", "nikto", "sqlmap", "whatweb", "masscan", "trivy", "httpx",
         "nessus", "openvas", "burp-suite", "grype", "osv-scanner",
     }
     assert all(
@@ -171,4 +181,4 @@ def test_executable_capability_contract_matches_worker_dispatch_registry() -> No
     }
 
     assert advertised == set(EXECUTABLE_WORKER_TOOL_IDS)
-    assert set(EXECUTABLE_WORKER_TOOL_IDS) == {"nmap", "subfinder"}
+    assert set(EXECUTABLE_WORKER_TOOL_IDS) == {"nmap", "subfinder", "httpx"}

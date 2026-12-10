@@ -991,3 +991,76 @@ def test_worker_claims_only_registry_declared_executable_tool_ids(monkeypatch) -
 
     assert asyncio.run(worker._claim_next_supported_task()) is None
     assert tuple(claimed_tools) == EXECUTABLE_WORKER_TOOL_IDS
+
+
+def test_worker_executes_httpx_and_persists_unverified_url_observations(monkeypatch) -> None:
+    from vre.tools.httpx import HttpxObservation
+    from vre.tools.httpx_execution import HttpxExecutionService
+
+    project = create_project("Worker HTTPX")
+    engagement = create_engagement(
+        project.project_id,
+        "Low-impact HTTP service discovery",
+        operating_mode="automated",
+        scope_mode="unscoped",
+    )
+    target = "https://192.0.2.20/"
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="web_discovery",
+        target=target,
+        action="low_impact_discovery",
+        tool_id="httpx",
+        idempotency_key="worker-httpx-001",
+        created_by="worker-test",
+        third_party=False,
+    )
+    raw = b'{"url":"https://192.0.2.20/","status_code":200}\n'
+
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=raw,
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            observations=(
+                HttpxObservation(
+                    url=target,
+                    status_code=200,
+                    title="Example",
+                    webserver="test-server",
+                    content_type="text/html",
+                    technologies=("Python",),
+                ),
+            ),
+            parse_error=None,
+            tool_version="1.6.0",
+        )
+
+    monkeypatch.setattr(HttpxExecutionService, "run", fake_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-httpx-test"))
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert completed.result["observations"] == 1
+    assets = list_assets(engagement.engagement_id)
+    assert any(
+        item["asset"].asset_type == "url"
+        and item["asset"].canonical_value == target
+        for item in assets
+    )
+    artifacts = list_task_artifacts(task.task_id)
+    assert {
+        item["name"] for item in artifacts
+    } >= {
+        f"httpx-{task.task_id}-attempt-1.jsonl",
+        f"httpx-{task.task_id}-attempt-1.normalized.json",
+    }

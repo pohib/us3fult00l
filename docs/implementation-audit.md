@@ -1538,3 +1538,23 @@ and regression tests assert that every advertised executable adapter is
 claimable and that no catalog-only/import-only tool is dispatched accidentally.
 Adding a future adapter therefore requires updating the executable capability
 contract and its dispatch/tests together; unsupported tasks remain queued.
+
+
+## 2026-12-11 scope-gated HTTPX service discovery
+
+The Worker now has a concrete ProjectDiscovery HTTPX adapter for low-impact HTTP
+service discovery. It accepts one explicit HTTP(S) origin whose host is an IP
+literal, rejects paths, credentials, query strings, and fragments, and issues one
+GET probe with redirects and retries disabled. Requiring an IP literal avoids a DNS-rebinding gap between
+Scope authorization and the scanner connection; hostname-based HTTP probing
+remains unsupported until the execution boundary can pin and verify resolved
+addresses.
+
+The adapter persists a low-impact Scope preflight decision and requires the
+persistent execution-time Scope Gate immediately before launch, including the
+origin port and HTTP/HTTPS protocol. Worker output is retained as raw JSONL,
+stderr (when present), and normalized JSON. Valid observations become
+engagement-scoped URL assets with unverified confidence and scanner
+provenance; HTTP status, server headers, and technology labels are inventory
+metadata, not vulnerability findings. Malformed output and non-zero exits fail
+the Task without discarding captured artifacts.
