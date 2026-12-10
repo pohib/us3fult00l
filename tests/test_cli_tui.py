@@ -2375,6 +2375,7 @@ def test_textual_nmap_task_is_created_without_extra_confirmation_and_uses_scope_
                 "profile": "nse",
                 "scripts": "http-title,safe",
                 "ports": "22,80,443",
+                "timing": "T2",
             }
             assert created[0]["engagement_id"] == "nmap-engagement"
             assert "blocked" in app.notice.lower()

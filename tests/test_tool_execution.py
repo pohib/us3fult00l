@@ -222,17 +222,20 @@ def test_nmap_execution_service_requires_detected_binary_before_scope(monkeypatc
 
 
 
-def test_nmap_execution_service_rejects_hostname_until_dns_is_scope_bound(monkeypatch) -> None:
-    called = False
+def test_nmap_execution_service_persists_hostname_scope_decision_before_resolution(monkeypatch) -> None:
+    recorded = []
 
-    def record(*args, **kwargs):
-        nonlocal called
-        called = True
-        raise AssertionError("Hostname targets must not reach scope persistence.")
+    async def available(self):
+        return _available_nmap()
 
+    def record(request, *, created_by, task_id=None):
+        recorded.append((request, created_by, task_id))
+        return _decision(request.engagement_id, request.target, allowed=False)
+
+    monkeypatch.setattr(NmapAdapter, "detect", available)
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
 
-    with pytest.raises(ExecutionDenied, match="literal IP address"):
+    with pytest.raises(ExecutionDenied, match="not in scope"):
         asyncio.run(
             NmapExecutionService(actor="operator", gate=RecordingGate()).run_quick_tcp(
                 engagement_id=str(uuid4()),
@@ -240,17 +243,23 @@ def test_nmap_execution_service_rejects_hostname_until_dns_is_scope_bound(monkey
                 third_party=False,
             )
         )
-    assert called is False
+
+    assert len(recorded) == 1
+    assert recorded[0][0].target == "scan.example.test"
 
 
 
-def test_nmap_adapter_rejects_hostname_even_when_called_without_execution_service() -> None:
-    with pytest.raises(ValueError, match="literal IP address"):
-        NmapAdapter().build_command(
-            target="scan.example.test",
-            options={"profile": "quick_tcp"},
-            executable_path="/usr/bin/nmap",
-        )
+def test_nmap_adapter_accepts_hostname_when_execution_service_pins_addresses() -> None:
+    command = NmapAdapter().build_command(
+        target="scan.example.test",
+        options={
+            "profile": "quick_tcp",
+            "resolved_targets": "192.0.2.10,2001:db8::10",
+        },
+        executable_path="/usr/bin/nmap",
+    )
+    assert command.target == "scan.example.test"
+    assert command.args[-1] == "192.0.2.10,2001:db8::10"
 
 
 

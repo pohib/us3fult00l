@@ -129,7 +129,6 @@ def test_nmap_adapter_rejects_invalid_resolved_hostname_addresses(resolved_targe
         "example.com,other.example",
         "example.com\n--script=default",
         "192.0.2.1/99",
-        "example.com",
         "host;touch /tmp/pwned",
     ],
 )
