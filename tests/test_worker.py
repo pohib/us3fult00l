@@ -1,0 +1,976 @@
+import asyncio
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from vre.core.models import ComponentFingerprint, ParseResult, ServiceFingerprint, ServiceResearch
+from vre.core.tasks import TaskAction, TaskStatus
+from vre.storage import (
+    claim_next_task,
+    create_engagement,
+    create_project,
+    create_task,
+    get_report,
+    get_task,
+    list_assets,
+    list_task_artifacts,
+    list_task_events,
+    set_engagement_status,
+    transition_task_record,
+)
+from vre.tools.adapter import ExecutionDenied, ProcessResult
+from vre.tools.execution import NmapExecutionService
+from vre.worker import TaskWorker, WorkerConfig
+
+
+def _queued_nmap_task():
+    project = create_project("Worker integration")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker integration engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.91",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-integration-001",
+        created_by="worker-test",
+        input_data={"profile": "quick_tcp"},
+        third_party=False,
+    )
+    return engagement, task
+
+
+def test_worker_dispatches_top_udp_profile_through_scope_checked_service(monkeypatch) -> None:
+    project = create_project("Worker top UDP profile")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker top UDP engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.91",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-top-udp-001",
+        created_by="worker-test",
+        input_data={"profile": "top_udp", "enrich": False},
+        third_party=False,
+    )
+    calls = []
+
+    async def fake_profile(
+        self, *, engagement_id, target, profile, third_party, task_id=None, attempt=1
+    ):
+        calls.append({
+            "engagement_id": engagement_id,
+            "target": target,
+            "profile": profile,
+            "third_party": third_party,
+            "task_id": task_id,
+            "attempt": attempt,
+        })
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun />",
+                stderr=b"",
+                started_at=datetime.now(UTC),
+                finished_at=datetime.now(UTC) + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(parser="nmap_xml", source_name="top-udp.xml", services=[]),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    monkeypatch.setattr(
+        NmapExecutionService, "run_discovery_profile", fake_profile
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-top-udp-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert calls == [{
+        "engagement_id": engagement.engagement_id,
+        "target": task.target,
+        "profile": "top_udp",
+        "third_party": False,
+        "task_id": task.task_id,
+        "attempt": 1,
+    }]
+
+
+def test_worker_dispatches_combined_tcp_udp_profile(monkeypatch) -> None:
+    project = create_project("Worker combined TCP UDP profile")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker combined TCP UDP engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.91",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-combined-tcp-udp-001",
+        created_by="worker-test",
+        input_data={"profile": "tcp_udp", "enrich": False},
+        third_party=False,
+    )
+    calls = []
+
+    async def fake_profile(
+        self, *, engagement_id, target, profile, third_party, task_id=None, attempt=1
+    ):
+        calls.append(profile)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun />",
+                stderr=b"",
+                started_at=datetime.now(UTC),
+                finished_at=datetime.now(UTC) + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(parser="nmap_xml", source_name="combined.xml", services=[]),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_discovery_profile", fake_profile)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-combined-tcp-udp-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert calls == ["tcp_udp"]
+
+
+def test_worker_detects_versions_for_all_discovered_tcp_ports(monkeypatch) -> None:
+    project = create_project("Worker top TCP profile")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker top TCP engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.92",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-top-tcp-001",
+        created_by="worker-test",
+        input_data={"profile": "top_tcp", "enrich": False},
+        third_party=False,
+    )
+    services = [
+        ServiceFingerprint(
+            host=task.target,
+            port=port,
+            protocol="tcp",
+            service="unknown",
+            source="nmap_xml",
+        )
+        for port in range(1, 102)
+    ]
+    requested_ports = []
+
+    async def fake_profile(
+        self, *, engagement_id, target, profile, third_party, task_id=None, attempt=1
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun />",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml",
+                source_name="top-tcp.xml",
+                services=services,
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    async def fake_service_detection(
+        self, *, engagement_id, target, ports, third_party, task_id, attempt=1
+    ):
+        requested_ports.extend(ports)
+        return SimpleNamespace(
+            process=None,
+            parsed=None,
+            parse_error=None,
+            denied_ports=(),
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_discovery_profile", fake_profile)
+    monkeypatch.setattr(
+        NmapExecutionService, "run_service_detection", fake_service_detection
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-top-tcp-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert requested_ports == list(range(1, 102))
+    report = get_report(completed.result["report_id"])
+    assert report is not None
+    assert not any("limited to the first 100" in warning for warning in report.warnings)
+
+
+def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+    raw_xml = b"<nmaprun><host /></nmaprun>"
+
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
+        assert engagement_id == engagement.engagement_id
+        assert target == task.target
+        assert third_party is False
+        assert task_id == task.task_id
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=raw_xml,
+                stderr=b"",
+                started_at=datetime.now(UTC),
+                finished_at=datetime.now(UTC) + timedelta(milliseconds=10),
+                duration_seconds=0.01,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml",
+                source_name=f"nmap-{task.task_id}.xml",
+                services=[],
+                components=[
+                    ComponentFingerprint(
+                        name="openssl",
+                        version="3.0.2",
+                        purl="pkg:generic/openssl@3.0.2",
+                        source_format="cyclonedx",
+                    )
+                ],
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-integration-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None
+    assert completed.status is TaskStatus.SUCCEEDED
+    assert completed.worker_id is None
+    report_id = completed.result["report_id"]
+    report = get_report(report_id)
+    assert report is not None
+    assert report.engagement_id == engagement.engagement_id
+    assert report.origin_task_id == task.task_id
+    assert report.origin_task_attempt == 1
+    assert report.components[0].purl == "pkg:generic/openssl@3.0.2"
+    assert report.component_research[0].component.purl == "pkg:generic/openssl@3.0.2"
+    assert report.component_research[0].lookup_status == "not_attempted"
+    artifacts = list_task_artifacts(task.task_id)
+    assert {item["name"] for item in artifacts} == {
+        f"nmap-{task.task_id}-attempt-1.xml",
+        f"nmap-{task.task_id}-attempt-1.normalized.json",
+        f"aptt-report-{task.task_id}-attempt-1.json",
+    }
+    raw_artifact = next(item for item in artifacts if item["name"].endswith(".xml"))
+    assert raw_artifact["size_bytes"] == len(raw_xml)
+
+
+def test_worker_executes_subfinder_and_persists_domain_observations(monkeypatch) -> None:
+    from vre.tools.subfinder import SubdomainObservation
+    from vre.tools.subfinder_execution import SubfinderExecutionService
+
+    project = create_project("Worker Subfinder")
+    engagement = create_engagement(
+        project.project_id,
+        "Passive subdomain enumeration",
+        operating_mode="automated",
+        scope_mode="unscoped",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="external_reconnaissance",
+        target="example.com",
+        action="passive_collection",
+        tool_id="subfinder",
+        idempotency_key="worker-subfinder-001",
+        created_by="worker-test",
+        third_party=False,
+    )
+    raw = b'{"host":"api.example.com","source":"crtsh"}\n'
+
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=raw,
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            observations=(
+                SubdomainObservation(
+                    hostname="api.example.com", sources=("crtsh",)
+                ),
+            ),
+            parse_error=None,
+            tool_version="2.6.6",
+        )
+
+    monkeypatch.setattr(SubfinderExecutionService, "run", fake_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-subfinder-test"))
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert completed.result["observations"] == 1
+    assets = list_assets(engagement.engagement_id)
+    assert any(
+        item["asset"].asset_type == "domain"
+        and item["asset"].canonical_value == "api.example.com"
+        for item in assets
+    )
+    artifacts = list_task_artifacts(task.task_id)
+    assert any(item["name"].endswith(".jsonl") for item in artifacts)
+
+
+def test_worker_leaves_unsupported_tool_queued_for_a_future_adapter() -> None:
+    project = create_project("Unsupported worker tool")
+    engagement = create_engagement(
+        project.project_id,
+        "Unsupported worker engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="web_scan",
+        target="example.invalid",
+        action="active_scanning",
+        tool_id="nuclei",
+        idempotency_key="worker-unsupported-001",
+        created_by="worker-test",
+        third_party=False,
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-unsupported-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is False
+
+    untouched = get_task(task.task_id)
+    assert untouched is not None
+    assert untouched.status is TaskStatus.QUEUED
+    assert untouched.worker_id is None
+
+
+def test_worker_owned_task_cannot_be_completed_by_another_worker() -> None:
+    engagement, task = _queued_nmap_task()
+    from vre.storage import claim_next_task
+
+    claimed = claim_next_task(
+        worker_id="lease-owner",
+        actor="lease-owner",
+        engagement_id=engagement.engagement_id,
+    )
+    assert claimed is not None
+    with pytest.raises(ValueError, match="does not own"):
+        transition_task_record(
+            task.task_id,
+            TaskAction.COMPLETE,
+            actor="intruder",
+            worker_id="intruder",
+            result={"claimed": True},
+        )
+    still_running = get_task(task.task_id)
+    assert still_running is not None
+    assert still_running.status is TaskStatus.RUNNING
+    assert still_running.worker_id == "lease-owner"
+
+
+
+def test_worker_blocks_queued_task_when_engagement_closes_before_dispatch() -> None:
+    engagement, task = _queued_nmap_task()
+    set_engagement_status(engagement.engagement_id, "closed")
+
+    claimed = claim_next_task(
+        worker_id="worker-closed-engagement",
+        actor="worker-closed-engagement",
+        engagement_id=engagement.engagement_id,
+    )
+
+    assert claimed is None
+    blocked = get_task(task.task_id)
+    assert blocked is not None
+    assert blocked.status is TaskStatus.BLOCKED
+    assert "active engagement" in (blocked.error or "")
+
+
+
+def test_worker_propagates_persisted_cancellation_to_execution(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def blocked_run(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", blocked_run)
+    worker = TaskWorker(
+        WorkerConfig(worker_id="worker-cancellation-test", lease_seconds=12)
+    )
+
+    async def scenario() -> None:
+        running = asyncio.create_task(
+            worker.run_once(engagement_id=engagement.engagement_id)
+        )
+        await asyncio.wait_for(started.wait(), timeout=5)
+        await asyncio.to_thread(
+            transition_task_record,
+            task.task_id,
+            TaskAction.CANCEL,
+            actor="operator-request",
+        )
+        await asyncio.wait_for(running, timeout=5)
+
+    asyncio.run(scenario())
+
+    cancelled_task = get_task(task.task_id)
+    assert cancelled.is_set()
+    assert cancelled_task is not None
+    assert cancelled_task.status is TaskStatus.CANCELLED
+    assert cancelled_task.worker_id is None
+
+
+
+def test_worker_marks_execution_time_scope_denial_as_blocked(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+
+    async def denied_run(self, **kwargs):
+        raise ExecutionDenied("policy changed before process launch")
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", denied_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-policy-denial"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    blocked = get_task(task.task_id)
+    assert blocked is not None
+    assert blocked.status is TaskStatus.BLOCKED
+    assert blocked.worker_id is None
+    assert "policy changed" in (blocked.error or "")
+    events = list_task_events(task.task_id)
+    assert "policy changed" in (events[-1].payload["error"] or "")
+
+
+
+def test_worker_poll_loop_drains_active_task_after_stop_signal(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+    raw_xml = b"<nmaprun />"
+    stop_event = asyncio.Event()
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
+        started.set()
+        await release.wait()
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=raw_xml,
+                stderr=b"",
+                started_at=datetime.now(UTC),
+                finished_at=datetime.now(UTC) + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(parser="nmap_xml", source_name="worker-loop.xml", services=[]),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
+    worker = TaskWorker(
+        WorkerConfig(worker_id="worker-loop-test", poll_interval_seconds=0.1)
+    )
+
+    async def scenario() -> None:
+        running = asyncio.create_task(worker.run_forever(stop_event))
+        await asyncio.wait_for(started.wait(), timeout=5)
+        stop_event.set()
+        release.set()
+        await asyncio.wait_for(running, timeout=5)
+
+    asyncio.run(scenario())
+
+    completed = get_task(task.task_id)
+    assert completed is not None
+    assert completed.status is TaskStatus.SUCCEEDED
+    assert len(list_task_artifacts(task.task_id)) == 3
+
+
+def test_worker_blocks_hostname_target_when_dns_resolution_fails(monkeypatch) -> None:
+    project = create_project("Hostname scope boundary")
+    engagement = create_engagement(
+        project.project_id,
+        "Hostname scope boundary engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="scan.example.test",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-hostname-target-001",
+        created_by="worker-test",
+        input_data={"profile": "quick_tcp"},
+        third_party=False,
+    )
+    import socket
+
+    def fail_resolution(*_args, **_kwargs):
+        raise socket.gaierror("simulated DNS lookup failure")
+
+    monkeypatch.setattr("vre.tools.execution.socket.getaddrinfo", fail_resolution)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-hostname-boundary"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    blocked = get_task(task.task_id)
+    assert blocked is not None
+    assert blocked.status is TaskStatus.BLOCKED
+    assert "Could not resolve Nmap target hostname" in (blocked.error or "")
+    assert list_task_artifacts(task.task_id) == []
+
+
+
+def test_worker_retry_preserves_artifacts_from_each_attempt(monkeypatch) -> None:
+    project = create_project("Worker retry artifacts")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker retry artifacts engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.121",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-retry-artifacts-001",
+        created_by="worker-test",
+        input_data={"profile": "quick_tcp"},
+        third_party=False,
+    )
+    attempts: list[int] = []
+
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
+        attempts.append(attempt)
+        failed = attempt == 1
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=1 if failed else 0,
+                stdout=b"<nmaprun />",
+                stderr=b"scanner failed" if failed else b"",
+                started_at=datetime.now(UTC),
+                finished_at=datetime.now(UTC) + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=None if failed else ParseResult(
+                parser="nmap_xml", source_name=f"attempt-{attempt}.xml", services=[]
+            ),
+            parse_error="Nmap exited with status 1" if failed else None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-retry-artifacts"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+    failed = get_task(task.task_id)
+    assert failed is not None and failed.status is TaskStatus.FAILED
+
+    transition_task_record(task.task_id, TaskAction.RETRY, actor="operator")
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert attempts == [1, 2]
+    names = {item["name"] for item in list_task_artifacts(task.task_id)}
+    assert f"nmap-{task.task_id}-attempt-1.xml" in names
+    assert f"nmap-{task.task_id}-attempt-1.stderr.txt" in names
+    assert f"nmap-{task.task_id}-attempt-2.xml" in names
+    assert f"nmap-{task.task_id}-attempt-2.normalized.json" in names
+    assert f"aptt-report-{task.task_id}-attempt-2.json" in names
+
+
+
+def test_worker_saves_scan_report_when_external_enrichment_fails(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun />",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml", source_name="nmap-enrichment-failure.xml", services=[]
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    def fail_enrichment(_services):
+        raise RuntimeError("simulated NVD outage")
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
+    monkeypatch.setattr("vre.worker.research_services", fail_enrichment)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-enrichment-failure"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None
+    assert completed.status is TaskStatus.SUCCEEDED
+    report = get_report(completed.result["report_id"])
+    assert report is not None
+    assert any("Service enrichment failed" in item for item in report.warnings)
+
+
+
+def test_worker_runs_per_port_service_detection_and_merges_fingerprints(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+    initial_service = ServiceFingerprint(
+        host=task.target,
+        port=443,
+        protocol="tcp",
+        service="https",
+        source="nmap_xml",
+    )
+    enriched_service = ServiceFingerprint(
+        host=task.target,
+        port=443,
+        protocol="tcp",
+        service="https",
+        product="Example Web Server",
+        version="4.2",
+        source="nmap_xml",
+    )
+
+    async def fake_quick_scan(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun><host /></nmaprun>",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml",
+                source_name="initial-discovery.xml",
+                services=[initial_service],
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    async def fake_service_detection(
+        self, *, engagement_id, target, ports, third_party, task_id, attempt=1
+    ):
+        assert ports == (443,)
+        persisted_names = {item["name"] for item in list_task_artifacts(task.task_id)}
+        assert f"nmap-{task.task_id}-attempt-1.xml" in persisted_names
+        assert f"nmap-{task.task_id}-attempt-1.normalized.json" in persisted_names
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun><host /></nmaprun>",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml",
+                source_name="service-detection.xml",
+                services=[enriched_service],
+            ),
+            parse_error=None,
+            denied_ports=(),
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_quick_scan)
+    monkeypatch.setattr(
+        NmapExecutionService, "run_service_detection", fake_service_detection
+    )
+    monkeypatch.setattr(
+        "vre.worker.research_services",
+        lambda services: (
+            [
+                ServiceResearch(fingerprint=item)
+                for item in services
+            ],
+            [],
+            [],
+        ),
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-service-detection"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED, (
+        completed.error if completed else "task disappeared"
+    )
+    report = get_report(completed.result["report_id"])
+    assert report is not None
+    assert len(report.services) == 1
+    assert report.services[0].fingerprint.product == "Example Web Server"
+    assert report.services[0].fingerprint.version == "4.2"
+    artifact_names = {item["name"] for item in list_task_artifacts(task.task_id)}
+    assert (
+        f"nmap-service-detection-{task.task_id}-attempt-1.xml" in artifact_names
+    )
+    assert (
+        f"nmap-service-detection-{task.task_id}-attempt-1.normalized.json"
+        in artifact_names
+    )
+
+
+
+
+def test_worker_combined_tcp_udp_keeps_protocol_specific_service_fingerprints(
+    monkeypatch,
+) -> None:
+    project = create_project("Worker combined protocol fingerprints")
+    engagement = create_engagement(
+        project.project_id,
+        "Combined protocol fingerprint engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.93",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-combined-protocol-fingerprints-001",
+        created_by="worker-test",
+        input_data={"profile": "tcp_udp", "enrich": False},
+        third_party=False,
+    )
+    tcp = ServiceFingerprint(
+        host=task.target, port=53, protocol="tcp", service="domain",
+        source="nmap_xml",
+    )
+    udp = ServiceFingerprint(
+        host=task.target, port=53, protocol="udp", service="domain",
+        product="Example DNS", version="1.2", source="nmap_xml",
+    )
+    enriched_tcp = ServiceFingerprint(
+        host=task.target, port=53, protocol="tcp", service="domain",
+        product="Example DNS over TCP", version="3.4", source="nmap_xml",
+    )
+    detected_ports = []
+
+    async def fake_profile(
+        self, *, engagement_id, target, profile, third_party, task_id=None, attempt=1
+    ):
+        now = datetime.now(UTC)
+        assert profile == "tcp_udp"
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0, stdout=b"<nmaprun />", stderr=b"",
+                started_at=now, finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml", source_name="combined.xml",
+                services=[tcp, udp],
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    async def fake_service_detection(
+        self, *, engagement_id, target, ports, third_party, task_id, attempt=1
+    ):
+        detected_ports.extend(ports)
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0, stdout=b"<nmaprun />", stderr=b"",
+                started_at=now, finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml", source_name="tcp-service-detection.xml",
+                services=[enriched_tcp],
+            ),
+            parse_error=None,
+            denied_ports=(),
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_discovery_profile", fake_profile)
+    monkeypatch.setattr(
+        NmapExecutionService, "run_service_detection", fake_service_detection
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-combined-protocol-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert detected_ports == [53]
+    report = get_report(completed.result["report_id"])
+    assert report is not None
+    fingerprints = {
+        item.fingerprint.protocol: item.fingerprint for item in report.services
+    }
+    assert set(fingerprints) == {"tcp", "udp"}
+    assert fingerprints["tcp"].product == "Example DNS over TCP"
+    assert fingerprints["tcp"].version == "3.4"
+    assert fingerprints["udp"].product == "Example DNS"
+    assert fingerprints["udp"].version == "1.2"
+
+
+def test_worker_keeps_discovery_report_when_service_detection_is_denied(monkeypatch) -> None:
+    engagement, task = _queued_nmap_task()
+    discovered = ServiceFingerprint(
+        host=task.target,
+        port=8443,
+        protocol="tcp",
+        service="https",
+        source="nmap_xml",
+    )
+
+    async def fake_quick_scan(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun />",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml",
+                source_name="initial-discovery.xml",
+                services=[discovered],
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    async def denied_service_detection(self, **kwargs):
+        raise ExecutionDenied("port authorization changed before service detection")
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_quick_scan)
+    monkeypatch.setattr(
+        NmapExecutionService, "run_service_detection", denied_service_detection
+    )
+    monkeypatch.setattr(
+        "vre.worker.research_services",
+        lambda services: (
+            [
+                ServiceResearch(fingerprint=item)
+                for item in services
+            ],
+            [],
+            [],
+        ),
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-service-detection-denied"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    report = get_report(completed.result["report_id"])
+    assert report is not None
+    assert report.services[0].fingerprint.port == 8443
+    assert any(
+        "service version detection failed" in warning.lower()
+        for warning in report.warnings
+    )
+    artifact_names = {item["name"] for item in list_task_artifacts(task.task_id)}
+    assert f"nmap-{task.task_id}-attempt-1.xml" in artifact_names
+    assert f"aptt-report-{task.task_id}-attempt-1.json" in artifact_names

@@ -1,0 +1,310 @@
+name: CI
+
+# Keep only the newest CI run for each branch/PR ref. A new push cancels
+# both the currently running run and any pending run in the same group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "23 2 * * 1"
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:19.0
+        env:
+          POSTGRES_USER: aptt
+          POSTGRES_PASSWORD: aptt
+          POSTGRES_DB: aptt
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aptt -d aptt"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APTT_DATABASE_URL: postgresql+psycopg://aptt:aptt@localhost:5432/aptt
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate installer and launcher shell syntax
+        run: |
+          bash -n scripts/install.sh
+          bash -n scripts/aptt-launcher.sh
+          bash -n tests/test_cli_launcher.sh
+          bash -n tests/test_installer_contract.sh
+      - name: Test CLI launcher behavior
+        run: bash tests/test_cli_launcher.sh
+      - name: Test installer contracts
+        run: bash tests/test_installer_contract.sh
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install Qt runtime libraries for desktop tests
+        timeout-minutes: 8
+        run: |
+          missing=()
+          ldconfig -p | grep -q 'libEGL.so.1' || missing+=(libegl1)
+          ldconfig -p | grep -q 'libGL.so.1' || missing+=(libgl1)
+          if (("${#missing[@]}" > 0)); then
+            sudo apt-get update -qq
+            sudo apt-get install --yes --no-install-recommends "${missing[@]}"
+          fi
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,gui]"
+      - name: Apply database migrations
+        run: alembic upgrade head
+      - name: Ruff
+        run: ruff check .
+      - name: Tests
+        timeout-minutes: 10
+        run: pytest -vv -ra -o faulthandler_timeout=90 --cov=aptt --cov=vre --cov-report=term-missing
+
+  postgres-schema:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19.0
+        env:
+          POSTGRES_USER: aptt
+          POSTGRES_PASSWORD: aptt
+          POSTGRES_DB: aptt
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aptt -d aptt"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APTT_DATABASE_URL: postgresql+psycopg://aptt:aptt@localhost:5432/aptt
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Apply PostgreSQL migrations
+        run: alembic upgrade head
+      - name: Verify downgrade and clean re-upgrade
+        run: |
+          alembic downgrade base
+          alembic upgrade head
+          alembic current
+
+  container-build:
+    needs: [quality, postgres-schema]
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-only-alphanumeric-password
+      APTT_API_TOKEN: ci-only-test-token
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Build non-root Python 3.15 image
+        run: docker build --pull --tag aptt:ci .
+      - name: Build CLI image with checksum-verified Subfinder
+        run: |
+          docker build --pull --build-arg APTT_INSTALL_SUBFINDER=1 --tag aptt-cli:ci .
+          docker run --rm aptt-cli:ci subfinder -version
+      - name: Build Nmap and Subfinder-enabled non-root Worker image
+        run: |
+          docker build --pull \
+            --build-arg APTT_INSTALL_NMAP=1 \
+            --build-arg APTT_INSTALL_SUBFINDER=1 \
+            --tag aptt-worker:ci .
+          docker run --rm aptt-worker:ci sh -ec 'nmap --version && subfinder -version'
+      - name: Execute TCP and UDP scans as the non-root Worker user
+        run: |
+          docker run --rm aptt-worker:ci sh -ec '
+            test "$(id -u)" -ne 0
+            nmap -sT -T2 -p 1-10 -oX /tmp/nmap-tcp.xml 127.0.0.1
+            grep -q "</nmaprun>" /tmp/nmap-tcp.xml
+            nmap --privileged -sU -T2 --max-retries 0 -p 53,123 -oX /tmp/nmap-udp.xml 127.0.0.1
+            grep -q "</nmaprun>" /tmp/nmap-udp.xml
+          '
+  fuzz-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install fuzz dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,fuzz]"
+      - name: Run property-based tests
+        run: pytest tests/test_fuzz_properties.py
+      - name: Run bounded coverage-guided fuzzing
+        run: python fuzz/fuzz_scan_input.py fuzz/corpus/scan -runs=1000 -max_len=65536
+
+  fuzz-campaign:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install fuzz dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,fuzz]"
+      - name: Run scheduled fuzz campaign
+        run: python fuzz/fuzz_scan_input.py fuzz/corpus/scan -max_total_time=300 -max_len=65536
+      - name: Preserve crash artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: atheris-crash-artifacts
+          path: |
+            crash-*
+            leak-*
+            timeout-*
+            oom-*
+          if-no-files-found: ignore
+
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate Windows installer and launcher
+        shell: pwsh
+        run: ./tests/test_windows_installer.ps1
+
+
+  # Temporarily disabled until the GUI implementation and visual design are complete.
+  # Re-enable this job together with build-gui-kali and publish-gui-preview.
+  build-gui-windows:
+    if: false
+    needs: [quality]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install GUI and packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[gui]" "pyinstaller>=6.14,<7"
+      - name: Build Windows desktop GUI
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name APTT-GUI `
+            --collect-all PySide6 --collect-all shiboken6 `
+            --collect-all aptt --collect-all vre `
+            --collect-all httpx --collect-all pydantic --collect-all pydantic_settings `
+            --hidden-import PySide6.QtSvg --hidden-import PySide6.QtNetwork `
+            --add-data "knowledge-base;vre/knowledge_base" `
+            --add-data "assets/icons/app/aptt.svg;aptt/assets/icons/aptt.svg" `
+            --add-data "assets/icons/ui;aptt/assets/icons/ui" `
+            src/vre/gui/app.py
+          New-Item -ItemType Directory -Force release | Out-Null
+          Compress-Archive -Path dist/APTT-GUI -DestinationPath release/APTT-GUI-Windows-x64.zip -Force
+      - name: Upload Windows GUI bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: aptt-gui-windows-x64
+          path: release/APTT-GUI-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  # Temporarily disabled until the GUI implementation and visual design are complete.
+  build-gui-kali:
+    if: false
+    needs: [quality]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install GUI and packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[gui]" "pyinstaller>=6.14,<7"
+      - name: Build portable Linux desktop GUI
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name APTT-GUI \
+            --collect-all PySide6 --collect-all shiboken6 \
+            --collect-all aptt --collect-all vre \
+            --collect-all httpx --collect-all pydantic --collect-all pydantic_settings \
+            --hidden-import PySide6.QtSvg --hidden-import PySide6.QtNetwork \
+            --add-data "knowledge-base:vre/knowledge_base" \
+            --add-data "assets/icons/app/aptt.svg:aptt/assets/icons/aptt.svg" \
+            --add-data "assets/icons/ui:aptt/assets/icons/ui" \
+            src/vre/gui/app.py
+          mkdir -p release
+          tar -C dist -czf release/APTT-GUI-Kali-x86_64.tar.gz APTT-GUI
+      - name: Upload Kali GUI bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: aptt-gui-kali-x86_64
+          path: release/APTT-GUI-Kali-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  # Re-enable together with both platform build jobs when GUI releases resume.
+  publish-gui-preview:
+    if: false
+    needs:
+      - quality
+      - postgres-schema
+      - container-build
+      - fuzz-smoke
+      - windows-installer
+      - build-gui-windows
+      - build-gui-kali
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download platform GUI bundles
+        uses: actions/download-artifact@v7
+        with:
+          pattern: aptt-gui-*
+          path: release-assets
+          merge-multiple: true
+      - name: Publish rolling GUI preview release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: gui-preview
+          name: APTT GUI Preview (latest main)
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          draft: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: release-assets/*
+          body: |
+            Automated preview build of the current APTT desktop GUI from the latest successful main-branch CI run.
+
+            These are early, incomplete GUI builds intended for evaluation. The desktop client connects to the local APTT API; it does not include PostgreSQL, the API service, or the Worker. Install and start the APTT backend using the repository installer before launching the GUI.
+
+            See docs/gui-preview.md in the repository for setup instructions, current limitations, and troubleshooting.

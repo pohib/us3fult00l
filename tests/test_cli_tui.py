@@ -1,0 +1,3360 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import datetime
+from types import SimpleNamespace
+
+from textual.widgets import (
+    Button,
+    DataTable,
+    Input,
+    Label,
+    Select,
+    Static,
+    TextArea,
+)
+
+from vre.application.preferences import WorkspacePreferencesStore
+from vre.cli.tui import OperatorWorkspaceApp
+
+
+class _ContextService:
+    def __init__(self, projects=None) -> None:
+        self.projects = projects or {}
+        self.engagements = {}
+        self.project = None
+        self.engagement = None
+        self.clear_calls = 0
+
+    def restore(self):
+        return SimpleNamespace(
+            project=self.project,
+            engagement=self.engagement,
+            notice=None,
+        )
+
+    def select(self, project_id, engagement_id):
+        self.project = self.projects.get(project_id) or SimpleNamespace(
+            project_id=project_id,
+            name="Pilot project",
+            status="active",
+            description="",
+        )
+        self.engagement = (
+            self.engagements.get(engagement_id)
+            or SimpleNamespace(
+                engagement_id=engagement_id,
+                project_id=project_id,
+                name="Pilot engagement",
+                status="active",
+                objective="Validate the environment",
+                assessment_profile="black_box",
+                operating_mode="manual",
+                scope_mode="scoped",
+                execution_impact_profile="passive",
+            )
+            if engagement_id
+            else None
+        )
+        return SimpleNamespace(
+            project=self.project,
+            engagement=self.engagement,
+        )
+
+    def clear(self):
+        self.clear_calls += 1
+        self.project = None
+        self.engagement = None
+
+
+def test_planner_campaign_refresh_shows_operation_candidates(tmp_path) -> None:
+    project = SimpleNamespace(
+        project_id="campaign-project",
+        name="Campaign project",
+        status="active",
+        description="",
+    )
+    engagement = SimpleNamespace(
+        engagement_id="campaign-engagement",
+        project_id="campaign-project",
+        name="Campaign",
+        status="active",
+        objective="",
+        assessment_profile="gray_box",
+        operating_mode="assisted",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+        model_dump=lambda mode="json": {
+            "engagement_id": "campaign-engagement",
+            "assessment_profile": "gray_box",
+            "operating_mode": "assisted",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+            "stealth_strategy": {},
+        },
+    )
+    context = _ContextService({"campaign-project": project})
+    context.project = project
+    context.engagement = engagement
+    resolver_arguments = {}
+    app = OperatorWorkspaceApp(
+        context_service=context,
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        operation_evidence_resolver=lambda engagement_id, sources, **loaders: (
+            resolver_arguments.update(
+                engagement_id=engagement_id, sources=sources, loaders=loaders
+            ) or {}
+        ),
+        operation_reviewed_evidence_loader=lambda _engagement_id: {},
+        report_loader=lambda **_kwargs: [{"id": 42, "parser": "nmap"}],
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-planner")
+            await pilot.pause()
+            app.query_one("#planner-operation", Select).value = (
+                "network.service_inventory"
+            )
+            app._configure_planner_operation()
+            app.query_one("#planner-input-0", Input).value = "192.0.2.10"
+            app.query_one("#planner-evidence-source", Select).value = (
+                "network_report_artifact:42"
+            )
+            await pilot.click("#planner-campaign-refresh")
+            await pilot.pause()
+            rendered = str(
+                app.query_one("#planner-preview-details", Static).render()
+            )
+            assert "Campaign operation refresh" in rendered
+            assert "network.service_inventory" in rendered
+            assert "does not save plans" in rendered
+            assert resolver_arguments["engagement_id"] == "campaign-engagement"
+            assert resolver_arguments["sources"][0]["target"] == "192.0.2.10"
+            assert callable(resolver_arguments["loaders"]["load_network_report"])
+    asyncio.run(scenario())
+
+
+def test_textual_workspace_navigation_and_project_creation() -> None:
+    async def scenario() -> None:
+        context = _ContextService()
+        projects = []
+
+        def create(name, description):
+            project = SimpleNamespace(
+                project_id="project-1",
+                name=name,
+                status="active",
+                description=description,
+            )
+            projects.append(project)
+            return project
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: projects,
+            project_creator=create,
+        )
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.click("#nav-projects")
+            await pilot.click("#project-new")
+            await pilot.click("#project-name")
+            await pilot.press(
+                "P", "i", "l", "o", "t", "space",
+                "p", "r", "o", "j", "e", "c", "t",
+            )
+            assert app.query_one("#project-name", Input).value == "Pilot project"
+            await pilot.click("#project-save")
+            await pilot.pause()
+            assert app.notice == "Created and selected project: Pilot project"
+            assert app.active_project is not None
+            assert app.active_project.name == "Pilot project"
+            assert app.query_one("#project-table", DataTable).row_count == 1
+            await pilot.click("#nav-dashboard")
+            assert app.query_one("#dashboard-view").display is True
+            dashboard = app.query_one("#dashboard-summary", Static)
+            assert "Projects: 1" in str(dashboard.render())
+            assert "Active project: Pilot project" in str(dashboard.render())
+
+    asyncio.run(scenario())
+
+
+def test_textual_project_form_requires_a_name() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            project_creator=lambda _name, _description: None,
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#nav-projects")
+            await pilot.click("#project-new")
+            await pilot.click("#project-save")
+            await pilot.pause()
+            assert app.notice == "Project name is required."
+            assert app.query_one("#project-name", Input).has_focus
+
+    asyncio.run(scenario())
+
+
+def test_textual_project_row_selection_persists_active_context() -> None:
+    async def scenario() -> None:
+        project = SimpleNamespace(
+            project_id="existing-project",
+            name="Existing project",
+            status="active",
+            description="Imported workspace",
+        )
+        context = _ContextService(projects={"existing-project": project})
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [project],
+            project_creator=lambda _name, _description: None,
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#nav-projects")
+            table = app.query_one("#project-table", DataTable)
+            table.cursor_type = "row"
+            table.focus()
+            table.move_cursor(row=0)
+            table.focus()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.active_project is not None
+            assert app.active_project.project_id == "existing-project"
+            assert context.project.project_id == "existing-project"
+            assert app.notice == "Selected project: Existing project"
+
+    asyncio.run(scenario())
+
+
+def test_textual_project_archive_clears_active_context() -> None:
+    async def scenario() -> None:
+        context = _ContextService()
+        archived = []
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            project_status_setter=lambda project_id, status: archived.append(
+                (project_id, status)
+            ),
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            app._select_project("project-1")
+            await pilot.pause()
+            await pilot.click("#nav-projects")
+            await pilot.click("#project-archive")
+            await pilot.pause()
+            assert archived == [("project-1", "archived")]
+            assert context.clear_calls == 1
+            assert app.active_project is None
+            assert app.active_engagement is None
+            assert app.notice == "Archived project: Pilot project"
+
+    asyncio.run(scenario())
+
+
+def test_textual_project_archive_preserves_context_when_engagements_block_it() -> None:
+    async def scenario() -> None:
+        context = _ContextService()
+
+        def reject_archive(_project_id, _status):
+            raise ValueError("Project has active Engagements.")
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            project_status_setter=reject_archive,
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            app._select_project("project-1")
+            await pilot.pause()
+            await pilot.click("#nav-projects")
+            await pilot.click("#project-archive")
+            await pilot.pause()
+            assert context.clear_calls == 0
+            assert app.active_project is not None
+            assert app.notice == (
+                "Project could not be archived: Project has active Engagements."
+            )
+
+    asyncio.run(scenario())
+
+
+def test_textual_engagement_creation_requires_active_project_and_selects_new_record(
+) -> None:
+    async def scenario() -> None:
+        context = _ContextService()
+        created = []
+
+        def create(project_id, name, objective, **configuration):
+            engagement = SimpleNamespace(
+                engagement_id="engagement-1",
+                name=name,
+                status="active",
+                objective=objective,
+                assessment_profile=configuration["assessment_profile"],
+                operating_mode=configuration["operating_mode"],
+                scope_mode=configuration["scope_mode"],
+                execution_impact_profile=configuration["execution_impact_profile"],
+            )
+            created.append((project_id, name, objective, configuration))
+            return engagement
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            engagement_creator=create,
+            stealth_history_loader=lambda _engagement_id: [],
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#nav-engagements")
+            await pilot.pause()
+            await pilot.click("#engagement-new")
+            await pilot.pause()
+            assert app.notice == (
+                "Select a Project before creating an Engagement."
+            )
+            app._select_project("project-1")
+            await pilot.pause()
+            await pilot.click("#engagement-new")
+            name_input = app.query_one("#engagement-name", Input)
+            name_input.focus()
+            await pilot.press("P", "i", "l", "o", "t", "space", "e", "n", "g")
+            objective_input = app.query_one("#engagement-objective", Input)
+            objective_input.focus()
+            await pilot.press("V", "a", "l", "i", "d", "a", "t", "e")
+            save_button = app.query_one("#engagement-save", Button)
+            save_button.focus()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert created == [
+                (
+                    "project-1",
+                    "Pilot eng",
+                    "Validate",
+                    {
+                        "assessment_profile": "black_box",
+                        "operating_mode": "manual",
+                        "scope_mode": "scoped",
+                        "execution_impact_profile": "passive",
+                        "lifecycle_entry_point": "external_reconnaissance",
+                    },
+                )
+            ]
+            assert app.active_engagement is not None
+            assert app.active_engagement.engagement_id == "engagement-1"
+            assert context.engagement.engagement_id == "engagement-1"
+            details = app.query_one("#engagement-details", Static).render()
+            assert "Assessment profile: black_box" in str(details)
+            assert "Execution impact: passive" in str(details)
+            assert app.notice == "Created and selected engagement: Pilot eng"
+
+    asyncio.run(scenario())
+
+
+def test_textual_engagement_close_clears_only_engagement_context() -> None:
+    async def scenario() -> None:
+        context = _ContextService()
+        closed = []
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            engagement_status_setter=lambda engagement_id, status: closed.append(
+                (engagement_id, status)
+            ),
+            stealth_history_loader=lambda _engagement_id: [],
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement("engagement-1")
+            await pilot.pause()
+            await pilot.click("#nav-engagements")
+            await pilot.pause()
+            await pilot.click("#engagement-close")
+            await pilot.pause()
+            assert closed == [("engagement-1", "closed")]
+            assert app.active_project is not None
+            assert app.active_engagement is None
+            assert context.project.project_id == "project-1"
+            assert context.engagement is None
+            assert app.notice == "Closed engagement: Pilot engagement"
+
+    asyncio.run(scenario())
+
+
+def test_workspace_restore_focuses_active_project_and_engagement_rows() -> None:
+    async def scenario() -> None:
+        project = SimpleNamespace(
+            project_id="active-project",
+            name="Active project",
+            status="active",
+            description="Current workspace",
+        )
+        other_project = SimpleNamespace(
+            project_id="other-project",
+            name="Other project",
+            status="active",
+            description="",
+        )
+        engagement = SimpleNamespace(
+            engagement_id="active-engagement",
+            project_id="active-project",
+            name="Active engagement",
+            status="active",
+            objective="Continue this assessment",
+            assessment_profile="black_box",
+            operating_mode="manual",
+            scope_mode="scoped",
+            execution_impact_profile="passive",
+        )
+        other_engagement = SimpleNamespace(
+            engagement_id="other-engagement",
+            project_id="active-project",
+            name="Other engagement",
+            status="active",
+            objective="",
+            assessment_profile="gray_box",
+            operating_mode="assisted",
+            scope_mode="scoped",
+            execution_impact_profile="low_impact",
+        )
+        context = _ContextService({"active-project": project})
+        context.project = project
+        context.engagement = engagement
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [other_project, project],
+            engagement_loader=lambda _project_id: [other_engagement, engagement],
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.pause()
+            await pilot.click("#nav-projects")
+            await pilot.pause()
+            project_table = app.query_one("#project-table", DataTable)
+            assert project_table.cursor_type == "row"
+            assert project_table.cursor_row == 1
+
+            # Engagement focus is restored when its own view becomes visible;
+            # checking the hidden table while Projects is active is not meaningful.
+            await pilot.click("#nav-engagements")
+            await pilot.pause()
+            engagement_table = app.query_one("#engagement-table", DataTable)
+            assert engagement_table.cursor_type == "row"
+            assert engagement_table.cursor_row == 1
+
+    asyncio.run(scenario())
+
+
+def test_workspace_language_setting_persists_and_localizes_navigation(tmp_path) -> None:
+    async def scenario() -> None:
+        store = WorkspacePreferencesStore(tmp_path / "settings.json")
+        project = SimpleNamespace(
+            project_id="project-1",
+            name="Pilot project",
+            status="active",
+            description="Test environment",
+        )
+        engagement = SimpleNamespace(
+            engagement_id="engagement-1",
+            project_id="project-1",
+            name="Pilot engagement",
+            status="active",
+            objective="Validate the environment",
+            assessment_profile="black_box",
+            operating_mode="manual",
+            scope_mode="scoped",
+            execution_impact_profile="passive",
+        )
+        context = _ContextService({"project-1": project})
+        context.project = project
+        context.engagement = engagement
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [project],
+            engagement_loader=lambda _project_id: [engagement],
+            preferences_store=store,
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            assert app.selected_engagement_id == "engagement-1"
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#nav-settings")
+            settings_screen = app.screen
+            app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-ru", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            app.on_button_pressed(Button.Pressed(app.query_one("#language-ru", Button)))
+            await pilot.pause()
+            assert app.screen is settings_screen
+            assert app.query_one("#settings-view").display
+            assert app.language == "ru"
+            assert store.load_language() == "ru"
+            assert app.query_one("#language-ru", Button).variant == "primary"
+            assert str(app.query_one("#nav-projects", Button).label) == "Проекты"
+            assert str(app.query_one("#project-edit", Button).label) == "Редактировать проект"
+            assert str(app.query_one("#engagement-edit", Button).label) == (
+                "Редактировать кампанию"
+            )
+            assert app.query_one("#projects-title", Label).render().plain == "Проекты"
+            assert app.query_one("#engagement-profile-label", Label).render().plain == (
+                "Профиль тестирования"
+            )
+            assert app.query_one("#engagement-profile", Select).value == "black_box"
+            assert app.query_one("#engagement-mode-label", Label).render().plain == (
+                "Режим работы"
+            )
+            project_details = app.query_one("#project-details", Static).render().plain
+            engagement_details = app.query_one("#engagement-details", Static).render().plain
+            assert "Активен" in project_details
+            assert "Статус: Активен" in engagement_details
+            assert "Чёрный ящик" in engagement_details
+
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#nav-scope", Button))
+            )
+            assert app.query_one("#scope-view").display
+            assert not app.query_one("#dashboard-view").display
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#nav-settings")
+
+            app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-en", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            app.on_button_pressed(Button.Pressed(app.query_one("#language-en", Button)))
+            await pilot.pause()
+            assert app.language == "en"
+            assert store.load_language() == "en"
+            assert app.query_one("#projects-title", Label).render().plain == "Projects"
+            assert app.query_one("#engagement-profile-label", Label).render().plain == (
+                "Assessment profile"
+            )
+            assert "Status: active" in (
+                app.query_one("#engagement-details", Static).render().plain
+            )
+            assert "black_box" in (
+                app.query_one("#engagement-details", Static).render().plain
+            )
+
+            app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-ru", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#language-ru")
+            await pilot.pause()
+            assert store.load_language() == "ru"
+
+        # A queued language-change notification can arrive during shutdown.
+        # Applying the current preference after unmount must be a harmless no-op.
+        app._apply_language()
+
+        restarted = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            preferences_store=store,
+        )
+        async with restarted.run_test(size=(120, 50)):
+            assert restarted.language == "ru"
+            assert restarted.query_one("#projects-title", Label).render().plain == "Проекты"
+            assert restarted.query_one("#project-details", Static).render().plain == (
+                "Выберите проект в таблице, чтобы открыть его рабочее пространство."
+            )
+            assert restarted.query_one("#engagement-details", Static).render().plain == (
+                "Выберите кампанию. Для этого сначала должен быть активен проект."
+            )
+            assert restarted.query_one("#context", Static).render().plain == (
+                "Рабочее пространство  /  Проект не выбран  /  Кампания не выбрана"
+            )
+
+    asyncio.run(scenario())
+
+
+def test_engagement_selects_remain_interactive_after_language_change(tmp_path) -> None:
+    async def scenario() -> None:
+        import time
+
+        store = WorkspacePreferencesStore(tmp_path / "settings.json")
+        project = SimpleNamespace(
+            project_id="select-project",
+            name="Select project",
+            status="active",
+            description="",
+        )
+        context = _ContextService({"select-project": project})
+        context.project = project
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [project],
+            engagement_loader=lambda _project_id: [],
+            preferences_store=store,
+        )
+        stage = "app-created"
+        timeline: list[str] = []
+
+        def snapshot(label: str) -> None:
+            """Capture enough UI geometry and focus state to locate flaky input."""
+            elapsed = time.monotonic()
+            try:
+                focused = app.focused
+                focus_state = (
+                    f"{type(focused).__name__}(id={getattr(focused, 'id', None)!r}, "
+                    f"region={getattr(focused, 'region', None)!r})"
+                    if focused is not None else "None"
+                )
+            except Exception as exc:  # diagnostics must never hide the original failure
+                focus_state = f"<unavailable: {type(exc).__name__}: {exc}>"
+            try:
+                screens = [
+                    f"{type(screen).__name__}(id={getattr(screen, 'id', None)!r}, "
+                    f"mounted={getattr(screen, 'is_mounted', None)!r})"
+                    for screen in app.screen_stack
+                ]
+            except Exception as exc:
+                screens = [f"<unavailable: {type(exc).__name__}: {exc}>"]
+
+            rows = [
+                f"[TUI-DIAG +{elapsed:.6f}s] {label}",
+                f"  app: mounted={app.is_mounted!r}, language={getattr(app, 'language', None)!r}",
+                f"  screen_stack={screens}",
+                f"  focused={focus_state}",
+            ]
+            for widget_id in (
+                "main", "engagements-view", "engagement-form",
+                "engagement-name", "engagement-profile", "engagement-mode",
+                "engagement-scope-mode", "engagement-impact",
+            ):
+                try:
+                    widget = app.query_one(f"#{widget_id}")
+                    attrs = [
+                        f"type={type(widget).__name__}",
+                        f"region={getattr(widget, 'region', None)!r}",
+                        f"size={getattr(widget, 'size', None)!r}",
+                        f"display={getattr(widget, 'display', None)!r}",
+                        f"visible={getattr(widget, 'visible', None)!r}",
+                        f"has_focus={getattr(widget, 'has_focus', None)!r}",
+                    ]
+                    for attr in ("expanded", "value", "disabled"):
+                        if hasattr(widget, attr):
+                            attrs.append(f"{attr}={getattr(widget, attr)!r}")
+                    parent = widget.parent
+                    ancestors = []
+                    for _ in range(4):
+                        if parent is None:
+                            break
+                        ancestors.append(
+                            f"{type(parent).__name__}(id={parent.id!r}, "
+                            f"region={parent.region!r}, "
+                            f"scroll_offset={getattr(parent, 'scroll_offset', None)!r})"
+                        )
+                        parent = parent.parent
+                    rows.append(f"  #{widget_id}: " + ", ".join(attrs))
+                    if ancestors:
+                        rows.append("    ancestors: " + " -> ".join(ancestors))
+                except Exception as exc:
+                    rows.append(f"  #{widget_id}: <unavailable: {type(exc).__name__}: {exc}>")
+            timeline.extend(rows)
+            print("\n".join(rows), flush=True)
+
+        try:
+            async with app.run_test(size=(120, 50)) as pilot:
+                stage = "settings-nav-scroll"
+                app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+                await pilot.pause()
+                snapshot(stage)
+
+                stage = "settings-nav-click"
+                await pilot.click("#nav-settings")
+                snapshot(stage)
+
+                stage = "settings-scroll-end"
+                app.query_one("#main").scroll_end(animate=False)
+                app.query_one("#language-ru", Button).scroll_visible(animate=False)
+                await pilot.pause()
+                snapshot(stage)
+
+                stage = "switch-language-to-ru"
+                app.on_button_pressed(Button.Pressed(app.query_one("#language-ru", Button)))
+                await pilot.pause()
+                snapshot(stage)
+                assert app.language == "ru"
+                assert store.load_language() == "ru"
+                assert app.query_one("#language-ru", Button).variant == "primary"
+
+                stage = "select-project"
+                app._select_project("select-project")
+                await pilot.pause()
+                snapshot(stage)
+                assert app.screen.id == "_default"
+
+                stage = "engagements-nav-scroll"
+                nav_engagements = app.query_one("#nav-engagements", Button)
+                nav_engagements.scroll_visible(animate=False)
+                await pilot.pause()
+                snapshot(stage)
+
+                stage = "engagements-nav-click"
+                await pilot.click(nav_engagements)
+                await pilot.pause()
+                snapshot(stage)
+                assert app.screen.id == "_default"
+                assert app.query_one("#engagements-view").display
+
+                stage = "engagement-new-scroll"
+                engagement_new = app.query_one("#engagement-new", Button)
+                engagement_new.scroll_visible(animate=False)
+                await pilot.pause()
+                snapshot(stage)
+
+                stage = "engagement-new-click"
+                await pilot.click(engagement_new)
+                await pilot.pause()
+                snapshot(stage)
+                assert app.screen.id == "_default"
+                assert app.focused.id == "engagement-name"
+
+                for widget_id, expected in (
+                    ("engagement-profile", "gray_box"),
+                    ("engagement-mode", "assisted"),
+                    ("engagement-scope-mode", "unscoped"),
+                    ("engagement-impact", "low_impact"),
+                ):
+                    selector = app.query_one(f"#{widget_id}", Select)
+                    stage = f"{widget_id}:scroll"
+                    selector.scroll_visible(animate=False)
+                    await pilot.pause()
+                    snapshot(stage)
+
+                    stage = f"{widget_id}:click-focus"
+                    await pilot.click(selector)
+                    await pilot.pause()
+                    snapshot(stage)
+                    assert selector.has_focus, f"{widget_id} did not receive focus after click"
+
+                    stage = f"{widget_id}:keyboard-open"
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    snapshot(stage)
+                    assert selector.expanded, f"{widget_id} did not expand after Enter"
+
+                    stage = f"{widget_id}:keyboard-select"
+                    await pilot.press("down", "enter")
+                    await pilot.pause()
+                    snapshot(stage)
+                    assert selector.value == expected
+                    assert not selector.expanded
+                    assert app.screen.id == "_default"
+
+                # Open a selector, switch language, then verify the same widget
+                # can be opened again after localization has completed.
+                profile = app.query_one("#engagement-profile", Select)
+                stage = "profile:pre-language-click-focus"
+                await pilot.click("#engagement-profile")
+                await pilot.pause()
+                snapshot(stage)
+                assert profile.has_focus
+
+                stage = "profile:pre-language-keyboard-open"
+                await pilot.press("enter")
+                await pilot.pause()
+                snapshot(stage)
+                assert profile.expanded
+
+                stage = "change-language-to-en"
+                app._change_language("en")
+                await pilot.pause()
+                snapshot(stage)
+                assert app.screen.id == "_default"
+                assert not profile.expanded
+                assert app.language == "en"
+                assert store.load_language() == "en"
+                assert app.query_one("#language-en", Button).variant == "primary"
+                assert profile.value == "gray_box"
+
+                stage = "profile:post-language-scroll"
+                profile.scroll_visible(animate=False)
+                await pilot.pause()
+                snapshot(stage)
+
+                stage = "profile:post-language-click-focus"
+                await pilot.click(profile)
+                await pilot.pause()
+                snapshot(stage)
+                assert profile.has_focus
+
+                stage = "profile:post-language-keyboard-open"
+                await pilot.press("enter")
+                await pilot.pause()
+                snapshot(stage)
+                assert profile.expanded
+                stage = "profile:escape"
+                await pilot.press("escape")
+                await pilot.pause()
+                snapshot(stage)
+        except BaseException as exc:
+            print(
+                "\n========== ENGAGEMENT SELECT TUI FAILURE =========="
+                f"\nfailed_stage={stage}"
+                f"\nexception={type(exc).__name__}: {exc}"
+                "\n--- diagnostic timeline (chronological) ---",
+                flush=True,
+            )
+            print("\n".join(timeline), flush=True)
+            try:
+                snapshot(f"FAILURE FINAL STATE: {stage}")
+            except Exception as diagnostic_exc:
+                print(f"[TUI-DIAG] final snapshot failed: {diagnostic_exc!r}", flush=True)
+            print("========== END ENGAGEMENT SELECT TUI FAILURE ==========", flush=True)
+            raise
+
+    asyncio.run(scenario())
+
+def test_workspace_language_defaults_to_english_and_rejects_unknown_values(tmp_path) -> None:
+    store = WorkspacePreferencesStore(tmp_path / "settings.json")
+    assert store.load_language() == "en"
+    try:
+        store.save_language("de")
+    except ValueError as exc:
+        assert "Unsupported workspace language" in str(exc)
+    else:
+        raise AssertionError("Unsupported language was accepted")
+
+    try:
+        store.save_language([])
+    except ValueError as exc:
+        assert "Unsupported workspace language" in str(exc)
+    else:
+        raise AssertionError("Non-string language was accepted")
+
+    store.path.write_text(
+        '{"schema_version": 1, "language": []}',
+        encoding="utf-8",
+    )
+    try:
+        store.load_language()
+    except ValueError as exc:
+        assert "Unsupported workspace language" in str(exc)
+    else:
+        raise AssertionError("Malformed language preference was accepted")
+
+
+
+def test_textual_project_metadata_edit_uses_shared_updater_and_refreshes_context() -> None:
+    async def scenario() -> None:
+        project = SimpleNamespace(
+            project_id="project-edit-1",
+            name="Before edit",
+            description="Before description",
+            status="active",
+        )
+        context = _ContextService({project.project_id: project})
+        context.project = project
+        engagement = SimpleNamespace(
+            engagement_id="engagement-active-during-project-edit",
+            project_id=project.project_id,
+            name="Active engagement",
+            status="active",
+            objective="Keep this context active",
+            assessment_profile="black_box",
+            operating_mode="manual",
+            scope_mode="scoped",
+            execution_impact_profile="passive",
+        )
+        context.engagement = engagement
+        updates = []
+
+        def update_project(project_id, name, description):
+            updates.append((project_id, name, description))
+            updated = SimpleNamespace(
+                project_id=project_id,
+                name=name,
+                description=description,
+                status="active",
+            )
+            context.projects[project_id] = updated
+            return updated
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: list(context.projects.values()),
+            project_updater=update_project,
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#nav-projects")
+            await pilot.click("#project-edit")
+            assert app.query_one("#project-name", Input).value == "Before edit"
+            app.query_one("#project-name", Input).value = "After edit"
+            app.query_one("#project-description", Input).value = "Updated description"
+            await pilot.click("#project-save")
+            await pilot.pause()
+            assert updates == [
+                ("project-edit-1", "After edit", "Updated description")
+            ]
+            assert app.active_project.name == "After edit"
+            assert app.active_engagement is engagement
+            assert (
+                app.selected_engagement_id
+                == "engagement-active-during-project-edit"
+            )
+            assert app.query_one("#project-details", Static).render().plain.startswith(
+                "After edit"
+            )
+            assert app.query_one("#project-form").has_class("hidden")
+            assert app.notice == "Project updated: After edit"
+
+    asyncio.run(scenario())
+
+
+def test_textual_engagement_metadata_edit_preserves_scope_and_updates_configuration() -> None:
+    async def scenario() -> None:
+        project = SimpleNamespace(
+            project_id="project-edit-2",
+            name="Campaign project",
+            description="",
+            status="active",
+        )
+        engagement = SimpleNamespace(
+            engagement_id="engagement-edit-2",
+            project_id=project.project_id,
+            name="Before campaign edit",
+            objective="Before objective",
+            status="active",
+            assessment_profile="gray_box",
+            operating_mode="assisted",
+            scope_mode="unscoped",
+            execution_impact_profile="low_impact",
+            scope={"include": ["192.0.2.20"]},
+            stealth_strategy={"profile": "low_observability"},
+            stealth_strategy_version=3,
+            lifecycle_entry_point="external_reconnaissance",
+        )
+        context = _ContextService({project.project_id: project})
+        context.project = project
+        context.engagement = engagement
+        context.engagements[engagement.engagement_id] = engagement
+        updates = []
+
+        def update_engagement(engagement_id, name, objective, **configuration):
+            updates.append((engagement_id, name, objective, configuration))
+            updated = SimpleNamespace(
+                **{
+                    **vars(engagement),
+                    "name": name,
+                    "objective": objective,
+                    **configuration,
+                }
+            )
+            context.engagements[engagement_id] = updated
+            return updated
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [project],
+            engagement_loader=lambda _project_id: [context.engagements[
+                engagement.engagement_id
+            ]],
+            engagement_updater=update_engagement,
+            stealth_history_loader=lambda _engagement_id: [],
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#nav-engagements")
+            await pilot.pause()
+            await pilot.click("#engagement-edit")
+            app.query_one("#engagement-name", Input).value = "After campaign edit"
+            app.query_one("#engagement-objective", Input).value = "Updated objective"
+            app.query_one("#engagement-profile", Select).value = "hybrid"
+            app.query_one("#engagement-mode", Select).value = "automated"
+            app.query_one("#engagement-scope-mode", Select).value = "scoped"
+            app.query_one("#engagement-impact", Select).value = "active"
+            save_button = app.query_one("#engagement-save", Button)
+            save_button.focus()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert updates[0][:3] == (
+                "engagement-edit-2",
+                "After campaign edit",
+                "Updated objective",
+            )
+            assert updates[0][3] == {
+                "assessment_profile": "hybrid",
+                "operating_mode": "automated",
+                "scope_mode": "scoped",
+                "execution_impact_profile": "active",
+            }
+            assert app.active_engagement.name == "After campaign edit"
+            assert app.active_engagement.scope == {"include": ["192.0.2.20"]}
+            assert app.active_engagement.stealth_strategy_version == 3
+            details = app.query_one("#engagement-details", Static).render().plain
+            assert "After campaign edit" in details
+            assert "hybrid" in details
+            assert app.query_one("#engagement-form").has_class("hidden")
+            assert app.notice == "Engagement updated: After campaign edit"
+
+    asyncio.run(scenario())
+
+
+
+def test_language_preference_save_failure_rolls_back_selector(tmp_path) -> None:
+    class _FailingPreferencesStore:
+        def load_language(self) -> str:
+            return "en"
+
+        def save_language(self, _language: str) -> None:
+            raise OSError("settings directory is read-only")
+
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            preferences_store=_FailingPreferencesStore(),
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#nav-settings")
+            app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-ru", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            app.on_button_pressed(Button.Pressed(app.query_one("#language-ru", Button)))
+            await pilot.pause()
+            assert app.language == "en"
+            assert app.query_one("#language-en", Button).variant == "primary"
+            assert app.query_one("#language-ru", Button).variant == "default"
+            assert app.notice == (
+                "Language preference could not be saved: "
+                "settings directory is read-only"
+            )
+
+    asyncio.run(scenario())
+
+
+def test_workspace_keyboard_navigation_includes_settings() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.press("s")
+            assert app.query_one("#settings-view").display
+            await pilot.press("p")
+            assert app.query_one("#projects-view").display
+            await pilot.press("e")
+            assert app.query_one("#engagements-view").display
+            await pilot.press("d")
+            assert app.query_one("#dashboard-view").display
+
+    asyncio.run(scenario())
+
+
+def test_textual_scope_policy_editor_saves_version_and_records_decision() -> None:
+    async def scenario() -> None:
+        from datetime import UTC, datetime, timedelta
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        context = _ContextService()
+        history = []
+        decisions = []
+        saved = []
+
+        def save(policy, *, created_by, change_reason):
+            saved.append((policy, created_by, change_reason))
+            history.append({
+                "version": policy.version, "created_at": datetime.now(UTC),
+                "created_by": created_by, "change_reason": change_reason,
+                "policy": policy,
+            })
+
+        def record(request, *, created_by):
+            decision = SimpleNamespace(
+                decision_id=str(uuid4()), target=request.target,
+                action=request.action,
+                allowed=True,
+                reason="Target, action, and time window are permitted.",
+            )
+            decisions.append((request, created_by, decision))
+            return decision
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            scope_policy_saver=save,
+            scope_history_loader=lambda _engagement_id: history,
+            scope_policy_loader=lambda _engagement_id: history[-1]["policy"] if history else None,
+            scope_decision_recorder=record,
+            scope_decision_loader=lambda _engagement_id, **_kwargs: [
+                {"decision": item[2], "policy_version": 1} for item in decisions
+            ],
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-scope")
+            await pilot.pause()
+            now = datetime.now(UTC)
+            app.query_one("#scope-inclusion", Input).value = "example.org"
+            app.query_one("#scope-reason", Input).value = "Approved campaign boundary"
+            app.query_one("#scope-valid-from", Input).value = (
+                now - timedelta(minutes=1)
+            ).isoformat()
+            app.query_one("#scope-valid-until", Input).value = (now + timedelta(days=2)).isoformat()
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
+            await pilot.click("#scope-save")
+            await pilot.pause()
+            assert len(saved) == 1
+            assert saved[0][0].version == 1
+            assert saved[0][0].inclusions[0].value == "example.org"
+            assert app.query_one("#scope-history-table", DataTable).row_count == 1
+            app.query_one("#scope-target", Input).value = "api.example.org"
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
+            await pilot.click("#scope-evaluate")
+            await pilot.pause()
+            assert len(decisions) == 1
+            assert decisions[0][0].target == "api.example.org"
+            assert app.query_one("#scope-decisions-table", DataTable).row_count == 1
+            assert "Scope decision recorded" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_textual_assets_screen_adds_asset_and_shows_engagement_evidence() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        assets = []
+        observations = []
+
+        def add_asset(_engagement_id, asset_type, value, **kwargs):
+            asset = SimpleNamespace(
+                asset_id="asset-1", asset_type=asset_type,
+                canonical_value=value.lower(), display_name=kwargs.get("display_name"),
+            )
+            observation = SimpleNamespace(
+                observation_id="observation-1", source=kwargs["source"],
+                source_ref=kwargs.get("source_ref"), confidence=kwargs["confidence"],
+                details=kwargs["details"], observed_at=kwargs["observed_at"],
+                created_by=kwargs["created_by"],
+            )
+            assets.append({
+                "asset": asset,
+                "observation_count": 1,
+                "latest_observed_at": observation.observed_at,
+            })
+            observations.append(observation)
+            return asset, observation
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            asset_adder=add_asset,
+            asset_loader=lambda _engagement_id: assets,
+            observation_loader=lambda _asset_id, _engagement_id: observations,
+            report_loader=lambda **_kwargs: [],
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-assets")
+            await pilot.pause()
+            new_button = app.query_one("#asset-new", Button)
+            new_button.scroll_visible(animate=False)
+            new_button.focus()
+            await pilot.pause()
+            assert not new_button.disabled
+            await pilot.press("enter")
+            await pilot.pause()
+            assert not app.query_one("#asset-form").has_class("hidden")
+            app.query_one("#asset-value", Input).value = "WWW.Example.Test."
+            app.query_one("#asset-source", Input).value = "manual"
+            app.query_one("#asset-details-json", Input).value = '{"owner":"blue-team"}'
+            app.query_one("#asset-observed-at", Input).value = "2026-12-08T10:00:00Z"
+            app.query_one("#asset-created-by", Input).value = "analyst"
+            save_button = app.query_one("#asset-save", Button)
+            app.query_one("#main").scroll_end(animate=False)
+            save_button.scroll_visible(animate=False)
+            await pilot.pause()
+            assert save_button.visible
+            assert not save_button.disabled
+            save_button.focus()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.query_one("#asset-table", DataTable).row_count == 1
+            assert app.query_one("#asset-evidence-table", DataTable).row_count == 1
+            assert observations and observations[0].created_by == "analyst"
+            assert observations[0].details == {"owner": "blue-team"}
+            assert observations[0].observed_at.isoformat() == "2026-12-08T10:00:00+00:00"
+            assert app.selected_asset_id == "asset-1"
+            assert "Asset observation saved" in app.notice
+
+    asyncio.run(scenario())
+
+
+
+def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        source_asset = SimpleNamespace(
+            asset_id="asset-source", asset_type="host", canonical_value="host-a",
+            display_name="Host A",
+        )
+        target_asset = SimpleNamespace(
+            asset_id="asset-target", asset_type="application", canonical_value="app-a",
+            display_name="Application A",
+        )
+        assets = [
+            {"asset": source_asset, "observation_count": 1, "latest_observed_at": "2026-12-08"},
+            {"asset": target_asset, "observation_count": 1, "latest_observed_at": "2026-12-08"},
+        ]
+        relationships = []
+        calls = []
+
+        def add_relationship(engagement, source_id, target_id, relation_type, **kwargs):
+            calls.append((engagement, source_id, target_id, relation_type, kwargs))
+            relationship = SimpleNamespace(
+                relationship_id="relationship-1",
+                source_asset_id=source_id,
+                target_asset_id=target_id,
+                relationship_type=relation_type,
+                source=kwargs["source"],
+                confidence=kwargs["confidence"],
+            )
+            relationships.append(relationship)
+            return relationship
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            asset_loader=lambda _engagement_id: assets,
+            observation_loader=lambda _asset_id, _engagement_id: [],
+            asset_relationship_adder=add_relationship,
+            relationship_loader=lambda _engagement_id, asset_id=None: relationships,
+            finding_loader=lambda _engagement_id: [],
+            recommendation_loader=lambda _engagement_id: [],
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-assets")
+            await pilot.pause()
+            app._select_asset("asset-source")
+            await pilot.click("#asset-relationship-new")
+            await pilot.pause()
+            target = app.query_one("#asset-relationship-target", Select)
+            assert target.value == "asset-target"
+            app.query_one("#asset-relationship-source", Input).value = "nmap"
+            app.query_one("#asset-relationship-ref", Input).value = "scan:host-a"
+            app.query_one("#asset-relationship-evidence", Input).value = (
+                '{"scanner":"nmap","finding":"host-discovery"}'
+            )
+            app.query_one("#asset-relationship-observed-at", Input).value = (
+                "2026-12-08T11:00:00Z"
+            )
+            app.query_one("#asset-relationship-created-by", Input).value = "analyst"
+            app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#asset-relationship-save", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#asset-relationship-save", Button))
+            )
+            await pilot.pause()
+
+            assert calls == [(
+                engagement_id,
+                "asset-source",
+                "asset-target",
+                "depends_on",
+                {
+                    "source": "nmap",
+                    "source_ref": "scan:host-a",
+                    "confidence": "medium",
+                    "evidence": {"scanner": "nmap", "finding": "host-discovery"},
+                    "observed_at": datetime.fromisoformat("2026-12-08T11:00:00+00:00"),
+                    "created_by": "analyst",
+                },
+            )]
+            table = app.query_one("#asset-relationship-table", DataTable)
+            assert table.row_count == 1
+            assert "Asset relationship saved" in app.notice
+
+            await pilot.click("#asset-relationship-new")
+            await pilot.pause()
+            app.query_one("#asset-relationship-ref", Input).value = ""
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#asset-relationship-save", Button))
+            )
+            await pilot.pause()
+            assert len(calls) == 1
+            assert "Relationship evidence reference is required" in app.notice
+
+            def reject_relationship(*_args, **_kwargs):
+                raise ValueError("Both relationship assets must be linked to this engagement.")
+
+            app.asset_relationship_adder = reject_relationship
+            app.query_one("#asset-relationship-ref", Input).value = "external:asset-link"
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#asset-relationship-save", Button))
+            )
+            await pilot.pause()
+            assert "Asset relationship could not be saved" in app.notice
+            assert "Both relationship assets" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_textual_findings_screen_updates_status_and_refreshes_events() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        finding = SimpleNamespace(
+            title="Exposed admin panel", severity="high", host="192.0.2.10",
+            description="Administrative interface is exposed.", port=443,
+            source="nuclei_json", cve_ids=[], cwe_ids=[],
+        )
+        record = SimpleNamespace(
+            finding_id="finding-1", finding=finding, status="new", occurrence_count=2,
+        )
+        updates = []
+        events = []
+
+        def update(_engagement_id, finding_id, status, **kwargs):
+            updates.append((finding_id, status, kwargs))
+            record.status = status
+
+        def load_events(_engagement_id, _finding_id):
+            return events
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            finding_loader=lambda _engagement_id: [record],
+            finding_status_updater=update,
+            finding_events_loader=load_events,
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-findings")
+            await pilot.pause()
+            table = app.query_one("#finding-table", DataTable)
+            table.move_cursor(row=0)
+            table.focus()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.selected_finding_id == "finding-1"
+            app.query_one("#finding-status", Select).value = "confirmed"
+            app.query_one("#finding-note", Input).value = "Verified manually"
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
+            await pilot.click("#finding-update")
+            await pilot.pause()
+            assert updates[0][0:2] == ("finding-1", "confirmed")
+            assert updates[0][2]["note"] == "Verified manually"
+            assert record.status == "confirmed"
+
+    asyncio.run(scenario())
+
+
+def test_textual_recommendations_screen_updates_engagement_status() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        recommendation = SimpleNamespace(
+            priority="high", objective="Enumerate exposed services",
+            target="192.0.2.10", tool="nmap", status="suggested",
+            reason="Service inventory is incomplete", missing_data=["service versions"],
+            expected_evidence="Service and version fingerprints",
+            tool_integration_level="command_guidance",
+            tool_selection_reason="Best fit for the missing service inventory",
+            tool_constraints=["requires explicit target scope"],
+            next_action="Review the proposed scan before queuing it",
+        )
+        record = SimpleNamespace(
+            recommendation_id="recommendation-1", recommendation=recommendation,
+            last_seen="2026-12-08T00:00:00Z",
+        )
+        updates = []
+
+        def update(recommendation_id, status, selected_engagement_id):
+            updates.append((recommendation_id, status, selected_engagement_id))
+            recommendation.status = status
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            recommendation_loader=lambda _engagement_id: [record],
+            recommendation_status_updater=update,
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-recommendations")
+            await pilot.pause()
+            table = app.query_one("#recommendation-table", DataTable)
+            table.move_cursor(row=0)
+            table.focus()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.selected_recommendation_id == "recommendation-1"
+            app.query_one("#recommendation-status", Select).value = "executed"
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
+            await pilot.click("#recommendation-update")
+            await pilot.pause()
+            assert updates == [("recommendation-1", "executed", engagement_id)]
+            assert recommendation.status == "executed"
+
+    asyncio.run(scenario())
+
+
+def test_textual_evidence_workspace_imports_scanner_artifact_and_reviews_provenance() -> None:
+    async def scenario() -> None:
+        from types import SimpleNamespace
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        imported = []
+        reports = [{
+            "id": 41, "created_at": "2026-12-08T01:00:00Z", "parser": "nmap_xml",
+            "finding_count": 1, "service_count": 2, "vulnerability_count": 0,
+        }]
+        report = SimpleNamespace(
+            engagement_id=engagement_id, parser="nmap_xml",
+            source_name="scan.xml", source_sha256="a" * 64,
+            hosts=[1], services=[1, 2], findings=[1], components=[],
+            vulnerabilities=[], warnings=[],
+        )
+
+        def import_report(path, **kwargs):
+            imported.append((path, kwargs))
+            return 41, report
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            asset_loader=lambda _engagement_id: [],
+            observation_loader=lambda _asset_id, _engagement_id: [],
+            report_importer=import_report,
+            report_loader=lambda **_kwargs: reports,
+            report_detail_loader=lambda report_id: report if report_id == 41 else None,
+            report_source_loader=lambda _engagement_id, report_id: (
+                {
+                    "size_bytes": 128,
+                    "media_type": "application/xml",
+                    "sha256": "a" * 64,
+                } if report_id == 41 else None
+            ),
+            finding_loader=lambda _engagement_id: [],
+            recommendation_loader=lambda _engagement_id: [],
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-assets")
+            await pilot.pause()
+            app.query_one("#evidence-file", Input).value = "C:/scans/scan.xml"
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
+            app.on_button_pressed(Button.Pressed(app.query_one("#evidence-import", Button)))
+            await pilot.pause()
+            assert imported == [(
+                "C:/scans/scan.xml",
+                {"input_format": "auto", "engagement_id": engagement_id, "enrich": False},
+            )]
+            table = app.query_one("#evidence-report-table", DataTable)
+            assert table.row_count == 1
+            table.move_cursor(row=0)
+            table.focus()
+            await pilot.press("enter")
+            await pilot.pause()
+            details = app.query_one("#evidence-report-details", Static).render().plain
+            assert "Report #41" in details
+            assert "scan.xml" in details
+            assert "a" * 64 in details
+            assert "Scanner evidence imported as report #41" in app.notice
+            retention_note = app.query_one("#evidence-import-note", Static).render().plain
+            assert "Original scanner bytes are retained" in retention_note
+            assert "Original source: 128 bytes" in details
+            assert "application/xml" in details
+            assert "SHA-256 verified" in details
+            app._select_evidence_report(41)
+            refreshed_details = app.query_one(
+                "#evidence-report-details", Static
+            ).render().plain
+            assert refreshed_details.count("Report #41") == 1
+            app.report_source_loader = lambda _engagement_id, _report_id: (
+                (_ for _ in ()).throw(RuntimeError("source digest mismatch"))
+            )
+            app._select_evidence_report(41)
+            integrity_details = app.query_one(
+                "#evidence-report-details", Static
+            ).render().plain
+            assert "integrity verification failed" in integrity_details
+            assert "source digest mismatch" in integrity_details
+
+    asyncio.run(scenario())
+
+
+def test_campaign_management_screens_localize_after_runtime_language_switch(tmp_path) -> None:
+    async def scenario() -> None:
+        store = WorkspacePreferencesStore(tmp_path / "settings.json")
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            preferences_store=store,
+            report_loader=lambda **_kwargs: [],
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            app.query_one("#nav-settings", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#nav-settings")
+            app.query_one("#main").scroll_end(animate=False)
+            app.query_one("#language-ru", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            app.on_button_pressed(Button.Pressed(app.query_one("#language-ru", Button)))
+            await pilot.pause()
+            await pilot.click("#nav-scope")
+            await pilot.pause()
+            assert app.query_one("#scope-title", Label).render().plain == "Область тестирования"
+            assert app.query_one("#scope-kind-label", Label).render().plain == "Тип включения"
+            assert (
+                app.query_one("#scope-inclusion", Input).placeholder
+                == "Правила включения через ;"
+            )
+            assert app.query_one("#scope-ports", Input).placeholder.startswith(
+                "Порты для всех правил"
+            )
+            await pilot.click("#nav-assets")
+            await pilot.pause()
+            assert (
+                app.query_one("#evidence-artifacts-title", Label).render().plain
+                == "Артефакты сканирования"
+            )
+            assert (
+                app.query_one("#evidence-file", Input).placeholder
+                == "Путь к файлу результатов сканирования"
+            )
+            assert (
+                app.query_one("#asset-relationship-target-label", Label).render().plain
+                == "Целевой актив"
+            )
+            assert (
+                app.query_one("#asset-relationship-type-label", Label).render().plain
+                == "Тип связи"
+            )
+            assert (
+                app.query_one("#asset-relationship-ref-label", Label).render().plain
+                == "Ссылка на доказательство связи"
+            )
+            assert app.query_one("#asset-type-label", Label).render().plain == "Тип актива"
+            assert app.query_one("#asset-type", Select).value == "hostname"
+            assert app.query_one("#asset-confidence", Select).value == "medium"
+            assert app.query_one("#asset-relationship-type", Select).value == "depends_on"
+            assert app.query_one("#scope-eval-action", Select).value == "passive_collection"
+            await pilot.click("#nav-findings")
+            await pilot.pause()
+            assert app.query_one("#findings-title", Label).render().plain == "Уязвимости"
+            await pilot.click("#nav-recommendations")
+            await pilot.pause()
+            assert app.query_one("#recommendations-title", Label).render().plain == "Рекомендации"
+            await pilot.click("#nav-engagements")
+            await pilot.pause()
+            assert (
+                app.query_one("#strategy-profile-label", Label).render().plain
+                == "Профиль стратегии скрытности"
+            )
+            assert (
+                app.query_one("#strategy-history-title", Label).render().plain
+                == "История стратегии скрытности"
+            )
+
+    asyncio.run(scenario())
+
+
+def test_campaign_management_layout_mounts_in_narrow_terminal() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            scope_policy_loader=lambda _engagement_id: None,
+            scope_history_loader=lambda _engagement_id: [],
+            scope_decision_loader=lambda _engagement_id, **_kwargs: [],
+            asset_loader=lambda _engagement_id: [],
+            observation_loader=lambda _asset_id, _engagement_id: [],
+            report_loader=lambda **_kwargs: [],
+            finding_loader=lambda _engagement_id: [],
+            recommendation_loader=lambda _engagement_id: [],
+        )
+        async with app.run_test(size=(80, 24)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(str(uuid4()))
+            await pilot.pause()
+            app.action_show_scope()
+            await pilot.pause()
+            assert app.query_one("#scope-view").display
+            assert app.query_one("#scope-summary", Static).region.width > 0
+            app.action_show_assets()
+            await pilot.pause()
+            assert app.query_one("#assets-view").display
+            assert app.query_one("#evidence-report-table", DataTable).region.width > 0
+
+    asyncio.run(scenario())
+
+
+def test_textual_engagement_stealth_strategy_editor_versions_and_audits_changes() -> None:
+    async def scenario() -> None:
+        from datetime import UTC, datetime
+        from uuid import uuid4
+
+        from vre.core.operating import StealthStrategy
+
+        engagement_id = str(uuid4())
+        initial = SimpleNamespace(
+            engagement_id=engagement_id, project_id="project-1",
+            name="Pilot engagement", status="active",
+            objective="Validate the environment", assessment_profile="black_box",
+            operating_mode="manual", scope_mode="scoped",
+            execution_impact_profile="passive",
+            stealth_strategy=StealthStrategy(),
+            stealth_strategy_version=1,
+        )
+        context = _ContextService()
+        context.engagements[engagement_id] = initial
+        updates = []
+        history = []
+
+        def update(selected_id, strategy, **kwargs):
+            updates.append((selected_id, strategy, kwargs))
+            updated = SimpleNamespace(
+                **{
+                    **initial.__dict__,
+                    "stealth_strategy": strategy,
+                    "stealth_strategy_version": 2,
+                }
+            )
+            history.append(SimpleNamespace(
+                event_id=1, version=2, actor=kwargs["actor"],
+                change_reason=kwargs["change_reason"], created_at=datetime.now(UTC),
+            ))
+            return updated
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [initial],
+            stealth_strategy_updater=update,
+            stealth_history_loader=lambda _engagement_id: history,
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-engagements")
+            await pilot.pause()
+            await pilot.click("#engagement-strategy-edit")
+            await pilot.pause()
+            assert not app.query_one("#engagement-strategy-form").has_class("hidden")
+            app.query_one("#strategy-rate", Input).value = "10"
+            app.query_one("#strategy-concurrency", Input).value = "3"
+            app.query_one("#strategy-telemetry", Input).value = "EDR alert, SIEM event"
+            app.query_one("#strategy-reason", Input).value = "Tune collection posture"
+            app.query_one("#main").scroll_end(animate=False)
+            await pilot.pause()
+            await pilot.click("#strategy-save")
+            await pilot.pause()
+            assert len(updates) == 1
+            assert updates[0][0] == engagement_id
+            assert updates[0][1].request_rate_per_second == 10
+            assert updates[0][1].max_concurrency == 3
+            assert updates[0][1].expected_telemetry == ["EDR alert", "SIEM event"]
+            assert updates[0][2]["expected_version"] == 1
+            assert app.active_engagement.stealth_strategy_version == 2
+            assert app.query_one("#strategy-history-table", DataTable).row_count == 1
+            assert app.query_one("#engagement-strategy-form").has_class("hidden")
+            assert "Stealth Strategy updated to version 2" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_native_inventory_workspace_imports_docker_container_inventory() -> None:
+    async def scenario() -> None:
+        inventory = SimpleNamespace(containers=[object()], source_sha256="a" * 64, warnings=[])
+        calls = []
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            asset_loader=lambda _engagement_id: [],
+            report_loader=lambda **_kwargs: [],
+            kubernetes_history_loader=lambda *_args, **_kwargs: [],
+            docker_container_importer=lambda engagement_id, parsed, **kwargs: (
+                calls.append((engagement_id, parsed, kwargs))
+                or {"container_count": 1, "asset_observations": 1,
+                    "relationships_created": 0, "source_sha256": "a" * 64}
+            ),
+        )
+        app.parse_docker_inspect_json = lambda raw: inventory if raw == "[]" else None
+        async with app.run_test(size=(150, 65)):
+            app._select_project("project-1")
+            app._select_engagement("engagement-1")
+            app.action_show_inventory()
+            app.query_one("#inventory-paste", TextArea).text = "[]"
+            app.query_one("#docker-container-source-name", Input).value = "nightly daemon snapshot"
+            app.query_one("#docker-container-created-by", Input).value = "red-team"
+            app._import_docker_inventory(image=False)
+            assert calls == [(
+                "engagement-1", inventory,
+                {"source_name": "nightly daemon snapshot", "created_by": "red-team"},
+            )]
+            assert "Docker containers imported: 1 records" in app.notice
+            assert app.query_one("#docker-container-file", Input).value == ""
+            assert app.query_one("#inventory-paste", TextArea).text == ""
+
+    asyncio.run(scenario())
+
+
+def test_native_inventory_workspace_reviews_and_imports_kubernetes_rbac() -> None:
+    async def scenario() -> None:
+        inventory = SimpleNamespace(
+            cluster_id="cluster-prod", objects=[object(), object()], warnings=["unsupported kind"]
+        )
+        calls = []
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            asset_loader=lambda _engagement_id: [],
+            report_loader=lambda **_kwargs: [],
+            kubernetes_history_loader=lambda *_args, **_kwargs: [],
+            kubernetes_importer=lambda engagement_id, parsed, **kwargs: (
+                calls.append((engagement_id, parsed, kwargs))
+                or {"cluster_id": "cluster-prod", "object_count": 2,
+                    "source_sha256": "b" * 64, "asset_observations": 2,
+                    "relationships_created": 1, "warnings": ["unsupported kind"]}
+            ),
+        )
+        app.parse_kubernetes_inventory_json = lambda raw, **kwargs: inventory
+        app.summarize_kubernetes_privilege_analysis = lambda _inventory: {
+            "grant_count": 3, "privilege_path_count": 2
+        }
+        async with app.run_test(size=(150, 65)):
+            app._select_project("project-1")
+            app._select_engagement("engagement-1")
+            app.action_show_inventory()
+            app.query_one("#k8s-cluster-id", Input).value = "cluster-prod"
+            app.query_one("#k8s-source-name", Input).value = "cluster-prod snapshot"
+            app.query_one("#k8s-created-by", Input).value = "assessment-bot"
+            app.query_one("#inventory-paste", TextArea).text = "{}"
+            app._review_kubernetes_rbac()
+            assert "grants: 3" in app.query_one("#k8s-rbac-summary", Static).render().plain
+            app._import_kubernetes_inventory()
+            assert calls == [(
+                "engagement-1", inventory,
+                {"source_name": "cluster-prod snapshot", "created_by": "assessment-bot"},
+            )]
+            summary = app.query_one("#k8s-rbac-summary", Static).render().plain
+            assert "candidate privilege paths: 2" in summary
+            assert "unsupported kind" in summary
+            assert "Kubernetes inventory imported: 2 objects" in app.notice
+            assert app.query_one("#inventory-paste", TextArea).text == ""
+
+    asyncio.run(scenario())
+
+
+def test_native_inventory_workspace_compares_kubernetes_snapshots_with_runtime_and_audit(
+    tmp_path,
+) -> None:
+    async def scenario() -> None:
+        previous_file = tmp_path / "previous.json"
+        current_file = tmp_path / "current.json"
+        audit_file = tmp_path / "audit.json"
+        previous_file.write_text("{}", encoding="utf-8")
+        current_file.write_text("{}", encoding="utf-8")
+        audit_file.write_text("[]", encoding="utf-8")
+        previous = SimpleNamespace(cluster_id="cluster-prod")
+        current = SimpleNamespace(cluster_id="cluster-prod")
+        change = SimpleNamespace(
+            change_kind="updated",
+            workload_kind="Deployment",
+            namespace="payments",
+            workload_name="api",
+            changed_fields=("image",),
+        )
+        runtime = SimpleNamespace(workload_name="api")
+        audit = SimpleNamespace(
+            workload_kind="Deployment",
+            namespace="payments",
+            workload_name="api",
+            verb="patch",
+            event_outcome="successful",
+            identity_match="uid",
+            temporal_match=True,
+        )
+        calls = []
+        parsed_snapshots = []
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            asset_loader=lambda _engagement_id: [],
+            report_loader=lambda **_kwargs: [],
+            kubernetes_history_loader=lambda *_args, **_kwargs: [],
+        )
+
+        def parse_inventory(raw, **_kwargs):
+            parsed_snapshots.append(raw)
+            return previous if len(parsed_snapshots) == 1 else current
+
+        app.parse_kubernetes_inventory_json = parse_inventory
+        app.diff_kubernetes_workload_templates = lambda *_args: [change]
+        app.parse_kubernetes_audit_events_json = lambda raw: ["audit-event"]
+        app.correlate_kubernetes_workload_changes = (
+            lambda *args, **kwargs: calls.append(("runtime", kwargs)) or [runtime]
+        )
+        app.correlate_kubernetes_audit_events = (
+            lambda *args, **kwargs: calls.append(("audit", kwargs)) or [audit]
+        )
+        async with app.run_test(size=(150, 65)):
+            app.action_show_inventory()
+            app.query_one("#k8s-cluster-id", Input).value = "cluster-prod"
+            app.query_one("#k8s-previous-file", Input).value = str(previous_file)
+            app.query_one("#k8s-current-file", Input).value = str(current_file)
+            app.query_one("#k8s-audit-file", Input).value = str(audit_file)
+            app.query_one("#k8s-previous-time", Input).value = "2026-12-01T10:00:00Z"
+            app.query_one("#k8s-current-time", Input).value = "2026-12-01T11:00:00Z"
+            app._compare_kubernetes_workloads()
+            rendered = app.query_one("#k8s-assessment-summary", Static).render().plain
+            assert "Runtime correlations: 1" in rendered
+            assert "Audit Events: 1; matching correlations: 1" in rendered
+            assert "identity: uid" in rendered
+            assert [item[0] for item in calls] == ["runtime", "audit"]
+            assert "1 audit correlations" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_native_inventory_workspace_previews_kubernetes_assessment_without_persisting(
+    tmp_path,
+) -> None:
+    async def scenario() -> None:
+        previous_file = tmp_path / "previous.json"
+        current_file = tmp_path / "current.json"
+        audit_file = tmp_path / "audit.json"
+        previous_file.write_text("{}", encoding="utf-8")
+        current_file.write_text("{}", encoding="utf-8")
+        audit_file.write_text("[]", encoding="utf-8")
+        analysis = {
+            "workload_changes": {"count": 2},
+            "audit_analysis": {"correlation_count": 1},
+            "rbac_analysis": {"privilege_path_count": 3},
+            "runtime_analysis": {"correlation_count": 2},
+        }
+        calls = []
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            kubernetes_analysis_saver=lambda *_args, **_kwargs: (
+                calls.append("save") or {}
+            ),
+            kubernetes_history_loader=lambda *_args, **_kwargs: [],
+        )
+        app.parse_kubernetes_inventory_json = lambda *_args, **_kwargs: SimpleNamespace(
+            cluster_id="cluster-prod"
+        )
+        app.parse_kubernetes_audit_events_json = lambda _raw: ["event"]
+        app.analyze_kubernetes_assessment = lambda *_args, **_kwargs: (
+            calls.append("analyze") or analysis
+        )
+        async with app.run_test(size=(150, 65)):
+            app.action_show_inventory()
+            app.query_one("#k8s-cluster-id", Input).value = "cluster-prod"
+            app.query_one("#k8s-previous-file", Input).value = str(previous_file)
+            app.query_one("#k8s-current-file", Input).value = str(current_file)
+            app.query_one("#k8s-audit-file", Input).value = str(audit_file)
+            app.query_one("#k8s-previous-time", Input).value = "2026-12-01T10:00:00Z"
+            app.query_one("#k8s-current-time", Input).value = "2026-12-01T11:00:00Z"
+            app._preview_kubernetes_assessment()
+            summary = app.query_one("#k8s-assessment-summary", Static).render().plain
+            assert "Assessment preview: not persisted" in summary
+            assert "RBAC candidate paths: 3" in summary
+            assert calls == ["analyze"]
+            assert "preview complete" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_native_inventory_workspace_loads_integrity_checked_kubernetes_history() -> None:
+    async def scenario() -> None:
+        record = {
+            "analysis_id": "analysis-1",
+            "cluster_id": "cluster-prod",
+            "created_at": "2026-12-08T10:00:00+00:00",
+            "previous_captured_at": "2026-12-08T09:00:00+00:00",
+            "current_captured_at": "2026-12-08T10:00:00+00:00",
+            "analyzer_version": "1.0",
+            "created_by": "operator",
+        }
+        full_record = {
+            **record,
+            "analysis_sha256": "c" * 64,
+            "analysis": {
+                "workload_changes": {"count": 2},
+                "audit_analysis": {"event_count": 5, "correlation_count": 1},
+                "rbac_analysis": {"grant_count": 3, "privilege_path_count": 2},
+                "runtime_analysis": {"correlation_count": 1},
+            },
+        }
+        history_calls = []
+        detail_calls = []
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            kubernetes_history_loader=lambda engagement_id, **kwargs: (
+                history_calls.append((engagement_id, kwargs)) or [record]
+            ),
+            kubernetes_analysis_loader=lambda engagement_id, analysis_id: (
+                detail_calls.append((engagement_id, analysis_id)) or full_record
+            ),
+        )
+        async with app.run_test(size=(150, 65)):
+            app._select_project("project-1")
+            app._select_engagement("engagement-1")
+            app.action_show_inventory()
+            table = app.query_one("#k8s-history-table", DataTable)
+            assert table.row_count == 1
+            app._select_kubernetes_analysis("analysis-1")
+            details = app.query_one("#k8s-analysis-details", Static).render().plain
+            assert "SHA-256: " + "c" * 64 in details
+            assert "workload changes: 2" in details
+            assert history_calls == [(
+                "engagement-1", {"cluster_id": None, "limit": 100}
+            )]
+            assert detail_calls == [("engagement-1", "analysis-1")]
+
+    asyncio.run(scenario())
+
+
+def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> None:
+    async def scenario() -> None:
+        from vre.core.operations import build_operation_plan, list_core_operations
+
+        engagement_data = {
+            "engagement_id": "planner-engagement",
+            "name": "Planner campaign",
+            "status": "active",
+            "assessment_profile": "black_box",
+            "operating_mode": "manual",
+            "scope_mode": "scoped",
+            "execution_impact_profile": "passive",
+            "lifecycle_entry_point": "external_reconnaissance",
+            "stealth_strategy": {},
+            "stealth_strategy_version": 1,
+        }
+        engagement = SimpleNamespace(
+            engagement_id="planner-engagement",
+            name="Planner campaign",
+            objective="Validate Core Planner workflows",
+            status="active",
+            assessment_profile="black_box",
+            operating_mode="manual",
+            scope_mode="scoped",
+            execution_impact_profile="passive",
+            lifecycle_entry_point="external_reconnaissance",
+            stealth_strategy={},
+            model_dump=lambda **_kwargs: engagement_data,
+        )
+        project = SimpleNamespace(
+            project_id="planner-project",
+            name="Planner project",
+            status="active",
+            description="",
+        )
+        context = _ContextService(projects={"planner-project": project})
+        context.engagements["planner-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        saved = {}
+        stored_plan = {}
+        resolved_sources = []
+
+        def resolve_evidence(_engagement_id, sources, **_kwargs):
+            resolved_sources.extend(sources)
+            if not sources:
+                return {}
+            return {
+                "network.hosts": {
+                    "resolver": "persisted_network_report",
+                    "sources": [{"target": "192.0.2.10"}],
+                }
+            }
+
+        class _Registry:
+            def list(self):
+                return [
+                    SimpleNamespace(
+                        display_name="Nmap",
+                        tool_id="nmap",
+                        integration_level="command_guidance",
+                        execution_adapter=True,
+                        domains=("network",),
+                        actions=("active_scanning",),
+                        supported_platforms=("linux", "windows"),
+                        import_formats=(),
+                        output_formats=("xml",),
+                        notes="Bounded quick_tcp profile.",
+                    )
+                ]
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+            operation_loader=list_core_operations,
+            operation_plan_builder=build_operation_plan,
+            operation_evidence_resolver=resolve_evidence,
+            operation_reviewed_evidence_loader=lambda _engagement_id: {},
+            report_loader=lambda **_kwargs: [{"id": 42, "parser": "nmap_xml"}],
+            operation_plan_saver=lambda _engagement_id, *, request, plan, created_by: (
+                saved.update(request=request, plan=plan, created_by=created_by)
+                or {"plan_id": "planner-plan-1", "plan_sha256": "a" * 64}
+            ),
+        )
+        app.tool_registry = _Registry()
+        app.operation_plan_history_loader = (
+            lambda _engagement_id, *, limit: [stored_plan] if stored_plan else []
+        )
+        app.operation_plan_getter = (
+            lambda _engagement_id, _plan_id: stored_plan or None
+        )
+        app.operation_task_results_loader = lambda *_args: [{
+            "task_id": "planner-task-1",
+            "status": "completed",
+            "target": "192.0.2.10",
+            "tool_id": "nmap",
+            "result_provenance_status": "verified",
+            "artifacts": [{"artifact_id": "artifact-1", "name": "nmap.xml"}],
+        }]
+        app.operation_review_history_loader = lambda *_args: []
+        app.operation_handoff = lambda **_kwargs: {
+            "task": {"task_id": "planner-task-1", "status": "awaiting_operator"}
+        }
+        reviews = []
+        app.operation_artifact_reviewer = (
+            lambda engagement_id, plan_id, artifact_id, **kwargs: (
+                reviews.append((engagement_id, plan_id, artifact_id, kwargs))
+                or {"review_id": "review-1"}
+            )
+        )
+
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-planner")
+            await pilot.pause()
+            assert app.query_one("#planner-view").display
+            operation = app.query_one("#planner-operation", Select)
+            assert operation.value == "network.service_inventory"
+            entry = app.query_one("#planner-entry-point", Select)
+            assert entry.value == "network_target"
+            target = app.query_one("#planner-input-0", Input)
+            await pilot.click("#planner-preview")
+            await pilot.pause()
+            missing_preview = str(
+                app.query_one("#planner-preview-details", Static).render()
+            )
+            assert "needs_prerequisites" in missing_preview
+            assert "target" in missing_preview
+            target.value = "192.0.2.10"
+            evidence_source = app.query_one("#planner-evidence-source", Select)
+            evidence_source.value = "network_report_artifact:42"
+            await pilot.click("#planner-preview")
+            await pilot.pause()
+            assert resolved_sources[0]["source_type"] == "network_report_artifact"
+            assert resolved_sources[0]["target"] == "192.0.2.10"
+            assert app.pending_operation_plan["verified_evidence"][0]["key"] == "network.hosts"
+            assert "ready_for_analysis" in str(
+                app.query_one("#planner-preview-details", Static).render()
+            )
+            assert not app.query_one("#planner-save", Button).disabled
+
+            plan = app.pending_operation_plan
+            stored_plan.update({
+                "plan_id": "planner-plan-1",
+                "operation_id": "network.service_inventory",
+                "entry_point": "network_target",
+                "created_at": "2026-12-08T00:00:00Z",
+                "plan_sha256": "a" * 64,
+                "request": {"inputs": {"target": "192.0.2.10"}},
+                "plan": plan,
+            })
+            await pilot.click("#planner-save")
+            await pilot.pause()
+            assert saved["created_by"] == "operator"
+            assert saved["request"]["inputs"] == {"target": "192.0.2.10"}
+            assert app.query_one("#planner-history-table", DataTable).row_count == 1
+
+            app._change_language("ru")
+            await pilot.pause()
+            assert app.query_one("#planner-view").display
+            assert app.language == "ru"
+            app._change_language("en")
+            await pilot.pause()
+            assert app.query_one("#planner-view").display
+            assert app.language == "en"
+
+            app.query_one("#planner-plan-select", Select).value = "planner-plan-1"
+            app.query_one("#planner-tool-select", Select).value = "nmap"
+            app.query_one("#planner-handoff-confirm", Input).value = "HANDOFF"
+            app.query_one("#main").scroll_to_widget(
+                app.query_one("#planner-handoff"), animate=False
+            )
+            await pilot.pause()
+            await pilot.click("#planner-handoff")
+            await pilot.pause()
+            assert "planner-task-1" in app.notice
+            assert "execution was not started" in app.notice.lower()
+
+            app.query_one("#planner-artifact-select", Select).value = "artifact-1"
+            app.query_one("#planner-review-decision", Select).value = "accepted"
+            app.query_one("#planner-evidence-category", Select).value = "network.hosts"
+            app.query_one("#planner-review-actor", Input).value = "reviewer"
+            app.query_one("#planner-review-rationale", Input).value = "Validated source and scope."
+            app.query_one("#planner-review-confirm", Input).value = "REVIEW"
+            app.query_one("#main").scroll_to_widget(
+                app.query_one("#planner-review-save"), animate=False
+            )
+            await pilot.pause()
+            await pilot.click("#planner-review-save")
+            await pilot.pause()
+            assert len(reviews) == 1
+            assert reviews[0][2] == "artifact-1"
+            assert reviews[0][3]["decision"] == "accepted"
+            assert reviews[0][3]["evidence_category"] == "network.hosts"
+            assert "Campaign operation refresh" in str(
+                app.query_one("#planner-preview-details", Static).render()
+            )
+            assert "Campaign operation candidates refreshed" in app.notice
+            assert "review-1" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
+    async def scenario() -> None:
+        class _Registry:
+            def list(self):
+                return [
+                    SimpleNamespace(
+                        display_name="Nmap",
+                        tool_id="nmap",
+                        integration_level="command_guidance",
+                        execution_adapter=True,
+                        domains=("network",),
+                        actions=("active_scanning",),
+                        supported_platforms=("linux",),
+                        import_formats=(),
+                        output_formats=("xml",),
+                        notes="quick_tcp only",
+                    ),
+                    SimpleNamespace(
+                        display_name="OWASP ZAP",
+                        tool_id="zap",
+                        integration_level="import_only",
+                        execution_adapter=False,
+                        domains=("web",),
+                        actions=("import",),
+                        supported_platforms=("linux", "windows"),
+                        import_formats=("zap_xml",),
+                        output_formats=(),
+                        notes="Imports existing reports only.",
+                    ),
+                ]
+
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        app.tool_registry = _Registry()
+
+        class _AdapterRegistry:
+            async def detect_all(self):
+                return [
+                    SimpleNamespace(
+                        tool_id="nmap",
+                        available=True,
+                        version="7.96",
+                        reason="Executable and version detected.",
+                    )
+                ]
+
+        app.tool_adapter_registry = _AdapterRegistry()
+        async with app.run_test(size=(120, 45)) as pilot:
+            app.query_one("#nav-tools", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#nav-tools")
+            await pilot.pause()
+            table = app.query_one("#tools-table", DataTable)
+            assert table.row_count == 2
+            app.query_one("#tools-search", Input).value = "zap"
+            app.query_one("#tools-search-button").scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#tools-search-button")
+            await pilot.pause()
+            assert table.row_count == 1
+            app._select_tool("zap")
+            details = str(app.query_one("#tools-details", Static).render())
+            assert "import_only" in details
+            assert "not available" in details
+            assert app.query_one("#tools-nmap-prepare", Button).disabled
+            app.query_one("#tools-status-check", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#tools-status-check")
+            await pilot.pause()
+            await pilot.pause()
+            status = str(app.query_one("#tools-status", Static).render())
+            assert "nmap: available (7.96)" in status
+
+    asyncio.run(scenario())
+
+
+def test_textual_subfinder_task_is_available_without_extra_confirmation(monkeypatch) -> None:
+    async def scenario() -> None:
+        import vre.storage
+        from vre.core.scope import ScopeAction
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(
+            engagement_id="subfinder-engagement",
+            name="Subfinder campaign",
+            status="active",
+        )
+        project = SimpleNamespace(
+            project_id="subfinder-project",
+            name="Subfinder project",
+            status="active",
+            description="",
+        )
+        context = _ContextService(projects={"subfinder-project": project})
+        context.engagements["subfinder-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        created = []
+
+        def create_task(**kwargs):
+            created.append(kwargs)
+            return SimpleNamespace(
+                task_id="subfinder-task-1",
+                status=TaskStatus.AWAITING_OPERATOR,
+            )
+
+        monkeypatch.setattr(vre.storage, "create_task", create_task)
+
+        class _Registry:
+            def list(self):
+                return [
+                    SimpleNamespace(
+                        display_name="Subfinder",
+                        tool_id="subfinder",
+                        integration_level="command_guidance",
+                        execution_adapter=True,
+                        domains=("network",),
+                        actions=("passive_collection",),
+                        supported_platforms=("linux",),
+                        import_formats=(),
+                        output_formats=("subfinder_jsonl",),
+                        notes="Passive domain enumeration",
+                    )
+                ]
+
+        app = OperatorWorkspaceApp(context_service=context, tool_registry=_Registry())
+        app.selected_tool_id = "subfinder"
+        async with app.run_test(size=(120, 50)) as pilot:
+            nav_tools = app.query_one("#nav-tools", Button)
+            nav_tools.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(nav_tools)
+            await pilot.pause()
+            prepare_button = app.query_one("#tools-subfinder-prepare", Button)
+            assert prepare_button.disabled is False
+            app.query_one("#tools-subfinder-target", Input).value = "Example.COM."
+            app.query_one("#tools-actor", Input).value = "operator"
+            prepare_button.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(prepare_button)
+            await pilot.pause()
+
+        assert len(created) == 1
+        assert created[0]["action"] is ScopeAction.PASSIVE_COLLECTION
+        assert created[0]["target"] == "example.com"
+        assert created[0]["tool_id"] == "subfinder"
+        assert created[0]["input_data"] == {}
+
+    asyncio.run(scenario())
+
+
+def test_textual_nmap_task_is_created_without_extra_confirmation_and_uses_scope_preflight(
+    monkeypatch,
+) -> None:
+    async def scenario() -> None:
+        import vre.storage
+        from vre.core.scope import ScopeAction
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(
+            engagement_id="nmap-engagement",
+            name="Nmap campaign",
+            status="active",
+        )
+        project = SimpleNamespace(
+            project_id="nmap-project",
+            name="Nmap project",
+            status="active",
+            description="",
+        )
+        context = _ContextService(projects={"nmap-project": project})
+        context.engagements["nmap-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        created = []
+
+        def create_task(**kwargs):
+            created.append(kwargs)
+            return SimpleNamespace(
+                task_id="nmap-task-1",
+                status=TaskStatus.BLOCKED,
+            )
+
+        monkeypatch.setattr(vre.storage, "create_task", create_task)
+
+        class _Registry:
+            def list(self):
+                return [
+                    SimpleNamespace(
+                        display_name="Nmap",
+                        tool_id="nmap",
+                        integration_level="command_guidance",
+                        execution_adapter=True,
+                        domains=("network",),
+                        actions=("active_scanning",),
+                        supported_platforms=("linux",),
+                        import_formats=(),
+                        output_formats=("xml",),
+                        notes="quick_tcp only",
+                    )
+                ]
+
+        app = OperatorWorkspaceApp(context_service=context, tool_registry=_Registry())
+        app.selected_tool_id = "nmap"
+        async with app.run_test(size=(120, 50)) as pilot:
+            nav_tools = app.query_one("#nav-tools", Button)
+            nav_tools.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(nav_tools)
+            await pilot.pause()
+            prepare_button = app.query_one("#tools-nmap-prepare", Button)
+            assert prepare_button.disabled is False
+            app.query_one("#tools-target", Input).value = "192.0.2.10"
+            app.query_one("#tools-nmap-profile", Select).value = "nse"
+            app.query_one("#tools-nmap-scripts", Input).value = "http-title,safe"
+            app.query_one("#tools-nmap-ports", Input).value = "22,80,443"
+            app.query_one("#tools-actor", Input).value = "operator"
+            prepare_button.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(prepare_button)
+            await pilot.pause()
+            assert len(created) == 1
+            assert created[0]["action"] is ScopeAction.ACTIVE_SCANNING
+            assert created[0]["target"] == "192.0.2.10"
+            assert created[0]["input_data"] == {
+                "profile": "nse",
+                "scripts": "http-title,safe",
+                "ports": "22,80,443",
+                "timing": "T2",
+            }
+            assert created[0]["engagement_id"] == "nmap-engagement"
+            assert "blocked" in app.notice.lower()
+
+    asyncio.run(scenario())
+
+
+def test_textual_planner_accepts_persisted_kubernetes_analysis_ids() -> None:
+    async def scenario() -> None:
+        from vre.core.operations import build_operation_plan, list_core_operations
+
+        engagement_data = {
+            "engagement_id": "k8s-planner-engagement",
+            "name": "Kubernetes campaign",
+            "status": "active",
+            "assessment_profile": "gray_box",
+            "operating_mode": "manual",
+            "scope_mode": "scoped",
+            "execution_impact_profile": "passive",
+            "lifecycle_entry_point": "internal_reconnaissance",
+            "stealth_strategy": {},
+            "stealth_strategy_version": 1,
+        }
+        engagement = SimpleNamespace(
+            engagement_id="k8s-planner-engagement",
+            name="Kubernetes campaign",
+            status="active",
+            model_dump=lambda **_kwargs: engagement_data,
+        )
+        project = SimpleNamespace(
+            project_id="k8s-planner-project",
+            name="Kubernetes project",
+            status="active",
+            description="",
+        )
+        context = _ContextService(projects={"k8s-planner-project": project})
+        context.engagements["k8s-planner-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        resolved_sources = []
+
+        def resolve_evidence(_engagement_id, sources, **_kwargs):
+            resolved_sources.extend(sources)
+            return {
+                key: {
+                    "resolver": "persisted_kubernetes_analysis",
+                    "sources": [{"cluster_id": "cluster-a"}],
+                }
+                for key in (
+                    "kubernetes.inventory",
+                    "kubernetes.rbac_bindings",
+                    "kubernetes.audit_events",
+                )
+            }
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            operation_loader=list_core_operations,
+            operation_plan_builder=build_operation_plan,
+            operation_evidence_resolver=resolve_evidence,
+            operation_reviewed_evidence_loader=lambda _engagement_id: {},
+            kubernetes_history_loader=lambda _engagement_id, *, cluster_id=None, limit: [{
+                "analysis_id": "analysis-uuid-1",
+                "cluster_id": "cluster-a",
+                "created_at": "2026-12-08T00:00:00Z",
+            }],
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-planner")
+            await pilot.pause()
+            app.query_one("#planner-operation", Select).value = (
+                "kubernetes.rbac_path_review"
+            )
+            await pilot.pause()
+            app.query_one("#planner-input-0", Input).value = "cluster-a"
+            app.query_one("#planner-evidence-source", Select).value = (
+                "kubernetes_assessment_analysis:analysis-uuid-1"
+            )
+            await pilot.click("#planner-preview")
+            await pilot.pause()
+            assert resolved_sources == [{
+                "source_type": "kubernetes_assessment_analysis",
+                "source_id": "analysis-uuid-1",
+            }]
+            assert app.pending_operation_plan["status"] == "ready_for_analysis"
+
+    asyncio.run(scenario())
+
+
+def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() -> None:
+    async def scenario() -> None:
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(
+            engagement_id="task-engagement", name="Task campaign", status="active"
+        )
+        project = SimpleNamespace(
+            project_id="task-project", name="Task project", status="active",
+            description="",
+        )
+        context = _ContextService(projects={"task-project": project})
+        context.engagements["task-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        task = SimpleNamespace(
+            task_id="task-1", engagement_id="task-engagement",
+            task_type="network_discovery", target="192.0.2.10",
+            status=TaskStatus.QUEUED,
+            tool_id="nmap",
+            action="active_scanning",
+            attempt=0,
+            created_by="operator",
+            input={"profile": "quick_tcp"},
+            worker_id=None,
+            lease_expires_at=None,
+            heartbeat_at=None,
+            error=None,
+            started_at=None,
+            finished_at=None,
+            updated_at="2026-12-09T00:00:00Z",
+            result={"hosts": 2},
+        )
+        app = OperatorWorkspaceApp(context_service=context)
+        app.task_loader = lambda _engagement_id, *, limit: [task]
+        app.task_getter = lambda task_id: task if task_id == "task-1" else None
+        app.task_events_loader = lambda _task_id, *, limit: [
+            SimpleNamespace(
+                event_id="task-event-1",
+                created_at="2026-12-09T00:00:00Z",
+                event_type="created",
+                from_status=None,
+                to_status="queued",
+                actor="operator",
+                payload={"source": "test"},
+            )
+        ]
+        app.task_artifacts_loader = lambda _task_id: [
+            {"artifact_id": "artifact-1", "artifact_type": "nmap_xml",
+             "sha256": "abc123"}
+        ]
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-tasks")
+            await pilot.pause()
+            assert app.selected_task_id == "task-1"
+            assert "192.0.2.10" in str(app.query_one("#tasks-detail", Static).render())
+            overview = str(app.query_one("#tasks-overview", Static).render())
+            result = str(app.query_one("#tasks-result", Static).render())
+            assert "Queue overview" in overview
+            assert "hosts" in result
+            assert "created" in str(app.query_one("#tasks-events", Static).render())
+            assert app.query_one("#tasks-apply", Button).disabled is False
+            assert "artifact-1" in str(app.query_one("#tasks-artifacts", Static).render())
+
+    asyncio.run(scenario())
+
+
+def test_reports_history_compare_and_timeline_are_core_backed(tmp_path) -> None:
+    async def scenario() -> None:
+        engagement = SimpleNamespace(
+            engagement_id="results-engagement", name="Results campaign", status="active"
+        )
+        context = _ContextService()
+        context.engagement = engagement
+        context.project = SimpleNamespace(
+            project_id="results-project", name="Results project", status="active"
+        )
+
+        def make_report(report_id: int, parser: str):
+            return SimpleNamespace(
+                report_id=report_id,
+                parser=parser,
+                generated_at=f"2026-12-0{report_id}T00:00:00Z",
+                hosts=[],
+                services=[],
+                findings=[],
+                vulnerabilities=[],
+                components=[],
+                component_research=[],
+                source_name=f"scan-{report_id}.xml",
+                source_sha256=f"sha-{report_id}",
+                model_dump=lambda **_kwargs: {"report_id": report_id, "parser": parser},
+            )
+
+        reports = {1: make_report(1, "nmap"), 2: make_report(2, "nuclei")}
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            report_loader=lambda *, limit=100, engagement_id=None: [
+                {"id": 2, "created_at": "2026-12-02", "parser": "nuclei",
+                 "service_count": 1, "finding_count": 2, "vulnerability_count": 1},
+                {"id": 1, "created_at": "2026-12-01", "parser": "nmap",
+                 "service_count": 3, "finding_count": 0, "vulnerability_count": 0},
+            ],
+            report_detail_loader=lambda report_id: reports.get(report_id),
+            timeline_loader=lambda engagement_id, *, limit: [
+                SimpleNamespace(
+                    event_id="task:evt-1",
+                    occurred_at="2026-12-02T00:00:00Z",
+                    event_type="task_event",
+                    entity_type="task",
+                    entity_id="task-1",
+                    actor="operator",
+                    summary="Task completed",
+                    details={"status": "succeeded"},
+                )
+            ],
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            app.query_one("#nav-reports", Button).scroll_visible(animate=False)
+            await pilot.click("#nav-reports")
+            await pilot.pause()
+            assert app.query_one("#reports-table", DataTable).row_count == 2
+            assert "Report #2" in str(app.query_one("#report-detail", Static).render())
+            export_path = tmp_path / "report-2.json"
+            app.query_one("#report-export-path", Input).value = str(export_path)
+            app._export_selected_report()
+            assert export_path.exists()
+            assert '"report_id": 2' in export_path.read_text(encoding="utf-8")
+            app._export_selected_report()
+            assert "already exists" in app.notice
+            app.query_one("#reports-before", Select).value = "1"
+            app.query_one("#reports-after", Select).value = "2"
+            app._compare_selected_reports()
+            assert "hosts: +0" in str(app.query_one("#reports-compare-result", Static).render())
+
+            app.query_one("#nav-timeline", Button).scroll_visible(animate=False)
+            await pilot.click("#nav-timeline")
+            await pilot.pause()
+            assert app.query_one("#timeline-table", DataTable).row_count == 1
+            app._show_timeline_event("task:evt-1")
+            detail = str(app.query_one("#timeline-detail", Static).render())
+            assert "Task completed" in detail
+            assert "succeeded" in detail
+
+    asyncio.run(scenario())
+
+
+def test_knowledge_base_screen_search_article_and_validation() -> None:
+    async def scenario() -> None:
+        article = SimpleNamespace(
+            kb_id="aptt.test.article",
+            title="Test article",
+            path="Tools/Test/Article.md",
+            category="Tools/Test",
+            status="reviewed",
+            tags=("testing",),
+            content="# Test article\n\nLocal reference content.",
+        )
+
+        class _KnowledgeBase:
+            def categories(self):
+                return [{"name": "Tools", "path": "Tools", "article_count": 1}]
+
+            def articles(self):
+                return [article]
+
+            def search(self, query, *, category=None, tag=None, limit=20):
+                return [{
+                    "kb_id": article.kb_id, "title": article.title, "path": article.path,
+                    "category": article.category, "status": article.status,
+                    "score": 10, "snippet": "Local reference content",
+                }]
+
+            def show(self, identifier):
+                assert identifier in {article.kb_id, article.path}
+                return article
+
+            def sources(self, identifier):
+                return [{
+                    "title": "Project docs", "publisher": "APTT",
+                    "url": "https://example.invalid/docs", "reliability": "high",
+                }]
+
+            def validate(self):
+                return []
+
+        app = OperatorWorkspaceApp(knowledge_base_factory=_KnowledgeBase)
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.press("b")
+            await pilot.pause()
+            assert app.query_one("#kb-view").display
+            assert app.query_one("#kb-table", DataTable).row_count == 1, str(
+                app.query_one("#kb-intro", Static).render()
+            )
+            app._show_kb_article(article.kb_id)
+            assert "Local reference content" in str(
+                app.query_one("#kb-article", Static).render()
+            )
+            assert "Project docs" in str(app.query_one("#kb-sources", Static).render())
+            app._validate_kb()
+            assert "Validation passed" in str(
+                app.query_one("#kb-validation", Static).render()
+            )
+
+    asyncio.run(scenario())
+
+
+def test_settings_diagnostics_adapters_and_backup_workflows(tmp_path) -> None:
+    async def scenario() -> None:
+        store = WorkspacePreferencesStore(tmp_path / "settings.json")
+        backup_calls = []
+        app = OperatorWorkspaceApp(
+            preferences_store=store,
+            project_loader=lambda: [],
+            backup_creator=lambda destination, database_url: (
+                backup_calls.append((destination, database_url)) or tmp_path / "backup.dump"
+            ),
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            assert app.theme == "aptt-dark"
+            await pilot.press("s")
+            await pilot.pause()
+            app.query_one("#settings-theme", Select).value = "light"
+            app.query_one("#settings-output-style", Select).value = "compact"
+            settings_save = app.query_one("#settings-save", Button)
+            settings_save.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(settings_save)
+            await pilot.pause()
+            assert store.load_preferences()["theme"] == "light"
+            assert store.load_preferences()["output_style"] == "compact"
+            assert app.theme == "aptt-light"
+
+            await pilot.press("a")
+            await pilot.pause()
+            assert app.query_one("#adapters-table", DataTable).row_count > 0
+
+            await pilot.press("x")
+            await pilot.pause()
+            app._run_diagnostics()
+            assert app.query_one("#diagnostics-table", DataTable).row_count >= 6
+
+            app.query_one("#backup-path", Input).value = str(tmp_path / "backup.dump")
+            app.query_one("#backup-confirm", Input).value = "BACKUP"
+            app._create_backup()
+            assert backup_calls
+            assert "Backup created" in str(
+                app.query_one("#backup-summary", Static).render()
+            )
+            app.backup_verifier = lambda source: source
+            app._verify_backup()
+            assert "Backup archive verified" in str(
+                app.query_one("#backup-summary", Static).render()
+            )
+
+    asyncio.run(scenario())
+
+
+def test_new_admin_selects_remain_interactive_after_language_change(tmp_path) -> None:
+    async def scenario() -> None:
+        store = WorkspacePreferencesStore(tmp_path / "settings.json")
+        app = OperatorWorkspaceApp(
+            preferences_store=store,
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+        )
+        async with app.run_test(size=(150, 65)) as pilot:
+            await pilot.press("s")
+            await pilot.pause()
+            app.query_one("#settings-theme", Select).value = "light"
+            app.query_one("#settings-output-style", Select).value = "compact"
+            app._change_language("ru")
+            await pilot.pause()
+            assert app.query_one("#settings-theme", Select).value == "light"
+            assert app.query_one("#settings-output-style", Select).value == "compact"
+            assert app.query_one("#nav-settings", Button).label == "Настройки"
+            app._save_workspace_settings()
+            assert store.load_preferences() == {
+                "language": "ru", "theme": "light", "output_style": "compact"
+            }
+
+    asyncio.run(scenario())
+
+
+def test_aptt_tui_uses_red_team_visual_system() -> None:
+    css = OperatorWorkspaceApp.CSS
+    assert "background: #111116" in css
+    assert "color: #E8E3E5" in css
+    assert "#651B2A" in css
+    assert "#A83A50" in css
+    assert "#sidebar Button.-primary" in css
+    assert "DataTable > .datatable--cursor" in css
+    assert "Input:focus, Select:focus" in css
+    assert "border: round #A83A50" in css
+
+
+def test_explicit_cli_command_families_have_tui_coverage() -> None:
+    from argparse import _SubParsersAction
+
+    from vre.main import _build_parser
+
+    parser = _build_parser()
+    command_action = next(
+        action for action in parser._actions
+        if isinstance(action, _SubParsersAction) and action.dest == "command"
+    )
+    coverage = {
+        "kb": "guided",
+        "analyze": "guided",
+        "history": "guided",
+        "timeline": "guided",
+        "findings": "guided",
+        "recommendations": "guided",
+        "operations": "guided",
+        "tools": "guided",
+        "poc": "guided",
+        "context": "guided",
+        "projects": "guided",
+        "engagements": "guided",
+        "assets": "guided",
+        "tasks": "guided",
+        "scope": "guided",
+        "worker": "operational",
+        "serve": "operational",
+    }
+    assert set(command_action.choices) == set(coverage)
+    assert set(coverage.values()) <= {"guided", "partial", "operational"}
+    assert coverage["assets"] == "guided"
+    assert coverage["worker"] == "operational"
+    assert coverage["serve"] == "operational"
+
+    nested_coverage = {
+        "kb": {"categories", "search", "show", "sources", "validate"},
+        "history": {"list", "show", "compare"},
+        "findings": {"list", "set-status", "events"},
+        "recommendations": {"set-status", "list"},
+        "operations": {
+            "list", "plan", "refresh", "history", "handoff", "task-results",
+            "review-artifact", "reviews",
+        },
+        "tools": {"list", "status"},
+        "poc": {"create", "list", "show", "revise", "validate"},
+        "context": {"show", "use", "clear"},
+        "projects": {"create", "list", "show", "set-status"},
+        "engagements": {
+            "create", "set-stealth-strategy", "stealth-history", "list", "show", "set-status",
+        },
+        "assets": {
+            "add", "import-docker", "import-docker-images", "import-kubernetes",
+            "diff-kubernetes-templates", "analyze-kubernetes", "list-kubernetes-analyses",
+            "show-kubernetes-analysis", "list", "show", "observations", "link", "links",
+        },
+        "tasks": {"create", "list", "show", "transition", "events", "artifacts"},
+        "scope": {"set", "show", "history", "evaluate", "decisions"},
+    }
+    for family, expected_actions in nested_coverage.items():
+        nested_action = next(
+            action for action in command_action.choices[family]._actions
+            if isinstance(action, _SubParsersAction)
+        )
+        assert set(nested_action.choices) == expected_actions, family
+
+
+def test_asset_cli_argument_parity_is_exposed_by_guided_tui_controls() -> None:
+    from argparse import _SubParsersAction
+
+    from vre.main import _build_parser
+
+    parser = _build_parser()
+    commands = next(
+        action for action in parser._actions
+        if isinstance(action, _SubParsersAction) and action.dest == "command"
+    )
+    assets = commands.choices["assets"]
+    actions = next(
+        action for action in assets._actions if isinstance(action, _SubParsersAction)
+    )
+    expected_arguments = {
+        "add": {
+            "engagement_id", "asset_type", "value", "display_name", "source",
+            "source_ref", "confidence", "details_json", "observed_at", "created_by",
+        },
+        "import-docker": {"engagement_id", "input", "source_name", "created_by"},
+        "import-docker-images": {"engagement_id", "input", "source_name", "created_by"},
+        "import-kubernetes": {
+            "engagement_id", "cluster_id", "cluster_name", "input", "source_name",
+            "created_by",
+        },
+        "diff-kubernetes-templates": {
+            "cluster_id", "previous", "current", "previous_captured_at",
+            "current_captured_at", "audit_events",
+        },
+        "analyze-kubernetes": {
+            "cluster_id", "previous_captured_at", "current_captured_at", "audit_events",
+            "engagement_id", "created_by", "previous", "current",
+        },
+        "list-kubernetes-analyses": {"engagement_id", "cluster_id", "limit"},
+        "show-kubernetes-analysis": {"engagement_id", "analysis_id"},
+        "list": {"engagement_id"},
+        "show": {"asset_id", "engagement_id"},
+        "observations": {"asset_id", "engagement_id"},
+        "link": {
+            "engagement_id", "source_asset_id", "target_asset_id", "relationship_type",
+            "source", "source_ref", "confidence", "evidence_json", "observed_at", "created_by",
+        },
+        "links": {"engagement_id", "asset_id"},
+    }
+    assert set(actions.choices) == set(expected_arguments)
+    for command, expected in expected_arguments.items():
+        actual = {
+            action.dest for action in actions.choices[command]._actions
+            if action.dest != "help"
+        }
+        assert actual == expected, command
+
+    required_widgets = {
+        "asset-type", "asset-value", "asset-display-name", "asset-source",
+        "asset-source-ref", "asset-confidence", "asset-details-json", "asset-observed-at",
+        "asset-created-by", "asset-relationship-target", "asset-relationship-type",
+        "asset-relationship-source", "asset-relationship-ref",
+        "asset-relationship-confidence", "asset-relationship-evidence",
+        "asset-relationship-observed-at", "asset-relationship-created-by",
+        "inventory-paste", "docker-container-file", "docker-container-source-name",
+        "docker-container-created-by",
+        "docker-image-file", "docker-image-source-name", "docker-image-created-by",
+        "k8s-cluster-id", "k8s-cluster-name", "k8s-inventory-file", "k8s-source-name",
+        "k8s-created-by", "k8s-previous-file", "k8s-current-file", "k8s-audit-file",
+        "k8s-previous-time", "k8s-current-time", "k8s-assessment-created-by",
+        "k8s-assess-preview", "k8s-save-confirm", "k8s-history-cluster-filter",
+        "k8s-history-limit",
+        "k8s-history-table", "k8s-analysis-details", "asset-table", "asset-details",
+        "asset-evidence-table", "asset-relationship-table",
+        "scope-policy-json-file", "scope-created-by",
+    }
+
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            asset_loader=lambda _engagement_id: [],
+            report_loader=lambda **_kwargs: [],
+            kubernetes_history_loader=lambda *_args, **_kwargs: [],
+        )
+        async with app.run_test(size=(160, 70)):
+            for widget_id in required_widgets:
+                app.query_one(f"#{widget_id}")
+
+    import asyncio
+    asyncio.run(scenario())
+
+
+def test_analyze_cli_arguments_are_mapped_to_guided_workspace_controls() -> None:
+    from argparse import _SubParsersAction
+
+    from vre.main import _build_parser
+
+    parser = _build_parser()
+    commands = next(
+        action for action in parser._actions
+        if isinstance(action, _SubParsersAction) and action.dest == "command"
+    )
+    analyze = commands.choices["analyze"]
+    actual = {
+        action.dest for action in analyze._actions if action.dest != "help"
+    }
+    assert actual == {
+        "input", "format", "output", "paste", "no_enrich", "json", "no_store",
+        "engagement_id",
+    }
+
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            report_loader=lambda **_kwargs: [],
+        )
+        async with app.run_test(size=(140, 60)):
+            for widget_id in (
+                "analyze-file", "analyze-paste", "analyze-format", "analyze-enrich",
+                "analyze-store", "analyze-output-format", "analyze-output-path",
+                "analyze-run", "context",
+            ):
+                app.query_one(f"#{widget_id}")
+
+    asyncio.run(scenario())
+
+
+def test_scope_workspace_imports_cli_policy_json_with_version_and_actor(tmp_path) -> None:
+    async def scenario() -> None:
+        policy_file = tmp_path / "scope-policy.json"
+        policy_file.write_text(
+            json.dumps(
+                {
+                    "mode": "explicit",
+                    "inclusions": [],
+                    "exclusions": [],
+                    "permitted_actions": ["passive_collection"],
+                    "valid_from": "2026-12-01T00:00:00Z",
+                    "valid_until": "2027-01-01T00:00:00Z",
+                }
+            ),
+            encoding="utf-8",
+        )
+        saved = []
+
+        class PolicyFactory:
+            @classmethod
+            def model_validate(cls, payload):
+                return SimpleNamespace(version=payload["version"], payload=payload)
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            engagement_loader=lambda _project_id: [],
+            scope_policy_saver=lambda policy, **kwargs: saved.append((policy, kwargs)),
+            scope_policy_loader=lambda _engagement_id: None,
+            scope_history_loader=lambda _engagement_id: [{
+                "version": 4,
+                "created_at": "2026-11-30T00:00:00+00:00",
+                "created_by": "previous-operator",
+                "change_reason": "Previous policy",
+            }],
+            scope_decision_loader=lambda _engagement_id, **_kwargs: [],
+        )
+        app._scope_policy_type = PolicyFactory
+        async with app.run_test(size=(150, 65)):
+            app._select_project("project-1")
+            app._select_engagement("engagement-1")
+            app.query_one("#scope-policy-json-file", Input).value = str(policy_file)
+            app.query_one("#scope-created-by", Input).value = "scope-reviewer"
+            app.query_one("#scope-reason", Input).value = "Approved scope revision"
+            app._save_scope_policy()
+            assert len(saved) == 1
+            policy, metadata = saved[0]
+            assert policy.payload["engagement_id"] == "engagement-1"
+            assert policy.payload["version"] == 5
+            assert metadata == {
+                "created_by": "scope-reviewer",
+                "change_reason": "Approved scope revision",
+            }
+            assert "version 5" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_asset_metadata_parsers_reject_non_object_json_and_accept_utc_timestamps() -> None:
+    assert OperatorWorkspaceApp._parse_json_object('{"source":"nmap"}', "Details") == {
+        "source": "nmap"
+    }
+    assert OperatorWorkspaceApp._parse_optional_timestamp(
+        "2026-12-08T11:00:00Z"
+    ).isoformat() == "2026-12-08T11:00:00+00:00"
+    try:
+        OperatorWorkspaceApp._parse_json_object("[]", "Details")
+    except ValueError as exc:
+        assert "Details must be a JSON object" in str(exc)
+    else:
+        raise AssertionError("non-object asset details were accepted")
+    try:
+        OperatorWorkspaceApp._parse_optional_timestamp("not-a-timestamp")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid observation timestamp was accepted")
+
+
+def test_tui_honors_no_color_environment(monkeypatch) -> None:
+    monkeypatch.setenv("NO_COLOR", "1")
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        project_loader=lambda: [],
+    )
+    assert app.no_color
+
+
+def test_tui_renders_in_narrow_no_color_terminals(monkeypatch) -> None:
+    async def scenario() -> None:
+        monkeypatch.setenv("NO_COLOR", "1")
+        for size in ((80, 24), (100, 30)):
+            app = OperatorWorkspaceApp(
+                context_service=_ContextService(),
+                project_loader=lambda: [],
+            )
+            async with app.run_test(size=size) as pilot:
+                await pilot.pause()
+                assert app.no_color
+                workspace = app.query_one("#workspace")
+                sidebar = app.query_one("#sidebar")
+                main = app.query_one("#main")
+                assert workspace.region.width == size[0]
+                assert sidebar.region.width > 0
+                assert main.region.width > 0
+                assert sidebar.region.height > 0
+                assert main.region.height > 0
+                assert app.query_one("#nav-projects", Button).display
+
+    asyncio.run(scenario())
+
+
+def test_analyze_workspace_supports_paste_no_store_enrichment_and_json_export(tmp_path) -> None:
+    async def scenario() -> None:
+        calls = []
+        report_data = {"parser": "nmap", "findings": [], "services": []}
+        report = SimpleNamespace(
+            parser="nmap", hosts=[], services=[], findings=[], vulnerabilities=[],
+            model_dump=lambda **_kwargs: report_data,
+        )
+
+        def analyze(raw_text, **kwargs):
+            calls.append((raw_text, kwargs))
+            return None, report
+
+        app = OperatorWorkspaceApp(report_analyzer=analyze)
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-analyze")
+            app.query_one("#analyze-paste", TextArea).text = "Nmap scan output"
+            app.query_one("#analyze-enrich", Select).value = "true"
+            app.query_one("#analyze-store", Select).value = "false"
+            app.query_one("#analyze-output-format", Select).value = "json"
+            destination = tmp_path / "analysis.json"
+            app.query_one("#analyze-output-path", Input).value = str(destination)
+            await pilot.click("#analyze-run")
+            await pilot.pause()
+            assert calls == [(
+                "Nmap scan output",
+                {
+                    "input_format": "auto",
+                    "source_name": "interactive paste",
+                    "engagement_id": None,
+                    "enrich": True,
+                    "store": False,
+                },
+            )]
+            assert destination.read_text(encoding="utf-8").endswith("\n")
+            assert '"parser": "nmap"' in destination.read_text(encoding="utf-8")
+            assert "not saved to local history" in str(
+                app.query_one("#analyze-result", Static).render()
+            )
+            app.query_one("#analyze-paste", TextArea).text = "another scan"
+            await pilot.click("#analyze-run")
+            await pilot.pause()
+            assert len(calls) == 1
+            assert "already exists" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        trace: list[dict[str, object]] = []
+
+        def snapshot(label: str) -> None:
+            def widget_state(selector: str) -> dict[str, object]:
+                try:
+                    widget = app.query_one(selector)
+                except Exception as exc:
+                    return {"missing": str(exc)}
+                return {
+                    "display": widget.display,
+                    "classes": sorted(widget.classes),
+                    "region": str(widget.region),
+                }
+
+            screen_stack = list(app.screen_stack)
+            trace.append({
+                "event": label,
+                "screen": type(screen_stack[-1]).__name__ if screen_stack else None,
+                "screen_stack": [type(screen).__name__ for screen in screen_stack],
+                "project_id": getattr(app.active_project, "project_id", None),
+                "engagement_id": getattr(app.active_engagement, "engagement_id", None),
+                "notice": app.notice,
+                "focused": (
+                    f"{type(screen_stack[-1].focused).__name__}#{screen_stack[-1].focused.id}"
+                    if screen_stack and screen_stack[-1].focused is not None else None
+                ),
+                "views": {
+                    name: widget_state(f"#{name}-view")
+                    for name in (
+                        "dashboard", "projects", "engagements", "scope",
+                        "planner", "tasks", "settings",
+                    )
+                },
+                "engagement_form": widget_state("#engagement-form"),
+                "dashboard_button": widget_state("#dashboard-engagements"),
+            })
+
+        # Record the actual transition methods and their state before/after.
+        for method_name in (
+            "_show_view", "action_show_engagements", "_show_engagement_form",
+            "_ensure_engagements_view_visible", "on_button_pressed",
+        ):
+            original = getattr(app, method_name, None)
+            if original is None:
+                continue
+
+            def make_traced(name, callback):
+                def traced(*args, **kwargs):
+                    snapshot(f"{name}:before args={args!r}")
+                    try:
+                        result = callback(*args, **kwargs)
+                    except Exception as exc:
+                        trace.append({
+                            "event": f"{name}:exception",
+                            "exception": repr(exc),
+                        })
+                        raise
+                    snapshot(f"{name}:after")
+                    return result
+                return traced
+
+            setattr(app, method_name, make_traced(method_name, original))
+
+        try:
+            async with app.run_test(size=(140, 50)) as pilot:
+                snapshot("mounted")
+                assert app.query_one("#dashboard-workflow-guide", Static).display
+                assert app.query_one("#dashboard-projects", Button).display
+                assert app.query_one("#dashboard-engagements", Button).display
+                assert app.query_one("#dashboard-planner", Button).display
+                assert app.query_one("#dashboard-tasks", Button).display
+                app._select_project("workflow-project")
+                snapshot("after _select_project")
+                app.action_show_dashboard()
+                snapshot("after action_show_dashboard")
+                await pilot.pause()
+                snapshot("before dashboard-engagements click")
+                await pilot.click("#dashboard-engagements")
+                snapshot("after dashboard-engagements click")
+                await pilot.pause()
+                snapshot("after pause following dashboard-engagements click")
+                assert app.query_one("#engagements-view").display
+                assert app.query_one("#engagement-form").display
+                phase = app.query_one("#engagement-entry-point", Select)
+                assert phase.value == "external_reconnaissance"
+                # The editor is intentionally taller than the viewport and scrolls
+                # inside the main workspace. Pilot.click does not scroll controls
+                # into view, so model the operator's real scroll-before-click flow.
+                for selector in (
+                    "#engagement-cancel",
+                    "#nav-dashboard",
+                    "#dashboard-planner",
+                    "#nav-dashboard",
+                    "#dashboard-tasks",
+                ):
+                    app.query_one(selector, Button).scroll_visible(animate=False)
+                    await pilot.pause()
+                    await pilot.click(selector)
+                    snapshot(f"after {selector} click")
+                assert app.query_one("#engagements-view").display
+                assert "active Engagement" in app.notice
+                assert app.query_one("#engagements-view").display
+                assert "active Engagement" in app.notice
+                assert app.query_one("#engagements-view").display
+                assert "active Engagement" in app.notice
+                assert app.query_one("#main").styles.scrollbar_size_vertical == 1
+                assert app.query_one("#sidebar").styles.scrollbar_size_vertical == 1
+        except Exception:
+            import pprint
+            print("\\n===== APTT TUI NAVIGATION FAILURE TRACE =====")
+            pprint.pp(trace, sort_dicts=False)
+            print("===== APTT TUI FINAL STATE =====")
+            snapshot("failure-final-state")
+            pprint.pp(trace[-1], sort_dicts=False)
+            raise
+
+    asyncio.run(scenario())
+
+
+def test_tui_exposes_all_twelve_assessment_stages_and_routes_available_workflows() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        async with app.run_test(size=(140, 50)) as pilot:
+            app.action_show_stages()
+            await pilot.pause()
+            assert app.query_one("#stages-view").display
+            assert app.query_one("#assessment-stages-table", DataTable).row_count == 12
+
+            app._select_assessment_stage("external_reconnaissance")
+            assert not app.query_one("#stage-open-planner", Button).disabled
+            app._select_assessment_stage("poc_engineering")
+            assert app.query_one("#stage-open-planner", Button).disabled
+
+            # Stages without an implemented Core operation remain visible and
+            # disclose the gap instead of presenting a decorative runnable action.
+            app._select_assessment_stage("external_reconnaissance")
+            app.query_one("#stage-open", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#stage-open")
+            await pilot.pause()
+            assert app.query_one("#analyze-view").display
+
+            app.action_show_stages()
+            app._select_assessment_stage("external_reconnaissance")
+            app.query_one("#stage-open-planner", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            app._open_selected_stage_operation()
+            await pilot.pause()
+            assert app.query_one("#engagements-view").display
+            assert "active Engagement" in app.notice
+
+    asyncio.run(scenario())
+
+
+def test_textual_visual_system_has_resting_panel_and_scrollbar_contrast() -> None:
+    css = OperatorWorkspaceApp.CSS
+    assert "border: round #4A2630" in css
+    assert "background: #25252E" in css
+    assert "scrollbar-color: #651B2A" in css
+    assert "scrollbar-color-hover: #A83A50" in css
+    assert "scrollbar-size-vertical: 1" in css
+    assert "scrollbar-gutter: stable" in css
+
+
+
+def test_textual_red_team_theme_is_independent_of_terminal_theme() -> None:
+    css = OperatorWorkspaceApp.CSS
+    assert "$secondary" not in css
+    assert "$accent" not in css
+    assert "$success" not in css
+    assert "$warning" not in css
+    assert "$error" not in css
+    assert "#111116" in css
+    assert "#651B2A" in css
+    assert "#A83A50" in css
+    assert "#7D293A" in css
+    assert "#008080" not in css.lower()
+
+
+def test_textual_tables_do_not_consume_entire_vertical_workspace() -> None:
+    css = OperatorWorkspaceApp.CSS
+    assert "DataTable {\n        height: auto;" in css
+    assert "max-height: 12;" in css
+    assert "#engagements-view DataTable { height: 7;" in css
+    assert "#engagement-form { height: auto; max-height: 1fr; overflow-y: auto; }" in css
+
+
+
+def test_russian_translation_covers_dynamic_core_plan_metadata() -> None:
+    app = OperatorWorkspaceApp(context_service=_ContextService(), project_loader=lambda: [])
+    app.language = "ru"
+    assert app._tr("Network service inventory") == "Инвентаризация сетевых служб"
+    assert app._tr("Source code security review") == "Анализ безопасности исходного кода"
+    assert app._tr("external_reconnaissance") == "Внешняя разведка"
+    assert app._tr("network.services") == "Сетевые службы"
+    assert app._tr("source_ref") == "Источник исходного кода"
+    assert app._tr("proposed") == "Предложено"
+    assert app._tr("Network service inventory") != "Network service inventory"
+
+
+
+def test_russian_translation_covers_remaining_workspace_navigation_and_lifecycle() -> None:
+    app = OperatorWorkspaceApp(context_service=_ContextService(), project_loader=lambda: [])
+    app.language = "ru"
+    assert app._tr("Projects") == "Проекты"
+    assert app._tr("Assets & Evidence") == "Активы и доказательства"
+    assert app._tr("Core Planner") == "Планировщик"
+    assert app._tr("Reports & History") == "Отчёты и история"
+    assert app._tr("Knowledge Base") == "База знаний"
+    assert app._tr("Create engagement") == "Создать кампанию"
+    assert app._tr("awaiting_approval") == "Ожидает подтверждения"
+    assert app._tr("cancellation_requested") == "Запрошена отмена"
+    assert app._tr("Intrusive") == "Инвазивное"
+
+
+def test_textual_red_team_styles_cover_multiline_and_choice_controls() -> None:
+    css = OperatorWorkspaceApp.CSS
+    assert "TextArea {" in css
+    assert "TextArea:focus {" in css
+    assert "Checkbox, RadioButton {" in css
+    assert "Switch.-on > .switch--slider" in css
+    assert "ScrollBar {" in css
+    assert "scrollbar-color-active: #C65A70;" in css
+
+
+
+def test_tui_routes_poc_engineering_stage_to_poc_workbench() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            poc_loader=lambda: [],
+        )
+        async with app.run_test(size=(140, 50)) as pilot:
+            app.action_show_stages()
+            app._select_assessment_stage("poc_engineering")
+            app._open_selected_stage_workspace()
+            await pilot.pause()
+            assert app.query_one("#poc-view").display
+            assert app.query_one("#poc-table", DataTable).row_count == 0
+
+    asyncio.run(scenario())

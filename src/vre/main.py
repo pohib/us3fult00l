@@ -1,0 +1,2303 @@
+"""APTT command-line interface and API server launcher."""
+
+import argparse
+import asyncio
+import getpass
+import hashlib
+import ipaddress
+import json
+import os
+import socket
+import sys
+from collections.abc import Sequence
+from datetime import datetime
+from pathlib import Path
+from typing import TextIO
+
+import uvicorn
+
+from vre.comparison import compare_reports
+from vre.config import settings
+from vre.core.evidence_resolver import resolve_core_evidence_sources
+from vre.core.exceptions import ScanParseError
+from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport
+from vre.core.operations import (
+    build_campaign_operation_candidates,
+    build_operation_plan,
+    list_core_operations,
+)
+from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
+from vre.core.task_handoff import handoff_core_operation_plan
+from vre.core.tasks import TaskAction, TaskStatus
+from vre.input.docker import parse_docker_inspect_json
+from vre.input.docker_image import parse_docker_image_inspect_json
+from vre.input.kubernetes import (
+    correlate_kubernetes_audit_events,
+    correlate_kubernetes_workload_changes,
+    diff_kubernetes_workload_templates,
+    parse_kubernetes_audit_events_json,
+    parse_kubernetes_inventory_json,
+)
+from vre.input.kubernetes_analysis import (
+    KUBERNETES_ANALYZER_VERSION,
+    analyze_kubernetes_assessment,
+)
+from vre.input.kubernetes_audit_chain import correlate_kubernetes_controller_audit_chains
+from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
+from vre.storage import (
+    add_asset_observation,
+    add_asset_relationship,
+    create_engagement,
+    create_project,
+    create_task,
+    get_asset,
+    get_core_operation_plan,
+    get_engagement,
+    get_engagement_findings,
+    get_engagement_recommendations,
+    get_engagement_report_source,
+    get_engagement_sbom_document,
+    get_engagement_timeline,
+    get_kubernetes_assessment_analysis,
+    get_project,
+    get_report,
+    get_scope_policy,
+    get_task,
+    get_task_artifact,
+    import_docker_image_inventory,
+    import_docker_inventory,
+    import_kubernetes_inventory,
+    list_asset_observations,
+    list_asset_relationships,
+    list_assets,
+    list_core_operation_plans,
+    list_core_operation_task_results,
+    list_core_task_artifact_reviews,
+    list_engagement_stealth_strategy_events,
+    list_engagements,
+    list_finding_events,
+    list_kubernetes_assessment_analyses,
+    list_projects,
+    list_reports,
+    list_scope_decisions,
+    list_scope_policy_history,
+    list_task_artifacts,
+    list_task_events,
+    list_tasks,
+    recommendation_exists,
+    record_scope_decision,
+    resolve_core_task_artifact_evidence,
+    review_core_task_artifact,
+    save_core_operation_plan,
+    save_kubernetes_assessment_analysis,
+    save_scope_policy,
+    set_engagement_status,
+    set_project_status,
+    transition_task_record,
+    update_engagement_stealth_strategy,
+    update_finding_status,
+    update_recommendation_status,
+)
+from vre.tools.integrations import create_default_adapter_registry
+from vre.tools.registry import create_default_tool_registry
+from vre.worker import TaskWorker, WorkerConfig
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="aptt",
+        description="Automated Penetration Testing Toolkit — standalone CLI and local API.",
+    )
+    subparsers = parser.add_subparsers(dest="command")
+
+    kb = subparsers.add_parser(
+        "kb", help="Browse and validate the offline APTT Knowledge Base."
+    )
+    kb_sub = kb.add_subparsers(dest="kb_action")
+    kb_sub.add_parser("categories", help="List knowledge-base categories.")
+    kb_search = kb_sub.add_parser("search", help="Search articles offline.")
+    kb_search.add_argument("query")
+    kb_search.add_argument("--category")
+    kb_search.add_argument("--tag")
+    kb_search.add_argument("--limit", type=int, default=20)
+    kb_search.add_argument("--json", action="store_true")
+    kb_show = kb_sub.add_parser("show", help="Display one article by KB ID or relative path.")
+    kb_show.add_argument("identifier")
+    kb_show.add_argument("--json", action="store_true")
+    kb_sources = kb_sub.add_parser("sources", help="List source records for one article.")
+    kb_sources.add_argument("identifier")
+    kb_sources.add_argument("--json", action="store_true")
+    kb_validate = kb_sub.add_parser("validate", help="Validate article metadata and local links.")
+    kb_validate.add_argument("--json", action="store_true")
+
+
+    poc = subparsers.add_parser(
+        "poc", help="Manage PoC source, immutable revisions and validation."
+    )
+    poc_sub = poc.add_subparsers(dest="poc_action", required=True)
+    poc_create = poc_sub.add_parser("create", help="Create a PoC from a local source file.")
+    poc_create.add_argument("--title", required=True)
+    poc_create.add_argument("--purpose", required=True)
+    poc_create.add_argument("--language", required=True)
+    poc_create.add_argument("--source", required=True, help="Local source file; never executed.")
+    poc_create.add_argument("--author", default=getpass.getuser())
+    poc_create.add_argument("--origin", choices=(
+        "user_authored", "imported", "generated_diagnostic", "generated_exploit"
+    ), default="user_authored")
+    poc_create.add_argument("--runtime")
+    poc_create.add_argument("--engagement-id")
+    poc_create.add_argument("--finding-id")
+    poc_create.add_argument("--cve", action="append", default=[])
+    poc_create.add_argument("--cwe", action="append", default=[])
+    poc_create.add_argument("--json", action="store_true")
+    poc_list = poc_sub.add_parser("list", help="List managed PoCs.")
+    poc_list.add_argument("--engagement-id")
+    poc_list.add_argument("--finding-id")
+    poc_list.add_argument("--json", action="store_true")
+    poc_show = poc_sub.add_parser("show", help="Show one PoC and its revision history.")
+    poc_show.add_argument("poc_id")
+    poc_show.add_argument("--json", action="store_true")
+    poc_revise = poc_sub.add_parser("revise", help="Append an immutable source revision.")
+    poc_revise.add_argument("poc_id")
+    poc_revise.add_argument("--source", required=True)
+    poc_revise.add_argument("--author", default=getpass.getuser())
+    poc_revise.add_argument("--rationale", required=True)
+    poc_revise.add_argument("--json", action="store_true")
+    poc_validate = poc_sub.add_parser(
+        "validate", help="Run non-executing static validation."
+    )
+    poc_validate.add_argument("poc_id")
+    poc_validate.add_argument("--revision", type=int)
+    poc_validate.add_argument("--json", action="store_true")
+
+    analyze = subparsers.add_parser(
+        "analyze",
+        help="Parse scan output and produce a structured report.",
+    )
+    analyze.add_argument(
+        "input",
+        nargs="?",
+        default="-",
+        help="Input file path; use '-' or omit it to read from stdin.",
+    )
+    analyze.add_argument(
+        "--format",
+        choices=(
+            "auto", "source_code", "nmap", "nmap_xml", "nmap_grepable", "nessus_xml", "zap_xml",
+            "nuclei_jsonl", "nuclei_json", "nuclei_text", "sarif", "trivy_json",
+            "sqlmap_text", "whatweb_json", "masscan_json", "openvas_xml", "nikto_text",
+            "burp_xml", "grype_json", "osv_scanner_json", "cyclonedx_json", "spdx_json", "json",
+        ),
+        default="auto",
+        help="Input format (default: auto-detect).",
+    )
+    analyze.add_argument(
+        "--output",
+        "-o",
+        help="Write the JSON report to this path instead of stdout.",
+    )
+    analyze.add_argument(
+        "--paste",
+        action="store_true",
+        help="Paste multiline scanner output interactively; finish with a line containing .end.",
+    )
+    analyze.add_argument(
+        "--no-enrich",
+        action="store_true",
+        help="Skip all online CVE and PoC enrichment.",
+    )
+    analyze.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the full JSON report to stdout.",
+    )
+
+    analyze.add_argument(
+        "--no-store", action="store_true",
+        help="Do not save this report in local history.",
+    )
+    analyze.add_argument(
+        "--engagement-id",
+        help="Attach the report to an existing active engagement.",
+    )
+
+    history = subparsers.add_parser("history", help="Browse locally saved reports.")
+    history_sub = history.add_subparsers(dest="history_action")
+    history_list = history_sub.add_parser("list", help="List recent reports (default).")
+    history_list.add_argument("--engagement-id", help="Filter reports to one engagement.")
+    show = history_sub.add_parser("show", help="Show a saved report.")
+    show.add_argument("report_id", type=int)
+    show.add_argument("--json", action="store_true", help="Print full JSON.")
+    compare = history_sub.add_parser("compare", help="Compare two saved reports.")
+    compare.add_argument("before_id", type=int)
+    compare.add_argument("after_id", type=int)
+    compare.add_argument("--json", action="store_true", help="Print full JSON diff.")
+
+    timeline = subparsers.add_parser(
+        "timeline", help="Show the unified event timeline for an engagement."
+    )
+    timeline.add_argument("--engagement-id", required=True)
+    timeline.add_argument("--limit", type=int, default=200)
+
+    findings = subparsers.add_parser(
+        "findings", help="Review and update engagement finding lifecycle."
+    )
+    finding_sub = findings.add_subparsers(dest="finding_action")
+    finding_list = finding_sub.add_parser("list", help="List engagement findings.")
+    finding_list.add_argument("--engagement-id", required=True)
+    finding_status = finding_sub.add_parser(
+        "set-status", help="Update a finding lifecycle state."
+    )
+    finding_status.add_argument("finding_id")
+    finding_status.add_argument(
+        "status",
+        choices=("new", "confirmed", "false_positive", "accepted", "fixed"),
+    )
+    finding_status.add_argument("--engagement-id", required=True)
+    finding_status.add_argument("--actor", default="operator")
+    finding_status.add_argument("--note")
+    finding_events = finding_sub.add_parser(
+        "events", help="List lifecycle events for a finding."
+    )
+    finding_events.add_argument("finding_id")
+    finding_events.add_argument("--engagement-id", required=True)
+
+    recommendations = subparsers.add_parser(
+        "recommendations",
+        help="Manage persisted follow-up recommendation states.",
+    )
+    recommendation_sub = recommendations.add_subparsers(dest="recommendation_action")
+    set_status = recommendation_sub.add_parser(
+        "set-status",
+        help="Update the status of a recommendation saved in report history.",
+    )
+    recommendation_list = recommendation_sub.add_parser(
+        "list", help="List deduplicated recommendations in one engagement."
+    )
+    recommendation_list.add_argument("--engagement-id", required=True)
+    set_status.add_argument("recommendation_id")
+    set_status.add_argument(
+        "status",
+        choices=("suggested", "executed", "inconclusive", "completed"),
+    )
+    set_status.add_argument(
+        "--engagement-id",
+        help="Update the status only within this engagement.",
+    )
+
+    operations = subparsers.add_parser(
+        "operations", help="Inspect and plan deterministic Core operations."
+    )
+    operation_sub = operations.add_subparsers(dest="operation_action")
+    operation_list = operation_sub.add_parser(
+        "list", help="List selectable Core operations and prerequisites."
+    )
+    operation_list.add_argument("--domain")
+    operation_list.add_argument("--json", action="store_true", help="Print JSON.")
+    operation_plan = operation_sub.add_parser(
+        "plan", help="Evaluate one selected operation from an explicit entry point."
+    )
+    operation_plan.add_argument("--engagement-id", required=True)
+    operation_plan.add_argument("--operation-id", required=True)
+    operation_plan.add_argument("--entry-point", required=True)
+    operation_plan.add_argument("--inputs-json", default="{}")
+    operation_plan.add_argument("--evidence-json", default="[]")
+    operation_plan.add_argument("--evidence-sources-json", default="[]")
+    operation_refresh = operation_sub.add_parser(
+        "refresh", help="Re-evaluate every operation against current verified campaign evidence."
+    )
+    operation_refresh.add_argument("--engagement-id", required=True)
+    operation_refresh.add_argument("--inputs-by-operation-json", default="{}")
+    operation_refresh.add_argument("--evidence-json", default="[]")
+    operation_refresh.add_argument("--evidence-sources-json", default="[]")
+    operation_refresh.add_argument("--json", action="store_true", help="Print JSON.")
+    operation_history = operation_sub.add_parser(
+        "history", help="List persisted Core operation plan history."
+    )
+    operation_history.add_argument("--engagement-id", required=True)
+    operation_history.add_argument("--operation-id")
+    operation_history.add_argument("--limit", type=int, default=100)
+    operation_handoff = operation_sub.add_parser(
+        "handoff", help="Create a Task from a ready Core plan without dispatching it."
+    )
+    operation_handoff.add_argument("--engagement-id", required=True)
+    operation_handoff.add_argument("--plan-id", required=True)
+    operation_handoff.add_argument("--target", required=True)
+    operation_handoff.add_argument("--tool-id", required=True)
+    operation_handoff.add_argument("--idempotency-key", required=True)
+    operation_handoff.add_argument("--created-by", required=True)
+    operation_handoff.add_argument("--approval-required", action="store_true")
+    operation_handoff.add_argument("--third-party", choices=("true", "false"))
+    operation_results = operation_sub.add_parser(
+        "task-results", help="Show Task results and artifact integrity for one Core plan."
+    )
+    operation_results.add_argument("--engagement-id", required=True)
+    operation_results.add_argument("--plan-id", required=True)
+    operation_review = operation_sub.add_parser(
+        "review-artifact", help="Accept or reject one Core Task artifact as evidence."
+    )
+    operation_review.add_argument("--engagement-id", required=True)
+    operation_review.add_argument("--plan-id", required=True)
+    operation_review.add_argument("--artifact-id", required=True)
+    operation_review.add_argument("--decision", choices=("accepted", "rejected"), required=True)
+    operation_review.add_argument("--evidence-category")
+    operation_review.add_argument("--actor", required=True)
+    operation_review.add_argument("--rationale", required=True)
+    operation_reviews = operation_sub.add_parser(
+        "reviews", help="Show append-only artifact review history for one Core plan."
+    )
+    operation_reviews.add_argument("--engagement-id", required=True)
+    operation_reviews.add_argument("--plan-id", required=True)
+
+    tools = subparsers.add_parser("tools", help="Inspect declared tool capabilities.")
+    tool_sub = tools.add_subparsers(dest="tools_action")
+    tool_list = tool_sub.add_parser("list", help="List tools known to APTT Core.")
+    tool_list.add_argument("--domain")
+    tool_list.add_argument("--action")
+    tool_list.add_argument("--platform")
+    tool_list.add_argument("--import-format")
+    tool_list.add_argument("--json", action="store_true", help="Print JSON.")
+    tool_status = tool_sub.add_parser(
+        "status", help="Probe installed versions of implemented adapters."
+    )
+    tool_status.add_argument("--json", action="store_true", help="Print JSON.")
+
+    context = subparsers.add_parser(
+        "context", help="Show, select, or clear the active local workspace context."
+    )
+    context_sub = context.add_subparsers(dest="context_action")
+    context_sub.add_parser("show", help="Show the active Project and Engagement.")
+    context_use = context_sub.add_parser(
+        "use", help="Select an active Project and optional Engagement."
+    )
+    context_use.add_argument("--project-id", required=True)
+    context_use.add_argument("--engagement-id")
+    context_sub.add_parser("clear", help="Clear the active local workspace context.")
+
+    projects = subparsers.add_parser("projects", help="Manage project workspaces.")
+    project_sub = projects.add_subparsers(dest="project_action")
+    project_create = project_sub.add_parser("create", help="Create a project.")
+    project_create.add_argument("--name", required=True)
+    project_create.add_argument("--description")
+    project_sub.add_parser("list", help="List projects.")
+    project_show = project_sub.add_parser("show", help="Show a project.")
+    project_show.add_argument("project_id")
+    project_status = project_sub.add_parser(
+        "set-status", help="Archive a project after its engagements are closed."
+    )
+    project_status.add_argument("project_id")
+    project_status.add_argument("status", choices=("active", "archived"))
+
+    engagements = subparsers.add_parser("engagements", help="Manage assessment engagements.")
+    engagement_sub = engagements.add_subparsers(dest="engagement_action")
+    engagement_create = engagement_sub.add_parser("create", help="Create an engagement.")
+    engagement_create.add_argument("--project-id", required=True)
+    engagement_create.add_argument("--name", required=True)
+    engagement_create.add_argument("--objective", default="")
+    engagement_create.add_argument(
+        "--profile", choices=("black_box", "gray_box", "white_box", "hybrid"),
+        default="black_box",
+    )
+    engagement_create.add_argument(
+        "--mode", choices=("manual", "assisted", "automated"), default="manual"
+    )
+    engagement_create.add_argument(
+        "--scope-mode", choices=("scoped", "unscoped"), default="scoped",
+        help="Target boundary mode; unscoped disables Scope target allowlist matching.",
+    )
+    engagement_create.add_argument(
+        "--impact-profile", choices=("passive", "low_impact", "active", "intrusive"),
+        default="passive", help="Execution-impact profile, independent of automation mode.",
+    )
+    engagement_create.add_argument(
+        "--lifecycle-entry-point",
+        choices=("campaign_planning", "external_reconnaissance", "enumeration",
+                 "vulnerability_assessment", "vulnerability_research", "exploit_research",
+                 "exploit_poc", "initial_access", "internal_reconnaissance",
+                 "privilege_escalation", "persistence_assessment", "lateral_movement",
+                 "post_exploitation", "cleanup_recovery", "reporting"),
+        default="external_reconnaissance",
+        help="Campaign starting phase, independent of operation-specific input entry points.",
+    )
+    engagement_create.add_argument(
+        "--stealth-strategy-json", default="{}",
+        help="Campaign visibility/detection strategy as a JSON object.",
+    )
+    engagement_create.add_argument(
+        "--scope-json",
+        help="Optional JSON object describing declared scope inclusions/exclusions.",
+    )
+    engagement_strategy = engagement_sub.add_parser(
+        "set-stealth-strategy", help="Version and update an engagement campaign strategy."
+    )
+    engagement_strategy.add_argument("engagement_id")
+    engagement_strategy.add_argument("--expected-version", type=int, required=True)
+    engagement_strategy.add_argument("--strategy-json", required=True)
+    engagement_strategy.add_argument("--actor", default="operator")
+    engagement_strategy.add_argument("--reason", required=True)
+    engagement_history = engagement_sub.add_parser(
+        "stealth-history", help="Show immutable campaign strategy history."
+    )
+    engagement_history.add_argument("engagement_id")
+    engagement_list = engagement_sub.add_parser("list", help="List engagements.")
+    engagement_list.add_argument("--project-id")
+    engagement_show = engagement_sub.add_parser("show", help="Show an engagement.")
+    engagement_show.add_argument("engagement_id")
+    engagement_status = engagement_sub.add_parser(
+        "set-status", help="Close, archive, or reopen an engagement."
+    )
+    engagement_status.add_argument("engagement_id")
+    engagement_status.add_argument(
+        "status", choices=("active", "closed", "archived")
+    )
+
+    assets = subparsers.add_parser(
+        "assets", help="Manage project assets and engagement observations."
+    )
+    asset_sub = assets.add_subparsers(dest="asset_action")
+    asset_add = asset_sub.add_parser("add", help="Add an asset observation to an engagement.")
+    asset_add.add_argument("--engagement-id", required=True)
+    asset_add.add_argument(
+        "--type",
+        dest="asset_type",
+        required=True,
+        choices=(
+            "ip_address", "hostname", "domain", "network", "url",
+            "application", "cloud_resource", "device", "software_component",
+            "host", "container_instance", "container_image", "oci_image", "sbom_document",
+            "k8s_cluster", "k8s_node", "k8s_namespace", "k8s_workload", "k8s_pod", "k8s_service",
+        ),
+    )
+    asset_add.add_argument("--value", required=True)
+    asset_add.add_argument("--display-name")
+    asset_add.add_argument("--source", default="manual")
+    asset_add.add_argument("--source-ref")
+    asset_add.add_argument(
+        "--confidence", choices=("high", "medium", "low", "unverified"), default="medium"
+    )
+    asset_add.add_argument("--details-json", default="{}")
+    asset_add.add_argument("--observed-at")
+    asset_add.add_argument("--created-by", default="operator")
+    asset_import_docker = asset_sub.add_parser(
+        "import-docker", help="Import Docker Engine inspect JSON into an engagement."
+    )
+    asset_import_docker.add_argument("--engagement-id", required=True)
+    asset_import_docker.add_argument("input", nargs="?", default="-")
+    asset_import_docker.add_argument("--source-name")
+    asset_import_docker.add_argument("--created-by", default="operator")
+    asset_import_docker_images = asset_sub.add_parser(
+        "import-docker-images", help="Import Docker image inspect JSON into an engagement."
+    )
+    asset_import_docker_images.add_argument("--engagement-id", required=True)
+    asset_import_docker_images.add_argument("input", nargs="?", default="-")
+    asset_import_docker_images.add_argument("--source-name")
+    asset_import_docker_images.add_argument("--created-by", default="operator")
+    asset_import_kubernetes = asset_sub.add_parser(
+        "import-kubernetes", help="Import kubectl/API JSON inventory into an engagement."
+    )
+    asset_import_kubernetes.add_argument("--engagement-id", required=True)
+    asset_import_kubernetes.add_argument("--cluster-id", required=True)
+    asset_import_kubernetes.add_argument("--cluster-name")
+    asset_import_kubernetes.add_argument("input", nargs="?", default="-")
+    asset_import_kubernetes.add_argument("--source-name")
+    asset_import_kubernetes.add_argument("--created-by", default="operator")
+    asset_diff_kubernetes = asset_sub.add_parser(
+        "diff-kubernetes-templates",
+        help="Compare normalized workload Pod templates from two Kubernetes snapshots.",
+    )
+    asset_diff_kubernetes.add_argument("--cluster-id", required=True)
+    asset_diff_kubernetes.add_argument("previous")
+    asset_diff_kubernetes.add_argument("current")
+    asset_diff_kubernetes.add_argument(
+        "--previous-captured-at",
+        help="Timezone-aware ISO-8601 capture time for the previous snapshot.",
+    )
+    asset_diff_kubernetes.add_argument(
+        "--current-captured-at",
+        help="Timezone-aware ISO-8601 capture time for the current snapshot.",
+    )
+    asset_diff_kubernetes.add_argument(
+        "--audit-events",
+        help="Optional Kubernetes audit Event/EventList JSON for event correlation.",
+    )
+    asset_analyze_kubernetes = asset_sub.add_parser(
+        "analyze-kubernetes",
+        help="Combine two Kubernetes snapshots, RBAC analysis and Audit Events.",
+    )
+    asset_analyze_kubernetes.add_argument("--cluster-id", required=True)
+    asset_analyze_kubernetes.add_argument("--previous-captured-at", required=True)
+    asset_analyze_kubernetes.add_argument("--current-captured-at", required=True)
+    asset_analyze_kubernetes.add_argument("--audit-events", required=True)
+    asset_analyze_kubernetes.add_argument("--engagement-id")
+    asset_analyze_kubernetes.add_argument("--created-by", default="operator")
+    asset_analyze_kubernetes.add_argument("previous")
+    asset_analyze_kubernetes.add_argument("current")
+    asset_k8s_history = asset_sub.add_parser(
+        "list-kubernetes-analyses",
+        help="List persisted Kubernetes assessment history for an engagement.",
+    )
+    asset_k8s_history.add_argument("--engagement-id", required=True)
+    asset_k8s_history.add_argument("--cluster-id")
+    asset_k8s_history.add_argument("--limit", type=int, default=100)
+    asset_k8s_show = asset_sub.add_parser(
+        "show-kubernetes-analysis",
+        help="Retrieve one persisted Kubernetes assessment result.",
+    )
+    asset_k8s_show.add_argument("--engagement-id", required=True)
+    asset_k8s_show.add_argument("analysis_id")
+    asset_list = asset_sub.add_parser("list", help="List assets linked to an engagement.")
+    asset_list.add_argument("--engagement-id", required=True)
+    asset_show = asset_sub.add_parser("show", help="Show an asset in an engagement context.")
+    asset_show.add_argument("asset_id")
+    asset_show.add_argument("--engagement-id", required=True)
+    asset_observations = asset_sub.add_parser(
+        "observations", help="List provenance observations for an asset."
+    )
+    asset_observations.add_argument("asset_id")
+    asset_observations.add_argument("--engagement-id", required=True)
+    asset_relationship_add = asset_sub.add_parser(
+        "link", help="Link two engagement assets with explicit evidence."
+    )
+    asset_relationship_add.add_argument("--engagement-id", required=True)
+    asset_relationship_add.add_argument("--source-asset-id", required=True)
+    asset_relationship_add.add_argument("--target-asset-id", required=True)
+    asset_relationship_add.add_argument(
+        "--type", dest="relationship_type",
+        choices=(
+            "contains_component", "runs_component", "serves_application",
+            "hosts_service", "depends_on", "runs_image", "runs_on_host",
+            "has_manifest", "describes_image", "contains_node", "contains_namespace",
+            "contains_resource", "owns_workload", "manages_pod", "schedules_pod",
+            "selects_pod", "routes_to_pod",
+        ),
+        required=True,
+    )
+    asset_relationship_add.add_argument("--source", required=True)
+    asset_relationship_add.add_argument("--source-ref", required=True)
+    asset_relationship_add.add_argument(
+        "--confidence", choices=("high", "medium", "low", "unverified"),
+        default="medium",
+    )
+    asset_relationship_add.add_argument("--evidence-json", default="{}")
+    asset_relationship_add.add_argument("--observed-at")
+    asset_relationship_add.add_argument("--created-by", default="operator")
+    asset_relationship_list = asset_sub.add_parser(
+        "links", help="List evidence-backed relationships in an engagement."
+    )
+    asset_relationship_list.add_argument("--engagement-id", required=True)
+    asset_relationship_list.add_argument("--asset-id")
+
+    tasks = subparsers.add_parser("tasks", help="Create and manage persistent assessment tasks.")
+    task_sub = tasks.add_subparsers(dest="task_action")
+    task_create = task_sub.add_parser("create", help="Create an idempotent task.")
+    task_create.add_argument("--engagement-id", required=True)
+    task_create.add_argument("--type", dest="task_type", required=True)
+    task_create.add_argument("--target", required=True)
+    task_create.add_argument(
+        "--action", choices=[item.value for item in ScopeAction], required=True
+    )
+    task_create.add_argument("--tool-id", required=True)
+    task_create.add_argument("--idempotency-key", required=True)
+    task_create.add_argument("--created-by", default=getpass.getuser())
+    task_create.add_argument("--input-json", default="{}", help="Task input object as JSON.")
+    task_create.add_argument(
+        "--approval-required",
+        action="store_true",
+        help="Require an additional approval beyond the operating-mode workflow.",
+    )
+    task_create.add_argument("--third-party", choices=("yes", "no", "unknown"), default="unknown")
+    task_list = task_sub.add_parser("list", help="List tasks for an engagement.")
+    task_list.add_argument("--engagement-id", required=True)
+    task_list.add_argument("--status", choices=[item.value for item in TaskStatus])
+    task_show = task_sub.add_parser("show", help="Show one task.")
+    task_show.add_argument("task_id")
+    task_transition = task_sub.add_parser("transition", help="Apply a task lifecycle action.")
+    task_transition.add_argument("task_id")
+    task_transition.add_argument(
+        "--action", choices=[item.value for item in TaskAction], required=True
+    )
+    task_transition.add_argument("--actor", default=getpass.getuser())
+    task_transition.add_argument("--result-json")
+    task_transition.add_argument("--error")
+    task_events = task_sub.add_parser("events", help="Show immutable task event history.")
+    task_events.add_argument("task_id")
+    task_artifacts = task_sub.add_parser(
+        "artifacts", help="List immutable artifacts produced by a task."
+    )
+    task_artifacts.add_argument("task_id")
+    task_artifacts.add_argument(
+        "--download", dest="artifact_id", help="Download one artifact by ID."
+    )
+    task_artifacts.add_argument("--output", help="Destination path for --download.")
+    task_artifacts.add_argument(
+        "--overwrite", action="store_true", help="Allow replacing an existing output file."
+    )
+
+    scope = subparsers.add_parser(
+        "scope", help="Manage persisted engagement scope policies and decisions."
+    )
+    scope_sub = scope.add_subparsers(dest="scope_action")
+    scope_set = scope_sub.add_parser("set", help="Append a new scope policy version.")
+    scope_set.add_argument("--engagement-id", required=True)
+    scope_set.add_argument("--policy-json", required=True, help="Path to a scope policy JSON file.")
+    scope_set.add_argument("--created-by", default=getpass.getuser())
+    scope_set.add_argument("--reason", required=True, help="Reason for this policy version.")
+    scope_show = scope_sub.add_parser("show", help="Show the current scope policy.")
+    scope_show.add_argument("--engagement-id", required=True)
+    scope_history = scope_sub.add_parser("history", help="Show immutable scope policy history.")
+    scope_history.add_argument("--engagement-id", required=True)
+    scope_evaluate = scope_sub.add_parser(
+        "evaluate", help="Evaluate and persist one target/action scope decision."
+    )
+    scope_evaluate.add_argument("--engagement-id", required=True)
+    scope_evaluate.add_argument("--target", required=True)
+    scope_evaluate.add_argument(
+        "--action", choices=[item.value for item in ScopeAction], required=True
+    )
+    scope_evaluate.add_argument("--port", type=int)
+    scope_evaluate.add_argument(
+        "--protocol", choices=("tcp", "udp", "sctp", "icmp", "http", "https")
+    )
+    scope_evaluate.add_argument(
+        "--third-party", choices=("yes", "no", "unknown"), default="unknown"
+    )
+    scope_evaluate.add_argument("--task-id")
+    scope_evaluate.add_argument("--created-by", default=getpass.getuser())
+    scope_decisions = scope_sub.add_parser(
+        "decisions", help="List persisted scope decisions."
+    )
+    scope_decisions.add_argument("--engagement-id", required=True)
+    scope_decisions.add_argument("--task-id")
+    scope_decisions.add_argument("--limit", type=int, default=100)
+
+    worker = subparsers.add_parser(
+        "worker", help="Run the PostgreSQL-backed background task worker."
+    )
+    worker.add_argument(
+        "--worker-id",
+        default=os.environ.get("APTT_WORKER_ID")
+        or f"{getpass.getuser()}-{socket.gethostname()}-{os.getpid()}",
+    )
+    worker.add_argument("--poll-interval", type=float, default=1.0)
+    worker.add_argument("--lease-seconds", type=int, default=60)
+    worker.add_argument("--concurrency", type=int, default=1)
+    worker.add_argument("--engagement-id", help="Restrict one-shot execution to an engagement.")
+    worker.add_argument("--once", action="store_true", help="Claim and execute at most one task.")
+
+    serve = subparsers.add_parser("serve", help="Start the local HTTP API.")
+    serve.add_argument("--host", default=settings.host)
+    serve.add_argument("--port", type=int, default=settings.port)
+    serve.add_argument("--log-level", default=settings.log_level)
+    return parser
+
+
+def _render_text(report: ResearchReport) -> str:
+    lines = [
+        f"APTT report | parser: {report.parser} | services: {len(report.services)} "
+        f"| findings: {len(report.findings)} "
+        f"| components: {len(report.components)}",
+        "",
+    ]
+    if report.components:
+        component_research_by_identity = {
+            item.component.model_dump_json(): item
+            for item in report.component_research
+        }
+        lines.append("")
+        lines.append(f"Software components ({len(report.components)}):")
+        for component in report.components:
+            identity = component.purl or component.spdx_id or component.bom_ref or component.name
+            version = f"@{component.version}" if component.version else ""
+            lines.append(f"[COMPONENT] {component.name}{version} — {identity}")
+            if component.cpe:
+                lines.append("    CPE: " + ", ".join(component.cpe))
+            if component.dependencies:
+                lines.append("    Dependencies: " + ", ".join(component.dependencies))
+            research = component_research_by_identity.get(
+                component.model_dump_json()
+            )
+            if research is not None:
+                lines.append("    NVD CPE lookup: " + research.lookup_status)
+                lines.append("    OSV package lookup: " + research.osv_lookup_status)
+                for candidate in research.candidates:
+                    lines.append(
+                        "    [CVE] " + candidate.cve_id
+                        + " | applicability: " + candidate.affected
+                        + " | confidence: " + candidate.confidence
+                    )
+                for advisory in research.advisories:
+                    aliases = (
+                        " | aliases: " + ", ".join(advisory.aliases)
+                        if advisory.aliases else ""
+                    )
+                    lines.append(
+                        "    [OSV] " + advisory.advisory_id
+                        + aliases
+                        + " | " + (advisory.summary or "No summary")
+                    )
+                for note in research.notes:
+                    lines.append("    Note: " + note)
+    if report.source_name:
+        lines.append(f"Source: {report.source_name}")
+    if report.source_sha256:
+        lines.append(f"Input SHA-256: {report.source_sha256}")
+    if report.source_name or report.source_sha256:
+        lines.append("")
+    for host in report.hosts:
+        identity = host.hostname or host.address
+        lines.append(f"[HOST] {identity} ({host.status})")
+        if host.latency_ms is not None:
+            lines.append(f"    Latency: {host.latency_ms:.3f} ms")
+        if host.mac_address:
+            vendor = f" ({host.mac_vendor})" if host.mac_vendor else ""
+            lines.append(f"    MAC: {host.mac_address}{vendor}")
+        for os_match in host.os_matches:
+            lines.append(f"    OS: {os_match}")
+        if host.uptime:
+            lines.append(f"    Uptime: {host.uptime}")
+        if host.network_distance:
+            lines.append(f"    Network distance: {host.network_distance}")
+        if host.service_info:
+            lines.append(f"    Service info: {host.service_info}")
+    for item in report.services:
+        fingerprint = item.fingerprint
+        endpoint = f"{fingerprint.host}:{fingerprint.port}/{fingerprint.protocol}"
+        identity = " ".join(
+            part for part in (fingerprint.product, fingerprint.version) if part
+        ) or fingerprint.service or "unknown service"
+        lines.append(f"[+] {endpoint} [{fingerprint.state}] — {identity}")
+        if fingerprint.extra_info:
+            lines.append(f"    Extra: {fingerprint.extra_info}")
+        if fingerprint.cpe:
+            lines.append(f"    CPE: {', '.join(fingerprint.cpe)}")
+        if fingerprint.identity_hints:
+            lines.append(
+                "    Identity hints (low confidence): "
+                + ", ".join(fingerprint.identity_hints)
+            )
+    for service_result in report.services:
+        for candidate in service_result.candidates:
+            score = (
+                " CVSS "
+                + (candidate.cvss_version + " " if candidate.cvss_version else "")
+                + str(candidate.cvss_score)
+                if candidate.cvss_score is not None
+                else ""
+            )
+            kev_label = " [CISA KEV]" if candidate.kev else ""
+            lines.append("[CVE] " + candidate.cve_id + score + kev_label)
+            if candidate.cvss_vector:
+                lines.append("      CVSS vector: " + candidate.cvss_vector)
+            for reference in candidate.poc_references:
+                lines.append(
+                    "      PoC candidate: " + reference.title + " — " + reference.url
+                    + " (not validated)"
+                )
+            for evidence in candidate.evidence:
+                lines.append(f"      Evidence: [{evidence.source}] {evidence.url}")
+            lines.append(
+                "      " + service_result.fingerprint.host + ":"
+                + str(service_result.fingerprint.port) + " | applicability: "
+                + candidate.affected + " | confidence: " + candidate.confidence
+            )
+        for note in service_result.notes:
+            lines.append("    Note: " + note)
+    for finding in report.findings:
+        location = finding.matched_at or finding.host or "unknown target"
+        severity = (finding.severity or "unknown").upper()
+        lines.append(f"[!] [{severity}] {finding.title} — {location}")
+        if finding.port:
+            lines.append(f"    Port: {finding.port}")
+        if finding.description:
+            lines.append(f"    Evidence: {finding.description}")
+        if finding.cve_ids:
+            joined_cves = ", ".join(finding.cve_ids)
+            lines.append(f"    CVE: {joined_cves}")
+        if finding.template_id:
+            lines.append(f"    Template: {finding.template_id}")
+    for candidate in report.vulnerabilities:
+        score = (
+            " CVSS "
+            + (candidate.cvss_version + " " if candidate.cvss_version else "")
+            + str(candidate.cvss_score)
+            if candidate.cvss_score is not None
+            else ""
+        )
+        kev_label = " [CISA KEV]" if candidate.kev else ""
+        lines.append("[CVE] " + candidate.cve_id + score + kev_label)
+        for reference in candidate.poc_references:
+            lines.append(
+                "      PoC candidate: " + reference.title + " — " + reference.url
+                + " (not validated)"
+            )
+        for evidence in candidate.evidence:
+            lines.append(f"      Evidence: [{evidence.source}] {evidence.url}")
+        lines.append(
+            "      Applicability: " + candidate.affected
+            + "; confidence: " + candidate.confidence
+        )
+    if report.recommendations:
+        lines.extend((
+            "",
+            "Recommended next steps (proposals only; not executed):",
+            "Verify authorization and scope before manually running any command.",
+        ))
+        for recommendation in report.recommendations:
+            lines.append(
+                f"  [{recommendation.priority.upper()}] "
+                f"{recommendation.target} — {recommendation.objective}"
+            )
+            lines.append(f"      Command: {recommendation.command}")
+            integration = recommendation.tool_integration_level or "unregistered"
+            adapter = (
+                f"available ({recommendation.execution_profile})"
+                if recommendation.tool_executable and recommendation.execution_profile
+                else "not implemented for this command profile"
+            )
+            lines.append(
+                f"      Tool integration: {integration}; APTT adapter: {adapter}"
+            )
+            if recommendation.tool_selection_reason:
+                lines.append(f"      Tool selection: {recommendation.tool_selection_reason}")
+            for constraint in recommendation.tool_constraints:
+                lines.append(f"      Constraint: {constraint}")
+            for kb_id in recommendation.knowledge_base_refs:
+                lines.append(f"      Knowledge base: aptt kb show {kb_id}")
+            lines.append(f"      Missing: {', '.join(recommendation.missing_data)}")
+            lines.append(f"      Expected: {recommendation.expected_evidence}")
+    if report.warnings:
+        lines.extend(("", "Warnings:"))
+        lines.extend(f"  - {warning}" for warning in report.warnings)
+    lines.extend((
+        "",
+        (
+            "Note: candidates are research leads; verify host applicability "
+            "and backports before conclusions."
+        ),
+    ))
+    return "\n".join(lines)
+
+
+def _read_bounded_input(stream: TextIO) -> str:
+    raw = stream.read(MAX_SCAN_INPUT_CHARS + 1)
+    if len(raw) > MAX_SCAN_INPUT_CHARS:
+        raise ValueError(
+            f"input exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit"
+        )
+    return raw
+
+
+def _analyze(
+    input_name: str,
+    input_format: str,
+    output: str | None,
+    as_json: bool,
+    enrich: bool = True,
+    store: bool = True,
+    paste: bool = False,
+    engagement_id: str | None = None,
+    raw_text: str | None = None,
+) -> int:
+    from vre.application.assessment import import_scan_report
+
+    try:
+        if raw_text is not None:
+            raw = raw_text
+            source_name = "interactive paste"
+        elif paste:
+            print(
+                "Paste scanner output below. Enter .end on a separate line to analyze.",
+                file=sys.stderr,
+            )
+            pasted_lines: list[str] = []
+            total_chars = 0
+            while True:
+                line = sys.stdin.readline(MAX_SCAN_INPUT_CHARS - total_chars + 6)
+                if not line:
+                    break
+                if line.strip() == ".end":
+                    break
+                total_chars += len(line)
+                if total_chars > MAX_SCAN_INPUT_CHARS:
+                    raise ValueError(
+                        f"input exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit"
+                    )
+                pasted_lines.append(line)
+            raw = "".join(pasted_lines)
+            source_name = "interactive paste"
+        elif input_name == "-":
+            raw = _read_bounded_input(sys.stdin)
+            source_name = "stdin"
+        else:
+            with Path(input_name).open("r", encoding="utf-8", newline="") as input_stream:
+                raw = _read_bounded_input(input_stream)
+            source_name = input_name
+
+        report_id, report = import_scan_report(
+            raw,
+            input_format=input_format,
+            source_name=source_name,
+            engagement_id=engagement_id,
+            enrich=enrich,
+            store=store,
+        )
+    except (OSError, UnicodeError, ScanParseError, ValueError) as exc:
+        print(f"aptt: {exc}", file=sys.stderr)
+        return 2
+
+    if output:
+        try:
+            Path(output).write_text(
+                json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            print(f"aptt: could not write report to {output}: {exc}", file=sys.stderr)
+            return 2
+        print(f"Report written to {output}")
+        if report_id is not None:
+            print(f"Saved to APTT history as report #{report_id}")
+    elif as_json:
+        print(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        print(_render_text(report))
+        if report_id is not None:
+            print(f"Saved to APTT history as report #{report_id}")
+    return 0
+
+def _is_loopback_host(host: str) -> bool:
+    """Return whether an API bind address is explicitly loopback-only."""
+    normalized = host.strip().strip("[]").casefold()
+    if normalized == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
+def run(argv: Sequence[str] | None = None) -> None:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.command is None:
+        # The launcher sets this only after verifying host TTYs and allocating
+        # an interactive terminal for the container.
+        interactive_requested = os.environ.get("APTT_INTERACTIVE") == "1"
+        if (sys.stdin.isatty() and sys.stdout.isatty()) or interactive_requested:
+            from vre.cli.tui import run_textual_workspace
+
+            run_textual_workspace()
+        else:
+            parser.print_help()
+        return
+    if args.command == "poc":
+        from vre.poc_engine import (
+            add_poc_revision,
+            create_poc,
+            get_poc,
+            list_poc_revisions,
+            list_poc_validations,
+            list_pocs,
+            validate_poc,
+        )
+
+        def emit_poc(value: object, as_json: bool) -> None:
+            del as_json
+            print(json.dumps(value, ensure_ascii=False, indent=2, default=str))
+
+        try:
+            if args.poc_action == "create":
+                source = Path(args.source).read_text(encoding="utf-8")
+                record = create_poc(
+                    title=args.title, purpose=args.purpose, origin=args.origin,
+                    language=args.language, source_code=source, author=args.author,
+                    runtime=args.runtime, engagement_id=args.engagement_id,
+                    finding_id=args.finding_id, cve_ids=args.cve, cwe_ids=args.cwe,
+                )
+                emit_poc(record.model_dump(mode="json"), args.json)
+            elif args.poc_action == "list":
+                emit_poc(
+                    [item.model_dump(mode="json") for item in list_pocs(
+                        engagement_id=args.engagement_id, finding_id=args.finding_id
+                    )],
+                    args.json,
+                )
+            elif args.poc_action == "show":
+                record = get_poc(args.poc_id)
+                if record is None:
+                    raise ValueError("PoC not found.")
+                emit_poc({
+                    "poc": record.model_dump(mode="json"),
+                    "revisions": [item.model_dump(mode="json")
+                                  for item in list_poc_revisions(args.poc_id)],
+                    "validations": [item.model_dump(mode="json")
+                                    for item in list_poc_validations(args.poc_id)],
+                }, args.json)
+            elif args.poc_action == "revise":
+                source = Path(args.source).read_text(encoding="utf-8")
+                revision = add_poc_revision(
+                    args.poc_id, source, author=args.author, rationale=args.rationale
+                )
+                emit_poc(revision.model_dump(mode="json"), args.json)
+            elif args.poc_action == "validate":
+                result = validate_poc(args.poc_id, revision_number=args.revision)
+                emit_poc(result.model_dump(mode="json"), args.json)
+                if result.status == "failed":
+                    raise SystemExit(1)
+        except (OSError, UnicodeError, ValueError) as exc:
+            print(f"aptt poc: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        return
+    if args.command == "kb":
+        from vre.knowledge_base_cli import run_kb_cli
+
+        kb_arguments = list(argv if argv is not None else sys.argv[1:])
+        run_kb_cli(kb_arguments)
+        return
+    bind_host = args.host if args.command == "serve" else settings.host
+    if args.command == "serve" and not _is_loopback_host(bind_host) and not (
+        settings.api_token and settings.allow_non_loopback_api
+    ):
+        parser.error(
+            "non-loopback API binding requires APTT_API_TOKEN and "
+            "APTT_ALLOW_NON_LOOPBACK_API=true; use TLS for remote access"
+        )
+    if args.command == "worker":
+        async def run_worker() -> None:
+            worker_instance = TaskWorker(
+                WorkerConfig(
+                    worker_id=args.worker_id,
+                    poll_interval_seconds=args.poll_interval,
+                    lease_seconds=args.lease_seconds,
+                    max_concurrency=args.concurrency,
+                )
+            )
+            if args.once:
+                claimed = await worker_instance.run_once(
+                    engagement_id=args.engagement_id
+                )
+                print("Task processed." if claimed else "No eligible task.")
+                return
+            stop_event = asyncio.Event()
+            loop = asyncio.get_running_loop()
+            try:
+                import signal
+
+                for signal_name in ("SIGINT", "SIGTERM"):
+                    signal_value = getattr(signal, signal_name, None)
+                    if signal_value is not None:
+                        try:
+                            loop.add_signal_handler(signal_value, stop_event.set)
+                        except (NotImplementedError, RuntimeError):
+                            signal.signal(
+                                signal_value,
+                                lambda _signum, _frame: loop.call_soon_threadsafe(
+                                    stop_event.set
+                                ),
+                            )
+                await worker_instance.run_forever(stop_event)
+            finally:
+                print("APTT Worker stopped.")
+
+        try:
+            asyncio.run(run_worker())
+        except (ValueError, RuntimeError) as exc:
+            print(f"aptt worker: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        return
+    if args.command == "analyze":
+        raise SystemExit(
+            _analyze(
+                args.input, args.format, args.output, args.json,
+                not args.no_enrich, not args.no_store, args.paste, args.engagement_id,
+            )
+        )
+    if args.command == "history":
+        if args.history_action == "compare":
+            before = get_report(args.before_id)
+            after = get_report(args.after_id)
+            if before is None or after is None:
+                print("aptt: one or both report IDs were not found", file=sys.stderr)
+                raise SystemExit(2)
+            result = compare_reports(before, after)
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            else:
+                print(f"Comparing report #{args.before_id} → #{args.after_id}")
+                for section in ("hosts", "services", "findings", "vulnerabilities"):
+                    item = result[section]
+                    print(
+                        f"{section.title()}: +{len(item['added'])} "
+                        f"-{len(item['removed'])} ~{len(item['changed'])} "
+                        f"={item['unchanged']}"
+                    )
+        elif args.history_action == "show":
+            report = get_report(args.report_id)
+            if report is None:
+                print(f"aptt: report #{args.report_id} not found", file=sys.stderr)
+                raise SystemExit(2)
+            if args.json:
+                print(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            else:
+                print(_render_text(report))
+        else:
+            reports = list_reports(engagement_id=getattr(args, "engagement_id", None))
+            if not reports:
+                print("No saved reports yet. Run `aptt analyze <file>` first.")
+            else:
+                print("ID  CREATED AT                 PARSER          SERVICES  FINDINGS  CVEs")
+                for item in reports:
+                    created_at = item["created_at"]
+                    created_at_text = (
+                        created_at.strftime("%Y-%m-%d %H:%M:%S %Z").strip()
+                        if isinstance(created_at, datetime)
+                        else str(created_at).replace("T", " ", 1)[:26]
+                    )
+                    print(
+                        f"{item['id']:<3} {created_at_text:<26} "
+                        f"{item['parser']:<15} {item['service_count']:<9} "
+                        f"{item['finding_count']:<9} {item['vulnerability_count']}"
+                    )
+        return
+    if args.command == "timeline":
+        if get_engagement(args.engagement_id) is None:
+            print("aptt: engagement was not found", file=sys.stderr)
+            raise SystemExit(2)
+        if not 1 <= args.limit <= 500:
+            print("aptt: timeline limit must be between 1 and 500", file=sys.stderr)
+            raise SystemExit(2)
+        events = get_engagement_timeline(args.engagement_id, limit=args.limit)
+        print(json.dumps(
+            [item.model_dump(mode="json") for item in events],
+            ensure_ascii=False,
+            indent=2,
+        ))
+        return
+    if args.command == "findings":
+        if args.finding_action == "list":
+            if get_engagement(args.engagement_id) is None:
+                print("aptt: engagement was not found", file=sys.stderr)
+                raise SystemExit(2)
+            records = get_engagement_findings(args.engagement_id)
+            print(json.dumps(
+                [item.model_dump(mode="json") for item in records],
+                ensure_ascii=False,
+                indent=2,
+            ))
+        elif args.finding_action == "set-status":
+            try:
+                update_finding_status(
+                    args.engagement_id,
+                    args.finding_id,
+                    args.status,
+                    actor=args.actor,
+                    note=args.note,
+                )
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(
+                f"Finding {args.finding_id} status set to {args.status} "
+                f"in engagement {args.engagement_id}."
+            )
+        elif args.finding_action == "events":
+            if get_engagement(args.engagement_id) is None:
+                print("aptt: engagement was not found", file=sys.stderr)
+                raise SystemExit(2)
+            if not any(
+                item.finding_id == args.finding_id
+                for item in get_engagement_findings(args.engagement_id)
+            ):
+                print(
+                    "aptt: finding was not found in the selected engagement",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2)
+            records = list_finding_events(args.engagement_id, args.finding_id)
+            print(json.dumps(
+                [item.model_dump(mode="json") for item in records],
+                ensure_ascii=False,
+                indent=2,
+            ))
+        else:
+            parser.parse_args(["findings", "--help"])
+        return
+    if args.command == "recommendations":
+        if args.recommendation_action == "list":
+            engagement = get_engagement(args.engagement_id)
+            if engagement is None:
+                print("aptt: engagement was not found", file=sys.stderr)
+                raise SystemExit(2)
+            records = get_engagement_recommendations(args.engagement_id)
+            print(json.dumps(
+                [item.model_dump(mode="json") for item in records],
+                ensure_ascii=False,
+                indent=2,
+            ))
+        elif args.recommendation_action == "set-status":
+            if not recommendation_exists(args.recommendation_id, args.engagement_id):
+                print(
+                    f"aptt: recommendation {args.recommendation_id!r} was not found "
+                    "in saved report history",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2)
+            if args.engagement_id is not None:
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None or engagement.status != "active":
+                    print("aptt: engagement was not found or is not active", file=sys.stderr)
+                    raise SystemExit(2)
+            update_recommendation_status(
+                args.recommendation_id, args.status, args.engagement_id
+            )
+            print(
+                f"Recommendation {args.recommendation_id} status updated to "
+                f"{args.status}."
+            )
+        else:
+            parser.parse_args(["recommendations", "--help"])
+        return
+    if args.command == "operations":
+        try:
+            if args.operation_action == "list":
+                operations_found = list_core_operations(domain=args.domain)
+                print(json.dumps(
+                    operations_found,
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif args.operation_action == "refresh":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                if engagement.status != "active":
+                    raise ValueError("Engagement is not active.")
+                operation_inputs = json.loads(args.inputs_by_operation_json)
+                evidence = json.loads(args.evidence_json)
+                evidence_sources = json.loads(args.evidence_sources_json)
+                if not isinstance(operation_inputs, dict) or any(
+                    not isinstance(value, dict) for value in operation_inputs.values()
+                ):
+                    raise ValueError(
+                        "--inputs-by-operation-json must map operation IDs to JSON objects."
+                    )
+                if not isinstance(evidence, list) or any(
+                    not isinstance(item, str) for item in evidence
+                ):
+                    raise ValueError("--evidence-json must contain a JSON string list.")
+                if not isinstance(evidence_sources, list) or any(
+                    not isinstance(item, dict) for item in evidence_sources
+                ):
+                    raise ValueError(
+                        "--evidence-sources-json must contain a JSON object list."
+                    )
+                verified_evidence = resolve_core_evidence_sources(
+                    args.engagement_id,
+                    evidence_sources,
+                    load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+                    load_sbom_document=get_engagement_sbom_document,
+                    load_network_report=get_engagement_report_source,
+                    load_web_report=get_engagement_report_source,
+                    load_source_code_report=get_engagement_report_source,
+                )
+                reviewed_artifact_evidence = resolve_core_task_artifact_evidence(
+                    args.engagement_id
+                )
+                for category, record in reviewed_artifact_evidence.items():
+                    current = verified_evidence.setdefault(
+                        category,
+                        {"resolver": "combined_verified_sources", "sources": []},
+                    )
+                    current["sources"].extend(record["sources"])
+                refreshed = build_campaign_operation_candidates(
+                    engagement=engagement.model_dump(mode="json"),
+                    inputs_by_operation=operation_inputs,
+                    evidence=evidence,
+                    verified_evidence=verified_evidence,
+                )
+                print(json.dumps(refreshed, ensure_ascii=False, indent=2, default=str))
+            elif args.operation_action == "history":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                if not 1 <= args.limit <= 500:
+                    raise ValueError("--limit must be between 1 and 500.")
+                plans = list_core_operation_plans(
+                    args.engagement_id,
+                    operation_id=args.operation_id,
+                    limit=args.limit,
+                )
+                print(json.dumps(plans, ensure_ascii=False, indent=2))
+            elif args.operation_action == "task-results":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                results = list_core_operation_task_results(
+                    args.engagement_id, args.plan_id
+                )
+                print(json.dumps(
+                    {"task_results": results, "evidence_promotion": "requires_semantic_review"},
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ))
+            elif args.operation_action == "handoff":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                stored_plan = get_core_operation_plan(args.engagement_id, args.plan_id)
+                if stored_plan is None:
+                    raise ValueError("Core operation plan was not found in this engagement.")
+                handoff = handoff_core_operation_plan(
+                    engagement_id=args.engagement_id,
+                    engagement=engagement,
+                    stored_plan=stored_plan,
+                    target=args.target,
+                    tool_id=args.tool_id,
+                    idempotency_key=args.idempotency_key,
+                    created_by=args.created_by,
+                    approval_required=args.approval_required,
+                    third_party=(
+                        None if args.third_party is None else args.third_party == "true"
+                    ),
+                )
+                print(json.dumps(
+                    handoff, ensure_ascii=False, indent=2, default=str
+                ))
+            elif args.operation_action == "reviews":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                reviews = list_core_task_artifact_reviews(args.engagement_id, args.plan_id)
+                print(json.dumps(reviews, ensure_ascii=False, indent=2, default=str))
+            elif args.operation_action == "review-artifact":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None or engagement.status != "active":
+                    raise ValueError("Engagement was not found or is not active.")
+                stored_plan = get_core_operation_plan(args.engagement_id, args.plan_id)
+                if stored_plan is None:
+                    raise ValueError("Core operation plan was not found in this engagement.")
+                operation = next(
+                    (item for item in list_core_operations()
+                     if item["operation_id"] == stored_plan["operation_id"]),
+                    None,
+                )
+                if operation is None:
+                    raise ValueError("Core operation is no longer registered.")
+                review = review_core_task_artifact(
+                    args.engagement_id, args.plan_id, args.artifact_id,
+                    decision=args.decision, evidence_category=args.evidence_category,
+                    allowed_categories=operation["expected_evidence"],
+                    actor=args.actor, rationale=args.rationale,
+                )
+                result = {"review": review}
+                if args.decision == "accepted":
+                    verified_evidence = resolve_core_evidence_sources(
+                        args.engagement_id,
+                        [],
+                        load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+                        load_sbom_document=get_engagement_sbom_document,
+                        load_network_report=get_engagement_report_source,
+                        load_web_report=get_engagement_report_source,
+                        load_source_code_report=get_engagement_report_source,
+                    )
+                    reviewed_artifact_evidence = resolve_core_task_artifact_evidence(
+                        args.engagement_id
+                    )
+                    for category, record in reviewed_artifact_evidence.items():
+                        current = verified_evidence.setdefault(
+                            category,
+                            {"resolver": "combined_verified_sources", "sources": []},
+                        )
+                        current["sources"].extend(record["sources"])
+                    result["campaign_refresh"] = build_campaign_operation_candidates(
+                        engagement=engagement.model_dump(mode="json"),
+                        inputs_by_operation={},
+                        evidence=(),
+                        verified_evidence=verified_evidence,
+                    )
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            elif args.operation_action == "plan":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                if engagement.status != "active":
+                    raise ValueError("Engagement is not active.")
+                inputs = json.loads(args.inputs_json)
+                evidence = json.loads(args.evidence_json)
+                evidence_sources = json.loads(args.evidence_sources_json)
+                if not isinstance(inputs, dict):
+                    raise ValueError("--inputs-json must contain a JSON object.")
+                if not isinstance(evidence, list) or any(
+                    not isinstance(item, str) for item in evidence
+                ):
+                    raise ValueError("--evidence-json must contain a JSON string list.")
+                if not isinstance(evidence_sources, list) or any(
+                    not isinstance(item, dict) for item in evidence_sources
+                ):
+                    raise ValueError(
+                        "--evidence-sources-json must contain a JSON object list."
+                    )
+                verified_evidence = resolve_core_evidence_sources(
+                    args.engagement_id,
+                    evidence_sources,
+                    load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+                    load_sbom_document=get_engagement_sbom_document,
+                    load_network_report=get_engagement_report_source,
+                    load_web_report=get_engagement_report_source,
+                    load_source_code_report=get_engagement_report_source,
+                )
+                reviewed_artifact_evidence = resolve_core_task_artifact_evidence(
+                    args.engagement_id
+                )
+                for category, record in reviewed_artifact_evidence.items():
+                    current = verified_evidence.setdefault(
+                        category,
+                        {"resolver": "combined_verified_sources", "sources": []},
+                    )
+                    current["sources"].extend(record["sources"])
+                plan = build_operation_plan(
+                    engagement=engagement.model_dump(mode="json"),
+                    operation_id=args.operation_id,
+                    entry_point=args.entry_point,
+                    inputs=inputs,
+                    evidence=evidence,
+                    verified_evidence=verified_evidence,
+                )
+                stored = save_core_operation_plan(
+                    args.engagement_id,
+                    request={
+                        "operation_id": args.operation_id,
+                        "entry_point": args.entry_point,
+                        "inputs": inputs,
+                        "evidence": evidence,
+                        "evidence_sources": evidence_sources,
+                    },
+                    plan=plan,
+                    created_by="cli",
+                )
+                print(json.dumps({
+                    **plan,
+                    "plan_id": stored["plan_id"],
+                    "plan_sha256": stored["plan_sha256"],
+                    "created_at": stored["created_at"],
+                    "created_by": stored["created_by"],
+                }, ensure_ascii=False, indent=2))
+            else:
+                parser.parse_args(["operations", "--help"])
+        except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
+            print(f"aptt: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        return
+    if args.command == "tools":
+        if args.tools_action == "status":
+            try:
+                statuses = asyncio.run(create_default_adapter_registry().detect_all())
+            except (RuntimeError, ValueError) as exc:
+                print(f"aptt: tool status probe failed: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            if args.json:
+                print(json.dumps(
+                    [item.model_dump(mode="json") for item in statuses],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            else:
+                for status in statuses:
+                    version = f" ({status.version})" if status.version else ""
+                    print(
+                        f"{status.tool_id:<14} "
+                        f"{'available' if status.available else 'unavailable'}{version}"
+                    )
+                    print(f"    {status.reason}")
+        elif args.tools_action == "list":
+            capabilities = create_default_tool_registry().list(
+                domain=args.domain,
+                action=args.action,
+                platform=args.platform,
+                import_format=args.import_format,
+            )
+            if args.json:
+                print(json.dumps(
+                    [item.model_dump(mode="json") for item in capabilities],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            else:
+                for capability in capabilities:
+                    print(
+                        f"{capability.tool_id:<14} {capability.display_name} | "
+                        f"{capability.integration_level} | "
+                        f"domains: {', '.join(capability.domains)}"
+                    )
+                    print(f"    actions: {', '.join(capability.actions)}")
+                    print(f"    APTT execution adapter: {capability.execution_adapter}")
+        else:
+            parser.parse_args(["tools", "--help"])
+        return
+    if args.command == "assets":
+        try:
+            if args.asset_action == "add":
+                details = json.loads(args.details_json)
+                if not isinstance(details, dict):
+                    raise ValueError("Asset details must be a JSON object.")
+                observed_at = (
+                    datetime.fromisoformat(args.observed_at.replace("Z", "+00:00"))
+                    if args.observed_at else None
+                )
+                asset, observation = add_asset_observation(
+                    args.engagement_id,
+                    args.asset_type,
+                    args.value,
+                    display_name=args.display_name,
+                    source=args.source,
+                    source_ref=args.source_ref,
+                    confidence=args.confidence,
+                    details=details,
+                    observed_at=observed_at,
+                    created_by=args.created_by,
+                )
+                print(json.dumps(
+                    {
+                        "asset": asset.model_dump(mode="json"),
+                        "observation": observation.model_dump(mode="json"),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif args.asset_action == "import-docker":
+                if args.input == "-":
+                    raw_inventory = _read_bounded_input(sys.stdin)
+                    source_name = args.source_name or "stdin"
+                else:
+                    with Path(args.input).open(
+                        "r", encoding="utf-8", newline=""
+                    ) as inventory_stream:
+                        raw_inventory = _read_bounded_input(inventory_stream)
+                    source_name = args.source_name or args.input
+                inventory = parse_docker_inspect_json(raw_inventory)
+                imported = import_docker_inventory(
+                    args.engagement_id,
+                    inventory,
+                    source_name=source_name,
+                    created_by=args.created_by,
+                )
+                print(json.dumps(imported, ensure_ascii=False, indent=2))
+            elif args.asset_action == "import-docker-images":
+                if args.input == "-":
+                    raw_inventory = _read_bounded_input(sys.stdin)
+                    source_name = args.source_name or "stdin"
+                else:
+                    with Path(args.input).open(
+                        "r", encoding="utf-8", newline=""
+                    ) as inventory_stream:
+                        raw_inventory = _read_bounded_input(inventory_stream)
+                    source_name = args.source_name or args.input
+                inventory = parse_docker_image_inspect_json(raw_inventory)
+                imported = import_docker_image_inventory(
+                    args.engagement_id,
+                    inventory,
+                    source_name=source_name,
+                    created_by=args.created_by,
+                )
+                print(json.dumps(imported, ensure_ascii=False, indent=2))
+            elif args.asset_action == "import-kubernetes":
+                if args.input == "-":
+                    raw_inventory = _read_bounded_input(sys.stdin)
+                    source_name = args.source_name or "stdin"
+                else:
+                    with Path(args.input).open(
+                        "r", encoding="utf-8", newline=""
+                    ) as inventory_stream:
+                        raw_inventory = _read_bounded_input(inventory_stream)
+                    source_name = args.source_name or args.input
+                inventory = parse_kubernetes_inventory_json(
+                    raw_inventory,
+                    cluster_id=args.cluster_id,
+                    cluster_name=args.cluster_name,
+                )
+                analysis = summarize_kubernetes_privilege_analysis(inventory)
+                imported = import_kubernetes_inventory(
+                    args.engagement_id,
+                    inventory,
+                    source_name=source_name,
+                    created_by=args.created_by,
+                )
+                imported["rbac_analysis"] = analysis
+                print(json.dumps(imported, ensure_ascii=False, indent=2))
+            elif args.asset_action == "analyze-kubernetes":
+                snapshots = []
+                raw_snapshots = []
+                for input_path in (args.previous, args.current):
+                    with Path(input_path).open(
+                        "r", encoding="utf-8", newline=""
+                    ) as inventory_stream:
+                        raw_inventory = _read_bounded_input(inventory_stream)
+                    raw_snapshots.append(raw_inventory)
+                    snapshots.append(parse_kubernetes_inventory_json(
+                        raw_inventory, cluster_id=args.cluster_id
+                    ))
+                with Path(args.audit_events).open(
+                    "r", encoding="utf-8", newline=""
+                ) as audit_stream:
+                    raw_audit = _read_bounded_input(audit_stream)
+                audit_events = parse_kubernetes_audit_events_json(raw_audit)
+                previous_captured_at = datetime.fromisoformat(
+                    args.previous_captured_at.replace("Z", "+00:00")
+                )
+                current_captured_at = datetime.fromisoformat(
+                    args.current_captured_at.replace("Z", "+00:00")
+                )
+                result = analyze_kubernetes_assessment(
+                    snapshots[0],
+                    snapshots[1],
+                    audit_events,
+                    previous_captured_at=previous_captured_at,
+                    current_captured_at=current_captured_at,
+                )
+                output = dict(result)
+                if args.engagement_id:
+                    persisted = save_kubernetes_assessment_analysis(
+                        args.engagement_id,
+                        cluster_id=args.cluster_id,
+                        previous_source_sha256=hashlib.sha256(
+                            raw_snapshots[0].encode("utf-8")
+                        ).hexdigest(),
+                        current_source_sha256=hashlib.sha256(
+                            raw_snapshots[1].encode("utf-8")
+                        ).hexdigest(),
+                        audit_source_sha256=hashlib.sha256(
+                            raw_audit.encode("utf-8")
+                        ).hexdigest(),
+                        previous_source_size_bytes=len(raw_snapshots[0].encode("utf-8")),
+                        current_source_size_bytes=len(raw_snapshots[1].encode("utf-8")),
+                        audit_source_size_bytes=len(raw_audit.encode("utf-8")),
+                        previous_captured_at=previous_captured_at,
+                        current_captured_at=current_captured_at,
+                        analyzer_version=KUBERNETES_ANALYZER_VERSION,
+                        analysis=result,
+                        created_by=args.created_by,
+                    )
+                    output["analysis_id"] = persisted["analysis_id"]
+                    output["provenance"] = {
+                        key: value for key, value in persisted.items() if key != "analysis"
+                    }
+                    output["engagement_id"] = args.engagement_id
+                print(json.dumps(output, ensure_ascii=False, indent=2, default=str))
+            elif args.asset_action == "list-kubernetes-analyses":
+                records = list_kubernetes_assessment_analyses(
+                    args.engagement_id, cluster_id=args.cluster_id, limit=args.limit
+                )
+                print(json.dumps(records, ensure_ascii=False, indent=2, default=str))
+            elif args.asset_action == "show-kubernetes-analysis":
+                record = get_kubernetes_assessment_analysis(
+                    args.engagement_id, args.analysis_id
+                )
+                if record is None:
+                    raise ValueError("Kubernetes assessment analysis not found.")
+                print(json.dumps(record, ensure_ascii=False, indent=2, default=str))
+            elif args.asset_action == "diff-kubernetes-templates":
+                snapshots = []
+                for input_path in (args.previous, args.current):
+                    with Path(input_path).open(
+                        "r", encoding="utf-8", newline=""
+                    ) as inventory_stream:
+                        raw_inventory = _read_bounded_input(inventory_stream)
+                    snapshots.append(parse_kubernetes_inventory_json(
+                        raw_inventory, cluster_id=args.cluster_id
+                    ))
+                changes = diff_kubernetes_workload_templates(
+                    snapshots[0], snapshots[1]
+                )
+                if bool(args.previous_captured_at) != bool(args.current_captured_at):
+                    raise ValueError(
+                        "Both --previous-captured-at and --current-captured-at are required "
+                        "when temporal runtime correlation is requested."
+                    )
+                result = {
+                    "cluster_id": args.cluster_id,
+                    "change_count": len(changes),
+                    "changes": [change.__dict__ for change in changes],
+                    "interpretation": (
+                        "Snapshot differences only; not proof of actor, accepted "
+                        "mutation, admission, reconciliation, or resulting runtime access."
+                    ),
+                }
+                if args.previous_captured_at and args.current_captured_at:
+                    previous_captured_at = datetime.fromisoformat(
+                        args.previous_captured_at.replace("Z", "+00:00")
+                    )
+                    current_captured_at = datetime.fromisoformat(
+                        args.current_captured_at.replace("Z", "+00:00")
+                    )
+                    correlations = correlate_kubernetes_workload_changes(
+                        snapshots[0],
+                        snapshots[1],
+                        changes,
+                        previous_captured_at=previous_captured_at,
+                        current_captured_at=current_captured_at,
+                    )
+                    result["runtime_correlation_count"] = len(correlations)
+                    result["runtime_correlations"] = [
+                        item.__dict__ for item in correlations
+                    ]
+                    result["runtime_correlation_interpretation"] = (
+                        "Pods are linked only through explicit controller owner UID chains. "
+                        "Creation timestamps classify observation-window timing; they do "
+                        "not establish that a workload change caused Pod creation. "
+                        "resourceVersion is not a timestamp. No findings or Attack Graph "
+                        "edges are created."
+                    )
+                if args.audit_events:
+                    if not args.previous_captured_at or not args.current_captured_at:
+                        raise ValueError(
+                            "--audit-events requires both snapshot capture timestamps."
+                        )
+                    with Path(args.audit_events).open(
+                        "r", encoding="utf-8", newline=""
+                    ) as audit_stream:
+                        raw_audit = _read_bounded_input(audit_stream)
+                    audit_events = parse_kubernetes_audit_events_json(raw_audit)
+                    audit_correlations = correlate_kubernetes_audit_events(
+                        changes,
+                        audit_events,
+                        cluster_id=args.cluster_id,
+                        previous_captured_at=datetime.fromisoformat(
+                            args.previous_captured_at.replace("Z", "+00:00")
+                        ),
+                        current_captured_at=datetime.fromisoformat(
+                            args.current_captured_at.replace("Z", "+00:00")
+                        ),
+                    )
+                    result["audit_event_count"] = len(audit_events)
+                    result["audit_correlation_count"] = len(audit_correlations)
+                    result["audit_correlations"] = [
+                        {
+                            **item.__dict__,
+                            "admission_webhooks": [
+                                observation.__dict__
+                                for observation in item.admission_webhooks
+                            ],
+                        }
+                        for item in audit_correlations
+                    ]
+                    result["audit_correlation_interpretation"] = (
+                        "Audit events are matched by API group/resource, namespace, name, "
+                        "operation, and optional object UID. Only ResponseComplete and "
+                        "2xx outcomes indicate a successful API response; a matching event "
+                        "does not prove causation, admission/controller reconciliation, or "
+                        "runtime access. Request/response bodies and source IPs are not "
+                        "retained. No findings or Attack Graph edges are created."
+                    )
+                if args.audit_events:
+                    runtime_with_audit = correlate_kubernetes_workload_changes(
+                        snapshots[0],
+                        snapshots[1],
+                        changes,
+                        previous_captured_at=datetime.fromisoformat(
+                            args.previous_captured_at.replace("Z", "+00:00")
+                        ),
+                        current_captured_at=datetime.fromisoformat(
+                            args.current_captured_at.replace("Z", "+00:00")
+                        ),
+                        audit_correlations=audit_correlations,
+                    )
+                    result["runtime_correlations"] = [
+                        item.__dict__ for item in runtime_with_audit
+                    ]
+                    result["runtime_audit_correlation_interpretation"] = (
+                        "Only exact workload UID matches with an in-window "
+                        "ResponseComplete 2xx audit response are used for Pod sequence "
+                        "comparison. A preceding response and later Pod creation are "
+                        "temporally compatible, not proof of controller causation, webhook "
+                        "effect on a particular field, or runtime access. No findings or "
+                        "Attack Graph edges are created."
+                    )
+                    controller_chains = correlate_kubernetes_controller_audit_chains(
+                        changes,
+                        audit_correlations,
+                        snapshots[0],
+                        snapshots[1],
+                        audit_events,
+                        cluster_id=args.cluster_id,
+                        previous_captured_at=datetime.fromisoformat(
+                            args.previous_captured_at.replace("Z", "+00:00")
+                        ),
+                        current_captured_at=datetime.fromisoformat(
+                            args.current_captured_at.replace("Z", "+00:00")
+                        ),
+                    )
+                    result["controller_audit_chain_count"] = len(controller_chains)
+                    result["controller_audit_chains"] = [
+                        item.__dict__ for item in controller_chains
+                    ]
+                    result["controller_audit_chain_interpretation"] = (
+                        "Controller chains are resolved only through exact ownerReference "
+                        "UIDs and exact object UID audit events for ReplicaSet, Job, and Pod "
+                        "creation. Audit usernames are descriptive actor metadata, not proof "
+                        "that the actor is a Kubernetes controller. Missing events remain "
+                        "gaps; temporal order is not causation. No findings or Attack Graph "
+                        "edges are created."
+                    )
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            elif args.asset_action == "list":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                items = list_assets(args.engagement_id)
+                print(json.dumps(
+                    [
+                        {
+                            **item,
+                            "asset": item["asset"].model_dump(mode="json"),
+                        }
+                        for item in items
+                    ],
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ))
+            elif args.asset_action == "show":
+                item = get_asset(args.asset_id, args.engagement_id)
+                if item is None:
+                    raise ValueError("Asset not found in the selected engagement.")
+                print(json.dumps(
+                    {
+                        **item,
+                        "asset": item["asset"].model_dump(mode="json"),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ))
+            elif args.asset_action == "observations":
+                if get_asset(args.asset_id, args.engagement_id) is None:
+                    raise ValueError("Asset not found in the selected engagement.")
+                print(json.dumps(
+                    [
+                        item.model_dump(mode="json")
+                        for item in list_asset_observations(
+                            args.asset_id, args.engagement_id
+                        )
+                    ],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif args.asset_action == "link":
+                evidence = json.loads(args.evidence_json)
+                if not isinstance(evidence, dict):
+                    raise ValueError("Relationship evidence must be a JSON object.")
+                observed_at = (
+                    datetime.fromisoformat(args.observed_at.replace("Z", "+00:00"))
+                    if args.observed_at else None
+                )
+                relationship = add_asset_relationship(
+                    args.engagement_id,
+                    args.source_asset_id,
+                    args.target_asset_id,
+                    args.relationship_type,
+                    source=args.source,
+                    source_ref=args.source_ref,
+                    confidence=args.confidence,
+                    evidence=evidence,
+                    observed_at=observed_at,
+                    created_by=args.created_by,
+                )
+                print(json.dumps(
+                    relationship.model_dump(mode="json"),
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif args.asset_action == "links":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                if args.asset_id and get_asset(args.asset_id, args.engagement_id) is None:
+                    raise ValueError("Asset not found in the selected engagement.")
+                print(json.dumps(
+                    [
+                        item.model_dump(mode="json")
+                        for item in list_asset_relationships(
+                            args.engagement_id, asset_id=args.asset_id
+                        )
+                    ],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            else:
+                parser.parse_args(["assets", "--help"])
+        except (OSError, UnicodeError, ScanParseError, ValueError, json.JSONDecodeError) as exc:
+            print(f"aptt: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        return
+    if args.command == "context":
+        from vre.application.context import WorkspaceContextService
+
+        service = WorkspaceContextService(
+            get_project=get_project,
+            get_engagement=get_engagement,
+        )
+        if args.context_action == "clear":
+            service.clear()
+            print("Active workspace context cleared.")
+        elif args.context_action == "use":
+            try:
+                selected = service.select(args.project_id, args.engagement_id)
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(
+                f"Active Project: {selected.project.name}"
+                + (
+                    f" | Engagement: {selected.engagement.name}"
+                    if selected.engagement else ""
+                )
+            )
+        elif args.context_action == "show":
+            try:
+                selected = service.restore()
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            if selected.notice:
+                print(selected.notice)
+            print(
+                f"Project: {selected.project.name if selected.project else 'Not selected'}"
+                f" | Engagement: "
+                f"{selected.engagement.name if selected.engagement else 'Not selected'}"
+            )
+        else:
+            parser.parse_args(["context", "--help"])
+        return
+
+    if args.command == "projects":
+        if args.project_action == "create":
+            try:
+                project = create_project(args.name, args.description)
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(json.dumps(project.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        elif args.project_action == "list":
+            print(json.dumps(
+                [item.model_dump(mode="json") for item in list_projects()],
+                ensure_ascii=False, indent=2,
+            ))
+        elif args.project_action == "show":
+            project = get_project(args.project_id)
+            if project is None:
+                print(f"aptt: project {args.project_id!r} was not found", file=sys.stderr)
+                raise SystemExit(2)
+            print(json.dumps(project.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        elif args.project_action == "set-status":
+            try:
+                set_project_status(args.project_id, args.status)
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(f"Project {args.project_id} status set to {args.status}.")
+        else:
+            parser.parse_args(["projects", "--help"])
+        return
+    if args.command == "engagements":
+        if args.engagement_action == "create":
+            try:
+                scope = json.loads(args.scope_json) if args.scope_json else None
+                if scope is not None and (
+                    not isinstance(scope, dict)
+                    or any(
+                        not isinstance(key, str)
+                        or not isinstance(value, list)
+                        or any(not isinstance(entry, str) for entry in value)
+                        for key, value in scope.items()
+                    )
+                ):
+                    raise ValueError(
+                        "scope JSON must be an object with string keys and string-list values"
+                    )
+                stealth_strategy = json.loads(args.stealth_strategy_json)
+                if not isinstance(stealth_strategy, dict):
+                    raise ValueError("--stealth-strategy-json must contain a JSON object.")
+                engagement = create_engagement(
+                    project_id=args.project_id,
+                    name=args.name,
+                    objective=args.objective,
+                    assessment_profile=args.profile,
+                    operating_mode=args.mode,
+                    scope_mode=args.scope_mode,
+                    execution_impact_profile=args.impact_profile,
+                    stealth_strategy=stealth_strategy,
+                    lifecycle_entry_point=args.lifecycle_entry_point,
+                    scope=scope,
+                )
+            except (ValueError, json.JSONDecodeError) as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(json.dumps(
+                engagement.model_dump(mode="json"), ensure_ascii=False, indent=2
+            ))
+        elif args.engagement_action == "list":
+            print(json.dumps(
+                [
+                    item.model_dump(mode="json")
+                    for item in list_engagements(args.project_id)
+                ],
+                ensure_ascii=False, indent=2,
+            ))
+        elif args.engagement_action == "show":
+            engagement = get_engagement(args.engagement_id)
+            if engagement is None:
+                print(
+                    f"aptt: engagement {args.engagement_id!r} was not found",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2)
+            print(json.dumps(
+                engagement.model_dump(mode="json"), ensure_ascii=False, indent=2
+            ))
+        elif args.engagement_action == "set-stealth-strategy":
+            try:
+                strategy = json.loads(args.strategy_json)
+                if not isinstance(strategy, dict):
+                    raise ValueError("--strategy-json must contain a JSON object.")
+                engagement = update_engagement_stealth_strategy(
+                    args.engagement_id,
+                    strategy,
+                    expected_version=args.expected_version,
+                    actor=args.actor,
+                    change_reason=args.reason,
+                )
+            except (ValueError, json.JSONDecodeError) as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(json.dumps(engagement.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        elif args.engagement_action == "stealth-history":
+            print(json.dumps(
+                [
+                    item.model_dump(mode="json")
+                    for item in list_engagement_stealth_strategy_events(args.engagement_id)
+                ],
+                ensure_ascii=False,
+                indent=2,
+            ))
+        elif args.engagement_action == "set-status":
+            try:
+                set_engagement_status(args.engagement_id, args.status)
+            except ValueError as exc:
+                print(f"aptt: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            print(f"Engagement {args.engagement_id} status set to {args.status}.")
+        else:
+            parser.parse_args(["engagements", "--help"])
+        return
+    if args.command == "tasks":
+        try:
+            if args.task_action == "create":
+                input_data = json.loads(args.input_json)
+                if not isinstance(input_data, dict):
+                    raise ValueError("--input-json must contain a JSON object.")
+                task = create_task(
+                    engagement_id=args.engagement_id,
+                    task_type=args.task_type,
+                    target=args.target,
+                    action=ScopeAction(args.action),
+                    tool_id=args.tool_id,
+                    idempotency_key=args.idempotency_key,
+                    created_by=args.created_by,
+                    input_data=input_data,
+                    approval_required=args.approval_required,
+                    third_party=(
+                        True if args.third_party == "yes"
+                        else False if args.third_party == "no"
+                        else None
+                    ),
+                )
+                print(json.dumps(task.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.task_action == "list":
+                tasks_found = list_tasks(
+                    args.engagement_id,
+                    status=TaskStatus(args.status) if args.status else None,
+                )
+                print(json.dumps(
+                    [item.model_dump(mode="json") for item in tasks_found],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif args.task_action == "show":
+                task = get_task(args.task_id)
+                if task is None:
+                    raise ValueError(f"Unknown task: {args.task_id}")
+                print(json.dumps(task.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.task_action == "transition":
+                result = json.loads(args.result_json) if args.result_json else None
+                if result is not None and not isinstance(result, dict):
+                    raise ValueError("--result-json must contain a JSON object.")
+                task = transition_task_record(
+                    args.task_id,
+                    TaskAction(args.action),
+                    actor=args.actor,
+                    result=result,
+                    error=args.error,
+                )
+                print(json.dumps(task.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.task_action == "events":
+                if get_task(args.task_id) is None:
+                    raise ValueError(f"Unknown task: {args.task_id}")
+                events = list_task_events(args.task_id)
+                print(json.dumps(
+                    [item.model_dump(mode="json") for item in events],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif args.task_action == "artifacts":
+                if get_task(args.task_id) is None:
+                    raise ValueError(f"Unknown task: {args.task_id}")
+                if args.artifact_id:
+                    if not args.output:
+                        raise ValueError("--output is required with --download.")
+                    artifact = get_task_artifact(args.task_id, args.artifact_id)
+                    if artifact is None:
+                        raise ValueError(f"Unknown task artifact: {args.artifact_id}")
+                    output_path = Path(args.output).expanduser()
+                    if output_path.exists() and not args.overwrite:
+                        raise ValueError(
+                            f"Output file already exists: {output_path}; use --overwrite."
+                        )
+                    output_path.parent.mkdir(parents=True, exist_ok=True)
+                    output_path.write_bytes(artifact["content"])
+                    print(json.dumps(
+                        {
+                            "path": str(output_path),
+                            "artifact_id": artifact["artifact_id"],
+                            "sha256": artifact["sha256"],
+                            "size_bytes": artifact["size_bytes"],
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    ))
+                else:
+                    if args.output or args.overwrite:
+                        raise ValueError("--output and --overwrite require --download.")
+                    print(json.dumps(
+                        list_task_artifacts(args.task_id),
+                        ensure_ascii=False,
+                        indent=2,
+                        default=str,
+                    ))
+            else:
+                parser.parse_args(["tasks", "--help"])
+        except (ValueError, json.JSONDecodeError) as exc:
+            print(f"aptt: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        return
+    if args.command == "scope":
+        try:
+            if args.scope_action == "set":
+                payload = json.loads(
+                    Path(args.policy_json).read_text(encoding="utf-8")
+                )
+                if not isinstance(payload, dict):
+                    raise ValueError("Scope policy JSON must contain an object.")
+                history = list_scope_policy_history(args.engagement_id)
+                policy = ScopePolicy.model_validate(
+                    {
+                        **payload,
+                        "engagement_id": args.engagement_id,
+                        "version": history[-1]["version"] + 1 if history else 1,
+                    }
+                )
+                save_scope_policy(
+                    policy,
+                    created_by=args.created_by,
+                    change_reason=args.reason,
+                )
+                print(json.dumps(policy.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.scope_action == "show":
+                policy = get_scope_policy(args.engagement_id)
+                if policy is None:
+                    raise ValueError("No scope policy is configured for this engagement.")
+                print(json.dumps(policy.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.scope_action == "history":
+                history = list_scope_policy_history(args.engagement_id)
+                print(json.dumps(
+                    [
+                        {
+                            **{key: value for key, value in item.items() if key != "policy"},
+                            "policy": item["policy"].model_dump(mode="json"),
+                        }
+                        for item in history
+                    ],
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ))
+            elif args.scope_action == "evaluate":
+                third_party = (
+                    True if args.third_party == "yes"
+                    else False if args.third_party == "no"
+                    else None
+                )
+                request = ScopeRequest(
+                    engagement_id=args.engagement_id,
+                    target=args.target,
+                    action=args.action,
+                    port=args.port,
+                    protocol=args.protocol,
+                    third_party=third_party,
+                )
+                decision = record_scope_decision(
+                    request,
+                    created_by=args.created_by,
+                    task_id=args.task_id,
+                )
+                print(json.dumps(
+                    decision.model_dump(mode="json"),
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+                if not decision.allowed:
+                    raise SystemExit(3)
+            elif args.scope_action == "decisions":
+                decisions = list_scope_decisions(
+                    args.engagement_id,
+                    task_id=args.task_id,
+                    limit=args.limit,
+                )
+                print(json.dumps(
+                    [
+                        {
+                            **{
+                                key: value
+                                for key, value in item.items()
+                                if key not in {"request", "decision"}
+                            },
+                            "request": item["request"].model_dump(mode="json"),
+                            "decision": item["decision"].model_dump(mode="json"),
+                        }
+                        for item in decisions
+                    ],
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ))
+            else:
+                parser.parse_args(["scope", "--help"])
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"aptt: {exc}", file=sys.stderr)
+            return_code = 2
+            raise SystemExit(return_code) from exc
+        return
+    if args.command == "serve":
+        uvicorn.run(
+            "vre.api.app:app",
+            host=args.host,
+            port=args.port,
+            log_level=args.log_level.lower(),
+        )
+        return
+    parser.print_help()
+    return
+
+
+if __name__ == "__main__":
+    run()
