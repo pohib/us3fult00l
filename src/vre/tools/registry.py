@@ -38,7 +38,7 @@ ToolPlatform = Literal["kali", "linux", "macos", "windows"]
 IntegrationLevel = Literal["catalog_only", "command_guidance", "import_only"]
 
 # Keep Worker dispatch and advertised executable adapters in one explicit contract.
-EXECUTABLE_WORKER_TOOL_IDS = ("nmap", "subfinder", "httpx")
+EXECUTABLE_WORKER_TOOL_IDS = ("nmap", "subfinder", "httpx", "dnsx")
 
 
 class ToolCapability(
@@ -131,6 +131,13 @@ class ToolCapabilityRegistry:
 
 
 BUILTIN_TOOL_CAPABILITIES = (
+    ToolCapability(
+        tool_id="dnsx", display_name="ProjectDiscovery dnsx",
+        domains=("network",), supported_platforms=("kali", "linux", "macos", "windows"),
+        actions=("low_impact_discovery",), output_formats=("dnsx_jsonl",),
+        integration_level="command_guidance", execution_adapter=True,
+        notes="Bounded DNS record inventory for one scoped domain; no subdomain enumeration, brute force, recursion, or AXFR.",
+    ),
     ToolCapability(
         tool_id="httpx",
         display_name="ProjectDiscovery HTTPX",
