@@ -343,7 +343,10 @@ def _build_parser() -> argparse.ArgumentParser:
     tool_list.add_argument("--platform")
     tool_list.add_argument("--import-format")
     tool_list.add_argument("--json", action="store_true", help="Print JSON.")
-    tool_sub.add_parser("status", help="Probe installed versions of implemented adapters.")
+    tool_status = tool_sub.add_parser(
+        "status", help="Probe installed versions of implemented adapters."
+    )
+    tool_status.add_argument("--json", action="store_true", help="Print JSON.")
 
     context = subparsers.add_parser(
         "context", help="Show, select, or clear the active local workspace context."
