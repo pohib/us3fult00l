@@ -4451,12 +4451,16 @@ def _cwe_task_target_matches_assets(
             candidate_ip = ipaddress.ip_address(asset_host)
         except ValueError:
             candidate_ip = None
-        host_matches = (
-            candidate_ip in target_network
-            if target_network is not None and candidate_ip is not None
-            else target_host is not None
-            and normalized_host(target_host) == normalized_host(asset_host)
-        )
+        if target_network is not None and candidate_ip is not None:
+            try:
+                host_matches = candidate_ip in target_network
+            except TypeError:
+                host_matches = False
+        else:
+            host_matches = (
+                target_host is not None
+                and normalized_host(target_host) == normalized_host(asset_host)
+            )
         if not host_matches:
             continue
         expected_ports = {
