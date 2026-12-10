@@ -3036,8 +3036,6 @@ class OperatorWorkspaceApp(App[None]):
                             (self._tr("OS detection · TCP fingerprint"), "os_detection"),
                             (self._tr("NSE · default and safe scripts"), "nse"),
                             (self._tr("Top UDP · 100 common ports"), "top_udp"),
-                (self._tr("Common UDP · selected service ports"), "common_udp"),
-                (self._tr("Combined TCP + UDP · top 100 each"), "tcp_udp"),
                             (self._tr("Common UDP · selected service ports"), "common_udp"),
                             (self._tr("Combined TCP + UDP · top 100 each"), "tcp_udp"),
                         ],
@@ -5536,6 +5534,8 @@ class OperatorWorkspaceApp(App[None]):
                 (self._tr("OS detection · TCP fingerprint"), "os_detection"),
                 (self._tr("NSE · default and safe scripts"), "nse"),
                 (self._tr("Top UDP · 100 common ports"), "top_udp"),
+                (self._tr("Common UDP · selected service ports"), "common_udp"),
+                (self._tr("Combined TCP + UDP · top 100 each"), "tcp_udp"),
             ],
         )
         self._set_select_options_preserving_value(
