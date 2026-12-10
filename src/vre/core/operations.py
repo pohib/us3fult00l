@@ -777,3 +777,95 @@ def build_operation_plan(
             "remain mandatory in the normal task lifecycle."
         ),
     }
+
+
+
+def build_campaign_operation_candidates(
+    *,
+    engagement: Mapping[str, Any],
+    inputs_by_operation: Mapping[str, Mapping[str, Any]] | None = None,
+    evidence: Sequence[str] = (),
+    verified_evidence: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, object]:
+    """Evaluate every registered operation against one current evidence snapshot.
+
+    This is a read-only campaign refresh: it does not persist plans, create Tasks,
+    or execute tools. Inputs are supplied per operation so unrelated targets or
+    sessions are never implicitly reused across branches.
+    """
+    operation_inputs = inputs_by_operation or {}
+    candidates: list[dict[str, object]] = []
+    for operation in _OPERATIONS:
+        supplied = operation_inputs.get(operation.operation_id, {})
+        if not isinstance(supplied, Mapping):
+            supplied = {}
+        entry_point = str(
+            supplied.get("entry_point")
+            or (
+                "campaign_context"
+                if "*" in operation.entry_points
+                else operation.entry_points[0]
+            )
+        )
+        plan = build_operation_plan(
+            engagement=engagement,
+            operation_id=operation.operation_id,
+            entry_point=entry_point,
+            inputs=supplied,
+            evidence=evidence,
+            verified_evidence=verified_evidence,
+        )
+        candidates.append({
+            "operation_id": operation.operation_id,
+            "title": operation.title,
+            "domain": operation.domain,
+            "phase": operation.phase,
+            "entry_point": entry_point,
+            "status": plan["status"],
+            "missing_prerequisites": plan["missing_prerequisites"],
+            "operator_input_requests": plan["operator_input_requests"],
+            "suggested_branches": plan["suggested_branches"],
+            "forward_candidates": plan["forward_candidates"],
+            "expected_evidence": plan["expected_evidence"],
+            "automatic_execution": False,
+            "plan": plan,
+        })
+
+    status_order = {
+        "ready_for_analysis": 0,
+        "needs_prerequisites": 1,
+        "impact_profile_blocked": 2,
+        "profile_incompatible": 3,
+        "incompatible_entry_point": 4,
+    }
+    candidates.sort(key=lambda item: (
+        status_order.get(str(item["status"]), 5),
+        str(item["phase"]),
+        str(item["operation_id"]),
+    ))
+    counts: dict[str, int] = {}
+    for item in candidates:
+        status = str(item["status"])
+        counts[status] = counts.get(status, 0) + 1
+    ready = [item["operation_id"] for item in candidates
+             if item["status"] == "ready_for_analysis"]
+    return {
+        "engagement_id": engagement.get("engagement_id"),
+        "entry_point": "campaign_evidence_refresh",
+        "summary": {
+            "operation_count": len(candidates),
+            "ready_count": len(ready),
+            "status_counts": dict(sorted(counts.items())),
+        },
+        "ready_operations": ready,
+        "candidates": candidates,
+        "automatic_task_creation": False,
+        "automatic_execution": False,
+        "interpretation": (
+            "All registered operations were re-evaluated against the same trusted "
+            "evidence snapshot. Only resolver-verified, context-bound evidence can "
+            "satisfy evidence prerequisites; caller labels remain untrusted. "
+            "Operator inputs are isolated per operation. This refresh is advisory "
+            "and does not create Tasks, authorize targets, or execute tools."
+        ),
+    }
