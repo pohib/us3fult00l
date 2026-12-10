@@ -1008,10 +1008,23 @@ def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
         source_recommendations.extend(
             item.model_dump(mode="json") for item in report.recommendations
         )
+    findings = [item.finding for item in get_engagement_findings(engagement_id)]
+    cwe_correlations = [
+        {
+            "cwe_id": item.cwe_id, "asset_key": item.asset_key,
+            "finding_ids": list(item.finding_ids), "sources": list(item.sources),
+            "independent_source_count": item.independent_source_count,
+        }
+        for item in correlate_cwe_evidence(findings)
+    ]
+    cwe_hypotheses = [
+        item.model_dump(mode="json")
+        for item in get_engagement_cwe_hypotheses(engagement_id)
+    ]
     return build_engagement_follow_up_plan(
-        engagement=engagement.model_dump(mode="json"),
-        gaps=gaps,
-        recommendations=source_recommendations,
+        engagement=engagement.model_dump(mode="json"), gaps=gaps,
+        recommendations=source_recommendations, cwe_correlations=cwe_correlations,
+        cwe_hypotheses=cwe_hypotheses,
     )
 
 
