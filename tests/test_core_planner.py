@@ -117,3 +117,46 @@ def test_missing_cwe_domain_uses_generic_finding_review_operation():
     candidate = action["operation_candidates"][0]
     assert candidate["selection_required"] is True
     assert candidate["automatic_execution"] is False
+
+
+
+def test_cwe_asset_resolution_requires_one_exact_engagement_identity():
+    from vre.core.planner import _resolve_cwe_asset_context
+
+    assets = [{
+        "asset": {
+            "asset_id": "asset-ip",
+            "asset_type": "ip_address",
+            "canonical_value": "192.0.2.160",
+            "display_name": "API host",
+        },
+        "observation_count": 2,
+    }]
+    resolved = _resolve_cwe_asset_context("192.0.2.160:443/api/items", assets)
+    assert resolved["status"] == "resolved"
+    assert resolved["asset"]["asset_id"] == "asset-ip"
+    assert resolved["target_binding"] is False
+
+    ambiguous = _resolve_cwe_asset_context("api.example.test:443/v1/items", [
+        {
+            "asset": {
+                "asset_id": "asset-host",
+                "asset_type": "hostname",
+                "canonical_value": "api.example.test",
+            },
+            "observation_count": 1,
+        },
+        {
+            "asset": {
+                "asset_id": "asset-domain",
+                "asset_type": "domain",
+                "canonical_value": "api.example.test",
+            },
+            "observation_count": 1,
+        },
+    ])
+    assert ambiguous["status"] == "ambiguous"
+    assert len(ambiguous["candidates"]) == 2
+
+    absent = _resolve_cwe_asset_context("192.0.2.161:443/api/items", assets)
+    assert absent["status"] == "not_in_inventory"

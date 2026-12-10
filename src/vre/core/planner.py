@@ -3,10 +3,110 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
+from urllib.parse import urlsplit
 
 from vre.core.operations import build_cwe_follow_up_operation_candidates
 
 _PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+
+
+def _resolve_cwe_asset_context(
+    asset_key: str, assets: list[dict[str, object]] | None,
+) -> dict[str, object]:
+    """Resolve a finding host/path only to one exact engagement asset identity."""
+    try:
+        parsed = urlsplit(f"//{asset_key}")
+        host = parsed.hostname
+        port = parsed.port or 0
+    except ValueError:
+        host, port, parsed = None, 0, None
+    if not host or parsed is None:
+        return {"status": "unmatched", "reason": "Invalid correlated asset key.", "candidates": []}
+    try:
+        normalized_host = ipaddress.ip_address(host).compressed
+    except ValueError:
+        try:
+            normalized_host = host.rstrip(".").encode("idna").decode("ascii").lower()
+        except UnicodeError:
+            return {"status": "unmatched", "reason": "Invalid correlated host.", "candidates": []}
+    path = parsed.path.rstrip("/") or "/"
+
+    def candidate_record(item: dict[str, object]) -> dict[str, object] | None:
+        asset = item.get("asset")
+        if hasattr(asset, "model_dump"):
+            asset = asset.model_dump(mode="json")
+        if not isinstance(asset, dict):
+            return None
+        asset_type = str(asset.get("asset_type") or "")
+        value = str(asset.get("canonical_value") or "")
+        match_kind = "host_identity"
+        if asset_type == "url":
+            try:
+                url = urlsplit(value)
+                asset_host = url.hostname
+                if asset_host:
+                    try:
+                        asset_host = ipaddress.ip_address(asset_host).compressed
+                    except ValueError:
+                        asset_host = asset_host.rstrip(".").encode("idna").decode("ascii").lower()
+                asset_port = url.port or (443 if url.scheme.lower() == "https" else 80)
+                matched = bool(
+                    port and asset_host == normalized_host and asset_port == port
+                    and (url.path.rstrip("/") or "/") == path
+                )
+            except (ValueError, UnicodeError):
+                matched = False
+            match_kind = "exact_url"
+        elif asset_type in {"ip_address", "hostname", "domain", "host"}:
+            try:
+                asset_host = ipaddress.ip_address(value).compressed
+            except ValueError:
+                try:
+                    asset_host = value.rstrip(".").encode("idna").decode("ascii").lower()
+                except UnicodeError:
+                    asset_host = ""
+            matched = asset_host == normalized_host
+        else:
+            matched = False
+        if not matched:
+            return None
+        return {
+            "asset_id": str(asset.get("asset_id") or ""),
+            "asset_type": asset_type,
+            "canonical_value": value,
+            "display_name": asset.get("display_name"),
+            "observation_count": int(item.get("observation_count") or 0),
+            "match_kind": match_kind,
+        }
+
+    records = [
+        record for item in (assets or [])
+        if isinstance(item, dict)
+        for record in [candidate_record(item)]
+        if record is not None and record["asset_id"]
+    ]
+    exact_urls = [item for item in records if item["match_kind"] == "exact_url"]
+    matches = exact_urls or records
+    matches.sort(key=lambda item: (
+        str(item["asset_type"]), str(item["canonical_value"]), str(item["asset_id"])
+    ))
+    if len(matches) == 1:
+        return {
+            "status": "resolved", "match_kind": matches[0]["match_kind"],
+            "asset": matches[0], "candidates": matches, "target_binding": False,
+        }
+    if matches:
+        return {
+            "status": "ambiguous",
+            "reason": "Multiple engagement assets match; operator selection is required.",
+            "candidates": matches, "target_binding": False,
+        }
+    return {
+        "status": "not_in_inventory",
+        "reason": "No engagement asset has an exact matching host identity.",
+        "candidates": [], "target_binding": False,
+    }
 
 
 def build_engagement_follow_up_plan(
@@ -16,6 +116,7 @@ def build_engagement_follow_up_plan(
     recommendations: list[dict[str, object]],
     cwe_correlations: list[dict[str, object]] | None = None,
     cwe_hypotheses: list[dict[str, object]] | None = None,
+    assets: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     """Correlate source-specific recommendations with canonical engagement gaps.
 
@@ -176,6 +277,12 @@ def build_engagement_follow_up_plan(
                 engagement=engagement,
                 cwe_action={"domains": domains},
             ),
+            "asset_resolution": _resolve_cwe_asset_context(asset_key, assets),
+            "scope_context": {
+                "mode": engagement.get("scope_mode"),
+                "checked_during_read_only_planning": False,
+                "rechecked_by_normal_task_lifecycle": True,
+            },
             "contradictory_evidence_refs": contradictions,
             "missing_evidence": list(dict.fromkeys(missing)), "priority": priority,
             "next_action": next_action, "confirmation_status": "not_confirmed",

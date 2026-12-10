@@ -3880,6 +3880,17 @@ def test_engagement_cwe_correlations_are_asset_scoped_and_never_validate() -> No
         ).json()["findings"]
     )
 
+    registered_asset = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/assets",
+        json={
+            "asset_type": "ip_address",
+            "value": "192.0.2.160",
+            "display_name": "API host",
+            "source": "manual",
+        },
+    )
+    assert registered_asset.status_code == 200
+
     follow_up = client.get(
         f"/v1/engagements/{engagement.engagement_id}/follow-up-plan"
     )
@@ -3888,6 +3899,10 @@ def test_engagement_cwe_correlations_are_asset_scoped_and_never_validate() -> No
     assert cwe_action["cwe_id"] == "CWE-89"
     assert cwe_action["independent_source_count"] == 2
     assert cwe_action["confirmation_status"] == "not_confirmed"
+    assert cwe_action["asset_resolution"]["status"] == "resolved"
+    assert cwe_action["asset_resolution"]["asset"]["canonical_value"] == "192.0.2.160"
+    assert cwe_action["asset_resolution"]["target_binding"] is False
+    assert cwe_action["scope_context"]["rechecked_by_normal_task_lifecycle"] is True
     assert [
         item["operation_id"] for item in cwe_action["operation_candidates"]
     ] == ["vulnerability.finding_review"]

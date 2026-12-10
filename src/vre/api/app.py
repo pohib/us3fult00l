@@ -1025,6 +1025,13 @@ def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
         engagement=engagement.model_dump(mode="json"), gaps=gaps,
         recommendations=source_recommendations, cwe_correlations=cwe_correlations,
         cwe_hypotheses=cwe_hypotheses,
+        assets=[
+            {
+                **item,
+                "asset": item["asset"].model_dump(mode="json"),
+            }
+            for item in list_assets(engagement_id)
+        ],
     )
 
 
