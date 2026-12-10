@@ -3822,3 +3822,60 @@ def test_sbom_import_persists_document_to_component_membership_without_image_dig
         "declared_sbom_membership"
     )
     assert relationship["evidence_json"]["inference"] is False
+
+
+def test_engagement_cwe_correlations_are_asset_scoped_and_never_validate() -> None:
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import create_engagement, create_project, save_report
+
+    project = create_project("Cross-source CWE correlation")
+    engagement = create_engagement(
+        project.project_id, "Multi-source assessment", scope_mode="unscoped"
+    )
+    save_report(ResearchReport(
+        parser="nuclei_json",
+        engagement_id=engagement.engagement_id,
+        services=[],
+        findings=[Finding(
+            source="nuclei_json",
+            finding_id="nuclei-sqli-1",
+            title="SQL injection detected",
+            host="192.0.2.160",
+            port=443,
+            matched_at="https://192.0.2.160:443/api/items",
+        )],
+    ))
+    save_report(ResearchReport(
+        parser="burp_xml",
+        engagement_id=engagement.engagement_id,
+        services=[],
+        findings=[Finding(
+            source="burp_xml",
+            finding_id="burp-sqli-1",
+            title="SQL injection in parameter",
+            host="192.0.2.160",
+            port=443,
+            matched_at="https://192.0.2.160/api/items",
+        )],
+    ))
+
+    response = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/cwe-correlations"
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["correlations"]) == 1
+    correlation = payload["correlations"][0]
+    assert correlation["cwe_id"] == "CWE-89"
+    assert correlation["asset_key"] == "192.0.2.160:443/api/items"
+    assert correlation["sources"] == ["burp", "nuclei"]
+    assert correlation["independent_source_count"] == 2
+    assert correlation["independently_corroborated"] is True
+    assert "never confirms" in payload["confirmation_policy"]
+    assert all(
+        item["status"] == "new"
+        for item in client.get(
+            f"/v1/engagements/{engagement.engagement_id}/findings"
+        ).json()["findings"]
+    )
