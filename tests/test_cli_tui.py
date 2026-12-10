@@ -2360,7 +2360,8 @@ def test_textual_nmap_task_is_created_without_extra_confirmation_and_uses_scope_
             prepare_button = app.query_one("#tools-nmap-prepare", Button)
             assert prepare_button.disabled is False
             app.query_one("#tools-target", Input).value = "192.0.2.10"
-            app.query_one("#tools-nmap-profile", Select).value = "top_udp"
+            app.query_one("#tools-nmap-profile", Select).value = "nse"
+            app.query_one("#tools-nmap-scripts", Input).value = "http-title,safe"
             app.query_one("#tools-actor", Input).value = "operator"
             prepare_button.scroll_visible(animate=False)
             await pilot.pause()
@@ -2369,7 +2370,10 @@ def test_textual_nmap_task_is_created_without_extra_confirmation_and_uses_scope_
             assert len(created) == 1
             assert created[0]["action"] is ScopeAction.ACTIVE_SCANNING
             assert created[0]["target"] == "192.0.2.10"
-            assert created[0]["input_data"] == {"profile": "top_udp"}
+            assert created[0]["input_data"] == {
+                "profile": "nse",
+                "scripts": "http-title,safe",
+            }
             assert created[0]["engagement_id"] == "nmap-engagement"
             assert "blocked" in app.notice.lower()
 

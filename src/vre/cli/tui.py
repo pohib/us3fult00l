@@ -530,6 +530,7 @@ _RU = {
     "Full TCP · all 65,535 ports": "Полный TCP · все 65 535 портов",
     "OS detection · TCP fingerprint": "Определение ОС · TCP fingerprint",
     "NSE · default and safe scripts": "NSE · скрипты default и safe",
+    "NSE script selector (comma-separated)": "Список NSE-скриптов (через запятую)",
     "Top UDP · 100 common ports": "Основные UDP · 100 распространённых портов",
     "Target IP address": "IP-адрес цели", "Operator": "Оператор",
     "Create Nmap Task": "Создать задачу Nmap",
@@ -3028,6 +3029,15 @@ class OperatorWorkspaceApp(App[None]):
                         allow_blank=False,
                         id="tools-nmap-profile",
                     )
+                    yield Label(
+                        self._tr("NSE script selector (comma-separated)"),
+                        id="tools-nmap-scripts-label",
+                    )
+                    yield Input(
+                        value="default,safe",
+                        placeholder=self._tr("NSE script selector (comma-separated)"),
+                        id="tools-nmap-scripts",
+                    )
                     yield Input(placeholder=self._tr("Target IP address"), id="tools-target")
                     yield Input(
                         value="operator", placeholder=self._tr("Operator"), id="tools-actor"
@@ -4355,6 +4365,7 @@ class OperatorWorkspaceApp(App[None]):
         actor = self.query_one("#tools-actor", Input).value.strip()
         third_party = self.query_one("#tools-third-party", Select).value
         profile = str(self.query_one("#tools-nmap-profile", Select).value)
+        scripts = self.query_one("#tools-nmap-scripts", Input).value.strip()
         if not target or not actor:
             self._set_notice(self._tr("Target IP and operator are required."))
             return
@@ -4367,8 +4378,14 @@ class OperatorWorkspaceApp(App[None]):
 
             adapter = NmapAdapter()
             normalized_target = adapter.normalize_target(target)
+            task_input = {"profile": profile}
+            command_options = {"profile": profile}
+            if profile == "nse":
+                scripts = scripts or "default,safe"
+                task_input["scripts"] = scripts
+                command_options["scripts"] = scripts
             adapter.build_command(
-                target=normalized_target, options={"profile": profile}
+                target=normalized_target, options=command_options
             )
             task = create_task(
                 engagement_id=engagement.engagement_id,
@@ -4378,7 +4395,7 @@ class OperatorWorkspaceApp(App[None]):
                 tool_id="nmap",
                 idempotency_key=str(uuid4()),
                 created_by=actor,
-                input_data={"profile": profile},
+                input_data=task_input,
                 third_party={
                     "unknown": None, "true": True, "false": False
                 }[str(third_party)],
@@ -5433,6 +5450,7 @@ class OperatorWorkspaceApp(App[None]):
             "planner-review-confirm": "Type REVIEW to append an immutable review",
             "tools-search": "Search tool, ID, domain, action or platform",
             "tools-target": "Target IP address",
+            "tools-nmap-scripts": "NSE script selector (comma-separated)",
             "tools-actor": "Operator",
         }.items():
             self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)

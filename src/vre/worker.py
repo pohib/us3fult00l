@@ -380,19 +380,17 @@ class TaskWorker:
                 attempt=task.attempt,
             )
         else:
-            result = await service.run_discovery_profile(
-                engagement_id=task.engagement_id,
-                target=task.target,
-                profile=profile,
-                third_party=third_party,
-                scripts=(
-                    task.input.get("scripts", "default,safe")
-                    if profile == "nse"
-                    else None
-                ),
-                task_id=task.task_id,
-                attempt=task.attempt,
-            )
+            profile_kwargs = {
+                "engagement_id": task.engagement_id,
+                "target": task.target,
+                "profile": profile,
+                "third_party": third_party,
+                "task_id": task.task_id,
+                "attempt": task.attempt,
+            }
+            if profile == "nse":
+                profile_kwargs["scripts"] = task.input.get("scripts", "default,safe")
+            result = await service.run_discovery_profile(**profile_kwargs)
 
         process = result.process
         await asyncio.to_thread(
