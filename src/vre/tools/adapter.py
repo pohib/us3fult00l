@@ -270,7 +270,11 @@ class SubprocessExecutor:
         kwargs: dict[str, object] = {
             "cwd": command.cwd,
             "env": {**os.environ, **command.environment},
-            "stdin": asyncio.subprocess.PIPE if command.stdin_data is not None else asyncio.subprocess.DEVNULL,
+            "stdin": (
+                asyncio.subprocess.PIPE
+                if command.stdin_data is not None
+                else asyncio.subprocess.DEVNULL
+            ),
             "stdout": asyncio.subprocess.PIPE,
             "stderr": asyncio.subprocess.PIPE,
         }

@@ -91,8 +91,8 @@ def test_httpx_target_normalization_and_hostname_pinning() -> None:
     assert "-no-stdin" not in command.args
     assert "-ip" in command.args
     assert command.stdin_data == (
-        b'{"target":"https://example.test/","ip":"192.0.2.20"}\\n'
-        b'{"target":"https://example.test/","ip":"2001:db8::20"}\\n'
+        b'{"target":"https://example.test/","ip":"192.0.2.20"}\n'
+        b'{"target":"https://example.test/","ip":"2001:db8::20"}\n'
     )
     for target in (
         "https://192.0.2.20/path", "https://user@192.0.2.20",
@@ -126,8 +126,8 @@ def test_httpx_parser_discards_other_origins_and_rejects_malformed_jsonl() -> No
     process = ProcessResult(
         exit_code=0,
         stdout=(
-            json.dumps({"url": "https://192.0.2.20/", "status_code": 200}) + "\\n"
-            + json.dumps({"url": "https://192.0.2.21/", "status_code": 200}) + "\\n"
+            json.dumps({"url": "https://192.0.2.20/", "status_code": 200}) + "\n"
+            + json.dumps({"url": "https://192.0.2.21/", "status_code": 200}) + "\n"
         ).encode(),
         stderr=b"",
         started_at=now,
@@ -140,8 +140,12 @@ def test_httpx_parser_discards_other_origins_and_rejects_malformed_jsonl() -> No
     hostname_output = ProcessResult(
         exit_code=0,
         stdout=(
-            json.dumps({"url": "https://example.test/", "host_ip": "192.0.2.20", "status_code": 200}) + "\\n"
-            + json.dumps({"url": "https://example.test/", "host_ip": "127.0.0.1", "status_code": 200}) + "\\n"
+            json.dumps(
+                {"url": "https://example.test/", "host_ip": "192.0.2.20", "status_code": 200}
+            ) + "\n"
+            + json.dumps(
+                {"url": "https://example.test/", "host_ip": "127.0.0.1", "status_code": 200}
+            ) + "\n"
         ).encode(),
         stderr=b"",
         started_at=now,
@@ -154,7 +158,7 @@ def test_httpx_parser_discards_other_origins_and_rejects_malformed_jsonl() -> No
     )
     assert len(pinned) == 1
     assert pinned[0].host_ip == "192.0.2.20"
-    malformed = process.model_copy(update={"stdout": b"{broken}\\n"})
+    malformed = process.model_copy(update={"stdout": b"{broken}\n"})
     with pytest.raises(ValueError, match="Invalid HTTPX JSONL"):
         adapter.parse_output(malformed, target="https://192.0.2.20")
 

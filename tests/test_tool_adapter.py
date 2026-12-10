@@ -75,13 +75,13 @@ def test_executor_passes_explicit_bounded_stdin_without_shell() -> None:
         executable=sys.executable,
         args=("-c", "import sys; print(sys.stdin.read(), end='')"),
         target="127.0.0.1",
-        stdin_data=b"pinned-target\\n",
+        stdin_data=b"pinned-target\n",
     )
     result = asyncio.run(
         SubprocessExecutor(AllowGate()).execute(command, context=make_context())
     )
     assert result.exit_code == 0
-    assert result.stdout == b"pinned-target\\n"
+    assert result.stdout == b"pinned-target\n"
 
 
 def test_executor_refuses_to_start_without_scope_permit() -> None:

@@ -74,7 +74,9 @@ class HttpxAdapter:
         hostname = parsed.hostname
         try:
             address = ipaddress.ip_address(hostname)
-            normalized_host = f"[{address.compressed}]" if address.version == 6 else address.compressed
+            normalized_host = (
+                f"[{address.compressed}]" if address.version == 6 else address.compressed
+            )
         except ValueError:
             if "%" in hostname or ":" in hostname:
                 raise ValueError("HTTPX target hostname is invalid.") from None
@@ -93,7 +95,7 @@ class HttpxAdapter:
                     for label in labels
                 )
             ):
-                raise ValueError("HTTPX target hostname is invalid.")
+                raise ValueError("HTTPX target hostname is invalid.") from None
             normalized_host = ascii_hostname
         try:
             port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
@@ -136,11 +138,18 @@ class HttpxAdapter:
                 try:
                     addresses.append(str(ipaddress.ip_address(item)))
                 except ValueError as exc:
-                    raise ValueError("HTTPX pinned targets must contain only IP addresses.") from exc
+                    raise ValueError(
+                        "HTTPX pinned targets must contain only IP addresses."
+                    ) from exc
             if len(set(addresses)) != len(addresses):
                 raise ValueError("HTTPX pinned target addresses must be unique.")
             stdin_data = b"".join(
-                (json.dumps({"target": normalized, "ip": address}, separators=(",", ":")) + "\n").encode("utf-8")
+                (
+                    json.dumps(
+                        {"target": normalized, "ip": address},
+                        separators=(",", ":"),
+                    ) + "\n"
+                ).encode("utf-8")
                 for address in addresses
             )
             if len(stdin_data) > 65536:
@@ -196,8 +205,14 @@ class HttpxAdapter:
                 raise ValueError(f"HTTPX JSONL line {line_number} is not an object.")
             observed_url = item.get("url") or item.get("input")
             status = item.get("status_code")
-            if not isinstance(observed_url, str) or not isinstance(status, int) or isinstance(status, bool):
-                raise ValueError(f"HTTPX JSONL line {line_number} is missing URL or status_code.")
+            if (
+                not isinstance(observed_url, str)
+                or not isinstance(status, int)
+                or isinstance(status, bool)
+            ):
+                raise ValueError(
+                    f"HTTPX JSONL line {line_number} is missing URL or status_code."
+                )
             try:
                 parsed = urlsplit(observed_url)
                 observed_port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
