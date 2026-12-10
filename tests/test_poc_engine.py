@@ -21,7 +21,8 @@ def test_python_poc_validation_parses_without_executing_source() -> None:
         language="python", title="Diagnostic check", purpose="Check a narrow condition",
     )
     assert result.status == "passed"
-    assert next(item for item in result.checks if item.check_id == "python_syntax").status == "passed"
+    syntax = next(item for item in result.checks if item.check_id == "python_syntax")
+    assert syntax.status == "passed"
 
 
 def test_python_syntax_error_is_reported_as_failed() -> None:

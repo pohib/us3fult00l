@@ -973,8 +973,13 @@ def run(argv: Sequence[str] | None = None) -> None:
         return
     if args.command == "poc":
         from vre.poc_engine import (
-            add_poc_revision, create_poc, get_poc, list_poc_revisions,
-            list_poc_validations, list_pocs, validate_poc,
+            add_poc_revision,
+            create_poc,
+            get_poc,
+            list_poc_revisions,
+            list_poc_validations,
+            list_pocs,
+            validate_poc,
         )
 
         def emit_poc(value: object, as_json: bool) -> None:

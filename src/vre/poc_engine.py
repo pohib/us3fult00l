@@ -7,8 +7,13 @@ from typing import Any
 from uuid import uuid4
 
 from vre.core.poc import (
-    MAX_POC_SOURCE_CHARS, PoCOrigin, PoCRecord, PoCRevisionRecord,
-    PoCValidationRecord, source_sha256, validate_poc_source,
+    MAX_POC_SOURCE_CHARS,
+    PoCOrigin,
+    PoCRecord,
+    PoCRevisionRecord,
+    PoCValidationRecord,
+    source_sha256,
+    validate_poc_source,
 )
 from vre.storage import _connect, _json_load, get_engagement, get_engagement_findings
 

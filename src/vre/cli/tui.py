@@ -1608,6 +1608,10 @@ class OperatorWorkspaceApp(App[None]):
             diff_kubernetes_workload_templates,
         )
         from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
+        from vre.poc_engine import (
+            add_poc_revision, create_poc, get_poc, get_poc_revision,
+            list_poc_revisions, list_pocs, validate_poc,
+        )
         from vre.storage import (
             add_asset_observation,
             add_asset_relationship,
@@ -1657,10 +1661,6 @@ class OperatorWorkspaceApp(App[None]):
             update_finding_status,
             update_project,
             update_recommendation_status,
-        )
-        from vre.poc_engine import (
-            add_poc_revision, create_poc, get_poc, get_poc_revision,
-            list_poc_revisions, list_pocs, validate_poc,
         )
         from vre.tools.registry import create_default_tool_registry
 
@@ -2197,10 +2197,20 @@ class OperatorWorkspaceApp(App[None]):
                              ("Other", "other")],
                             value="python", allow_blank=False, id="poc-language",
                         )
-                    yield Input(value="operator", placeholder=self._tr("Author"), id="poc-author")
-                    yield Input(placeholder=self._tr("CVE identifiers (comma-separated)"), id="poc-cves")
-                    yield Input(placeholder=self._tr("CWE identifiers (comma-separated)"), id="poc-cwes")
-                    yield Input(placeholder=self._tr("Finding ID (optional)"), id="poc-finding")
+                    yield Input(
+                        value="operator", placeholder=self._tr("Author"), id="poc-author"
+                    )
+                    yield Input(
+                        placeholder=self._tr("CVE identifiers (comma-separated)"),
+                        id="poc-cves",
+                    )
+                    yield Input(
+                        placeholder=self._tr("CWE identifiers (comma-separated)"),
+                        id="poc-cwes",
+                    )
+                    yield Input(
+                        placeholder=self._tr("Finding ID (optional)"), id="poc-finding"
+                    )
                     yield TextArea(id="poc-source", soft_wrap=True)
                     with Horizontal(classes="workflow-actions"):
                         yield Button(self._tr("Create PoC"), id="poc-create", variant="primary")
