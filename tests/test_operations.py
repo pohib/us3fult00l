@@ -86,7 +86,7 @@ def test_missing_kubernetes_sources_create_parallel_backward_branches() -> None:
     assert all(item["automatic_execution"] is False for item in branches)
 
 
-def test_operation_plan_rejects_wrong_entry_point_and_impact_profile() -> None:
+def test_operation_plan_checks_entry_point_without_impact_profile_gate() -> None:
     plan = build_operation_plan(
         engagement={
             "engagement_id": "engagement-3",
@@ -110,8 +110,8 @@ def test_operation_plan_rejects_wrong_entry_point_and_impact_profile() -> None:
         entry_point="web_url",
         inputs={"base_url": "https://example.invalid"},
     )
-    assert blocked["status"] == "impact_profile_blocked"
-    assert blocked["impact_profile_allows_action"] is False
+    assert blocked["status"] == "ready_for_analysis"
+    assert blocked["impact_profile_allows_action"] is True
 
 
 def test_operation_plan_rejects_unknown_operation() -> None:
