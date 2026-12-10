@@ -1215,6 +1215,32 @@ def test_scope_decision_does_not_turn_impact_profile_into_action_gate() -> None:
 
 
 
+def test_cwe_task_target_matches_explicit_finding_assets() -> None:
+    from vre.storage import _cwe_task_target_matches_assets
+
+    assets = [
+        "host:192.0.2.10",
+        "port:443/192.0.2.10",
+        "location:https://192.0.2.10/api/private",
+    ]
+    assert _cwe_task_target_matches_assets(
+        "https://192.0.2.10/api/private", assets
+    )
+    assert _cwe_task_target_matches_assets("192.0.2.0/24", assets)
+    assert not _cwe_task_target_matches_assets(
+        "https://192.0.2.99/api/private", assets
+    )
+    assert not _cwe_task_target_matches_assets(
+        "https://192.0.2.10:8443/api/private", assets
+    )
+    assert not _cwe_task_target_matches_assets(
+        "https://192.0.2.10/api/private", []
+    )
+    assert _cwe_task_target_matches_assets(
+        "HTTPS://EXAMPLE.TEST/api", ["host:example.test"]
+    )
+
+
 def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
     from vre.core.cwe_records import CweHypothesisRecord
     from vre.core.tasks import TaskAction
@@ -1232,7 +1258,10 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
     engagement = create_engagement(
         project.project_id, "CWE mapping assessment", scope_mode="unscoped"
     )
-    finding = Finding(source="burp", title="Potential authorization weakness")
+    finding = Finding(
+        source="burp", title="Potential authorization weakness",
+        host="192.0.2.10", matched_at="https://192.0.2.10/api/private",
+    )
     save_report(
         ResearchReport(
             parser="burp_xml", engagement_id=engagement.engagement_id,
@@ -1249,6 +1278,10 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
             mapping_source="manual",
             rationale="The scanner suggests a missing authorization check.",
             confidence="low",
+            affected_assets=[
+                "host:192.0.2.10",
+                "location:https://192.0.2.10/api/private",
+            ],
             missing_evidence=["Expected principal policy", "Observed server-side decision"],
             validation_guidance=["Compare authorized and denied principals"],
             created_by="test-analyst",
@@ -1313,9 +1346,41 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
             missing_evidence=[], validation_guidance=[],
         )
 
+    wrong_asset_task = create_task(
+        engagement_id=engagement.engagement_id, task_type="evidence_capture",
+        target="https://192.0.2.99/api/private",
+        action=ScopeAction.PASSIVE_COLLECTION, tool_id="test-fixture",
+        idempotency_key="wrong-asset-cwe-evidence", created_by="test-analyst",
+    )
+    wrong_asset_artifact = save_task_artifact(
+        wrong_asset_task.task_id, name="other-host.txt", media_type="text/plain",
+        content=b"evidence from a different host", actor="test-analyst",
+    )
+    transition_task_record(
+        wrong_asset_task.task_id, TaskAction.OPERATOR_START, actor="test-analyst"
+    )
+    transition_task_record(
+        wrong_asset_task.task_id, TaskAction.DISPATCH, actor="test-worker"
+    )
+    transition_task_record(
+        wrong_asset_task.task_id, TaskAction.COMPLETE, actor="test-worker",
+        result={"evidence_capture": "completed"},
+    )
+    with pytest.raises(ValueError, match="does not match the Finding"):
+        update_cwe_hypothesis(
+            engagement.engagement_id, hypothesis.hypothesis_id,
+            status="validated", confidence="high",
+            rationale="A successful task against another host cannot validate this finding.",
+            evidence_refs=[
+                f"task-artifact:{wrong_asset_task.task_id}:"
+                f"{wrong_asset_artifact['artifact_id']}"
+            ],
+            missing_evidence=[], validation_guidance=[],
+        )
+
     task = create_task(
         engagement_id=engagement.engagement_id, task_type="evidence_capture",
-        target="https://example.invalid", action=ScopeAction.PASSIVE_COLLECTION,
+        target="https://192.0.2.10/api/private", action=ScopeAction.PASSIVE_COLLECTION,
         tool_id="test-fixture", idempotency_key="local-cwe-evidence",
         created_by="test-analyst",
     )
@@ -1341,7 +1406,7 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
 
     failed_task = create_task(
         engagement_id=engagement.engagement_id, task_type="evidence_capture",
-        target="https://example.invalid/failed", action=ScopeAction.PASSIVE_COLLECTION,
+        target="https://192.0.2.10/api/private", action=ScopeAction.PASSIVE_COLLECTION,
         tool_id="test-fixture", idempotency_key="failed-cwe-evidence",
         created_by="test-analyst",
     )

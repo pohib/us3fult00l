@@ -1361,3 +1361,17 @@ Added `vre.application.context_store` and `vre.application.context.WorkspaceCont
 - CWE hypothesis validation now requires every referenced task artifact to belong to a Task in the same engagement whose persisted lifecycle status is `succeeded`. Artifact existence and SHA-256 integrity alone are insufficient when its producing Task is still queued/running or has failed.
 - The check is performed in the same transaction that validates the CWE hypothesis and applies to both manual creation in `validated` status and later lifecycle updates.
 - Regression coverage rejects queued and failed Task artifacts, then completes a Task through the normal operator-start, dispatch, and completion transitions and verifies that its intact artifact can support validation. Cross-engagement and malformed-reference checks remain covered.
+
+## 2026-12-10 CWE evidence-to-asset binding
+
+CWE validation now checks more than artifact integrity, engagement ownership, and
+successful Task completion. Each evidence Task target must also resolve to an
+explicit asset recorded on the linked Finding. Exact host and URL-host matches
+are supported, as is an IP target contained by an explicitly supplied CIDR.
+Explicit finding ports are compared when the Task target also specifies a port.
+Relative paths and unresolvable asset references are not treated as identity
+proof. A successful Task against another host cannot validate the Finding.
+
+This remains an evidence-provenance check, not an automatic vulnerability verdict:
+the operator still supplies the validation rationale, confidence, and explicit
+lifecycle transition. The Finding lifecycle remains independent.

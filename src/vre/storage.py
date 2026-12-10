@@ -4389,12 +4389,94 @@ def list_task_events(task_id: str, *, limit: int = 200) -> list[TaskEventRecord]
     ]
 
 
+def _cwe_task_target_matches_assets(
+    task_target: str, affected_assets: list[str]
+) -> bool:
+    """Match a task target to explicit finding assets without guessing identity."""
+    target = task_target.strip()
+    if not target:
+        return False
+
+    target_network = None
+    try:
+        target_network = ipaddress.ip_network(target, strict=False)
+    except ValueError:
+        pass
+
+    parsed_target = urlsplit(target if "://" in target else f"//{target}")
+    try:
+        target_host = parsed_target.hostname
+        target_port = parsed_target.port
+    except ValueError:
+        return False
+    if not target_host and target_network is None:
+        return False
+
+    def normalized_host(value: str) -> str:
+        try:
+            return str(ipaddress.ip_address(value))
+        except ValueError:
+            return value.rstrip(".").casefold()
+
+    asset_hosts: list[tuple[str, int | None]] = []
+    for asset in affected_assets:
+        value = asset.strip()
+        if value.startswith("host:"):
+            asset_hosts.append((value[5:], None))
+        elif value.startswith("location:"):
+            location = value[len("location:"):]
+            parsed_location = urlsplit(
+                location if "://" in location else f"//{location}"
+            )
+            try:
+                if parsed_location.hostname:
+                    asset_hosts.append((parsed_location.hostname, parsed_location.port))
+            except ValueError:
+                continue
+        elif value.startswith("port:"):
+            match = re.fullmatch(r"port:(\d+)/(.+)", value)
+            if match:
+                try:
+                    port = int(match.group(1))
+                except ValueError:
+                    continue
+                asset_hosts.append((match.group(2), port))
+
+    if not asset_hosts:
+        return False
+    for asset_host, _asset_port in asset_hosts:
+        if not asset_host:
+            continue
+        try:
+            candidate_ip = ipaddress.ip_address(asset_host)
+        except ValueError:
+            candidate_ip = None
+        host_matches = (
+            candidate_ip in target_network
+            if target_network is not None and candidate_ip is not None
+            else target_host is not None
+            and normalized_host(target_host) == normalized_host(asset_host)
+        )
+        if not host_matches:
+            continue
+        expected_ports = {
+            port for host, port in asset_hosts
+            if port is not None
+            and normalized_host(host) == normalized_host(asset_host)
+        }
+        if target_port is not None and expected_ports and target_port not in expected_ports:
+            continue
+        return True
+    return False
+
+
 def _validate_cwe_evidence_refs(
     connection: _ConnectionAdapter,
     engagement_id: str,
     evidence_refs: list[str],
+    affected_assets: list[str],
 ) -> None:
-    """Require validated CWE evidence to resolve to intact artifacts in this engagement."""
+    """Require intact evidence from succeeded tasks bound to this finding's assets."""
     if not evidence_refs:
         raise ValueError("A validated CWE hypothesis requires at least one task artifact.")
     for reference in evidence_refs:
@@ -4408,7 +4490,8 @@ def _validate_cwe_evidence_refs(
         artifact = connection.execute(
             """
             SELECT artifact.task_id, artifact.engagement_id, artifact.content,
-                   artifact.sha256, artifact.size_bytes, tasks.status AS task_status
+                   artifact.sha256, artifact.size_bytes, tasks.status AS task_status,
+                   tasks.target AS task_target
             FROM task_artifacts AS artifact
             JOIN tasks ON tasks.task_id = artifact.task_id
                 AND tasks.engagement_id = artifact.engagement_id
@@ -4424,6 +4507,12 @@ def _validate_cwe_evidence_refs(
         if artifact["task_status"] != TaskStatus.SUCCEEDED.value:
             raise ValueError(
                 "Validated CWE evidence must come from a succeeded Task."
+            )
+        if not _cwe_task_target_matches_assets(
+            artifact["task_target"], affected_assets
+        ):
+            raise ValueError(
+                "Validated CWE evidence task target does not match the Finding's affected assets."
             )
         content = artifact["content"]
         if (
@@ -4477,7 +4566,8 @@ def create_cwe_hypothesis(
             raise ValueError("Finding not found in the selected engagement.")
         if record.status == "validated":
             _validate_cwe_evidence_refs(
-                connection, record.engagement_id, record.evidence_refs
+                connection, record.engagement_id, record.evidence_refs,
+                record.affected_assets,
             )
         duplicate = connection.execute(
             """
@@ -4643,8 +4733,14 @@ def update_cwe_hypothesis(
         ).fetchone()
         if current is None:
             raise ValueError("CWE hypothesis not found in the selected engagement.")
+        effective_assets = (
+            affected_assets if affected_assets is not None
+            else _json_load(current["affected_assets_json"])
+        )
         if status == "validated":
-            _validate_cwe_evidence_refs(connection, engagement_id, evidence_refs)
+            _validate_cwe_evidence_refs(
+                connection, engagement_id, evidence_refs, effective_assets
+            )
         previous = current["status"]
         connection.execute(
             """
