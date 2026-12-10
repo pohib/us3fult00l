@@ -610,7 +610,7 @@ def test_tool_catalog_prepares_scope_gated_nmap_task() -> None:
     assert any("Operator start is required in Task Manager" in line for line in output)
 
 
-@pytest.mark.parametrize("target", ["not-an-ip"])
+@pytest.mark.parametrize("target", ["bad..hostname"])
 def test_tool_catalog_rejects_unsupported_nmap_quick_tcp_targets(target: str) -> None:
     from vre.storage import list_tasks
 

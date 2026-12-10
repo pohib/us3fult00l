@@ -505,7 +505,7 @@ def test_worker_poll_loop_drains_active_task_after_stop_signal(monkeypatch) -> N
     assert len(list_task_artifacts(task.task_id)) == 3
 
 
-def test_worker_blocks_hostname_target_until_dns_scope_binding_exists() -> None:
+def test_worker_blocks_hostname_target_when_dns_resolution_fails(monkeypatch) -> None:
     project = create_project("Hostname scope boundary")
     engagement = create_engagement(
         project.project_id,
@@ -525,6 +525,12 @@ def test_worker_blocks_hostname_target_until_dns_scope_binding_exists() -> None:
         input_data={"profile": "quick_tcp"},
         third_party=False,
     )
+    import socket
+
+    def fail_resolution(*_args, **_kwargs):
+        raise socket.gaierror("simulated DNS lookup failure")
+
+    monkeypatch.setattr("vre.tools.execution.socket.getaddrinfo", fail_resolution)
     worker = TaskWorker(WorkerConfig(worker_id="worker-hostname-boundary"))
 
     assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
@@ -532,7 +538,7 @@ def test_worker_blocks_hostname_target_until_dns_scope_binding_exists() -> None:
     blocked = get_task(task.task_id)
     assert blocked is not None
     assert blocked.status is TaskStatus.BLOCKED
-    assert "literal IP address" in (blocked.error or "")
+    assert "Could not resolve Nmap target hostname" in (blocked.error or "")
     assert list_task_artifacts(task.task_id) == []
 
 

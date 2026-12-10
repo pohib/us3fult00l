@@ -137,14 +137,6 @@ class NmapExecutionService:
             is_hostname = False
         except ValueError:
             is_hostname = True
-        availability = await self._adapter.detect()
-        if not availability.available or availability.executable_path is None:
-            raise ToolUnavailable(availability.reason)
-        if availability.version is None or availability.version_supported is False:
-            raise ToolUnavailable(
-                "Nmap version could not be verified or is below the supported minimum: "
-                + availability.reason
-            )
         effective_task_id = task_id or str(uuid4())
         protocol = "udp" if profile == "top_udp" else "tcp"
         request = ScopeRequest(
@@ -194,6 +186,15 @@ class NmapExecutionService:
                     "Nmap target hostname resolved to more than 256 IP addresses."
                 )
             resolved_targets = tuple(sorted(addresses))
+
+        availability = await self._adapter.detect()
+        if not availability.available or availability.executable_path is None:
+            raise ToolUnavailable(availability.reason)
+        if availability.version is None or availability.version_supported is False:
+            raise ToolUnavailable(
+                "Nmap version could not be verified or is below the supported minimum: "
+                + availability.reason
+            )
 
         command = self._adapter.build_command(
             target=normalized_target,
