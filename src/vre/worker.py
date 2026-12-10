@@ -370,11 +370,13 @@ class TaskWorker:
                 content=result.process.stderr,
                 actor=self.config.worker_id,
             )
-        if result.resolved_targets:
+        resolved_targets = getattr(result, "resolved_targets", ())
+        if resolved_targets:
+            preflight_decisions = getattr(result, "preflight_decisions", ())
             resolution_artifact = json.dumps(
                 {
                     "requested_target": task.target,
-                    "resolved_addresses": list(result.resolved_targets),
+                    "resolved_addresses": list(resolved_targets),
                     "scope_decisions": [
                         {
                             "target": item.target,
@@ -382,7 +384,7 @@ class TaskWorker:
                             "decision_id": item.decision_id,
                             "policy_version": item.policy_version,
                         }
-                        for item in result.preflight_decisions
+                        for item in preflight_decisions
                     ],
                 },
                 ensure_ascii=False,
@@ -400,7 +402,7 @@ class TaskWorker:
             [
                 {
                     "url": item.url,
-                    "host_ip": item.host_ip,
+                    "host_ip": getattr(item, "host_ip", None),
                     "status_code": item.status_code,
                     "title": item.title,
                     "webserver": item.webserver,
@@ -442,7 +444,7 @@ class TaskWorker:
                 confidence="unverified",
                 details={
                     "status_code": observation.status_code,
-                    "host_ip": observation.host_ip,
+                    "host_ip": getattr(observation, "host_ip", None),
                     "title": observation.title,
                     "webserver": observation.webserver,
                     "content_type": observation.content_type,
