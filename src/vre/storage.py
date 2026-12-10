@@ -4489,6 +4489,10 @@ def _validate_cwe_evidence_refs(
     if finding_row is None:
         raise ValueError("CWE hypothesis Finding is not present in the selected engagement.")
     finding = Finding.model_validate(_json_load(finding_row["finding_json"]))
+    if not finding.host and not finding.matched_at:
+        raise ValueError(
+            "Validated CWE evidence requires a host or URL on the linked Finding."
+        )
     canonical_assets = affected_asset_references(finding)
     if not canonical_assets:
         raise ValueError(
