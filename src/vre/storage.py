@@ -4618,6 +4618,10 @@ def create_cwe_hypothesis(
         hypothesis = hypothesis.model_copy(update={"cwe_id": normalized_id})
     if not hypothesis.rationale.strip():
         raise ValueError("CWE mapping rationale is required.")
+    if hypothesis.status == "validated" and hypothesis.contradictory_evidence_refs:
+        raise ValueError(
+            "A CWE hypothesis with unresolved contradictory evidence cannot be validated."
+        )
     if hypothesis.status == "validated" and (
         hypothesis.confidence != "high" or not hypothesis.evidence_refs
     ):
@@ -4645,6 +4649,13 @@ def create_cwe_hypothesis(
         ).fetchone()
         if finding is None:
             raise ValueError("Finding not found in the selected engagement.")
+        if set(record.evidence_refs) & set(record.contradictory_evidence_refs):
+            raise ValueError("Supporting and contradictory CWE evidence references must be distinct.")
+        if record.contradictory_evidence_refs:
+            _validate_cwe_evidence_refs(
+                connection, record.engagement_id, record.finding_id,
+                record.contradictory_evidence_refs,
+            )
         if record.status == "validated":
             _validate_cwe_evidence_refs(
                 connection, record.engagement_id, record.finding_id,
@@ -4664,13 +4675,14 @@ def create_cwe_hypothesis(
             INSERT INTO cwe_hypotheses (
                 hypothesis_id, engagement_id, finding_id, cwe_id, cwe_name,
                 cwe_list_version, mapping_source, rationale, confidence, status,
-                evidence_refs_json, missing_evidence_json, validation_guidance_json,
-                component_context_json, domain, affected_assets_json, preconditions_json,
+                evidence_refs_json, contradictory_evidence_refs_json,
+                missing_evidence_json, validation_guidance_json, component_context_json,
+                domain, affected_assets_json, preconditions_json,
                 alternative_explanations_json, created_by, created_at, updated_at
             ) VALUES (
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                CAST(? AS JSONB), CAST(? AS JSONB), ?, CAST(? AS JSONB),
-                CAST(? AS JSONB), CAST(? AS JSONB), ?, ?, ?
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSONB), CAST(? AS JSONB),
+                CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), ?,
+                CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), ?, ?, ?
             )
             """,
             (
@@ -4678,6 +4690,7 @@ def create_cwe_hypothesis(
                 record.cwe_id, record.cwe_name, record.cwe_list_version,
                 record.mapping_source, record.rationale, record.confidence,
                 record.status, json.dumps(record.evidence_refs),
+                json.dumps(record.contradictory_evidence_refs),
                 json.dumps(record.missing_evidence), json.dumps(record.validation_guidance),
                 json.dumps([item.model_dump(mode="json") for item in record.component_context]),
                 record.domain, json.dumps(record.affected_assets), json.dumps(record.preconditions),
@@ -4727,6 +4740,7 @@ def get_engagement_cwe_hypotheses(
             cwe_list_version=row["cwe_list_version"], mapping_source=row["mapping_source"],
             rationale=row["rationale"], confidence=row["confidence"], status=row["status"],
             evidence_refs=_json_load(row["evidence_refs_json"]),
+            contradictory_evidence_refs=_json_load(row["contradictory_evidence_refs_json"]),
             missing_evidence=_json_load(row["missing_evidence_json"]),
             validation_guidance=_json_load(row["validation_guidance_json"]),
             component_context=[
@@ -4762,6 +4776,7 @@ def update_cwe_hypothesis(
     affected_assets: list[str] | None = None,
     preconditions: list[str] | None = None,
     alternative_explanations: list[str] | None = None,
+    contradictory_evidence_refs: list[str] | None = None,
     actor: str = "operator",
     note: str | None = None,
 ) -> CweHypothesisRecord:
@@ -4789,6 +4804,10 @@ def update_cwe_hypothesis(
     }
     if domain is not None and domain not in allowed_domains:
         raise ValueError("Unsupported CWE assessment domain.")
+    if status == "validated" and contradictory_evidence_refs:
+        raise ValueError(
+            "A CWE hypothesis with unresolved contradictory evidence cannot be validated."
+        )
     if status == "validated" and (confidence != "high" or not evidence_refs):
         raise ValueError(
             "A validated CWE hypothesis requires high confidence and at least one "
@@ -4819,16 +4838,35 @@ def update_cwe_hypothesis(
                 connection, engagement_id, current["finding_id"], evidence_refs
             )
         previous = current["status"]
+        previous_contradictory_refs = _json_load(current["contradictory_evidence_refs_json"])
+        next_contradictory_refs = (
+            contradictory_evidence_refs
+            if contradictory_evidence_refs is not None
+            else previous_contradictory_refs
+        )
+        if set(evidence_refs) & set(next_contradictory_refs):
+            raise ValueError("Supporting and contradictory CWE evidence references must be distinct.")
+        if next_contradictory_refs:
+            _validate_cwe_evidence_refs(
+                connection, engagement_id, current["finding_id"], next_contradictory_refs
+            )
+        contradictory_refs_changed = next_contradictory_refs != previous_contradictory_refs
+        if contradictory_refs_changed and not normalized_note:
+            raise ValueError(
+                "A non-empty audit note is required when contradictory evidence references change."
+            )
         connection.execute(
             """
             UPDATE cwe_hypotheses SET status = ?, confidence = ?, rationale = ?,
-                evidence_refs_json = ?, missing_evidence_json = ?,
+                evidence_refs_json = ?, contradictory_evidence_refs_json = ?,
+                missing_evidence_json = ?,
                 validation_guidance_json = ?, domain = ?, affected_assets_json = ?,
                 preconditions_json = ?, alternative_explanations_json = ?, updated_at = ?
             WHERE engagement_id = ? AND hypothesis_id = ?
             """,
             (
                 status, confidence, rationale, json.dumps(evidence_refs),
+                json.dumps(next_contradictory_refs),
                 json.dumps(missing_evidence), json.dumps(validation_guidance),
                 domain if domain is not None else current["domain"],
                 json.dumps(
@@ -4854,6 +4892,18 @@ def update_cwe_hypothesis(
                 ) VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (hypothesis_id, previous, status, normalized_actor, normalized_note, now),
+            )
+        if contradictory_refs_changed:
+            connection.execute(
+                """
+                INSERT INTO cwe_hypothesis_events (
+                    hypothesis_id, from_status, to_status, actor, note, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    hypothesis_id, status, status, normalized_actor,
+                    normalized_note, now,
+                ),
             )
     return next(
         item for item in get_engagement_cwe_hypotheses(engagement_id)

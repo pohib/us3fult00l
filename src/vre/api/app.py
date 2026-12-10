@@ -1923,6 +1923,7 @@ def update_engagement_cwe_hypothesis_endpoint(
             confidence=request.confidence,
             rationale=request.rationale,
             evidence_refs=request.evidence_refs,
+            contradictory_evidence_refs=request.contradictory_evidence_refs,
             missing_evidence=request.missing_evidence,
             validation_guidance=request.validation_guidance,
             domain=request.domain,

@@ -41,6 +41,7 @@ class CweHypothesisRecord(BaseModel):
     confidence: CweConfidence = "low"
     status: CweHypothesisStatus = "proposed"
     evidence_refs: list[str] = Field(default_factory=list, max_length=100)
+    contradictory_evidence_refs: list[str] = Field(default_factory=list, max_length=100)
     missing_evidence: list[str] = Field(default_factory=list, max_length=100)
     validation_guidance: list[str] = Field(default_factory=list, max_length=100)
     component_context: list[CweComponentContext] = Field(default_factory=list, max_length=20)

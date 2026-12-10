@@ -265,6 +265,7 @@ class CweHypothesisCreateRequest(BaseModel):
         "proposed", "needs_evidence", "validated", "rejected", "superseded"
     ] = "proposed"
     evidence_refs: list[str] = Field(default_factory=list, max_length=100)
+    contradictory_evidence_refs: list[str] | None = Field(default=None, max_length=100)
     missing_evidence: list[str] = Field(default_factory=list, max_length=100)
     validation_guidance: list[str] = Field(default_factory=list, max_length=100)
     domain: Literal[

@@ -1146,13 +1146,33 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
         content=b"role A denied; role B allowed", actor="api-analyst",
     )
     evidence_ref = f"task-artifact:{task.task_id}:{artifact['artifact_id']}"
+    contradictory_artifact = save_task_artifact(
+        task.task_id, name="counter-evidence.txt", media_type="text/plain",
+        content=b"Gateway policy may deny the observed request", actor="api-analyst",
+    )
+    contradictory_ref = (
+        f"task-artifact:{task.task_id}:{contradictory_artifact['artifact_id']}"
+    )
     transition_task_record(task.task_id, TaskAction.OPERATOR_START, actor="api-analyst")
     transition_task_record(task.task_id, TaskAction.DISPATCH, actor="api-worker")
     transition_task_record(
         task.task_id, TaskAction.COMPLETE, actor="api-worker",
         result={"evidence_capture": "completed"},
     )
-    updated = client.put(
+    counter_recorded = client.put(
+        f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses/"
+        f"{hypothesis['hypothesis_id']}",
+        json={
+            "status": "needs_evidence",
+            "confidence": "medium",
+            "rationale": "A gateway policy may explain the apparent authorization result.",
+            "contradictory_evidence_refs": [contradictory_ref],
+            "note": "Attached counter-evidence for analyst review.",
+            "actor": "api-analyst",
+        },
+    )
+    assert counter_recorded.status_code == 200
+    blocked_by_counter_evidence = client.put(
         f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses/"
         f"{hypothesis['hypothesis_id']}",
         json={
@@ -1160,6 +1180,23 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
             "confidence": "high",
             "rationale": "Controlled principal/action matrix confirms policy mismatch.",
             "evidence_refs": [evidence_ref],
+            "contradictory_evidence_refs": [contradictory_ref],
+            "note": "Counter-evidence remains unresolved.",
+        },
+    )
+    assert blocked_by_counter_evidence.status_code == 409
+    assert "contradictory evidence" in blocked_by_counter_evidence.json()["detail"]
+
+    updated = client.put(
+        f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses/"
+        f"{hypothesis['hypothesis_id']}",
+        json={
+            "status": "validated",
+            "confidence": "high",
+            "rationale": "The gateway rule was checked and does not apply to this route; controlled principal/action matrix confirms the mismatch.",
+            "evidence_refs": [evidence_ref],
+            "contradictory_evidence_refs": [],
+            "note": "Reviewed gateway counter-evidence; it does not apply to the affected route.",
             "domain": "web_api",
             "affected_assets": ["host:192.0.2.140", "location:/api/private"],
             "preconditions": ["Compare allowed and denied principals."],
@@ -1169,6 +1206,7 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
     )
     assert updated.status_code == 200
     assert updated.json()["status"] == "validated"
+    assert updated.json()["contradictory_evidence_refs"] == []
     assert updated.json()["domain"] == "web_api"
     assert updated.json()["affected_assets"] == [
         "host:192.0.2.140", "location:/api/private"
@@ -1210,8 +1248,13 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
     )
     assert events.status_code == 200
     assert [event["to_status"] for event in events.json()["events"]] == [
-        "proposed", "validated", "needs_evidence"
+        "proposed", "needs_evidence", "validated", "needs_evidence"
     ]
+    assert any(
+        event["from_status"] == event["to_status"] == "validated"
+        and "Reviewed gateway counter-evidence" in (event["note"] or "")
+        for event in events.json()["events"]
+    )
     assert get_engagement_findings(engagement.engagement_id)[0].status == "new"
 
 

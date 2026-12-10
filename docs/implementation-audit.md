@@ -1394,3 +1394,21 @@ to no Finding at all. Tasks may link up to 100 Findings for shared evidence
 collection. Existing Tasks without explicit Finding links remain usable for
 ordinary work, but their artifacts cannot be used to validate a CWE hypothesis
 until a new linked evidence Task is created.
+
+
+## 2026-12-10 CWE contradictory-evidence lifecycle
+
+CWE hypotheses now retain supporting and contradictory task-artifact references in
+separate fields. Both evidence classes must resolve to successful Tasks explicitly
+linked to the same canonical Finding, with matching affected assets and intact
+artifact hashes. A hypothesis with unresolved contradictory evidence cannot enter
+`validated`, even when supporting evidence is otherwise sufficient.
+
+Changing the contradictory-evidence set requires an audit note. The update is
+recorded in the append-only CWE hypothesis event stream, including same-status
+events for evidence review decisions. An analyst can resolve a contradiction by
+removing its reference with a rationale and audit note; the history preserves that
+review action. The PostgreSQL migration adds a JSONB field with an empty-array
+backfill for existing hypotheses. Cross-source correlation and automated
+contradiction discovery remain separate follow-up work; APTT does not infer that
+two unrelated observations contradict each other merely because they share a CWE.
