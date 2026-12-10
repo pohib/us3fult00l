@@ -97,6 +97,13 @@ def test_httpx_command_is_bounded_and_disables_redirects() -> None:
     assert command.args[command.args.index("-retries") + 1] == "0"
     assert command.args[command.args.index("-x") + 1] == "GET"
     assert {"-sc", "-title", "-server", "-ct", "-td", "-no-stdin"} <= set(command.args)
+    assert command.args[command.args.index("-threads") + 1] == "1"
+    assert command.args[command.args.index("-rstr") + 1] == "1048576"
+    assert command.args[command.args.index("-rsts") + 1] == "1048576"
+    assert command.environment["NO_PROXY"] == "*"
+    assert command.environment["no_proxy"] == "*"
+    assert command.environment["HTTP_PROXY"] == ""
+    assert command.environment["HTTPS_PROXY"] == ""
 
 
 def test_httpx_parser_discards_other_origins_and_rejects_malformed_jsonl() -> None:

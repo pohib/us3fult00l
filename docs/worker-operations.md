@@ -61,7 +61,7 @@ The Worker claims only `tool_id=nmap`, `tool_id=subfinder`, and `tool_id=httpx` 
 - `action=low_impact_discovery`
 - `tool_id=httpx`
 - `target` must be one absolute HTTP(S) origin with an IP-literal host, such as `https://192.0.2.10/`; paths other than `/`, credentials, query strings, and fragments are rejected.
-- The adapter binds the Scope decision to the exact protocol and port. It performs one GET probe, disables scheme fallback, redirects, retries, and stdin input, and uses a 10-second per-request timeout.
+- The adapter binds the Scope decision to the exact protocol and port. It performs one GET probe, disables scheme fallback, redirects, retries, stdin input, and inherited proxy settings; it uses one worker thread, caps response reads/saves at 1 MiB, and uses a 10-second per-request timeout.
 - Raw JSONL, stderr, and normalized JSON are retained as immutable Task artifacts. A successful response becomes an unverified URL asset observation with HTTP status, title, server, content type, technology labels, Task ID, and tool version. These are inventory observations, not vulnerability findings.
 - Hostname targets are intentionally rejected until the execution boundary can pin the resolved address and prevent DNS rebinding between Scope authorization and connection.
 

@@ -110,9 +110,22 @@ class HttpxAdapter:
                 "-ct",
                 "-td",
                 "-timeout", "10",
+                "-threads", "1",
+                "-rstr", "1048576",
+                "-rsts", "1048576",
                 "-retries", "0",
             ),
             target=normalized,
+            environment={
+                "HTTP_PROXY": "",
+                "HTTPS_PROXY": "",
+                "ALL_PROXY": "",
+                "http_proxy": "",
+                "https_proxy": "",
+                "all_proxy": "",
+                "NO_PROXY": "*",
+                "no_proxy": "*",
+            },
         )
 
     def parse_output(
