@@ -264,6 +264,237 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
 )
 
 
+
+    # Post-reconnaissance workflow operations. These are evidence-driven
+    # analysis/research steps; they do not execute exploits or alter targets.
+    CoreOperation(
+        operation_id="vulnerability.finding_review",
+        title="Vulnerability validation and research",
+        domain="vulnerability",
+        phase="vulnerability_research",
+        entry_points=("*",),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "finding_ref", "A finding or candidate-vulnerability reference.",
+            ),
+            OperationPrerequisite(
+                "evidence", "vulnerability.candidates",
+                "Provenance-bound candidate vulnerability evidence.",
+            ),
+        ),
+        expected_evidence=("vulnerability.reviewed_findings",),
+        summary="Correlate affected components, exposure, prerequisites, and validation gaps.",
+    ),
+    CoreOperation(
+        operation_id="poc.engineering_review",
+        title="PoC engineering and validation review",
+        domain="poc",
+        phase="poc_engineering",
+        entry_points=("*",),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "finding_ref", "The finding this PoC is intended to validate.",
+            ),
+            OperationPrerequisite(
+                "evidence", "vulnerability.reviewed_findings",
+                "A reviewed finding with provenance and validation context.",
+                ("vulnerability.finding_review",),
+            ),
+        ),
+        expected_evidence=("poc.source_revisions", "poc.static_validation"),
+        summary=(
+            "Plan diagnostic or exploit-PoC authoring and static validation. "
+            "This operation never executes PoC code."
+        ),
+    ),
+    CoreOperation(
+        operation_id="access.initial_access_readiness",
+        title="Initial-access readiness review",
+        domain="access",
+        phase="initial_access",
+        entry_points=("*",),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "finding_ref", "The reviewed finding and intended access path.",
+            ),
+            OperationPrerequisite(
+                "evidence", "poc.static_validation",
+                "A reviewed PoC revision with static-validation evidence.",
+                ("poc.engineering_review",),
+            ),
+        ),
+        expected_evidence=("access.readiness_assessments",),
+        summary=(
+            "Assess prerequisites, authorization gates, and evidence needed before "
+            "an operator-controlled initial-access activity."
+        ),
+    ),
+    CoreOperation(
+        operation_id="internal.environment_review",
+        title="Internal environment reconnaissance",
+        domain="internal",
+        phase="internal_reconnaissance",
+        entry_points=("*",),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "session_ref", "A verified session/access-context reference.",
+            ),
+            OperationPrerequisite(
+                "evidence", "access.session_observations",
+                "Evidence that initial access was obtained and reviewed.",
+            ),
+        ),
+        expected_evidence=("internal.host_inventory", "internal.network_inventory"),
+        summary=(
+            "Correlate host, identity, network, and reachable-resource observations "
+            "from an existing authorized access context."
+        ),
+    ),
+    CoreOperation(
+        operation_id="privilege_escalation.path_review",
+        title="Privilege-escalation path research",
+        domain="privilege",
+        phase="privilege_escalation_research",
+        entry_points=("*",),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "session_ref", "The verified session being assessed.",
+            ),
+            OperationPrerequisite(
+                "evidence", "access.session_observations",
+                "A verified access context.",
+            ),
+            OperationPrerequisite(
+                "evidence", "internal.host_inventory",
+                "Host and local security-configuration evidence.",
+                ("internal.environment_review",),
+            ),
+        ),
+        expected_evidence=("privilege.escalation_candidates",),
+        summary=(
+            "Identify and rank privilege-escalation hypotheses from collected "
+            "configuration and identity evidence; do not execute escalation."
+        ),
+    ),
+    CoreOperation(
+        operation_id="persistence.research_review",
+        title="Persistence opportunity research",
+        domain="persistence",
+        phase="persistence_research",
+        entry_points=("*",),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "host_ref", "The host or system represented by collected evidence.",
+            ),
+            OperationPrerequisite(
+                "evidence", "access.session_observations",
+                "A verified access context.",
+            ),
+            OperationPrerequisite(
+                "evidence", "internal.host_inventory",
+                "Host configuration and security-control inventory.",
+                ("internal.environment_review",),
+            ),
+        ),
+        expected_evidence=("persistence.candidates",),
+        summary=(
+            "Review persistence exposure and defensive detections from evidence. "
+            "No persistence mechanism is installed or modified."
+        ),
+    ),
+    CoreOperation(
+        operation_id="post_exploitation.evidence_review",
+        title="Post-exploitation evidence review",
+        domain="post_exploitation",
+        phase="post_exploitation_research",
+        entry_points=("*",),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "session_ref", "The verified access context under review.",
+            ),
+            OperationPrerequisite(
+                "evidence", "access.session_observations",
+                "A verified access context.",
+            ),
+            OperationPrerequisite(
+                "evidence", "internal.host_inventory",
+                "The internal environment inventory.",
+                ("internal.environment_review",),
+            ),
+        ),
+        expected_evidence=("post_exploitation.observations",),
+        summary=(
+            "Correlate collected post-access evidence and impact hypotheses without "
+            "performing destructive or data-exfiltration actions."
+        ),
+    ),
+    CoreOperation(
+        operation_id="lateral_movement.path_review",
+        title="Lateral-movement and pivot-path research",
+        domain="lateral",
+        phase="lateral_movement_research",
+        entry_points=("*",),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "network_ref", "The assessed internal network or trust boundary.",
+            ),
+            OperationPrerequisite(
+                "evidence", "internal.network_inventory",
+                "A provenance-bound internal network inventory.",
+                ("internal.environment_review",),
+            ),
+            OperationPrerequisite(
+                "evidence", "privilege.escalation_candidates",
+                "Reviewed identity and privilege-path hypotheses.",
+                ("privilege_escalation.path_review",),
+            ),
+        ),
+        expected_evidence=("lateral.movement_candidates",),
+        summary=(
+            "Map candidate trust and reachability paths for operator review; "
+            "do not pivot or authenticate to adjacent systems."
+        ),
+    ),
+    CoreOperation(
+        operation_id="cleanup.recovery_review",
+        title="Cleanup and recovery review",
+        domain="cleanup",
+        phase="cleanup_recovery",
+        entry_points=("*",),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "engagement_id", "The engagement whose activity is being closed.",
+            ),
+            OperationPrerequisite(
+                "evidence", "execution.activity_ledger",
+                "An auditable ledger of executed activities and created artifacts.",
+            ),
+        ),
+        expected_evidence=("cleanup.recovery_checklist",),
+        summary="Reconcile activity records and prepare operator-reviewed cleanup and recovery.",
+    ),
+    CoreOperation(
+        operation_id="report.evidence_synthesis",
+        title="Reporting and evidence synthesis",
+        domain="reporting",
+        phase="reporting",
+        entry_points=("*",),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "engagement_id", "The engagement to report on.",
+            ),
+            OperationPrerequisite(
+                "evidence", "engagement.evidence_index",
+                "The engagement's provenance-bound evidence index.",
+            ),
+        ),
+        expected_evidence=("report.draft", "report.evidence_traceability"),
+        summary=(
+            "Synthesize confirmed findings, unresolved hypotheses, limitations, "
+            "and remediation evidence into a traceable report."
+        ),
+    ),
+
 _OPERATION_INDEX = {item.operation_id: item for item in _OPERATIONS}
 def list_core_operations(*, domain: str | None = None) -> list[dict[str, object]]:
     """Return stable operation metadata, optionally filtered by domain."""
@@ -308,6 +539,14 @@ def build_operation_plan(
             ("network.", "target", "target"),
             ("web.", "base_url", "base_url"),
             ("source.", "source_ref", "source_ref"),
+            ("vulnerability.", "finding_ref", "finding_ref"),
+            ("poc.", "finding_ref", "finding_ref"),
+            ("access.", "session_ref", "session_ref"),
+            ("internal.", "session_ref", "session_ref"),
+            ("privilege.", "session_ref", "session_ref"),
+            ("persistence.", "host_ref", "host_ref"),
+            ("post_exploitation.", "session_ref", "session_ref"),
+            ("lateral.", "network_ref", "network_ref"),
         )
         binding = next(
             (item for item in context_bindings if key.startswith(item[0])),
