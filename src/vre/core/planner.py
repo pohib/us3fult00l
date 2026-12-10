@@ -103,34 +103,46 @@ def build_engagement_follow_up_plan(
             hypotheses_by_key.setdefault(key, []).append(hypothesis)
     cwe_actions: list[dict[str, object]] = []
     for correlation in cwe_correlations or []:
-        cwe_id, asset_key = str(correlation.get("cwe_id") or ""), str(correlation.get("asset_key") or "")
+        cwe_id = str(correlation.get("cwe_id") or "")
+        asset_key = str(correlation.get("asset_key") or "")
         finding_ids = sorted({str(v) for v in correlation.get("finding_ids", []) if v})
         sources = sorted({str(v) for v in correlation.get("sources", []) if v})
         if not cwe_id or not asset_key or not finding_ids:
             continue
         related = [h for fid in finding_ids for h in hypotheses_by_key.get((cwe_id, fid), [])
                    if h.get("status") not in {"rejected", "superseded"}]
-        contradictions = sorted({str(ref) for h in related for ref in h.get("contradictory_evidence_refs", []) if ref})
+        contradictions = sorted({
+            str(ref)
+            for hypothesis in related
+            for ref in hypothesis.get("contradictory_evidence_refs", [])
+            if ref
+        })
         missing = [str(v) for h in related for v in h.get("missing_evidence", []) if v]
         independent_count = int(correlation.get("independent_source_count") or len(sources))
         if contradictions:
             state, priority = "contradictory_evidence_review", "high"
-            next_action = ("Review and disposition contradictory evidence first; compare its target, "
-                           "preconditions, identity and provenance with supporting observations. "
-                           "Source corroboration is not validation.")
+            next_action = (
+                "Review and disposition contradictory evidence first; compare its target, "
+                "preconditions, identity and provenance with supporting observations. "
+                "Source corroboration is not validation."
+            )
             missing.insert(0, "analyst disposition of contradictory evidence")
         elif independent_count >= 2:
             state, priority = "independent_sources_correlated", "high"
-            next_action = ("Reproduce the reported weakness non-destructively on the exact affected "
-                           "asset and endpoint; preserve request/response or equivalent execution "
-                           "evidence and verify root cause and preconditions.")
+            next_action = (
+                "Reproduce the reported weakness non-destructively on the exact affected "
+                "asset and endpoint; preserve request/response or equivalent execution "
+                "evidence and verify root cause and preconditions."
+            )
             missing.extend(["reproducible root-cause evidence on the exact affected asset",
                             "verified preconditions and security impact"])
         else:
             state, priority = "single_source_follow_up", "medium"
-            next_action = ("Inspect the original scanner record, then obtain an independent source "
-                           "family or perform focused manual reproduction against the exact asset. "
-                           "Repeated output from one scanner family is not independent corroboration.")
+            next_action = (
+                "Inspect the original scanner record, then obtain an independent source "
+                "family or perform focused manual reproduction against the exact asset. "
+                "Repeated output from one scanner family is not independent corroboration."
+            )
             missing.extend(["independent evidence from a different source family",
                             "reproducible root-cause evidence on the exact affected asset"])
         material = f"{cwe_id}|{asset_key}|{'|'.join(finding_ids)}"
@@ -139,8 +151,14 @@ def build_engagement_follow_up_plan(
             "cwe_id": cwe_id, "asset_key": asset_key, "finding_ids": finding_ids,
             "source_families": sources, "independent_source_count": independent_count,
             "corroboration_state": state,
-            "related_hypotheses": [{"hypothesis_id": h.get("hypothesis_id"),
-                                   "status": h.get("status"), "confidence": h.get("confidence")} for h in related],
+            "related_hypotheses": [
+                {
+                    "hypothesis_id": hypothesis.get("hypothesis_id"),
+                    "status": hypothesis.get("status"),
+                    "confidence": hypothesis.get("confidence"),
+                }
+                for hypothesis in related
+            ],
             "contradictory_evidence_refs": contradictions,
             "missing_evidence": list(dict.fromkeys(missing)), "priority": priority,
             "next_action": next_action, "confirmation_status": "not_confirmed",
