@@ -105,14 +105,23 @@ def _resolve_cwe_asset_context(
         for relationship in relationships or []:
             if not isinstance(relationship, dict):
                 continue
-            if relationship.get("relationship_type") != "serves_application":
-                continue
+            relationship_type = relationship.get("relationship_type")
             source_id = str(relationship.get("source_asset_id") or "")
             target_id = str(relationship.get("target_asset_id") or "")
-            if selected["asset_type"] == "url" and target_id == asset_id:
-                related_id, relation_role = source_id, "serving_endpoint"
-            elif selected["asset_type"] == "ip_address" and source_id == asset_id:
-                related_id, relation_role = target_id, "served_application"
+            if relationship_type == "serves_application":
+                if selected["asset_type"] == "url" and target_id == asset_id:
+                    related_id, relation_role = source_id, "serving_endpoint"
+                elif selected["asset_type"] == "ip_address" and source_id == asset_id:
+                    related_id, relation_role = target_id, "served_application"
+                else:
+                    continue
+            elif relationship_type == "resolves_to":
+                if selected["asset_type"] == "domain" and source_id == asset_id:
+                    related_id, relation_role = target_id, "resolved_address"
+                elif selected["asset_type"] == "ip_address" and target_id == asset_id:
+                    related_id, relation_role = source_id, "resolved_domain"
+                else:
+                    continue
             else:
                 continue
             related_asset = asset_by_id.get(related_id)
@@ -123,7 +132,7 @@ def _resolve_cwe_asset_context(
                 "asset_type": related_asset.get("asset_type"),
                 "canonical_value": related_asset.get("canonical_value"),
                 "role": relation_role,
-                "relationship_type": "serves_application",
+                "relationship_type": relationship_type,
                 "confidence": relationship.get("confidence"),
                 "source": relationship.get("source"),
                 "source_ref": relationship.get("source_ref"),
