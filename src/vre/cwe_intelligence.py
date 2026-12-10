@@ -824,6 +824,11 @@ def classify_cwe_domain(cwe_id: str, source: str = "") -> str:
         return "containers"
     if any(token in source_key for token in ("firmware", "iot", "embedded")):
         return "iot_firmware"
+    if any(
+        token in source_key
+        for token in ("router", "firewall", "switch", "appliance", "network_device")
+    ):
+        return "network_appliance"
     if any(token in source_key for token in ("active_directory", "ldap", "kerberos", "ad_")):
         return "identity_ad"
     if any(token in source_key for token in ("android", "ios", "mobile", "manifest")):
@@ -894,6 +899,10 @@ def alternative_explanations_for_domain(domain: str) -> list[str]:
             "before the sensitive operation.",
             "A safe wrapper, allowlist, or runtime constraint may neutralize the "
             "suspected behavior.",
+        ],
+        "network_appliance": [
+            "The management plane may be isolated or reachable only from a trusted segment.",
+            "An upstream ACL, control plane policy, or compensating gateway may restrict access.",
         ],
         "iot_firmware": [
             "The affected interface may be disabled, isolated, or inaccessible in "

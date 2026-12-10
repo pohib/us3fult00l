@@ -94,7 +94,11 @@ def test_identity_and_mobile_weaknesses_keep_distinct_cwe_mappings() -> None:
     assert [item.cwe_id for item in password_policy] == ["CWE-521"]
     assert [item.cwe_id for item in android] == ["CWE-926"]
     assert [item.cwe_id for item in deep_link] == ["CWE-939"]
-    assert all(item.confidence == "low" for group in (password_policy, android, deep_link) for item in group)
+    assert all(
+        item.confidence == "low"
+        for group in (password_policy, android, deep_link)
+        for item in group
+    )
 
 
 def test_generic_tls_android_and_password_mentions_do_not_create_cwe_hypotheses() -> None:
@@ -220,3 +224,10 @@ def test_cwe_hypothesis_domain_is_bound_to_its_matching_finding() -> None:
 
     assert by_cwe["CWE-327"].domain == "wireless"
     assert by_cwe["CWE-295"].domain == "network"
+
+
+def test_network_appliance_domain_is_classified_from_source() -> None:
+    from vre.cwe_intelligence import classify_cwe_domain
+
+    assert classify_cwe_domain("CWE-798", "router_audit") == "network_appliance"
+    assert classify_cwe_domain("CWE-798", "firewall_inventory") == "network_appliance"

@@ -1106,6 +1106,10 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
     assert created.status_code == 200
     hypothesis = created.json()
     assert hypothesis["status"] == "proposed"
+    assert hypothesis["domain"] == "general"
+    assert hypothesis["affected_assets"] == []
+    assert hypothesis["preconditions"] == []
+    assert hypothesis["alternative_explanations"] == []
 
     rejected_validation = client.put(
         f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses/"
