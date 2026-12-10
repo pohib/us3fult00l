@@ -30,6 +30,13 @@ from vre.core.exceptions import ScanParseError
 
 _RU = {
     "Assessment workflow": "Процесс тестирования",
+    "Refresh campaign": "Обновить кампанию",
+    "Campaign operation refresh": "Пересчёт операций кампании",
+    "Ready for analysis": "Готово к анализу",
+    "Campaign operation candidates refreshed.": "Кандидаты операций кампании обновлены.",
+    "Select an active Engagement before refreshing the campaign.": "Выберите активную кампанию перед пересчётом.",
+    "Refresh is advisory: it does not save plans, create Tasks, or execute tools.": "Пересчёт носит рекомендательный характер: планы не сохраняются, задачи не создаются, инструменты не запускаются.",
+    "Campaign refresh failed": "Не удалось пересчитать кампанию",
     "1 · Projects": "1 · Проекты", "2 · Campaigns": "2 · Кампании",
     "3 · Core Planner": "3 · Планировщик", "4 · Tasks": "4 · Задачи",
     (
@@ -1600,7 +1607,11 @@ class OperatorWorkspaceApp(App[None]):
         from vre.application.preferences import WorkspacePreferencesStore
         from vre.core.evidence_resolver import resolve_core_evidence_sources
         from vre.core.operating import StealthStrategy
-        from vre.core.operations import build_operation_plan, list_core_operations
+        from vre.core.operations import (
+            build_campaign_operation_candidates,
+            build_operation_plan,
+            list_core_operations,
+        )
         from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRequest, ScopeRule
         from vre.core.task_handoff import handoff_core_operation_plan
         from vre.input.docker import parse_docker_inspect_json
@@ -1738,6 +1749,7 @@ class OperatorWorkspaceApp(App[None]):
         )
         self.operation_loader = operation_loader or list_core_operations
         self.operation_plan_builder = operation_plan_builder or build_operation_plan
+        self.campaign_operation_refresh_builder = build_campaign_operation_candidates
         self.operation_plan_saver = operation_plan_saver or save_core_operation_plan
         self.operation_plan_getter = operation_plan_getter or get_core_operation_plan
         self.operation_plan_history_loader = (
@@ -2824,6 +2836,7 @@ class OperatorWorkspaceApp(App[None]):
                     with Horizontal():
                         yield Button(self._tr("Preview plan"), id="planner-preview",
                             variant="primary")
+                        yield Button(self._tr("Refresh campaign"), id="planner-campaign-refresh")
                         yield Button(self._tr("Save plan"), id="planner-save",
                             variant="success", disabled=True)
                         yield Button(self._tr("Refresh history"), id="planner-history-refresh")
@@ -3706,6 +3719,46 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_planner_operation_options()
         self._refresh_planner_tool_options()
         self._refresh_planner_history()
+
+    def _refresh_campaign_operation_candidates(self) -> None:
+        """Re-evaluate registered operations against currently reviewed evidence."""
+        engagement = self.active_engagement
+        if engagement is None or engagement.status != "active":
+            self._set_notice(self._tr("Select an active Engagement before refreshing the campaign."))
+            return
+        try:
+            verified = self.operation_reviewed_evidence_loader(
+                str(engagement.engagement_id)
+            )
+            refreshed = self.campaign_operation_refresh_builder(
+                engagement=engagement.model_dump(mode="json"),
+                inputs_by_operation={},
+                evidence=(),
+                verified_evidence=verified,
+            )
+            summary = refreshed.get("summary", {})
+            lines = [
+                f"{self._tr('Campaign operation refresh')}: "
+                f"{summary.get('operation_count', 0)}",
+                f"{self._tr('Ready for analysis')}: {summary.get('ready_count', 0)}",
+            ]
+            for candidate in refreshed.get("candidates", [])[:18]:
+                missing = candidate.get("missing_prerequisites", [])
+                missing_summary = ", ".join(
+                    str(item.get("key")) for item in missing[:3]
+                )
+                suffix = f" — {missing_summary}" if missing_summary else ""
+                lines.append(
+                    f"{candidate.get('phase')} · {candidate.get('operation_id')}: "
+                    f"{self._tr(str(candidate.get('status', 'unknown')))}{suffix}"
+                )
+            lines.append(self._tr(
+                "Refresh is advisory: it does not save plans, create Tasks, or execute tools."
+            ))
+            self.query_one("#planner-preview-details", Static).update("\\n".join(lines))
+            self._set_notice(self._tr("Campaign operation candidates refreshed."))
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self._set_notice(f"{self._tr('Campaign refresh failed')}: {exc}")
 
     def _refresh_planner_history(self) -> None:
         table = self.query_one("#planner-history-table", DataTable)
@@ -5705,6 +5758,8 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_tasks()
         elif button_id == "tasks-apply":
             self._apply_task_action()
+        elif button_id == "planner-campaign-refresh":
+            self._refresh_campaign_operation_candidates()
         elif button_id == "planner-preview":
             self._preview_operation_plan()
         elif button_id == "planner-save":
