@@ -107,24 +107,27 @@ class NmapExecutionService:
         self._limits = limits or ExecutionLimits()
         self._executor = SubprocessExecutor(gate, self._limits)
 
-    async def run_quick_tcp(
+    async def run_discovery_profile(
         self,
         *,
         engagement_id: str,
         target: str,
+        profile: str,
         third_party: bool | None,
         task_id: str | None = None,
         attempt: int = 1,
     ) -> NmapExecutionResult:
-        """Run one validated quick TCP scan under the engagement's current policy."""
+        """Run one supported bounded discovery profile under current Scope policy."""
         if not 1 <= attempt <= 10:
             raise ValueError("Nmap task attempt must be between 1 and 10.")
+        if profile not in {"quick_tcp", "top_tcp", "top_udp"}:
+            raise ValueError(f"Unsupported Nmap discovery profile: {profile!r}.")
         normalized_target = self._adapter.normalize_target(target)
         try:
             ipaddress.ip_address(normalized_target)
         except ValueError as exc:
             raise ExecutionDenied(
-                "Nmap quick_tcp currently requires a literal IP address. "
+                f"Nmap {profile} currently requires a literal IP address. "
                 "DNS resolution is not yet bound to Scope decisions, so hostnames "
                 "and CIDR ranges are not executed."
             ) from exc
@@ -137,11 +140,12 @@ class NmapExecutionService:
                 + availability.reason
             )
         effective_task_id = task_id or str(uuid4())
+        protocol = "udp" if profile == "top_udp" else "tcp"
         request = ScopeRequest(
             engagement_id=engagement_id,
             target=normalized_target,
             action=ScopeAction.ACTIVE_SCANNING,
-            protocol="tcp",
+            protocol=protocol,
             third_party=third_party,
         )
         preflight = await asyncio.to_thread(
@@ -157,7 +161,7 @@ class NmapExecutionService:
 
         command = self._adapter.build_command(
             target=normalized_target,
-            options={"profile": "quick_tcp"},
+            options={"profile": profile},
             executable_path=availability.executable_path,
         )
         context = ExecutionContext(
@@ -165,7 +169,7 @@ class NmapExecutionService:
             target=normalized_target,
             action=ScopeAction.ACTIVE_SCANNING.value,
             scope_decision_id=preflight.decision_id,
-            protocol="tcp",
+            protocol=protocol,
             third_party=third_party,
             task_id=effective_task_id,
         )
@@ -177,8 +181,6 @@ class NmapExecutionService:
                 process, source_name=f"nmap-{effective_task_id}-attempt-{attempt}.xml"
             )
         except ScanParseError as exc:
-            # Return the process output so the Worker can retain raw evidence
-            # even when parsing fails or the scanner exits unsuccessfully.
             parse_error = str(exc)
         return NmapExecutionResult(
             preflight_decision=preflight,
@@ -189,6 +191,24 @@ class NmapExecutionService:
             tool_version=availability.version,
         )
 
+    async def run_quick_tcp(
+        self,
+        *,
+        engagement_id: str,
+        target: str,
+        third_party: bool | None,
+        task_id: str | None = None,
+        attempt: int = 1,
+    ) -> NmapExecutionResult:
+        """Backward-compatible entry point for the original quick TCP profile."""
+        return await self.run_discovery_profile(
+            engagement_id=engagement_id,
+            target=target,
+            profile="quick_tcp",
+            third_party=third_party,
+            task_id=task_id,
+            attempt=attempt,
+        )
 
     async def run_service_detection(
         self,
