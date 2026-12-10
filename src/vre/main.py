@@ -55,6 +55,8 @@ from vre.storage import (
     get_engagement,
     get_engagement_findings,
     get_engagement_recommendations,
+    get_engagement_report_source,
+    get_engagement_sbom_document,
     get_engagement_timeline,
     get_kubernetes_assessment_analysis,
     get_project,
@@ -1293,6 +1295,10 @@ def run(argv: Sequence[str] | None = None) -> None:
                     args.engagement_id,
                     evidence_sources,
                     load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+                    load_sbom_document=get_engagement_sbom_document,
+                    load_network_report=get_engagement_report_source,
+                    load_web_report=get_engagement_report_source,
+                    load_source_code_report=get_engagement_report_source,
                 )
                 reviewed_artifact_evidence = resolve_core_task_artifact_evidence(
                     args.engagement_id
@@ -1410,6 +1416,10 @@ def run(argv: Sequence[str] | None = None) -> None:
                     args.engagement_id,
                     evidence_sources,
                     load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+                    load_sbom_document=get_engagement_sbom_document,
+                    load_network_report=get_engagement_report_source,
+                    load_web_report=get_engagement_report_source,
+                    load_source_code_report=get_engagement_report_source,
                 )
                 reviewed_artifact_evidence = resolve_core_task_artifact_evidence(
                     args.engagement_id
