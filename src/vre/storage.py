@@ -74,13 +74,13 @@ from vre.core.tasks import (
 )
 from vre.core.timeline import EngagementTimelineEvent
 from vre.cwe_intelligence import (
+    affected_asset_references,
+    alternative_explanations_for_domain,
+    classify_cwe_domain,
     extract_component_context,
     extract_cwe_list_version,
     infer_cwe_hypotheses,
     normalize_cwe_id,
-    classify_cwe_domain,
-    alternative_explanations_for_domain,
-    affected_asset_references,
 )
 from vre.input.docker import DockerInventory
 from vre.input.docker_image import DockerImageInventory
