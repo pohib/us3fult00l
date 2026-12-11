@@ -1309,6 +1309,130 @@ def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() ->
     asyncio.run(scenario())
 
 
+def test_textual_attack_paths_workspace_builds_evaluates_and_shows_evidence() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        source_id, terminal_id, unrelated_id = (str(uuid4()) for _ in range(3))
+        relationship_id, unrelated_relationship_id = str(uuid4()), str(uuid4())
+        source_asset = SimpleNamespace(
+            asset_id=source_id, asset_type="host", canonical_value="host-a",
+            display_name="Host A",
+        )
+        terminal_asset = SimpleNamespace(
+            asset_id=terminal_id, asset_type="application", canonical_value="app-a",
+            display_name="Application A",
+        )
+        unrelated_asset = SimpleNamespace(
+            asset_id=unrelated_id, asset_type="host", canonical_value="host-b",
+            display_name="Host B",
+        )
+        assets = [
+            {"asset": source_asset, "observation_count": 1, "latest_observed_at": "2026-12-11"},
+            {"asset": terminal_asset, "observation_count": 1, "latest_observed_at": "2026-12-11"},
+            {"asset": unrelated_asset, "observation_count": 1, "latest_observed_at": "2026-12-11"},
+        ]
+        relationships = [
+            SimpleNamespace(
+                relationship_id=relationship_id, engagement_id=engagement_id,
+                source_asset_id=source_id, target_asset_id=terminal_id,
+                relationship_type="depends_on", source="manual", confidence="unverified",
+            ),
+            SimpleNamespace(
+                relationship_id=unrelated_relationship_id, engagement_id=engagement_id,
+                source_asset_id=unrelated_id, target_asset_id=source_id,
+                relationship_type="runs_on_host", source="manual", confidence="unverified",
+            ),
+        ]
+        claims = []
+        create_calls = []
+        evidence = SimpleNamespace(
+            record_id=str(uuid4()), evidence_kind="validation", outcome="observed",
+            source="test", task_id=None, artifact_id=None,
+        )
+
+        def create_claim(engagement, **kwargs):
+            create_calls.append((engagement, kwargs))
+            claim = SimpleNamespace(
+                claim_id=str(uuid4()), engagement_id=engagement,
+                source_asset_id=kwargs["source_asset_id"],
+                terminal_asset_id=kwargs["terminal_asset_id"],
+                relationship_ids=tuple(kwargs["relationship_ids"]),
+                impact_objective=kwargs["impact_objective"],
+            )
+            claims.append(claim)
+            return claim
+
+        def evaluate_path(_engagement, claim_id):
+            return SimpleNamespace(
+                claim_id=claim_id, state="hypothesized", impact_state="missing",
+                edges=[SimpleNamespace(
+                    state="observed", evidence_ids=[evidence.record_id], blockers=[]
+                )],
+                blockers=["Edge 1: transition is observed."],
+            )
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            asset_loader=lambda _engagement_id: assets,
+            observation_loader=lambda _asset_id, _engagement_id: [],
+            relationship_loader=lambda _engagement_id, asset_id=None: relationships,
+            report_loader=lambda engagement_id: [],
+            attack_path_claim_creator=create_claim,
+            attack_path_claim_loader=lambda _engagement_id: claims,
+            attack_path_evaluator=evaluate_path,
+            evidence_record_loader=lambda _engagement_id, **_filters: [evidence],
+            finding_loader=lambda _engagement_id: [],
+            recommendation_loader=lambda _engagement_id: [],
+        )
+        async with app.run_test(size=(160, 70)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-assets")
+            await pilot.pause()
+
+            selector = app.query_one("#attack-path-relationship", Select)
+            selector.value = relationship_id
+            await pilot.click("#attack-path-add-edge")
+            await pilot.pause()
+            assert app.query_one("#attack-path-draft-table", DataTable).row_count == 1
+
+            selector.value = unrelated_relationship_id
+            await pilot.click("#attack-path-add-edge")
+            await pilot.pause()
+            assert app.query_one("#attack-path-draft-table", DataTable).row_count == 1
+            assert "previous relationship target" in app.notice
+
+            app.query_one("#attack-path-impact", Input).value = (
+                "Unauthorized access to the application data"
+            )
+            await pilot.click("#attack-path-create")
+            await pilot.pause()
+
+            assert len(create_calls) == 1
+            assert create_calls[0][0] == engagement_id
+            assert create_calls[0][1] == {
+                "source_asset_id": source_id,
+                "terminal_asset_id": terminal_id,
+                "relationship_ids": [relationship_id],
+                "impact_objective": "Unauthorized access to the application data",
+                "created_by": "operator",
+            }
+            assert app.query_one("#attack-path-table", DataTable).row_count == 1
+            assert app.query_one("#attack-path-evaluate", Button).disabled is False
+
+            await pilot.click("#attack-path-evaluate")
+            await pilot.pause()
+            assert "Hypothesized" in str(
+                app.query_one("#attack-path-details", Static).render()
+            )
+            assert app.query_one("#attack-path-evidence-table", DataTable).row_count == 2
+
+    asyncio.run(scenario())
+
+
 def test_textual_findings_screen_updates_status_and_refreshes_events() -> None:
     async def scenario() -> None:
         from uuid import uuid4
@@ -2786,7 +2910,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "engagements": "guided",
         "assets": "guided",
         "tasks": "guided",
-        "paths": "partial",
+        "paths": "guided",
         "evidence": "partial",
         "scope": "guided",
         "worker": "operational",

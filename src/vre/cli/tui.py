@@ -29,6 +29,38 @@ from textual.widgets import (
 from vre.core.exceptions import ScanParseError
 
 _RU = {
+    "Attack Paths": "Пути атаки",
+    "Build an ordered path from existing engagement relationships. Only validated evidence with immutable task artifacts can confirm transitions.": "Соберите упорядоченный путь из существующих связей кампании. Переходы подтверждаются только проверенными доказательствами с неизменяемыми артефактами задач.",
+    "Select relationship": "Выберите связь",
+    "Add transition": "Добавить переход",
+    "Clear draft": "Очистить черновик",
+    "Declared terminal impact objective": "Заявленная цель конечного воздействия",
+    "Create path claim": "Создать утверждение о пути",
+    "Evaluate selected path": "Оценить выбранный путь",
+    "Draft path transitions": "Переходы черновика пути",
+    "Path evidence history": "История доказательств пути",
+    "Select a path claim to inspect its evidence evaluation.": "Выберите путь, чтобы изучить оценку доказательств.",
+    "Attack Paths could not be refreshed": "Не удалось обновить пути атаки",
+    "Select a relationship to add.": "Выберите связь для добавления.",
+    "Selected relationship is no longer available.": "Выбранная связь больше недоступна.",
+    "A relationship cannot appear twice in a path.": "Одна связь не может повторяться в пути.",
+    "A path can contain at most 64 relationships.": "Путь может содержать не более 64 связей.",
+    "The next relationship must start at the previous relationship target.": "Следующая связь должна начинаться в целевом активе предыдущей связи.",
+    "Path transition added to draft.": "Переход добавлен в черновик пути.",
+    "Path draft cleared.": "Черновик пути очищен.",
+    "Add at least one transition before creating a path.": "Добавьте хотя бы один переход перед созданием пути.",
+    "Declared terminal impact objective is required.": "Укажите заявленную цель конечного воздействия.",
+    "Attack Path claim could not be created": "Не удалось создать утверждение о пути атаки",
+    "Attack Path claim created.": "Утверждение о пути атаки создано.",
+    "Select a path claim first.": "Сначала выберите путь атаки.",
+    "Evaluation": "Оценка",
+    "Terminal impact": "Конечное воздействие",
+    "Transition": "Переход",
+    "No evidence records": "Нет записей доказательств",
+    "Blocker": "Блокирующее условие",
+    "Attack Path evaluation refreshed.": "Оценка пути атаки обновлена.",
+    "Attack Path evaluation failed": "Не удалось оценить путь атаки",
+
     "Assessment workflow": "Процесс тестирования",
     "Refresh campaign": "Обновить кампанию",
     "Campaign operation refresh": "Пересчёт операций кампании",
@@ -1584,6 +1616,10 @@ class OperatorWorkspaceApp(App[None]):
         observation_loader: Callable[[str, str], Sequence[Any]] | None = None,
         asset_relationship_adder: Callable[..., Any] | None = None,
         relationship_loader: Callable[..., Sequence[Any]] | None = None,
+        attack_path_claim_creator: Callable[..., Any] | None = None,
+        attack_path_claim_loader: Callable[..., Sequence[Any]] | None = None,
+        attack_path_evaluator: Callable[[str, str], Any] | None = None,
+        evidence_record_loader: Callable[..., Sequence[Any]] | None = None,
         finding_loader: Callable[[str], Sequence[Any]] | None = None,
         poc_creator: Callable[..., Any] | None = None,
         poc_loader: Callable[..., Sequence[Any]] | None = None,
@@ -1666,8 +1702,10 @@ class OperatorWorkspaceApp(App[None]):
         from vre.storage import (
             add_asset_observation,
             add_asset_relationship,
+            create_attack_path_claim,
             create_engagement,
             create_project,
+            evaluate_engagement_attack_path,
             get_core_operation_plan,
             get_engagement_findings,
             get_engagement_recommendations,
@@ -1687,6 +1725,8 @@ class OperatorWorkspaceApp(App[None]):
             list_core_operation_plans,
             list_core_operation_task_results,
             list_core_task_artifact_reviews,
+            list_engagement_attack_path_claims,
+            list_engagement_evidence_records,
             list_engagement_stealth_strategy_events,
             list_engagements,
             list_finding_events,
@@ -1730,6 +1770,14 @@ class OperatorWorkspaceApp(App[None]):
         self.observation_loader = observation_loader or list_asset_observations
         self.asset_relationship_adder = asset_relationship_adder or add_asset_relationship
         self.relationship_loader = relationship_loader or list_asset_relationships
+        self.attack_path_claim_creator = attack_path_claim_creator or create_attack_path_claim
+        self.attack_path_claim_loader = attack_path_claim_loader or list_engagement_attack_path_claims
+        self.attack_path_evaluator = attack_path_evaluator or evaluate_engagement_attack_path
+        self.evidence_record_loader = evidence_record_loader or list_engagement_evidence_records
+        self._attack_path_relationships_by_id: dict[str, Any] = {}
+        self._attack_path_assets_by_id: dict[str, Any] = {}
+        self._attack_path_draft_relationships: list[Any] = []
+        self.selected_attack_path_claim_id: str | None = None
         self.poc_creator = poc_creator or create_poc
         self.poc_loader = poc_loader or list_pocs
         self.poc_getter = poc_getter or get_poc
@@ -2633,6 +2681,35 @@ class OperatorWorkspaceApp(App[None]):
                     yield DataTable(id="asset-relationship-table")
                     yield Button(self._tr("Add asset relationship"), id="asset-relationship-new",
                         variant="primary")
+                    yield Label(self._tr("Attack Paths"), id="attack-paths-title",
+                        classes="section-title")
+                    yield Static(
+                        self._tr(
+                            "Build an ordered path from existing engagement relationships. "
+                            "Only validated evidence with immutable task artifacts can confirm transitions."
+                        ),
+                        id="attack-path-intro",
+                    )
+                    yield DataTable(id="attack-path-table", cursor_type="row")
+                    yield Label(self._tr("Draft path transitions"), classes="field-label")
+                    yield DataTable(id="attack-path-draft-table")
+                    with Horizontal():
+                        yield Select([], allow_blank=True,
+                            prompt=self._tr("Select relationship"), id="attack-path-relationship")
+                        yield Button(self._tr("Add transition"), id="attack-path-add-edge")
+                        yield Button(self._tr("Clear draft"), id="attack-path-clear")
+                    yield Input(
+                        placeholder=self._tr("Declared terminal impact objective"),
+                        id="attack-path-impact",
+                    )
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(self._tr("Create path claim"), id="attack-path-create",
+                            variant="primary")
+                        yield Button(self._tr("Evaluate selected path"), id="attack-path-evaluate",
+                            variant="success", disabled=True)
+                    yield Static("", id="attack-path-details", classes="view-panel")
+                    yield Label(self._tr("Path evidence history"), classes="field-label")
+                    yield DataTable(id="attack-path-evidence-table")
                     with Vertical(id="asset-relationship-form", classes="editor hidden"):
                         yield Label(self._tr("Target asset"), id="asset-relationship-target-label")
                         yield Select([], prompt=self._tr("Target asset"), allow_blank=True,
@@ -3287,6 +3364,15 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-relationship-table", DataTable).add_columns(
             "From", "Relationship", "To", "Source", "Confidence"
         )
+        self.query_one("#attack-path-table", DataTable).add_columns(
+            "Path", "Source", "Terminal", "Impact objective", "State"
+        )
+        self.query_one("#attack-path-draft-table", DataTable).add_columns(
+            "#", "From", "Relationship", "To"
+        )
+        self.query_one("#attack-path-evidence-table", DataTable).add_columns(
+            "Subject", "Kind", "Outcome", "Source", "Task", "Artifact"
+        )
         self.query_one("#evidence-report-table", DataTable).add_columns("ID", "Imported", "Parser",
             "Findings", "Services", "CVEs")
         self.query_one("#finding-table", DataTable).add_columns("Severity", "Title", "Host",
@@ -3475,6 +3561,8 @@ class OperatorWorkspaceApp(App[None]):
             self._select_engagement(str(event.row_key.value))
         elif event.data_table.id == "asset-table":
             self._select_asset(str(event.row_key.value))
+        elif event.data_table.id == "attack-path-table":
+            self._select_attack_path(str(event.row_key.value))
         elif event.data_table.id == "evidence-report-table":
             self._select_evidence_report(int(event.row_key.value))
         elif event.data_table.id == "finding-table":
@@ -5403,6 +5491,9 @@ class OperatorWorkspaceApp(App[None]):
             "asset-new": "Add asset observation", "asset-save": "Add asset observation",
             "asset-cancel": "Cancel", "asset-relationship-new": "Add asset relationship",
             "asset-relationship-save": "Save relationship", "asset-relationship-cancel": "Cancel",
+            "attack-path-add-edge": "Add transition", "attack-path-clear": "Clear draft",
+            "attack-path-create": "Create path claim",
+            "attack-path-evaluate": "Evaluate selected path",
             "finding-update": "Update finding",
             "recommendation-update": "Update recommendation",
             "dashboard-stages": "1 · Assessment stages",
@@ -5449,6 +5540,11 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#timeline-title", Label).update(self._tr("Engagement Timeline"))
         self.query_one("#kb-title", Label).update(self._tr("Knowledge Base"))
         self.query_one("#adapters-title", Label).update(self._tr("Adapter management"))
+        self.query_one("#attack-paths-title", Label).update(self._tr("Attack Paths"))
+        self.query_one("#attack-path-intro", Static).update(self._tr(
+            "Build an ordered path from existing engagement relationships. "
+            "Only validated evidence with immutable task artifacts can confirm transitions."
+        ))
         self.query_one("#diagnostics-title", Label).update(self._tr("Diagnostics & Backups"))
         self.query_one("#help-title", Label).update(self._tr("Help & keyboard shortcuts"))
         self.query_one("#planner-title", Label).update(self._tr("Core Planner"))
@@ -6079,6 +6175,14 @@ class OperatorWorkspaceApp(App[None]):
             self._add_asset_relationship()
         elif button_id == "asset-relationship-cancel":
             self.query_one("#asset-relationship-form").add_class("hidden")
+        elif button_id == "attack-path-add-edge":
+            self._add_attack_path_edge()
+        elif button_id == "attack-path-clear":
+            self._clear_attack_path_draft()
+        elif button_id == "attack-path-create":
+            self._create_attack_path_claim()
+        elif button_id == "attack-path-evaluate":
+            self._evaluate_selected_attack_path()
         elif button_id == "evidence-import":
             self._import_evidence_report()
         elif button_id == "asset-cancel":
@@ -7081,11 +7185,19 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-evidence-table", DataTable).clear()
         self.query_one("#asset-relationship-table", DataTable).clear()
         self.query_one("#evidence-report-table", DataTable).clear()
+        self.query_one("#attack-path-table", DataTable).clear()
+        self.query_one("#attack-path-evidence-table", DataTable).clear()
+        self.query_one("#attack-path-details", Static).update("")
+        self._attack_path_relationships_by_id.clear()
+        self._attack_path_assets_by_id.clear()
         self.query_one("#evidence-report-details", Static).update("")
         engagement_id = self._require_active_engagement()
         if engagement_id is None:
             self.query_one("#asset-details", Static).update(self._tr("No active Engagement"))
             self._refresh_asset_relationship_options([])
+            self._refresh_attack_path_relationship_options([])
+            self.query_one("#attack-path-draft-table", DataTable).clear()
+            self.query_one("#attack-path-evaluate", Button).disabled = True
             return
         asset_items = list(self.asset_loader(engagement_id))
         for item in asset_items:
@@ -7102,6 +7214,7 @@ class OperatorWorkspaceApp(App[None]):
                 str(report["vulnerability_count"]), key=str(report["id"]),
             )
         self._refresh_asset_relationship_options(asset_items)
+        self._refresh_attack_paths(asset_items)
         if self.selected_asset_id:
             self._select_asset(self.selected_asset_id)
 
@@ -7124,6 +7237,217 @@ class OperatorWorkspaceApp(App[None]):
             target.value = options[0][1]
         else:
             target.clear()
+
+    def _refresh_attack_path_relationship_options(
+        self, relationships: Sequence[Any]
+    ) -> None:
+        asset_labels = self._attack_path_assets_by_id
+        options = [
+            (
+                f"{asset_labels.get(str(item.source_asset_id), str(item.source_asset_id))} "
+                f"→ {self._tr(item.relationship_type.replace('_', ' ').title())} → "
+                f"{asset_labels.get(str(item.target_asset_id), str(item.target_asset_id))}",
+                str(item.relationship_id),
+            )
+            for item in relationships
+        ]
+        self._set_select_options_preserving_value(
+            self.query_one("#attack-path-relationship", Select), options
+        )
+
+    def _refresh_attack_paths(self, asset_items: Sequence[Any]) -> None:
+        engagement_id = self._active_engagement_id()
+        table = self.query_one("#attack-path-table", DataTable)
+        table.clear()
+        self.query_one("#attack-path-evidence-table", DataTable).clear()
+        if engagement_id is None:
+            self._refresh_attack_path_relationship_options([])
+            return
+        self._attack_path_assets_by_id = {
+            str(item["asset"].asset_id): (
+                f"{self._tr(item['asset'].asset_type.replace('_', ' ').title())}: "
+                f"{item['asset'].canonical_value}"
+            )
+            for item in asset_items
+        }
+        try:
+            relationships = list(self.relationship_loader(engagement_id))
+            claims = list(self.attack_path_claim_loader(engagement_id))
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self._set_notice(f"{self._tr('Attack Paths could not be refreshed')}: {exc}")
+            relationships, claims = [], []
+        self._attack_path_relationships_by_id = {
+            str(item.relationship_id): item for item in relationships
+        }
+        self._refresh_attack_path_relationship_options(relationships)
+        for claim in claims:
+            try:
+                evaluation = self.attack_path_evaluator(
+                    engagement_id, str(claim.claim_id)
+                )
+                state = evaluation.state
+            except (OSError, RuntimeError, ValueError, TypeError):
+                state = "inconclusive"
+            table.add_row(
+                f"{self._attack_path_assets_by_id.get(claim.source_asset_id, claim.source_asset_id)} "
+                f"→ {self._attack_path_assets_by_id.get(claim.terminal_asset_id, claim.terminal_asset_id)}",
+                self._attack_path_assets_by_id.get(claim.source_asset_id, claim.source_asset_id),
+                self._attack_path_assets_by_id.get(claim.terminal_asset_id, claim.terminal_asset_id),
+                claim.impact_objective,
+                self._tr(state.replace("_", " ").title()),
+                key=str(claim.claim_id),
+            )
+        if self.selected_attack_path_claim_id and any(
+            str(item.claim_id) == self.selected_attack_path_claim_id for item in claims
+        ):
+            self._select_attack_path(self.selected_attack_path_claim_id)
+        else:
+            self.selected_attack_path_claim_id = None
+            self.query_one("#attack-path-details", Static).update(
+                self._tr("Select a path claim to inspect its evidence evaluation.")
+            )
+            self.query_one("#attack-path-evaluate", Button).disabled = True
+        self._render_attack_path_draft()
+
+    def _render_attack_path_draft(self) -> None:
+        table = self.query_one("#attack-path-draft-table", DataTable)
+        table.clear()
+        for index, relationship in enumerate(self._attack_path_draft_relationships, start=1):
+            table.add_row(
+                str(index),
+                self._attack_path_assets_by_id.get(
+                    str(relationship.source_asset_id), str(relationship.source_asset_id)
+                ),
+                self._tr(relationship.relationship_type.replace("_", " ").title()),
+                self._attack_path_assets_by_id.get(
+                    str(relationship.target_asset_id), str(relationship.target_asset_id)
+                ),
+                key=str(relationship.relationship_id),
+            )
+
+    def _add_attack_path_edge(self) -> None:
+        if self._require_active_engagement() is None:
+            return
+        selected = self.query_one("#attack-path-relationship", Select).value
+        if selected in (None, Select.NULL):
+            self._set_notice(self._tr("Select a relationship to add."))
+            return
+        relationship_id = str(selected)
+        relationship = self._attack_path_relationships_by_id.get(relationship_id)
+        if relationship is None:
+            self._set_notice(self._tr("Selected relationship is no longer available."))
+            return
+        if any(
+            str(item.relationship_id) == relationship_id
+            for item in self._attack_path_draft_relationships
+        ):
+            self._set_notice(self._tr("A relationship cannot appear twice in a path."))
+            return
+        if len(self._attack_path_draft_relationships) >= 64:
+            self._set_notice(self._tr("A path can contain at most 64 relationships."))
+            return
+        if self._attack_path_draft_relationships:
+            previous = self._attack_path_draft_relationships[-1]
+            if str(previous.target_asset_id) != str(relationship.source_asset_id):
+                self._set_notice(self._tr(
+                    "The next relationship must start at the previous relationship target."
+                ))
+                return
+        self._attack_path_draft_relationships.append(relationship)
+        self._render_attack_path_draft()
+        self._set_notice(self._tr("Path transition added to draft."))
+
+    def _clear_attack_path_draft(self) -> None:
+        self._attack_path_draft_relationships.clear()
+        self._render_attack_path_draft()
+        self._set_notice(self._tr("Path draft cleared."))
+
+    def _create_attack_path_claim(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        if not self._attack_path_draft_relationships:
+            self._set_notice(self._tr("Add at least one transition before creating a path."))
+            return
+        impact = self.query_one("#attack-path-impact", Input).value.strip()
+        if not impact:
+            self._set_notice(self._tr("Declared terminal impact objective is required."))
+            self.query_one("#attack-path-impact", Input).focus()
+            return
+        relationships = self._attack_path_draft_relationships
+        try:
+            claim = self.attack_path_claim_creator(
+                engagement_id,
+                source_asset_id=str(relationships[0].source_asset_id),
+                terminal_asset_id=str(relationships[-1].target_asset_id),
+                relationship_ids=[str(item.relationship_id) for item in relationships],
+                impact_objective=impact,
+                created_by="operator",
+            )
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self._set_notice(f"{self._tr('Attack Path claim could not be created')}: {exc}")
+            return
+        self.selected_attack_path_claim_id = str(claim.claim_id)
+        self._attack_path_draft_relationships.clear()
+        self.query_one("#attack-path-impact", Input).value = ""
+        self._refresh_assets()
+        self._set_notice(self._tr("Attack Path claim created."))
+
+    def _select_attack_path(self, claim_id: str) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        self.selected_attack_path_claim_id = claim_id
+        self.query_one("#attack-path-evaluate", Button).disabled = False
+        self._evaluate_selected_attack_path()
+
+    def _evaluate_selected_attack_path(self) -> None:
+        engagement_id = self._require_active_engagement()
+        claim_id = self.selected_attack_path_claim_id
+        if engagement_id is None or claim_id is None:
+            self._set_notice(self._tr("Select a path claim first."))
+            return
+        try:
+            evaluation = self.attack_path_evaluator(engagement_id, claim_id)
+            claim = next(
+                item for item in self.attack_path_claim_loader(engagement_id)
+                if str(item.claim_id) == claim_id
+            )
+            details = [
+                f"{self._tr('Evaluation')}: {self._tr(evaluation.state.replace('_', ' ').title())}",
+                f"{self._tr('Terminal impact')}: {self._tr(evaluation.impact_state.title())}",
+            ]
+            for index, edge in enumerate(evaluation.edges, start=1):
+                details.append(
+                    f"{index}. {self._tr('Transition')}: "
+                    f"{self._tr(edge.state.title())} · "
+                    f"{', '.join(edge.evidence_ids) or self._tr('No evidence records')}"
+                )
+                details.extend(f"   {self._tr('Blocker')}: {item}" for item in edge.blockers)
+            details.extend(f"{self._tr('Blocker')}: {item}" for item in evaluation.blockers)
+            self.query_one("#attack-path-details", Static).update("\n".join(details))
+            evidence_table = self.query_one("#attack-path-evidence-table", DataTable)
+            evidence_table.clear()
+            subjects = [
+                ("relationship", str(item))
+                for item in claim.relationship_ids
+            ] + [("path_claim", claim_id)]
+            for subject_kind, subject_id in subjects:
+                for record in self.evidence_record_loader(
+                    engagement_id, subject_kind=subject_kind, subject_id=subject_id
+                ):
+                    evidence_table.add_row(
+                        f"{subject_kind}:{subject_id[:8]}",
+                        str(record.evidence_kind),
+                        str(record.outcome),
+                        str(record.source),
+                        str(record.task_id or "—"),
+                        str(record.artifact_id or "—"),
+                        key=str(record.record_id),
+                    )
+            self._set_notice(self._tr("Attack Path evaluation refreshed."))
+        except (OSError, RuntimeError, ValueError, TypeError, StopIteration) as exc:
+            self._set_notice(f"{self._tr('Attack Path evaluation failed')}: {exc}")
 
     def _select_asset(self, asset_id: str) -> None:
         engagement_id = self._require_active_engagement()
@@ -7228,6 +7552,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-relationship-ref", Input).value = ""
         self.query_one("#asset-relationship-form").add_class("hidden")
         self._select_asset(self.selected_asset_id)
+        self._refresh_attack_paths(list(self.asset_loader(engagement_id)))
         self._set_notice(
             f"{self._tr('Asset relationship saved')}: "
             f"{self._tr(relationship.relationship_type.replace('_', ' ').title())}"
