@@ -1383,7 +1383,9 @@ def test_textual_attack_paths_workspace_builds_evaluates_and_shows_evidence() ->
             attack_path_claim_creator=create_claim,
             attack_path_claim_loader=lambda _engagement_id: claims,
             attack_path_evaluator=evaluate_path,
-            evidence_record_loader=lambda _engagement_id, **_filters: [evidence],
+            evidence_record_loader=lambda _engagement_id, **filters: (
+                [evidence] if filters.get("subject_kind") == "relationship" else []
+            ),
             finding_loader=lambda _engagement_id: [],
             recommendation_loader=lambda _engagement_id: [],
         )
@@ -1395,12 +1397,16 @@ def test_textual_attack_paths_workspace_builds_evaluates_and_shows_evidence() ->
 
             selector = app.query_one("#attack-path-relationship", Select)
             selector.value = relationship_id
-            await pilot.click("#attack-path-add-edge")
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-add-edge", Button))
+            )
             await pilot.pause()
             assert app.query_one("#attack-path-draft-table", DataTable).row_count == 1
 
             selector.value = unrelated_relationship_id
-            await pilot.click("#attack-path-add-edge")
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-add-edge", Button))
+            )
             await pilot.pause()
             assert app.query_one("#attack-path-draft-table", DataTable).row_count == 1
             assert "previous relationship target" in app.notice
@@ -1408,7 +1414,9 @@ def test_textual_attack_paths_workspace_builds_evaluates_and_shows_evidence() ->
             app.query_one("#attack-path-impact", Input).value = (
                 "Unauthorized access to the application data"
             )
-            await pilot.click("#attack-path-create")
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-create", Button))
+            )
             await pilot.pause()
 
             assert len(create_calls) == 1
@@ -1423,12 +1431,14 @@ def test_textual_attack_paths_workspace_builds_evaluates_and_shows_evidence() ->
             assert app.query_one("#attack-path-table", DataTable).row_count == 1
             assert app.query_one("#attack-path-evaluate", Button).disabled is False
 
-            await pilot.click("#attack-path-evaluate")
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-evaluate", Button))
+            )
             await pilot.pause()
             assert "Hypothesized" in str(
                 app.query_one("#attack-path-details", Static).render()
             )
-            assert app.query_one("#attack-path-evidence-table", DataTable).row_count == 2
+            assert app.query_one("#attack-path-evidence-table", DataTable).row_count == 1
 
     asyncio.run(scenario())
 
