@@ -437,11 +437,6 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
         if item["asset"].asset_type == "domain"
         and item["asset"].canonical_value == "example.com"
     )
-    ip_asset = next(
-        item["asset"] for item in assets
-        if item["asset"].asset_type == "ip_address"
-        and item["asset"].canonical_value == "192.0.2.44"
-    )
     domain_observations = list_asset_observations(
         domain_asset.asset_id, engagement.engagement_id
     )
