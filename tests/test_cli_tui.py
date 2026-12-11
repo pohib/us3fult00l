@@ -1284,6 +1284,10 @@ def test_textual_asset_relationship_workflow_uses_engagement_scoped_service() ->
             assert table.row_count == 1
             assert "Asset relationship saved" in app.notice
 
+            app.query_one("#asset-relationship-new", Button).scroll_visible(
+                animate=False
+            )
+            await pilot.pause()
             await pilot.click("#asset-relationship-new")
             await pilot.pause()
             app.query_one("#asset-relationship-ref", Input).value = ""
