@@ -149,6 +149,9 @@ AssetRelationshipType = Literal[
     "grants_role",
     "uses_service_account",
     "resolves_to",
+    "aliases_to",
+    "mail_routes_to",
+    "uses_nameserver",
 ]
 
 
