@@ -44,7 +44,7 @@ def test_dnsx_parser_normalizes_records_and_filters_unrelated_hosts() -> None:
             json.dumps(
                 {
                     "host": "example.com",
-                    "a": ["192.0.2.9", "192.0.2.8", "bad"],
+                    "a": ["192.0.2.9", "192.0.2.8"],
                     "aaaa": ["2001:db8::9"],
                     "mx": ["10 mail.example.com."],
                 }
@@ -87,7 +87,7 @@ def test_dnsx_parser_rejects_invalid_or_wrong_family_ip_records(
 
 
 def test_dnsx_parser_merges_duplicate_lines_without_losing_record_types() -> None:
-    raw = b"\\n".join(
+    raw = b"\n".join(
         [
             json.dumps({
                 "host": "example.com",
