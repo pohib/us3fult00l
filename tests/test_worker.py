@@ -411,8 +411,12 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
             observations=(
                 DnsRecordObservation(
                     "example.com",
-                    a=("192.0.2.44",),
+                    a=("192.0.2.44", "192.0.2.45"),
+                    aaaa=("2001:db8::44",),
+                    cname=("edge.example.net.",),
                     mx=("10 mail.example.com.",),
+                    ns=("ns1.example.net.",),
+                    txt=("v=spf1 -all",),
                 ),
             ),
             parse_error=None,
@@ -444,27 +448,38 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
     assert domain_observations
     assert domain_observations[-1].source == "dnsx"
     assert domain_observations[-1].confidence == "unverified"
-    assert domain_observations[-1].details["record_types"]["MX"] == [
-        "10 mail.example.com."
-    ]
+    assert domain_observations[-1].details["record_types"] == {
+        "A": ["192.0.2.44", "192.0.2.45"],
+        "AAAA": ["2001:db8::44"],
+        "CNAME": ["edge.example.net."],
+        "MX": ["10 mail.example.com."],
+        "NS": ["ns1.example.net."],
+        "TXT": ["v=spf1 -all"],
+    }
     relationships = list_asset_relationships(engagement.engagement_id)
     dns_relationships = [
         item for item in relationships if item.relationship_type == "resolves_to"
     ]
-    assert len(dns_relationships) == 1
-    relation = dns_relationships[0]
-    assert relation.source_asset_id == domain_asset.asset_id
-    assert relation.target_asset_id == ip_asset.asset_id
-    assert relation.source == "dnsx"
-    assert relation.confidence == "unverified"
-    assert relation.evidence == {
-        "domain": "example.com",
-        "record_type": "A",
-        "address": "192.0.2.44",
-        "task_id": task.task_id,
-        "tool_version": "1.3.1",
-        "inference": False,
+    assert len(dns_relationships) == 3
+    assert {
+        (item.source_asset_id, item.target_asset_id, item.evidence["record_type"],
+         item.evidence["address"], item.evidence["inference"])
+        for item in dns_relationships
+    } == {
+        (domain_asset.asset_id, next(
+            item["asset"].asset_id for item in assets
+            if item["asset"].canonical_value == address
+        ), record_type, address, False)
+        for record_type, address in (
+            ("A", "192.0.2.44"),
+            ("A", "192.0.2.45"),
+            ("AAAA", "2001:db8::44"),
+        )
     }
+    assert all(
+        item.source == "dnsx" and item.confidence == "unverified"
+        for item in dns_relationships
+    )
     artifacts = list_task_artifacts(task.task_id)
     assert {
         item["name"] for item in artifacts
