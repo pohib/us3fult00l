@@ -474,6 +474,58 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
     }
 
 
+
+def test_worker_retains_dnsx_artifacts_when_record_parsing_fails(monkeypatch) -> None:
+    from vre.tools.dnsx_execution import DnsxExecutionService
+
+    project = create_project("Worker dnsx parse failure")
+    engagement = create_engagement(
+        project.project_id,
+        "DNS inventory parse failure",
+        operating_mode="automated",
+        scope_mode="unscoped",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="external_reconnaissance",
+        target="example.com",
+        action="low_impact_discovery",
+        tool_id="dnsx",
+        idempotency_key="worker-dnsx-parse-failure-001",
+        created_by="worker-test",
+        third_party=False,
+    )
+
+    async def fake_run(self, **kwargs):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b'{"host":"example.com","a":["not-an-ip"]}',
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            observations=(),
+            parse_error="dnsx JSONL line 1 has invalid A address 'not-an-ip'.",
+            tool_version="1.3.1",
+        )
+
+    monkeypatch.setattr(DnsxExecutionService, "run", fake_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-dnsx-parse-failure"))
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id))
+
+    failed = get_task(task.task_id)
+    assert failed is not None and failed.status is TaskStatus.FAILED
+    assert "JSONL parsing failed" in (failed.error or "")
+    artifacts = {item["name"] for item in list_task_artifacts(task.task_id)}
+    assert artifacts >= {
+        f"dnsx-{task.task_id}-attempt-1.jsonl",
+        f"dnsx-{task.task_id}-attempt-1.normalized.json",
+    }
+
+
 def test_worker_leaves_unsupported_tool_queued_for_a_future_adapter() -> None:
     project = create_project("Unsupported worker tool")
     engagement = create_engagement(
