@@ -458,7 +458,11 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
         "NS": ["ns1.example.net."],
         "TXT": ["v=spf1 -all"],
         "SRV": ["srv1.example.net."],
-        "SOA": ['{"expire":1209600,"mailbox":"hostmaster.example.net.","minttl":3600,"name":"example.com.","ns":"ns1.example.net.","refresh":7200,"retry":3600,"serial":2026121201}'],
+        "SOA": [
+            '{"expire":1209600,"mailbox":"hostmaster.example.net.",'
+            '"minttl":3600,"name":"example.com.","ns":"ns1.example.net.",'
+            '"refresh":7200,"retry":3600,"serial":2026121201}',
+        ],
         "CAA": ["letsencrypt.org"],
     }
     relationships = list_asset_relationships(engagement.engagement_id)
