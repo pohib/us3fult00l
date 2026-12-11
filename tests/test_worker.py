@@ -424,7 +424,9 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
     assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id))
 
     completed = get_task(task.task_id)
-    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED, (
+        completed.error if completed else "task disappeared"
+    )
     assets = list_assets(engagement.engagement_id)
     assert any(item["asset"].canonical_value == "192.0.2.44" for item in assets)
     relationships = list_asset_relationships(engagement.engagement_id)
