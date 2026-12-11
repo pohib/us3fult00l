@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 from vre.core.assets import (
@@ -46,8 +48,6 @@ def test_asset_identity_rejects_unknown_type() -> None:
 
 
 def test_dns_resolution_relationship_is_a_supported_asset_relation() -> None:
-    import uuid
-
     engagement_id, source_id, target_id = (str(uuid.uuid4()) for _ in range(3))
     relation = AssetRelationshipRecord(
         engagement_id=engagement_id,
