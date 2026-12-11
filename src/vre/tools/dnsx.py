@@ -142,10 +142,17 @@ class DnsxAdapter:
                 for value in values[key]:
                     try:
                         address = ipaddress.ip_address(value)
-                    except ValueError:
-                        continue
-                    if address.version == version:
-                        addresses.add(address.compressed)
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"dnsx JSONL line {line_number} has invalid {key.upper()} "
+                            f"address {value!r}."
+                        ) from exc
+                    if address.version != version:
+                        raise ValueError(
+                            f"dnsx JSONL line {line_number} has an IPv{address.version} "
+                            f"address in the {key.upper()} record field."
+                        )
+                    addresses.add(address.compressed)
                 normalized_ips[key] = tuple(sorted(addresses))
 
             observation = DnsRecordObservation(
