@@ -2642,3 +2642,167 @@ def test_manual_cwe_hypothesis_context_round_trips_through_postgres() -> None:
     assert stored.alternative_explanations == [
         "The weak cipher may not be negotiated."
     ]
+
+
+
+def test_evidence_records_validate_artifacts_and_preserve_append_only_history() -> None:
+    from sqlalchemy.exc import DBAPIError
+
+    from vre.storage import (
+        append_evidence_record,
+        get_engagement_evidence_record,
+        list_engagement_evidence_records,
+        save_task_artifact,
+    )
+
+    project = create_project("Evidence record integrity")
+    engagement = create_engagement(
+        project.project_id, "Primary evidence assessment", scope_mode="unscoped"
+    )
+    other_engagement = create_engagement(
+        project.project_id, "Separate evidence assessment", scope_mode="unscoped"
+    )
+
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="evidence_capture",
+        target="192.0.2.40",
+        action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="evidence-fixture",
+        idempotency_key="evidence-record-integrity-task",
+        created_by="test-analyst",
+    )
+    artifact = save_task_artifact(
+        task.task_id,
+        name="validation.txt",
+        media_type="text/plain",
+        content=b"validated transition",
+        actor="test-analyst",
+    )
+
+    with pytest.raises(ValueError, match="SHA-256"):
+        append_evidence_record(
+            engagement.engagement_id,
+            subject_kind="relationship",
+            subject_id="relationship-1",
+            evidence_kind="validation",
+            outcome="validated",
+            source="test-tool",
+            actor="test-analyst",
+            task_id=task.task_id,
+            artifact_id=artifact["artifact_id"],
+            artifact_sha256="0" * 64,
+        )
+
+    with pytest.raises(ValueError, match="same engagement"):
+        append_evidence_record(
+            other_engagement.engagement_id,
+            subject_kind="relationship",
+            subject_id="relationship-1",
+            evidence_kind="validation",
+            outcome="validated",
+            source="test-tool",
+            actor="test-analyst",
+            artifact_id=artifact["artifact_id"],
+            artifact_sha256=artifact["sha256"],
+        )
+
+    with pytest.raises(ValueError, match="same engagement"):
+        append_evidence_record(
+            other_engagement.engagement_id,
+            subject_kind="relationship",
+            subject_id="relationship-1",
+            evidence_kind="validation",
+            outcome="validated",
+            source="test-tool",
+            actor="test-analyst",
+            task_id=task.task_id,
+        )
+
+    with pytest.raises(ValueError, match="same engagement"):
+        append_evidence_record(
+            engagement.engagement_id,
+            subject_kind="relationship",
+            subject_id="relationship-1",
+            evidence_kind="validation",
+            outcome="validated",
+            source="test-tool",
+            actor="test-analyst",
+            artifact_id=str(uuid4()),
+            artifact_sha256="a" * 64,
+        )
+
+    first = append_evidence_record(
+        engagement.engagement_id,
+        subject_kind="relationship",
+        subject_id="relationship-1",
+        evidence_kind="validation",
+        outcome="validated",
+        source="nmap",
+        source_version="7.98",
+        actor="test-analyst",
+        task_id=task.task_id,
+        source_ref="scan:relationship-1",
+        artifact_id=artifact["artifact_id"],
+        artifact_sha256=artifact["sha256"],
+        context={"target": "192.0.2.40", "port": 443},
+    )
+    assert first.artifact_size_bytes == len(b"validated transition")
+    assert first.artifact_sha256 == artifact["sha256"]
+    assert first.task_id == task.task_id
+    assert get_engagement_evidence_record(
+        engagement.engagement_id, first.record_id
+    ) == first
+    assert get_engagement_evidence_record(
+        other_engagement.engagement_id, first.record_id
+    ) is None
+
+    second = append_evidence_record(
+        engagement.engagement_id,
+        subject_kind="relationship",
+        subject_id="relationship-1",
+        evidence_kind="review",
+        outcome="inconclusive",
+        source="analyst-review",
+        actor="reviewer",
+        supersedes_id=first.record_id,
+        context={"reason": "The check did not establish the transition."},
+    )
+    assert second.supersedes_id == first.record_id
+    records = list_engagement_evidence_records(
+        engagement.engagement_id,
+        subject_kind="relationship",
+        subject_id="relationship-1",
+    )
+    assert [item.record_id for item in records] == [first.record_id, second.record_id]
+    assert records[0].context["port"] == 443
+    assert records[1].outcome == "inconclusive"
+    assert list_engagement_evidence_records(other_engagement.engagement_id) == []
+
+    from vre.storage import _connect
+
+    with pytest.raises(DBAPIError, match="Evidence Records are append-only"):
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE evidence_records SET outcome = ? WHERE record_id = ?",
+                ("observed", first.record_id),
+            )
+
+    with pytest.raises(DBAPIError, match="Evidence Records are append-only"):
+        with _connect() as connection:
+            connection.execute(
+                "DELETE FROM evidence_records WHERE record_id = ?",
+                (first.record_id,),
+            )
+
+    with pytest.raises(ValueError, match="same subject"):
+        append_evidence_record(
+            engagement.engagement_id,
+            subject_kind="finding",
+            subject_id="finding-1",
+            evidence_kind="review",
+            outcome="inconclusive",
+            source="analyst-review",
+            actor="reviewer",
+            supersedes_id=first.record_id,
+        )

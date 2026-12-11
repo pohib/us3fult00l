@@ -33,6 +33,10 @@ A relationship can be hypothesized (inferred from indirect or incomplete evidenc
 
 DNS resolution, CNAME, MX, NS, SRV, and inventory-derived relationships are observations. They do not prove network reachability, service exposure, vulnerability, exploitability, or impact.
 
+## Persistence implementation
+
+The first persistence layer stores Evidence Records in PostgreSQL as engagement-scoped, append-only rows. Records may reference an existing immutable Task Artifact; ingestion verifies the artifact bytes against the stored SHA-256 and size, checks task and engagement ownership, and persists the artifact digest and size with the record. Database foreign keys enforce task, artifact, engagement, and superseded-record boundaries. A database trigger rejects updates and deletes. The current storage API supports append, exact-record retrieval, and engagement/subject-filtered history listing. Report-source artifact adapters and the deterministic path evaluator remain separate follow-up work; this persistence layer does not confirm Attack Graph paths.
+
 ## Path confirmation
 
 A path claim identifies an ordered sequence of relationship IDs and a declared impact objective. The evaluator must verify:
@@ -69,8 +73,8 @@ The evaluator must return a machine-readable explanation listing each edge, its 
 
 ## Implementation sequence
 
-1. Add the immutable Evidence Record model, PostgreSQL migration, append-only database guard, and engagement-scoped create/list APIs.
-2. Add artifact-reference validation against existing immutable task artifacts and report artifacts; reject foreign-engagement, digest-mismatched, and missing artifacts.
+1. Implemented: immutable Evidence Record model, PostgreSQL migration, append-only database guard, and engagement-scoped append/get/list storage APIs.
+2. Partially implemented: Task Artifact references are validated for engagement/task ownership, stored size, and SHA-256. Report-source artifact adapters remain pending.
 3. Add relationship evidence attachment and explicit validation/contradiction events without mutating the relationship's source observation.
 4. Implement deterministic path evaluation and blocker explanations.
 5. Add API/CLI read surfaces and tests for cross-engagement isolation, immutability, supersession, stale/contradictory evidence, and terminal impact.

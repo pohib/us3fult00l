@@ -32,6 +32,7 @@ from vre.core.cwe_records import (
     CweHypothesisStatus,
 )
 from vre.core.exceptions import ScanParseError
+from vre.core.evidence import EvidenceRecord, EvidenceSubjectKind
 from vre.core.findings import (
     EngagementFindingRecord,
     FindingEventRecord,
@@ -138,6 +139,7 @@ class _ConnectionAdapter:
                     "analysis_json",
                     "request_json",
                     "plan_json",
+                    "context_json",
                 }:
                     values[index] = f"CAST({values[index]} AS JSONB)"
             statement = (
@@ -224,6 +226,7 @@ def verify_database_connection() -> None:
             "core_task_artifact_reviews",
             "engagement_evidence_gaps",
             "evidence_gap_events",
+            "evidence_records",
             "assets",
             "engagement_assets",
             "asset_observations",
@@ -4433,6 +4436,213 @@ def list_task_events(task_id: str, *, limit: int = 200) -> list[TaskEventRecord]
         for row in rows
     ]
 
+
+
+
+def append_evidence_record(
+    engagement_id: str,
+    *,
+    subject_kind: EvidenceSubjectKind,
+    subject_id: str,
+    evidence_kind: str,
+    outcome: str,
+    source: str,
+    actor: str,
+    source_version: str | None = None,
+    task_id: str | None = None,
+    source_ref: str | None = None,
+    artifact_id: str | None = None,
+    artifact_sha256: str | None = None,
+    observed_at: datetime | None = None,
+    context: dict[str, object] | None = None,
+    supersedes_id: str | None = None,
+) -> EvidenceRecord:
+    """Append one evidence record after validating its engagement and artifact provenance."""
+    normalized_actor = actor.strip()
+    normalized_source = source.strip()
+    normalized_subject_id = subject_id.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Evidence actor must contain 1 to 256 characters.")
+    if not normalized_source or len(normalized_source) > 128:
+        raise ValueError("Evidence source must contain 1 to 128 characters.")
+    if not normalized_subject_id or len(normalized_subject_id) > 128:
+        raise ValueError("Evidence subject ID must contain 1 to 128 characters.")
+    if context is not None and not isinstance(context, dict):
+        raise ValueError("Evidence context must be a JSON object.")
+    context_payload = context or {}
+    try:
+        context_json = json.dumps(
+            context_payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Evidence context must contain finite JSON values only.") from exc
+    if len(context_json.encode("utf-8")) > 65_536:
+        raise ValueError("Evidence context cannot exceed 64 KiB.")
+    now = datetime.now(UTC)
+    record_id = str(uuid4())
+    normalized_task_id = task_id
+    artifact_digest: str | None = None
+    artifact_size: int | None = None
+
+    with _connect() as connection:
+        if connection.execute(
+            "SELECT 1 FROM engagements WHERE engagement_id = ?", (engagement_id,)
+        ).fetchone() is None:
+            raise ValueError("Evidence engagement does not exist.")
+
+        if artifact_id is not None:
+            artifact = connection.execute(
+                """
+                SELECT artifact_id, task_id, content, sha256, size_bytes
+                FROM task_artifacts
+                WHERE artifact_id = ? AND engagement_id = ?
+                """,
+                (artifact_id, engagement_id),
+            ).fetchone()
+            if artifact is None:
+                raise ValueError(
+                    "Evidence artifact must belong to a task in the same engagement."
+                )
+            if normalized_task_id is not None and normalized_task_id != artifact["task_id"]:
+                raise ValueError("Evidence task ID does not match the referenced artifact.")
+            content = artifact["content"]
+            if (
+                not isinstance(content, (bytes, bytearray, memoryview))
+                or len(content) != artifact["size_bytes"]
+                or hashlib.sha256(bytes(content)).hexdigest() != artifact["sha256"]
+            ):
+                raise ValueError("Evidence artifact failed its SHA-256 integrity check.")
+            artifact_digest = str(artifact["sha256"])
+            artifact_size = int(artifact["size_bytes"])
+            if artifact_sha256 is None or artifact_sha256 != artifact_digest:
+                raise ValueError("Evidence artifact SHA-256 does not match stored content.")
+            normalized_task_id = str(artifact["task_id"])
+        elif artifact_sha256 is not None:
+            raise ValueError("Evidence artifact digest requires an artifact ID.")
+
+        if normalized_task_id is not None:
+            task = connection.execute(
+                "SELECT 1 FROM tasks WHERE task_id = ? AND engagement_id = ?",
+                (normalized_task_id, engagement_id),
+            ).fetchone()
+            if task is None:
+                raise ValueError("Evidence task must belong to the same engagement.")
+
+        if supersedes_id is not None:
+            previous = connection.execute(
+                """
+                SELECT subject_kind, subject_id
+                FROM evidence_records
+                WHERE engagement_id = ? AND record_id = ?
+                """,
+                (engagement_id, supersedes_id),
+            ).fetchone()
+            if previous is None:
+                raise ValueError("Superseded evidence record must exist in the same engagement.")
+            if (
+                previous["subject_kind"] != subject_kind
+                or previous["subject_id"] != normalized_subject_id
+            ):
+                raise ValueError("Superseded evidence must refer to the same subject.")
+
+        record = EvidenceRecord(
+            record_id=record_id,
+            engagement_id=engagement_id,
+            subject_kind=subject_kind,
+            subject_id=normalized_subject_id,
+            evidence_kind=evidence_kind,
+            outcome=outcome,
+            source=normalized_source,
+            source_version=source_version,
+            task_id=normalized_task_id,
+            source_ref=source_ref,
+            artifact_id=artifact_id,
+            artifact_sha256=artifact_digest,
+            artifact_size_bytes=artifact_size,
+            observed_at=observed_at or now,
+            recorded_at=now,
+            actor=normalized_actor,
+            context=context_payload,
+            supersedes_id=supersedes_id,
+        )
+        connection.execute(
+            """
+            INSERT INTO evidence_records (
+                record_id, engagement_id, subject_kind, subject_id, evidence_kind,
+                outcome, source, source_version, task_id, source_ref, artifact_id,
+                artifact_sha256, artifact_size_bytes, observed_at, recorded_at,
+                actor, context_json, supersedes_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                record.record_id, record.engagement_id, record.subject_kind,
+                record.subject_id, record.evidence_kind, record.outcome, record.source,
+                record.source_version, record.task_id, record.source_ref,
+                record.artifact_id, record.artifact_sha256, record.artifact_size_bytes,
+                record.observed_at, record.recorded_at, record.actor, context_json,
+                record.supersedes_id,
+            ),
+        )
+    return record
+
+
+def get_engagement_evidence_record(
+    engagement_id: str, record_id: str
+) -> EvidenceRecord | None:
+    """Retrieve one evidence record without crossing its engagement boundary."""
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM evidence_records WHERE engagement_id = ? AND record_id = ?",
+            (engagement_id, record_id),
+        ).fetchone()
+    if row is None:
+        return None
+    return EvidenceRecord(
+        **{
+            **dict(row),
+            "context": _json_load(row["context_json"]),
+        }
+    )
+
+
+def list_engagement_evidence_records(
+    engagement_id: str,
+    *,
+    subject_kind: EvidenceSubjectKind | None = None,
+    subject_id: str | None = None,
+    limit: int = 500,
+) -> list[EvidenceRecord]:
+    """List append-only evidence history for one engagement or one exact subject."""
+    if (subject_kind is None) != (subject_id is None):
+        raise ValueError("Evidence subject kind and ID must be supplied together.")
+    bounded_limit = max(1, min(limit, 2000))
+    where = "engagement_id = ?"
+    if subject_kind is not None and subject_id is not None:
+        where += " AND subject_kind = ? AND subject_id = ?"
+        parameters: tuple[object, ...] = (
+            engagement_id, subject_kind, subject_id, bounded_limit
+        )
+    else:
+        parameters = (engagement_id, bounded_limit)
+    with _connect() as connection:
+        rows = connection.execute(
+            f"""
+            SELECT * FROM evidence_records
+            WHERE {where}
+            ORDER BY recorded_at, record_id
+            LIMIT ?
+            """,
+            parameters,
+        ).fetchall()
+    return [
+        EvidenceRecord(
+            **{
+                **dict(row),
+                "context": _json_load(row["context_json"]),
+            }
+        )
+        for row in rows
+    ]
 
 def _cwe_task_target_matches_assets(
     task_target: str, affected_assets: list[str]
