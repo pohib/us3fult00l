@@ -112,3 +112,37 @@ def test_dnsx_parser_merges_duplicate_lines_without_losing_record_types() -> Non
     assert result[0].mx == ("10 mail.example.com.",)
     assert result[0].ns == ("ns1.example.com.",)
     assert result[0].txt == ("v=spf1 -all",)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("cname", "bad..example.net.", "invalid CNAME hostname"),
+        ("cname", "bad_name.example.net.", "invalid CNAME hostname"),
+        ("ns", "ns1..example.net.", "invalid NS hostname"),
+        ("ns", " ns1.example.net.", "invalid NS hostname"),
+        ("mx", "mail.example.net.", "invalid MX record"),
+        ("mx", "65536 mail.example.net.", "out-of-range MX preference"),
+        ("mx", "10 bad_name.example.net.", "invalid MX hostname"),
+        ("mx", "10  mail.example.net.", "invalid MX record"),
+    ],
+)
+def test_dnsx_parser_rejects_malformed_hostname_records(
+    field: str, value: str, message: str
+) -> None:
+    raw = json.dumps({"host": "example.com", field: [value]}).encode()
+    with pytest.raises(ValueError, match=message):
+        DnsxAdapter().parse_output(_process(raw), target="example.com")
+
+
+def test_dnsx_parser_accepts_valid_absolute_hostname_records() -> None:
+    raw = json.dumps({
+        "host": "example.com",
+        "cname": ["edge.example.net."],
+        "mx": ["0 mail.example.net."],
+        "ns": ["ns1.example.net."],
+    }).encode()
+    result = DnsxAdapter().parse_output(_process(raw), target="example.com")
+    assert result[0].cname == ("edge.example.net.",)
+    assert result[0].mx == ("0 mail.example.net.",)
+    assert result[0].ns == ("ns1.example.net.",)
