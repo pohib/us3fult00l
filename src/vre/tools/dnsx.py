@@ -163,7 +163,11 @@ class DnsxAdapter:
                     )
             for value in values["mx"]:
                 fields = value.split()
-                if len(fields) != 2 or not fields[0].isdigit():
+                if (
+                    len(fields) != 2
+                    or value != " ".join(fields)
+                    or not fields[0].isdigit()
+                ):
                     raise ValueError(
                         f"dnsx JSONL line {line_number} has invalid MX record {value!r}."
                     )
