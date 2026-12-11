@@ -428,13 +428,43 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
         completed.error if completed else "task disappeared"
     )
     assets = list_assets(engagement.engagement_id)
-    assert any(item["asset"].canonical_value == "192.0.2.44" for item in assets)
+    domain_asset = next(
+        item["asset"] for item in assets
+        if item["asset"].asset_type == "domain"
+        and item["asset"].canonical_value == "example.com"
+    )
+    ip_asset = next(
+        item["asset"] for item in assets
+        if item["asset"].asset_type == "ip_address"
+        and item["asset"].canonical_value == "192.0.2.44"
+    )
+    domain_observations = list_asset_observations(
+        domain_asset.asset_id, engagement.engagement_id
+    )
+    assert domain_observations
+    assert domain_observations[-1].source == "dnsx"
+    assert domain_observations[-1].confidence == "unverified"
+    assert domain_observations[-1].details["record_types"]["MX"] == [
+        "10 mail.example.com."
+    ]
     relationships = list_asset_relationships(engagement.engagement_id)
     dns_relationships = [
         item for item in relationships if item.relationship_type == "resolves_to"
     ]
     assert len(dns_relationships) == 1
-    assert dns_relationships[0].confidence == "unverified"
+    relation = dns_relationships[0]
+    assert relation.source_asset_id == domain_asset.asset_id
+    assert relation.target_asset_id == ip_asset.asset_id
+    assert relation.source == "dnsx"
+    assert relation.confidence == "unverified"
+    assert relation.evidence == {
+        "domain": "example.com",
+        "record_type": "A",
+        "address": "192.0.2.44",
+        "task_id": task.task_id,
+        "tool_version": "1.3.1",
+        "inference": False,
+    }
     artifacts = list_task_artifacts(task.task_id)
     assert {
         item["name"] for item in artifacts
