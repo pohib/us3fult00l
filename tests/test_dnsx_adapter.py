@@ -67,3 +67,48 @@ def test_dnsx_parser_rejects_malformed_json_and_record_shapes() -> None:
             _process(b'{"host":"example.com","a":[42]}'),
             target="example.com",
         )
+
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("a", "not-an-ip", "invalid A address"),
+        ("a", "2001:db8::1", "IPv6 address in the A"),
+        ("aaaa", "192.0.2.1", "IPv4 address in the AAAA"),
+    ],
+)
+def test_dnsx_parser_rejects_invalid_or_wrong_family_ip_records(
+    field: str, value: str, message: str
+) -> None:
+    raw = json.dumps({"host": "example.com", field: [value]}).encode()
+    with pytest.raises(ValueError, match=message):
+        DnsxAdapter().parse_output(_process(raw), target="example.com")
+
+
+def test_dnsx_parser_merges_duplicate_lines_without_losing_record_types() -> None:
+    raw = b"\\n".join(
+        [
+            json.dumps({
+                "host": "example.com",
+                "a": ["192.0.2.10"],
+                "cname": ["edge.example.net."],
+                "mx": ["10 mail.example.com."],
+            }).encode(),
+            json.dumps({
+                "host": "EXAMPLE.COM.",
+                "a": ["192.0.2.11", "192.0.2.10"],
+                "aaaa": ["2001:0db8::10"],
+                "ns": ["ns1.example.com."],
+                "txt": ["v=spf1 -all"],
+            }).encode(),
+        ]
+    )
+    result = DnsxAdapter().parse_output(_process(raw), target="example.com")
+    assert len(result) == 1
+    assert result[0].a == ("192.0.2.10", "192.0.2.11")
+    assert result[0].aaaa == ("2001:db8::10",)
+    assert result[0].cname == ("edge.example.net.",)
+    assert result[0].mx == ("10 mail.example.com.",)
+    assert result[0].ns == ("ns1.example.com.",)
+    assert result[0].txt == ("v=spf1 -all",)
