@@ -157,7 +157,9 @@ class DnsxAdapter:
                     raise ValueError(
                         f"dnsx JSONL line {line_number} has invalid SOA integer {key!r}."
                     )
-            normalized.add(json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+            normalized.add(json.dumps(
+                record, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            ))
         return tuple(sorted(normalized))
 
     def parse_output(

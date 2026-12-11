@@ -165,7 +165,14 @@ def test_dnsx_parser_supports_srv_soa_and_caa_records() -> None:
     ("field", "value", "message"),
     [
         ("srv", "bad..example.net.", "invalid SRV hostname"),
-        ("soa", [{"name": "example.com.", "ns": "ns.example.net.", "mailbox": "host.example.net.", "serial": "bad"}], "invalid SOA integer"),
+        (
+            "soa",
+            [{
+                "name": "example.com.", "ns": "ns.example.net.",
+                "mailbox": "host.example.net.", "serial": "bad",
+            }],
+            "invalid SOA integer",
+        ),
         ("soa", ["not-an-object"], "invalid 'soa'"),
         ("caa", [42], "invalid 'caa'")
     ],

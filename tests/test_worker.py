@@ -418,7 +418,11 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
                     ns=("ns1.example.net.",),
                     txt=("v=spf1 -all",),
                     srv=("srv1.example.net.",),
-                    soa=('{"expire":1209600,"mailbox":"hostmaster.example.net.","minttl":3600,"name":"example.com.","ns":"ns1.example.net.","refresh":7200,"retry":3600,"serial":2026121201}',),
+                    soa=(
+                        '{"expire":1209600,"mailbox":"hostmaster.example.net.",'
+                        '"minttl":3600,"name":"example.com.","ns":"ns1.example.net.",'
+                        '"refresh":7200,"retry":3600,"serial":2026121201}',
+                    ),
                     caa=("letsencrypt.org",),
                 ),
             ),
