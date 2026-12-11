@@ -25,6 +25,9 @@ class DnsRecordObservation:
     mx: tuple[str, ...] = ()
     ns: tuple[str, ...] = ()
     txt: tuple[str, ...] = ()
+    srv: tuple[str, ...] = ()
+    soa: tuple[str, ...] = ()
+    caa: tuple[str, ...] = ()
 
 
 def _validate_record_hostname(value: str, *, record_type: str, line_number: int) -> None:
@@ -48,7 +51,7 @@ def _validate_record_hostname(value: str, *, record_type: str, line_number: int)
 class DnsxAdapter:
     """Build one-domain DNS queries and normalize dnsx JSONL output."""
 
-    RECORD_FIELDS = ("a", "aaaa", "cname", "mx", "ns", "txt")
+    RECORD_FIELDS = ("a", "aaaa", "cname", "mx", "ns", "txt", "srv", "soa", "caa")
 
     def __init__(self, binary_name: str = "dnsx") -> None:
         self.binary_name = binary_name
@@ -98,6 +101,7 @@ class DnsxAdapter:
             executable=executable_path or self.binary_name,
             args=(
                 "-l", "-", "-a", "-aaaa", "-cname", "-mx", "-ns", "-txt",
+                "-srv", "-soa", "-caa",
                 "-json", "-silent", "-retry", "1", "-timeout", "2",
                 "-t", "1", "-rl", "5",
             ),
@@ -161,6 +165,51 @@ class DnsxAdapter:
                     _validate_record_hostname(
                         value, record_type=key.upper(), line_number=line_number
                     )
+            for value in values["srv"]:
+                fields = value.split()
+                if len(fields) != 4 or not all(field.isdigit() for field in fields[:3]):
+                    raise ValueError(
+                        f"dnsx JSONL line {line_number} has invalid SRV record {value!r}."
+                    )
+                priority, weight, port = (int(field) for field in fields[:3])
+                if any(number > 65535 for number in (priority, weight, port)):
+                    raise ValueError(
+                        f"dnsx JSONL line {line_number} has out-of-range SRV value "
+                        f"in {value!r}."
+                    )
+                if fields[3] != ".":
+                    _validate_record_hostname(
+                        fields[3], record_type="SRV", line_number=line_number
+                    )
+            for value in values["soa"]:
+                fields = value.split()
+                if len(fields) != 7 or not all(field.isdigit() for field in fields[2:]):
+                    raise ValueError(
+                        f"dnsx JSONL line {line_number} has invalid SOA record {value!r}."
+                    )
+                _validate_record_hostname(
+                    fields[0], record_type="SOA primary nameserver", line_number=line_number
+                )
+                _validate_record_hostname(
+                    fields[1], record_type="SOA responsible mailbox", line_number=line_number
+                )
+                if any(int(field) > 4294967295 for field in fields[2:]):
+                    raise ValueError(
+                        f"dnsx JSONL line {line_number} has out-of-range SOA integer "
+                        f"in {value!r}."
+                    )
+            for value in values["caa"]:
+                fields = value.split(maxsplit=2)
+                if (
+                    len(fields) != 3 or not fields[0].isdigit()
+                    or not 0 <= int(fields[0]) <= 255
+                    or not fields[1].isascii()
+                    or not fields[1].isalnum()
+                    or not fields[2].strip()
+                ):
+                    raise ValueError(
+                        f"dnsx JSONL line {line_number} has invalid CAA record {value!r}."
+                    )
             for value in values["mx"]:
                 fields = value.split()
                 if (
@@ -207,6 +256,9 @@ class DnsxAdapter:
                 mx=values["mx"],
                 ns=values["ns"],
                 txt=values["txt"],
+                srv=values["srv"],
+                soa=values["soa"],
+                caa=values["caa"],
             )
             previous = found.get(host)
             if previous is not None:
