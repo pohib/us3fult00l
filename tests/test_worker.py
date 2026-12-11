@@ -417,6 +417,9 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
                     mx=("10 mail.example.com.",),
                     ns=("ns1.example.net.",),
                     txt=("v=spf1 -all",),
+                    srv=("10 20 443 _https._tcp.example.net.",),
+                    soa=("ns1.example.net. hostmaster.example.net. 2026121201 7200 3600 1209600 3600",),
+                    caa=('0 issue "letsencrypt.org"',),
                 ),
             ),
             parse_error=None,
@@ -450,6 +453,9 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
         "MX": ["10 mail.example.com."],
         "NS": ["ns1.example.net."],
         "TXT": ["v=spf1 -all"],
+        "SRV": ["10 20 443 _https._tcp.example.net."],
+        "SOA": ["ns1.example.net. hostmaster.example.net. 2026121201 7200 3600 1209600 3600"],
+        "CAA": ['0 issue "letsencrypt.org"'],
     }
     relationships = list_asset_relationships(engagement.engagement_id)
     dns_relationships = [
@@ -498,6 +504,24 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
         if relationship.relationship_type == "uses_nameserver":
             assert relationship.evidence["raw_record"] == "ns1.example.net."
     assert observed == expected
+    srv_relationships = [
+        item for item in relationships if item.relationship_type == "advertises_service"
+    ]
+    assert len(srv_relationships) == 1
+    srv_edge = srv_relationships[0]
+    srv_target = next(
+        item["asset"] for item in assets
+        if item["asset"].asset_id == srv_edge.target_asset_id
+    )
+    assert srv_target.canonical_value == "_https._tcp.example.net"
+    assert srv_edge.confidence == "unverified"
+    assert srv_edge.evidence["inference"] is False
+    assert srv_edge.evidence["raw_record"] == "10 20 443 _https._tcp.example.net."
+    assert srv_edge.evidence["srv_priority"] == 10
+    assert srv_edge.evidence["srv_weight"] == 20
+    assert srv_edge.evidence["srv_port"] == 443
+    assert srv_edge.evidence["task_id"] == task.task_id
+    assert srv_edge.evidence["tool_version"] == "1.3.1"
     artifacts = list_task_artifacts(task.task_id)
     assert {
         item["name"] for item in artifacts
