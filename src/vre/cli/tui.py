@@ -29,6 +29,50 @@ from textual.widgets import (
 from vre.core.exceptions import ScanParseError
 
 _RU = {
+    "Evidence subject could not be loaded": "Не удалось загрузить объект доказательства",
+    "Add evidence record": "Добавить запись доказательства",
+    "Select evidence subject": "Выберите объект доказательства",
+    "Observation": "Наблюдение",
+    "Validation": "Проверка",
+    "Contradiction": "Противоречие",
+    "Review": "Рецензирование",
+    "Validated": "Подтверждено проверкой",
+    "Contradicted": "Опровергнуто",
+    "Inconclusive": "Неоднозначно",
+    "Source version (optional)": "Версия источника (необязательно)",
+    "Task ID (optional)": "ID задачи (необязательно)",
+    "Immutable Task Artifact ID": "ID неизменяемого артефакта задачи",
+    "Artifact SHA-256": "SHA-256 артефакта",
+    "Source reference (optional)": "Ссылка на источник (необязательно)",
+    "Additional context JSON": "Дополнительный контекст JSON",
+    "Supersedes evidence record ID (optional)": (
+        "ID заменяемой записи доказательства (необязательно)"
+    ),
+    (
+        "Validated evidence requires a succeeded in-scope Task and an immutable Task Artifact "
+        "whose SHA-256 is verified."
+    ): (
+        "Для подтверждённого доказательства нужна успешно выполненная задача в Scope "
+        "и неизменяемый артефакт с проверенным SHA-256."
+    ),
+    "Append evidence record": "Добавить запись доказательства",
+    "Validated outcome requires validation evidence kind.": (
+        "Для результата «подтверждено» нужен тип «проверка»."
+    ),
+    "Contradicted outcome requires contradiction evidence kind.": (
+        "Для результата «опровергнуто» нужен тип «противоречие»."
+    ),
+    "Evidence source and actor are required.": "Укажите источник доказательства и оператора.",
+    "Validated evidence requires an immutable Task Artifact and SHA-256.": (
+        "Для подтверждённого доказательства нужны неизменяемый артефакт задачи и SHA-256."
+    ),
+    "Select an evidence subject.": "Выберите объект доказательства.",
+    "Selected evidence subject is invalid.": "Выбранный объект доказательства некорректен.",
+    "Selected path claim is no longer available.": (
+        "Выбранное утверждение о пути больше недоступно."
+    ),
+    "Evidence record could not be appended": "Не удалось добавить запись доказательства",
+    "Evidence record appended": "Запись доказательства добавлена",
     "Attack Paths": "Пути атаки",
     (
         "Build an ordered path from existing engagement relationships. Only validated evidence "
@@ -1634,6 +1678,7 @@ class OperatorWorkspaceApp(App[None]):
         attack_path_claim_loader: Callable[..., Sequence[Any]] | None = None,
         attack_path_evaluator: Callable[[str, str], Any] | None = None,
         evidence_record_loader: Callable[..., Sequence[Any]] | None = None,
+        evidence_record_adder: Callable[..., Any] | None = None,
         finding_loader: Callable[[str], Sequence[Any]] | None = None,
         poc_creator: Callable[..., Any] | None = None,
         poc_loader: Callable[..., Sequence[Any]] | None = None,
@@ -1716,6 +1761,7 @@ class OperatorWorkspaceApp(App[None]):
         from vre.storage import (
             add_asset_observation,
             add_asset_relationship,
+            append_evidence_record,
             create_attack_path_claim,
             create_engagement,
             create_project,
@@ -1790,6 +1836,7 @@ class OperatorWorkspaceApp(App[None]):
         )
         self.attack_path_evaluator = attack_path_evaluator or evaluate_engagement_attack_path
         self.evidence_record_loader = evidence_record_loader or list_engagement_evidence_records
+        self.evidence_record_adder = evidence_record_adder or append_evidence_record
         self._attack_path_relationships_by_id: dict[str, Any] = {}
         self._attack_path_assets_by_id: dict[str, Any] = {}
         self._attack_path_draft_relationships: list[Any] = []
@@ -2729,6 +2776,72 @@ class OperatorWorkspaceApp(App[None]):
                     yield Label(self._tr("Path evidence history"), id="attack-path-evidence-label",
                         classes="field-label")
                     yield DataTable(id="attack-path-evidence-table")
+                    yield Button(
+                        self._tr("Add evidence record"), id="attack-path-evidence-new",
+                        variant="primary", disabled=True,
+                    )
+                    with Vertical(id="attack-path-evidence-form", classes="editor hidden"):
+                        yield Select(
+                            [], prompt=self._tr("Select evidence subject"),
+                            allow_blank=True, id="attack-path-evidence-subject",
+                        )
+                        yield Select(
+                            [
+                                (self._tr("Observation"), "observation"),
+                                (self._tr("Validation"), "validation"),
+                                (self._tr("Contradiction"), "contradiction"),
+                                (self._tr("Review"), "review"),
+                            ],
+                            value="observation", allow_blank=False,
+                            id="attack-path-evidence-kind",
+                        )
+                        yield Select(
+                            [
+                                (self._tr("Observed"), "observed"),
+                                (self._tr("Validated"), "validated"),
+                                (self._tr("Contradicted"), "contradicted"),
+                                (self._tr("Inconclusive"), "inconclusive"),
+                            ],
+                            value="observed", allow_blank=False,
+                            id="attack-path-evidence-outcome",
+                        )
+                        yield Input(value="manual", placeholder=self._tr("Evidence source"),
+                            id="attack-path-evidence-source")
+                        yield Input(placeholder=self._tr("Source version (optional)"),
+                            id="attack-path-evidence-version")
+                        yield Input(value="operator", placeholder=self._tr("Actor"),
+                            id="attack-path-evidence-actor")
+                        yield Input(placeholder=self._tr("Task ID (optional)"),
+                            id="attack-path-evidence-task")
+                        yield Input(placeholder=self._tr("Immutable Task Artifact ID"),
+                            id="attack-path-evidence-artifact")
+                        yield Input(placeholder=self._tr("Artifact SHA-256"),
+                            id="attack-path-evidence-sha256")
+                        yield Input(placeholder=self._tr("Source reference (optional)"),
+                            id="attack-path-evidence-ref")
+                        yield Input(placeholder=self._tr("Observed at (ISO-8601, optional)"),
+                            id="attack-path-evidence-observed-at")
+                        yield Input(value="{}", placeholder=self._tr("Additional context JSON"),
+                            id="attack-path-evidence-context")
+                        yield Input(
+                            placeholder=self._tr("Supersedes evidence record ID (optional)"),
+                            id="attack-path-evidence-supersedes",
+                        )
+                        yield Static(
+                            self._tr(
+                                "Validated evidence requires a succeeded in-scope Task and "
+                                "an immutable Task Artifact whose SHA-256 is verified."
+                            ),
+                            id="attack-path-evidence-note",
+                        )
+                        with Horizontal(classes="workflow-actions"):
+                            yield Button(
+                                self._tr("Append evidence record"),
+                                id="attack-path-evidence-save", variant="success",
+                            )
+                            yield Button(
+                                self._tr("Cancel"), id="attack-path-evidence-cancel"
+                            )
                     with Vertical(id="asset-relationship-form", classes="editor hidden"):
                         yield Label(self._tr("Target asset"), id="asset-relationship-target-label")
                         yield Select([], prompt=self._tr("Target asset"), allow_blank=True,
@@ -3390,7 +3503,8 @@ class OperatorWorkspaceApp(App[None]):
             "#", "From", "Relationship", "To"
         )
         self.query_one("#attack-path-evidence-table", DataTable).add_columns(
-            "Subject", "Kind", "Outcome", "Source", "Task", "Artifact"
+            "Subject", "Kind", "Outcome", "Source", "Recorded", "Actor",
+            "Task", "Artifact", "SHA-256",
         )
         self.query_one("#evidence-report-table", DataTable).add_columns("ID", "Imported", "Parser",
             "Findings", "Services", "CVEs")
@@ -5517,6 +5631,9 @@ class OperatorWorkspaceApp(App[None]):
             "attack-path-add-edge": "Add transition", "attack-path-clear": "Clear draft",
             "attack-path-create": "Create path claim",
             "attack-path-evaluate": "Evaluate selected path",
+            "attack-path-evidence-new": "Add evidence record",
+            "attack-path-evidence-save": "Append evidence record",
+            "attack-path-evidence-cancel": "Cancel",
             "finding-update": "Update finding",
             "recommendation-update": "Update recommendation",
             "dashboard-stages": "1 · Assessment stages",
@@ -5573,8 +5690,33 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#attack-path-relationship", Select).prompt = self._tr(
             "Select relationship"
         )
+        self.query_one("#attack-path-evidence-subject", Select).prompt = self._tr(
+            "Select evidence subject"
+        )
+        self.query_one("#attack-path-evidence-note", Static).update(self._tr(
+            "Validated evidence requires a succeeded in-scope Task and "
+            "an immutable Task Artifact whose SHA-256 is verified."
+        ))
         self._refresh_attack_path_relationship_options(
             list(self._attack_path_relationships_by_id.values())
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#attack-path-evidence-kind", Select),
+            [
+                (self._tr("Observation"), "observation"),
+                (self._tr("Validation"), "validation"),
+                (self._tr("Contradiction"), "contradiction"),
+                (self._tr("Review"), "review"),
+            ],
+        )
+        self._set_select_options_preserving_value(
+            self.query_one("#attack-path-evidence-outcome", Select),
+            [
+                (self._tr("Observed"), "observed"),
+                (self._tr("Validated"), "validated"),
+                (self._tr("Contradicted"), "contradicted"),
+                (self._tr("Inconclusive"), "inconclusive"),
+            ],
         )
         self.query_one("#attack-path-intro", Static).update(self._tr(
             "Build an ordered path from existing engagement relationships. "
@@ -5631,6 +5773,16 @@ class OperatorWorkspaceApp(App[None]):
             "tools-nmap-retries": "Max retries (optional, 0–10)",
             "tools-actor": "Operator",
             "attack-path-impact": "Declared terminal impact objective",
+            "attack-path-evidence-source": "Evidence source",
+            "attack-path-evidence-version": "Source version (optional)",
+            "attack-path-evidence-actor": "Actor",
+            "attack-path-evidence-task": "Task ID (optional)",
+            "attack-path-evidence-artifact": "Immutable Task Artifact ID",
+            "attack-path-evidence-sha256": "Artifact SHA-256",
+            "attack-path-evidence-ref": "Source reference (optional)",
+            "attack-path-evidence-observed-at": "Observed at (ISO-8601, optional)",
+            "attack-path-evidence-context": "Additional context JSON",
+            "attack-path-evidence-supersedes": "Supersedes evidence record ID (optional)",
         }.items():
             self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)
         self.query_one("#planner-evidence-source", Select).prompt = self._tr(
@@ -6219,6 +6371,12 @@ class OperatorWorkspaceApp(App[None]):
             self._create_attack_path_claim()
         elif button_id == "attack-path-evaluate":
             self._evaluate_selected_attack_path()
+        elif button_id == "attack-path-evidence-new":
+            self._show_attack_path_evidence_form()
+        elif button_id == "attack-path-evidence-save":
+            self._add_attack_path_evidence()
+        elif button_id == "attack-path-evidence-cancel":
+            self.query_one("#attack-path-evidence-form").add_class("hidden")
         elif button_id == "evidence-import":
             self._import_evidence_report()
         elif button_id == "asset-cancel":
@@ -7238,6 +7396,8 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#attack-path-evidence-table", DataTable).clear()
             self.query_one("#attack-path-details", Static).update("")
             self.query_one("#attack-path-evaluate", Button).disabled = True
+            self.query_one("#attack-path-evidence-new", Button).disabled = True
+            self.query_one("#attack-path-evidence-form").add_class("hidden")
             return
         asset_items = list(self.asset_loader(engagement_id))
         for item in asset_items:
@@ -7352,6 +7512,8 @@ class OperatorWorkspaceApp(App[None]):
                 self._tr("Select a path claim to inspect its evidence evaluation.")
             )
             self.query_one("#attack-path-evaluate", Button).disabled = True
+            self.query_one("#attack-path-evidence-new", Button).disabled = True
+            self.query_one("#attack-path-evidence-form").add_class("hidden")
         self._render_attack_path_draft()
 
     def _render_attack_path_draft(self) -> None:
@@ -7438,12 +7600,167 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_assets()
         self._set_notice(self._tr("Attack Path claim created."))
 
+    def _refresh_attack_path_evidence_subject_options(self, claim: Any) -> None:
+        options = [
+            (
+                f"{self._tr('Terminal impact')}: {claim.impact_objective}",
+                f"path_claim:{claim.claim_id}",
+            )
+        ]
+        for relationship_id in claim.relationship_ids:
+            relationship = self._attack_path_relationships_by_id.get(str(relationship_id))
+            if relationship is None:
+                continue
+            source = self._attack_path_assets_by_id.get(
+                str(relationship.source_asset_id), str(relationship.source_asset_id)
+            )
+            target = self._attack_path_assets_by_id.get(
+                str(relationship.target_asset_id), str(relationship.target_asset_id)
+            )
+            options.append((
+                f"{source} → {self._tr(relationship.relationship_type.replace('_', ' ').title())} "
+                f"→ {target}",
+                f"relationship:{relationship.relationship_id}",
+            ))
+        self._set_select_options_preserving_value(
+            self.query_one("#attack-path-evidence-subject", Select), options
+        )
+
+    def _show_attack_path_evidence_form(self) -> None:
+        engagement_id = self._require_active_engagement()
+        claim_id = self.selected_attack_path_claim_id
+        if engagement_id is None or claim_id is None:
+            self._set_notice(self._tr("Select a path claim first."))
+            return
+        try:
+            claim = next(
+                (
+                    item for item in self.attack_path_claim_loader(engagement_id)
+                    if str(item.claim_id) == claim_id
+                ),
+                None,
+            )
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self._set_notice(f"{self._tr('Evidence subject could not be loaded')}: {exc}")
+            return
+        if claim is None:
+            self._set_notice(self._tr("Selected path claim is no longer available."))
+            return
+        self._refresh_attack_path_evidence_subject_options(claim)
+        self.query_one("#attack-path-evidence-form").remove_class("hidden")
+        self.query_one("#attack-path-evidence-source", Input).focus()
+
+    def _add_attack_path_evidence(self) -> None:
+        engagement_id = self._require_active_engagement()
+        claim_id = self.selected_attack_path_claim_id
+        if engagement_id is None or claim_id is None:
+            return
+        selected_subject = self.query_one("#attack-path-evidence-subject", Select).value
+        if selected_subject in (None, Select.NULL):
+            self._set_notice(self._tr("Select an evidence subject."))
+            return
+        subject_kind, separator, subject_id = str(selected_subject).partition(":")
+        if not separator or subject_kind not in {"relationship", "path_claim"}:
+            self._set_notice(self._tr("Selected evidence subject is invalid."))
+            return
+        evidence_kind = str(self.query_one("#attack-path-evidence-kind", Select).value)
+        outcome = str(self.query_one("#attack-path-evidence-outcome", Select).value)
+        if outcome == "validated" and evidence_kind != "validation":
+            self._set_notice(self._tr("Validated outcome requires validation evidence kind."))
+            return
+        if outcome == "contradicted" and evidence_kind != "contradiction":
+            self._set_notice(self._tr("Contradicted outcome requires contradiction evidence kind."))
+            return
+        source = self.query_one("#attack-path-evidence-source", Input).value.strip()
+        actor = self.query_one("#attack-path-evidence-actor", Input).value.strip()
+        if not source or not actor:
+            self._set_notice(self._tr("Evidence source and actor are required."))
+            return
+        task_id = self.query_one("#attack-path-evidence-task", Input).value.strip() or None
+        artifact_id = (
+            self.query_one("#attack-path-evidence-artifact", Input).value.strip() or None
+        )
+        artifact_sha256 = (
+            self.query_one("#attack-path-evidence-sha256", Input).value.strip() or None
+        )
+        if outcome == "validated" and (artifact_id is None or artifact_sha256 is None):
+            self._set_notice(self._tr(
+                "Validated evidence requires an immutable Task Artifact and SHA-256."
+            ))
+            return
+        try:
+            claim = next(
+                item for item in self.attack_path_claim_loader(engagement_id)
+                if str(item.claim_id) == claim_id
+            )
+            context = self._parse_json_object(
+                self.query_one("#attack-path-evidence-context", Input).value,
+                "Evidence context",
+            )
+            if subject_kind == "relationship":
+                relationship = self._attack_path_relationships_by_id.get(subject_id)
+                if relationship is None:
+                    raise ValueError("Evidence relationship is not part of the selected path.")
+                context.update({
+                    "relationship_id": str(relationship.relationship_id),
+                    "source_asset_id": str(relationship.source_asset_id),
+                    "target_asset_id": str(relationship.target_asset_id),
+                })
+            else:
+                if subject_id != claim_id:
+                    raise ValueError("Evidence path claim does not match the selected path.")
+                context["impact_objective"] = claim.impact_objective
+            record = self.evidence_record_adder(
+                engagement_id,
+                subject_kind=subject_kind,
+                subject_id=subject_id,
+                evidence_kind=evidence_kind,
+                outcome=outcome,
+                source=source,
+                actor=actor,
+                source_version=(
+                    self.query_one("#attack-path-evidence-version", Input).value.strip() or None
+                ),
+                task_id=task_id,
+                source_ref=(
+                    self.query_one("#attack-path-evidence-ref", Input).value.strip() or None
+                ),
+                artifact_id=artifact_id,
+                artifact_sha256=artifact_sha256,
+                observed_at=self._parse_optional_timestamp(
+                    self.query_one("#attack-path-evidence-observed-at", Input).value
+                ),
+                context=context,
+                supersedes_id=(
+                    self.query_one("#attack-path-evidence-supersedes", Input).value.strip()
+                    or None
+                ),
+            )
+        except (OSError, RuntimeError, ValueError, TypeError, StopIteration) as exc:
+            self._set_notice(f"{self._tr('Evidence record could not be appended')}: {exc}")
+            return
+        self.query_one("#attack-path-evidence-form").add_class("hidden")
+        self._evaluate_selected_attack_path()
+        self._set_notice(
+            f"{self._tr('Evidence record appended')}: {str(record.record_id)[:8]}"
+        )
+
     def _select_attack_path(self, claim_id: str) -> None:
         engagement_id = self._require_active_engagement()
         if engagement_id is None:
             return
         self.selected_attack_path_claim_id = claim_id
         self.query_one("#attack-path-evaluate", Button).disabled = False
+        self.query_one("#attack-path-evidence-new", Button).disabled = False
+        claim = next(
+            (
+                item for item in self.attack_path_claim_loader(engagement_id)
+                if str(item.claim_id) == claim_id
+            ),
+            None,
+        )
+        if claim is not None:
+            self._refresh_attack_path_evidence_subject_options(claim)
         self._evaluate_selected_attack_path()
 
     def _evaluate_selected_attack_path(self) -> None:
@@ -7486,8 +7803,11 @@ class OperatorWorkspaceApp(App[None]):
                         str(record.evidence_kind),
                         str(record.outcome),
                         str(record.source),
+                        str(record.recorded_at),
+                        str(record.actor),
                         str(record.task_id or "—"),
                         str(record.artifact_id or "—"),
+                        str(record.artifact_sha256 or "—"),
                         key=str(record.record_id),
                     )
             self._set_notice(self._tr("Attack Path evaluation refreshed."))

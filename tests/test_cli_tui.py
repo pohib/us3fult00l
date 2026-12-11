@@ -1349,8 +1349,13 @@ def test_textual_attack_paths_workspace_builds_evaluates_and_shows_evidence() ->
         create_calls = []
         evidence = SimpleNamespace(
             record_id=str(uuid4()), evidence_kind="validation", outcome="observed",
-            source="test", task_id=None, artifact_id=None,
+            source="test", task_id=None, artifact_id=None, artifact_sha256=None,
+            recorded_at=datetime.fromisoformat("2026-12-11T12:00:00+00:00"),
+            actor="analyst",
         )
+        evidence_records = [evidence]
+        impact_evidence_records = []
+        evidence_calls = []
 
         def create_claim(engagement, **kwargs):
             create_calls.append((engagement, kwargs))
@@ -1363,6 +1368,25 @@ def test_textual_attack_paths_workspace_builds_evaluates_and_shows_evidence() ->
             )
             claims.append(claim)
             return claim
+
+        def add_evidence(engagement, **kwargs):
+            evidence_calls.append((engagement, kwargs))
+            record = SimpleNamespace(
+                record_id=str(uuid4()),
+                evidence_kind=kwargs["evidence_kind"],
+                outcome=kwargs["outcome"],
+                source=kwargs["source"],
+                task_id=kwargs["task_id"],
+                artifact_id=kwargs["artifact_id"],
+                artifact_sha256=kwargs["artifact_sha256"],
+                recorded_at=datetime.fromisoformat("2026-12-11T12:30:00+00:00"),
+                actor=kwargs["actor"],
+            )
+            if kwargs["subject_kind"] == "relationship":
+                evidence_records.append(record)
+            else:
+                impact_evidence_records.append(record)
+            return record
 
         def evaluate_path(_engagement, claim_id):
             return SimpleNamespace(
@@ -1384,8 +1408,11 @@ def test_textual_attack_paths_workspace_builds_evaluates_and_shows_evidence() ->
             attack_path_claim_loader=lambda _engagement_id: claims,
             attack_path_evaluator=evaluate_path,
             evidence_record_loader=lambda _engagement_id, **filters: (
-                [evidence] if filters.get("subject_kind") == "relationship" else []
+                evidence_records
+                if filters.get("subject_kind") == "relationship"
+                else impact_evidence_records
             ),
+            evidence_record_adder=add_evidence,
             finding_loader=lambda _engagement_id: [],
             recommendation_loader=lambda _engagement_id: [],
         )
@@ -1439,6 +1466,62 @@ def test_textual_attack_paths_workspace_builds_evaluates_and_shows_evidence() ->
                 app.query_one("#attack-path-details", Static).render()
             )
             assert app.query_one("#attack-path-evidence-table", DataTable).row_count == 1
+
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-evidence-new", Button))
+            )
+            await pilot.pause()
+            subject = app.query_one("#attack-path-evidence-subject", Select)
+            subject.value = f"relationship:{relationship_id}"
+            app.query_one("#attack-path-evidence-kind", Select).value = "validation"
+            app.query_one("#attack-path-evidence-outcome", Select).value = "validated"
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-evidence-save", Button))
+            )
+            await pilot.pause()
+            assert not evidence_calls
+            assert "immutable Task Artifact and SHA-256" in app.notice
+
+            app.query_one("#attack-path-evidence-kind", Select).value = "observation"
+            app.query_one("#attack-path-evidence-outcome", Select).value = "observed"
+            app.query_one("#attack-path-evidence-source", Input).value = "manual"
+            app.query_one("#attack-path-evidence-actor", Input).value = "analyst"
+            app.query_one("#attack-path-evidence-context", Input).value = "{}"
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-evidence-save", Button))
+            )
+            await pilot.pause()
+            assert len(evidence_calls) == 1
+            assert evidence_calls[0][0] == engagement_id
+            assert evidence_calls[0][1]["subject_kind"] == "relationship"
+            assert evidence_calls[0][1]["subject_id"] == relationship_id
+            assert evidence_calls[0][1]["context"] == {
+                "relationship_id": relationship_id,
+                "source_asset_id": source_id,
+                "target_asset_id": terminal_id,
+            }
+            assert app.query_one("#attack-path-evidence-table", DataTable).row_count == 2
+
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-evidence-new", Button))
+            )
+            await pilot.pause()
+            subject.value = f"path_claim:{claims[0].claim_id}"
+            app.query_one("#attack-path-evidence-context", Input).value = (
+                '{"operator_note":"impact observed"}'
+            )
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-evidence-save", Button))
+            )
+            await pilot.pause()
+            assert len(evidence_calls) == 2
+            assert evidence_calls[1][1]["subject_kind"] == "path_claim"
+            assert evidence_calls[1][1]["subject_id"] == claims[0].claim_id
+            assert evidence_calls[1][1]["context"] == {
+                "operator_note": "impact observed",
+                "impact_objective": "Unauthorized access to the application data",
+            }
+            assert app.query_one("#attack-path-evidence-table", DataTable).row_count == 3
 
     asyncio.run(scenario())
 
