@@ -18,6 +18,7 @@ from vre.api.schemas import (
     AnalyzeResponse,
     AssetCreateRequest,
     AssetRelationshipCreateRequest,
+    AttackPathClaimCreateRequest,
     CoreOperationPlanRequest,
     CoreOperationTaskHandoffRequest,
     CoreTaskArtifactReviewRequest,
@@ -29,6 +30,7 @@ from vre.api.schemas import (
     EngagementStealthStrategyUpdate,
     EvidenceGapArtifactAttach,
     EvidenceGapStatusUpdate,
+    EvidenceRecordCreateRequest,
     FindingStatusUpdate,
     KubernetesAssessmentAnalysisRequest,
     KubernetesInventoryImportRequest,
@@ -80,14 +82,18 @@ from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
     add_asset_relationship,
+    append_evidence_record,
     attach_task_artifact_to_evidence_gap,
+    create_attack_path_claim,
     create_cwe_hypothesis,
     create_engagement,
     create_project,
     create_task,
+    evaluate_engagement_attack_path,
     get_asset,
     get_core_operation_plan,
     get_engagement,
+    get_engagement_attack_path_claim,
     get_engagement_cwe_hypotheses,
     get_engagement_evidence_gap,
     get_engagement_findings,
@@ -113,8 +119,10 @@ from vre.storage import (
     list_core_operation_task_results,
     list_core_task_artifact_reviews,
     list_cwe_hypothesis_events,
+    list_engagement_attack_path_claims,
     list_engagement_evidence_gap_events,
     list_engagement_evidence_gaps,
+    list_engagement_evidence_records,
     list_engagement_stealth_strategy_events,
     list_engagements,
     list_finding_events,
@@ -1540,6 +1548,134 @@ def engagement_asset_relationships_endpoint(
             item.model_dump(mode="json")
             for item in list_asset_relationships(engagement_id, asset_id=asset_id)
         ]
+    }
+
+
+@app.post("/v1/engagements/{engagement_id}/attack-path-claims")
+def create_engagement_attack_path_claim_endpoint(
+    engagement_id: str, request: AttackPathClaimCreateRequest
+) -> dict[str, object]:
+    """Persist an ordered path claim after validating engagement endpoints."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    try:
+        claim = create_attack_path_claim(
+            engagement_id,
+            source_asset_id=request.source_asset_id,
+            terminal_asset_id=request.terminal_asset_id,
+            relationship_ids=request.relationship_ids,
+            impact_objective=request.impact_objective,
+            created_by=request.created_by,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return claim.model_dump(mode="json")
+
+
+@app.get("/v1/engagements/{engagement_id}/attack-path-claims")
+def engagement_attack_path_claims_endpoint(
+    engagement_id: str, limit: int = 200
+) -> dict[str, object]:
+    """List immutable path claims for one engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if not 1 <= limit <= 1000:
+        raise HTTPException(status_code=422, detail="Attack Path Claim limit must be 1..1000")
+    return {
+        "claims": [
+            item.model_dump(mode="json")
+            for item in list_engagement_attack_path_claims(engagement_id, limit=limit)
+        ]
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/attack-path-claims/{claim_id}")
+def engagement_attack_path_claim_endpoint(
+    engagement_id: str, claim_id: str
+) -> dict[str, object]:
+    """Read one immutable path claim inside its engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    claim = get_engagement_attack_path_claim(engagement_id, claim_id)
+    if claim is None:
+        raise HTTPException(status_code=404, detail="Attack Path Claim not found")
+    return claim.model_dump(mode="json")
+
+
+@app.get(
+    "/v1/engagements/{engagement_id}/attack-path-claims/{claim_id}/evaluation"
+)
+def evaluate_engagement_attack_path_endpoint(
+    engagement_id: str, claim_id: str
+) -> dict[str, object]:
+    """Return the deterministic path evaluation and machine-readable blockers."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    try:
+        evaluation = evaluate_engagement_attack_path(engagement_id, claim_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return evaluation.model_dump(mode="json")
+
+
+@app.post("/v1/engagements/{engagement_id}/evidence-records")
+def create_engagement_evidence_record_endpoint(
+    engagement_id: str, request: EvidenceRecordCreateRequest
+) -> dict[str, object]:
+    """Append evidence with server-side task, artifact, target, and subject checks."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    try:
+        record = append_evidence_record(
+            engagement_id,
+            subject_kind=request.subject_kind,
+            subject_id=request.subject_id,
+            evidence_kind=request.evidence_kind,
+            outcome=request.outcome,
+            source=request.source,
+            actor=request.actor,
+            source_version=request.source_version,
+            task_id=request.task_id,
+            source_ref=request.source_ref,
+            artifact_id=request.artifact_id,
+            artifact_sha256=request.artifact_sha256,
+            observed_at=request.observed_at,
+            context=request.context,
+            supersedes_id=request.supersedes_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return record.model_dump(mode="json")
+
+
+@app.get("/v1/engagements/{engagement_id}/evidence-records")
+def engagement_evidence_records_endpoint(
+    engagement_id: str,
+    subject_kind: str | None = None,
+    subject_id: str | None = None,
+    limit: int = 500,
+) -> dict[str, object]:
+    """List append-only evidence history, optionally for one exact subject."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if not 1 <= limit <= 2000:
+        raise HTTPException(status_code=422, detail="Evidence Record limit must be 1..2000")
+    if subject_kind is not None and subject_kind not in {
+        "asset", "relationship", "finding", "path_claim"
+    }:
+        raise HTTPException(status_code=422, detail="Unsupported Evidence Record subject kind")
+    try:
+        records = list_engagement_evidence_records(
+            engagement_id,
+            subject_kind=subject_kind,
+            subject_id=subject_id,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "records": [item.model_dump(mode="json") for item in records],
+        "returned_count": len(records),
     }
 
 

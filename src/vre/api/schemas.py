@@ -328,6 +328,35 @@ class KubernetesAssessmentAnalysisRequest(BaseModel):
 
 
 
+class AttackPathClaimCreateRequest(BaseModel):
+    """Declare an immutable ordered Attack Path Claim."""
+
+    source_asset_id: str = Field(min_length=36, max_length=36)
+    terminal_asset_id: str = Field(min_length=36, max_length=36)
+    relationship_ids: list[str] = Field(min_length=1, max_length=64)
+    impact_objective: str = Field(min_length=1, max_length=512)
+    created_by: str = Field(default="operator", min_length=1, max_length=256)
+
+
+class EvidenceRecordCreateRequest(BaseModel):
+    """Append one engagement-scoped observation, validation, or contradiction."""
+
+    subject_kind: Literal["asset", "relationship", "finding", "path_claim"]
+    subject_id: str = Field(min_length=1, max_length=128)
+    evidence_kind: Literal["observation", "validation", "contradiction", "review"]
+    outcome: Literal["observed", "validated", "contradicted", "inconclusive"]
+    source: str = Field(min_length=1, max_length=128)
+    actor: str = Field(default="operator", min_length=1, max_length=256)
+    source_version: str | None = Field(default=None, max_length=128)
+    task_id: str | None = Field(default=None, min_length=36, max_length=36)
+    source_ref: str | None = Field(default=None, max_length=512)
+    artifact_id: str | None = Field(default=None, min_length=36, max_length=36)
+    artifact_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    observed_at: datetime | None = None
+    context: dict[str, object] = Field(default_factory=dict)
+    supersedes_id: str | None = Field(default=None, min_length=36, max_length=36)
+
+
 class EvidenceGapArtifactAttach(BaseModel):
     """Attach an existing immutable task artifact to an engagement evidence gap."""
 

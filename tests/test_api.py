@@ -4182,3 +4182,140 @@ def test_engagement_follow_up_plan_includes_httpx_asset_relationship_context(
         },
     }]
     assert action["confirmation_status"] == "not_confirmed"
+
+
+
+def test_attack_path_claim_and_evidence_api_surfaces_are_engagement_scoped() -> None:
+    from vre.storage import (
+        add_asset_observation,
+        add_asset_relationship,
+        create_engagement,
+        create_project,
+    )
+
+    project = create_project("API Attack Path Claim contract")
+    engagement = create_engagement(project.project_id, "API path assessment")
+    other_engagement = create_engagement(project.project_id, "Foreign API path assessment")
+    source, _ = add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.210",
+        source="api-test",
+        source_ref="path:source",
+    )
+    terminal, _ = add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.211",
+        source="api-test",
+        source_ref="path:terminal",
+    )
+    relationship = add_asset_relationship(
+        engagement.engagement_id,
+        source.asset_id,
+        terminal.asset_id,
+        "depends_on",
+        source="api-test",
+        source_ref="path:transition",
+        confidence="unverified",
+    )
+
+    created = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/attack-path-claims",
+        json={
+            "source_asset_id": source.asset_id,
+            "terminal_asset_id": terminal.asset_id,
+            "relationship_ids": [relationship.relationship_id],
+            "impact_objective": "Demonstrate access to protected application data.",
+            "created_by": "api-test",
+        },
+    )
+    assert created.status_code == 200
+    claim = created.json()
+    assert claim["relationship_ids"] == [relationship.relationship_id]
+
+    listed = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/attack-path-claims"
+    )
+    assert listed.status_code == 200
+    assert [item["claim_id"] for item in listed.json()["claims"]] == [claim["claim_id"]]
+
+    retrieved = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/attack-path-claims/{claim['claim_id']}"
+    )
+    assert retrieved.status_code == 200
+    assert retrieved.json()["impact_objective"] == claim["impact_objective"]
+
+    evaluation_url = (
+        f"/v1/engagements/{engagement.engagement_id}/attack-path-claims/"
+        f"{claim['claim_id']}/evaluation"
+    )
+    initial_evaluation = client.get(evaluation_url)
+    assert initial_evaluation.status_code == 200
+    assert initial_evaluation.json()["state"] == "hypothesized"
+    assert initial_evaluation.json()["edges"][0]["state"] == "missing"
+
+    observed = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/evidence-records",
+        json={
+            "subject_kind": "relationship",
+            "subject_id": relationship.relationship_id,
+            "evidence_kind": "observation",
+            "outcome": "observed",
+            "source": "dnsx",
+            "actor": "api-test",
+            "context": {"record_type": "A"},
+        },
+    )
+    assert observed.status_code == 200
+    record = observed.json()
+    assert record["engagement_id"] == engagement.engagement_id
+    assert record["subject_id"] == relationship.relationship_id
+
+    history = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/evidence-records",
+        params={
+            "subject_kind": "relationship",
+            "subject_id": relationship.relationship_id,
+        },
+    )
+    assert history.status_code == 200
+    assert [item["record_id"] for item in history.json()["records"]] == [
+        record["record_id"]
+    ]
+    observed_evaluation = client.get(evaluation_url)
+    assert observed_evaluation.status_code == 200
+    assert observed_evaluation.json()["state"] == "hypothesized"
+    assert observed_evaluation.json()["edges"][0]["state"] == "observed"
+
+    wrong_impact = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/evidence-records",
+        json={
+            "subject_kind": "path_claim",
+            "subject_id": claim["claim_id"],
+            "evidence_kind": "validation",
+            "outcome": "validated",
+            "source": "manual-validation",
+            "actor": "api-test",
+            "context": {"impact_objective": "A different impact."},
+        },
+    )
+    assert wrong_impact.status_code == 409
+    assert "impact objective" in wrong_impact.json()["detail"]
+
+    foreign_claim = client.post(
+        f"/v1/engagements/{other_engagement.engagement_id}/attack-path-claims",
+        json={
+            "source_asset_id": source.asset_id,
+            "terminal_asset_id": terminal.asset_id,
+            "relationship_ids": [relationship.relationship_id],
+            "impact_objective": "Cross-engagement path.",
+        },
+    )
+    assert foreign_claim.status_code == 409
+    assert "same engagement" in foreign_claim.json()["detail"]
+
+    missing = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/attack-path-claims/{'0' * 36}"
+    )
+    assert missing.status_code == 404

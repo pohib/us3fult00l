@@ -1,13 +1,13 @@
 # CLI UX feature coverage inventory
 
-Snapshot: 2026-12-10 (UX-CLI-6 qualification audit)  
+Snapshot: 2026-12-12 (Attack Path API/CLI integration)  
 Audited source: `src/vre/main.py`, `src/vre/cli/tui.py`, and the CLI/TUI regression tests on `main`.
 
 ## Audit method
 
 The inventory counts every top-level argparse command family and every registered nested subcommand in the explicit CLI. A capability is considered available in the interactive workspace only when an operator can reach it through a guided workflow without manually composing the corresponding explicit command. Merely having a menu, a tool catalog entry, or a Core/storage function does not count as workflow coverage.
 
-The explicit CLI declares **16 top-level command families and 58 nested subcommands** (74 parser entry points including the roots). Interactive coverage is assessed at both command-family and argument level: every registered asset subcommand and its parser arguments are checked against guided TUI controls, Core service calls, and regression tests. Worker execution and API serving remain explicit operational commands rather than assessment workspaces.
+The explicit CLI declares **18 top-level command families and 64 nested subcommands** (82 parser entry points including the roots). Interactive coverage is assessed at both command-family and argument level: every registered asset subcommand and its parser arguments are checked against guided TUI controls, Core service calls, and regression tests. Worker execution and API serving remain explicit operational commands rather than assessment workspaces.
 
 ## Explicit CLI inventory and interactive status
 
@@ -26,6 +26,8 @@ The explicit CLI declares **16 top-level command families and 58 nested subcomma
 | `engagements` | `create`, `set-stealth-strategy`, `stealth-history`, `list`, `show`, `set-status` | Guided: creation exposes objective and optional initial scope JSON (inline or `@file`), list/select, campaign setup, details, status changes with confirmation, and full Stealth Strategy create/edit coverage including scheduling windows, defender awareness, expected telemetry, detection objectives, stop conditions, recovery plan, and immutable history |
 | `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Guided: all 13 asset subcommands; asset and relationship provenance fields; Docker container/image imports with source-name/operator metadata; Kubernetes inventory/RBAC review and import; snapshot diff with optional timezone-bounded runtime and Audit Event correlation; full assessment preview or confirmed immutable persistence; filtered assessment history and integrity-checked detail |
 | `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Guided: creation with generated/optional idempotency key and JSON-object validation, status-filtered task list, detail, operator-safe start/approve/cancel/retry transitions, immutable event history, artifact metadata and explicit path download with SHA-256/size verification plus overwrite confirmation; worker-owned dispatch/completion remain Worker-only |
+| `paths` | `create`, `list`, `show`, `evaluate` | Explicit CLI: ordered relationship IDs, source/terminal asset binding, declared impact objective, persisted claim history, deterministic per-edge and terminal-impact evaluation with blockers; guided Textual Attack Paths workspace pending |
+| `evidence` | `add`, `list` | Explicit CLI: append-only observation/validation/contradiction/review records, task/artifact provenance, context binding, supersession, and engagement/subject-filtered history; guided evidence-record workflow pending |
 | `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Guided: explicit/unrestricted policy mode, up to 100 inclusion and exclusion rules with optional port/protocol constraints, multiple permitted actions, validity window, CLI-compatible policy JSON import with shared Core validation, author and change reason, immutable history; decision evaluation captures optional port/protocol, third-party state and Task association; decision history supports Task filter and limit |
 | `worker` | Worker execution/operation controls and diagnostics | Guided: one-shot execution scoped to the active Engagement or explicitly across all active Engagements (including with no active context), with exact global-scope confirmation; continuous foreground service with Worker ID, polling interval, lease, concurrency and graceful stop; both reuse the shared `TaskWorker` and `WorkerConfig` |
 | `serve` | Start the local HTTP API with host/port/log-level configuration and remote-bind safety gate | Guided: loopback/remote-bind safety checks, host/port/log-level selection, explicit START confirmation and graceful stop through the shared Uvicorn application |

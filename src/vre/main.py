@@ -633,6 +633,72 @@ def _build_parser() -> argparse.ArgumentParser:
         "--overwrite", action="store_true", help="Allow replacing an existing output file."
     )
 
+    paths = subparsers.add_parser(
+        "paths", help="Declare and evaluate immutable Attack Path Claims."
+    )
+    path_sub = paths.add_subparsers(dest="path_action")
+    path_create = path_sub.add_parser("create", help="Create an ordered path claim.")
+    path_create.add_argument("--engagement-id", required=True)
+    path_create.add_argument("--source-asset-id", required=True)
+    path_create.add_argument("--terminal-asset-id", required=True)
+    path_create.add_argument(
+        "--relationship-id", action="append", required=True,
+        help="Relationship ID in path order; repeat once per transition.",
+    )
+    path_create.add_argument("--impact-objective", required=True)
+    path_create.add_argument("--created-by", default=getpass.getuser())
+    path_list = path_sub.add_parser("list", help="List path claims in an engagement.")
+    path_list.add_argument("--engagement-id", required=True)
+    path_show = path_sub.add_parser("show", help="Show one immutable path claim.")
+    path_show.add_argument("--engagement-id", required=True)
+    path_show.add_argument("claim_id")
+    path_evaluate = path_sub.add_parser(
+        "evaluate", help="Evaluate every transition and the terminal impact."
+    )
+    path_evaluate.add_argument("--engagement-id", required=True)
+    path_evaluate.add_argument("claim_id")
+
+    evidence = subparsers.add_parser(
+        "evidence", help="Append and inspect immutable engagement Evidence Records."
+    )
+    evidence_sub = evidence.add_subparsers(dest="evidence_action")
+    evidence_add = evidence_sub.add_parser("add", help="Append an evidence record.")
+    evidence_add.add_argument("--engagement-id", required=True)
+    evidence_add.add_argument(
+        "--subject-kind", choices=("asset", "relationship", "finding", "path_claim"),
+        required=True,
+    )
+    evidence_add.add_argument("--subject-id", required=True)
+    evidence_add.add_argument(
+        "--kind", dest="evidence_kind",
+        choices=("observation", "validation", "contradiction", "review"),
+        required=True,
+    )
+    evidence_add.add_argument(
+        "--outcome",
+        choices=("observed", "validated", "contradicted", "inconclusive"),
+        required=True,
+    )
+    evidence_add.add_argument("--source", required=True)
+    evidence_add.add_argument("--actor", default=getpass.getuser())
+    evidence_add.add_argument("--source-version")
+    evidence_add.add_argument("--task-id")
+    evidence_add.add_argument("--source-ref")
+    evidence_add.add_argument("--artifact-id")
+    evidence_add.add_argument("--artifact-sha256")
+    evidence_add.add_argument("--observed-at")
+    evidence_add.add_argument("--context-json", default="{}")
+    evidence_add.add_argument("--supersedes-id")
+    evidence_list = evidence_sub.add_parser(
+        "list", help="List evidence history for an engagement or exact subject."
+    )
+    evidence_list.add_argument("--engagement-id", required=True)
+    evidence_list.add_argument(
+        "--subject-kind", choices=("asset", "relationship", "finding", "path_claim")
+    )
+    evidence_list.add_argument("--subject-id")
+    evidence_list.add_argument("--limit", type=int, default=500)
+
     scope = subparsers.add_parser(
         "scope", help="Manage persisted engagement scope policies and decisions."
     )
@@ -2089,6 +2155,104 @@ def run(argv: Sequence[str] | None = None) -> None:
             print(f"Engagement {args.engagement_id} status set to {args.status}.")
         else:
             parser.parse_args(["engagements", "--help"])
+        return
+    if args.command == "paths":
+        from vre.storage import (
+            create_attack_path_claim,
+            evaluate_engagement_attack_path,
+            get_engagement,
+            get_engagement_attack_path_claim,
+            list_engagement_attack_path_claims,
+        )
+
+        try:
+            if args.path_action == "create":
+                claim = create_attack_path_claim(
+                    args.engagement_id,
+                    source_asset_id=args.source_asset_id,
+                    terminal_asset_id=args.terminal_asset_id,
+                    relationship_ids=args.relationship_id,
+                    impact_objective=args.impact_objective,
+                    created_by=args.created_by,
+                )
+                result = claim.model_dump(mode="json")
+            elif args.path_action == "list":
+                if get_engagement(args.engagement_id) is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                result = [
+                    item.model_dump(mode="json")
+                    for item in list_engagement_attack_path_claims(args.engagement_id)
+                ]
+            elif args.path_action == "show":
+                claim = get_engagement_attack_path_claim(
+                    args.engagement_id, args.claim_id
+                )
+                if claim is None:
+                    raise ValueError(f"Unknown Attack Path Claim: {args.claim_id}")
+                result = claim.model_dump(mode="json")
+            elif args.path_action == "evaluate":
+                result = evaluate_engagement_attack_path(
+                    args.engagement_id, args.claim_id
+                ).model_dump(mode="json")
+            else:
+                parser.parse_args(["paths", "--help"])
+                return
+        except ValueError as exc:
+            print(f"aptt paths: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
+    if args.command == "evidence":
+        from vre.storage import (
+            append_evidence_record,
+            get_engagement,
+            list_engagement_evidence_records,
+        )
+
+        try:
+            if args.evidence_action == "add":
+                context = json.loads(args.context_json)
+                if not isinstance(context, dict):
+                    raise ValueError("--context-json must contain a JSON object.")
+                observed_at = (
+                    datetime.fromisoformat(args.observed_at.replace("Z", "+00:00"))
+                    if args.observed_at else None
+                )
+                record = append_evidence_record(
+                    args.engagement_id,
+                    subject_kind=args.subject_kind,
+                    subject_id=args.subject_id,
+                    evidence_kind=args.evidence_kind,
+                    outcome=args.outcome,
+                    source=args.source,
+                    actor=args.actor,
+                    source_version=args.source_version,
+                    task_id=args.task_id,
+                    source_ref=args.source_ref,
+                    artifact_id=args.artifact_id,
+                    artifact_sha256=args.artifact_sha256,
+                    observed_at=observed_at,
+                    context=context,
+                    supersedes_id=args.supersedes_id,
+                )
+                result = record.model_dump(mode="json")
+            elif args.evidence_action == "list":
+                if get_engagement(args.engagement_id) is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                records = list_engagement_evidence_records(
+                    args.engagement_id,
+                    subject_kind=args.subject_kind,
+                    subject_id=args.subject_id,
+                    limit=args.limit,
+                )
+                result = [item.model_dump(mode="json") for item in records]
+            else:
+                parser.parse_args(["evidence", "--help"])
+                return
+        except (ValueError, json.JSONDecodeError) as exc:
+            print(f"aptt evidence: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        print(json.dumps(result, ensure_ascii=False, indent=2))
         return
     if args.command == "tasks":
         try:

@@ -1482,3 +1482,105 @@ def test_cli_tools_status_reports_runtime_adapter_availability(capsys, monkeypat
             "reason": "Nmap is not installed.",
         }
     ]
+
+
+
+def test_cli_persisted_attack_path_and_evidence_commands(capsys) -> None:
+    from vre.main import run
+    from vre.storage import (
+        add_asset_observation,
+        add_asset_relationship,
+        create_engagement,
+        create_project,
+    )
+
+    project = create_project("CLI Attack Path Claims")
+    engagement = create_engagement(project.project_id, "CLI path validation")
+    source, _ = add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.220",
+        source="cli-test",
+        source_ref="path:source",
+    )
+    terminal, _ = add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.221",
+        source="cli-test",
+        source_ref="path:terminal",
+    )
+    relationship = add_asset_relationship(
+        engagement.engagement_id,
+        source.asset_id,
+        terminal.asset_id,
+        "depends_on",
+        source="cli-test",
+        source_ref="path:edge",
+        confidence="unverified",
+    )
+
+    parsed = _build_parser().parse_args(
+        [
+            "paths", "create",
+            "--engagement-id", engagement.engagement_id,
+            "--source-asset-id", source.asset_id,
+            "--terminal-asset-id", terminal.asset_id,
+            "--relationship-id", relationship.relationship_id,
+            "--impact-objective", "Read protected records.",
+        ]
+    )
+    assert parsed.command == "paths"
+    assert parsed.path_action == "create"
+    assert parsed.relationship_id == [relationship.relationship_id]
+
+    run(
+        [
+            "paths", "create",
+            "--engagement-id", engagement.engagement_id,
+            "--source-asset-id", source.asset_id,
+            "--terminal-asset-id", terminal.asset_id,
+            "--relationship-id", relationship.relationship_id,
+            "--impact-objective", "Read protected records.",
+            "--created-by", "cli-test",
+        ]
+    )
+    claim = json.loads(capsys.readouterr().out)
+    assert claim["relationship_ids"] == [relationship.relationship_id]
+
+    run(["paths", "evaluate", "--engagement-id", engagement.engagement_id, claim["claim_id"]])
+    evaluation = json.loads(capsys.readouterr().out)
+    assert evaluation["state"] == "hypothesized"
+
+    run(
+        [
+            "evidence", "add",
+            "--engagement-id", engagement.engagement_id,
+            "--subject-kind", "relationship",
+            "--subject-id", relationship.relationship_id,
+            "--kind", "observation",
+            "--outcome", "observed",
+            "--source", "dnsx",
+            "--actor", "cli-test",
+            "--context-json", '{"record_type":"A"}',
+        ]
+    )
+    record = json.loads(capsys.readouterr().out)
+    assert record["outcome"] == "observed"
+    assert record["subject_id"] == relationship.relationship_id
+
+    run(
+        [
+            "evidence", "list",
+            "--engagement-id", engagement.engagement_id,
+            "--subject-kind", "relationship",
+            "--subject-id", relationship.relationship_id,
+        ]
+    )
+    records = json.loads(capsys.readouterr().out)
+    assert [item["record_id"] for item in records] == [record["record_id"]]
+
+    run(["paths", "evaluate", "--engagement-id", engagement.engagement_id, claim["claim_id"]])
+    updated = json.loads(capsys.readouterr().out)
+    assert updated["state"] == "hypothesized"
+    assert updated["edges"][0]["state"] == "observed"
