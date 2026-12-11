@@ -58,7 +58,9 @@ _RU = {
     ),
     "Path transition added to draft.": "Переход добавлен в черновик пути.",
     "Path draft cleared.": "Черновик пути очищен.",
-    "Add at least one transition before creating a path.": "Добавьте хотя бы один переход перед созданием пути.",
+    "Add at least one transition before creating a path.": (
+        "Добавьте хотя бы один переход перед созданием пути."
+    ),
     "Declared terminal impact objective is required.": (
         "Укажите заявленную цель конечного воздействия."
     ),
@@ -2706,7 +2708,8 @@ class OperatorWorkspaceApp(App[None]):
                         id="attack-path-intro",
                     )
                     yield DataTable(id="attack-path-table", cursor_type="row")
-                    yield Label(self._tr("Draft path transitions"), classes="field-label")
+                    yield Label(self._tr("Draft path transitions"), id="attack-path-draft-label",
+                        classes="field-label")
                     yield DataTable(id="attack-path-draft-table")
                     with Horizontal():
                         yield Select([], allow_blank=True,
@@ -2723,7 +2726,8 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(self._tr("Evaluate selected path"), id="attack-path-evaluate",
                             variant="success", disabled=True)
                     yield Static("", id="attack-path-details", classes="view-panel")
-                    yield Label(self._tr("Path evidence history"), classes="field-label")
+                    yield Label(self._tr("Path evidence history"), id="attack-path-evidence-label",
+                        classes="field-label")
                     yield DataTable(id="attack-path-evidence-table")
                     with Vertical(id="asset-relationship-form", classes="editor hidden"):
                         yield Label(self._tr("Target asset"), id="asset-relationship-target-label")
@@ -3611,6 +3615,8 @@ class OperatorWorkspaceApp(App[None]):
         except (OSError, ValueError) as exc:
             self._set_notice(f"Project could not be selected: {exc}")
             return
+        self._attack_path_draft_relationships.clear()
+        self.selected_attack_path_claim_id = None
         self.active_project = selected.project
         self.active_engagement = selected.engagement
         self.selected_engagement_id = None
@@ -3631,6 +3637,8 @@ class OperatorWorkspaceApp(App[None]):
         except (OSError, ValueError) as exc:
             self._set_notice(f"Engagement could not be selected: {exc}")
             return
+        self._attack_path_draft_relationships.clear()
+        self.selected_attack_path_claim_id = None
         self.active_project = selected.project
         self.active_engagement = selected.engagement
         self.selected_engagement_id = str(selected.engagement.engagement_id)
@@ -5556,6 +5564,18 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#kb-title", Label).update(self._tr("Knowledge Base"))
         self.query_one("#adapters-title", Label).update(self._tr("Adapter management"))
         self.query_one("#attack-paths-title", Label).update(self._tr("Attack Paths"))
+        self.query_one("#attack-path-draft-label", Label).update(
+            self._tr("Draft path transitions")
+        )
+        self.query_one("#attack-path-evidence-label", Label).update(
+            self._tr("Path evidence history")
+        )
+        self.query_one("#attack-path-relationship", Select).prompt = self._tr(
+            "Select relationship"
+        )
+        self._refresh_attack_path_relationship_options(
+            list(self._attack_path_relationships_by_id.values())
+        )
         self.query_one("#attack-path-intro", Static).update(self._tr(
             "Build an ordered path from existing engagement relationships. "
             "Only validated evidence with immutable task artifacts can confirm transitions."
@@ -5610,6 +5630,7 @@ class OperatorWorkspaceApp(App[None]):
             ),
             "tools-nmap-retries": "Max retries (optional, 0–10)",
             "tools-actor": "Operator",
+            "attack-path-impact": "Declared terminal impact objective",
         }.items():
             self.query_one(f"#{widget_id}", Input).placeholder = self._tr(placeholder)
         self.query_one("#planner-evidence-source", Select).prompt = self._tr(
@@ -7211,7 +7232,11 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#asset-details", Static).update(self._tr("No active Engagement"))
             self._refresh_asset_relationship_options([])
             self._refresh_attack_path_relationship_options([])
+            self._attack_path_draft_relationships.clear()
+            self.selected_attack_path_claim_id = None
             self.query_one("#attack-path-draft-table", DataTable).clear()
+            self.query_one("#attack-path-evidence-table", DataTable).clear()
+            self.query_one("#attack-path-details", Static).update("")
             self.query_one("#attack-path-evaluate", Button).disabled = True
             return
         asset_items = list(self.asset_loader(engagement_id))
