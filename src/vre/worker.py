@@ -571,6 +571,7 @@ class TaskWorker:
             )
         relationships = 0
         ip_count = 0
+        hostname_count = 0
         for item in result.observations:
             domain_asset, _ = await asyncio.to_thread(
                 add_asset_observation, task.engagement_id, "domain", item.domain,
@@ -583,7 +584,7 @@ class TaskWorker:
                 created_by=self.config.worker_id,
             )
             for record_type, addresses in (("A", item.a), ("AAAA", item.aaaa)):
-                for address in addresses:
+                for address in dict.fromkeys(addresses):
                     ip_asset, _ = await asyncio.to_thread(
                         add_asset_observation, task.engagement_id, "ip_address", address,
                         display_name=address, source="dnsx", source_ref=artifact,
@@ -603,10 +604,61 @@ class TaskWorker:
                         created_by=self.config.worker_id,
                     )
                     relationships += 1
+
+            # DNS names in CNAME, MX, and NS records are inventory observations,
+            # not proof that the target is reachable or exploitable.
+            hostname_records = (
+                ("CNAME", item.cname, "aliases_to"),
+                ("MX", item.mx, "mail_routes_to"),
+                ("NS", item.ns, "uses_nameserver"),
+            )
+            for record_type, records, relationship_type in hostname_records:
+                for raw_record in dict.fromkeys(records):
+                    preference = None
+                    target = raw_record.strip()
+                    if record_type == "MX":
+                        fields = target.split()
+                        if len(fields) != 2 or not fields[0].isdigit():
+                            raise WorkerExecutionError(
+                                f"dnsx returned malformed MX record {raw_record!r}."
+                            )
+                        preference = int(fields[0])
+                        if not 0 <= preference <= 65535:
+                            raise WorkerExecutionError(
+                                f"dnsx returned out-of-range MX preference in {raw_record!r}."
+                            )
+                        target = fields[1]
+                    target = target.rstrip(".").lower()
+                    if not target:
+                        raise WorkerExecutionError(
+                            f"dnsx returned an empty {record_type} target."
+                        )
+                    hostname_asset, _ = await asyncio.to_thread(
+                        add_asset_observation, task.engagement_id, "hostname", target,
+                        display_name=target, source="dnsx", source_ref=artifact,
+                        confidence="unverified",
+                        details={"domain": item.domain, "record_type": record_type,
+                                 "mx_preference": preference, "raw_record": raw_record,
+                                 "task_id": task.task_id, "tool_version": result.tool_version},
+                        created_by=self.config.worker_id,
+                    )
+                    hostname_count += 1
+                    await asyncio.to_thread(
+                        add_asset_relationship, task.engagement_id,
+                        domain_asset.asset_id, hostname_asset.asset_id, relationship_type,
+                        source="dnsx", source_ref=artifact, confidence="unverified",
+                        evidence={"domain": item.domain, "record_type": record_type,
+                                  "raw_record": raw_record, "target": target,
+                                  "mx_preference": preference, "task_id": task.task_id,
+                                  "tool_version": result.tool_version, "inference": False},
+                        created_by=self.config.worker_id,
+                    )
+                    relationships += 1
         return {"tool_id": "dnsx", "target": task.target,
                 "observations": len(result.observations), "ip_addresses": ip_count,
-                "asset_relationships": relationships, "artifact": artifact,
-                "tool_version": result.tool_version, "exit_code": result.process.exit_code}
+                "hostname_targets": hostname_count, "asset_relationships": relationships,
+                "artifact": artifact, "tool_version": result.tool_version,
+                "exit_code": result.process.exit_code}
 
     async def _execute_supported_task(self, task: TaskRecord) -> dict[str, Any]:
         """Dispatch only to the explicitly implemented adapter for this task."""
