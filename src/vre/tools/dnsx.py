@@ -126,6 +126,40 @@ class DnsxAdapter:
             )
         return tuple(sorted({value for value in values if value.strip()}))
 
+    @staticmethod
+    def _soa_values(
+        item: dict[str, object], line_number: int
+    ) -> tuple[str, ...]:
+        raw = item.get("soa", [])
+        if raw is None:
+            return ()
+        if not isinstance(raw, list) or not all(isinstance(value, dict) for value in raw):
+            raise ValueError(f"dnsx JSONL line {line_number} has invalid 'soa' records.")
+        normalized: set[str] = set()
+        for record in raw:
+            assert isinstance(record, dict)
+            for key in ("name", "ns", "mailbox"):
+                value = record.get(key)
+                if value is not None:
+                    if not isinstance(value, str):
+                        raise ValueError(
+                            f"dnsx JSONL line {line_number} has invalid SOA {key!r}."
+                        )
+                    _validate_record_hostname(
+                        value, record_type=f"SOA {key}", line_number=line_number
+                    )
+            for key in ("serial", "refresh", "retry", "expire", "minttl"):
+                value = record.get(key)
+                if value is not None and (
+                    isinstance(value, bool) or not isinstance(value, int)
+                    or not 0 <= value <= 4294967295
+                ):
+                    raise ValueError(
+                        f"dnsx JSONL line {line_number} has invalid SOA integer {key!r}."
+                    )
+            normalized.add(json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+        return tuple(sorted(normalized))
+
     def parse_output(
         self, process: ProcessResult, *, target: str
     ) -> tuple[DnsRecordObservation, ...]:
@@ -155,7 +189,11 @@ class DnsxAdapter:
                 continue
 
             values = {
-                key: self._values(item, key, line_number)
+                key: (
+                    self._soa_values(item, line_number)
+                    if key == "soa"
+                    else self._values(item, key, line_number)
+                )
                 for key in self.RECORD_FIELDS
             }
             # Validate hostname-bearing records before inventory persistence while
@@ -166,49 +204,9 @@ class DnsxAdapter:
                         value, record_type=key.upper(), line_number=line_number
                     )
             for value in values["srv"]:
-                fields = value.split()
-                if len(fields) != 4 or not all(field.isdigit() for field in fields[:3]):
-                    raise ValueError(
-                        f"dnsx JSONL line {line_number} has invalid SRV record {value!r}."
-                    )
-                priority, weight, port = (int(field) for field in fields[:3])
-                if any(number > 65535 for number in (priority, weight, port)):
-                    raise ValueError(
-                        f"dnsx JSONL line {line_number} has out-of-range SRV value "
-                        f"in {value!r}."
-                    )
-                if fields[3] != ".":
+                if value != ".":
                     _validate_record_hostname(
-                        fields[3], record_type="SRV", line_number=line_number
-                    )
-            for value in values["soa"]:
-                fields = value.split()
-                if len(fields) != 7 or not all(field.isdigit() for field in fields[2:]):
-                    raise ValueError(
-                        f"dnsx JSONL line {line_number} has invalid SOA record {value!r}."
-                    )
-                _validate_record_hostname(
-                    fields[0], record_type="SOA primary nameserver", line_number=line_number
-                )
-                _validate_record_hostname(
-                    fields[1], record_type="SOA responsible mailbox", line_number=line_number
-                )
-                if any(int(field) > 4294967295 for field in fields[2:]):
-                    raise ValueError(
-                        f"dnsx JSONL line {line_number} has out-of-range SOA integer "
-                        f"in {value!r}."
-                    )
-            for value in values["caa"]:
-                fields = value.split(maxsplit=2)
-                if (
-                    len(fields) != 3 or not fields[0].isdigit()
-                    or not 0 <= int(fields[0]) <= 255
-                    or not fields[1].isascii()
-                    or not fields[1].isalnum()
-                    or not fields[2].strip()
-                ):
-                    raise ValueError(
-                        f"dnsx JSONL line {line_number} has invalid CAA record {value!r}."
+                        value, record_type="SRV", line_number=line_number
                     )
             for value in values["mx"]:
                 fields = value.split()
