@@ -2963,3 +2963,283 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
             actor="reviewer",
             supersedes_id=first.record_id,
         )
+
+
+
+def test_persisted_attack_path_claims_require_every_edge_and_terminal_impact() -> None:
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.exc import DBAPIError
+
+    from vre.core.tasks import TaskAction
+    from vre.storage import (
+        append_evidence_record,
+        create_attack_path_claim,
+        evaluate_engagement_attack_path,
+        get_engagement_attack_path_claim,
+        list_engagement_attack_path_claims,
+        save_task_artifact,
+        transition_task_record,
+    )
+
+    project = create_project("Attack path evidence evaluation")
+    engagement = create_engagement(project.project_id, "Path validation engagement")
+    other_engagement = create_engagement(
+        project.project_id, "Foreign path validation engagement"
+    )
+    now = datetime.now(UTC)
+    save_scope_policy(
+        ScopePolicy(
+            engagement_id=engagement.engagement_id,
+            version=1,
+            inclusions=(ScopeRule(kind="cidr", value="192.0.2.0/24"),),
+            permitted_actions=(ScopeAction.PASSIVE_COLLECTION,),
+            valid_from=now - timedelta(minutes=5),
+            valid_until=now + timedelta(minutes=30),
+            authorization_reference="ROE-PATH-001",
+            authorizing_party="Assessment Owner",
+            responsible_operator="test-analyst",
+            confirmed_at=now,
+        ),
+        created_by="test-analyst",
+        change_reason="Authorize path validation fixture",
+    )
+
+    assets = [
+        add_asset_observation(
+            engagement.engagement_id,
+            "ip_address",
+            address,
+            source="test-inventory",
+            source_ref=f"path-node:{index}",
+        )[0]
+        for index, address in enumerate(
+            ("192.0.2.10", "192.0.2.11", "192.0.2.12"), start=1
+        )
+    ]
+    first_relationship = add_asset_relationship(
+        engagement.engagement_id,
+        assets[0].asset_id,
+        assets[1].asset_id,
+        "depends_on",
+        source="test-manual",
+        source_ref="path-edge:first",
+        confidence="unverified",
+    )
+    second_relationship = add_asset_relationship(
+        engagement.engagement_id,
+        assets[1].asset_id,
+        assets[2].asset_id,
+        "depends_on",
+        source="test-manual",
+        source_ref="path-edge:second",
+        confidence="unverified",
+    )
+    claim = create_attack_path_claim(
+        engagement.engagement_id,
+        source_asset_id=assets[0].asset_id,
+        terminal_asset_id=assets[2].asset_id,
+        relationship_ids=[
+            first_relationship.relationship_id,
+            second_relationship.relationship_id,
+        ],
+        impact_objective="Demonstrate access to the protected application data.",
+        created_by="test-analyst",
+    )
+    assert get_engagement_attack_path_claim(
+        engagement.engagement_id, claim.claim_id
+    ) == claim
+    assert list_engagement_attack_path_claims(engagement.engagement_id) == [claim]
+    assert evaluate_engagement_attack_path(
+        engagement.engagement_id, claim.claim_id
+    ).state == "hypothesized"
+
+    with pytest.raises(ValueError, match="ordered and endpoint-contiguous"):
+        create_attack_path_claim(
+            engagement.engagement_id,
+            source_asset_id=assets[0].asset_id,
+            terminal_asset_id=assets[2].asset_id,
+            relationship_ids=[
+                second_relationship.relationship_id,
+                first_relationship.relationship_id,
+            ],
+            impact_objective="Invalid reversed path.",
+        )
+    with pytest.raises(ValueError, match="same engagement"):
+        create_attack_path_claim(
+            other_engagement.engagement_id,
+            source_asset_id=assets[0].asset_id,
+            terminal_asset_id=assets[2].asset_id,
+            relationship_ids=[
+                first_relationship.relationship_id,
+                second_relationship.relationship_id,
+            ],
+            impact_objective="Cross-engagement path.",
+        )
+
+    def add_validated_evidence(
+        subject_kind: str,
+        subject_id: str,
+        target: str,
+        idempotency_key: str,
+        *,
+        impact_objective: str | None = None,
+        supersedes_id: str | None = None,
+    ):
+        task = create_task(
+            engagement_id=engagement.engagement_id,
+            task_type="evidence_capture",
+            target=target,
+            action=ScopeAction.PASSIVE_COLLECTION,
+            tool_id="path-evidence-fixture",
+            idempotency_key=idempotency_key,
+            created_by="test-analyst",
+        )
+        transition_task_record(
+            task.task_id, TaskAction.OPERATOR_START, actor="test-analyst"
+        )
+        transition_task_record(task.task_id, TaskAction.DISPATCH, actor="test-analyst")
+        transition_task_record(
+            task.task_id,
+            TaskAction.COMPLETE,
+            actor="test-analyst",
+            result={"exit_code": 0},
+        )
+        artifact = save_task_artifact(
+            task.task_id,
+            name=f"{idempotency_key}.txt",
+            media_type="text/plain",
+            content=f"validated:{idempotency_key}".encode(),
+            actor="test-analyst",
+        )
+        context: dict[str, object] = {}
+        if subject_kind == "relationship":
+            relationship = {
+                first_relationship.relationship_id: first_relationship,
+                second_relationship.relationship_id: second_relationship,
+            }[subject_id]
+            context.update(
+                {
+                    "relationship_id": relationship.relationship_id,
+                    "source_asset_id": relationship.source_asset_id,
+                    "target_asset_id": relationship.target_asset_id,
+                }
+            )
+        if impact_objective is not None:
+            context["impact_objective"] = impact_objective
+        return append_evidence_record(
+            engagement.engagement_id,
+            subject_kind=subject_kind,
+            subject_id=subject_id,
+            evidence_kind="validation",
+            outcome="validated",
+            source="controlled-validation",
+            actor="test-analyst",
+            task_id=task.task_id,
+            artifact_id=artifact["artifact_id"],
+            artifact_sha256=artifact["sha256"],
+            context=context,
+            supersedes_id=supersedes_id,
+        )
+
+    first_evidence = add_validated_evidence(
+        "relationship",
+        first_relationship.relationship_id,
+        "192.0.2.11",
+        "path-first-edge",
+    )
+    partial = evaluate_engagement_attack_path(
+        engagement.engagement_id, claim.claim_id
+    )
+    assert partial.state == "partially_confirmed"
+    assert partial.edges[0].state == "validated"
+    assert partial.edges[1].state == "missing"
+    assert partial.impact_state == "missing"
+
+    second_evidence = add_validated_evidence(
+        "relationship",
+        second_relationship.relationship_id,
+        "192.0.2.12",
+        "path-second-edge",
+    )
+    no_impact = evaluate_engagement_attack_path(
+        engagement.engagement_id, claim.claim_id
+    )
+    assert no_impact.state == "partially_confirmed"
+    assert all(edge.state == "validated" for edge in no_impact.edges)
+    assert no_impact.impact_state == "missing"
+
+    with pytest.raises(ValueError, match="impact objective"):
+        add_validated_evidence(
+            "path_claim",
+            claim.claim_id,
+            "192.0.2.12",
+            "path-wrong-impact",
+            impact_objective="A different impact objective.",
+        )
+
+    impact_evidence = add_validated_evidence(
+        "path_claim",
+        claim.claim_id,
+        "192.0.2.12",
+        "path-terminal-impact",
+        impact_objective=claim.impact_objective,
+    )
+    confirmed = evaluate_engagement_attack_path(
+        engagement.engagement_id, claim.claim_id
+    )
+    assert confirmed.state == "confirmed"
+    assert confirmed.impact_state == "validated"
+    assert impact_evidence.record_id in confirmed.impact_evidence_ids
+    assert first_evidence.record_id in confirmed.edges[0].evidence_ids
+    assert second_evidence.record_id in confirmed.edges[1].evidence_ids
+
+    contradiction = append_evidence_record(
+        engagement.engagement_id,
+        subject_kind="relationship",
+        subject_id=second_relationship.relationship_id,
+        evidence_kind="contradiction",
+        outcome="contradicted",
+        source="operator-review",
+        actor="test-analyst",
+        supersedes_id=second_evidence.record_id,
+    )
+    rejected = evaluate_engagement_attack_path(
+        engagement.engagement_id, claim.claim_id
+    )
+    assert rejected.state == "rejected"
+    assert rejected.edges[1].state == "contradicted"
+    assert contradiction.record_id in rejected.edges[1].evidence_ids
+
+    replacement = add_validated_evidence(
+        "relationship",
+        second_relationship.relationship_id,
+        "192.0.2.12",
+        "path-second-edge-revalidated",
+        supersedes_id=contradiction.record_id,
+    )
+    restored = evaluate_engagement_attack_path(
+        engagement.engagement_id, claim.claim_id
+    )
+    assert restored.state == "confirmed"
+    assert replacement.record_id in restored.edges[1].evidence_ids
+    assert contradiction.record_id not in restored.edges[1].evidence_ids
+
+    engine = create_engine(settings.database_url, pool_pre_ping=True)
+    try:
+        with pytest.raises(DBAPIError, match="Attack Path Claims are append-only"):
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "UPDATE attack_path_claims SET impact_objective = 'tampered' "
+                        "WHERE claim_id = :claim_id"
+                    ),
+                    {"claim_id": claim.claim_id},
+                )
+        with pytest.raises(DBAPIError, match="Attack Path Claims are append-only"):
+            with engine.begin() as connection:
+                connection.execute(
+                    text("DELETE FROM attack_path_claims WHERE claim_id = :claim_id"),
+                    {"claim_id": claim.claim_id},
+                )
+    finally:
+        engine.dispose()

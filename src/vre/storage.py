@@ -18,6 +18,11 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
+from vre.core.attack_paths import (
+    AttackPathClaim,
+    AttackPathEvaluation,
+    evaluate_attack_path,
+)
 from vre.core.assets import (
     AssetObservationRecord,
     AssetRecord,
@@ -4467,6 +4472,10 @@ def append_evidence_record(
         raise ValueError("Evidence source must contain 1 to 128 characters.")
     if not normalized_subject_id or len(normalized_subject_id) > 128:
         raise ValueError("Evidence subject ID must contain 1 to 128 characters.")
+    if outcome == "validated" and evidence_kind != "validation":
+        raise ValueError("Validated evidence must use the validation evidence kind.")
+    if outcome == "contradicted" and evidence_kind != "contradiction":
+        raise ValueError("Contradicted evidence must use the contradiction evidence kind.")
     if context is not None and not isinstance(context, dict):
         raise ValueError("Evidence context must be a JSON object.")
     context_payload = context or {}
@@ -4548,10 +4557,34 @@ def append_evidence_record(
             subject_assets = affected_asset_references(finding)
             if not subject_assets:
                 raise ValueError("Evidence finding has no explicit target binding.")
+        elif subject_kind == "path_claim":
+            subject = connection.execute(
+                """
+                SELECT claim.impact_objective, asset.canonical_value, asset.asset_type
+                FROM attack_path_claims AS claim
+                JOIN engagement_assets AS linked
+                    ON linked.engagement_id = claim.engagement_id
+                    AND linked.asset_id = claim.terminal_asset_id
+                JOIN assets AS asset ON asset.asset_id = linked.asset_id
+                WHERE claim.engagement_id = ? AND claim.claim_id = ?
+                """,
+                (engagement_id, normalized_subject_id),
+            ).fetchone()
+            if subject is None:
+                raise ValueError("Evidence path claim must exist in the same engagement.")
+            value = str(subject["canonical_value"])
+            if subject["asset_type"] == "url":
+                value = urlsplit(value).hostname or value
+            subject_assets = [f"host:{value}"]
+            if outcome == "validated" and (
+                evidence_kind != "validation"
+                or context_payload.get("impact_objective") != subject["impact_objective"]
+            ):
+                raise ValueError(
+                    "Validated path-claim evidence must match the declared impact objective."
+                )
         else:
-            raise ValueError(
-                "Path-claim evidence is unavailable until persisted path claims are implemented."
-            )
+            raise ValueError("Unsupported evidence subject kind.")
 
         if artifact_id is not None:
             artifact = connection.execute(
@@ -4749,6 +4782,218 @@ def list_engagement_evidence_records(
         )
         for row in rows
     ]
+
+def create_attack_path_claim(
+    engagement_id: str,
+    *,
+    source_asset_id: str,
+    terminal_asset_id: str,
+    relationship_ids: list[str],
+    impact_objective: str,
+    created_by: str = "operator",
+) -> AttackPathClaim:
+    """Persist an immutable ordered path claim after validating every endpoint."""
+    normalized_actor = created_by.strip()
+    normalized_objective = impact_objective.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Path claim actor must contain 1 to 256 characters.")
+    if not normalized_objective or len(normalized_objective) > 512:
+        raise ValueError("Path claim impact objective must contain 1 to 512 characters.")
+    if not 1 <= len(relationship_ids) <= 64:
+        raise ValueError("Path claim must contain between 1 and 64 relationships.")
+    if any(not isinstance(item, str) or not item.strip() for item in relationship_ids):
+        raise ValueError("Path claim relationship IDs must be non-empty strings.")
+    if len(set(relationship_ids)) != len(relationship_ids):
+        raise ValueError("Path claim cannot contain duplicate relationship IDs.")
+    if source_asset_id == terminal_asset_id:
+        raise ValueError("Path claim source and terminal assets must be different.")
+
+    claim_id = str(uuid4())
+    created_at = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError("Path claim engagement does not exist.")
+        if engagement["status"] != "active":
+            raise ValueError("Path claims require an active engagement.")
+        for asset_id in (source_asset_id, terminal_asset_id):
+            asset = connection.execute(
+                """
+                SELECT 1 FROM engagement_assets
+                WHERE engagement_id = ? AND asset_id = ?
+                """,
+                (engagement_id, asset_id),
+            ).fetchone()
+            if asset is None:
+                raise ValueError("Path claim endpoint asset must belong to the same engagement.")
+
+        expected_source = source_asset_id
+        for relationship_id in relationship_ids:
+            relationship = connection.execute(
+                """
+                SELECT source_asset_id, target_asset_id
+                FROM asset_relationships
+                WHERE engagement_id = ? AND relationship_id = ?
+                """,
+                (engagement_id, relationship_id),
+            ).fetchone()
+            if relationship is None:
+                raise ValueError("Path claim relationship must belong to the same engagement.")
+            if relationship["source_asset_id"] != expected_source:
+                raise ValueError(
+                    "Path claim relationships must be ordered and endpoint-contiguous."
+                )
+            expected_source = str(relationship["target_asset_id"])
+        if expected_source != terminal_asset_id:
+            raise ValueError(
+                "Path claim relationship sequence must terminate at terminal_asset_id."
+            )
+
+        claim = AttackPathClaim(
+            claim_id=claim_id,
+            engagement_id=engagement_id,
+            source_asset_id=source_asset_id,
+            terminal_asset_id=terminal_asset_id,
+            relationship_ids=relationship_ids,
+            impact_objective=normalized_objective,
+            created_at=created_at,
+            created_by=normalized_actor,
+        )
+        connection.execute(
+            """
+            INSERT INTO attack_path_claims (
+                claim_id, engagement_id, source_asset_id, terminal_asset_id,
+                relationship_ids, impact_objective, created_at, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                claim.claim_id, claim.engagement_id, claim.source_asset_id,
+                claim.terminal_asset_id, list(claim.relationship_ids), claim.impact_objective,
+                claim.created_at, claim.created_by,
+            ),
+        )
+    return claim
+
+
+def _attack_path_claim_from_row(row: Any) -> AttackPathClaim:
+    return AttackPathClaim(
+        claim_id=row["claim_id"],
+        engagement_id=row["engagement_id"],
+        source_asset_id=row["source_asset_id"],
+        terminal_asset_id=row["terminal_asset_id"],
+        relationship_ids=tuple(row["relationship_ids"]),
+        impact_objective=row["impact_objective"],
+        created_at=row["created_at"],
+        created_by=row["created_by"],
+    )
+
+
+def get_engagement_attack_path_claim(
+    engagement_id: str, claim_id: str
+) -> AttackPathClaim | None:
+    """Get one immutable path claim without crossing engagement boundaries."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT * FROM attack_path_claims
+            WHERE engagement_id = ? AND claim_id = ?
+            """,
+            (engagement_id, claim_id),
+        ).fetchone()
+    return _attack_path_claim_from_row(row) if row is not None else None
+
+
+def list_engagement_attack_path_claims(
+    engagement_id: str, *, limit: int = 200
+) -> list[AttackPathClaim]:
+    """List immutable path claims for one engagement."""
+    bounded_limit = max(1, min(limit, 1000))
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT * FROM attack_path_claims
+            WHERE engagement_id = ?
+            ORDER BY created_at, claim_id
+            LIMIT ?
+            """,
+            (engagement_id, bounded_limit),
+        ).fetchall()
+    return [_attack_path_claim_from_row(row) for row in rows]
+
+
+def evaluate_engagement_attack_path(
+    engagement_id: str, claim_id: str
+) -> AttackPathEvaluation:
+    """Evaluate one persisted claim against its ordered relationships and evidence."""
+    claim = get_engagement_attack_path_claim(engagement_id, claim_id)
+    if claim is None:
+        raise ValueError("Attack Path Claim does not exist in this engagement.")
+    relationship_placeholders = ", ".join("?" for _ in claim.relationship_ids)
+    relationship_parameters: tuple[object, ...] = (
+        engagement_id,
+        *claim.relationship_ids,
+    )
+    evidence_parameters: tuple[object, ...] = (
+        engagement_id,
+        *claim.relationship_ids,
+        claim.claim_id,
+    )
+    with _connect() as connection:
+        relationship_rows = connection.execute(
+            f"""
+            SELECT relationship_id, engagement_id, source_asset_id, target_asset_id,
+                   relationship_type, source, source_ref, confidence, evidence_json,
+                   observed_at, created_at, created_by
+            FROM asset_relationships
+            WHERE engagement_id = ?
+              AND relationship_id IN ({relationship_placeholders})
+            """,
+            relationship_parameters,
+        ).fetchall()
+        evidence_rows = connection.execute(
+            f"""
+            SELECT * FROM evidence_records
+            WHERE engagement_id = ?
+              AND (
+                (subject_kind = 'relationship'
+                 AND subject_id IN ({relationship_placeholders}))
+                OR (subject_kind = 'path_claim' AND subject_id = ?)
+              )
+            ORDER BY recorded_at, record_id
+            """,
+            evidence_parameters,
+        ).fetchall()
+    selected_relationships = [
+        AssetRelationshipRecord(
+            relationship_id=row["relationship_id"],
+            engagement_id=row["engagement_id"],
+            source_asset_id=row["source_asset_id"],
+            target_asset_id=row["target_asset_id"],
+            relationship_type=row["relationship_type"],
+            source=row["source"],
+            source_ref=row["source_ref"],
+            confidence=row["confidence"],
+            evidence=_json_load(row["evidence_json"]),
+            observed_at=row["observed_at"],
+            created_at=row["created_at"],
+            created_by=row["created_by"],
+        )
+        for row in relationship_rows
+    ]
+    evidence_records = [
+        EvidenceRecord(
+            **{
+                **dict(row),
+                "context": _json_load(row["context_json"]),
+            }
+        )
+        for row in evidence_rows
+    ]
+    return evaluate_attack_path(claim, selected_relationships, evidence_records)
+
 
 def _cwe_task_target_matches_assets(
     task_target: str, affected_assets: list[str]
