@@ -2663,6 +2663,29 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
         project.project_id, "Separate evidence assessment", scope_mode="unscoped"
     )
 
+    source_asset, _ = add_asset_observation(
+        engagement.engagement_id,
+        "hostname",
+        "api.example.test",
+        source="test-inventory",
+        source_ref="inventory:api",
+    )
+    target_asset, _ = add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.40",
+        source="test-inventory",
+        source_ref="inventory:ip",
+    )
+    relationship = add_asset_relationship(
+        engagement.engagement_id,
+        source_asset.asset_id,
+        target_asset.asset_id,
+        "resolves_to",
+        source="test-dns",
+        source_ref="dns:api.example.test",
+        confidence="unverified",
+    )
     task = create_task(
         engagement_id=engagement.engagement_id,
         task_type="evidence_capture",
@@ -2680,11 +2703,41 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
         actor="test-analyst",
     )
 
+    second_relationship = add_asset_relationship(
+        engagement.engagement_id,
+        target_asset.asset_id,
+        source_asset.asset_id,
+        "depends_on",
+        source="test-manual",
+        source_ref="manual:reverse-link",
+        confidence="low",
+    )
+    mismatched_task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="evidence_capture",
+        target="192.0.2.99",
+        action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="evidence-fixture",
+        idempotency_key="evidence-record-wrong-target",
+        created_by="test-analyst",
+    )
+    with pytest.raises(ValueError, match="target does not match"):
+        append_evidence_record(
+            engagement.engagement_id,
+            subject_kind="relationship",
+            subject_id=relationship.relationship_id,
+            evidence_kind="validation",
+            outcome="validated",
+            source="test-tool",
+            actor="test-analyst",
+            task_id=mismatched_task.task_id,
+        )
+
     with pytest.raises(ValueError, match="SHA-256"):
         append_evidence_record(
             engagement.engagement_id,
             subject_kind="relationship",
-            subject_id="relationship-1",
+            subject_id=relationship.relationship_id,
             evidence_kind="validation",
             outcome="validated",
             source="test-tool",
@@ -2698,7 +2751,7 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
         append_evidence_record(
             other_engagement.engagement_id,
             subject_kind="relationship",
-            subject_id="relationship-1",
+            subject_id=relationship.relationship_id,
             evidence_kind="validation",
             outcome="validated",
             source="test-tool",
@@ -2711,7 +2764,7 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
         append_evidence_record(
             other_engagement.engagement_id,
             subject_kind="relationship",
-            subject_id="relationship-1",
+            subject_id=relationship.relationship_id,
             evidence_kind="validation",
             outcome="validated",
             source="test-tool",
@@ -2723,7 +2776,7 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
         append_evidence_record(
             engagement.engagement_id,
             subject_kind="relationship",
-            subject_id="relationship-1",
+            subject_id=relationship.relationship_id,
             evidence_kind="validation",
             outcome="validated",
             source="test-tool",
@@ -2735,7 +2788,7 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
     first = append_evidence_record(
         engagement.engagement_id,
         subject_kind="relationship",
-        subject_id="relationship-1",
+        subject_id=relationship.relationship_id,
         evidence_kind="validation",
         outcome="validated",
         source="nmap",
@@ -2760,7 +2813,7 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
     second = append_evidence_record(
         engagement.engagement_id,
         subject_kind="relationship",
-        subject_id="relationship-1",
+        subject_id=relationship.relationship_id,
         evidence_kind="review",
         outcome="inconclusive",
         source="analyst-review",
@@ -2772,7 +2825,7 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
     records = list_engagement_evidence_records(
         engagement.engagement_id,
         subject_kind="relationship",
-        subject_id="relationship-1",
+        subject_id=relationship.relationship_id,
     )
     assert [item.record_id for item in records] == [first.record_id, second.record_id]
     assert records[0].context["port"] == 443
@@ -2798,8 +2851,8 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
     with pytest.raises(ValueError, match="same subject"):
         append_evidence_record(
             engagement.engagement_id,
-            subject_kind="finding",
-            subject_id="finding-1",
+            subject_kind="relationship",
+            subject_id=second_relationship.relationship_id,
             evidence_kind="review",
             outcome="inconclusive",
             source="analyst-review",

@@ -31,8 +31,8 @@ from vre.core.cwe_records import (
     CweHypothesisRecord,
     CweHypothesisStatus,
 )
-from vre.core.exceptions import ScanParseError
 from vre.core.evidence import EvidenceRecord, EvidenceSubjectKind
+from vre.core.exceptions import ScanParseError
 from vre.core.findings import (
     EngagementFindingRecord,
     FindingEventRecord,
@@ -4485,10 +4485,73 @@ def append_evidence_record(
     artifact_size: int | None = None
 
     with _connect() as connection:
-        if connection.execute(
-            "SELECT 1 FROM engagements WHERE engagement_id = ?", (engagement_id,)
-        ).fetchone() is None:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ?", (engagement_id,)
+        ).fetchone()
+        if engagement is None:
             raise ValueError("Evidence engagement does not exist.")
+        if engagement["status"] != "active":
+            raise ValueError("Evidence records require an active engagement.")
+
+        subject_assets: list[str] = []
+        if subject_kind == "asset":
+            subject = connection.execute(
+                """
+                SELECT asset.canonical_value, asset.asset_type
+                FROM assets AS asset
+                JOIN engagement_assets AS linked ON linked.asset_id = asset.asset_id
+                WHERE linked.engagement_id = ? AND asset.asset_id = ?
+                """,
+                (engagement_id, normalized_subject_id),
+            ).fetchone()
+            if subject is None:
+                raise ValueError("Evidence asset subject must exist in the same engagement.")
+            value = str(subject["canonical_value"])
+            if subject["asset_type"] == "url":
+                value = urlsplit(value).hostname or value
+            subject_assets = [f"host:{value}"]
+        elif subject_kind == "relationship":
+            subject = connection.execute(
+                """
+                SELECT source.canonical_value AS source_value,
+                       source.asset_type AS source_type,
+                       target.canonical_value AS target_value,
+                       target.asset_type AS target_type
+                FROM asset_relationships AS relationship
+                JOIN assets AS source ON source.asset_id = relationship.source_asset_id
+                JOIN assets AS target ON target.asset_id = relationship.target_asset_id
+                WHERE relationship.engagement_id = ?
+                    AND relationship.relationship_id = ?
+                """,
+                (engagement_id, normalized_subject_id),
+            ).fetchone()
+            if subject is None:
+                raise ValueError(
+                    "Evidence relationship subject must exist in the same engagement."
+                )
+            for prefix in ("source", "target"):
+                value = str(subject[f"{prefix}_value"])
+                if subject[f"{prefix}_type"] == "url":
+                    value = urlsplit(value).hostname or value
+                subject_assets.append(f"host:{value}")
+        elif subject_kind == "finding":
+            subject = connection.execute(
+                """
+                SELECT finding_json FROM engagement_findings
+                WHERE engagement_id = ? AND finding_id = ?
+                """,
+                (engagement_id, normalized_subject_id),
+            ).fetchone()
+            if subject is None:
+                raise ValueError("Evidence finding subject must exist in the same engagement.")
+            finding = Finding.model_validate(_json_load(subject["finding_json"]))
+            subject_assets = affected_asset_references(finding)
+            if not subject_assets:
+                raise ValueError("Evidence finding has no explicit target binding.")
+        else:
+            raise ValueError(
+                "Path-claim evidence is unavailable until persisted path claims are implemented."
+            )
 
         if artifact_id is not None:
             artifact = connection.execute(
@@ -4522,11 +4585,13 @@ def append_evidence_record(
 
         if normalized_task_id is not None:
             task = connection.execute(
-                "SELECT 1 FROM tasks WHERE task_id = ? AND engagement_id = ?",
+                "SELECT target FROM tasks WHERE task_id = ? AND engagement_id = ?",
                 (normalized_task_id, engagement_id),
             ).fetchone()
             if task is None:
                 raise ValueError("Evidence task must belong to the same engagement.")
+            if not _cwe_task_target_matches_assets(str(task["target"]), subject_assets):
+                raise ValueError("Evidence task target does not match the evidence subject.")
 
         if supersedes_id is not None:
             previous = connection.execute(
