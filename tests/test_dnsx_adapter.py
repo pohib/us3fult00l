@@ -47,6 +47,7 @@ def test_dnsx_parser_normalizes_records_and_filters_unrelated_hosts() -> None:
                     "a": ["192.0.2.9", "192.0.2.8"],
                     "aaaa": ["2001:db8::9"],
                     "mx": ["10 mail.example.com."],
+                    "txt": [" v=spf1 -all "],
                 }
             ).encode(),
             b'{"host":"other.invalid","a":["203.0.113.1"]}',
@@ -57,6 +58,7 @@ def test_dnsx_parser_normalizes_records_and_filters_unrelated_hosts() -> None:
     assert result[0].a == ("192.0.2.8", "192.0.2.9")
     assert result[0].aaaa == ("2001:db8::9",)
     assert result[0].mx == ("10 mail.example.com.",)
+    assert result[0].txt == (" v=spf1 -all ",)
 
 
 def test_dnsx_parser_rejects_malformed_json_and_record_shapes() -> None:
