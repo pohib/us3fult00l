@@ -260,7 +260,7 @@ def evaluate_attack_path(
         and impact_state == "validated"
     ):
         state = "confirmed"
-    elif validated_edges > 0 or impact_state == "validated":
+    elif validated_edges > 0:
         state = "partially_confirmed"
     else:
         state = "hypothesized"

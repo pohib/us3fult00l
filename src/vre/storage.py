@@ -18,17 +18,18 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
-from vre.core.attack_paths import (
-    AttackPathClaim,
-    AttackPathEvaluation,
-    evaluate_attack_path,
-)
 from vre.core.assets import (
     AssetObservationRecord,
     AssetRecord,
     AssetRelationshipRecord,
     AssetType,
     normalize_asset_value,
+)
+
+from vre.core.attack_paths import (
+    AttackPathClaim,
+    AttackPathEvaluation,
+    evaluate_attack_path,
 )
 from vre.core.cwe_records import (
     CweComponentContext,
@@ -4867,7 +4868,7 @@ def create_attack_path_claim(
             INSERT INTO attack_path_claims (
                 claim_id, engagement_id, source_asset_id, terminal_asset_id,
                 relationship_ids, impact_objective, created_at, created_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, CAST(? AS VARCHAR(36)[]), ?, ?, ?)
             """,
             (
                 claim.claim_id, claim.engagement_id, claim.source_asset_id,

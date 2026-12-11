@@ -124,3 +124,32 @@ def test_topology_mismatch_rejects_even_fully_validated_edge_evidence() -> None:
     assert result.state == "rejected"
     assert result.edges[0].state == "inconclusive"
     assert any("source does not match" in blocker for blocker in result.blockers)
+
+
+
+def test_terminal_impact_alone_does_not_confirm_or_partially_confirm_a_path() -> None:
+    claim, relationship = _fixture()
+    now = datetime.now(UTC)
+    impact = EvidenceRecord(
+        record_id=str(uuid4()),
+        engagement_id=claim.engagement_id,
+        subject_kind="path_claim",
+        subject_id=claim.claim_id,
+        evidence_kind="validation",
+        outcome="validated",
+        source="test",
+        task_id=str(uuid4()),
+        artifact_id=str(uuid4()),
+        artifact_sha256="b" * 64,
+        artifact_size_bytes=24,
+        observed_at=now,
+        recorded_at=now,
+        actor="test-analyst",
+        context={"impact_objective": claim.impact_objective},
+    )
+
+    result = evaluate_attack_path(claim, [relationship], [impact])
+
+    assert result.impact_state == "validated"
+    assert result.edges[0].state == "missing"
+    assert result.state == "hypothesized"
