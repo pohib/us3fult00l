@@ -580,6 +580,7 @@ class TaskWorker:
                 details={"record_types": {
                     "A": list(item.a), "AAAA": list(item.aaaa), "CNAME": list(item.cname),
                     "MX": list(item.mx), "NS": list(item.ns), "TXT": list(item.txt),
+                    "SRV": list(item.srv), "SOA": list(item.soa), "CAA": list(item.caa),
                 }, "task_id": task.task_id, "tool_version": result.tool_version},
                 created_by=self.config.worker_id,
             )
@@ -611,11 +612,13 @@ class TaskWorker:
                 ("CNAME", item.cname, "aliases_to"),
                 ("MX", item.mx, "mail_routes_to"),
                 ("NS", item.ns, "uses_nameserver"),
+                ("SRV", item.srv, "advertises_service"),
             )
             for record_type, records, relationship_type in hostname_records:
                 for raw_record in dict.fromkeys(records):
                     preference = None
                     target = raw_record.strip()
+                    service_metadata: dict[str, int] = {}
                     if record_type == "MX":
                         fields = target.split()
                         if len(fields) != 2 or not fields[0].isdigit():
@@ -628,6 +631,24 @@ class TaskWorker:
                                 f"dnsx returned out-of-range MX preference in {raw_record!r}."
                             )
                         target = fields[1]
+                    elif record_type == "SRV":
+                        fields = target.split()
+                        if len(fields) != 4 or not all(field.isdigit() for field in fields[:3]):
+                            raise WorkerExecutionError(
+                                f"dnsx returned malformed SRV record {raw_record!r}."
+                            )
+                        priority, weight, port = (int(field) for field in fields[:3])
+                        if any(number > 65535 for number in (priority, weight, port)):
+                            raise WorkerExecutionError(
+                                f"dnsx returned out-of-range SRV value in {raw_record!r}."
+                            )
+                        service_metadata = {
+                            "srv_priority": priority, "srv_weight": weight, "srv_port": port,
+                        }
+                        target = fields[3]
+                        if target == ".":
+                            # RFC 2782: a target of "." means the service is unavailable.
+                            continue
                     target = target.rstrip(".").lower()
                     if not target:
                         raise WorkerExecutionError(
