@@ -7607,7 +7607,7 @@ class OperatorWorkspaceApp(App[None]):
         if len(relationship_ids) != len(set(relationship_ids)):
             self._set_notice(self._tr("A relationship cannot appear twice in a path."))
             return
-        for previous, current in zip(relationships, relationships[1:]):
+        for previous, current in zip(relationships, relationships[1:], strict=False):
             if str(previous.target_asset_id) != str(current.source_asset_id):
                 self._set_notice(self._tr(
                     "The path draft contains a disconnected transition sequence."
