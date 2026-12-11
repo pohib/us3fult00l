@@ -85,7 +85,8 @@ def test_dnsx_parser_rejects_malformed_json_and_record_shapes() -> None:
 def test_dnsx_parser_rejects_invalid_or_wrong_family_ip_records(
     field: str, value: str, message: str
 ) -> None:
-    raw = json.dumps({"host": "example.com", field: [value]}).encode()
+    records = value if field == "soa" and isinstance(value, list) else [value]
+    raw = json.dumps({"host": "example.com", field: records}).encode()
     with pytest.raises(ValueError, match=message):
         DnsxAdapter().parse_output(_process(raw), target="example.com")
 
@@ -142,28 +143,31 @@ def test_dnsx_parser_rejects_malformed_hostname_records(
 def test_dnsx_parser_supports_srv_soa_and_caa_records() -> None:
     raw = json.dumps({
         "host": "example.com",
-        "srv": ["10 20 443 srv1.example.net."],
-        "soa": ["ns1.example.net. hostmaster.example.net. 2026121201 7200 3600 1209600 3600"],
-        "caa": ['0 issue "letsencrypt.org"', '128 issuewild "ca.example"'],
+        "srv": ["srv1.example.net."],
+        "soa": [{
+            "name": "example.com.", "ns": "ns1.example.net.",
+            "mailbox": "hostmaster.example.net.", "serial": 2026121201,
+            "refresh": 7200, "retry": 3600, "expire": 1209600, "minttl": 3600,
+        }],
+        "caa": ["letsencrypt.org", "ca.example"],
     }).encode()
     result = DnsxAdapter().parse_output(_process(raw), target="example.com")
-    assert result[0].srv == ("10 20 443 srv1.example.net.",)
-    assert result[0].soa == (
-        "ns1.example.net. hostmaster.example.net. 2026121201 7200 3600 1209600 3600",
-    )
-    assert result[0].caa == ('0 issue "letsencrypt.org"', '128 issuewild "ca.example"')
+    assert result[0].srv == ("srv1.example.net.",)
+    assert json.loads(result[0].soa[0]) == {
+        "name": "example.com.", "ns": "ns1.example.net.",
+        "mailbox": "hostmaster.example.net.", "serial": 2026121201,
+        "refresh": 7200, "retry": 3600, "expire": 1209600, "minttl": 3600,
+    }
+    assert result[0].caa == ("ca.example", "letsencrypt.org")
 
 
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [
-        ("srv", "10 20 srv1.example.net.", "invalid SRV record"),
-        ("srv", "65536 0 443 target.example.net.", "out-of-range SRV"),
-        ("srv", "10 20 443 bad..example.net.", "invalid SRV hostname"),
-        ("soa", "ns.example.net. host.example.net. 1 2 3", "invalid SOA record"),
-        ("soa", "ns.example.net. host.example.net. 4294967296 2 3 4 5", "out-of-range SOA"),
-        ("caa", '256 issue "ca.example"', "invalid CAA record"),
-        ("caa", "0 issue", "invalid CAA record"),
+        ("srv", "bad..example.net.", "invalid SRV hostname"),
+        ("soa", [{"name": "example.com.", "ns": "ns.example.net.", "mailbox": "host.example.net.", "serial": "bad"}], "invalid SOA integer"),
+        ("soa", ["not-an-object"], "invalid 'soa'"),
+        ("caa", [42], "invalid 'caa'")
     ],
 )
 def test_dnsx_parser_rejects_malformed_srv_soa_and_caa(
