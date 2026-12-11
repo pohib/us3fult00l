@@ -1433,6 +1433,16 @@ def test_textual_attack_paths_workspace_builds_evaluates_and_shows_evidence() ->
             )
             await pilot.pause()
             assert app.query_one("#attack-path-draft-table", DataTable).row_count == 1
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-undo-edge", Button))
+            )
+            await pilot.pause()
+            assert app.query_one("#attack-path-draft-table", DataTable).row_count == 0
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-add-edge", Button))
+            )
+            await pilot.pause()
+            assert app.query_one("#attack-path-draft-table", DataTable).row_count == 1
 
             selector.value = unrelated_relationship_id
             app.on_button_pressed(
@@ -1479,6 +1489,13 @@ def test_textual_attack_paths_workspace_builds_evaluates_and_shows_evidence() ->
             subject.value = f"relationship:{relationship_id}"
             app.query_one("#attack-path-evidence-kind", Select).value = "validation"
             app.query_one("#attack-path-evidence-outcome", Select).value = "validated"
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-path-evidence-save", Button))
+            )
+            await pilot.pause()
+            assert not evidence_calls
+            assert "succeeded in-scope Task" in app.notice
+            app.query_one("#attack-path-evidence-task", Input).value = "task-1"
             app.on_button_pressed(
                 Button.Pressed(app.query_one("#attack-path-evidence-save", Button))
             )

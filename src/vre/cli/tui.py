@@ -1078,6 +1078,16 @@ _RU = {
         "Для этого этапа пока нет операции Core; отдельный рабочий процесс ещё не реализован."
     ),
 
+    "Undo last transition": "Отменить последний переход",
+    "The path draft is already empty.": "Черновик пути уже пуст.",
+    "Removed last transition": "Удалён последний переход",
+    "The path draft contains a disconnected transition sequence.": (
+        "Черновик пути содержит разорванную последовательность переходов."
+    ),
+    "Validated evidence requires a succeeded in-scope Task.": (
+        "Для подтверждённого доказательства нужна успешно выполненная задача в Scope."
+    ),
+    "Task ID (required for validation)": "ID задачи (обязателен для подтверждения)",
 }
 _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
     {
@@ -2762,6 +2772,7 @@ class OperatorWorkspaceApp(App[None]):
                         yield Select([], allow_blank=True,
                             prompt=self._tr("Select relationship"), id="attack-path-relationship")
                         yield Button(self._tr("Add transition"), id="attack-path-add-edge")
+                        yield Button(self._tr("Undo last transition"), id="attack-path-undo-edge")
                         yield Button(self._tr("Clear draft"), id="attack-path-clear")
                     yield Input(
                         placeholder=self._tr("Declared terminal impact objective"),
@@ -2811,7 +2822,7 @@ class OperatorWorkspaceApp(App[None]):
                             id="attack-path-evidence-version")
                         yield Input(value="operator", placeholder=self._tr("Actor"),
                             id="attack-path-evidence-actor")
-                        yield Input(placeholder=self._tr("Task ID (optional)"),
+                        yield Input(placeholder=self._tr("Task ID (required for validation)"),
                             id="attack-path-evidence-task")
                         yield Input(placeholder=self._tr("Immutable Task Artifact ID"),
                             id="attack-path-evidence-artifact")
@@ -5628,7 +5639,9 @@ class OperatorWorkspaceApp(App[None]):
             "asset-new": "Add asset observation", "asset-save": "Add asset observation",
             "asset-cancel": "Cancel", "asset-relationship-new": "Add asset relationship",
             "asset-relationship-save": "Save relationship", "asset-relationship-cancel": "Cancel",
-            "attack-path-add-edge": "Add transition", "attack-path-clear": "Clear draft",
+            "attack-path-add-edge": "Add transition",
+            "attack-path-undo-edge": "Undo last transition",
+            "attack-path-clear": "Clear draft",
             "attack-path-create": "Create path claim",
             "attack-path-evaluate": "Evaluate selected path",
             "attack-path-evidence-new": "Add evidence record",
@@ -6365,6 +6378,8 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#asset-relationship-form").add_class("hidden")
         elif button_id == "attack-path-add-edge":
             self._add_attack_path_edge()
+        elif button_id == "attack-path-undo-edge":
+            self._undo_attack_path_edge()
         elif button_id == "attack-path-clear":
             self._clear_attack_path_draft()
         elif button_id == "attack-path-create":
@@ -7564,6 +7579,17 @@ class OperatorWorkspaceApp(App[None]):
         self._render_attack_path_draft()
         self._set_notice(self._tr("Path transition added to draft."))
 
+    def _undo_attack_path_edge(self) -> None:
+        if not self._attack_path_draft_relationships:
+            self._set_notice(self._tr("The path draft is already empty."))
+            return
+        removed = self._attack_path_draft_relationships.pop()
+        self._render_attack_path_draft()
+        self._set_notice(
+            f"{self._tr('Removed last transition')}: "
+            f"{str(removed.relationship_id)[:8]}"
+        )
+
     def _clear_attack_path_draft(self) -> None:
         self._attack_path_draft_relationships.clear()
         self._render_attack_path_draft()
@@ -7576,12 +7602,22 @@ class OperatorWorkspaceApp(App[None]):
         if not self._attack_path_draft_relationships:
             self._set_notice(self._tr("Add at least one transition before creating a path."))
             return
+        relationships = self._attack_path_draft_relationships
+        relationship_ids = [str(item.relationship_id) for item in relationships]
+        if len(relationship_ids) != len(set(relationship_ids)):
+            self._set_notice(self._tr("A relationship cannot appear twice in a path."))
+            return
+        for previous, current in zip(relationships, relationships[1:]):
+            if str(previous.target_asset_id) != str(current.source_asset_id):
+                self._set_notice(self._tr(
+                    "The path draft contains a disconnected transition sequence."
+                ))
+                return
         impact = self.query_one("#attack-path-impact", Input).value.strip()
         if not impact:
             self._set_notice(self._tr("Declared terminal impact objective is required."))
             self.query_one("#attack-path-impact", Input).focus()
             return
-        relationships = self._attack_path_draft_relationships
         try:
             claim = self.attack_path_claim_creator(
                 engagement_id,
@@ -7683,6 +7719,11 @@ class OperatorWorkspaceApp(App[None]):
         artifact_sha256 = (
             self.query_one("#attack-path-evidence-sha256", Input).value.strip() or None
         )
+        if outcome == "validated" and task_id is None:
+            self._set_notice(self._tr(
+                "Validated evidence requires a succeeded in-scope Task."
+            ))
+            return
         if outcome == "validated" and (artifact_id is None or artifact_sha256 is None):
             self._set_notice(self._tr(
                 "Validated evidence requires an immutable Task Artifact and SHA-256."
