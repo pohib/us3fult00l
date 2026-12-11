@@ -2160,7 +2160,6 @@ def run(argv: Sequence[str] | None = None) -> None:
         from vre.storage import (
             create_attack_path_claim,
             evaluate_engagement_attack_path,
-            get_engagement,
             get_engagement_attack_path_claim,
             list_engagement_attack_path_claims,
         )
@@ -2205,7 +2204,6 @@ def run(argv: Sequence[str] | None = None) -> None:
     if args.command == "evidence":
         from vre.storage import (
             append_evidence_record,
-            get_engagement,
             list_engagement_evidence_records,
         )
 
