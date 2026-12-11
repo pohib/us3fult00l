@@ -453,28 +453,41 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
     }
     relationships = list_asset_relationships(engagement.engagement_id)
     dns_relationships = [
-        item for item in relationships if item.relationship_type == "resolves_to"
+        item for item in relationships
+        if item.relationship_type in {
+            "resolves_to", "aliases_to", "mail_routes_to", "uses_nameserver"
+        }
     ]
-    assert len(dns_relationships) == 3
-    assert {
-        (item.source_asset_id, item.target_asset_id, item.evidence["record_type"],
-         item.evidence["address"], item.evidence["inference"])
-        for item in dns_relationships
-    } == {
-        (domain_asset.asset_id, next(
-            item["asset"].asset_id for item in assets
-            if item["asset"].canonical_value == address
-        ), record_type, address, False)
-        for record_type, address in (
-            ("A", "192.0.2.44"),
-            ("A", "192.0.2.45"),
-            ("AAAA", "2001:db8::44"),
-        )
+    assert len(dns_relationships) == 6
+    expected = {
+        ("resolves_to", "A", "192.0.2.44", None),
+        ("resolves_to", "A", "192.0.2.45", None),
+        ("resolves_to", "AAAA", "2001:db8::44", None),
+        ("aliases_to", "CNAME", "edge.example.net", None),
+        ("mail_routes_to", "MX", "mail.example.com", 10),
+        ("uses_nameserver", "NS", "ns1.example.net", None),
     }
-    assert all(
-        item.source == "dnsx" and item.confidence == "unverified"
-        for item in dns_relationships
-    )
+    observed = set()
+    for relationship in dns_relationships:
+        target = next(
+            item["asset"] for item in assets
+            if item["asset"].asset_id == relationship.target_asset_id
+        )
+        observed.add((
+            relationship.relationship_type,
+            relationship.evidence["record_type"],
+            relationship.evidence.get("address", relationship.evidence.get("target")),
+            relationship.evidence.get("mx_preference"),
+        ))
+        assert relationship.source_asset_id == domain_asset.asset_id
+        assert target.canonical_value in {
+            "192.0.2.44", "192.0.2.45", "2001:db8::44",
+            "edge.example.net", "mail.example.com", "ns1.example.net",
+        }
+        assert relationship.evidence["inference"] is False
+        assert relationship.source == "dnsx"
+        assert relationship.confidence == "unverified"
+    assert observed == expected
     artifacts = list_task_artifacts(task.task_id)
     assert {
         item["name"] for item in artifacts
