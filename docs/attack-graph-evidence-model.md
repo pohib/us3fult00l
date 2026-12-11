@@ -1,0 +1,79 @@
+# Attack Graph Evidence and Path Confirmation
+
+## Purpose
+
+The Attack Graph is a projection of evidence-backed asset relationships and explicitly labelled hypotheses. It is not a graph of every inferred association, and a graph path is not confirmed merely because its nodes and edges exist.
+
+This contract separates four questions: what was observed, which relationship the observation supports or contradicts, which transitions have been validated, and whether the complete path to a stated impact has been demonstrated.
+
+## Evidence record
+
+An Evidence Record is an immutable, engagement-scoped reference to one observation, validation, or contradiction. It is distinct from an evidence gap: a gap describes what is missing; a record describes what was actually collected or reviewed.
+
+The persisted record contract must include:
+
+- stable record ID and engagement ID;
+- subject kind and subject ID (asset, relationship, finding, or path claim);
+- evidence kind and outcome: observed, validated, contradicted, or inconclusive;
+- source/tool name, tool version, task ID, and source reference;
+- artifact ID and SHA-256 digest when backed by a stored artifact;
+- observed-at and recorded-at timestamps;
+- actor/producer identity and bounded structured context;
+- optional supersedes/reference link for later re-evaluation without mutation.
+
+Records are append-only. Corrections, retractions, and re-evaluations create new records referencing the earlier record; they do not rewrite historical evidence. Artifact bytes remain in the existing immutable task-artifact/report stores. Evidence Records reference those artifacts and verify engagement ownership, artifact identity, size, and digest before accepting the reference.
+
+Caller-supplied confidence, status, or confirmed flags are not proof. The server derives trust from the source record, artifact integrity, ownership, target binding, and explicit validation result.
+
+## Relationship evidence
+
+An asset relationship remains a statement about two assets, not an assertion that an attacker can traverse it. Existing relationship confidence values describe source certainty and must not be overloaded as path confirmation.
+
+A relationship can be hypothesized (inferred from indirect or incomplete evidence), observed (directly present in source data, without proving reachability), validated (a bounded check demonstrated the specific transition), contradicted (a check disproved the transition), or inconclusive (the check did not establish either outcome).
+
+DNS resolution, CNAME, MX, NS, SRV, and inventory-derived relationships are observations. They do not prove network reachability, service exposure, vulnerability, exploitability, or impact.
+
+## Path confirmation
+
+A path claim identifies an ordered sequence of relationship IDs and a declared impact objective. The evaluator must verify:
+
+1. every referenced relationship exists in the same engagement;
+2. every relationship connects the expected adjacent assets in order;
+3. every transition has at least one valid, non-superseded Evidence Record;
+4. every transition's evidence outcome is validated, not merely observed;
+5. every artifact-backed record passes digest, size, ownership, and target-binding checks;
+6. no transition is contradicted or unresolved by newer applicable evidence;
+7. the terminal impact has its own explicit validation evidence;
+8. the assessment actions and evidence belong to the engagement's recorded scope and operating context.
+
+A missing or invalid record leaves the path unconfirmed. A validated individual edge does not validate adjacent edges. A confirmed vulnerability does not by itself prove exploitability; exploitability does not by itself prove the stated impact.
+
+## Path states
+
+- hypothesized: one or more transitions are inferred or only observed;
+- partially_confirmed: at least one transition is validated, but the complete chain or terminal impact is not;
+- confirmed: every transition and the declared terminal impact satisfy the path-confirmation requirements;
+- rejected: authoritative contradictory evidence invalidates a required transition or the terminal claim;
+- inconclusive: checks ran but did not resolve a required transition.
+
+The evaluator must return a machine-readable explanation listing each edge, its evidence IDs, validation state, blockers, and terminal-impact result. It must not collapse these states into a single numeric confidence score.
+
+## Security and integrity invariants
+
+- Engagement boundaries apply to records, relationships, artifacts, and paths.
+- Evidence ingestion never promotes a finding or path to confirmed solely from scanner output, DNS data, LLM reasoning, version matching, or public PoC metadata.
+- LLM output may propose a hypothesis or verification plan; only persisted, validated evidence can satisfy a path transition.
+- Evidence references are content-addressed and immutable. A changed artifact produces a new digest and a new record.
+- Re-evaluation is deterministic for the same ordered evidence set and policy version; the evaluator reports the policy version used.
+- Out-of-scope or unauthorized actions cannot be used as validation evidence for a confirmed path.
+
+## Implementation sequence
+
+1. Add the immutable Evidence Record model, PostgreSQL migration, append-only database guard, and engagement-scoped create/list APIs.
+2. Add artifact-reference validation against existing immutable task artifacts and report artifacts; reject foreign-engagement, digest-mismatched, and missing artifacts.
+3. Add relationship evidence attachment and explicit validation/contradiction events without mutating the relationship's source observation.
+4. Implement deterministic path evaluation and blocker explanations.
+5. Add API/CLI read surfaces and tests for cross-engagement isolation, immutability, supersession, stale/contradictory evidence, and terminal impact.
+6. Only then expose confirmed-path status in Attack Graph UI/reporting.
+
+The schema and API must be introduced incrementally with PostgreSQL migration upgrade/downgrade coverage. No path is labelled confirmed until step 4 is implemented and its negative cases are tested.

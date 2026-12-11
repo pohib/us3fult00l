@@ -106,3 +106,8 @@ non-destructive password-mismatch recovery.
   are complete.
 - The Worker currently launches only the bounded Nmap adapter. Other tool
   catalog entries are not executable integrations.
+
+
+## Attack Graph evidence semantics
+
+The Attack Graph distinguishes observed asset relationships from validated attack transitions. Evidence Records and deterministic path-confirmation requirements are defined in [Attack Graph Evidence and Path Confirmation](attack-graph-evidence-model.md). DNS and inventory observations never imply reachability, exploitability, or impact.
