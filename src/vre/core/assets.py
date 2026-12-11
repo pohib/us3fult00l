@@ -148,6 +148,7 @@ AssetRelationshipType = Literal[
     "binds_subject",
     "grants_role",
     "uses_service_account",
+    "resolves_to",
 ]
 
 
