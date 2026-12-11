@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import pytest
 
-from vre.core.assets import AssetType, normalize_asset_value
+from vre.core.assets import (
+    AssetRelationshipRecord,
+    AssetType,
+    normalize_asset_value,
+)
 
 
 @pytest.mark.parametrize(
@@ -39,3 +43,20 @@ def test_asset_identity_rejects_invalid_values(asset_type: AssetType, value: str
 def test_asset_identity_rejects_unknown_type() -> None:
     with pytest.raises(ValueError, match="Unsupported asset type"):
         normalize_asset_value("unknown", "example.test")  # type: ignore[arg-type]
+
+
+def test_dns_resolution_relationship_is_a_supported_asset_relation() -> None:
+    import uuid
+
+    engagement_id, source_id, target_id = (str(uuid.uuid4()) for _ in range(3))
+    relation = AssetRelationshipRecord(
+        engagement_id=engagement_id,
+        source_asset_id=source_id,
+        target_asset_id=target_id,
+        relationship_type="resolves_to",
+        source="dnsx",
+        source_ref="task-artifact://dnsx/output.jsonl",
+        confidence="unverified",
+        evidence={"record_type": "A", "address": "192.0.2.44", "inference": False},
+    )
+    assert relation.relationship_type == "resolves_to"
