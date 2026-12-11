@@ -136,6 +136,43 @@ class DnsxAdapter:
                 key: self._values(item, key, line_number)
                 for key in self.RECORD_FIELDS
             }
+            # Validate DNS hostname-bearing records before they reach inventory
+            # persistence. Preserve the original wire-format values as evidence.
+            for key in ("cname", "ns"):
+                for value in values[key]:
+                    try:
+                        normalized_name = SubfinderAdapter.normalize_target(value.rstrip("."))
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"dnsx JSONL line {line_number} has invalid "
+                            f"{key.upper()} hostname {value!r}."
+                        ) from exc
+                    if value != value.strip() or normalized_name != value.rstrip(".").lower():
+                        # IDNA normalization is valid; whitespace is not.
+                        if value != value.strip():
+                            raise ValueError(
+                                f"dnsx JSONL line {line_number} has invalid "
+                                f"{key.upper()} hostname {value!r}."
+                            )
+            for value in values["mx"]:
+                fields = value.split()
+                if len(fields) != 2 or not fields[0].isdigit():
+                    raise ValueError(
+                        f"dnsx JSONL line {line_number} has invalid MX record {value!r}."
+                    )
+                preference = int(fields[0])
+                if not 0 <= preference <= 65535:
+                    raise ValueError(
+                        f"dnsx JSONL line {line_number} has out-of-range MX preference "
+                        f"in {value!r}."
+                    )
+                try:
+                    SubfinderAdapter.normalize_target(fields[1].rstrip("."))
+                except ValueError as exc:
+                    raise ValueError(
+                        f"dnsx JSONL line {line_number} has invalid MX hostname "
+                        f"{fields[1]!r}."
+                    ) from exc
             normalized_ips: dict[str, tuple[str, ...]] = {}
             for key, version in (("a", 4), ("aaaa", 6)):
                 addresses: set[str] = set()
