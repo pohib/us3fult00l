@@ -25,7 +25,6 @@ from vre.core.assets import (
     AssetType,
     normalize_asset_value,
 )
-
 from vre.core.attack_paths import (
     AttackPathClaim,
     AttackPathEvaluation,
