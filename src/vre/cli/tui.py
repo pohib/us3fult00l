@@ -30,7 +30,13 @@ from vre.core.exceptions import ScanParseError
 
 _RU = {
     "Attack Paths": "Пути атаки",
-    "Build an ordered path from existing engagement relationships. Only validated evidence with immutable task artifacts can confirm transitions.": "Соберите упорядоченный путь из существующих связей кампании. Переходы подтверждаются только проверенными доказательствами с неизменяемыми артефактами задач.",
+    (
+        "Build an ordered path from existing engagement relationships. Only validated evidence "
+        "with immutable task artifacts can confirm transitions."
+    ): (
+        "Соберите упорядоченный путь из существующих связей кампании. Переходы подтверждаются "
+        "только проверенными доказательствами с неизменяемыми артефактами задач."
+    ),
     "Select relationship": "Выберите связь",
     "Add transition": "Добавить переход",
     "Clear draft": "Очистить черновик",
@@ -39,17 +45,23 @@ _RU = {
     "Evaluate selected path": "Оценить выбранный путь",
     "Draft path transitions": "Переходы черновика пути",
     "Path evidence history": "История доказательств пути",
-    "Select a path claim to inspect its evidence evaluation.": "Выберите путь, чтобы изучить оценку доказательств.",
+    "Select a path claim to inspect its evidence evaluation.": (
+        "Выберите путь, чтобы изучить оценку доказательств."
+    ),
     "Attack Paths could not be refreshed": "Не удалось обновить пути атаки",
     "Select a relationship to add.": "Выберите связь для добавления.",
     "Selected relationship is no longer available.": "Выбранная связь больше недоступна.",
     "A relationship cannot appear twice in a path.": "Одна связь не может повторяться в пути.",
     "A path can contain at most 64 relationships.": "Путь может содержать не более 64 связей.",
-    "The next relationship must start at the previous relationship target.": "Следующая связь должна начинаться в целевом активе предыдущей связи.",
+    "The next relationship must start at the previous relationship target.": (
+        "Следующая связь должна начинаться в целевом активе предыдущей связи."
+    ),
     "Path transition added to draft.": "Переход добавлен в черновик пути.",
     "Path draft cleared.": "Черновик пути очищен.",
     "Add at least one transition before creating a path.": "Добавьте хотя бы один переход перед созданием пути.",
-    "Declared terminal impact objective is required.": "Укажите заявленную цель конечного воздействия.",
+    "Declared terminal impact objective is required.": (
+        "Укажите заявленную цель конечного воздействия."
+    ),
     "Attack Path claim could not be created": "Не удалось создать утверждение о пути атаки",
     "Attack Path claim created.": "Утверждение о пути атаки создано.",
     "Select a path claim first.": "Сначала выберите путь атаки.",
@@ -1771,7 +1783,9 @@ class OperatorWorkspaceApp(App[None]):
         self.asset_relationship_adder = asset_relationship_adder or add_asset_relationship
         self.relationship_loader = relationship_loader or list_asset_relationships
         self.attack_path_claim_creator = attack_path_claim_creator or create_attack_path_claim
-        self.attack_path_claim_loader = attack_path_claim_loader or list_engagement_attack_path_claims
+        self.attack_path_claim_loader = (
+            attack_path_claim_loader or list_engagement_attack_path_claims
+        )
         self.attack_path_evaluator = attack_path_evaluator or evaluate_engagement_attack_path
         self.evidence_record_loader = evidence_record_loader or list_engagement_evidence_records
         self._attack_path_relationships_by_id: dict[str, Any] = {}
@@ -2686,7 +2700,8 @@ class OperatorWorkspaceApp(App[None]):
                     yield Static(
                         self._tr(
                             "Build an ordered path from existing engagement relationships. "
-                            "Only validated evidence with immutable task artifacts can confirm transitions."
+                            "Only validated evidence with immutable task artifacts "
+                            "can confirm transitions."
                         ),
                         id="attack-path-intro",
                     )
@@ -7288,11 +7303,16 @@ class OperatorWorkspaceApp(App[None]):
                 state = evaluation.state
             except (OSError, RuntimeError, ValueError, TypeError):
                 state = "inconclusive"
+            source_label = self._attack_path_assets_by_id.get(
+                claim.source_asset_id, claim.source_asset_id
+            )
+            terminal_label = self._attack_path_assets_by_id.get(
+                claim.terminal_asset_id, claim.terminal_asset_id
+            )
             table.add_row(
-                f"{self._attack_path_assets_by_id.get(claim.source_asset_id, claim.source_asset_id)} "
-                f"→ {self._attack_path_assets_by_id.get(claim.terminal_asset_id, claim.terminal_asset_id)}",
-                self._attack_path_assets_by_id.get(claim.source_asset_id, claim.source_asset_id),
-                self._attack_path_assets_by_id.get(claim.terminal_asset_id, claim.terminal_asset_id),
+                f"{source_label} → {terminal_label}",
+                source_label,
+                terminal_label,
                 claim.impact_objective,
                 self._tr(state.replace("_", " ").title()),
                 key=str(claim.claim_id),
