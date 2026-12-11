@@ -116,3 +116,10 @@ Worker actor IDs are currently caller-supplied audit labels, not authenticated u
 ## Task retries
 
 Failed tasks can be retried without a configured maximum. The attempt counter is retained as audit and artifact lineage metadata; it does not prevent another retry. Each retry still follows the normal task state machine, current Scope and execution-impact checks, worker lease handling, and cancellation rules. A retry does not bypass policy or turn a blocked/cancelled/succeeded task into an executable task.
+
+
+## DNSX inventory semantics
+
+A DNSX task accepts one explicit DNS domain and requests A, AAAA, CNAME, MX, NS, and TXT records with bounded retries, timeout, concurrency, and request rate. The Worker stores the original JSONL response and a normalized JSON artifact for every attempt; stderr is retained separately when present. A malformed response or non-zero process exit fails the task after preserving the available artifacts, and malformed A/AAAA values are rejected rather than silently discarded.
+
+Successful results create unverified domain observations containing the complete supported record sets. A and AAAA values additionally create unverified IP-address observations and directed `resolves_to` relationships from the queried domain to each address. These are inventory observations only: they do not establish reachability, service exposure, vulnerability, or a confirmed Attack Graph path. Scope is evaluated before execution and revalidated by the persistent execution gate immediately before the process is launched.
