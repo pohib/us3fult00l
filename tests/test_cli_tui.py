@@ -2786,6 +2786,8 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "engagements": "guided",
         "assets": "guided",
         "tasks": "guided",
+        "paths": "partial",
+        "evidence": "partial",
         "scope": "guided",
         "worker": "operational",
         "serve": "operational",
@@ -2818,6 +2820,8 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             "show-kubernetes-analysis", "list", "show", "observations", "link", "links",
         },
         "tasks": {"create", "list", "show", "transition", "events", "artifacts"},
+        "paths": {"create", "list", "show", "evaluate"},
+        "evidence": {"add", "list"},
         "scope": {"set", "show", "history", "evaluate", "decisions"},
     }
     for family, expected_actions in nested_coverage.items():
