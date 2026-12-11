@@ -521,7 +521,9 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
         item["asset"] for item in assets
         if item["asset"].asset_id == srv_edge.target_asset_id
     )
-    assert srv_target.canonical_value == "_https._tcp.example.net"
+    # dnsx exposes the SRV target hostname in this field; the service owner/name
+    # is not present in the returned value and must not be fabricated as an asset.
+    assert srv_target.canonical_value == "srv1.example.net"
     assert srv_edge.confidence == "unverified"
     assert srv_edge.evidence["inference"] is False
     assert srv_edge.evidence["raw_record"] == "srv1.example.net."

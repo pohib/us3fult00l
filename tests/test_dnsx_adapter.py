@@ -181,7 +181,8 @@ def test_dnsx_parser_supports_srv_soa_and_caa_records() -> None:
 def test_dnsx_parser_rejects_malformed_srv_soa_and_caa(
     field: str, value: str, message: str
 ) -> None:
-    raw = json.dumps({"host": "example.com", field: [value]}).encode()
+    records = value if field == "soa" and isinstance(value, list) and value and isinstance(value[0], dict) else [value]
+    raw = json.dumps({"host": "example.com", field: records}).encode()
     with pytest.raises(ValueError, match=message):
         DnsxAdapter().parse_output(_process(raw), target="example.com")
 
