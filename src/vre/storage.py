@@ -4583,15 +4583,56 @@ def append_evidence_record(
         elif artifact_sha256 is not None:
             raise ValueError("Evidence artifact digest requires an artifact ID.")
 
+        if outcome == "validated" and (
+            artifact_id is None or normalized_task_id is None
+        ):
+            raise ValueError(
+                "Validated evidence requires an immutable Task Artifact."
+            )
+
         if normalized_task_id is not None:
             task = connection.execute(
-                "SELECT target FROM tasks WHERE task_id = ? AND engagement_id = ?",
+                """
+                SELECT tasks.target, tasks.status, tasks.action,
+                       scope_decisions.scope_request_json,
+                       scope_decisions.scope_decision_json
+                FROM tasks
+                LEFT JOIN scope_decisions
+                    ON scope_decisions.engagement_id = tasks.engagement_id
+                    AND scope_decisions.decision_id = tasks.scope_decision_id
+                WHERE tasks.task_id = ? AND tasks.engagement_id = ?
+                """,
                 (normalized_task_id, engagement_id),
             ).fetchone()
             if task is None:
                 raise ValueError("Evidence task must belong to the same engagement.")
             if not _cwe_task_target_matches_assets(str(task["target"]), subject_assets):
                 raise ValueError("Evidence task target does not match the evidence subject.")
+            if outcome == "validated":
+                if task["status"] != TaskStatus.SUCCEEDED.value:
+                    raise ValueError("Validated evidence requires a succeeded task.")
+                decision = (
+                    _json_load(task["scope_decision_json"])
+                    if task["scope_decision_json"] is not None else None
+                )
+                request = (
+                    _json_load(task["scope_request_json"])
+                    if task["scope_request_json"] is not None else None
+                )
+                if (
+                    not isinstance(decision, dict)
+                    or decision.get("allowed") is not True
+                    or decision.get("scope_mode") != "scoped"
+                    or decision.get("engagement_id") != engagement_id
+                    or decision.get("policy_version") is None
+                    or not isinstance(request, dict)
+                    or request.get("engagement_id") != engagement_id
+                    or request.get("target") != task["target"]
+                    or request.get("action") != task["action"]
+                ):
+                    raise ValueError(
+                        "Validated evidence requires a matching, allowed scoped Scope decision."
+                    )
 
         if supersedes_id is not None:
             previous = connection.execute(

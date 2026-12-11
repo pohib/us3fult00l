@@ -2648,19 +2648,47 @@ def test_manual_cwe_hypothesis_context_round_trips_through_postgres() -> None:
 def test_evidence_records_validate_artifacts_and_preserve_append_only_history() -> None:
     from sqlalchemy.exc import DBAPIError
 
+    from vre.core.tasks import TaskAction
     from vre.storage import (
         append_evidence_record,
         get_engagement_evidence_record,
         list_engagement_evidence_records,
         save_task_artifact,
+        transition_task_record,
     )
 
+    def complete_task(task_id: str) -> None:
+        transition_task_record(task_id, TaskAction.OPERATOR_START, actor="test-analyst")
+        transition_task_record(task_id, TaskAction.DISPATCH, actor="test-analyst")
+        transition_task_record(
+            task_id,
+            TaskAction.COMPLETE,
+            actor="test-analyst",
+            result={"exit_code": 0},
+        )
+
     project = create_project("Evidence record integrity")
-    engagement = create_engagement(
-        project.project_id, "Primary evidence assessment", scope_mode="unscoped"
-    )
+    engagement = create_engagement(project.project_id, "Primary evidence assessment")
     other_engagement = create_engagement(
         project.project_id, "Separate evidence assessment", scope_mode="unscoped"
+    )
+    now = datetime.now(UTC)
+    policy = ScopePolicy(
+        engagement_id=engagement.engagement_id,
+        version=1,
+        inclusions=(ScopeRule(kind="cidr", value="192.0.2.0/24"),),
+        permitted_actions=(ScopeAction.PASSIVE_COLLECTION,),
+        valid_from=now - timedelta(minutes=5),
+        valid_until=now + timedelta(minutes=30),
+        authorization_reference="ROE-EVIDENCE-001",
+        authorizing_party="Assessment Owner",
+        responsible_operator="test-analyst",
+        confirmed_at=now,
+    )
+    save_scope_policy(
+        policy,
+        created_by="test-analyst",
+        change_reason="Authorize evidence validation fixture",
     )
 
     source_asset, _ = add_asset_observation(
@@ -2695,6 +2723,7 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
         idempotency_key="evidence-record-integrity-task",
         created_by="test-analyst",
     )
+    complete_task(task.task_id)
     artifact = save_task_artifact(
         task.task_id,
         name="validation.txt",
@@ -2721,6 +2750,14 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
         idempotency_key="evidence-record-wrong-target",
         created_by="test-analyst",
     )
+    complete_task(mismatched_task.task_id)
+    mismatched_artifact = save_task_artifact(
+        mismatched_task.task_id,
+        name="wrong-target.txt",
+        media_type="text/plain",
+        content=b"wrong target",
+        actor="test-analyst",
+    )
     with pytest.raises(ValueError, match="target does not match"):
         append_evidence_record(
             engagement.engagement_id,
@@ -2731,6 +2768,19 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
             source="test-tool",
             actor="test-analyst",
             task_id=mismatched_task.task_id,
+            artifact_id=mismatched_artifact["artifact_id"],
+            artifact_sha256=mismatched_artifact["sha256"],
+        )
+
+    with pytest.raises(ValueError, match="immutable Task Artifact"):
+        append_evidence_record(
+            engagement.engagement_id,
+            subject_kind="relationship",
+            subject_id=relationship.relationship_id,
+            evidence_kind="validation",
+            outcome="validated",
+            source="manual-validation",
+            actor="test-analyst",
         )
 
     with pytest.raises(ValueError, match="SHA-256"):
@@ -2783,6 +2833,60 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
             actor="test-analyst",
             artifact_id=str(uuid4()),
             artifact_sha256="a" * 64,
+        )
+
+    other_source, _ = add_asset_observation(
+        other_engagement.engagement_id,
+        "hostname",
+        "api.example.test",
+        source="test-inventory",
+        source_ref="inventory:other-api",
+    )
+    other_target, _ = add_asset_observation(
+        other_engagement.engagement_id,
+        "ip_address",
+        "192.0.2.40",
+        source="test-inventory",
+        source_ref="inventory:other-ip",
+    )
+    other_relationship = add_asset_relationship(
+        other_engagement.engagement_id,
+        other_source.asset_id,
+        other_target.asset_id,
+        "resolves_to",
+        source="test-dns",
+        source_ref="dns:other-api",
+        confidence="unverified",
+    )
+    unscoped_task = create_task(
+        engagement_id=other_engagement.engagement_id,
+        task_type="evidence_capture",
+        target="192.0.2.40",
+        action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="evidence-fixture",
+        idempotency_key="evidence-record-unscoped-task",
+        created_by="test-analyst",
+    )
+    complete_task(unscoped_task.task_id)
+    unscoped_artifact = save_task_artifact(
+        unscoped_task.task_id,
+        name="unscoped-validation.txt",
+        media_type="text/plain",
+        content=b"unscoped validation",
+        actor="test-analyst",
+    )
+    with pytest.raises(ValueError, match="allowed scoped Scope decision"):
+        append_evidence_record(
+            other_engagement.engagement_id,
+            subject_kind="relationship",
+            subject_id=other_relationship.relationship_id,
+            evidence_kind="validation",
+            outcome="validated",
+            source="test-tool",
+            actor="test-analyst",
+            task_id=unscoped_task.task_id,
+            artifact_id=unscoped_artifact["artifact_id"],
+            artifact_sha256=unscoped_artifact["sha256"],
         )
 
     first = append_evidence_record(
