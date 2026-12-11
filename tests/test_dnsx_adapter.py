@@ -135,7 +135,8 @@ def test_dnsx_parser_merges_duplicate_lines_without_losing_record_types() -> Non
 def test_dnsx_parser_rejects_malformed_hostname_records(
     field: str, value: str, message: str
 ) -> None:
-    raw = json.dumps({"host": "example.com", field: [value]}).encode()
+    records = value if field == "soa" and value and isinstance(value[0], dict) else [value]
+    raw = json.dumps({"host": "example.com", field: records}).encode()
     with pytest.raises(ValueError, match=message):
         DnsxAdapter().parse_output(_process(raw), target="example.com")
 

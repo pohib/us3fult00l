@@ -152,6 +152,7 @@ AssetRelationshipType = Literal[
     "aliases_to",
     "mail_routes_to",
     "uses_nameserver",
+    "advertises_service",
 ]
 
 
