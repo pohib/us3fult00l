@@ -487,6 +487,16 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
         assert relationship.evidence["inference"] is False
         assert relationship.source == "dnsx"
         assert relationship.confidence == "unverified"
+        assert relationship.evidence["task_id"] == task.task_id
+        assert relationship.evidence["tool_version"] == "1.3.1"
+        assert relationship.evidence["domain"] == "example.com"
+        if relationship.relationship_type == "mail_routes_to":
+            assert relationship.evidence["raw_record"] == "10 mail.example.com."
+            assert relationship.evidence["mx_preference"] == 10
+        if relationship.relationship_type == "aliases_to":
+            assert relationship.evidence["raw_record"] == "edge.example.net."
+        if relationship.relationship_type == "uses_nameserver":
+            assert relationship.evidence["raw_record"] == "ns1.example.net."
     assert observed == expected
     artifacts = list_task_artifacts(task.task_id)
     assert {
