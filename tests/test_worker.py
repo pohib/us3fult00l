@@ -417,7 +417,7 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
                     mx=("10 mail.example.com.",),
                     ns=("ns1.example.net.",),
                     txt=("v=spf1 -all",),
-                    srv=("10 20 443 _https._tcp.example.net.",),
+                    srv=("10 20 443 srv1.example.net.",),
                     soa=("ns1.example.net. hostmaster.example.net. 2026121201 7200 3600 1209600 3600",),
                     caa=('0 issue "letsencrypt.org"',),
                 ),
@@ -453,7 +453,7 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
         "MX": ["10 mail.example.com."],
         "NS": ["ns1.example.net."],
         "TXT": ["v=spf1 -all"],
-        "SRV": ["10 20 443 _https._tcp.example.net."],
+        "SRV": ["10 20 443 srv1.example.net."],
         "SOA": ["ns1.example.net. hostmaster.example.net. 2026121201 7200 3600 1209600 3600"],
         "CAA": ['0 issue "letsencrypt.org"'],
     }
@@ -516,7 +516,7 @@ def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch)
     assert srv_target.canonical_value == "_https._tcp.example.net"
     assert srv_edge.confidence == "unverified"
     assert srv_edge.evidence["inference"] is False
-    assert srv_edge.evidence["raw_record"] == "10 20 443 _https._tcp.example.net."
+    assert srv_edge.evidence["raw_record"] == "10 20 443 srv1.example.net."
     assert srv_edge.evidence["srv_priority"] == 10
     assert srv_edge.evidence["srv_weight"] == 20
     assert srv_edge.evidence["srv_port"] == 443
