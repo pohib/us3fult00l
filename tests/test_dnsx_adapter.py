@@ -26,6 +26,8 @@ def test_dnsx_command_is_bounded_to_one_domain() -> None:
     assert "-w" not in command.args
     assert "-recon" not in command.args
     assert "-axfr" not in command.args
+    assert {"-srv", "-soa", "-caa"} <= set(command.args)
+    assert "-ptr" not in command.args
     assert command.args[command.args.index("-retry") + 1] == "1"
 
 
@@ -130,6 +132,41 @@ def test_dnsx_parser_merges_duplicate_lines_without_losing_record_types() -> Non
     ],
 )
 def test_dnsx_parser_rejects_malformed_hostname_records(
+    field: str, value: str, message: str
+) -> None:
+    raw = json.dumps({"host": "example.com", field: [value]}).encode()
+    with pytest.raises(ValueError, match=message):
+        DnsxAdapter().parse_output(_process(raw), target="example.com")
+
+
+def test_dnsx_parser_supports_srv_soa_and_caa_records() -> None:
+    raw = json.dumps({
+        "host": "example.com",
+        "srv": ["10 20 443 _https._tcp.example.net."],
+        "soa": ["ns1.example.net. hostmaster.example.net. 2026121201 7200 3600 1209600 3600"],
+        "caa": ['0 issue "letsencrypt.org"', '128 issuewild "ca.example"'],
+    }).encode()
+    result = DnsxAdapter().parse_output(_process(raw), target="example.com")
+    assert result[0].srv == ("10 20 443 _https._tcp.example.net.",)
+    assert result[0].soa == (
+        "ns1.example.net. hostmaster.example.net. 2026121201 7200 3600 1209600 3600",
+    )
+    assert result[0].caa == ('0 issue "letsencrypt.org"', '128 issuewild "ca.example"')
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("srv", "10 20 _https._tcp.example.net.", "invalid SRV record"),
+        ("srv", "65536 0 443 target.example.net.", "out-of-range SRV"),
+        ("srv", "10 20 443 bad..example.net.", "invalid SRV hostname"),
+        ("soa", "ns.example.net. host.example.net. 1 2 3", "invalid SOA record"),
+        ("soa", "ns.example.net. host.example.net. 4294967296 2 3 4 5", "out-of-range SOA"),
+        ("caa", '256 issue "ca.example"', "invalid CAA record"),
+        ("caa", "0 issue", "invalid CAA record"),
+    ],
+)
+def test_dnsx_parser_rejects_malformed_srv_soa_and_caa(
     field: str, value: str, message: str
 ) -> None:
     raw = json.dumps({"host": "example.com", field: [value]}).encode()
