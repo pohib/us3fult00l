@@ -27,6 +27,24 @@ class DnsRecordObservation:
     txt: tuple[str, ...] = ()
 
 
+def _validate_record_hostname(value: str, *, record_type: str, line_number: int) -> None:
+    if value != value.strip():
+        raise ValueError(
+            f"dnsx JSONL line {line_number} has invalid {record_type} hostname {value!r}."
+        )
+    candidate = value[:-1] if value.endswith(".") else value
+    if not candidate or candidate.endswith("."):
+        raise ValueError(
+            f"dnsx JSONL line {line_number} has invalid {record_type} hostname {value!r}."
+        )
+    try:
+        SubfinderAdapter.normalize_target(candidate)
+    except ValueError as exc:
+        raise ValueError(
+            f"dnsx JSONL line {line_number} has invalid {record_type} hostname {value!r}."
+        ) from exc
+
+
 class DnsxAdapter:
     """Build one-domain DNS queries and normalize dnsx JSONL output."""
 
@@ -136,24 +154,13 @@ class DnsxAdapter:
                 key: self._values(item, key, line_number)
                 for key in self.RECORD_FIELDS
             }
-            # Validate DNS hostname-bearing records before they reach inventory
-            # persistence. Preserve the original wire-format values as evidence.
+            # Validate hostname-bearing records before inventory persistence while
+            # retaining original DNS values for provenance.
             for key in ("cname", "ns"):
                 for value in values[key]:
-                    try:
-                        normalized_name = SubfinderAdapter.normalize_target(value.rstrip("."))
-                    except ValueError as exc:
-                        raise ValueError(
-                            f"dnsx JSONL line {line_number} has invalid "
-                            f"{key.upper()} hostname {value!r}."
-                        ) from exc
-                    if value != value.strip() or normalized_name != value.rstrip(".").lower():
-                        # IDNA normalization is valid; whitespace is not.
-                        if value != value.strip():
-                            raise ValueError(
-                                f"dnsx JSONL line {line_number} has invalid "
-                                f"{key.upper()} hostname {value!r}."
-                            )
+                    _validate_record_hostname(
+                        value, record_type=key.upper(), line_number=line_number
+                    )
             for value in values["mx"]:
                 fields = value.split()
                 if len(fields) != 2 or not fields[0].isdigit():
@@ -166,13 +173,9 @@ class DnsxAdapter:
                         f"dnsx JSONL line {line_number} has out-of-range MX preference "
                         f"in {value!r}."
                     )
-                try:
-                    SubfinderAdapter.normalize_target(fields[1].rstrip("."))
-                except ValueError as exc:
-                    raise ValueError(
-                        f"dnsx JSONL line {line_number} has invalid MX hostname "
-                        f"{fields[1]!r}."
-                    ) from exc
+                _validate_record_hostname(
+                    fields[1], record_type="MX", line_number=line_number
+                )
             normalized_ips: dict[str, tuple[str, ...]] = {}
             for key, version in (("a", 4), ("aaaa", 6)):
                 addresses: set[str] = set()
