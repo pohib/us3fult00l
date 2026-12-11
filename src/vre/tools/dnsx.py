@@ -120,7 +120,7 @@ class DnsxAdapter:
             raise ValueError(
                 f"dnsx JSONL line {line_number} has invalid {key!r} records."
             )
-        return tuple(sorted({value.strip() for value in values if value.strip()}))
+        return tuple(sorted({value for value in values if value.strip()}))
 
     def parse_output(
         self, process: ProcessResult, *, target: str
