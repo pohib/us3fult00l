@@ -3691,8 +3691,10 @@ def test_textual_attack_graph_projects_nodes_edges_paths_and_evidence_blockers()
             attack_path_claim_loader=lambda _engagement_id: [claim],
             attack_path_evaluator=lambda _engagement_id, _claim_id: evaluation,
             evidence_record_loader=lambda _engagement_id, **filters: (
-                [asset_evidence, evidence]
-                if filters.get("subject_kind") in {"asset", "relationship"}
+                [asset_evidence]
+                if filters.get("subject_kind") == "asset"
+                else [evidence]
+                if filters.get("subject_kind") == "relationship"
                 else []
             ),
         )
