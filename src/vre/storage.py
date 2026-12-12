@@ -4830,29 +4830,38 @@ def create_attack_path_claim(
             raise ValueError("Path claim engagement does not exist.")
         if engagement["status"] != "active":
             raise ValueError("Path claims require an active engagement.")
-        for asset_id in (source_asset_id, terminal_asset_id):
-            asset = connection.execute(
-                """
-                SELECT 1 FROM engagement_assets
-                WHERE engagement_id = ? AND asset_id = ?
-                """,
-                (engagement_id, asset_id),
-            ).fetchone()
-            if asset is None:
-                raise ValueError("Path claim endpoint asset must belong to the same engagement.")
+
+        endpoint_rows = connection.execute(
+            """
+            SELECT asset_id FROM engagement_assets
+            WHERE engagement_id = ?
+                AND asset_id = ANY(CAST(? AS VARCHAR(36)[]))
+            """,
+            (engagement_id, [source_asset_id, terminal_asset_id]),
+        ).fetchall()
+        if {row["asset_id"] for row in endpoint_rows} != {
+            source_asset_id, terminal_asset_id
+        }:
+            raise ValueError("Path claim endpoint asset must belong to the same engagement.")
+
+        relationship_rows = connection.execute(
+            """
+            SELECT relationship_id, source_asset_id, target_asset_id
+            FROM asset_relationships
+            WHERE engagement_id = ?
+                AND relationship_id = ANY(CAST(? AS VARCHAR(36)[]))
+            """,
+            (engagement_id, relationship_ids),
+        ).fetchall()
+        relationships_by_id = {
+            row["relationship_id"]: row for row in relationship_rows
+        }
+        if len(relationships_by_id) != len(relationship_ids):
+            raise ValueError("Path claim relationship must belong to the same engagement.")
 
         expected_source = source_asset_id
         for relationship_id in relationship_ids:
-            relationship = connection.execute(
-                """
-                SELECT source_asset_id, target_asset_id
-                FROM asset_relationships
-                WHERE engagement_id = ? AND relationship_id = ?
-                """,
-                (engagement_id, relationship_id),
-            ).fetchone()
-            if relationship is None:
-                raise ValueError("Path claim relationship must belong to the same engagement.")
+            relationship = relationships_by_id[relationship_id]
             if relationship["source_asset_id"] != expected_source:
                 raise ValueError(
                     "Path claim relationships must be ordered and endpoint-contiguous."
@@ -4887,7 +4896,6 @@ def create_attack_path_claim(
             ),
         )
     return claim
-
 
 def _attack_path_claim_from_row(row: Any) -> AttackPathClaim:
     return AttackPathClaim(

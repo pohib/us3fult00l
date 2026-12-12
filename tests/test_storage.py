@@ -3318,3 +3318,56 @@ def test_engagement_report_source_counts_are_unbounded_and_engagement_scoped(
     assert [item.evaluation.state for item in projection.paths] == [
         "hypothesized", "hypothesized"
     ]
+
+def test_attack_path_claim_creation_batches_endpoint_and_relationship_validation(
+    monkeypatch,
+) -> None:
+    from vre.storage import _ConnectionAdapter
+
+    project = create_project("Batched attack path validation")
+    engagement = create_engagement(project.project_id, "Batched path validation")
+    assets = [
+        add_asset_observation(
+            engagement.engagement_id,
+            "ip_address",
+            address,
+            source="test-inventory",
+            source_ref=f"batched-path-node:{index}",
+        )[0]
+        for index, address in enumerate(
+            ("198.51.100.10", "198.51.100.11", "198.51.100.12"), start=1
+        )
+    ]
+    relationships = [
+        add_asset_relationship(
+            engagement.engagement_id,
+            assets[index].asset_id,
+            assets[index + 1].asset_id,
+            "depends_on",
+            source="test-manual",
+            source_ref=f"batched-path-edge:{index}",
+            confidence="unverified",
+        )
+        for index in range(2)
+    ]
+
+    executed: list[str] = []
+    original_execute = _ConnectionAdapter.execute
+
+    def track_execute(self, statement, parameters=()):
+        executed.append(statement)
+        return original_execute(self, statement, parameters)
+
+    monkeypatch.setattr(_ConnectionAdapter, "execute", track_execute)
+    claim = create_attack_path_claim(
+        engagement.engagement_id,
+        source_asset_id=assets[0].asset_id,
+        terminal_asset_id=assets[2].asset_id,
+        relationship_ids=[item.relationship_id for item in relationships],
+        impact_objective="Validate bounded database round trips.",
+    )
+
+    assert claim.relationship_ids == tuple(item.relationship_id for item in relationships)
+    assert sum("FROM engagement_assets" in statement for statement in executed) == 1
+    assert sum("FROM asset_relationships" in statement for statement in executed) == 1
+    assert sum("INSERT INTO attack_path_claims" in statement for statement in executed) == 1
