@@ -4481,3 +4481,74 @@ def test_engagement_report_api_composes_read_only_graph_and_report_history() -> 
     assert invalid_limit.status_code == 422
     missing = client.get(f"/v1/engagements/{'0' * 36}/report")
     assert missing.status_code == 404
+
+
+
+def test_engagement_report_api_exposes_persisted_source_totals() -> None:
+    from vre.core.models import ResearchReport
+    from vre.storage import (
+        add_asset_observation,
+        add_asset_relationship,
+        create_attack_path_claim,
+        create_engagement,
+        create_project,
+        save_report,
+    )
+
+    project = create_project("API report completeness counters")
+    engagement = create_engagement(project.project_id, "Report completeness")
+    save_report(
+        ResearchReport(
+            parser="nmap",
+            engagement_id=engagement.engagement_id,
+            services=[],
+        )
+    )
+    assets = [
+        add_asset_observation(
+            engagement.engagement_id,
+            "ip_address",
+            address,
+            source="api-test-inventory",
+            source_ref=f"api-counter-node:{index}",
+        )[0]
+        for index, address in enumerate(("192.0.2.41", "192.0.2.42"), start=1)
+    ]
+    relationship = add_asset_relationship(
+        engagement.engagement_id,
+        assets[0].asset_id,
+        assets[1].asset_id,
+        "depends_on",
+        source="api-test",
+        source_ref="api-counter-edge:1",
+        confidence="unverified",
+    )
+    create_attack_path_claim(
+        engagement.engagement_id,
+        source_asset_id=assets[0].asset_id,
+        terminal_asset_id=assets[1].asset_id,
+        relationship_ids=[relationship.relationship_id],
+        impact_objective="Verify persisted report completeness metadata.",
+        created_by="api-test",
+    )
+
+    response = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/report"
+    )
+
+    assert response.status_code == 200
+    completeness = response.json()["completeness"]
+    assert completeness["status"] == "complete"
+    assert completeness["complete"] is True
+    assert completeness["sections"]["scan_reports"] == {
+        "included_count": 1,
+        "total_count": 1,
+        "limit": 200,
+        "truncated": False,
+    }
+    assert completeness["sections"]["path_claims"] == {
+        "included_count": 1,
+        "total_count": 1,
+        "limit": 1000,
+        "truncated": False,
+    }
