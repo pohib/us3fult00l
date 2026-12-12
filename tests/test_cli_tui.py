@@ -3020,6 +3020,23 @@ def test_textual_task_manager_exports_artifacts_with_scope_and_digest_validation
                 app.query_one("#tasks-artifact-export-status", Static).render()
             )
 
+            tampered_destination = tmp_path / "tampered-scan.xml"
+            app.task_artifact_getter = lambda task_id, artifact_id: {
+                **metadata,
+                "task_id": task_id,
+                "engagement_id": "artifact-engagement",
+                "content": b"tampered",
+            }
+            app.query_one("#tasks-artifact-path", Input).value = str(
+                tampered_destination
+            )
+            await pilot.click("#tasks-artifact-export-button")
+            await pilot.pause()
+            assert not tampered_destination.exists()
+            assert "integrity validation" in str(
+                app.query_one("#tasks-artifact-export-status", Static).render()
+            )
+
     asyncio.run(scenario())
 
 
