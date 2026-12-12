@@ -46,8 +46,8 @@ from vre.api.schemas import (
 )
 from vre.comparison import compare_reports
 from vre.config import settings
-from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.attack_graph import build_attack_graph_projection
+from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
 from vre.core.operations import build_operation_plan, list_core_operations
@@ -124,7 +124,6 @@ from vre.storage import (
     list_engagement_evidence_gap_events,
     list_engagement_evidence_gaps,
     list_engagement_evidence_records,
-    list_engagement_attack_path_claims,
     list_engagement_stealth_strategy_events,
     list_engagements,
     list_finding_events,
