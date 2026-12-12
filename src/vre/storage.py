@@ -1499,6 +1499,16 @@ def list_reports(
     return [dict(row) for row in rows]
 
 
+def count_engagement_reports(engagement_id: str) -> int:
+    """Count all saved scan reports for one engagement without applying UI limits."""
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT COUNT(*) AS total FROM reports WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+    return int(row["total"])
+
+
 def get_report(report_id: int) -> ResearchReport | None:
     """Load a previously saved report by its local history ID."""
     with _connect() as connection:
@@ -4922,6 +4932,16 @@ def list_engagement_attack_path_claims(
             (engagement_id, bounded_limit),
         ).fetchall()
     return [_attack_path_claim_from_row(row) for row in rows]
+
+
+def count_engagement_attack_path_claims(engagement_id: str) -> int:
+    """Count all immutable path claims for one engagement."""
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT COUNT(*) AS total FROM attack_path_claims WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+    return int(row["total"])
 
 
 def evaluate_engagement_attack_path(
