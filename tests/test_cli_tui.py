@@ -2536,6 +2536,116 @@ def test_textual_subfinder_task_is_available_without_extra_confirmation(monkeypa
     asyncio.run(scenario())
 
 
+def test_textual_httpx_task_uses_normalized_origin_and_low_impact_scope(monkeypatch) -> None:
+    async def scenario() -> None:
+        import vre.storage
+        from vre.core.scope import ScopeAction
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(engagement_id="httpx-engagement", name="HTTPX")
+        project = SimpleNamespace(
+            project_id="httpx-project", name="HTTPX project", status="active", description=""
+        )
+        context = _ContextService(projects={"httpx-project": project})
+        context.project = project
+        context.engagement = engagement
+        created = []
+
+        def create_task(**kwargs):
+            created.append(kwargs)
+            return SimpleNamespace(task_id="httpx-task-1", status=TaskStatus.QUEUED)
+
+        monkeypatch.setattr(vre.storage, "create_task", create_task)
+
+        class _Registry:
+            def list(self):
+                return [SimpleNamespace(
+                    display_name="HTTPX", tool_id="httpx",
+                    integration_level="command_guidance", execution_adapter=True,
+                    domains=("network", "web", "api"),
+                    actions=("low_impact_discovery",), supported_platforms=("linux",),
+                    import_formats=(), output_formats=("httpx_jsonl",), notes="One origin",
+                )]
+
+        app = OperatorWorkspaceApp(context_service=context, tool_registry=_Registry())
+        app.selected_tool_id = "httpx"
+        async with app.run_test(size=(120, 55)) as pilot:
+            await pilot.click("#nav-tools")
+            await pilot.pause()
+            button = app.query_one("#tools-httpx-prepare", Button)
+            assert button.disabled is False
+            app.query_one("#tools-httpx-target", Input).value = "HTTPS://Example.COM:443/"
+            app.query_one("#tools-actor", Input).value = "operator"
+            button.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(button)
+            await pilot.pause()
+
+        assert len(created) == 1
+        assert created[0]["action"] is ScopeAction.LOW_IMPACT_DISCOVERY
+        assert created[0]["target"] == "https://example.com/"
+        assert created[0]["tool_id"] == "httpx"
+        assert created[0]["input_data"] == {}
+        assert created[0]["engagement_id"] == "httpx-engagement"
+
+    asyncio.run(scenario())
+
+
+def test_textual_dnsx_task_uses_normalized_domain_and_low_impact_scope(monkeypatch) -> None:
+    async def scenario() -> None:
+        import vre.storage
+        from vre.core.scope import ScopeAction
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(engagement_id="dnsx-engagement", name="DNS")
+        project = SimpleNamespace(
+            project_id="dnsx-project", name="DNS project", status="active", description=""
+        )
+        context = _ContextService(projects={"dnsx-project": project})
+        context.project = project
+        context.engagement = engagement
+        created = []
+
+        def create_task(**kwargs):
+            created.append(kwargs)
+            return SimpleNamespace(task_id="dnsx-task-1", status=TaskStatus.QUEUED)
+
+        monkeypatch.setattr(vre.storage, "create_task", create_task)
+
+        class _Registry:
+            def list(self):
+                return [SimpleNamespace(
+                    display_name="dnsx", tool_id="dnsx",
+                    integration_level="command_guidance", execution_adapter=True,
+                    domains=("network",), actions=("low_impact_discovery",),
+                    supported_platforms=("linux",), import_formats=(),
+                    output_formats=("dnsx_jsonl",), notes="One DNS domain",
+                )]
+
+        app = OperatorWorkspaceApp(context_service=context, tool_registry=_Registry())
+        app.selected_tool_id = "dnsx"
+        async with app.run_test(size=(120, 55)) as pilot:
+            await pilot.click("#nav-tools")
+            await pilot.pause()
+            button = app.query_one("#tools-dnsx-prepare", Button)
+            assert button.disabled is False
+            app.query_one("#tools-dnsx-target", Input).value = "Example.COM."
+            app.query_one("#tools-actor", Input).value = "operator"
+            button.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(button)
+            await pilot.pause()
+
+        assert len(created) == 1
+        assert created[0]["action"] is ScopeAction.LOW_IMPACT_DISCOVERY
+        assert created[0]["target"] == "example.com"
+        assert created[0]["tool_id"] == "dnsx"
+        assert created[0]["input_data"] == {}
+        assert created[0]["engagement_id"] == "dnsx-engagement"
+
+    asyncio.run(scenario())
+
+
 def test_textual_nmap_task_is_created_without_extra_confirmation_and_uses_scope_preflight(
     monkeypatch,
 ) -> None:

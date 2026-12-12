@@ -689,6 +689,20 @@ _RU = {
     "Subfinder Task created": "Задача Subfinder создана",
     "Subfinder Task blocked by Scope policy": "Задача Subfinder заблокирована политикой Scope",
     "Subfinder Task could not be created": "Не удалось создать задачу Subfinder",
+    "Prepare HTTPX task": "Подготовка задачи HTTPX",
+    "HTTPX origin URL": "URL-адрес HTTPX",
+    "Create HTTPX Task": "Создать задачу HTTPX",
+    "HTTPX Task created": "Задача HTTPX создана",
+    "HTTPX Task blocked by Scope policy": "Задача HTTPX заблокирована политикой Scope",
+    "HTTPX Task could not be created": "Не удалось создать задачу HTTPX",
+    "Select the HTTPX capability first.": "Сначала выберите возможность HTTPX.",
+    "Prepare dnsx task": "Подготовка задачи dnsx",
+    "dnsx domain": "Домен для dnsx",
+    "Create dnsx Task": "Создать задачу dnsx",
+    "dnsx Task created": "Задача dnsx создана",
+    "dnsx Task blocked by Scope policy": "Задача dnsx заблокирована политикой Scope",
+    "dnsx Task could not be created": "Не удалось создать задачу dnsx",
+    "Select the dnsx capability first.": "Сначала выберите возможность dnsx.",
     "ready_for_analysis": "Готова к анализу",
     "needs_prerequisites": "Не хватает предпосылок",
     "incompatible_entry_point": "Несовместимая начальная точка",
@@ -3464,6 +3478,30 @@ class OperatorWorkspaceApp(App[None]):
                         variant="warning",
                         disabled=True,
                     )
+                    yield Label(self._tr("Prepare HTTPX task"), id="tools-httpx-title",
+                        classes="section-title")
+                    yield Input(
+                        placeholder=self._tr("HTTPX origin URL"),
+                        id="tools-httpx-target",
+                    )
+                    yield Button(
+                        self._tr("Create HTTPX Task"),
+                        id="tools-httpx-prepare",
+                        variant="warning",
+                        disabled=True,
+                    )
+                    yield Label(self._tr("Prepare dnsx task"), id="tools-dnsx-title",
+                        classes="section-title")
+                    yield Input(
+                        placeholder=self._tr("dnsx domain"),
+                        id="tools-dnsx-target",
+                    )
+                    yield Button(
+                        self._tr("Create dnsx Task"),
+                        id="tools-dnsx-prepare",
+                        variant="warning",
+                        disabled=True,
+                    )
 
                 with Vertical(id="settings-view", classes="hidden"):
                     yield Label(self._tr("Settings"), id="settings-title", classes="section-title")
@@ -4765,6 +4803,20 @@ class OperatorWorkspaceApp(App[None]):
                 for item in matching_tools
             )
         )
+        self.query_one("#tools-httpx-prepare", Button).disabled = (
+            self.selected_tool_id != "httpx"
+            or not any(
+                item.tool_id == "httpx" and item.execution_adapter
+                for item in matching_tools
+            )
+        )
+        self.query_one("#tools-dnsx-prepare", Button).disabled = (
+            self.selected_tool_id != "dnsx"
+            or not any(
+                item.tool_id == "dnsx" and item.execution_adapter
+                for item in matching_tools
+            )
+        )
 
     async def _probe_tool_adapter_status(self) -> None:
         """Probe installed versions only for adapters implemented by APTT."""
@@ -4814,6 +4866,12 @@ class OperatorWorkspaceApp(App[None]):
         )
         self.query_one("#tools-subfinder-prepare", Button).disabled = (
             tool_id != "subfinder" or not bool(item.execution_adapter)
+        )
+        self.query_one("#tools-httpx-prepare", Button).disabled = (
+            tool_id != "httpx" or not bool(item.execution_adapter)
+        )
+        self.query_one("#tools-dnsx-prepare", Button).disabled = (
+            tool_id != "dnsx" or not bool(item.execution_adapter)
         )
 
     def _prepare_nmap_tool_task(self) -> None:
@@ -4940,6 +4998,109 @@ class OperatorWorkspaceApp(App[None]):
                 )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('Subfinder Task could not be created')}: {exc}")
+
+    def _prepare_httpx_tool_task(self) -> None:
+        if self.selected_tool_id != "httpx":
+            self._set_notice(self._tr("Select the HTTPX capability first."))
+            return
+        if self._require_active_engagement() is None:
+            return
+        engagement = self.active_engagement
+        if engagement is None:
+            return
+        target = self.query_one("#tools-httpx-target", Input).value.strip()
+        actor = self.query_one("#tools-actor", Input).value.strip()
+        third_party = self.query_one("#tools-third-party", Select).value
+        if not target or not actor:
+            self._set_notice(self._tr("Target IP and operator are required."))
+            return
+        try:
+            from uuid import uuid4
+
+            from vre.core.scope import ScopeAction
+            from vre.core.tasks import TaskStatus
+            from vre.storage import create_task
+            from vre.tools.httpx import HttpxAdapter
+
+            normalized_target, _, _ = HttpxAdapter().normalize_target(target)
+            task = create_task(
+                engagement_id=engagement.engagement_id,
+                task_type="external_reconnaissance",
+                target=normalized_target,
+                action=ScopeAction.LOW_IMPACT_DISCOVERY,
+                tool_id="httpx",
+                idempotency_key=str(uuid4()),
+                created_by=actor,
+                input_data={},
+                third_party={
+                    "unknown": None, "true": True, "false": False
+                }[str(third_party)],
+            )
+            self.query_one("#tools-httpx-target", Input).value = ""
+            status = task.status.value
+            self._set_notice(
+                f"{self._tr('HTTPX Task created')}: {task.task_id} · {status}. "
+                f"{self._tr('The Worker has not been started by this action.')}"
+            )
+            if task.status is TaskStatus.BLOCKED:
+                self._set_notice(
+                    f"{self._tr('HTTPX Task blocked by Scope policy')}: "
+                    f"{task.task_id} · {status}"
+                )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('HTTPX Task could not be created')}: {exc}")
+
+    def _prepare_dnsx_tool_task(self) -> None:
+        if self.selected_tool_id != "dnsx":
+            self._set_notice(self._tr("Select the dnsx capability first."))
+            return
+        if self._require_active_engagement() is None:
+            return
+        engagement = self.active_engagement
+        if engagement is None:
+            return
+        target = self.query_one("#tools-dnsx-target", Input).value.strip()
+        actor = self.query_one("#tools-actor", Input).value.strip()
+        third_party = self.query_one("#tools-third-party", Select).value
+        if not target or not actor:
+            self._set_notice(self._tr("Domain and operator are required."))
+            return
+        try:
+            from uuid import uuid4
+
+            from vre.core.scope import ScopeAction
+            from vre.core.tasks import TaskStatus
+            from vre.storage import create_task
+            from vre.tools.dnsx import DnsxAdapter
+
+            normalized_target = DnsxAdapter.normalize_target(target)
+            DnsxAdapter().build_command(target=normalized_target)
+            task = create_task(
+                engagement_id=engagement.engagement_id,
+                task_type="external_reconnaissance",
+                target=normalized_target,
+                action=ScopeAction.LOW_IMPACT_DISCOVERY,
+                tool_id="dnsx",
+                idempotency_key=str(uuid4()),
+                created_by=actor,
+                input_data={},
+                third_party={
+                    "unknown": None, "true": True, "false": False
+                }[str(third_party)],
+            )
+            self.query_one("#tools-dnsx-target", Input).value = ""
+            status = task.status.value
+            self._set_notice(
+                f"{self._tr('dnsx Task created')}: {task.task_id} · {status}. "
+                f"{self._tr('The Worker has not been started by this action.')}"
+            )
+            if task.status is TaskStatus.BLOCKED:
+                self._set_notice(
+                    f"{self._tr('dnsx Task blocked by Scope policy')}: "
+                    f"{task.task_id} · {status}"
+                )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('dnsx Task could not be created')}: {exc}")
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "tasks-select" and event.value is not Select.NULL:
@@ -6653,6 +6814,10 @@ class OperatorWorkspaceApp(App[None]):
             self._prepare_nmap_tool_task()
         elif button_id == "tools-subfinder-prepare":
             self._prepare_subfinder_tool_task()
+        elif button_id == "tools-httpx-prepare":
+            self._prepare_httpx_tool_task()
+        elif button_id == "tools-dnsx-prepare":
+            self._prepare_dnsx_tool_task()
         elif button_id == "docker-container-import":
             self._import_docker_inventory(image=False)
         elif button_id == "docker-image-import":
