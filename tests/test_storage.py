@@ -27,8 +27,11 @@ from vre.input.parser import parse_scan
 from vre.storage import (
     add_asset_observation,
     add_asset_relationship,
+    create_attack_path_claim,
     create_engagement,
     create_project,
+    count_engagement_attack_path_claims,
+    count_engagement_reports,
     create_task,
     get_asset,
     get_engagement,
@@ -3249,3 +3252,49 @@ def test_persisted_attack_path_claims_require_every_edge_and_terminal_impact() -
                 )
     finally:
         engine.dispose()
+
+
+
+def test_engagement_report_source_counts_are_unbounded_and_engagement_scoped() -> None:
+    project = create_project("Report completeness source counters")
+    engagement = create_engagement(project.project_id, "Primary report counters")
+    other_engagement = create_engagement(project.project_id, "Isolated report counters")
+    save_report(
+        ResearchReport(
+            parser="nmap",
+            engagement_id=engagement.engagement_id,
+            services=[],
+        )
+    )
+    assets = [
+        add_asset_observation(
+            engagement.engagement_id,
+            "ip_address",
+            address,
+            source="test-inventory",
+            source_ref=f"counter-node:{index}",
+        )[0]
+        for index, address in enumerate(("192.0.2.31", "192.0.2.32"), start=1)
+    ]
+    relationship = add_asset_relationship(
+        engagement.engagement_id,
+        assets[0].asset_id,
+        assets[1].asset_id,
+        "depends_on",
+        source="test-manual",
+        source_ref="counter-edge:1",
+        confidence="unverified",
+    )
+    create_attack_path_claim(
+        engagement.engagement_id,
+        source_asset_id=assets[0].asset_id,
+        terminal_asset_id=assets[1].asset_id,
+        relationship_ids=[relationship.relationship_id],
+        impact_objective="Verify the report counter includes persisted path claims.",
+        created_by="test-analyst",
+    )
+
+    assert count_engagement_reports(engagement.engagement_id) == 1
+    assert count_engagement_attack_path_claims(engagement.engagement_id) == 1
+    assert count_engagement_reports(other_engagement.engagement_id) == 0
+    assert count_engagement_attack_path_claims(other_engagement.engagement_id) == 0
