@@ -47,6 +47,7 @@ from vre.api.schemas import (
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.evidence_resolver import resolve_core_evidence_sources
+from vre.core.engagement_report import build_engagement_report
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
 from vre.core.operations import build_operation_plan, list_core_operations
@@ -1691,6 +1692,34 @@ def engagement_attack_graph_endpoint(engagement_id: str, limit: int = 500) -> di
     return get_engagement_attack_graph_projection(
         engagement_id, limit=limit
     ).model_dump(mode="json")
+
+
+
+@app.get("/v1/engagements/{engagement_id}/report")
+def engagement_report_endpoint(
+    engagement_id: str, graph_limit: int = 1000
+) -> dict[str, object]:
+    """Compose a read-only report from immutable reports and current evidence state."""
+    engagement = get_engagement(engagement_id)
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if not 1 <= graph_limit <= 1000:
+        raise HTTPException(
+            status_code=422, detail="Engagement report graph limit must be 1..1000"
+        )
+    from vre.storage import get_engagement_attack_graph_projection
+
+    return build_engagement_report(
+        engagement,
+        scan_reports=_engagement_saved_reports(engagement_id),
+        findings=get_engagement_findings(engagement_id),
+        recommendations=get_engagement_recommendations(engagement_id),
+        graph=get_engagement_attack_graph_projection(engagement_id, limit=graph_limit),
+        finding_evidence=list_engagement_evidence_records(
+            engagement_id, subject_kind="finding", limit=None
+        ),
+    )
+
 
 @app.get("/v1/engagements/{engagement_id}/scope")
 def engagement_scope_endpoint(engagement_id: str) -> dict[str, object]:

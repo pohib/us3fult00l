@@ -114,3 +114,6 @@ The Attack Graph distinguishes observed asset relationships from validated attac
 
 
 The Attack Graph API exposes an engagement-scoped projection of asset nodes, observed/validated/contradicted relationships, and persisted path claims. Path states are always copied from the deterministic evidence evaluator; inventory relationships alone never imply reachability or confirmation.
+
+
+Engagement reporting is a read-only composition over immutable scan-report snapshots, canonical finding/recommendation state, and the deterministic Attack Graph projection. It preserves evidence IDs and evaluator blockers while keeping observed edges, validated transitions, hypotheses, and confirmed paths distinct; it does not rewrite historical reports or infer exploitability from inventory.
