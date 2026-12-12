@@ -2956,7 +2956,8 @@ class OperatorWorkspaceApp(App[None]):
                     )
                     yield Static(
                         self._tr(
-                            "Engagement-scoped evidence-derived graph; inventory relationships are not proof."
+                            "Engagement-scoped evidence-derived graph; "
+                            "inventory relationships are not proof."
                         ),
                         id="attack-graph-intro",
                     )
