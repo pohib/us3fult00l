@@ -72,3 +72,46 @@ def test_engagement_report_keeps_path_states_and_evidence_separate() -> None:
     assert confirmed["evaluation"]["impact_evidence_ids"] == ["impact-evidence"]
     assert result["attack_graph"]["paths"]["hypothesized"][0]["evaluation"]["blockers"]
     assert "not validated transitions" in result["interpretation"]
+
+
+
+def test_engagement_report_marks_bounded_sections_as_truncated() -> None:
+    engagement_id = str(uuid4())
+    engagement = SimpleNamespace(
+        engagement_id=engagement_id,
+        model_dump=lambda mode="json": {
+            "engagement_id": engagement_id, "name": "Bounded report", "status": "active"
+        },
+    )
+    graph = AttackGraphProjection.model_validate({
+        "engagement_id": engagement_id, "nodes": [], "edges": [], "paths": [],
+        "evidence_records": [], "counts": {"nodes": 0, "edges": 0, "paths": 0},
+    })
+    result = build_engagement_report(
+        engagement, scan_reports=[], findings=[], recommendations=[], graph=graph,
+        finding_evidence=[], source_totals={"scan_reports": 201, "path_claims": 1001},
+    )
+    assert result["completeness"]["status"] == "truncated"
+    assert result["completeness"]["complete"] is False
+    assert result["completeness"]["sections"]["scan_reports"] == {
+        "included_count": 0, "total_count": 201, "limit": 200, "truncated": True
+    }
+    assert result["completeness"]["sections"]["path_claims"]["truncated"] is True
+
+
+def test_engagement_report_marks_unmeasured_completeness_as_not_assessed() -> None:
+    engagement_id = str(uuid4())
+    engagement = SimpleNamespace(
+        engagement_id=engagement_id,
+        model_dump=lambda mode="json": {"engagement_id": engagement_id},
+    )
+    graph = AttackGraphProjection.model_validate({
+        "engagement_id": engagement_id, "nodes": [], "edges": [], "paths": [],
+        "evidence_records": [], "counts": {"nodes": 0, "edges": 0, "paths": 0},
+    })
+    result = build_engagement_report(
+        engagement, scan_reports=[], findings=[], recommendations=[], graph=graph,
+        finding_evidence=[],
+    )
+    assert result["completeness"]["status"] == "not_assessed"
+    assert result["completeness"]["complete"] is None
