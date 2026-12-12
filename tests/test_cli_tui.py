@@ -2941,7 +2941,9 @@ def test_textual_task_manager_can_run_one_worker_cycle_for_active_engagement() -
     asyncio.run(scenario())
 
 
-def test_textual_task_manager_exports_artifacts_with_scope_and_digest_validation(tmp_path) -> None:
+def test_textual_task_manager_exports_artifacts_with_scope_and_digest_validation(
+    tmp_path,
+) -> None:
     async def scenario() -> None:
         import hashlib
 

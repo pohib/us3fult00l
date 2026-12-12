@@ -1673,6 +1673,7 @@ class OperatorWorkspaceApp(App[None]):
     }
     #tasks-toolbar { height: auto; align: center middle; }
     #tasks-select, #tasks-action, #tasks-actor,
+    #tasks-artifact-select, #tasks-artifact-path,
     #planner-input-0, #planner-input-1, #planner-input-2, #planner-input-3,
     #planner-target, #tools-search, #tools-target,
     #reports-filter, #kb-category, #kb-search, #timeline-limit, #backup-path,
@@ -6017,9 +6018,12 @@ class OperatorWorkspaceApp(App[None]):
         ]
         artifact_select = self.query_one("#tasks-artifact-select", Select)
         self._set_select_options_preserving_value(artifact_select, artifact_options)
+        if artifact_options and artifact_select.value is Select.NULL:
+            artifact_select.value = artifact_options[0][1]
         self.query_one("#tasks-artifact-export-button", Button).disabled = (
             not artifact_options
         )
+        self.query_one("#tasks-artifact-export-status", Static).update("")
 
     def _export_selected_task_artifact(self) -> None:
         task_id = self.selected_task_id
