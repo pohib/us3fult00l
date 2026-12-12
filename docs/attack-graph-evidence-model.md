@@ -77,13 +77,14 @@ Attack Path Claims are immutable, engagement-scoped declarations of a source ass
 
 The deterministic evaluator independently checks each edge and the terminal-impact evidence. It filters the engagement evidence history by exact subject before evaluating supersession; unrelated asset, relationship, finding, path-claim, or cross-engagement records cannot become evidence or blockers for the selected subject. Every edge requires active, non-superseded validation evidence backed by a Task Artifact and explicitly bound in structured context to the exact relationship ID, source asset, and target asset. The terminal impact requires a separate validated Evidence Record attached to the path claim whose structured context exactly matches the declared impact objective. Contradictions take precedence unless explicitly superseded; inconclusive evidence blocks confirmation; branching supersession histories are inconclusive. The evaluator returns per-edge evidence IDs, impact evidence IDs, blockers, and an evaluator version, never a numeric confidence score.
 
-The evaluator is a core/storage capability only. No Attack Graph UI or report may label a path confirmed until API/CLI read surfaces and their authorization/serialization tests are implemented.
+The engagement-scoped Attack Graph read model projects assets, relationships, and persisted path claims. Edge evidence states are derived independently; stored relationships display as observed, never validated merely because they exist or have high source confidence. Each path state is copied from the deterministic evaluator, and API tests enforce engagement isolation and prevent a validated edge from promoting the entire path.
 
 ## Implementation sequence
 
 1. Implemented: immutable Evidence Record model, PostgreSQL migration, append-only database guard, and engagement-scoped append/get/list storage APIs.
 2. Implemented: Task Artifact references are validated for engagement/task ownership, stored size, and SHA-256; validated outcomes require a succeeded task and matching allowed scoped Scope decision.
 3. Implemented: immutable ordered Attack Path Claims, endpoint/engagement validation, per-edge evidence evaluation, terminal impact validation, supersession handling, and machine-readable blockers.
-4. Pending: API/CLI read surfaces, report integration, and UI projection. No confirmed-path status is exposed before those surfaces enforce the evaluator result.
+4. Implemented: engagement-scoped Attack Graph API projection with node/edge inventory, exact-subject evidence states, path evaluations, summary counts, and cross-engagement isolation tests.
+5. Pending: interactive graph visualization in TUI/GUI and evidence-linked report integration.
 
 The schema and storage APIs are covered by PostgreSQL migration upgrade/downgrade tests and negative cases. A confirmed-path label remains unavailable to user-facing surfaces until API/CLI authorization and serialization are implemented.

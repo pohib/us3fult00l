@@ -47,6 +47,7 @@ from vre.api.schemas import (
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.evidence_resolver import resolve_core_evidence_sources
+from vre.core.attack_graph import build_attack_graph_projection
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
 from vre.core.operations import build_operation_plan, list_core_operations
@@ -123,6 +124,7 @@ from vre.storage import (
     list_engagement_evidence_gap_events,
     list_engagement_evidence_gaps,
     list_engagement_evidence_records,
+    list_engagement_attack_path_claims,
     list_engagement_stealth_strategy_events,
     list_engagements,
     list_finding_events,
@@ -1677,6 +1679,24 @@ def engagement_evidence_records_endpoint(
         "records": [item.model_dump(mode="json") for item in records],
         "returned_count": len(records),
     }
+
+
+@app.get("/v1/engagements/{engagement_id}/attack-graph")
+def engagement_attack_graph_endpoint(engagement_id: str, limit: int = 500) -> dict[str, object]:
+    """Return an engagement-scoped graph projection with evidence-derived states."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if not 1 <= limit <= 1000:
+        raise HTTPException(status_code=422, detail="Attack Graph limit must be 1..1000")
+    assets = list_assets(engagement_id)
+    relationships = list_asset_relationships(engagement_id)
+    claims = list_engagement_attack_path_claims(engagement_id, limit=limit)
+    evidence = list_engagement_evidence_records(engagement_id, limit=2000)
+    evaluations = [evaluate_engagement_attack_path(engagement_id, claim.claim_id) for claim in claims]
+    return build_attack_graph_projection(
+        engagement_id, assets=assets, relationships=relationships,
+        evidence_records=evidence, claims=claims, evaluations=evaluations,
+    ).model_dump(mode="json")
 
 
 @app.get("/v1/engagements/{engagement_id}/scope")

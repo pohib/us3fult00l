@@ -111,3 +111,6 @@ non-destructive password-mismatch recovery.
 ## Attack Graph evidence semantics
 
 The Attack Graph distinguishes observed asset relationships from validated attack transitions. Evidence Records and deterministic path-confirmation requirements are defined in [Attack Graph Evidence and Path Confirmation](attack-graph-evidence-model.md). DNS and inventory observations never imply reachability, exploitability, or impact.
+
+
+The Attack Graph API exposes an engagement-scoped projection of asset nodes, observed/validated/contradicted relationships, and persisted path claims. Path states are always copied from the deterministic evidence evaluator; inventory relationships alone never imply reachability or confirmation.
