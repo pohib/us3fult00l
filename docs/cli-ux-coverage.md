@@ -7,7 +7,7 @@ Audited source: `src/vre/main.py`, `src/vre/cli/tui.py`, and the CLI/TUI regress
 
 The inventory counts every top-level argparse command family and every registered nested subcommand in the explicit CLI. A capability is considered available in the interactive workspace only when an operator can reach it through a guided workflow without manually composing the corresponding explicit command. Merely having a menu, a tool catalog entry, or a Core/storage function does not count as workflow coverage.
 
-The explicit CLI declares **20 top-level command families and 72 nested subcommands** (84 parser entry points including the roots). Interactive coverage is assessed at both command-family and argument level: every registered asset subcommand and its parser arguments are checked against guided TUI controls, Core service calls, and regression tests. Worker execution and API serving remain explicit operational commands rather than assessment workspaces.
+The explicit CLI declares **20 top-level command families and 72 nested subcommands** (92 parser entry points including the roots). Interactive coverage is assessed at both command-family and argument level: every registered asset subcommand and its parser arguments are checked against guided TUI controls, Core service calls, and regression tests. Worker execution and API serving remain explicit operational commands rather than assessment workspaces.
 
 ## Explicit CLI inventory and interactive status
 

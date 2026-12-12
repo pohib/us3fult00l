@@ -3051,7 +3051,8 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "context": {"show", "use", "clear"},
         "projects": {"create", "list", "show", "set-status"},
         "engagements": {
-            "create", "report", "set-stealth-strategy", "stealth-history", "list", "show", "set-status",
+            "create", "report", "set-stealth-strategy", "stealth-history",
+            "list", "show", "set-status",
         },
         "assets": {
             "add", "import-docker", "import-docker-images", "import-kubernetes",
