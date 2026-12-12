@@ -59,8 +59,9 @@ def build_engagement_report(
     }
     completeness_values = [item["truncated"] for item in completeness_sections.values()]
     report_complete = (
-        any(value is True for value in completeness_values)
-        or all(value is False for value in completeness_values)
+        False if any(value is True for value in completeness_values)
+        else True if all(value is False for value in completeness_values)
+        else None
     )
     edge_states = ("observed", "validated", "contradicted", "inconclusive")
     edges_by_state = {
@@ -77,7 +78,7 @@ def build_engagement_report(
                 "truncated" if any(value is True for value in completeness_values)
                 else "complete" if report_complete else "not_assessed"
             ),
-            "complete": report_complete if report_complete else None,
+            "complete": report_complete,
             "sections": completeness_sections,
         },
         "summary": {
