@@ -4335,6 +4335,16 @@ def test_attack_graph_api_projects_engagement_scoped_evidence_state() -> None:
     foreign_source, _ = add_asset_observation(foreign.engagement_id, "hostname", "foreign.example.test", source="api-test", source_ref="graph:foreign")
     add_asset_relationship(foreign.engagement_id, foreign_source.asset_id, target.asset_id, "depends_on", source="api-test", source_ref="graph:foreign-edge")
     client = TestClient(app)
+    claim_response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/attack-path-claims",
+        json={
+            "source_asset_id": source.asset_id,
+            "terminal_asset_id": target.asset_id,
+            "relationship_ids": [relationship.relationship_id],
+            "impact_objective": "Demonstrate access to protected records.",
+        },
+    )
+    assert claim_response.status_code == 200
     response = client.get(f"/v1/engagements/{engagement.engagement_id}/attack-graph")
     assert response.status_code == 200
     graph = response.json()
@@ -4343,5 +4353,8 @@ def test_attack_graph_api_projects_engagement_scoped_evidence_state() -> None:
     assert graph["edges"][0]["relationship_id"] == relationship.relationship_id
     assert graph["edges"][0]["state"] == "observed"
     assert graph["counts"]["confirmed_paths"] == 0
+    assert graph["counts"]["paths"] == 1
+    assert graph["paths"][0]["evaluation"]["state"] == "hypothesized"
+    assert graph["paths"][0]["claim"]["claim_id"] == claim_response.json()["claim_id"]
     assert client.get(f"/v1/engagements/{engagement.engagement_id}/attack-graph", params={"limit": 0}).status_code == 422
     assert client.get(f"/v1/engagements/{'0' * 36}/attack-graph").status_code == 404
