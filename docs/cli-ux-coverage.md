@@ -193,3 +193,8 @@ Regression coverage verifies the twelve rows, operation availability for reconna
 | Immutable source revisions | Yes | Yes | Yes | Append-only revision snapshots with SHA-256 |
 | Static validation history | Yes | Yes | Yes | Metadata, Python syntax and heuristic source indicators; no execution |
 | Runtime validation and exploit dispatch | No | No | No | Must use an isolated validator and the Scope/Task/Worker policy path |
+
+
+## Attack Graph TUI workspace and filters
+
+The Textual workspace now exposes the engagement-scoped Attack Graph projection with separate node, edge, and path tables. Operators can search across graph labels and filter edges by evidence state and paths by evaluator state without changing the underlying projection. Selecting an edge or path opens its provenance, evidence IDs, impact state, and evaluator blockers. The workspace remains read-only: it does not create evidence or infer a confirmed path from inventory.

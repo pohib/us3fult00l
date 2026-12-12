@@ -3687,3 +3687,95 @@ def test_textual_attack_graph_projects_nodes_edges_paths_and_evidence_blockers()
             assert "Impact state: missing" in path_details
 
     asyncio.run(scenario())
+
+
+
+def test_textual_attack_graph_filters_preserve_the_underlying_projection() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        from vre.core.assets import AssetRecord, AssetRelationshipRecord
+        from vre.core.attack_paths import AttackPathClaim, evaluate_attack_path
+
+        engagement_id = str(uuid4())
+        project_id = str(uuid4())
+        source_id, target_id = str(uuid4()), str(uuid4())
+        relationship_id = str(uuid4())
+        now = datetime.fromisoformat("2026-12-11T12:00:00+00:00")
+        source = AssetRecord(
+            asset_id=source_id,
+            project_id=project_id,
+            asset_type="host",
+            canonical_value="app.internal",
+        )
+        target = AssetRecord(
+            asset_id=target_id,
+            project_id=project_id,
+            asset_type="application",
+            canonical_value="https://app.internal",
+        )
+        relationship = AssetRelationshipRecord(
+            relationship_id=relationship_id,
+            engagement_id=engagement_id,
+            source_asset_id=source_id,
+            target_asset_id=target_id,
+            relationship_type="serves_application",
+            source="httpx",
+            source_ref="httpx:task-2",
+            confidence="unverified",
+            created_at=now,
+            created_by="test",
+        )
+        claim = AttackPathClaim(
+            claim_id=str(uuid4()),
+            engagement_id=engagement_id,
+            source_asset_id=source_id,
+            terminal_asset_id=target_id,
+            relationship_ids=(relationship_id,),
+            impact_objective="Read protected application records.",
+            created_at=now,
+            created_by="test",
+        )
+        evaluation = evaluate_attack_path(claim, [relationship], [])
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            asset_loader=lambda _engagement_id: [
+                {"asset": source, "observation_count": 1},
+                {"asset": target, "observation_count": 1},
+            ],
+            relationship_loader=lambda _engagement_id: [relationship],
+            attack_path_claim_loader=lambda _engagement_id: [claim],
+            attack_path_evaluator=lambda _engagement_id, _claim_id: evaluation,
+            evidence_record_loader=lambda _engagement_id, **_filters: [],
+        )
+        async with app.run_test(size=(160, 70)):
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            app.action_show_attack_graph()
+
+            app.query_one("#attack-graph-search", Input).value = "app.internal"
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-graph-apply-filters", Button))
+            )
+            assert app.query_one("#attack-graph-nodes-table", DataTable).row_count == 1
+            assert app.query_one("#attack-graph-edges-table", DataTable).row_count == 1
+            assert app.query_one("#attack-graph-paths-table", DataTable).row_count == 1
+
+            app.query_one("#attack-graph-search", Input).value = ""
+            app.query_one("#attack-graph-edge-state", Select).value = "validated"
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-graph-apply-filters", Button))
+            )
+            assert app.query_one("#attack-graph-edges-table", DataTable).row_count == 0
+            assert app._attack_graph_projection is not None
+            assert len(app._attack_graph_projection.edges) == 1
+
+            app.query_one("#attack-graph-edge-state", Select).value = "all"
+            app.query_one("#attack-graph-path-state", Select).value = "hypothesized"
+            app.on_button_pressed(
+                Button.Pressed(app.query_one("#attack-graph-apply-filters", Button))
+            )
+            assert app.query_one("#attack-graph-paths-table", DataTable).row_count == 1
+
+    asyncio.run(scenario())

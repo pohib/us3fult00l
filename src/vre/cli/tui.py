@@ -76,6 +76,11 @@ _RU = {
     "Evidence record appended": "Запись доказательства добавлена",
     "Attack Paths": "Пути атаки",
     "Attack Graph": "Граф атак",
+    "Search graph nodes, edges and paths": "Поиск по узлам, связям и путям графа",
+    "All edge states": "Все состояния связей",
+    "All path states": "Все состояния путей",
+    "Apply filters": "Применить фильтры",
+    "Filter": "Фильтр",
     "Refresh Attack Graph": "Обновить граф атак",
     "Engagement-scoped evidence-derived graph; inventory relationships are not proof.": (
         "Граф кампании на основе доказательств; связи инвентаризации не являются доказательством."
@@ -2962,6 +2967,39 @@ class OperatorWorkspaceApp(App[None]):
                         id="attack-graph-intro",
                     )
                     with Horizontal(classes="workflow-actions"):
+                        yield Input(
+                            placeholder=self._tr("Search graph nodes, edges and paths"),
+                            id="attack-graph-search",
+                        )
+                        yield Select(
+                            [
+                                (self._tr("All edge states"), "all"),
+                                ("Observed", "observed"),
+                                ("Validated", "validated"),
+                                ("Contradicted", "contradicted"),
+                                ("Inconclusive", "inconclusive"),
+                            ],
+                            value="all",
+                            allow_blank=False,
+                            id="attack-graph-edge-state",
+                        )
+                        yield Select(
+                            [
+                                (self._tr("All path states"), "all"),
+                                ("Hypothesized", "hypothesized"),
+                                ("Partially confirmed", "partially_confirmed"),
+                                ("Confirmed", "confirmed"),
+                                ("Rejected", "rejected"),
+                                ("Inconclusive", "inconclusive"),
+                            ],
+                            value="all",
+                            allow_blank=False,
+                            id="attack-graph-path-state",
+                        )
+                        yield Button(
+                            self._tr("Apply filters"),
+                            id="attack-graph-apply-filters",
+                        )
                         yield Button(
                             self._tr("Refresh Attack Graph"),
                             id="attack-graph-refresh",
@@ -6370,6 +6408,8 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_attack_graph()
         elif button_id == "attack-graph-refresh":
             self._refresh_attack_graph()
+        elif button_id == "attack-graph-apply-filters":
+            self._apply_attack_graph_filters()
         elif button_id == "nav-findings":
             self.action_show_findings()
         elif button_id == "nav-recommendations":
@@ -7525,18 +7565,80 @@ class OperatorWorkspaceApp(App[None]):
         self._attack_graph_paths_by_id = {
             item.claim.claim_id: item for item in projection.paths
         }
+        self._render_attack_graph_projection()
+        self._set_notice(self._tr("Attack Graph refreshed."))
+
+    def _render_attack_graph_projection(self) -> None:
+        projection = self._attack_graph_projection
+        if projection is None:
+            return
+        nodes_table = self.query_one("#attack-graph-nodes-table", DataTable)
+        edges_table = self.query_one("#attack-graph-edges-table", DataTable)
+        paths_table = self.query_one("#attack-graph-paths-table", DataTable)
+        for table in (nodes_table, edges_table, paths_table):
+            table.clear()
+
+        query = self.query_one("#attack-graph-search", Input).value.strip().casefold()
+        edge_state = str(self.query_one("#attack-graph-edge-state", Select).value)
+        path_state = str(self.query_one("#attack-graph-path-state", Select).value)
         labels = {
             item.asset_id: f"{item.asset_type}: {item.canonical_value}"
             for item in projection.nodes
         }
-        for node in projection.nodes:
+
+        visible_nodes = [
+            node
+            for node in projection.nodes
+            if not query
+            or query in f"{node.asset_type} {node.canonical_value}".casefold()
+        ]
+        visible_edges = [
+            edge
+            for edge in projection.edges
+            if (edge_state == "all" or edge.state == edge_state)
+            and (
+                not query
+                or query
+                in " ".join(
+                    (
+                        labels.get(edge.source_asset_id, edge.source_asset_id),
+                        edge.relationship_type,
+                        labels.get(edge.target_asset_id, edge.target_asset_id),
+                        edge.source,
+                        edge.source_ref,
+                        edge.state,
+                        edge.confidence,
+                    )
+                ).casefold()
+            )
+        ]
+        visible_paths = [
+            path
+            for path in projection.paths
+            if (path_state == "all" or path.evaluation.state == path_state)
+            and (
+                not query
+                or query
+                in " ".join(
+                    (
+                        labels.get(path.claim.source_asset_id, path.claim.source_asset_id),
+                        labels.get(path.claim.terminal_asset_id, path.claim.terminal_asset_id),
+                        path.claim.impact_objective,
+                        path.evaluation.state,
+                        *path.evaluation.blockers,
+                    )
+                ).casefold()
+            )
+        ]
+
+        for node in visible_nodes:
             nodes_table.add_row(
                 self._tr(node.asset_type.replace("_", " ").title()),
                 node.canonical_value,
                 str(node.observation_count),
                 key=node.asset_id,
             )
-        for edge in projection.edges:
+        for edge in visible_edges:
             edges_table.add_row(
                 labels.get(edge.source_asset_id, edge.source_asset_id),
                 self._tr(edge.relationship_type.replace("_", " ").title()),
@@ -7545,7 +7647,7 @@ class OperatorWorkspaceApp(App[None]):
                 str(len(edge.evidence_ids)),
                 key=edge.relationship_id,
             )
-        for path in projection.paths:
+        for path in visible_paths:
             paths_table.add_row(
                 labels.get(path.claim.source_asset_id, path.claim.source_asset_id),
                 labels.get(path.claim.terminal_asset_id, path.claim.terminal_asset_id),
@@ -7553,12 +7655,14 @@ class OperatorWorkspaceApp(App[None]):
                 self._tr(path.evaluation.state.replace("_", " ").title()),
                 key=path.claim.claim_id,
             )
+
         counts = projection.counts
         self.query_one("#attack-graph-summary", Static).update(
             "\n".join(
                 (
-                    f"Nodes: {counts['nodes']} · Edges: {counts['edges']} · "
-                    f"Path claims: {counts['paths']}",
+                    f"Nodes: {len(visible_nodes)}/{counts['nodes']} · "
+                    f"Edges: {len(visible_edges)}/{counts['edges']} · "
+                    f"Path claims: {len(visible_paths)}/{counts['paths']}",
                     f"Edges — observed: {counts['observed_edges']} · "
                     f"validated: {counts['validated_edges']} · "
                     f"contradicted: {counts['contradicted_edges']} · "
@@ -7571,8 +7675,13 @@ class OperatorWorkspaceApp(App[None]):
                 )
             )
         )
-        details.update(self._tr("Select an edge or path to inspect its evidence state."))
-        self._set_notice(self._tr("Attack Graph refreshed."))
+        self.query_one("#attack-graph-details", Static).update(
+            self._tr("Select an edge or path to inspect its evidence state.")
+        )
+
+    def _apply_attack_graph_filters(self) -> None:
+        self._render_attack_graph_projection()
+
 
     def _select_attack_graph_edge(self, relationship_id: str) -> None:
         edge = self._attack_graph_edges_by_id.get(relationship_id)
