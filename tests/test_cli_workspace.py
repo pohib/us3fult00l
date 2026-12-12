@@ -607,6 +607,49 @@ def test_tool_catalog_prepares_scope_gated_nmap_task() -> None:
     assert task.status is TaskStatus.AWAITING_OPERATOR
     assert task.scope_decision_id is not None
     assert any("Task created:" in line for line in output)
+    assert any(
+        "Operator start is required in Task Manager" in line for line in output
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool_id", "target", "expected_target", "expected_action"),
+    [
+        ("subfinder", "Example.COM.", "example.com", "passive_collection"),
+        (
+            "httpx", "HTTPS://Example.COM:443/",
+            "https://example.com/", "low_impact_discovery"
+        ),
+        ("dnsx", "Example.COM.", "example.com", "low_impact_discovery"),
+    ],
+)
+def test_tool_catalog_prepares_scope_gated_domain_tasks(
+    tool_id: str, target: str, expected_target: str, expected_action: str
+) -> None:
+    from vre.core.tasks import TaskStatus
+    from vre.storage import list_tasks
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter([
+        "3", tool_id, "1", "e", target, "tester@example.test",
+        "1", "CREATE", "", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    tasks = list_tasks(engagement.engagement_id)
+    assert len(tasks) == 1
+    task = tasks[0]
+    assert task.tool_id == tool_id
+    assert task.target == expected_target
+    assert task.action == expected_action
+    assert task.input == {}
+    assert task.status is TaskStatus.AWAITING_OPERATOR
+    assert task.scope_decision_id is not None
+    assert any("Task created:" in line for line in output)
     assert any("Operator start is required in Task Manager" in line for line in output)
 
 
