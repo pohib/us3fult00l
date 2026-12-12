@@ -25,6 +25,7 @@ from vre.core.assets import (
     AssetType,
     normalize_asset_value,
 )
+from vre.core.attack_graph import AttackGraphProjection, build_attack_graph_projection
 from vre.core.attack_paths import (
     AttackPathClaim,
     AttackPathEvaluation,
@@ -4992,6 +4993,40 @@ def evaluate_engagement_attack_path(
         for row in evidence_rows
     ]
     return evaluate_attack_path(claim, selected_relationships, evidence_records)
+
+
+def get_engagement_attack_graph_projection(
+    engagement_id: str, *, limit: int = 500
+) -> AttackGraphProjection:
+    """Load one complete evidence-derived graph projection for an engagement."""
+    if not 1 <= limit <= 1000:
+        raise ValueError("Attack Graph limit must be 1..1000.")
+    if get_engagement(engagement_id) is None:
+        raise ValueError("Engagement does not exist.")
+    assets = list_assets(engagement_id)
+    relationships = list_asset_relationships(engagement_id)
+    claims = list_engagement_attack_path_claims(engagement_id, limit=limit)
+    evidence_records = [
+        record
+        for subject_kind in ("asset", "relationship", "path_claim")
+        for record in list_engagement_evidence_records(
+            engagement_id,
+            subject_kind=subject_kind,
+            limit=None,
+        )
+    ]
+    evaluations = [
+        evaluate_engagement_attack_path(engagement_id, claim.claim_id)
+        for claim in claims
+    ]
+    return build_attack_graph_projection(
+        engagement_id,
+        assets=assets,
+        relationships=relationships,
+        evidence_records=evidence_records,
+        claims=claims,
+        evaluations=evaluations,
+    )
 
 
 def _cwe_task_target_matches_assets(

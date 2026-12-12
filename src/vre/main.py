@@ -658,6 +658,16 @@ def _build_parser() -> argparse.ArgumentParser:
     path_evaluate.add_argument("--engagement-id", required=True)
     path_evaluate.add_argument("claim_id")
 
+    graph = subparsers.add_parser(
+        "graph", help="Inspect the evidence-derived Attack Graph for an engagement."
+    )
+    graph_sub = graph.add_subparsers(dest="graph_action")
+    graph_show = graph_sub.add_parser(
+        "show", help="Show nodes, relationships, path evaluations and Evidence Records."
+    )
+    graph_show.add_argument("--engagement-id", required=True)
+    graph_show.add_argument("--limit", type=int, default=500)
+
     evidence = subparsers.add_parser(
         "evidence", help="Append and inspect immutable engagement Evidence Records."
     )
@@ -2200,6 +2210,21 @@ def run(argv: Sequence[str] | None = None) -> None:
             print(f"aptt paths: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
         print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
+    if args.command == "graph":
+        from vre.storage import get_engagement_attack_graph_projection
+
+        if args.graph_action != "show":
+            parser.parse_args(["graph", "--help"])
+            return
+        try:
+            projection = get_engagement_attack_graph_projection(
+                args.engagement_id, limit=args.limit
+            )
+        except ValueError as exc:
+            print(f"aptt graph: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        print(json.dumps(projection.model_dump(mode="json"), ensure_ascii=False, indent=2))
         return
     if args.command == "evidence":
         from vre.storage import (

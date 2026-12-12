@@ -1580,6 +1580,23 @@ def test_cli_persisted_attack_path_and_evidence_commands(capsys) -> None:
     records = json.loads(capsys.readouterr().out)
     assert [item["record_id"] for item in records] == [record["record_id"]]
 
+    parsed_graph = _build_parser().parse_args(
+        ["graph", "show", "--engagement-id", engagement.engagement_id]
+    )
+    assert parsed_graph.command == "graph"
+    assert parsed_graph.graph_action == "show"
+    run(["graph", "show", "--engagement-id", engagement.engagement_id])
+    graph = json.loads(capsys.readouterr().out)
+    assert graph["counts"]["nodes"] == 2
+    assert graph["counts"]["edges"] == 1
+    assert graph["counts"]["paths"] == 1
+    assert graph["edges"][0]["state"] == "observed"
+    assert graph["evidence_records"][0]["record_id"] == record["record_id"]
+
+    run(["graph", "show", "--engagement-id", engagement.engagement_id, "--limit", "0"])
+    error = capsys.readouterr()
+    assert "Attack Graph limit" in error.err
+
     run(["paths", "evaluate", "--engagement-id", engagement.engagement_id, claim["claim_id"]])
     updated = json.loads(capsys.readouterr().out)
     assert updated["state"] == "hypothesized"

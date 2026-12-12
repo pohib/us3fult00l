@@ -1,13 +1,13 @@
 # CLI UX feature coverage inventory
 
-Snapshot: 2026-12-12 (Attack Path API/CLI integration)  
+Snapshot: 2026-12-12 (Attack Graph CLI/API/TUI integration)  
 Audited source: `src/vre/main.py`, `src/vre/cli/tui.py`, and the CLI/TUI regression tests on `main`.
 
 ## Audit method
 
 The inventory counts every top-level argparse command family and every registered nested subcommand in the explicit CLI. A capability is considered available in the interactive workspace only when an operator can reach it through a guided workflow without manually composing the corresponding explicit command. Merely having a menu, a tool catalog entry, or a Core/storage function does not count as workflow coverage.
 
-The explicit CLI declares **19 top-level command families and 70 nested subcommands** (82 parser entry points including the roots). Interactive coverage is assessed at both command-family and argument level: every registered asset subcommand and its parser arguments are checked against guided TUI controls, Core service calls, and regression tests. Worker execution and API serving remain explicit operational commands rather than assessment workspaces.
+The explicit CLI declares **20 top-level command families and 71 nested subcommands** (84 parser entry points including the roots). Interactive coverage is assessed at both command-family and argument level: every registered asset subcommand and its parser arguments are checked against guided TUI controls, Core service calls, and regression tests. Worker execution and API serving remain explicit operational commands rather than assessment workspaces.
 
 ## Explicit CLI inventory and interactive status
 
@@ -27,6 +27,7 @@ The explicit CLI declares **19 top-level command families and 70 nested subcomma
 | `assets` | `add`, Docker/Kubernetes imports and analysis, `list`, `show`, `observations`, `link`, `links` | Guided: all 13 asset subcommands; asset and relationship provenance fields; Docker container/image imports with source-name/operator metadata; Kubernetes inventory/RBAC review and import; snapshot diff with optional timezone-bounded runtime and Audit Event correlation; full assessment preview or confirmed immutable persistence; filtered assessment history and integrity-checked detail |
 | `tasks` | `create`, `list`, `show`, `transition`, `events`, `artifacts` | Guided: creation with generated/optional idempotency key and JSON-object validation, status-filtered task list, detail, operator-safe start/approve/cancel/retry transitions, immutable event history, artifact metadata and explicit path download with SHA-256/size verification plus overwrite confirmation; worker-owned dispatch/completion remain Worker-only |
 | `paths` | `create`, `list`, `show`, `evaluate` | Guided Textual workspace: ordered relationship selection with endpoint continuity, undo-last-transition, duplicate/64-edge and create-time chain guards, declared impact objective, immutable claim creation, deterministic evaluation, edge blockers, and per-subject evidence history; evidence entry enforces succeeded in-scope Task plus immutable artifact/SHA-256 for validated outcomes; explicit CLI provides full claim lifecycle |
+| `graph` | `show` — full engagement-scoped Attack Graph projection with asset/relationship/path evidence and evaluator states | Read-only Attack Graph workspace with node, edge and path selection, evidence provenance, and state filters |
 | `evidence` | `add`, `list` | Partial Textual workflow: append-only evidence for selected Attack Path relationships and terminal claims, auto-bound endpoint/impact context, supersession, source/task/artifact metadata, and history refresh; backend enforces task ownership, succeeded-task state, Scope decision, artifact integrity and SHA-256. Asset/finding evidence entry remains available through the explicit CLI/API |
 | `scope` | `set`, `show`, `history`, `evaluate`, `decisions` | Guided: explicit/unrestricted policy mode, up to 100 inclusion and exclusion rules with optional port/protocol constraints, multiple permitted actions, validity window, CLI-compatible policy JSON import with shared Core validation, author and change reason, immutable history; decision evaluation captures optional port/protocol, third-party state and Task association; decision history supports Task filter and limit |
 | `worker` | Worker execution/operation controls and diagnostics | Guided: one-shot execution scoped to the active Engagement or explicitly across all active Engagements (including with no active context), with exact global-scope confirmation; continuous foreground service with Worker ID, polling interval, lease, concurrency and graceful stop; both reuse the shared `TaskWorker` and `WorkerConfig` |

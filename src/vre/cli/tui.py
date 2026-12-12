@@ -89,7 +89,7 @@ _RU = {
     "Edges": "Связи",
     "Path claims": "Утверждения о путях",
     "Select an asset, edge or path to inspect its evidence state.": (
-        "Выберите связь или путь для просмотра состояния доказательств."
+        "Выберите актив, связь или путь для просмотра состояния доказательств."
     ),
     "No active Engagement is selected.": "Активная кампания не выбрана.",
     "Attack Graph could not be refreshed": "Не удалось обновить граф атак",

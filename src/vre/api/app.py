@@ -46,7 +46,6 @@ from vre.api.schemas import (
 )
 from vre.comparison import compare_reports
 from vre.config import settings
-from vre.core.attack_graph import build_attack_graph_projection
 from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
@@ -1687,27 +1686,11 @@ def engagement_attack_graph_endpoint(engagement_id: str, limit: int = 500) -> di
         raise HTTPException(status_code=404, detail="Engagement not found")
     if not 1 <= limit <= 1000:
         raise HTTPException(status_code=422, detail="Attack Graph limit must be 1..1000")
-    assets = list_assets(engagement_id)
-    relationships = list_asset_relationships(engagement_id)
-    claims = list_engagement_attack_path_claims(engagement_id, limit=limit)
-    evidence = [
-        record
-        for subject_kind in ("asset", "relationship", "path_claim")
-        for record in list_engagement_evidence_records(
-            engagement_id,
-            subject_kind=subject_kind,
-            limit=None,
-        )
-    ]
-    evaluations = [
-        evaluate_engagement_attack_path(engagement_id, claim.claim_id)
-        for claim in claims
-    ]
-    return build_attack_graph_projection(
-        engagement_id, assets=assets, relationships=relationships,
-        evidence_records=evidence, claims=claims, evaluations=evaluations,
-    ).model_dump(mode="json")
+    from vre.storage import get_engagement_attack_graph_projection
 
+    return get_engagement_attack_graph_projection(
+        engagement_id, limit=limit
+    ).model_dump(mode="json")
 
 @app.get("/v1/engagements/{engagement_id}/scope")
 def engagement_scope_endpoint(engagement_id: str) -> dict[str, object]:
