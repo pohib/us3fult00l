@@ -3025,6 +3025,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "assets": "guided",
         "tasks": "guided",
         "paths": "guided",
+        "graph": "guided",
         "evidence": "partial",
         "scope": "guided",
         "worker": "operational",
@@ -3059,6 +3060,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         },
         "tasks": {"create", "list", "show", "transition", "events", "artifacts"},
         "paths": {"create", "list", "show", "evaluate"},
+        "graph": {"show"},
         "evidence": {"add", "list"},
         "scope": {"set", "show", "history", "evaluate", "decisions"},
     }
