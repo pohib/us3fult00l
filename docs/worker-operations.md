@@ -89,6 +89,10 @@ Open **Tasks** in the Textual workspace and select the active Engagement. **Run 
 
 Use the continuously running Compose Worker for normal unattended queue processing. The TUI action is intended for a deliberate, bounded operator-triggered cycle.
 
+## Export Task artifacts from the TUI
+
+In **Tasks**, select a Task and one of its listed artifacts, enter a destination file path, and choose **Export artifact**. The workspace rechecks that the Task and artifact belong to the currently active Engagement, verifies the retrieved byte count and SHA-256 against immutable artifact metadata, and only then writes the file through a temporary file followed by an atomic replace. An existing file at the chosen destination is replaced. In the standard Compose CLI environment, use a path under `/app/data` so the export persists on the host after the CLI container exits. If the digest, size, Task binding, or Engagement binding does not match, export is refused.
+
 ## Observe, cancel, and retrieve results
 
 ```bash
