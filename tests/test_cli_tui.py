@@ -2426,8 +2426,18 @@ def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
                     SimpleNamespace(
                         tool_id="nmap",
                         available=True,
+                        executable_path="/usr/bin/nmap",
                         version="7.96",
+                        version_supported=True,
                         reason="Executable and version detected.",
+                    ),
+                    SimpleNamespace(
+                        tool_id="httpx",
+                        available=True,
+                        executable_path="/usr/local/bin/pd-httpx",
+                        version="1.0.0",
+                        version_supported=False,
+                        reason="Detected version is below the supported minimum.",
                     )
                 ]
 
@@ -2457,6 +2467,12 @@ def test_textual_tools_catalog_filters_and_explains_execution_support() -> None:
             await pilot.pause()
             status = str(app.query_one("#tools-status", Static).render())
             assert "nmap: available (7.96)" in status
+            assert "version supported" in status
+            assert "Executable: /usr/bin/nmap" in status
+            assert "Details: Executable and version detected." in status
+            assert "httpx: available (1.0.0)" in status
+            assert "version unsupported" in status
+            assert "Executable: /usr/local/bin/pd-httpx" in status
 
     asyncio.run(scenario())
 
