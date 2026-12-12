@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from vre.tools.adapter import ToolAdapter, ToolAvailability
+from vre.tools.dnsx import DnsxAdapter
+from vre.tools.httpx import HttpxAdapter
 from vre.tools.nmap import NmapAdapter
 from vre.tools.registry import ToolCapabilityRegistry, create_default_tool_registry
 from vre.tools.subfinder import SubfinderAdapter
@@ -83,4 +85,7 @@ def create_default_adapter_registry(
 ) -> ToolAdapterRegistry:
     """Return concrete runtime adapters supported by this APTT build."""
     catalog = capabilities or create_default_tool_registry()
-    return ToolAdapterRegistry(catalog, (NmapAdapter(), SubfinderAdapter()))
+    return ToolAdapterRegistry(
+        catalog,
+        (NmapAdapter(), SubfinderAdapter(), HttpxAdapter(), DnsxAdapter()),
+    )

@@ -1,7 +1,8 @@
 # Lifecycle source inventory (DOC-01)
 
 **Audit ref:** `main` at `228a10c72ecc30bc5c54f8fb4672ccbd2150abc9`  
-**Audit date:** 2026-12-09  
+**Baseline audit date:** 2026-12-09  
+**Implementation delta reviewed:** 2026-12-12 (Worker adapter registry and runtime documentation reconciled)  
 **Purpose:** establish traceable source evidence before writing the canonical stage specifications. This is a bounded repository audit, not a claim that every implementation path has been exhaustively tested.
 
 ## Status vocabulary
@@ -43,7 +44,7 @@ The authoritative target definition is in [roadmap.md](../roadmap.md), especiall
 | Evidence and assets | `src/vre/core/assets.py`, `src/vre/core/models.py`, `src/vre/storage.py`, scanner parsers and evidence-resolver modules | **Partially implemented** — normalized scanner observations, source lineage, asset records/relationships, and selected immutable artifacts exist; a complete lifecycle-wide evidence graph is not established. |
 | Findings and research | `src/vre/core/findings.py`, `src/vre/research.py`, `src/vre/correlation/`, `src/vre/sources/` | **Partially implemented** — scanner findings, CVE/CPE/package applicability and source enrichment exist; analyst validation and exploit/access state must remain distinct. |
 | Deterministic planning | `src/vre/core/planner.py`, `src/vre/core/operations.py`, `src/vre/core/evidence_resolver.py`, `knowledge-base/00-KB-Core/COMMAND-GENERATION.md` | **Partially implemented** — evidence-gap projections and Core operation plans exist; they do not imply arbitrary task execution or LLM dependence. |
-| Task orchestration | `src/vre/core/tasks.py`, `src/vre/worker.py`, `src/vre/tools/execution.py`, `src/vre/tools/nmap.py`, task/worker tests | **Partially implemented** — persisted task lifecycle and a bounded Nmap Worker path exist. The architecture explicitly says Nmap is the only currently executable Worker adapter. |
+| Task orchestration | `src/vre/core/tasks.py`, `src/vre/worker.py`, `src/vre/tools/execution.py`, `src/vre/tools/*_execution.py`, task/worker tests | **Partially implemented** — persisted task lifecycle and four bounded Worker paths (Nmap, passive Subfinder, low-impact HTTPX, and single-domain dnsx) exist. This does not imply broad scanner coverage or complete domain workflows. |
 | Tool integrations | `src/vre/tools/registry.py`, adapter/execution modules, `docs/architecture.md` | **Partially implemented** — declarative catalog plus selected import/execution paths. Catalog entries are not proof of binary installation or execution support. |
 | Access contexts, sessions, attack graph | Architecture identifies session/C2 management and broader lifecycle workspaces as future components; repository tree has no corresponding dedicated domain subsystem | **Documented target** — do not infer actual access from a finding, task result, or exploit attempt. |
 | Reports/history | report models/storage, CLI/API history and comparison paths, report tests | **Partially implemented** — persisted reports/history/comparison exist; lifecycle-wide coverage and access/cleanup evidence completeness are target requirements. |
@@ -67,9 +68,9 @@ The authoritative target definition is in [roadmap.md](../roadmap.md), especiall
 
 **Target requirements:** passive and low-impact external asset discovery, DNS/domain/host/service/web surface collection, source attribution, deduplication, confidence, coverage gaps, and scoped follow-up planning. Distinguish discovered assets from authorized targets.
 
-**Current evidence:** scanner parsers including Nmap, Masscan, WhatWeb, Nikto, Burp, Nuclei and other imports; normalized host/service/component models; asset inventory and observation lineage; network evidence; bounded Nmap execution path; report/history and follow-up planning. Relevant paths include `src/vre/input/`, `src/vre/network_evidence.py`, `src/vre/core/assets.py`, `src/vre/tools/nmap.py`, and scanner/asset/planner tests.
+**Current evidence:** scanner parsers including Nmap, Masscan, WhatWeb, Nikto, Burp, Nuclei and other imports; normalized host/service/component models; asset inventory and observation lineage; network evidence; bounded Nmap, passive Subfinder, low-impact HTTPX, and single-domain dnsx execution paths; report/history and follow-up planning. Relevant paths include `src/vre/input/`, `src/vre/network_evidence.py`, `src/vre/core/assets.py`, `src/vre/tools/nmap.py`, and scanner/asset/planner tests.
 
-**Status:** **Partially implemented** — multiple import/analysis paths and one bounded Nmap execution path exist. A complete autonomous external asset-discovery workflow and executable adapters for every cataloged tool are not established.
+**Status:** **Partially implemented** — multiple import/analysis paths and four bounded discovery execution paths exist. A complete autonomous external asset-discovery workflow and executable adapters for most cataloged tools are not established.
 
 **Milestone relationship:** intelligence collection, evidence correlation, scanner/asset coverage, and task integration contribute to this stage.
 
@@ -177,7 +178,7 @@ The authoritative target definition is in [roadmap.md](../roadmap.md), especiall
 
 1. **Lifecycle entry point is not lifecycle execution.** The persisted `LifecycleEntryPoint` and its regression test prove selection/storage only. Each stage still needs its own prerequisites, operations, outputs, and acceptance tests.
 2. **Policy vocabulary is not an adapter.** `ScopeAction` values such as exploit execution, post-access research, persistence validation, lateral movement validation, and cleanup define policy categories; they do not prove corresponding executable capabilities.
-3. **Tool catalog is not execution coverage.** `src/vre/tools/registry.py` is declarative. `docs/architecture.md` states the Worker currently executes only the bounded Nmap quick_tcp path.
+3. **Tool catalog is not execution coverage.** `src/vre/tools/registry.py` is declarative. As of the 2026-12-12 implementation delta, the Worker and runtime adapter registry expose four bounded integrations (Nmap, Subfinder, HTTPX, dnsx); the remaining catalog entries are not executable by default.
 4. **PoC references are not PoC lifecycle management.** GitHub/Exploit-DB metadata references do not provide safe code analysis, generation, validation, repair, revision storage, or session establishment.
 5. **Current architecture versus target roadmap.** `docs/architecture.md` explicitly describes GUI, broader executable adapters, full lifecycle workspaces, PoC engineering, session/C2 management and optional LLM as future components. The roadmap is the product target; the architecture document is the current implementation boundary.
 6. **Knowledge-base scope.** The KB supports operator research and interpretation; it does not create APTT runtime capabilities. OWASP ZAP content remains outside this workstream per the deferred sequencing decision.

@@ -32,10 +32,12 @@ optional local API + background Worker through Docker Compose.
 8. Persistent tasks move through the Task Manager lifecycle. Queue-time and
    execution-time Scope/impact decisions are recorded independently of legal
    authorization.
-9. The asynchronous Compose Worker currently executes only the bounded Nmap
-   quick_tcp task path for literal IP addresses, followed by per-port-authorized
-   TCP service detection. It stores task events, raw XML/stderr, normalized
-   results, and report artifacts with SHA-256 provenance.
+9. The asynchronous Compose Worker executes four bounded tool paths: Nmap
+   discovery/service detection, passive Subfinder subdomain collection, low-impact
+   HTTPX origin probing, and single-domain dnsx DNS record inventory. Each path
+   revalidates Scope at execution time and stores task events/artifacts with
+   provenance; the Nmap path additionally performs per-port authorization for
+   service detection.
 10. The CLI and local API expose the same persisted records and Core services.
     The API is optional for direct Core/CLI workflows and is started explicitly
     when needed outside the Compose deployment.
@@ -56,11 +58,13 @@ optional local API + background Worker through Docker Compose.
   and updates; SQLite is supported only by the one-time legacy importer.
 - **Task Manager and Worker:** PostgreSQL task/event state, idempotency,
   approvals, retries, cancellation, leases, policy revalidation, and immutable
-  artifacts. The current executable adapter path is Nmap only.
+  artifacts. The Worker currently supports bounded Nmap, Subfinder, HTTPX, and dnsx
+  task execution; the runtime adapter registry exposes these same four tools for
+  capability checks and availability detection.
 - **Tool capability registry:** declarative domain/action/platform/import
   metadata and integration maturity. Most catalog entries are catalog-only or
   import/guidance capabilities, not executable integrations.
-- **Docker Compose:** PostgreSQL, migration job, API, Nmap-enabled Worker, and
+- **Docker Compose:** PostgreSQL, migration job, API, multi-tool Worker (Nmap, Subfinder, HTTPX, dnsx), and
   on-demand CLI service. The Linux and Windows launchers suppress routine
   Compose lifecycle output and do not rebuild images or rerun migrations for
   each command.
@@ -104,8 +108,9 @@ non-destructive password-mismatch recovery.
   Docker bridge. Do not expose the API on a LAN or public network until
   authenticated users/roles, TLS, request limits, and remote-access controls
   are complete.
-- The Worker currently launches only the bounded Nmap adapter. Other tool
-  catalog entries are not executable integrations.
+- The Worker launches only the four explicitly registered, bounded adapters
+  (Nmap, Subfinder, HTTPX, dnsx). Other tool catalog entries are not executable
+  integrations merely because they appear in the catalog or are installed.
 
 
 ## Attack Graph evidence semantics

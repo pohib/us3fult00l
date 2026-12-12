@@ -6,7 +6,11 @@ import pytest
 
 from vre.tools.adapter import ToolAvailability
 from vre.tools.integrations import ToolAdapterRegistry, create_default_adapter_registry
-from vre.tools.registry import ToolCapability, ToolCapabilityRegistry
+from vre.tools.registry import (
+    EXECUTABLE_WORKER_TOOL_IDS,
+    ToolCapability,
+    ToolCapabilityRegistry,
+)
 
 
 def test_default_adapter_registry_exposes_only_implemented_adapters() -> None:
@@ -14,10 +18,17 @@ def test_default_adapter_registry_exposes_only_implemented_adapters() -> None:
 
     assert registry.supports("NMAP")
     assert registry.supports("Subfinder")
+    assert registry.supports("HTTPX")
+    assert registry.supports("dnsx")
     assert not registry.supports("nuclei")
     assert registry.get("nmap") is not None
     assert registry.get("subfinder") is not None
+    assert registry.get("httpx") is not None
+    assert registry.get("dnsx") is not None
     assert registry.get("nuclei") is None
+    assert {item.capability.tool_id for item in registry.list()} == set(
+        EXECUTABLE_WORKER_TOOL_IDS
+    )
 
 
 def test_catalog_tool_without_adapter_reports_non_executable_status() -> None:
@@ -55,30 +66,24 @@ def test_adapter_must_match_declared_catalog_capability() -> None:
 
 def test_adapter_registry_probes_only_concrete_adapters(monkeypatch) -> None:
     registry = create_default_adapter_registry()
-    adapter = registry.get("nmap")
-    assert adapter is not None
-    subfinder = registry.get("subfinder")
-    assert subfinder is not None
+    expected = ["dnsx", "httpx", "nmap", "subfinder"]
     calls = []
 
-    async def detect():
-        calls.append("nmap")
-        return ToolAvailability(
-            tool_id="nmap",
-            available=False,
-            reason="not installed",
-        )
+    for tool_id in expected:
+        adapter = registry.get(tool_id)
+        assert adapter is not None
 
-    monkeypatch.setattr(adapter, "detect", detect)
+        async def detect(current_tool_id=tool_id):
+            calls.append(current_tool_id)
+            return ToolAvailability(
+                tool_id=current_tool_id,
+                available=False,
+                reason="not installed",
+            )
 
-    async def detect_subfinder():
-        calls.append("subfinder")
-        return ToolAvailability(
-            tool_id="subfinder", available=False, reason="not installed"
-        )
+        monkeypatch.setattr(adapter, "detect", detect)
 
-    monkeypatch.setattr(subfinder, "detect", detect_subfinder)
     results = asyncio.run(registry.detect_all())
 
-    assert calls == ["nmap", "subfinder"]
-    assert [item.tool_id for item in results] == ["nmap", "subfinder"]
+    assert calls == expected
+    assert [item.tool_id for item in results] == expected
