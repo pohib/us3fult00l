@@ -4362,10 +4362,17 @@ def test_attack_graph_api_projects_engagement_scoped_evidence_state() -> None:
         source="api-test",
         source_ref="graph:foreign",
     )
+    foreign_target, _ = add_asset_observation(
+        foreign.engagement_id,
+        "ip_address",
+        "192.0.2.241",
+        source="api-test",
+        source_ref="graph:foreign-target",
+    )
     add_asset_relationship(
         foreign.engagement_id,
         foreign_source.asset_id,
-        target.asset_id,
+        foreign_target.asset_id,
         "depends_on",
         source="api-test",
         source_ref="graph:foreign-edge",
