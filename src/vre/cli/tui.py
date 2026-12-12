@@ -76,6 +76,9 @@ _RU = {
     "Evidence record appended": "Запись доказательства добавлена",
     "Attack Paths": "Пути атаки",
     "Attack Graph": "Граф атак",
+    "Build engagement report": "Собрать отчёт кампании",
+    "Export engagement report": "Экспортировать отчёт кампании",
+    "Engagement report": "Отчёт кампании",
     "Search graph nodes, edges and paths": "Поиск по узлам, связям и путям графа",
     "All edge states": "Все состояния связей",
     "All path states": "Все состояния путей",
@@ -1728,6 +1731,7 @@ class OperatorWorkspaceApp(App[None]):
         report_loader: Callable[..., Sequence[Any]] | None = None,
         report_detail_loader: Callable[[int], Any] | None = None,
         report_source_loader: Callable[[str, int], Any] | None = None,
+        engagement_report_loader: Callable[..., dict[str, Any]] | None = None,
         docker_container_importer: Callable[..., Any] | None = None,
         docker_image_importer: Callable[..., Any] | None = None,
         kubernetes_importer: Callable[..., Any] | None = None,
@@ -1757,6 +1761,7 @@ class OperatorWorkspaceApp(App[None]):
         from vre.application.context import WorkspaceContextService
         from vre.application.preferences import WorkspacePreferencesStore
         from vre.core.evidence_resolver import resolve_core_evidence_sources
+        from vre.core.engagement_report import build_engagement_report
         from vre.core.operating import StealthStrategy
         from vre.core.operations import (
             build_campaign_operation_candidates,
@@ -1797,6 +1802,8 @@ class OperatorWorkspaceApp(App[None]):
             create_project,
             evaluate_engagement_attack_path,
             get_core_operation_plan,
+            get_engagement,
+            get_engagement_attack_graph_projection,
             get_engagement_findings,
             get_engagement_recommendations,
             get_engagement_report_source,
@@ -1903,6 +1910,33 @@ class OperatorWorkspaceApp(App[None]):
         self.report_loader = report_loader or list_reports
         self.report_detail_loader = report_detail_loader or get_report
         self.report_source_loader = report_source_loader or get_engagement_report_source
+
+        def load_engagement_report(
+            engagement_id: str, *, graph_limit: int = 1000
+        ) -> dict[str, Any]:
+            engagement = get_engagement(engagement_id)
+            if engagement is None:
+                raise ValueError("Engagement does not exist.")
+            scan_reports = [
+                report
+                for item in list_reports(200, engagement_id)
+                if (report := get_report(int(item["id"]))) is not None
+            ]
+            return build_engagement_report(
+                engagement,
+                scan_reports=scan_reports,
+                findings=get_engagement_findings(engagement_id),
+                recommendations=get_engagement_recommendations(engagement_id),
+                graph=get_engagement_attack_graph_projection(
+                    engagement_id, limit=graph_limit
+                ),
+                finding_evidence=list_engagement_evidence_records(
+                    engagement_id, subject_kind="finding", limit=None
+                ),
+            )
+
+        self.engagement_report_loader = engagement_report_loader or load_engagement_report
+        self._engagement_report_payload: dict[str, Any] | None = None
         self.sbom_document_loader = (
             sbom_document_loader or get_engagement_sbom_document
         )
@@ -3469,6 +3503,31 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(self._tr("Compare"), id="reports-compare",
                             variant="primary")
                     yield Static("", id="reports-compare-result")
+                    yield Label(
+                        self._tr("Engagement report"),
+                        id="engagement-report-title",
+                        classes="section-title",
+                    )
+                    with Horizontal():
+                        yield Button(
+                            self._tr("Build engagement report"),
+                            id="engagement-report-build",
+                            variant="primary",
+                        )
+                        yield Input(
+                            placeholder=self._tr("Export engagement report to JSON path"),
+                            id="engagement-report-export-path",
+                        )
+                        yield Button(
+                            self._tr("Export engagement report"),
+                            id="engagement-report-export",
+                            disabled=True,
+                        )
+                    yield Static(
+                        self._tr("Build a read-only evidence-linked snapshot for the active Engagement."),
+                        id="engagement-report-details",
+                        classes="view-panel",
+                    )
                 with Vertical(id="timeline-view", classes="hidden"):
                     yield Label(self._tr("Engagement Timeline"), id="timeline-title",
                         classes="section-title")
@@ -5080,6 +5139,87 @@ class OperatorWorkspaceApp(App[None]):
             )
         self.query_one("#report-detail", Static).update(summary)
 
+    def _build_engagement_report(self) -> None:
+        engagement_id = self._active_engagement_id()
+        details = self.query_one("#engagement-report-details", Static)
+        export_button = self.query_one("#engagement-report-export", Button)
+        if engagement_id is None:
+            self._engagement_report_payload = None
+            export_button.disabled = True
+            details.update(self._tr("Select an active Engagement to build its report."))
+            return
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            payload = self.engagement_report_loader(engagement_id, graph_limit=1000)
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError, SQLAlchemyError) as exc:
+            self._engagement_report_payload = None
+            export_button.disabled = True
+            details.update(f"{self._tr('Could not build engagement report')}: {exc}")
+            self._set_notice(f"{self._tr('Could not build engagement report')}: {exc}")
+            return
+        self._engagement_report_payload = payload
+        export_button.disabled = False
+        summary = payload["summary"]
+        path_counts = summary["path_counts"]
+        edge_counts = summary["edge_counts"]
+        lines = [
+            f"{self._tr('Engagement report')} · {payload['engagement'].get('name', engagement_id)}",
+            f"{self._tr('Generated')}: {payload['generated_at']}",
+            f"{self._tr('Scan reports')}: {summary['scan_report_count']} · "
+            f"{self._tr('Findings')}: {summary['finding_count']} · "
+            f"{self._tr('Recommendations')}: {summary['recommendation_count']}",
+            f"{self._tr('Assets')}: {summary['asset_count']} · "
+            f"{self._tr('Relationships')}: {summary['relationship_count']}",
+            f"{self._tr('Edges')}: " + " · ".join(
+                f"{state}: {edge_counts.get(state, 0)}"
+                for state in ("observed", "validated", "contradicted", "inconclusive")
+            ),
+            f"{self._tr('Paths')}: " + " · ".join(
+                f"{state}: {path_counts.get(state, 0)}"
+                for state in (
+                    "confirmed", "partially_confirmed", "hypothesized",
+                    "rejected", "inconclusive",
+                )
+            ),
+            f"{self._tr('Finding evidence records')}: "
+            f"{len(payload['attack_graph']['finding_evidence_records'])}",
+            payload["interpretation"],
+        ]
+        if self.output_style == "detailed":
+            import json
+            lines.append(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+        details.update("\n\n".join(lines))
+        self._set_notice(self._tr("Engagement report built."))
+
+    def _export_engagement_report(self) -> None:
+        if self._engagement_report_payload is None:
+            self._set_notice(self._tr("Build an engagement report before exporting."))
+            return
+        destination_text = self.query_one("#engagement-report-export-path", Input).value.strip()
+        if not destination_text:
+            self._set_notice(self._tr("Enter a destination path for the report export."))
+            self.query_one("#engagement-report-export-path", Input).focus()
+            return
+        destination = Path(destination_text).expanduser()
+        try:
+            import json
+            payload = json.dumps(
+                self._engagement_report_payload,
+                ensure_ascii=False,
+                indent=2,
+                default=str,
+            )
+            with destination.open("x", encoding="utf-8") as output:
+                output.write(payload)
+                output.write("\n")
+        except FileExistsError:
+            self._set_notice(self._tr("Export destination already exists; choose another path."))
+            return
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self._set_notice(f"{self._tr('Could not export engagement report')}: {exc}")
+            return
+        self._set_notice(f"{self._tr('Engagement report exported')}: {destination}")
+
     def _export_selected_report(self) -> None:
         if self.selected_report_id is None:
             self._set_notice(self._tr("Select a report before exporting."))
@@ -6397,6 +6537,10 @@ class OperatorWorkspaceApp(App[None]):
             self._export_selected_report()
         elif button_id == "reports-compare":
             self._compare_selected_reports()
+        elif button_id == "engagement-report-build":
+            self._build_engagement_report()
+        elif button_id == "engagement-report-export":
+            self._export_engagement_report()
         elif button_id == "timeline-refresh":
             self._refresh_timeline()
         elif button_id == "kb-search-button":

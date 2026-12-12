@@ -3826,3 +3826,57 @@ def test_textual_attack_graph_filters_preserve_the_underlying_projection() -> No
             assert app.query_one("#attack-graph-paths-table", DataTable).row_count == 1
 
     asyncio.run(scenario())
+
+
+def test_tui_builds_and_exports_evidence_linked_engagement_report(tmp_path) -> None:
+    async def scenario() -> None:
+        engagement = SimpleNamespace(
+            engagement_id="report-engagement", name="Evidence campaign", status="active"
+        )
+        context = _ContextService()
+        context.engagement = engagement
+        context.project = SimpleNamespace(
+            project_id="report-project", name="Report project", status="active"
+        )
+        payload = {
+            "generated_at": "2026-12-12T00:00:00+00:00",
+            "engagement": {"engagement_id": "report-engagement", "name": "Evidence campaign"},
+            "summary": {
+                "scan_report_count": 2, "finding_count": 3, "recommendation_count": 1,
+                "asset_count": 4, "relationship_count": 3,
+                "edge_counts": {
+                    "observed": 2, "validated": 1, "contradicted": 0, "inconclusive": 0
+                },
+                "path_counts": {
+                    "confirmed": 1, "partially_confirmed": 1, "hypothesized": 2,
+                    "rejected": 0, "inconclusive": 0,
+                },
+            },
+            "attack_graph": {"finding_evidence_records": [{"record_id": "evidence-1"}]},
+            "interpretation": "Observed relationships are not validated transitions.",
+        }
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            engagement_report_loader=lambda engagement_id, *, graph_limit: payload,
+            report_loader=lambda **_kwargs: [],
+        )
+        async with app.run_test(size=(160, 70)):
+            app.action_show_reports()
+            app._build_engagement_report()
+            rendered = str(app.query_one("#engagement-report-details", Static).render())
+            assert "confirmed: 1" in rendered
+            assert "hypothesized: 2" in rendered
+            assert "observed: 2" in rendered
+            assert app.query_one("#engagement-report-export", Button).disabled is False
+            destination = tmp_path / "engagement-report.json"
+            app.query_one("#engagement-report-export-path", Input).value = str(destination)
+            app._export_engagement_report()
+            exported = destination.read_text(encoding="utf-8")
+            assert '"finding_evidence_records"' in exported
+            assert '"interpretation"' in exported
+            app._export_engagement_report()
+            assert "already exists" in app.notice
+
+    asyncio.run(scenario())
+
+
