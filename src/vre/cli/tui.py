@@ -26,6 +26,7 @@ from textual.widgets import (
     TextArea,
 )
 
+from vre.core.attack_graph import build_attack_graph_projection
 from vre.core.exceptions import ScanParseError
 
 _RU = {
@@ -74,6 +75,20 @@ _RU = {
     "Evidence record could not be appended": "Не удалось добавить запись доказательства",
     "Evidence record appended": "Запись доказательства добавлена",
     "Attack Paths": "Пути атаки",
+    "Attack Graph": "Граф атак",
+    "Refresh Attack Graph": "Обновить граф атак",
+    "Engagement-scoped evidence-derived graph; inventory relationships are not proof.": (
+        "Граф кампании на основе доказательств; связи инвентаризации не являются доказательством."
+    ),
+    "Nodes": "Узлы",
+    "Edges": "Связи",
+    "Path claims": "Утверждения о путях",
+    "Select an edge or path to inspect its evidence state.": (
+        "Выберите связь или путь для просмотра состояния доказательств."
+    ),
+    "No active Engagement is selected.": "Активная кампания не выбрана.",
+    "Attack Graph could not be refreshed": "Не удалось обновить граф атак",
+    "Attack Graph refreshed.": "Граф атак обновлён.",
     (
         "Build an ordered path from existing engagement relationships. Only validated evidence "
         "with immutable task artifacts can confirm transitions."
@@ -1847,6 +1862,9 @@ class OperatorWorkspaceApp(App[None]):
         self.attack_path_evaluator = attack_path_evaluator or evaluate_engagement_attack_path
         self.evidence_record_loader = evidence_record_loader or list_engagement_evidence_records
         self.evidence_record_adder = evidence_record_adder or append_evidence_record
+        self._attack_graph_projection = None
+        self._attack_graph_edges_by_id: dict[str, Any] = {}
+        self._attack_graph_paths_by_id: dict[str, Any] = {}
         self._attack_path_relationships_by_id: dict[str, Any] = {}
         self._attack_path_assets_by_id: dict[str, Any] = {}
         self._attack_path_draft_relationships: list[Any] = []
@@ -2268,6 +2286,7 @@ class OperatorWorkspaceApp(App[None]):
                 yield Button(self._tr("Engagements"), id="nav-engagements")
                 yield Button(self._tr("Scope"), id="nav-scope")
                 yield Button(self._tr("Assets & Evidence"), id="nav-assets")
+                yield Button(self._tr("Attack Graph"), id="nav-attack-graph")
                 yield Button(self._tr("Findings"), id="nav-findings")
                 yield Button(self._tr("Recommendations"), id="nav-recommendations")
                 yield Button(self._tr("Container & Kubernetes"), id="nav-inventory")
@@ -2929,6 +2948,39 @@ class OperatorWorkspaceApp(App[None]):
                     )
                     yield DataTable(id="evidence-report-table", cursor_type="row")
                     yield Static("", id="evidence-report-details")
+                with Vertical(id="attack-graph-view", classes="hidden"):
+                    yield Label(
+                        self._tr("Attack Graph"),
+                        id="attack-graph-title",
+                        classes="section-title",
+                    )
+                    yield Static(
+                        self._tr(
+                            "Engagement-scoped evidence-derived graph; inventory relationships are not proof."
+                        ),
+                        id="attack-graph-intro",
+                    )
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(
+                            self._tr("Refresh Attack Graph"),
+                            id="attack-graph-refresh",
+                            variant="primary",
+                        )
+                    yield Static("", id="attack-graph-summary", classes="view-panel")
+                    yield Label(self._tr("Nodes"), id="attack-graph-nodes-title",
+                        classes="section-title")
+                    yield DataTable(id="attack-graph-nodes-table", cursor_type="row")
+                    yield Label(self._tr("Edges"), id="attack-graph-edges-title",
+                        classes="section-title")
+                    yield DataTable(id="attack-graph-edges-table", cursor_type="row")
+                    yield Label(self._tr("Path claims"), id="attack-graph-paths-title",
+                        classes="section-title")
+                    yield DataTable(id="attack-graph-paths-table", cursor_type="row")
+                    yield Static(
+                        self._tr("Select an edge or path to inspect its evidence state."),
+                        id="attack-graph-details",
+                        classes="view-panel",
+                    )
                 with Vertical(id="findings-view", classes="hidden"):
                     yield Label(self._tr("Findings"), id="findings-title", classes="section-title")
                     yield Static(self._tr("Select a finding to inspect its lifecycle."),
@@ -3513,6 +3565,15 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#attack-path-draft-table", DataTable).add_columns(
             "#", "From", "Relationship", "To"
         )
+        self.query_one("#attack-graph-nodes-table", DataTable).add_columns(
+            "Asset type", "Asset", "Observations"
+        )
+        self.query_one("#attack-graph-edges-table", DataTable).add_columns(
+            "Source", "Relationship", "Target", "State", "Evidence"
+        )
+        self.query_one("#attack-graph-paths-table", DataTable).add_columns(
+            "Source", "Terminal", "Impact objective", "State"
+        )
         self.query_one("#attack-path-evidence-table", DataTable).add_columns(
             "Subject", "Kind", "Outcome", "Source", "Recorded", "Actor",
             "Task", "Artifact", "SHA-256",
@@ -3707,6 +3768,10 @@ class OperatorWorkspaceApp(App[None]):
             self._select_asset(str(event.row_key.value))
         elif event.data_table.id == "attack-path-table":
             self._select_attack_path(str(event.row_key.value))
+        elif event.data_table.id == "attack-graph-edges-table":
+            self._select_attack_graph_edge(str(event.row_key.value))
+        elif event.data_table.id == "attack-graph-paths-table":
+            self._select_attack_graph_path(str(event.row_key.value))
         elif event.data_table.id == "evidence-report-table":
             self._select_evidence_report(int(event.row_key.value))
         elif event.data_table.id == "finding-table":
@@ -4790,6 +4855,7 @@ class OperatorWorkspaceApp(App[None]):
             "settings": "#settings-view",
             "scope": "#scope-view",
             "assets": "#assets-view",
+            "attack-graph": "#attack-graph-view",
             "findings": "#findings-view",
             "recommendations": "#recommendations-view",
             "inventory": "#inventory-view",
@@ -5505,6 +5571,10 @@ class OperatorWorkspaceApp(App[None]):
     def action_show_assets(self) -> None:
         self._show_view("assets")
         self._refresh_assets()
+
+    def action_show_attack_graph(self) -> None:
+        self._show_view("attack-graph")
+        self._refresh_attack_graph()
 
     def action_show_inventory(self) -> None:
         self._show_view("inventory")
@@ -6295,6 +6365,10 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_scope()
         elif button_id == "nav-assets":
             self.action_show_assets()
+        elif button_id == "nav-attack-graph":
+            self.action_show_attack_graph()
+        elif button_id == "attack-graph-refresh":
+            self._refresh_attack_graph()
         elif button_id == "nav-findings":
             self.action_show_findings()
         elif button_id == "nav-recommendations":
@@ -7387,6 +7461,151 @@ class OperatorWorkspaceApp(App[None]):
             "Storage verified the immutable analysis record before returning its details.\n\n"
             + json.dumps(record, ensure_ascii=False, indent=2, default=str)
         )
+
+    def _refresh_attack_graph(self) -> None:
+        nodes_table = self.query_one("#attack-graph-nodes-table", DataTable)
+        edges_table = self.query_one("#attack-graph-edges-table", DataTable)
+        paths_table = self.query_one("#attack-graph-paths-table", DataTable)
+        details = self.query_one("#attack-graph-details", Static)
+        for table in (nodes_table, edges_table, paths_table):
+            table.clear()
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            self._attack_graph_projection = None
+            self._attack_graph_edges_by_id = {}
+            self._attack_graph_paths_by_id = {}
+            self.query_one("#attack-graph-summary", Static).update(
+                self._tr("No active Engagement is selected.")
+            )
+            details.update("")
+            return
+        try:
+            asset_items = list(self.asset_loader(engagement_id))
+            relationships = list(self.relationship_loader(engagement_id))
+            claims = list(self.attack_path_claim_loader(engagement_id))
+            evidence_records = [
+                record
+                for relationship in relationships
+                for record in self.evidence_record_loader(
+                    engagement_id,
+                    subject_kind="relationship",
+                    subject_id=str(relationship.relationship_id),
+                    limit=None,
+                )
+            ]
+            evaluations = [
+                self.attack_path_evaluator(
+                    engagement_id, str(claim.claim_id)
+                )
+                for claim in claims
+            ]
+            projection = build_attack_graph_projection(
+                engagement_id,
+                assets=asset_items,
+                relationships=relationships,
+                evidence_records=evidence_records,
+                claims=claims,
+                evaluations=evaluations,
+            )
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self._attack_graph_projection = None
+            self._attack_graph_edges_by_id = {}
+            self._attack_graph_paths_by_id = {}
+            self.query_one("#attack-graph-summary", Static).update(
+                f"{self._tr('Attack Graph could not be refreshed')}: {exc}"
+            )
+            details.update("")
+            return
+
+        self._attack_graph_projection = projection
+        self._attack_graph_edges_by_id = {
+            item.relationship_id: item for item in projection.edges
+        }
+        self._attack_graph_paths_by_id = {
+            item.claim.claim_id: item for item in projection.paths
+        }
+        labels = {
+            item.asset_id: f"{item.asset_type}: {item.canonical_value}"
+            for item in projection.nodes
+        }
+        for node in projection.nodes:
+            nodes_table.add_row(
+                self._tr(node.asset_type.replace("_", " ").title()),
+                node.canonical_value,
+                str(node.observation_count),
+                key=node.asset_id,
+            )
+        for edge in projection.edges:
+            edges_table.add_row(
+                labels.get(edge.source_asset_id, edge.source_asset_id),
+                self._tr(edge.relationship_type.replace("_", " ").title()),
+                labels.get(edge.target_asset_id, edge.target_asset_id),
+                self._tr(edge.state.title()),
+                str(len(edge.evidence_ids)),
+                key=edge.relationship_id,
+            )
+        for path in projection.paths:
+            paths_table.add_row(
+                labels.get(path.claim.source_asset_id, path.claim.source_asset_id),
+                labels.get(path.claim.terminal_asset_id, path.claim.terminal_asset_id),
+                path.claim.impact_objective,
+                self._tr(path.evaluation.state.replace("_", " ").title()),
+                key=path.claim.claim_id,
+            )
+        counts = projection.counts
+        self.query_one("#attack-graph-summary", Static).update(
+            "\n".join(
+                (
+                    f"Nodes: {counts['nodes']} · Edges: {counts['edges']} · "
+                    f"Path claims: {counts['paths']}",
+                    f"Edges — observed: {counts['observed_edges']} · "
+                    f"validated: {counts['validated_edges']} · "
+                    f"contradicted: {counts['contradicted_edges']} · "
+                    f"inconclusive: {counts['inconclusive_edges']}",
+                    f"Paths — hypothesized: {counts['hypothesized_paths']} · "
+                    f"partial: {counts['partially_confirmed_paths']} · "
+                    f"confirmed: {counts['confirmed_paths']} · "
+                    f"rejected: {counts['rejected_paths']} · "
+                    f"inconclusive: {counts['inconclusive_paths']}",
+                )
+            )
+        )
+        details.update(self._tr("Select an edge or path to inspect its evidence state."))
+        self._set_notice(self._tr("Attack Graph refreshed."))
+
+    def _select_attack_graph_edge(self, relationship_id: str) -> None:
+        edge = self._attack_graph_edges_by_id.get(relationship_id)
+        if edge is None:
+            return
+        lines = [
+            f"Relationship: {edge.relationship_type}",
+            f"State: {edge.state}",
+            f"Source: {edge.source} · {edge.source_ref}",
+            f"Confidence: {edge.confidence}",
+            f"Evidence records: {', '.join(edge.evidence_ids) or 'none'}",
+        ]
+        lines.extend(f"Blocker: {item}" for item in edge.blockers)
+        self.query_one("#attack-graph-details", Static).update("\n".join(lines))
+
+    def _select_attack_graph_path(self, claim_id: str) -> None:
+        path = self._attack_graph_paths_by_id.get(claim_id)
+        if path is None:
+            return
+        evaluation = path.evaluation
+        lines = [
+            f"Path: {claim_id}",
+            f"State: {evaluation.state}",
+            f"Impact state: {evaluation.impact_state}",
+            f"Objective: {path.claim.impact_objective}",
+        ]
+        for index, edge in enumerate(evaluation.edges, start=1):
+            lines.append(
+                f"Transition {index}: {edge.state} · evidence: "
+                f"{', '.join(edge.evidence_ids) or 'none'}"
+            )
+            lines.extend(f"  Blocker: {item}" for item in edge.blockers)
+        lines.extend(f"Blocker: {item}" for item in evaluation.blockers)
+        self.query_one("#attack-graph-details", Static).update("\n".join(lines))
 
     def _refresh_assets(self) -> None:
         table = self.query_one("#asset-table", DataTable)

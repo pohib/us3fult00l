@@ -3600,3 +3600,90 @@ def test_tui_routes_poc_engineering_stage_to_poc_workbench() -> None:
             assert app.query_one("#poc-table", DataTable).row_count == 0
 
     asyncio.run(scenario())
+
+
+
+def test_textual_attack_graph_projects_nodes_edges_paths_and_evidence_blockers() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        from vre.core.assets import AssetRecord, AssetRelationshipRecord
+        from vre.core.attack_paths import AttackPathClaim, evaluate_attack_path
+
+        engagement_id = str(uuid4())
+        project_id = str(uuid4())
+        source_id = str(uuid4())
+        target_id = str(uuid4())
+        relationship_id = str(uuid4())
+        now = datetime.fromisoformat("2026-12-11T12:00:00+00:00")
+        source = AssetRecord(
+            asset_id=source_id,
+            project_id=project_id,
+            asset_type="host",
+            canonical_value="app.internal",
+        )
+        target = AssetRecord(
+            asset_id=target_id,
+            project_id=project_id,
+            asset_type="application",
+            canonical_value="https://app.internal",
+        )
+        relationship = AssetRelationshipRecord(
+            relationship_id=relationship_id,
+            engagement_id=engagement_id,
+            source_asset_id=source_id,
+            target_asset_id=target_id,
+            relationship_type="serves_application",
+            source="httpx",
+            source_ref="httpx:task-1",
+            confidence="unverified",
+            created_at=now,
+            created_by="test",
+        )
+        claim = AttackPathClaim(
+            claim_id=str(uuid4()),
+            engagement_id=engagement_id,
+            source_asset_id=source_id,
+            terminal_asset_id=target_id,
+            relationship_ids=(relationship_id,),
+            impact_objective="Read protected application records.",
+            created_at=now,
+            created_by="test",
+        )
+        evaluation = evaluate_attack_path(claim, [relationship], [])
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            asset_loader=lambda _engagement_id: [
+                {"asset": source, "observation_count": 2},
+                {"asset": target, "observation_count": 1},
+            ],
+            relationship_loader=lambda _engagement_id: [relationship],
+            attack_path_claim_loader=lambda _engagement_id: [claim],
+            attack_path_evaluator=lambda _engagement_id, _claim_id: evaluation,
+            evidence_record_loader=lambda _engagement_id, **_filters: [],
+        )
+        async with app.run_test(size=(160, 70)):
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            app.action_show_attack_graph()
+
+            assert app.query_one("#attack-graph-nodes-table", DataTable).row_count == 2
+            assert app.query_one("#attack-graph-edges-table", DataTable).row_count == 1
+            assert app.query_one("#attack-graph-paths-table", DataTable).row_count == 1
+            summary = str(app.query_one("#attack-graph-summary", Static).render())
+            assert "Nodes: 2" in summary
+            assert "Edges: 1" in summary
+            assert "confirmed: 0" in summary
+
+            app._select_attack_graph_edge(relationship_id)
+            edge_details = str(app.query_one("#attack-graph-details", Static).render())
+            assert "State: observed" in edge_details
+            assert "httpx:task-1" in edge_details
+
+            app._select_attack_graph_path(claim.claim_id)
+            path_details = str(app.query_one("#attack-graph-details", Static).render())
+            assert "State: hypothesized" in path_details
+            assert "Impact state: missing" in path_details
+
+    asyncio.run(scenario())

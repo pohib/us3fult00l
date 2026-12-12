@@ -88,3 +88,8 @@ The engagement-scoped Attack Graph read model projects assets, relationships, an
 5. Pending: interactive graph visualization in TUI/GUI and evidence-linked report integration.
 
 The schema and storage APIs are covered by PostgreSQL migration upgrade/downgrade tests and negative cases. A confirmed-path label remains unavailable to user-facing surfaces until API/CLI authorization and serialization are implemented.
+
+
+## Textual Attack Graph workspace
+
+The TUI exposes a dedicated, read-only Attack Graph workspace for the active Engagement. It projects the same deterministic core read model used by the API: engagement assets, relationships, persisted path claims, per-relationship evidence histories, and evaluator results. Operators can inspect node inventory, relationship evidence state, path state, terminal impact state, evidence IDs, and blockers. The workspace does not infer reachability from inventory edges and does not promote a path to confirmed without validated evidence for every transition and terminal impact.
