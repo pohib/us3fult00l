@@ -4836,8 +4836,18 @@ class OperatorWorkspaceApp(App[None]):
             for item in statuses:
                 state = self._tr("available") if item.available else self._tr("unavailable")
                 version = f" ({item.version})" if item.version else ""
+                if item.version_supported is True:
+                    compatibility = self._tr("version supported")
+                elif item.version_supported is False:
+                    compatibility = self._tr("version unsupported")
+                else:
+                    compatibility = self._tr("version compatibility unknown")
+                executable = item.executable_path or self._tr("Not detected")
+                details = item.reason or self._tr("No additional details.")
                 lines.append(
-                    f"{item.tool_id}: {state}{version} — {item.reason}"
+                    f"{item.tool_id}: {state}{version} — {compatibility}\n"
+                    f"  {self._tr('Executable')}: {executable}\n"
+                    f"  {self._tr('Details')}: {details}"
                 )
             status_widget.update("\n".join(lines))
         except (OSError, RuntimeError, ValueError) as exc:
