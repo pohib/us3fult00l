@@ -3255,7 +3255,9 @@ def test_persisted_attack_path_claims_require_every_edge_and_terminal_impact() -
 
 
 
-def test_engagement_report_source_counts_are_unbounded_and_engagement_scoped() -> None:
+def test_engagement_report_source_counts_are_unbounded_and_engagement_scoped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     project = create_project("Report completeness source counters")
     engagement = create_engagement(project.project_id, "Primary report counters")
     other_engagement = create_engagement(project.project_id, "Isolated report counters")
@@ -3285,16 +3287,34 @@ def test_engagement_report_source_counts_are_unbounded_and_engagement_scoped() -
         source_ref="counter-edge:1",
         confidence="unverified",
     )
-    create_attack_path_claim(
-        engagement.engagement_id,
-        source_asset_id=assets[0].asset_id,
-        terminal_asset_id=assets[1].asset_id,
-        relationship_ids=[relationship.relationship_id],
-        impact_objective="Verify the report counter includes persisted path claims.",
-        created_by="test-analyst",
-    )
+    for objective in (
+        "Verify the report counter includes persisted path claims.",
+        "Verify batch graph projection evaluates every persisted claim.",
+    ):
+        create_attack_path_claim(
+            engagement.engagement_id,
+            source_asset_id=assets[0].asset_id,
+            terminal_asset_id=assets[1].asset_id,
+            relationship_ids=[relationship.relationship_id],
+            impact_objective=objective,
+            created_by="test-analyst",
+        )
 
     assert count_engagement_reports(engagement.engagement_id) == 1
-    assert count_engagement_attack_path_claims(engagement.engagement_id) == 1
+    assert count_engagement_attack_path_claims(engagement.engagement_id) == 2
     assert count_engagement_reports(other_engagement.engagement_id) == 0
     assert count_engagement_attack_path_claims(other_engagement.engagement_id) == 0
+
+    def unexpected_per_claim_lookup(*args: object, **kwargs: object) -> None:
+        pytest.fail("Graph projection must not query PostgreSQL once per path claim.")
+
+    monkeypatch.setattr(
+        "vre.storage.evaluate_engagement_attack_path", unexpected_per_claim_lookup
+    )
+    from vre.storage import get_engagement_attack_graph_projection
+
+    projection = get_engagement_attack_graph_projection(engagement.engagement_id)
+    assert projection.counts["paths"] == 2
+    assert [item.evaluation.state for item in projection.paths] == [
+        "hypothesized", "hypothesized"
+    ]

@@ -5035,8 +5035,11 @@ def get_engagement_attack_graph_projection(
             limit=None,
         )
     ]
+    # Evaluate all bounded claims against the already-loaded engagement snapshot.
+    # Calling evaluate_engagement_attack_path here would issue several SQL queries
+    # per claim and turn a 1,000-path report into thousands of round trips.
     evaluations = [
-        evaluate_engagement_attack_path(engagement_id, claim.claim_id)
+        evaluate_attack_path(claim, relationships, evidence_records)
         for claim in claims
     ]
     return build_attack_graph_projection(
