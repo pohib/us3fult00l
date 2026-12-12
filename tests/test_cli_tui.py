@@ -3754,7 +3754,7 @@ def test_textual_attack_graph_filters_preserve_the_underlying_projection() -> No
             app._select_engagement(engagement_id)
             app.action_show_attack_graph()
 
-            app.query_one("#attack-graph-search", Input).value = "app.internal"
+            app.query_one("#attack-graph-search", Input).value = "host"
             app.on_button_pressed(
                 Button.Pressed(app.query_one("#attack-graph-apply-filters", Button))
             )
