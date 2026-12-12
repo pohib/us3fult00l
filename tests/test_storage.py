@@ -27,11 +27,11 @@ from vre.input.parser import parse_scan
 from vre.storage import (
     add_asset_observation,
     add_asset_relationship,
+    count_engagement_attack_path_claims,
+    count_engagement_reports,
     create_attack_path_claim,
     create_engagement,
     create_project,
-    count_engagement_attack_path_claims,
-    count_engagement_reports,
     create_task,
     get_asset,
     get_engagement,
