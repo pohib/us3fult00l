@@ -90,6 +90,8 @@ from vre.storage import (
     create_engagement,
     create_project,
     create_task,
+    count_engagement_attack_path_claims,
+    count_engagement_reports,
     evaluate_engagement_attack_path,
     get_asset,
     get_core_operation_plan,
@@ -1718,6 +1720,10 @@ def engagement_report_endpoint(
         finding_evidence=list_engagement_evidence_records(
             engagement_id, subject_kind="finding", limit=None
         ),
+        source_totals={
+            "scan_reports": count_engagement_reports(engagement_id),
+            "path_claims": count_engagement_attack_path_claims(engagement_id),
+        },
     )
 
 
