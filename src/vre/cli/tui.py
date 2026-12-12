@@ -5,6 +5,7 @@ bare `aptt` launches this native terminal application.
 """
 
 import asyncio
+import hashlib
 import importlib
 import json
 from collections.abc import Callable, Sequence
@@ -230,7 +231,20 @@ _RU = {
     "Worker": "Исполнитель",
     "Run Worker once": "Запустить Worker один раз",
     "Worker is processing one eligible Task…": "Worker выполняет одну подходящую задачу…",
-    "Worker processed one Task.": "Worker выполнил одну задачу.",
+    "Worker processed one Task.": "Worker обработал одну задачу.",
+    "Select a Task artifact first.": "Сначала выберите артефакт задачи.",
+    "Destination path is required.": "Укажите путь сохранения.",
+    "Artifact exported and SHA-256 verified.": "Артефакт экспортирован, SHA-256 проверен.",
+    "Artifact export failed": "Не удалось экспортировать артефакт",
+    "Artifact is unavailable in the active Engagement.": (
+        "Артефакт недоступен в текущей кампании."
+    ),
+    "Artifact content failed integrity validation.": (
+        "Проверка целостности артефакта не пройдена."
+    ),
+    "Select artifact to export": "Выберите артефакт для экспорта",
+    "Destination path": "Путь сохранения",
+    "Export artifact": "Экспортировать артефакт",
     "Worker found no eligible queued Tasks.": "Worker не нашёл подходящих задач в очереди.",
     "Worker execution failed": "Ошибка выполнения Worker",
     "Lease expires": "Аренда до",
@@ -1853,6 +1867,7 @@ class OperatorWorkspaceApp(App[None]):
             get_report,
             get_scope_policy,
             get_task,
+            get_task_artifact,
             import_docker_image_inventory,
             import_docker_inventory,
             import_kubernetes_inventory,
@@ -2039,6 +2054,7 @@ class OperatorWorkspaceApp(App[None]):
         self.task_transition = transition_task_record
         self.task_events_loader = list_task_events
         self.task_artifacts_loader = list_task_artifacts
+        self.task_artifact_getter = get_task_artifact
         self.worker_once_runner = worker_once_runner or self._execute_worker_once
         self._worker_run_active = False
         self.selected_task_id: str | None = None
@@ -3399,6 +3415,23 @@ class OperatorWorkspaceApp(App[None]):
                         classes="section-title",
                     )
                     yield Static("", id="tasks-artifacts")
+                    with Horizontal(id="tasks-artifact-export"):
+                        yield Select(
+                            [],
+                            allow_blank=True,
+                            prompt=self._tr("Select artifact to export"),
+                            id="tasks-artifact-select",
+                        )
+                        yield Input(
+                            placeholder=self._tr("Destination path"),
+                            id="tasks-artifact-path",
+                        )
+                        yield Button(
+                            self._tr("Export artifact"),
+                            id="tasks-artifact-export-button",
+                            disabled=True,
+                        )
+                    yield Static("", id="tasks-artifact-export-status")
 
                 with Vertical(id="tools-view", classes="hidden"):
                     yield Label(self._tr("Tools"), id="tools-title", classes="section-title")
@@ -5845,6 +5878,8 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#tasks-result", Static).update("")
             self.query_one("#tasks-events", Static).update("")
             self.query_one("#tasks-artifacts", Static).update("")
+            self.query_one("#tasks-artifact-select", Select).set_options([])
+            self.query_one("#tasks-artifact-export-button", Button).disabled = True
             self.query_one("#tasks-apply", Button).disabled = True
             self.query_one("#tasks-worker-run-once", Button).disabled = True
             return
@@ -5895,6 +5930,8 @@ class OperatorWorkspaceApp(App[None]):
                 self.query_one("#tasks-result", Static).update("")
                 self.query_one("#tasks-events", Static).update("")
                 self.query_one("#tasks-artifacts", Static).update("")
+                self.query_one("#tasks-artifact-select", Select).set_options([])
+                self.query_one("#tasks-artifact-export-button", Button).disabled = True
                 self.query_one("#tasks-apply", Button).disabled = True
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('Could not load Tasks')}: {exc}")
@@ -5969,6 +6006,81 @@ class OperatorWorkspaceApp(App[None]):
             f"{item.get('created_at') or '—'} · {item.get('created_by') or '—'}"
             for item in artifacts
         ) or self._tr("No task artifacts."))
+        artifact_options = [
+            (
+                f"{item.get('name') or item.get('artifact_id')} · "
+                f"{item.get('size_bytes', '—')} bytes · "
+                f"{str(item.get('sha256') or '')[:12]}",
+                str(item.get("artifact_id")),
+            )
+            for item in artifacts if item.get("artifact_id")
+        ]
+        artifact_select = self.query_one("#tasks-artifact-select", Select)
+        self._set_select_options_preserving_value(artifact_select, artifact_options)
+        self.query_one("#tasks-artifact-export-button", Button).disabled = (
+            not artifact_options
+        )
+
+    def _export_selected_task_artifact(self) -> None:
+        task_id = self.selected_task_id
+        artifact_id = self.query_one("#tasks-artifact-select", Select).value
+        destination_text = self.query_one("#tasks-artifact-path", Input).value.strip()
+        if not task_id or artifact_id is Select.NULL:
+            self._set_notice(self._tr("Select a Task artifact first."))
+            return
+        if not destination_text:
+            self._set_notice(self._tr("Destination path is required."))
+            return
+        try:
+            task = self.task_getter(task_id)
+            engagement_id = self._active_engagement_id()
+            if (
+                task is None
+                or engagement_id is None
+                or task.engagement_id != engagement_id
+            ):
+                raise ValueError(self._tr("Artifact is unavailable in the active Engagement."))
+            artifact = self.task_artifact_getter(task_id, str(artifact_id))
+            if (
+                artifact is None
+                or artifact.get("task_id") != task_id
+                or artifact.get("engagement_id") != engagement_id
+            ):
+                raise ValueError(self._tr("Artifact is unavailable in the active Engagement."))
+            raw_content = artifact.get("content")
+            if not isinstance(raw_content, (bytes, bytearray, memoryview)):
+                raise ValueError(self._tr("Artifact content failed integrity validation."))
+            content = bytes(raw_content)
+            digest = hashlib.sha256(content).hexdigest()
+            if (
+                digest != artifact.get("sha256")
+                or len(content) != int(artifact.get("size_bytes", -1))
+            ):
+                raise ValueError(self._tr("Artifact content failed integrity validation."))
+            destination = Path(destination_text).expanduser()
+            if destination.exists() and destination.is_dir():
+                raise ValueError("Destination path must be a file, not a directory.")
+            if not destination.parent.is_dir():
+                raise ValueError("Destination directory does not exist.")
+            temporary = destination.with_name(
+                f".{destination.name}.{uuid4().hex}.tmp"
+            )
+            try:
+                temporary.write_bytes(content)
+                temporary.replace(destination)
+            finally:
+                if temporary.exists():
+                    temporary.unlink()
+            message = (
+                f"{self._tr('Artifact exported and SHA-256 verified.')}\n"
+                f"{destination} · SHA-256 {digest}"
+            )
+            self.query_one("#tasks-artifact-export-status", Static).update(message)
+            self._set_notice(self._tr("Artifact exported and SHA-256 verified."))
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+            message = f"{self._tr('Artifact export failed')}: {exc}"
+            self.query_one("#tasks-artifact-export-status", Static).update(message)
+            self._set_notice(message)
 
     async def _execute_worker_once(self, engagement_id: str) -> bool:
         """Run one bounded Worker cycle scoped to the selected Engagement."""
@@ -6863,6 +6975,8 @@ class OperatorWorkspaceApp(App[None]):
         elif button_id == "tasks-worker-run-once":
             if not self._worker_run_active:
                 asyncio.create_task(self._run_worker_once())
+        elif button_id == "tasks-artifact-export-button":
+            self._export_selected_task_artifact()
         elif button_id == "tasks-apply":
             self._apply_task_action()
         elif button_id == "planner-campaign-refresh":

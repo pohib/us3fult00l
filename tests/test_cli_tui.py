@@ -2941,6 +2941,86 @@ def test_textual_task_manager_can_run_one_worker_cycle_for_active_engagement() -
     asyncio.run(scenario())
 
 
+def test_textual_task_manager_exports_artifacts_with_scope_and_digest_validation(tmp_path) -> None:
+    async def scenario() -> None:
+        import hashlib
+
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(
+            engagement_id="artifact-engagement", name="Artifact campaign", status="active"
+        )
+        project = SimpleNamespace(
+            project_id="artifact-project", name="Artifact project", status="active",
+            description="",
+        )
+        context = _ContextService(projects={"artifact-project": project})
+        context.engagements["artifact-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        task = SimpleNamespace(
+            task_id="artifact-task",
+            engagement_id="artifact-engagement",
+            task_type="network_discovery",
+            target="192.0.2.20",
+            status=TaskStatus.SUCCEEDED,
+            tool_id="nmap",
+            action="active_scanning",
+            attempt=1,
+            created_by="operator",
+            input={"profile": "quick_tcp"},
+            worker_id="worker-1",
+            lease_expires_at=None,
+            heartbeat_at=None,
+            error=None,
+            started_at="2026-12-12T00:00:00Z",
+            finished_at="2026-12-12T00:00:01Z",
+            updated_at="2026-12-12T00:00:01Z",
+            result={"hosts": 1},
+        )
+        payload = b"<nmaprun><host/></nmaprun>"
+        digest = hashlib.sha256(payload).hexdigest()
+        metadata = {
+            "artifact_id": "artifact-uuid",
+            "name": "scan.xml",
+            "media_type": "application/xml",
+            "size_bytes": len(payload),
+            "sha256": digest,
+            "created_at": "2026-12-12T00:00:01Z",
+            "created_by": "worker-1",
+        }
+        app = OperatorWorkspaceApp(context_service=context)
+        app.task_loader = lambda _engagement_id, *, limit: [task]
+        app.task_getter = lambda task_id: task if task_id == "artifact-task" else None
+        app.task_events_loader = lambda _task_id, *, limit: []
+        app.task_artifacts_loader = lambda _task_id: [metadata]
+        app.task_artifact_getter = lambda task_id, artifact_id: (
+            {
+                **metadata,
+                "task_id": task_id,
+                "engagement_id": "artifact-engagement",
+                "content": payload,
+            }
+            if task_id == "artifact-task" and artifact_id == "artifact-uuid"
+            else None
+        )
+        destination = tmp_path / "exported-scan.xml"
+        async with app.run_test(size=(150, 65)) as pilot:
+            await pilot.click("#nav-tasks")
+            await pilot.pause()
+            artifact_select = app.query_one("#tasks-artifact-select", Select)
+            assert artifact_select.value == "artifact-uuid"
+            app.query_one("#tasks-artifact-path", Input).value = str(destination)
+            await pilot.click("#tasks-artifact-export-button")
+            await pilot.pause()
+            assert destination.read_bytes() == payload
+            assert digest in str(
+                app.query_one("#tasks-artifact-export-status", Static).render()
+            )
+
+    asyncio.run(scenario())
+
+
 def test_reports_history_compare_and_timeline_are_core_backed(tmp_path) -> None:
     async def scenario() -> None:
         engagement = SimpleNamespace(
