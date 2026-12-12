@@ -115,3 +115,9 @@ The evaluator builds one engagement-scoped index keyed by subject kind and subje
 ### Engagement report integration
 
 The read-only engagement report composes immutable scan-report snapshots, canonical finding and recommendation lifecycle records, and the current evidence-derived Attack Graph. It groups edges by observed/validated/contradicted/inconclusive state and path claims by hypothesized/partially-confirmed/confirmed/rejected/inconclusive evaluator state. Each path retains per-edge evidence IDs, terminal-impact evidence IDs, and blockers. Finding-subject Evidence Records are included separately. The report never edits source report snapshots or upgrades a finding/path state. API: `GET /v1/engagements/{engagement_id}/report`; CLI: `aptt engagements report --engagement-id ...`.
+
+
+
+### Report completeness metadata
+
+Engagement report snapshots expose a top-level `completeness` object. The scan-report section is bounded to 200 immutable reports and the Attack Graph path-claim section to 1,000 claims; the report records included count, database total, configured limit, and whether each section was truncated. The overall status is `complete` only when both bounded sections have measured totals and neither is truncated. If any section exceeds its limit, status is `truncated` and `complete` is false. If source totals were not supplied by an embedding caller, status is `not_assessed` rather than an unsupported completeness claim. Assets, relationships, canonical findings/recommendations, and evidence histories are currently loaded without these report-level limits.
