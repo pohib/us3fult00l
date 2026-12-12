@@ -1760,8 +1760,8 @@ class OperatorWorkspaceApp(App[None]):
         from vre.application.assessment import import_scan_report, import_scan_report_file
         from vre.application.context import WorkspaceContextService
         from vre.application.preferences import WorkspacePreferencesStore
-        from vre.core.evidence_resolver import resolve_core_evidence_sources
         from vre.core.engagement_report import build_engagement_report
+        from vre.core.evidence_resolver import resolve_core_evidence_sources
         from vre.core.operating import StealthStrategy
         from vre.core.operations import (
             build_campaign_operation_candidates,
@@ -3524,7 +3524,9 @@ class OperatorWorkspaceApp(App[None]):
                             disabled=True,
                         )
                     yield Static(
-                        self._tr("Build a read-only evidence-linked snapshot for the active Engagement."),
+                        self._tr(
+                            "Build a read-only evidence-linked snapshot for the active Engagement."
+                        ),
                         id="engagement-report-details",
                         classes="view-panel",
                     )
