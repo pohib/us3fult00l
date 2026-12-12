@@ -2933,7 +2933,7 @@ def test_textual_task_manager_can_run_one_worker_cycle_for_active_engagement() -
             await pilot.pause()
             await pilot.pause()
             assert calls == ["worker-engagement"]
-            assert "Worker completed one Task." in str(
+            assert "Worker processed one Task." in str(
                 app.query_one("#tasks-worker-status", Static).render()
             )
             assert button.disabled is False

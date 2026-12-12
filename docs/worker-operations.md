@@ -43,10 +43,11 @@ The Worker claims only `tool_id=nmap`, `tool_id=subfinder`, `tool_id=dnsx`, and 
 
 **Nmap**
 
-- `action=active_scanning`
-- `tool_id=nmap`
-- `input.profile=quick_tcp` (or omitted), `top_tcp`, or `top_udp`
-- `target` must be one literal IPv4 or IPv6 address. Hostnames and CIDR ranges are blocked for this adapter until DNS resolution and network-range matching are bound to persisted Scope decisions.
+- `action=active_scanning`; `tool_id=nmap`.
+- Supported profiles: `quick_tcp` (default), `top_tcp`, `syn_tcp`, `full_tcp`, `os_detection`, `nse`, `top_udp`, `common_udp`, and `tcp_udp`.
+- Targets may be one IP address, CIDR network, or DNS hostname. CIDR ranges must be fully contained in Scope. Hostnames are resolved during preflight, and resolved addresses are pinned to the execution request; every address must independently pass Scope checks. Resolution details are retained as a Task artifact.
+- Optional task inputs include a validated port/range selection, timing template (T0–T5), retry limit (0–10), and the `enrich` switch. NSE uses the bounded `default,safe` script set unless an explicitly supported task input overrides it.
+- UDP profiles have a bounded 300-second process timeout; full TCP has a bounded 3600-second timeout. The Worker does not treat an open port, DNS answer, or version match as a confirmed vulnerability or Attack Graph edge.
 
 **Subfinder**
 
@@ -74,13 +75,19 @@ The Worker claims only `tool_id=nmap`, `tool_id=subfinder`, `tool_id=dnsx`, and 
 - Raw JSONL, stderr, and normalized JSON are retained as immutable Task artifacts. Each distinct responding IP produces its own unverified URL asset observation, preserving per-address HTTP status, title, server, content type, technology labels, Task ID, and tool version. Multiple addresses share the normalized URL asset identity but remain separate append-only observations; repeated records for the same URL/IP pair are collapsed. A valid pinned endpoint IP is also recorded as an unverified IP asset and linked to the URL with a provenance-bound `serves_application` relationship. The Core Planner can expose these related endpoint/application assets during exact CWE asset resolution, but never converts the relationship into an automatic target binding or a confirmed Attack Graph edge. These are inventory observations, not vulnerability findings.
 - Hostname targets are resolved once and pinned through HTTPX's JSONL IP-input feature. Every DNS answer must independently pass the same protocol/port Scope policy, and all hostname/IP decisions are revalidated immediately before launch to prevent DNS rebinding and out-of-scope address selection.
 
-The Nmap adapter performs a bounded TCP connect scan of the fast-port set. For discovered open TCP ports, a second pass runs `-sV --version-light` only against ports with individual allowed Scope decisions; the execution-time gate revalidates every included port immediately before process creation and refuses the batch if the Scope policy version changes while those per-port checks are being made. Ports denied by Scope are omitted and recorded as report warnings. Neither pass uses raw SYN packets or NSE scripts. Service detection is capped at 100 distinct ports per task.
+The Worker applies the selected Nmap profile rather than silently reducing every task to a fast TCP connect scan. TCP profiles use their declared connect/SYN, port-range, OS-detection, or safe NSE behavior; UDP and combined profiles use their bounded UDP port sets and timeouts. For discovered open TCP ports, a separate `-sV --version-light` pass runs only against ports with individual allowed Scope decisions. The execution-time gate revalidates every included port immediately before process creation and refuses the batch if the Scope policy version changes while those checks are being made. Ports denied by Scope are omitted and recorded as report warnings. Service detection is capped at 100 distinct ports per task.
 
 ## Scope and execution boundary
 
 Before dispatch, APTT rechecks that the Engagement is active, its operating/impact profile has not changed, the task's Scope-decision lineage is intact, and the current Scope/impact policy still permits the task. Immediately before process creation, `PersistentScopeExecutionGate` checks the exact target/action/protocol context again and persists a fresh decision.
 
 A configured Scope policy with port-specific inclusions does not authorize the current all-fast-ports Nmap profiles; such a task is denied rather than silently scanning ports outside the permitted list. Subfinder uses the `passive_collection` action and domain target, without a port context. Explicit Unscoped mode skips target allowlist matching only. It does not establish legal authorization or bypass impact/action controls.
+
+## Run one Worker cycle from the TUI
+
+Open **Tasks** in the Textual workspace and select the active Engagement. **Run Worker once** claims and processes at most one eligible queued Task for that Engagement, then refreshes the queue, status, result, events, and artifact list. The button is disabled while that cycle is running. Each click creates a unique Worker identity; the action does not start a persistent daemon or replace the normal Compose Worker service. It uses the same PostgreSQL queue, lease handling, execution-time Scope gate, adapter allowlist, and artifact persistence as the native Worker. If no supported Task is eligible, the UI reports that no work was claimed.
+
+Use the continuously running Compose Worker for normal unattended queue processing. The TUI action is intended for a deliberate, bounded operator-triggered cycle.
 
 ## Observe, cancel, and retrieve results
 

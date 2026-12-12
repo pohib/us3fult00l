@@ -230,7 +230,7 @@ _RU = {
     "Worker": "Исполнитель",
     "Run Worker once": "Запустить Worker один раз",
     "Worker is processing one eligible Task…": "Worker выполняет одну подходящую задачу…",
-    "Worker completed one Task.": "Worker выполнил одну задачу.",
+    "Worker processed one Task.": "Worker выполнил одну задачу.",
     "Worker found no eligible queued Tasks.": "Worker не нашёл подходящих задач в очереди.",
     "Worker execution failed": "Ошибка выполнения Worker",
     "Lease expires": "Аренда до",
@@ -5991,7 +5991,7 @@ class OperatorWorkspaceApp(App[None]):
         try:
             processed = await self.worker_once_runner(engagement_id)
             message = (
-                self._tr("Worker completed one Task.")
+                self._tr("Worker processed one Task.")
                 if processed else self._tr("Worker found no eligible queued Tasks.")
             )
             self.query_one("#tasks-worker-status", Static).update(message)
