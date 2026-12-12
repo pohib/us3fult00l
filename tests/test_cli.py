@@ -2,6 +2,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from vre.core.models import ServiceResearch
 from vre.main import _analyze, _build_parser
 
