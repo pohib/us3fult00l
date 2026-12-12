@@ -2542,7 +2542,9 @@ def test_textual_httpx_task_uses_normalized_origin_and_low_impact_scope(monkeypa
         from vre.core.scope import ScopeAction
         from vre.core.tasks import TaskStatus
 
-        engagement = SimpleNamespace(engagement_id="httpx-engagement", name="HTTPX")
+        engagement = SimpleNamespace(
+            engagement_id="httpx-engagement", name="HTTPX", status="active"
+        )
         project = SimpleNamespace(
             project_id="httpx-project", name="HTTPX project", status="active", description=""
         )
@@ -2597,7 +2599,9 @@ def test_textual_dnsx_task_uses_normalized_domain_and_low_impact_scope(monkeypat
         from vre.core.scope import ScopeAction
         from vre.core.tasks import TaskStatus
 
-        engagement = SimpleNamespace(engagement_id="dnsx-engagement", name="DNS")
+        engagement = SimpleNamespace(
+            engagement_id="dnsx-engagement", name="DNS", status="active"
+        )
         project = SimpleNamespace(
             project_id="dnsx-project", name="DNS project", status="active", description=""
         )
