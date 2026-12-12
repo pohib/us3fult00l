@@ -146,23 +146,12 @@ def _active_subject_evidence(
     return "inconclusive", ids, blockers
 
 
-def evaluate_attack_path(
+def _evaluate_attack_path_with_indexes(
     claim: AttackPathClaim,
-    relationships: list[AssetRelationshipRecord],
-    evidence_records: list[EvidenceRecord],
+    relationship_by_id: dict[str, AssetRelationshipRecord],
+    evidence_by_subject: dict[tuple[str, str], list[EvidenceRecord]],
 ) -> AttackPathEvaluation:
-    """Evaluate every ordered edge and terminal impact without numeric confidence."""
-    relationship_by_id = {
-        item.relationship_id: item
-        for item in relationships
-        if item.engagement_id == claim.engagement_id
-    }
-    evidence_by_subject: dict[tuple[str, str], list[EvidenceRecord]] = {}
-    for record in evidence_records:
-        if record.engagement_id == claim.engagement_id:
-            evidence_by_subject.setdefault(
-                (record.subject_kind, record.subject_id), []
-            ).append(record)
+    """Evaluate one path against pre-indexed engagement relationships and evidence."""
     edges: list[AttackPathEdgeEvaluation] = []
     blockers: list[str] = []
     expected_source = claim.source_asset_id
@@ -276,3 +265,57 @@ def evaluate_attack_path(
         impact_evidence_ids=impact_ids,
         blockers=blockers,
     )
+
+
+def evaluate_attack_path(
+    claim: AttackPathClaim,
+    relationships: list[AssetRelationshipRecord],
+    evidence_records: list[EvidenceRecord],
+) -> AttackPathEvaluation:
+    """Evaluate one path using an isolated, engagement-scoped source snapshot."""
+    relationship_by_id = {
+        item.relationship_id: item
+        for item in relationships
+        if item.engagement_id == claim.engagement_id
+    }
+    evidence_by_subject: dict[tuple[str, str], list[EvidenceRecord]] = {}
+    for record in evidence_records:
+        if record.engagement_id == claim.engagement_id:
+            evidence_by_subject.setdefault(
+                (record.subject_kind, record.subject_id), []
+            ).append(record)
+    return _evaluate_attack_path_with_indexes(
+        claim, relationship_by_id, evidence_by_subject
+    )
+
+
+def evaluate_attack_paths(
+    claims: list[AttackPathClaim],
+    relationships: list[AssetRelationshipRecord],
+    evidence_records: list[EvidenceRecord],
+) -> list[AttackPathEvaluation]:
+    """Evaluate many claims while building relationship/evidence indexes only once."""
+    relationships_by_engagement: dict[
+        str, dict[str, AssetRelationshipRecord]
+    ] = {}
+    for item in relationships:
+        relationships_by_engagement.setdefault(item.engagement_id, {})[
+            item.relationship_id
+        ] = item
+
+    evidence_by_engagement: dict[
+        str, dict[tuple[str, str], list[EvidenceRecord]]
+    ] = {}
+    for record in evidence_records:
+        evidence_by_engagement.setdefault(record.engagement_id, {}).setdefault(
+            (record.subject_kind, record.subject_id), []
+        ).append(record)
+
+    return [
+        _evaluate_attack_path_with_indexes(
+            claim,
+            relationships_by_engagement.get(claim.engagement_id, {}),
+            evidence_by_engagement.get(claim.engagement_id, {}),
+        )
+        for claim in claims
+    ]

@@ -4,7 +4,11 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from vre.core.assets import AssetRelationshipRecord
-from vre.core.attack_paths import AttackPathClaim, evaluate_attack_path
+from vre.core.attack_paths import (
+    AttackPathClaim,
+    evaluate_attack_path,
+    evaluate_attack_paths,
+)
 from vre.core.evidence import EvidenceRecord
 
 
@@ -203,3 +207,39 @@ def test_large_unrelated_evidence_history_isolated_by_subject() -> None:
     assert result.state == "partially_confirmed"
     assert result.edges[0].state == "validated"
     assert result.edges[0].evidence_ids == [edge.record_id]
+
+
+def test_batch_evaluation_reuses_engagement_indexes(monkeypatch) -> None:
+    import vre.core.attack_paths as attack_paths
+
+    claim, relationship = _fixture()
+    second_claim = claim.model_copy(
+        update={
+            "claim_id": str(uuid4()),
+            "impact_objective": "Verify a second claim on the same path.",
+        }
+    )
+    evidence = _evidence(claim, relationship, outcome="observed")
+    expected = [
+        evaluate_attack_path(claim, [relationship], [evidence]),
+        evaluate_attack_path(second_claim, [relationship], [evidence]),
+    ]
+    original = attack_paths._evaluate_attack_path_with_indexes
+    relationship_indexes = []
+    evidence_indexes = []
+
+    def inspect_indexes(current_claim, relationship_by_id, evidence_by_subject):
+        relationship_indexes.append(id(relationship_by_id))
+        evidence_indexes.append(id(evidence_by_subject))
+        return original(current_claim, relationship_by_id, evidence_by_subject)
+
+    monkeypatch.setattr(
+        attack_paths, "_evaluate_attack_path_with_indexes", inspect_indexes
+    )
+    actual = evaluate_attack_paths(
+        [claim, second_claim], [relationship], [evidence]
+    )
+
+    assert actual == expected
+    assert len(set(relationship_indexes)) == 1
+    assert len(set(evidence_indexes)) == 1

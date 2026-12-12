@@ -30,6 +30,7 @@ from vre.core.attack_paths import (
     AttackPathClaim,
     AttackPathEvaluation,
     evaluate_attack_path,
+    evaluate_attack_paths,
 )
 from vre.core.cwe_records import (
     CweComponentContext,
@@ -5038,10 +5039,7 @@ def get_engagement_attack_graph_projection(
     # Evaluate all bounded claims against the already-loaded engagement snapshot.
     # Calling evaluate_engagement_attack_path here would issue several SQL queries
     # per claim and turn a 1,000-path report into thousands of round trips.
-    evaluations = [
-        evaluate_attack_path(claim, relationships, evidence_records)
-        for claim in claims
-    ]
+    evaluations = evaluate_attack_paths(claims, relationships, evidence_records)
     return build_attack_graph_projection(
         engagement_id,
         assets=assets,
