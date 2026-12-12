@@ -20,6 +20,9 @@ def build_engagement_report(
     recommendations: list[Any],
     graph: AttackGraphProjection,
     finding_evidence: list[Any],
+    source_totals: dict[str, int] | None = None,
+    scan_report_limit: int = 200,
+    path_claim_limit: int = 1000,
 ) -> dict[str, Any]:
     """Compose a snapshot without mutating immutable source reports or lifecycle records."""
     engagement_data = engagement.model_dump(mode="json")
@@ -37,6 +40,28 @@ def build_engagement_report(
         ]
         for state in PATH_STATES
     }
+    totals = source_totals or {}
+    completeness_sections = {
+        "scan_reports": {
+            "included_count": len(report_items),
+            "total_count": totals.get("scan_reports"),
+            "limit": scan_report_limit,
+            "truncated": totals["scan_reports"] > len(report_items)
+            if "scan_reports" in totals else None,
+        },
+        "path_claims": {
+            "included_count": len(graph_data["paths"]),
+            "total_count": totals.get("path_claims"),
+            "limit": path_claim_limit,
+            "truncated": totals["path_claims"] > len(graph_data["paths"])
+            if "path_claims" in totals else None,
+        },
+    }
+    completeness_values = [item["truncated"] for item in completeness_sections.values()]
+    report_complete = (
+        any(value is True for value in completeness_values)
+        or all(value is False for value in completeness_values)
+    )
     edge_states = ("observed", "validated", "contradicted", "inconclusive")
     edges_by_state = {
         state: [item for item in graph_data["edges"] if item["state"] == state]
@@ -47,6 +72,14 @@ def build_engagement_report(
         "report_type": "engagement_assessment",
         "generated_at": datetime.now(UTC).isoformat(),
         "engagement": engagement_data,
+        "completeness": {
+            "status": (
+                "truncated" if any(value is True for value in completeness_values)
+                else "complete" if report_complete else "not_assessed"
+            ),
+            "complete": report_complete if report_complete else None,
+            "sections": completeness_sections,
+        },
         "summary": {
             "scan_report_count": len(report_items),
             "finding_count": len(finding_items),
