@@ -4378,6 +4378,19 @@ def test_attack_graph_api_projects_engagement_scoped_evidence_state() -> None:
         source_ref="graph:foreign-edge",
     )
 
+    asset_evidence_response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/evidence-records",
+        json={
+            "subject_kind": "asset",
+            "subject_id": source.asset_id,
+            "evidence_kind": "observation",
+            "outcome": "observed",
+            "source": "api-test",
+            "actor": "test",
+            "context": {"port": 443},
+        },
+    )
+    assert asset_evidence_response.status_code == 200
     claim_response = client.post(
         f"/v1/engagements/{engagement.engagement_id}/attack-path-claims",
         json={
@@ -4414,10 +4427,19 @@ def test_attack_graph_api_projects_engagement_scoped_evidence_state() -> None:
     assert graph["counts"]["paths"] == 1
     assert graph["paths"][0]["evaluation"]["state"] == "hypothesized"
     assert graph["paths"][0]["claim"]["claim_id"] == claim_response.json()["claim_id"]
-    assert [item["record_id"] for item in graph["evidence_records"]] == [
-        evidence_response.json()["record_id"]
-    ]
-    assert graph["evidence_records"][0]["subject_kind"] == "path_claim"
+    projected_evidence = {
+        item["record_id"]: item for item in graph["evidence_records"]
+    }
+    assert set(projected_evidence) == {
+        evidence_response.json()["record_id"],
+        asset_evidence_response.json()["record_id"],
+    }
+    assert projected_evidence[asset_evidence_response.json()["record_id"]][
+        "subject_kind"
+    ] == "asset"
+    assert projected_evidence[evidence_response.json()["record_id"]][
+        "subject_kind"
+    ] == "path_claim"
     assert client.get(
         f"/v1/engagements/{engagement.engagement_id}/attack-graph",
         params={"limit": 0},

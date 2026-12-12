@@ -3818,6 +3818,8 @@ class OperatorWorkspaceApp(App[None]):
             self._select_asset(str(event.row_key.value))
         elif event.data_table.id == "attack-path-table":
             self._select_attack_path(str(event.row_key.value))
+        elif event.data_table.id == "attack-graph-nodes-table":
+            self._select_attack_graph_node(str(event.row_key.value))
         elif event.data_table.id == "attack-graph-edges-table":
             self._select_attack_graph_edge(str(event.row_key.value))
         elif event.data_table.id == "attack-graph-paths-table":
@@ -7539,6 +7541,16 @@ class OperatorWorkspaceApp(App[None]):
             claims = list(self.attack_path_claim_loader(engagement_id))
             evidence_records = [
                 record
+                for asset_item in asset_items
+                for record in self.evidence_record_loader(
+                    engagement_id,
+                    subject_kind="asset",
+                    subject_id=str(asset_item["asset"].asset_id),
+                    limit=None,
+                )
+            ]
+            evidence_records.extend(
+                record
                 for relationship in relationships
                 for record in self.evidence_record_loader(
                     engagement_id,
@@ -7709,6 +7721,44 @@ class OperatorWorkspaceApp(App[None]):
     def _apply_attack_graph_filters(self) -> None:
         self._render_attack_graph_projection()
 
+
+    def _select_attack_graph_node(self, asset_id: str) -> None:
+        projection = self._attack_graph_projection
+        if projection is None:
+            return
+        node = next(
+            (item for item in projection.nodes if item.asset_id == asset_id),
+            None,
+        )
+        if node is None:
+            return
+        incident_edges = [
+            edge for edge in projection.edges
+            if asset_id in (edge.source_asset_id, edge.target_asset_id)
+        ]
+        lines = [
+            f"Asset: {node.asset_type} · {node.canonical_value}",
+            f"Observations: {node.observation_count}",
+            f"Incident relationships: {len(incident_edges)}",
+        ]
+        for edge in incident_edges:
+            lines.append(
+                f"{edge.relationship_type}: {edge.state} · "
+                f"{edge.source_asset_id} → {edge.target_asset_id}"
+            )
+            lines.extend(f"  Blocker: {item}" for item in edge.blockers)
+        self.query_one("#attack-graph-details", Static).update("\\n".join(lines))
+        evidence_ids = [
+            item.record_id
+            for item in projection.evidence_records
+            if item.subject_kind == "asset" and item.subject_id == asset_id
+        ]
+        evidence_ids.extend(
+            record_id
+            for edge in incident_edges
+            for record_id in edge.evidence_ids
+        )
+        self._show_attack_graph_evidence(evidence_ids)
 
     def _select_attack_graph_edge(self, relationship_id: str) -> None:
         edge = self._attack_graph_edges_by_id.get(relationship_id)

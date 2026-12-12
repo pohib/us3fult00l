@@ -70,6 +70,34 @@ def test_inventory_edge_is_observed_and_path_remains_hypothesized():
     assert graph.counts["confirmed_paths"] == 0
 
 
+def test_projection_includes_asset_evidence_for_node_details():
+    engagement, source, target, relationship, claim = fixture()
+    now = datetime.now(UTC)
+    evidence = EvidenceRecord(
+        engagement_id=engagement,
+        subject_kind="asset",
+        subject_id=source.asset_id,
+        evidence_kind="observation",
+        outcome="observed",
+        source="nmap",
+        observed_at=now,
+        recorded_at=now,
+        actor="test",
+        context={"port": 443},
+    )
+    evaluation = evaluate_attack_path(claim, [relationship], [])
+    graph = build_attack_graph_projection(
+        engagement,
+        assets=[{"asset": source}, {"asset": target}],
+        relationships=[relationship],
+        evidence_records=[evidence],
+        claims=[claim],
+        evaluations=[evaluation],
+    )
+
+    assert [item.record_id for item in graph.evidence_records] == [evidence.record_id]
+
+
 def test_graph_excludes_foreign_and_orphan_relationships():
     engagement, source, target, relationship, claim = fixture()
     foreign = relationship.model_copy(

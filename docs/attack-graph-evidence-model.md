@@ -99,3 +99,6 @@ The TUI also loads complete per-subject histories for both relationship and path
 
 
 The Attack Graph API projection includes the immutable Evidence Records associated with its projected relationship edges and path claims. This lets API consumers resolve every evidence ID referenced by an edge or path evaluation without a second query. The projection preserves full subject histories and does not treat an observation as validation.
+
+
+Selecting an Attack Graph node in the TUI now shows its observation count, incident relationships and their evidence states, plus asset-level and incident-edge Evidence Records. The API projection includes asset-subject evidence as well as relationship and path-claim histories, so node, edge and path provenance is available from one response.

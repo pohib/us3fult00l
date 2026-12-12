@@ -126,8 +126,12 @@ def build_attack_graph_projection(
         if item.engagement_id == engagement_id and item.claim_id in evaluation_by_id
     ]
     evidence_subjects = {
-        ("relationship", item.relationship_id) for item in edges
-    } | {("path_claim", item.claim_id) for item in claims if item.engagement_id == engagement_id}
+        ("asset", item.asset_id) for item in nodes
+    } | {("relationship", item.relationship_id) for item in edges} | {
+        ("path_claim", item.claim_id)
+        for item in claims
+        if item.engagement_id == engagement_id
+    }
     projected_evidence = sorted(
         (
             item for item in evidence_records

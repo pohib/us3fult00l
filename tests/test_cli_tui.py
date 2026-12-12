@@ -3651,6 +3651,18 @@ def test_textual_attack_graph_projects_nodes_edges_paths_and_evidence_blockers()
             created_at=now,
             created_by="test",
         )
+        asset_evidence = EvidenceRecord(
+            engagement_id=engagement_id,
+            subject_kind="asset",
+            subject_id=source_id,
+            evidence_kind="observation",
+            outcome="observed",
+            source="nmap",
+            observed_at=now,
+            recorded_at=now,
+            actor="test",
+            context={"port": 443},
+        )
         evidence = EvidenceRecord(
             engagement_id=engagement_id,
             subject_kind="relationship",
@@ -3679,7 +3691,11 @@ def test_textual_attack_graph_projects_nodes_edges_paths_and_evidence_blockers()
             attack_path_claim_loader=lambda _engagement_id: [claim],
             attack_path_evaluator=lambda _engagement_id, _claim_id: evaluation,
             evidence_record_loader=lambda _engagement_id, **filters: (
-                [evidence] if filters.get("subject_kind") == "relationship" else []
+                [asset_evidence]
+                if filters.get("subject_kind") == "asset"
+                else [evidence]
+                if filters.get("subject_kind") == "relationship"
+                else []
             ),
         )
         async with app.run_test(size=(160, 70)):
@@ -3694,6 +3710,12 @@ def test_textual_attack_graph_projects_nodes_edges_paths_and_evidence_blockers()
             assert "Nodes: 2" in summary
             assert "Edges: 1" in summary
             assert "confirmed: 0" in summary
+
+            app._select_attack_graph_node(source_id)
+            node_details = str(app.query_one("#attack-graph-details", Static).render())
+            assert "Observations: 2" in node_details
+            assert "Incident relationships: 1" in node_details
+            assert app.query_one("#attack-graph-evidence-table", DataTable).row_count == 2
 
             app._select_attack_graph_edge(relationship_id)
             edge_details = str(app.query_one("#attack-graph-details", Static).render())
