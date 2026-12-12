@@ -2890,7 +2890,7 @@ def run_interactive_workspace(
                     "Press Enter to return to the catalog"
                     + (" or E to prepare a task: " if can_prepare_task else ": ")
                 ).strip().casefold()
-                if detail_action == "e" and can_prepare_task:
+                if detail_action == "e" and item.tool_id == "nmap" and can_prepare_task:
                     if active_engagement is None:
                         write("Select an active Engagement before preparing an execution task.")
                         return
