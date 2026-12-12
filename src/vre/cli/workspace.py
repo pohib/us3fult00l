@@ -2829,6 +2829,40 @@ def run_interactive_workspace(
             write("Choose one of the displayed Timeline actions.")
 
     def browse_tools() -> None:
+        async def inspect_tool_availability(tool_id: str) -> None:
+            adapters = {
+                "nmap": ("vre.tools.nmap", "NmapAdapter"),
+                "subfinder": ("vre.tools.subfinder", "SubfinderAdapter"),
+                "httpx": ("vre.tools.httpx", "HttpxAdapter"),
+                "dnsx": ("vre.tools.dnsx", "DnsxAdapter"),
+            }
+            adapter_spec = adapters.get(tool_id)
+            if adapter_spec is None:
+                write("This catalog entry has no executable availability probe.")
+                return
+            try:
+                import importlib
+
+                module = importlib.import_module(adapter_spec[0])
+                adapter_type = getattr(module, adapter_spec[1])
+                availability = await adapter_type().detect()
+            except Exception as exc:
+                write(
+                    f"Availability check failed: {type(exc).__name__}: {exc}"
+                )
+                return
+            state = "AVAILABLE" if availability.available else "MISSING"
+            write(f"Local tool status: {state}")
+            if availability.version:
+                write(f"Version: {availability.version}")
+            if availability.executable_path:
+                write(f"Executable: {availability.executable_path}")
+            if availability.version_supported is False:
+                write("Compatibility: detected version is below the supported minimum.")
+            elif availability.version_supported is None and availability.available:
+                write("Compatibility: version requirement could not be verified.")
+            write(f"Details: {availability.reason}")
+
         while True:
             write("\nTOOL CATALOG")
             query = read(
@@ -2886,10 +2920,24 @@ def run_interactive_workspace(
                 )
                 if can_prepare_task:
                     write(f"  E. Prepare a {item.display_name} execution task")
+                can_check_availability = item.tool_id in {
+                    "nmap", "subfinder", "httpx", "dnsx"
+                } and item.execution_adapter
+                if can_check_availability:
+                    write("  C. Check local installation and version")
+                actions = []
+                if can_prepare_task:
+                    actions.append("E to prepare a task")
+                if can_check_availability:
+                    actions.append("C to check local availability")
                 detail_action = read(
                     "Press Enter to return to the catalog"
-                    + (" or E to prepare a task: " if can_prepare_task else ": ")
+                    + (f" or {' / '.join(actions)}: " if actions else ": ")
                 ).strip().casefold()
+                if detail_action == "c" and can_check_availability:
+                    asyncio.run(inspect_tool_availability(item.tool_id))
+                    read("Press Enter to return to the catalog: ")
+                    continue
                 if detail_action == "e" and item.tool_id == "nmap" and can_prepare_task:
                     if active_engagement is None:
                         write("Select an active Engagement before preparing an execution task.")
