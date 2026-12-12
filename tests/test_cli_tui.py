@@ -3609,6 +3609,7 @@ def test_textual_attack_graph_projects_nodes_edges_paths_and_evidence_blockers()
 
         from vre.core.assets import AssetRecord, AssetRelationshipRecord
         from vre.core.attack_paths import AttackPathClaim, evaluate_attack_path
+        from vre.core.evidence import EvidenceRecord
 
         engagement_id = str(uuid4())
         project_id = str(uuid4())
@@ -3650,7 +3651,23 @@ def test_textual_attack_graph_projects_nodes_edges_paths_and_evidence_blockers()
             created_at=now,
             created_by="test",
         )
-        evaluation = evaluate_attack_path(claim, [relationship], [])
+        evidence = EvidenceRecord(
+            engagement_id=engagement_id,
+            subject_kind="relationship",
+            subject_id=relationship_id,
+            evidence_kind="observation",
+            outcome="observed",
+            source="httpx",
+            observed_at=now,
+            recorded_at=now,
+            actor="test",
+            context={
+                "relationship_id": relationship_id,
+                "source_asset_id": source_id,
+                "target_asset_id": target_id,
+            },
+        )
+        evaluation = evaluate_attack_path(claim, [relationship], [evidence])
         app = OperatorWorkspaceApp(
             context_service=_ContextService(),
             project_loader=lambda: [],
@@ -3661,7 +3678,9 @@ def test_textual_attack_graph_projects_nodes_edges_paths_and_evidence_blockers()
             relationship_loader=lambda _engagement_id: [relationship],
             attack_path_claim_loader=lambda _engagement_id: [claim],
             attack_path_evaluator=lambda _engagement_id, _claim_id: evaluation,
-            evidence_record_loader=lambda _engagement_id, **_filters: [],
+            evidence_record_loader=lambda _engagement_id, **filters: (
+                [evidence] if filters.get("subject_kind") == "relationship" else []
+            ),
         )
         async with app.run_test(size=(160, 70)):
             app._select_project("project-1")
@@ -3680,11 +3699,14 @@ def test_textual_attack_graph_projects_nodes_edges_paths_and_evidence_blockers()
             edge_details = str(app.query_one("#attack-graph-details", Static).render())
             assert "State: observed" in edge_details
             assert "httpx:task-1" in edge_details
+            assert app.query_one("#attack-graph-evidence-table", DataTable).row_count == 1
 
             app._select_attack_graph_path(claim.claim_id)
             path_details = str(app.query_one("#attack-graph-details", Static).render())
             assert "State: hypothesized" in path_details
             assert "Impact state: missing" in path_details
+            assert str(evidence.record_id) in path_details
+            assert app.query_one("#attack-graph-evidence-table", DataTable).row_count == 1
 
     asyncio.run(scenario())
 

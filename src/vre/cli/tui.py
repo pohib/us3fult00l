@@ -1870,6 +1870,7 @@ class OperatorWorkspaceApp(App[None]):
         self._attack_graph_projection = None
         self._attack_graph_edges_by_id: dict[str, Any] = {}
         self._attack_graph_paths_by_id: dict[str, Any] = {}
+        self._attack_graph_evidence_by_id: dict[str, Any] = {}
         self._attack_path_relationships_by_id: dict[str, Any] = {}
         self._attack_path_assets_by_id: dict[str, Any] = {}
         self._attack_path_draft_relationships: list[Any] = []
@@ -3015,6 +3016,12 @@ class OperatorWorkspaceApp(App[None]):
                     yield Label(self._tr("Path claims"), id="attack-graph-paths-title",
                         classes="section-title")
                     yield DataTable(id="attack-graph-paths-table", cursor_type="row")
+                    yield Label(
+                        self._tr("Evidence records"),
+                        id="attack-graph-evidence-title",
+                        classes="section-title",
+                    )
+                    yield DataTable(id="attack-graph-evidence-table")
                     yield Static(
                         self._tr("Select an edge or path to inspect its evidence state."),
                         id="attack-graph-details",
@@ -3612,6 +3619,10 @@ class OperatorWorkspaceApp(App[None]):
         )
         self.query_one("#attack-graph-paths-table", DataTable).add_columns(
             "Source", "Terminal", "Impact objective", "State"
+        )
+        self.query_one("#attack-graph-evidence-table", DataTable).add_columns(
+            "Subject", "Kind", "Outcome", "Source", "Recorded", "Actor",
+            "Task", "Artifact", "SHA-256",
         )
         self.query_one("#attack-path-evidence-table", DataTable).add_columns(
             "Subject", "Kind", "Outcome", "Source", "Recorded", "Actor",
@@ -7507,14 +7518,16 @@ class OperatorWorkspaceApp(App[None]):
         nodes_table = self.query_one("#attack-graph-nodes-table", DataTable)
         edges_table = self.query_one("#attack-graph-edges-table", DataTable)
         paths_table = self.query_one("#attack-graph-paths-table", DataTable)
+        evidence_table = self.query_one("#attack-graph-evidence-table", DataTable)
         details = self.query_one("#attack-graph-details", Static)
-        for table in (nodes_table, edges_table, paths_table):
+        for table in (nodes_table, edges_table, paths_table, evidence_table):
             table.clear()
         engagement_id = self._require_active_engagement()
         if engagement_id is None:
             self._attack_graph_projection = None
             self._attack_graph_edges_by_id = {}
             self._attack_graph_paths_by_id = {}
+            self._attack_graph_evidence_by_id = {}
             self.query_one("#attack-graph-summary", Static).update(
                 self._tr("No active Engagement is selected.")
             )
@@ -7534,6 +7547,16 @@ class OperatorWorkspaceApp(App[None]):
                     limit=None,
                 )
             ]
+            evidence_records.extend(
+                record
+                for claim in claims
+                for record in self.evidence_record_loader(
+                    engagement_id,
+                    subject_kind="path_claim",
+                    subject_id=str(claim.claim_id),
+                    limit=None,
+                )
+            )
             evaluations = [
                 self.attack_path_evaluator(
                     engagement_id, str(claim.claim_id)
@@ -7552,6 +7575,7 @@ class OperatorWorkspaceApp(App[None]):
             self._attack_graph_projection = None
             self._attack_graph_edges_by_id = {}
             self._attack_graph_paths_by_id = {}
+            self._attack_graph_evidence_by_id = {}
             self.query_one("#attack-graph-summary", Static).update(
                 f"{self._tr('Attack Graph could not be refreshed')}: {exc}"
             )
@@ -7564,6 +7588,9 @@ class OperatorWorkspaceApp(App[None]):
         }
         self._attack_graph_paths_by_id = {
             item.claim.claim_id: item for item in projection.paths
+        }
+        self._attack_graph_evidence_by_id = {
+            item.record_id: item for item in evidence_records
         }
         self._render_attack_graph_projection()
         self._set_notice(self._tr("Attack Graph refreshed."))
@@ -7696,6 +7723,7 @@ class OperatorWorkspaceApp(App[None]):
         ]
         lines.extend(f"Blocker: {item}" for item in edge.blockers)
         self.query_one("#attack-graph-details", Static).update("\n".join(lines))
+        self._show_attack_graph_evidence(edge.evidence_ids)
 
     def _select_attack_graph_path(self, claim_id: str) -> None:
         path = self._attack_graph_paths_by_id.get(claim_id)
@@ -7714,8 +7742,38 @@ class OperatorWorkspaceApp(App[None]):
                 f"{', '.join(edge.evidence_ids) or 'none'}"
             )
             lines.extend(f"  Blocker: {item}" for item in edge.blockers)
+        lines.append(
+            f"Impact evidence: {', '.join(evaluation.impact_evidence_ids) or 'none'}"
+        )
         lines.extend(f"Blocker: {item}" for item in evaluation.blockers)
         self.query_one("#attack-graph-details", Static).update("\n".join(lines))
+        evidence_ids = list(evaluation.impact_evidence_ids)
+        evidence_ids.extend(
+            record_id
+            for edge in evaluation.edges
+            for record_id in edge.evidence_ids
+        )
+        self._show_attack_graph_evidence(evidence_ids)
+
+    def _show_attack_graph_evidence(self, evidence_ids: Sequence[str]) -> None:
+        table = self.query_one("#attack-graph-evidence-table", DataTable)
+        table.clear()
+        for record_id in dict.fromkeys(evidence_ids):
+            record = self._attack_graph_evidence_by_id.get(record_id)
+            if record is None:
+                continue
+            table.add_row(
+                f"{record.subject_kind}:{record.subject_id}",
+                record.evidence_kind,
+                record.outcome,
+                record.source,
+                str(record.recorded_at),
+                record.actor,
+                str(record.task_id or "—"),
+                str(record.artifact_id or "—"),
+                str(record.artifact_sha256 or "—"),
+                key=record.record_id,
+            )
 
     def _refresh_assets(self) -> None:
         table = self.query_one("#asset-table", DataTable)

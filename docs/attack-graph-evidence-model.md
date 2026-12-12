@@ -93,3 +93,6 @@ The schema and storage APIs are covered by PostgreSQL migration upgrade/downgrad
 ## Textual Attack Graph workspace
 
 The TUI exposes a dedicated, read-only Attack Graph workspace for the active Engagement. It projects the same deterministic core read model used by the API: engagement assets, relationships, persisted path claims, per-relationship evidence histories, and evaluator results. Operators can inspect node inventory, relationship evidence state, path state, terminal impact state, evidence IDs, and blockers. The workspace does not infer reachability from inventory edges and does not promote a path to confirmed without validated evidence for every transition and terminal impact.
+
+
+The TUI also loads complete per-subject histories for both relationship and path-claim evidence. Selecting a graph edge shows its evidence records in a structured provenance table; selecting a path shows evidence for each transition and any terminal-impact evidence, alongside evaluator blockers. The evidence table is a read-only projection of append-only records and does not create or alter evidence.
