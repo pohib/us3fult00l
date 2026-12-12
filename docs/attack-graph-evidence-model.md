@@ -110,8 +110,3 @@ The graph loaders request evidence in three subject-kind batches (asset, relatio
 ### Evaluation cost and history isolation
 
 The evaluator builds one engagement-scoped index keyed by subject kind and subject ID before traversing a claim. This avoids rescanning the entire append-only evidence history for every relationship in a path. Unrelated assets, findings, relationships, and other path claims cannot affect a subject's result. The path length remains bounded independently by MAX_ATTACK_PATH_RELATIONSHIPS; evidence history size is not artificially truncated, because dropping older records could hide supersession forks or stale contradictory records.
-
-
-### Engagement report integration
-
-The read-only engagement report composes immutable scan-report snapshots, canonical finding and recommendation lifecycle records, and the current evidence-derived Attack Graph. It groups edges by observed/validated/contradicted/inconclusive state and path claims by hypothesized/partially-confirmed/confirmed/rejected/inconclusive evaluator state. Each path retains per-edge evidence IDs, terminal-impact evidence IDs, and blockers. Finding-subject Evidence Records are included separately. The report never edits source report snapshots or upgrades a finding/path state. API: `GET /v1/engagements/{engagement_id}/report`; CLI: `aptt engagements report --engagement-id ...`.

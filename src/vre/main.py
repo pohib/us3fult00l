@@ -390,11 +390,6 @@ def _build_parser() -> argparse.ArgumentParser:
 
     engagements = subparsers.add_parser("engagements", help="Manage assessment engagements.")
     engagement_sub = engagements.add_subparsers(dest="engagement_action")
-    engagement_report = engagement_sub.add_parser(
-        "report", help="Build a read-only evidence-linked report for an engagement."
-    )
-    engagement_report.add_argument("--engagement-id", required=True)
-    engagement_report.add_argument("--graph-limit", type=int, default=1000)
     engagement_create = engagement_sub.add_parser("create", help="Create an engagement.")
     engagement_create.add_argument("--project-id", required=True)
     engagement_create.add_argument("--name", required=True)
@@ -2125,40 +2120,6 @@ def run(argv: Sequence[str] | None = None) -> None:
                 ],
                 ensure_ascii=False, indent=2,
             ))
-        elif args.engagement_action == "report":
-            from vre.core.engagement_report import build_engagement_report
-            from vre.storage import (
-                get_engagement_attack_graph_projection,
-                get_engagement_findings,
-                get_engagement_recommendations,
-                list_engagement_evidence_records,
-            )
-            try:
-                engagement = get_engagement(args.engagement_id)
-                if engagement is None:
-                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
-                if not 1 <= args.graph_limit <= 1000:
-                    raise ValueError("Engagement report graph limit must be 1..1000.")
-                scan_reports = [
-                    report for item in list_reports(200, args.engagement_id)
-                    if (report := get_report(int(item["id"]))) is not None
-                ]
-                report = build_engagement_report(
-                    engagement,
-                    scan_reports=scan_reports,
-                    findings=get_engagement_findings(args.engagement_id),
-                    recommendations=get_engagement_recommendations(args.engagement_id),
-                    graph=get_engagement_attack_graph_projection(
-                        args.engagement_id, limit=args.graph_limit
-                    ),
-                    finding_evidence=list_engagement_evidence_records(
-                        args.engagement_id, subject_kind="finding", limit=None
-                    ),
-                )
-            except ValueError as exc:
-                print(f"aptt engagements report: {exc}", file=sys.stderr)
-                raise SystemExit(2) from exc
-            print(json.dumps(report, ensure_ascii=False, indent=2))
         elif args.engagement_action == "show":
             engagement = get_engagement(args.engagement_id)
             if engagement is None:

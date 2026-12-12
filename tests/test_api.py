@@ -4447,37 +4447,3 @@ def test_attack_graph_api_projects_engagement_scoped_evidence_state() -> None:
     assert client.get(
         f"/v1/engagements/{'0' * 36}/attack-graph"
     ).status_code == 404
-
-
-
-def test_engagement_report_api_composes_read_only_graph_and_report_history() -> None:
-    from vre.storage import create_project
-
-    project = create_project("API engagement report")
-    created = client.post(
-        f"/v1/projects/{project.project_id}/engagements",
-        json={"name": "Evidence-linked report"},
-    )
-    assert created.status_code == 200
-    engagement_id = created.json()["engagement_id"]
-
-    response = client.get(f"/v1/engagements/{engagement_id}/report")
-    assert response.status_code == 200
-    body = response.json()
-    assert body["report_type"] == "engagement_assessment"
-    assert body["engagement"]["engagement_id"] == engagement_id
-    assert body["summary"]["path_counts"] == {
-        "confirmed": 0, "partially_confirmed": 0, "hypothesized": 0,
-        "rejected": 0, "inconclusive": 0,
-    }
-    assert body["attack_graph"]["edges"] == {
-        "observed": [], "validated": [], "contradicted": [], "inconclusive": []
-    }
-    assert "Observed relationships are not validated transitions" in body["interpretation"]
-
-    invalid_limit = client.get(
-        f"/v1/engagements/{engagement_id}/report?graph_limit=0"
-    )
-    assert invalid_limit.status_code == 422
-    missing = client.get(f"/v1/engagements/{'0' * 36}/report")
-    assert missing.status_code == 404
