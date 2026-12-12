@@ -4322,19 +4322,55 @@ def test_attack_path_claim_and_evidence_api_surfaces_are_engagement_scoped() -> 
 
 
 def test_attack_graph_api_projects_engagement_scoped_evidence_state() -> None:
-    from fastapi.testclient import TestClient
-    from vre.api.app import app
-    from vre.storage import add_asset_observation, add_asset_relationship, create_engagement, create_project
+    from vre.storage import (
+        add_asset_observation,
+        add_asset_relationship,
+        create_engagement,
+        create_project,
+    )
 
     project = create_project("API Attack Graph projection")
     engagement = create_engagement(project.project_id, "Graph assessment")
     foreign = create_engagement(project.project_id, "Foreign graph assessment")
-    source, _ = add_asset_observation(engagement.engagement_id, "hostname", "graph.example.test", source="api-test", source_ref="graph:source")
-    target, _ = add_asset_observation(engagement.engagement_id, "ip_address", "192.0.2.240", source="api-test", source_ref="graph:target")
-    relationship = add_asset_relationship(engagement.engagement_id, source.asset_id, target.asset_id, "resolves_to", source="dnsx", source_ref="graph:dns", confidence="unverified")
-    foreign_source, _ = add_asset_observation(foreign.engagement_id, "hostname", "foreign.example.test", source="api-test", source_ref="graph:foreign")
-    add_asset_relationship(foreign.engagement_id, foreign_source.asset_id, target.asset_id, "depends_on", source="api-test", source_ref="graph:foreign-edge")
-    client = TestClient(app)
+    source, _ = add_asset_observation(
+        engagement.engagement_id,
+        "hostname",
+        "graph.example.test",
+        source="api-test",
+        source_ref="graph:source",
+    )
+    target, _ = add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.240",
+        source="api-test",
+        source_ref="graph:target",
+    )
+    relationship = add_asset_relationship(
+        engagement.engagement_id,
+        source.asset_id,
+        target.asset_id,
+        "resolves_to",
+        source="dnsx",
+        source_ref="graph:dns",
+        confidence="unverified",
+    )
+    foreign_source, _ = add_asset_observation(
+        foreign.engagement_id,
+        "hostname",
+        "foreign.example.test",
+        source="api-test",
+        source_ref="graph:foreign",
+    )
+    add_asset_relationship(
+        foreign.engagement_id,
+        foreign_source.asset_id,
+        target.asset_id,
+        "depends_on",
+        source="api-test",
+        source_ref="graph:foreign-edge",
+    )
+
     claim_response = client.post(
         f"/v1/engagements/{engagement.engagement_id}/attack-path-claims",
         json={
@@ -4345,7 +4381,9 @@ def test_attack_graph_api_projects_engagement_scoped_evidence_state() -> None:
         },
     )
     assert claim_response.status_code == 200
-    response = client.get(f"/v1/engagements/{engagement.engagement_id}/attack-graph")
+    response = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/attack-graph"
+    )
     assert response.status_code == 200
     graph = response.json()
     assert graph["counts"]["nodes"] == 2
@@ -4356,5 +4394,10 @@ def test_attack_graph_api_projects_engagement_scoped_evidence_state() -> None:
     assert graph["counts"]["paths"] == 1
     assert graph["paths"][0]["evaluation"]["state"] == "hypothesized"
     assert graph["paths"][0]["claim"]["claim_id"] == claim_response.json()["claim_id"]
-    assert client.get(f"/v1/engagements/{engagement.engagement_id}/attack-graph", params={"limit": 0}).status_code == 422
-    assert client.get(f"/v1/engagements/{'0' * 36}/attack-graph").status_code == 404
+    assert client.get(
+        f"/v1/engagements/{engagement.engagement_id}/attack-graph",
+        params={"limit": 0},
+    ).status_code == 422
+    assert client.get(
+        f"/v1/engagements/{'0' * 36}/attack-graph"
+    ).status_code == 404
