@@ -1691,7 +1691,7 @@ def engagement_attack_graph_endpoint(engagement_id: str, limit: int = 500) -> di
     relationships = list_asset_relationships(engagement_id)
     claims = list_engagement_attack_path_claims(engagement_id, limit=limit)
     evidence = list_engagement_evidence_records(engagement_id, limit=2000)
-    evaluations = [evaluate_engagement_attack_path(engagement_id, claim.claim_id) for claim in claims]
+    evaluations = [\n        evaluate_engagement_attack_path(engagement_id, claim.claim_id)\n        for claim in claims\n    ]
     return build_attack_graph_projection(
         engagement_id, assets=assets, relationships=relationships,
         evidence_records=evidence, claims=claims, evaluations=evaluations,
