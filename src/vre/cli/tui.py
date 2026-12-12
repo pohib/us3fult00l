@@ -86,6 +86,8 @@ _RU = {
     "Limit": "Лимит",
     "Truncated": "Усечено",
     "Not assessed": "Не оценено",
+    "yes": "Да",
+    "no": "Нет",
     "complete": "полный",
     "truncated": "ограничен лимитом",
     "not_assessed": "не оценено",
@@ -5222,8 +5224,8 @@ class OperatorWorkspaceApp(App[None]):
             )
             truncated = section.get("truncated")
             truncated_display = (
-                self._tr("Yes") if truncated is True
-                else self._tr("No") if truncated is False
+                self._tr("yes") if truncated is True
+                else self._tr("no") if truncated is False
                 else self._tr("Not assessed")
             )
             lines.append(
