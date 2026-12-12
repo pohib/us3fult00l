@@ -7,11 +7,11 @@ bare `aptt` launches this native terminal application.
 import asyncio
 import importlib
 import json
-from uuid import uuid4
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from textual.app import App, ComposeResult, ScreenStackError
 from textual.containers import Horizontal, Vertical
