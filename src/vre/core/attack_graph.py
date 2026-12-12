@@ -79,6 +79,13 @@ def build_attack_graph_projection(
             )
         )
 
+    evidence_by_subject: dict[tuple[str, str], list[EvidenceRecord]] = {}
+    for record in evidence_records:
+        if record.engagement_id == engagement_id:
+            evidence_by_subject.setdefault(
+                (record.subject_kind, record.subject_id), []
+            ).append(record)
+
     edges: list[AttackGraphEdge] = []
     for relationship in relationships:
         if (
@@ -88,7 +95,7 @@ def build_attack_graph_projection(
         ):
             continue
         state, evidence_ids, blockers = _active_subject_evidence(
-            evidence_records,
+            evidence_by_subject.get(("relationship", relationship.relationship_id), []),
             engagement_id=engagement_id,
             subject_kind="relationship",
             subject_id=relationship.relationship_id,

@@ -192,3 +192,57 @@ def test_validated_edge_does_not_confirm_terminal_impact():
     assert graph.edges[0].state == "validated"
     assert graph.paths[0].evaluation.state == "partially_confirmed"
     assert graph.counts["confirmed_paths"] == 0
+
+
+def test_graph_edge_evaluation_indexes_evidence_by_subject(monkeypatch):
+    import vre.core.attack_graph as attack_graph
+
+    engagement, source, target, relationship, claim = fixture()
+    now = datetime.now(UTC)
+    relevant = EvidenceRecord(
+        engagement_id=engagement,
+        subject_kind="relationship",
+        subject_id=relationship.relationship_id,
+        evidence_kind="observation",
+        outcome="observed",
+        source="nmap",
+        observed_at=now,
+        recorded_at=now,
+        actor="test",
+        context={"relationship_id": relationship.relationship_id},
+    )
+    unrelated = [
+        EvidenceRecord(
+            engagement_id=engagement,
+            subject_kind="asset",
+            subject_id=str(uuid4()),
+            evidence_kind="observation",
+            outcome="observed",
+            source="inventory",
+            observed_at=now,
+            recorded_at=now,
+            actor="test",
+            context={},
+        )
+        for _ in range(50)
+    ]
+    observed_record_counts = []
+    original = attack_graph._active_subject_evidence
+
+    def inspect_subject_records(records, **kwargs):
+        observed_record_counts.append(len(records))
+        return original(records, **kwargs)
+
+    monkeypatch.setattr(attack_graph, "_active_subject_evidence", inspect_subject_records)
+    evaluation = evaluate_attack_path(claim, [relationship], [])
+    graph = build_attack_graph_projection(
+        engagement,
+        assets=[{"asset": source}, {"asset": target}],
+        relationships=[relationship],
+        evidence_records=[*unrelated, relevant],
+        claims=[claim],
+        evaluations=[evaluation],
+    )
+
+    assert graph.edges[0].state == "observed"
+    assert observed_record_counts == [1]
