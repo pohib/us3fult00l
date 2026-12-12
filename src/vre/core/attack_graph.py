@@ -1,17 +1,30 @@
 """Evidence-derived, engagement-scoped Attack Graph read model."""
+
 from __future__ import annotations
+
 from typing import Literal
+
 from pydantic import BaseModel, Field
+
 from vre.core.assets import AssetRecord, AssetRelationshipRecord
-from vre.core.attack_paths import AttackPathClaim, AttackPathEvaluation, _active_subject_evidence
+from vre.core.attack_paths import (
+    AttackPathClaim,
+    AttackPathEvaluation,
+    _active_subject_evidence,
+)
 from vre.core.evidence import EvidenceRecord
+
 GraphEdgeState = Literal["observed", "validated", "contradicted", "inconclusive"]
+
+
 class AttackGraphNode(BaseModel):
     asset_id: str
     asset_type: str
     canonical_value: str
     display_name: str | None = None
     observation_count: int = 0
+
+
 class AttackGraphEdge(BaseModel):
     relationship_id: str
     source_asset_id: str
@@ -23,33 +36,114 @@ class AttackGraphEdge(BaseModel):
     state: GraphEdgeState
     evidence_ids: list[str] = Field(default_factory=list)
     blockers: list[str] = Field(default_factory=list)
+
+
 class AttackGraphPath(BaseModel):
     claim: AttackPathClaim
     evaluation: AttackPathEvaluation
+
+
 class AttackGraphProjection(BaseModel):
     engagement_id: str
     nodes: list[AttackGraphNode]
     edges: list[AttackGraphEdge]
     paths: list[AttackGraphPath]
     counts: dict[str, int]
-def build_attack_graph_projection(engagement_id: str, *, assets: list[dict[str, object]], relationships: list[AssetRelationshipRecord], evidence_records: list[EvidenceRecord], claims: list[AttackPathClaim], evaluations: list[AttackPathEvaluation]) -> AttackGraphProjection:
+
+
+def build_attack_graph_projection(
+    engagement_id: str,
+    *,
+    assets: list[dict[str, object]],
+    relationships: list[AssetRelationshipRecord],
+    evidence_records: list[EvidenceRecord],
+    claims: list[AttackPathClaim],
+    evaluations: list[AttackPathEvaluation],
+) -> AttackGraphProjection:
     """Build a deterministic projection without inferring reachability or impact."""
-    nodes, node_ids = [], set()
+    nodes: list[AttackGraphNode] = []
+    node_ids: set[str] = set()
     for item in assets:
         asset = item.get("asset")
         if not isinstance(asset, AssetRecord) or asset.asset_id in node_ids:
             continue
         node_ids.add(asset.asset_id)
-        nodes.append(AttackGraphNode(asset_id=asset.asset_id, asset_type=asset.asset_type, canonical_value=asset.canonical_value, display_name=asset.display_name, observation_count=int(item.get("observation_count", 0))))
-    edges = []
-    for rel in relationships:
-        if rel.engagement_id != engagement_id or rel.source_asset_id not in node_ids or rel.target_asset_id not in node_ids:
+        nodes.append(
+            AttackGraphNode(
+                asset_id=asset.asset_id,
+                asset_type=asset.asset_type,
+                canonical_value=asset.canonical_value,
+                display_name=asset.display_name,
+                observation_count=int(item.get("observation_count", 0)),
+            )
+        )
+
+    edges: list[AttackGraphEdge] = []
+    for relationship in relationships:
+        if (
+            relationship.engagement_id != engagement_id
+            or relationship.source_asset_id not in node_ids
+            or relationship.target_asset_id not in node_ids
+        ):
             continue
-        state, evidence_ids, blockers = _active_subject_evidence(evidence_records, engagement_id=engagement_id, subject_kind="relationship", subject_id=rel.relationship_id, expected_context={"relationship_id": rel.relationship_id, "source_asset_id": rel.source_asset_id, "target_asset_id": rel.target_asset_id})
+        state, evidence_ids, blockers = _active_subject_evidence(
+            evidence_records,
+            engagement_id=engagement_id,
+            subject_kind="relationship",
+            subject_id=relationship.relationship_id,
+            expected_context={
+                "relationship_id": relationship.relationship_id,
+                "source_asset_id": relationship.source_asset_id,
+                "target_asset_id": relationship.target_asset_id,
+            },
+        )
         if state == "missing":
             state = "observed"
-        edges.append(AttackGraphEdge(relationship_id=rel.relationship_id, source_asset_id=rel.source_asset_id, target_asset_id=rel.target_asset_id, relationship_type=rel.relationship_type, source=rel.source, source_ref=rel.source_ref, confidence=rel.confidence, state=state, evidence_ids=evidence_ids, blockers=blockers))
-    evaluation_by_id = {item.claim_id: item for item in evaluations if item.engagement_id == engagement_id}
-    paths = [AttackGraphPath(claim=item, evaluation=evaluation_by_id[item.claim_id]) for item in claims if item.engagement_id == engagement_id and item.claim_id in evaluation_by_id]
-    counts = {"nodes": len(nodes), "edges": len(edges), "paths": len(paths), "observed_edges": sum(x.state == "observed" for x in edges), "validated_edges": sum(x.state == "validated" for x in edges), "contradicted_edges": sum(x.state == "contradicted" for x in edges), "inconclusive_edges": sum(x.state == "inconclusive" for x in edges), "confirmed_paths": sum(x.evaluation.state == "confirmed" for x in paths), "hypothesized_paths": sum(x.evaluation.state == "hypothesized" for x in paths), "partially_confirmed_paths": sum(x.evaluation.state == "partially_confirmed" for x in paths), "rejected_paths": sum(x.evaluation.state == "rejected" for x in paths), "inconclusive_paths": sum(x.evaluation.state == "inconclusive" for x in paths)}
-    return AttackGraphProjection(engagement_id=engagement_id, nodes=nodes, edges=edges, paths=paths, counts=counts)
+        edges.append(
+            AttackGraphEdge(
+                relationship_id=relationship.relationship_id,
+                source_asset_id=relationship.source_asset_id,
+                target_asset_id=relationship.target_asset_id,
+                relationship_type=relationship.relationship_type,
+                source=relationship.source,
+                source_ref=relationship.source_ref,
+                confidence=relationship.confidence,
+                state=state,
+                evidence_ids=evidence_ids,
+                blockers=blockers,
+            )
+        )
+
+    evaluation_by_id = {
+        item.claim_id: item
+        for item in evaluations
+        if item.engagement_id == engagement_id
+    }
+    paths = [
+        AttackGraphPath(claim=item, evaluation=evaluation_by_id[item.claim_id])
+        for item in claims
+        if item.engagement_id == engagement_id and item.claim_id in evaluation_by_id
+    ]
+    counts = {
+        "nodes": len(nodes),
+        "edges": len(edges),
+        "paths": len(paths),
+        "observed_edges": sum(item.state == "observed" for item in edges),
+        "validated_edges": sum(item.state == "validated" for item in edges),
+        "contradicted_edges": sum(item.state == "contradicted" for item in edges),
+        "inconclusive_edges": sum(item.state == "inconclusive" for item in edges),
+        "confirmed_paths": sum(item.evaluation.state == "confirmed" for item in paths),
+        "hypothesized_paths": sum(item.evaluation.state == "hypothesized" for item in paths),
+        "partially_confirmed_paths": sum(
+            item.evaluation.state == "partially_confirmed" for item in paths
+        ),
+        "rejected_paths": sum(item.evaluation.state == "rejected" for item in paths),
+        "inconclusive_paths": sum(item.evaluation.state == "inconclusive" for item in paths),
+    }
+    return AttackGraphProjection(
+        engagement_id=engagement_id,
+        nodes=nodes,
+        edges=edges,
+        paths=paths,
+        counts=counts,
+    )
