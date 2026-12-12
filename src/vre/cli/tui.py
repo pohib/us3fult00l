@@ -85,8 +85,6 @@ _RU = {
     "Total": "Всего",
     "Limit": "Лимит",
     "Truncated": "Усечено",
-    "Yes": "Да",
-    "No": "Нет",
     "Not assessed": "Не оценено",
     "complete": "полный",
     "truncated": "ограничен лимитом",
