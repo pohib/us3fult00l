@@ -121,7 +121,7 @@ With the Compose CLI launcher, `/app/data` is mounted to the host app data direc
 - Expired leases are marked failed with an uncertain-outcome message. APTT does not automatically replay work whose external side effects may have occurred.
 - A graceful shutdown stops new claims and drains active tasks. If a Worker is killed abruptly outside container supervision, an Nmap child process may outlive its parent; expired-lease recovery records uncertainty but does not yet provide cross-platform PID/process-group recovery. Review the target and host before manually retrying.
 
-Worker actor IDs are currently caller-supplied audit labels, not authenticated user identities. Remote API security, authenticated operator identity, distributed priorities/dependencies, and adapters beyond Nmap, Subfinder, and HTTPX remain separate implementation work.
+Worker actor IDs are currently caller-supplied audit labels, not authenticated user identities. Remote API security, authenticated operator identity, distributed priorities/dependencies, and adapters beyond Nmap, Subfinder, dnsx, and HTTPX remain separate implementation work.
 
 
 ## Task retries
