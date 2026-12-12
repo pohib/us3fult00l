@@ -88,7 +88,7 @@ _RU = {
     "Nodes": "Узлы",
     "Edges": "Связи",
     "Path claims": "Утверждения о путях",
-    "Select an edge or path to inspect its evidence state.": (
+    "Select an asset, edge or path to inspect its evidence state.": (
         "Выберите связь или путь для просмотра состояния доказательств."
     ),
     "No active Engagement is selected.": "Активная кампания не выбрана.",
@@ -3023,7 +3023,7 @@ class OperatorWorkspaceApp(App[None]):
                     )
                     yield DataTable(id="attack-graph-evidence-table")
                     yield Static(
-                        self._tr("Select an edge or path to inspect its evidence state."),
+                        self._tr("Select an asset, edge or path to inspect its evidence state."),
                         id="attack-graph-details",
                         classes="view-panel",
                     )
@@ -7694,7 +7694,7 @@ class OperatorWorkspaceApp(App[None]):
             )
         )
         self.query_one("#attack-graph-details", Static).update(
-            self._tr("Select an edge or path to inspect its evidence state.")
+            self._tr("Select an asset, edge or path to inspect its evidence state.")
         )
 
     def _apply_attack_graph_filters(self) -> None:
@@ -7715,6 +7715,10 @@ class OperatorWorkspaceApp(App[None]):
             edge for edge in projection.edges
             if asset_id in (edge.source_asset_id, edge.target_asset_id)
         ]
+        labels = {
+            item.asset_id: f"{item.asset_type}: {item.canonical_value}"
+            for item in projection.nodes
+        }
         lines = [
             f"Asset: {node.asset_type} · {node.canonical_value}",
             f"Observations: {node.observation_count}",
@@ -7723,10 +7727,11 @@ class OperatorWorkspaceApp(App[None]):
         for edge in incident_edges:
             lines.append(
                 f"{edge.relationship_type}: {edge.state} · "
-                f"{edge.source_asset_id} → {edge.target_asset_id}"
+                f"{labels.get(edge.source_asset_id, edge.source_asset_id)} → "
+                f"{labels.get(edge.target_asset_id, edge.target_asset_id)}"
             )
             lines.extend(f"  Blocker: {item}" for item in edge.blockers)
-        self.query_one("#attack-graph-details", Static).update("\\n".join(lines))
+        self.query_one("#attack-graph-details", Static).update("\n".join(lines))
         evidence_ids = [
             item.record_id
             for item in projection.evidence_records
