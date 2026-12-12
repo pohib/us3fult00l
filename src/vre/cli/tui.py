@@ -7,6 +7,7 @@ bare `aptt` launches this native terminal application.
 import asyncio
 import importlib
 import json
+from uuid import uuid4
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -227,6 +228,11 @@ _RU = {
     "cancelled": "Отменена",
     "blocked": "Заблокирована",
     "Worker": "Исполнитель",
+    "Run Worker once": "Запустить Worker один раз",
+    "Worker is processing one eligible Task…": "Worker выполняет одну подходящую задачу…",
+    "Worker completed one Task.": "Worker выполнил одну задачу.",
+    "Worker found no eligible queued Tasks.": "Worker не нашёл подходящих задач в очереди.",
+    "Worker execution failed": "Ошибка выполнения Worker",
     "Lease expires": "Аренда до",
     "Heartbeat": "Последний сигнал",
     "Error": "Ошибка",
@@ -1786,6 +1792,7 @@ class OperatorWorkspaceApp(App[None]):
         knowledge_base_factory: Callable[[], Any] | None = None,
         backup_creator: Callable[[str, str], Any] | None = None,
         backup_verifier: Callable[[str], Any] | None = None,
+        worker_once_runner: Callable[[str], Any] | None = None,
     ) -> None:
         super().__init__()
         from vre.application.assessment import import_scan_report, import_scan_report_file
@@ -2032,6 +2039,8 @@ class OperatorWorkspaceApp(App[None]):
         self.task_transition = transition_task_record
         self.task_events_loader = list_task_events
         self.task_artifacts_loader = list_task_artifacts
+        self.worker_once_runner = worker_once_runner or self._execute_worker_once
+        self._worker_run_active = False
         self.selected_task_id: str | None = None
         self.pending_operation_plan: dict[str, Any] | None = None
         self.pending_operation_request: dict[str, Any] = {}
@@ -3359,6 +3368,13 @@ class OperatorWorkspaceApp(App[None]):
                         )
                     yield Static("", id="tasks-detail")
                     yield Static("", id="tasks-result")
+                    with Horizontal(id="tasks-worker-toolbar"):
+                        yield Button(
+                            self._tr("Run Worker once"),
+                            id="tasks-worker-run-once",
+                            variant="primary",
+                        )
+                        yield Static("", id="tasks-worker-status")
                     with Horizontal():
                         yield Select(
                             [(self._tr("Approve"), "approve"),
@@ -5830,10 +5846,12 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#tasks-events", Static).update("")
             self.query_one("#tasks-artifacts", Static).update("")
             self.query_one("#tasks-apply", Button).disabled = True
+            self.query_one("#tasks-worker-run-once", Button).disabled = True
             return
         try:
             from vre.core.tasks import TaskStatus
 
+            self.query_one("#tasks-worker-run-once", Button).disabled = self._worker_run_active
             tasks = self.task_loader(engagement_id, limit=200)
             counts = {status.value: 0 for status in TaskStatus}
             for task in tasks:
@@ -5951,6 +5969,41 @@ class OperatorWorkspaceApp(App[None]):
             f"{item.get('created_at') or '—'} · {item.get('created_by') or '—'}"
             for item in artifacts
         ) or self._tr("No task artifacts."))
+
+    async def _execute_worker_once(self, engagement_id: str) -> bool:
+        """Run one bounded Worker cycle scoped to the selected Engagement."""
+        from vre.worker import TaskWorker, WorkerConfig
+
+        worker = TaskWorker(WorkerConfig(worker_id=f"aptt-tui-{uuid4().hex[:16]}"))
+        return await worker.run_once(engagement_id=engagement_id)
+
+    async def _run_worker_once(self) -> None:
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            self._set_notice(self._tr("Select an active Engagement to view its Tasks."))
+            return
+        self._worker_run_active = True
+        button = self.query_one("#tasks-worker-run-once", Button)
+        button.disabled = True
+        self.query_one("#tasks-worker-status", Static).update(
+            self._tr("Worker is processing one eligible Task…")
+        )
+        try:
+            processed = await self.worker_once_runner(engagement_id)
+            message = (
+                self._tr("Worker completed one Task.")
+                if processed else self._tr("Worker found no eligible queued Tasks.")
+            )
+            self.query_one("#tasks-worker-status", Static).update(message)
+            self._set_notice(message)
+            self._refresh_tasks()
+        except Exception as exc:
+            message = f"{self._tr('Worker execution failed')}: {exc}"
+            self.query_one("#tasks-worker-status", Static).update(message)
+            self._set_notice(message)
+        finally:
+            self._worker_run_active = False
+            button.disabled = self._active_engagement_id() is None
 
     def _apply_task_action(self) -> None:
         task_id = self.selected_task_id
@@ -6807,6 +6860,9 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_tasks()
         elif button_id == "tasks-refresh":
             self._refresh_tasks()
+        elif button_id == "tasks-worker-run-once":
+            if not self._worker_run_active:
+                asyncio.create_task(self._run_worker_once())
         elif button_id == "tasks-apply":
             self._apply_task_action()
         elif button_id == "planner-campaign-refresh":

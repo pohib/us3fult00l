@@ -2900,6 +2900,47 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
     asyncio.run(scenario())
 
 
+def test_textual_task_manager_can_run_one_worker_cycle_for_active_engagement() -> None:
+    async def scenario() -> None:
+        engagement = SimpleNamespace(
+            engagement_id="worker-engagement", name="Worker campaign", status="active"
+        )
+        project = SimpleNamespace(
+            project_id="worker-project", name="Worker project", status="active",
+            description="",
+        )
+        context = _ContextService(projects={"worker-project": project})
+        context.engagements["worker-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        calls = []
+
+        async def run_worker(engagement_id: str) -> bool:
+            calls.append(engagement_id)
+            return True
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            worker_once_runner=run_worker,
+        )
+        app.task_loader = lambda _engagement_id, *, limit: []
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-tasks")
+            await pilot.pause()
+            button = app.query_one("#tasks-worker-run-once", Button)
+            assert button.disabled is False
+            await pilot.click("#tasks-worker-run-once")
+            await pilot.pause()
+            await pilot.pause()
+            assert calls == ["worker-engagement"]
+            assert "Worker completed one Task." in str(
+                app.query_one("#tasks-worker-status", Static).render()
+            )
+            assert button.disabled is False
+
+    asyncio.run(scenario())
+
+
 def test_reports_history_compare_and_timeline_are_core_backed(tmp_path) -> None:
     async def scenario() -> None:
         engagement = SimpleNamespace(
