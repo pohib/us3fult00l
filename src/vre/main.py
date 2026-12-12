@@ -2129,8 +2129,6 @@ def run(argv: Sequence[str] | None = None) -> None:
             from vre.core.engagement_report import build_engagement_report
             from vre.storage import (
                 get_engagement_attack_graph_projection,
-                get_engagement_findings,
-                get_engagement_recommendations,
                 list_engagement_evidence_records,
             )
             try:
