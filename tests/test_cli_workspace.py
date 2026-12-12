@@ -2162,4 +2162,7 @@ def test_tool_catalog_checks_local_adapter_availability(monkeypatch) -> None:
     assert any("Local tool status: AVAILABLE" in line for line in output)
     assert any("Version: 7.99" in line for line in output)
     assert any("Executable: /usr/bin/nmap" in line for line in output)
-    assert any("Compatibility: version requirement could not be verified." in line for line in output)
+    assert any(
+        "Compatibility: version requirement could not be verified." in line
+        for line in output
+    )
