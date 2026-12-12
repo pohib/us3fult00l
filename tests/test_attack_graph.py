@@ -1,27 +1,137 @@
 """Tests for the evidence-derived Attack Graph read model."""
+
 from datetime import UTC, datetime
 from uuid import uuid4
+
 from vre.core.assets import AssetRecord, AssetRelationshipRecord
 from vre.core.attack_graph import build_attack_graph_projection
 from vre.core.attack_paths import AttackPathClaim, evaluate_attack_path
 from vre.core.evidence import EvidenceRecord
+
+
 def fixture():
-    now=datetime.now(UTC); engagement=str(uuid4()); project=str(uuid4()); source_id=str(uuid4()); target_id=str(uuid4()); rel_id=str(uuid4())
-    source=AssetRecord(asset_id=source_id,project_id=project,asset_type="host",canonical_value="app.internal")
-    target=AssetRecord(asset_id=target_id,project_id=project,asset_type="ip_address",canonical_value="192.0.2.10")
-    rel=AssetRelationshipRecord(relationship_id=rel_id,engagement_id=engagement,source_asset_id=source_id,target_asset_id=target_id,relationship_type="depends_on",source="inventory",source_ref="edge:1",confidence="unverified",created_at=now,created_by="test")
-    claim=AttackPathClaim(claim_id=str(uuid4()),engagement_id=engagement,source_asset_id=source_id,terminal_asset_id=target_id,relationship_ids=(rel_id,),impact_objective="Read protected records.",created_at=now,created_by="test")
-    return engagement,source,target,rel,claim
+    now = datetime.now(UTC)
+    engagement = str(uuid4())
+    project = str(uuid4())
+    source_id = str(uuid4())
+    target_id = str(uuid4())
+    relationship_id = str(uuid4())
+    source = AssetRecord(
+        asset_id=source_id,
+        project_id=project,
+        asset_type="host",
+        canonical_value="app.internal",
+    )
+    target = AssetRecord(
+        asset_id=target_id,
+        project_id=project,
+        asset_type="ip_address",
+        canonical_value="192.0.2.10",
+    )
+    relationship = AssetRelationshipRecord(
+        relationship_id=relationship_id,
+        engagement_id=engagement,
+        source_asset_id=source_id,
+        target_asset_id=target_id,
+        relationship_type="depends_on",
+        source="inventory",
+        source_ref="edge:1",
+        confidence="unverified",
+        created_at=now,
+        created_by="test",
+    )
+    claim = AttackPathClaim(
+        claim_id=str(uuid4()),
+        engagement_id=engagement,
+        source_asset_id=source_id,
+        terminal_asset_id=target_id,
+        relationship_ids=(relationship_id,),
+        impact_objective="Read protected records.",
+        created_at=now,
+        created_by="test",
+    )
+    return engagement, source, target, relationship, claim
+
+
 def test_inventory_edge_is_observed_and_path_remains_hypothesized():
-    engagement,source,target,rel,claim=fixture(); evaluation=evaluate_attack_path(claim,[rel],[])
-    graph=build_attack_graph_projection(engagement,assets=[{"asset":source},{"asset":target}],relationships=[rel],evidence_records=[],claims=[claim],evaluations=[evaluation])
-    assert graph.edges[0].state=="observed" and graph.paths[0].evaluation.state=="hypothesized" and graph.counts["confirmed_paths"]==0
+    engagement, source, target, relationship, claim = fixture()
+    evaluation = evaluate_attack_path(claim, [relationship], [])
+    graph = build_attack_graph_projection(
+        engagement,
+        assets=[{"asset": source}, {"asset": target}],
+        relationships=[relationship],
+        evidence_records=[],
+        claims=[claim],
+        evaluations=[evaluation],
+    )
+
+    assert graph.edges[0].state == "observed"
+    assert graph.paths[0].evaluation.state == "hypothesized"
+    assert graph.counts["confirmed_paths"] == 0
+
+
 def test_graph_excludes_foreign_and_orphan_relationships():
-    engagement,source,target,rel,claim=fixture(); foreign=rel.model_copy(update={"relationship_id":str(uuid4()),"engagement_id":str(uuid4())}); orphan=rel.model_copy(update={"relationship_id":str(uuid4()),"target_asset_id":str(uuid4())})
-    evaluation=evaluate_attack_path(claim,[rel],[]); graph=build_attack_graph_projection(engagement,assets=[{"asset":source},{"asset":target}],relationships=[rel,foreign,orphan],evidence_records=[],claims=[claim],evaluations=[evaluation])
-    assert [x.relationship_id for x in graph.edges]==[rel.relationship_id]
+    engagement, source, target, relationship, claim = fixture()
+    foreign = relationship.model_copy(
+        update={
+            "relationship_id": str(uuid4()),
+            "engagement_id": str(uuid4()),
+        }
+    )
+    orphan = relationship.model_copy(
+        update={
+            "relationship_id": str(uuid4()),
+            "target_asset_id": str(uuid4()),
+        }
+    )
+    evaluation = evaluate_attack_path(claim, [relationship], [])
+    graph = build_attack_graph_projection(
+        engagement,
+        assets=[{"asset": source}, {"asset": target}],
+        relationships=[relationship, foreign, orphan],
+        evidence_records=[],
+        claims=[claim],
+        evaluations=[evaluation],
+    )
+
+    assert [item.relationship_id for item in graph.edges] == [
+        relationship.relationship_id
+    ]
+
+
 def test_validated_edge_does_not_confirm_terminal_impact():
-    engagement,source,target,rel,claim=fixture(); now=datetime.now(UTC)
-    evidence=EvidenceRecord(engagement_id=engagement,subject_kind="relationship",subject_id=rel.relationship_id,evidence_kind="validation",outcome="validated",source="manual",task_id=str(uuid4()),artifact_id=str(uuid4()),artifact_sha256="a"*64,artifact_size_bytes=12,observed_at=now,recorded_at=now,actor="test",context={"relationship_id":rel.relationship_id,"source_asset_id":source.asset_id,"target_asset_id":target.asset_id})
-    evaluation=evaluate_attack_path(claim,[rel],[evidence]); graph=build_attack_graph_projection(engagement,assets=[{"asset":source},{"asset":target}],relationships=[rel],evidence_records=[evidence],claims=[claim],evaluations=[evaluation])
-    assert graph.edges[0].state=="validated" and graph.paths[0].evaluation.state=="partially_confirmed" and graph.counts["confirmed_paths"]==0
+    engagement, source, target, relationship, claim = fixture()
+    now = datetime.now(UTC)
+    evidence = EvidenceRecord(
+        engagement_id=engagement,
+        subject_kind="relationship",
+        subject_id=relationship.relationship_id,
+        evidence_kind="validation",
+        outcome="validated",
+        source="manual",
+        task_id=str(uuid4()),
+        artifact_id=str(uuid4()),
+        artifact_sha256="a" * 64,
+        artifact_size_bytes=12,
+        observed_at=now,
+        recorded_at=now,
+        actor="test",
+        context={
+            "relationship_id": relationship.relationship_id,
+            "source_asset_id": source.asset_id,
+            "target_asset_id": target.asset_id,
+        },
+    )
+    evaluation = evaluate_attack_path(claim, [relationship], [evidence])
+    graph = build_attack_graph_projection(
+        engagement,
+        assets=[{"asset": source}, {"asset": target}],
+        relationships=[relationship],
+        evidence_records=[evidence],
+        claims=[claim],
+        evaluations=[evaluation],
+    )
+
+    assert graph.edges[0].state == "validated"
+    assert graph.paths[0].evaluation.state == "partially_confirmed"
+    assert graph.counts["confirmed_paths"] == 0
