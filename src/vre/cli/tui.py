@@ -7541,34 +7541,13 @@ class OperatorWorkspaceApp(App[None]):
             claims = list(self.attack_path_claim_loader(engagement_id))
             evidence_records = [
                 record
-                for asset_item in asset_items
+                for subject_kind in ("asset", "relationship", "path_claim")
                 for record in self.evidence_record_loader(
                     engagement_id,
-                    subject_kind="asset",
-                    subject_id=str(asset_item["asset"].asset_id),
+                    subject_kind=subject_kind,
                     limit=None,
                 )
             ]
-            evidence_records.extend(
-                record
-                for relationship in relationships
-                for record in self.evidence_record_loader(
-                    engagement_id,
-                    subject_kind="relationship",
-                    subject_id=str(relationship.relationship_id),
-                    limit=None,
-                )
-            ]
-            evidence_records.extend(
-                record
-                for claim in claims
-                for record in self.evidence_record_loader(
-                    engagement_id,
-                    subject_kind="path_claim",
-                    subject_id=str(claim.claim_id),
-                    limit=None,
-                )
-            )
             evaluations = [
                 self.attack_path_evaluator(
                     engagement_id, str(claim.claim_id)

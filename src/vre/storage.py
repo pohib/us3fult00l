@@ -4751,14 +4751,17 @@ def list_engagement_evidence_records(
     subject_id: str | None = None,
     limit: int | None = 500,
 ) -> list[EvidenceRecord]:
-    """List append-only evidence history for one engagement or one exact subject."""
-    if (subject_kind is None) != (subject_id is None):
-        raise ValueError("Evidence subject kind and ID must be supplied together.")
+    """List append-only evidence history, optionally filtered by subject kind or ID."""
+    if subject_id is not None and subject_kind is None:
+        raise ValueError("Evidence subject ID requires a subject kind.")
     where = "engagement_id = ?"
     parameters: tuple[object, ...] = (engagement_id,)
-    if subject_kind is not None and subject_id is not None:
-        where += " AND subject_kind = ? AND subject_id = ?"
-        parameters += (subject_kind, subject_id)
+    if subject_kind is not None:
+        where += " AND subject_kind = ?"
+        parameters += (subject_kind,)
+    if subject_id is not None:
+        where += " AND subject_id = ?"
+        parameters += (subject_id,)
     query = f"""
         SELECT * FROM evidence_records
         WHERE {where}

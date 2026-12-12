@@ -2932,6 +2932,12 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
         subject_id=relationship.relationship_id,
     )
     assert [item.record_id for item in records] == [first.record_id, second.record_id]
+    assert [
+        item.record_id
+        for item in list_engagement_evidence_records(
+            engagement.engagement_id, subject_kind="relationship"
+        )
+    ] == [first.record_id, second.record_id]
     assert records[0].context["port"] == 443
     assert records[1].outcome == "inconclusive"
     assert list_engagement_evidence_records(other_engagement.engagement_id) == []

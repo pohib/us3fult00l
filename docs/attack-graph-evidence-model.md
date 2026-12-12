@@ -102,3 +102,6 @@ The Attack Graph API projection includes the immutable Evidence Records associat
 
 
 Selecting an Attack Graph node in the TUI now shows its observation count, incident relationships and their evidence states, plus asset-level and incident-edge Evidence Records. The API projection includes asset-subject evidence as well as relationship and path-claim histories, so node, edge and path provenance is available from one response.
+
+
+The graph loaders request evidence in three subject-kind batches (asset, relationship and path claim), rather than issuing one database query per graph element. Storage supports kind-only evidence filtering while retaining exact-subject filtering for evaluator and detail workflows. This keeps complete append-only histories without a per-node/per-edge query pattern.
