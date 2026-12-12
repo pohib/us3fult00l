@@ -1700,6 +1700,16 @@ def engagement_attack_graph_endpoint(engagement_id: str, limit: int = 500) -> di
             limit=None,
         )
     ]
+    evidence.extend(
+        record
+        for claim in claims
+        for record in list_engagement_evidence_records(
+            engagement_id,
+            subject_kind="path_claim",
+            subject_id=claim.claim_id,
+            limit=None,
+        )
+    )
     evaluations = [
         evaluate_engagement_attack_path(engagement_id, claim.claim_id)
         for claim in claims

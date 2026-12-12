@@ -99,6 +99,35 @@ def test_graph_excludes_foreign_and_orphan_relationships():
     ]
 
 
+def test_projection_includes_evidence_for_path_claims():
+    engagement, source, target, relationship, claim = fixture()
+    now = datetime.now(UTC)
+    evidence = EvidenceRecord(
+        engagement_id=engagement,
+        subject_kind="path_claim",
+        subject_id=claim.claim_id,
+        evidence_kind="observation",
+        outcome="observed",
+        source="manual",
+        observed_at=now,
+        recorded_at=now,
+        actor="test",
+        context={"note": "impact not yet validated"},
+    )
+    evaluation = evaluate_attack_path(claim, [relationship], [evidence])
+    graph = build_attack_graph_projection(
+        engagement,
+        assets=[{"asset": source}, {"asset": target}],
+        relationships=[relationship],
+        evidence_records=[evidence],
+        claims=[claim],
+        evaluations=[evaluation],
+    )
+
+    assert [item.record_id for item in graph.evidence_records] == [evidence.record_id]
+    assert graph.paths[0].evaluation.state == "hypothesized"
+
+
 def test_validated_edge_does_not_confirm_terminal_impact():
     engagement, source, target, relationship, claim = fixture()
     now = datetime.now(UTC)

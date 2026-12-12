@@ -48,6 +48,7 @@ class AttackGraphProjection(BaseModel):
     nodes: list[AttackGraphNode]
     edges: list[AttackGraphEdge]
     paths: list[AttackGraphPath]
+    evidence_records: list[EvidenceRecord]
     counts: dict[str, int]
 
 
@@ -124,6 +125,17 @@ def build_attack_graph_projection(
         for item in claims
         if item.engagement_id == engagement_id and item.claim_id in evaluation_by_id
     ]
+    evidence_subjects = {
+        ("relationship", item.relationship_id) for item in edges
+    } | {("path_claim", item.claim_id) for item in claims if item.engagement_id == engagement_id}
+    projected_evidence = sorted(
+        (
+            item for item in evidence_records
+            if item.engagement_id == engagement_id
+            and (item.subject_kind, item.subject_id) in evidence_subjects
+        ),
+        key=lambda item: (item.recorded_at, item.record_id),
+    )
     counts = {
         "nodes": len(nodes),
         "edges": len(edges),
@@ -145,5 +157,6 @@ def build_attack_graph_projection(
         nodes=nodes,
         edges=edges,
         paths=paths,
+        evidence_records=projected_evidence,
         counts=counts,
     )

@@ -4388,6 +4388,19 @@ def test_attack_graph_api_projects_engagement_scoped_evidence_state() -> None:
         },
     )
     assert claim_response.status_code == 200
+    evidence_response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/evidence-records",
+        json={
+            "subject_kind": "path_claim",
+            "subject_id": claim_response.json()["claim_id"],
+            "evidence_kind": "observation",
+            "outcome": "observed",
+            "source": "api-test",
+            "actor": "test",
+            "context": {"note": "impact is not validated"},
+        },
+    )
+    assert evidence_response.status_code == 200
     response = client.get(
         f"/v1/engagements/{engagement.engagement_id}/attack-graph"
     )
@@ -4401,6 +4414,10 @@ def test_attack_graph_api_projects_engagement_scoped_evidence_state() -> None:
     assert graph["counts"]["paths"] == 1
     assert graph["paths"][0]["evaluation"]["state"] == "hypothesized"
     assert graph["paths"][0]["claim"]["claim_id"] == claim_response.json()["claim_id"]
+    assert [item["record_id"] for item in graph["evidence_records"]] == [
+        evidence_response.json()["record_id"]
+    ]
+    assert graph["evidence_records"][0]["subject_kind"] == "path_claim"
     assert client.get(
         f"/v1/engagements/{engagement.engagement_id}/attack-graph",
         params={"limit": 0},

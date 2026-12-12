@@ -96,3 +96,6 @@ The TUI exposes a dedicated, read-only Attack Graph workspace for the active Eng
 
 
 The TUI also loads complete per-subject histories for both relationship and path-claim evidence. Selecting a graph edge shows its evidence records in a structured provenance table; selecting a path shows evidence for each transition and any terminal-impact evidence, alongside evaluator blockers. The evidence table is a read-only projection of append-only records and does not create or alter evidence.
+
+
+The Attack Graph API projection includes the immutable Evidence Records associated with its projected relationship edges and path claims. This lets API consumers resolve every evidence ID referenced by an edge or path evaluation without a second query. The projection preserves full subject histories and does not treat an observation as validation.
