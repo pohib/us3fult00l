@@ -4749,30 +4749,26 @@ def list_engagement_evidence_records(
     *,
     subject_kind: EvidenceSubjectKind | None = None,
     subject_id: str | None = None,
-    limit: int = 500,
+    limit: int | None = 500,
 ) -> list[EvidenceRecord]:
     """List append-only evidence history for one engagement or one exact subject."""
     if (subject_kind is None) != (subject_id is None):
         raise ValueError("Evidence subject kind and ID must be supplied together.")
-    bounded_limit = max(1, min(limit, 2000))
     where = "engagement_id = ?"
+    parameters: tuple[object, ...] = (engagement_id,)
     if subject_kind is not None and subject_id is not None:
         where += " AND subject_kind = ? AND subject_id = ?"
-        parameters: tuple[object, ...] = (
-            engagement_id, subject_kind, subject_id, bounded_limit
-        )
-    else:
-        parameters = (engagement_id, bounded_limit)
+        parameters += (subject_kind, subject_id)
+    query = f"""
+        SELECT * FROM evidence_records
+        WHERE {where}
+        ORDER BY recorded_at, record_id
+    """
+    if limit is not None:
+        query += " LIMIT ?"
+        parameters += (max(1, min(limit, 2000)),)
     with _connect() as connection:
-        rows = connection.execute(
-            f"""
-            SELECT * FROM evidence_records
-            WHERE {where}
-            ORDER BY recorded_at, record_id
-            LIMIT ?
-            """,
-            parameters,
-        ).fetchall()
+        rows = connection.execute(query, parameters).fetchall()
     return [
         EvidenceRecord(
             **{
