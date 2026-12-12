@@ -3852,6 +3852,19 @@ def test_tui_builds_and_exports_evidence_linked_engagement_report(tmp_path) -> N
                     "rejected": 0, "inconclusive": 0,
                 },
             },
+            "completeness": {
+                "status": "truncated",
+                "sections": {
+                    "scan_reports": {
+                        "included_count": 200, "total_count": 205,
+                        "limit": 200, "truncated": True,
+                    },
+                    "path_claims": {
+                        "included_count": 1000, "total_count": 1000,
+                        "limit": 1000, "truncated": False,
+                    },
+                },
+            },
             "attack_graph": {"finding_evidence_records": [{"record_id": "evidence-1"}]},
             "interpretation": "Observed relationships are not validated transitions.",
         }
@@ -3867,6 +3880,9 @@ def test_tui_builds_and_exports_evidence_linked_engagement_report(tmp_path) -> N
             assert "confirmed: 1" in rendered
             assert "hypothesized: 2" in rendered
             assert "observed: 2" in rendered
+            assert "Included 200 / Total 205" in rendered
+            assert "Included 1000 / Total 1000" in rendered
+            assert "Truncated: yes" in rendered
             assert app.query_one("#engagement-report-export", Button).disabled is False
             destination = tmp_path / "engagement-report.json"
             app.query_one("#engagement-report-export-path", Input).value = str(destination)

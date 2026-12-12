@@ -79,6 +79,18 @@ _RU = {
     "Build engagement report": "Собрать отчёт кампании",
     "Export engagement report": "Экспортировать отчёт кампании",
     "Engagement report": "Отчёт кампании",
+    "Report completeness": "Полнота отчёта",
+    "Scan reports": "Отчёты сканирования",
+    "Included": "Включено",
+    "Total": "Всего",
+    "Limit": "Лимит",
+    "Truncated": "Усечено",
+    "Yes": "Да",
+    "No": "Нет",
+    "Not assessed": "Не оценено",
+    "complete": "полный",
+    "truncated": "ограничен лимитом",
+    "not_assessed": "не оценено",
     "Search graph nodes, edges and paths": "Поиск по узлам, связям и путям графа",
     "All edge states": "Все состояния связей",
     "All path states": "Все состояния путей",
@@ -5170,6 +5182,9 @@ class OperatorWorkspaceApp(App[None]):
         summary = payload["summary"]
         path_counts = summary["path_counts"]
         edge_counts = summary["edge_counts"]
+        completeness = payload.get("completeness") or {}
+        completeness_sections = completeness.get("sections") or {}
+        completeness_status = completeness.get("status", "not_assessed")
         lines = [
             f"{self._tr('Engagement report')} · {payload['engagement'].get('name', engagement_id)}",
             f"{self._tr('Generated')}: {payload['generated_at']}",
@@ -5192,9 +5207,34 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Finding evidence records')}: "
             f"{len(payload['attack_graph']['finding_evidence_records'])}",
             f"{self._tr('Report completeness')}: "
-            f"{payload.get('completeness', {}).get('status', 'not_assessed')}",
+            f"{self._tr(str(completeness_status))}",
             payload["interpretation"],
         ]
+        for section_key, section_label in (
+            ("scan_reports", "Scan reports"),
+            ("path_claims", "Path claims"),
+        ):
+            section = completeness_sections.get(section_key)
+            if not isinstance(section, dict):
+                continue
+            total_count = section.get("total_count")
+            total_display = (
+                str(total_count) if total_count is not None
+                else self._tr("Not assessed")
+            )
+            truncated = section.get("truncated")
+            truncated_display = (
+                self._tr("Yes") if truncated is True
+                else self._tr("No") if truncated is False
+                else self._tr("Not assessed")
+            )
+            lines.append(
+                f"{self._tr(section_label)}: "
+                f"{self._tr('Included')} {section.get('included_count', 0)} / "
+                f"{self._tr('Total')} {total_display} · "
+                f"{self._tr('Limit')} {section.get('limit', '—')} · "
+                f"{self._tr('Truncated')}: {truncated_display}"
+            )
         if self.output_style == "detailed":
             import json
             lines.append(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
