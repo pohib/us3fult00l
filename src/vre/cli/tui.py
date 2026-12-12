@@ -1798,6 +1798,8 @@ class OperatorWorkspaceApp(App[None]):
             add_asset_relationship,
             append_evidence_record,
             create_attack_path_claim,
+            count_engagement_attack_path_claims,
+            count_engagement_reports,
             create_engagement,
             create_project,
             evaluate_engagement_attack_path,
@@ -1933,6 +1935,10 @@ class OperatorWorkspaceApp(App[None]):
                 finding_evidence=list_engagement_evidence_records(
                     engagement_id, subject_kind="finding", limit=None
                 ),
+                source_totals={
+                    "scan_reports": count_engagement_reports(engagement_id),
+                    "path_claims": count_engagement_attack_path_claims(engagement_id),
+                },
             )
 
         self.engagement_report_loader = engagement_report_loader or load_engagement_report
@@ -5185,6 +5191,8 @@ class OperatorWorkspaceApp(App[None]):
             ),
             f"{self._tr('Finding evidence records')}: "
             f"{len(payload['attack_graph']['finding_evidence_records'])}",
+            f"{self._tr('Report completeness')}: "
+            f"{payload.get('completeness', {}).get('status', 'not_assessed')}",
             payload["interpretation"],
         ]
         if self.output_style == "detailed":
