@@ -105,3 +105,8 @@ Selecting an Attack Graph node in the TUI now shows its observation count, incid
 
 
 The graph loaders request evidence in three subject-kind batches (asset, relationship and path claim), rather than issuing one database query per graph element. Storage supports kind-only evidence filtering while retaining exact-subject filtering for evaluator and detail workflows. This keeps complete append-only histories without a per-node/per-edge query pattern.
+
+
+### Evaluation cost and history isolation
+
+The evaluator builds one engagement-scoped index keyed by subject kind and subject ID before traversing a claim. This avoids rescanning the entire append-only evidence history for every relationship in a path. Unrelated assets, findings, relationships, and other path claims cannot affect a subject's result. The path length remains bounded independently by MAX_ATTACK_PATH_RELATIONSHIPS; evidence history size is not artificially truncated, because dropping older records could hide supersession forks or stale contradictory records.

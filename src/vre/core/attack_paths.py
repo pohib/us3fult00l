@@ -157,6 +157,12 @@ def evaluate_attack_path(
         for item in relationships
         if item.engagement_id == claim.engagement_id
     }
+    evidence_by_subject: dict[tuple[str, str], list[EvidenceRecord]] = {}
+    for record in evidence_records:
+        if record.engagement_id == claim.engagement_id:
+            evidence_by_subject.setdefault(
+                (record.subject_kind, record.subject_id), []
+            ).append(record)
     edges: list[AttackPathEdgeEvaluation] = []
     blockers: list[str] = []
     expected_source = claim.source_asset_id
@@ -191,7 +197,7 @@ def evaluate_attack_path(
             edge_blocker = "Relationship source does not match the previous path endpoint."
         expected_source = relationship.target_asset_id
         state, evidence_ids, evidence_blockers = _active_subject_evidence(
-            evidence_records,
+            evidence_by_subject.get(("relationship", relationship_id), []),
             engagement_id=claim.engagement_id,
             subject_kind="relationship",
             subject_id=relationship_id,
@@ -228,7 +234,7 @@ def evaluate_attack_path(
         blockers.append("Ordered relationships do not terminate at the declared terminal asset.")
 
     impact_state, impact_ids, impact_blockers = _active_subject_evidence(
-        evidence_records,
+        evidence_by_subject.get(("path_claim", claim.claim_id), []),
         engagement_id=claim.engagement_id,
         subject_kind="path_claim",
         subject_id=claim.claim_id,

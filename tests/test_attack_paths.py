@@ -179,3 +179,27 @@ def test_terminal_impact_alone_does_not_confirm_or_partially_confirm_a_path() ->
     assert result.impact_state == "validated"
     assert result.edges[0].state == "missing"
     assert result.state == "hypothesized"
+
+
+
+def test_large_unrelated_evidence_history_isolated_by_subject() -> None:
+    claim, relationship = _fixture()
+    edge = _evidence(claim, relationship, outcome="validated")
+    unrelated = [
+        EvidenceRecord(
+            engagement_id=claim.engagement_id,
+            subject_kind="asset",
+            subject_id=str(uuid4()),
+            evidence_kind="observation",
+            outcome="observed",
+            source="inventory",
+            actor="test-analyst",
+        )
+        for _ in range(2500)
+    ]
+
+    result = evaluate_attack_path(claim, [relationship], [*unrelated, edge])
+
+    assert result.state == "partially_confirmed"
+    assert result.edges[0].state == "validated"
+    assert result.edges[0].evidence_ids == [edge.record_id]
