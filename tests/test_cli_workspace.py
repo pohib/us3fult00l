@@ -2131,3 +2131,35 @@ def test_workspace_keeps_created_project_active_when_context_persistence_fails(
     )
     assert any("selection remains active for this session" in line for line in output)
     assert any("Created project: Project survives config failure" in line for line in output)
+
+
+def test_tool_catalog_checks_local_adapter_availability(monkeypatch) -> None:
+    from vre.tools.adapter import ToolAvailability
+    from vre.tools.nmap import NmapAdapter
+
+    calls: list[bool] = []
+
+    async def detect(self):
+        calls.append(True)
+        return ToolAvailability(
+            tool_id="nmap",
+            available=True,
+            executable_path="/usr/bin/nmap",
+            version="7.99",
+            version_supported=None,
+            reason="Executable and version detected.",
+        )
+
+    monkeypatch.setattr(NmapAdapter, "detect", detect)
+    output: list[str] = []
+    answers = iter(["3", "nmap", "1", "c", "", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert calls == [True]
+    assert any("Local tool status: AVAILABLE" in line for line in output)
+    assert any("Version: 7.99" in line for line in output)
+    assert any("Executable: /usr/bin/nmap" in line for line in output)
+    assert any("Compatibility: version requirement could not be verified." in line for line in output)
