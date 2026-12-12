@@ -3013,7 +3013,10 @@ def test_textual_task_manager_exports_artifacts_with_scope_and_digest_validation
             artifact_select = app.query_one("#tasks-artifact-select", Select)
             assert artifact_select.value == "artifact-uuid"
             app.query_one("#tasks-artifact-path", Input).value = str(destination)
-            await pilot.click("#tasks-artifact-export-button")
+            export_button = app.query_one("#tasks-artifact-export-button", Button)
+            export_button.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(export_button)
             await pilot.pause()
             assert destination.read_bytes() == payload
             assert digest in str(
@@ -3030,7 +3033,9 @@ def test_textual_task_manager_exports_artifacts_with_scope_and_digest_validation
             app.query_one("#tasks-artifact-path", Input).value = str(
                 tampered_destination
             )
-            await pilot.click("#tasks-artifact-export-button")
+            export_button.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(export_button)
             await pilot.pause()
             assert not tampered_destination.exists()
             assert "integrity validation" in str(
