@@ -77,15 +77,11 @@ def _active_subject_evidence(
         and item.subject_kind == subject_kind
         and item.subject_id == subject_id
     ]
+    # The caller may provide the complete engagement evidence history. Records
+    # for other subjects are intentionally ignored: they are neither blockers nor
+    # proof for this subject. Engagement and subject matching happens before the
+    # supersession graph is evaluated.
     blockers: list[str] = []
-    foreign = [
-        item for item in records
-        if item.engagement_id != engagement_id
-        or item.subject_kind != subject_kind
-        or item.subject_id != subject_id
-    ]
-    if foreign:
-        blockers.append("Evidence not bound to this exact engagement subject was ignored.")
     superseders: dict[str, list[str]] = {}
     for item in matching:
         if item.supersedes_id is not None:

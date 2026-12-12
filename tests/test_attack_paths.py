@@ -127,6 +127,32 @@ def test_topology_mismatch_rejects_even_fully_validated_edge_evidence() -> None:
 
 
 
+def test_unrelated_evidence_does_not_pollute_subject_evaluation() -> None:
+    claim, relationship = _fixture()
+    edge = _evidence(claim, relationship, outcome="validated")
+    unrelated = EvidenceRecord(
+        record_id=str(uuid4()),
+        engagement_id=claim.engagement_id,
+        subject_kind="asset",
+        subject_id=str(uuid4()),
+        evidence_kind="observation",
+        outcome="observed",
+        source="inventory",
+        actor="test-analyst",
+    )
+    foreign_engagement = unrelated.model_copy(
+        update={"engagement_id": str(uuid4())}
+    )
+
+    result = evaluate_attack_path(
+        claim, [relationship], [edge, unrelated, foreign_engagement]
+    )
+
+    assert result.edges[0].state == "validated"
+    assert result.edges[0].evidence_ids == [edge.record_id]
+    assert result.edges[0].blockers == []
+
+
 def test_terminal_impact_alone_does_not_confirm_or_partially_confirm_a_path() -> None:
     claim, relationship = _fixture()
     now = datetime.now(UTC)
