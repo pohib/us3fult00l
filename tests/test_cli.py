@@ -1593,7 +1593,9 @@ def test_cli_persisted_attack_path_and_evidence_commands(capsys) -> None:
     assert graph["edges"][0]["state"] == "observed"
     assert graph["evidence_records"][0]["record_id"] == record["record_id"]
 
-    run(["graph", "show", "--engagement-id", engagement.engagement_id, "--limit", "0"])
+    with pytest.raises(SystemExit) as exc_info:
+        run(["graph", "show", "--engagement-id", engagement.engagement_id, "--limit", "0"])
+    assert exc_info.value.code == 2
     error = capsys.readouterr()
     assert "Attack Graph limit" in error.err
 
