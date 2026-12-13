@@ -5334,48 +5334,48 @@ def _filter_current_attempt_validated_evidence_records(
     if not validated:
         return records
     record_ids = [record.record_id for record in validated]
-    placeholders = ", ".join("?" for _ in record_ids)
-    with _connect() as connection:
-        rows = connection.execute(
-            f"""
-            SELECT evidence.record_id, evidence.artifact_sha256,
-                   artifact.attempt AS artifact_attempt, artifact.content,
-                   artifact.sha256, artifact.size_bytes,
-                   tasks.attempt AS task_attempt, tasks.status AS task_status
-            FROM evidence_records AS evidence
-            JOIN task_artifacts AS artifact
-              ON artifact.artifact_id = evidence.artifact_id
-             AND artifact.task_id = evidence.task_id
-             AND artifact.engagement_id = evidence.engagement_id
-            JOIN tasks
-              ON tasks.task_id = evidence.task_id
-             AND tasks.engagement_id = evidence.engagement_id
-            WHERE evidence.engagement_id = ?
-              AND evidence.outcome = 'validated'
-              AND evidence.record_id IN ({placeholders})
-            """,
-            (engagement_id, *record_ids),
-        ).fetchall()
     eligible: set[str] = set()
-    for row in rows:
-        content = row["content"]
-        if not isinstance(content, (bytes, bytearray, memoryview)):
-            continue
-        raw_content = bytes(content)
-        digest = hashlib.sha256(raw_content).hexdigest()
-        if (
-            row["task_status"] == TaskStatus.SUCCEEDED.value
-            and row["artifact_attempt"] is not None
-            and row["artifact_attempt"] == row["task_attempt"]
-            and digest == row["sha256"]
-            and digest == row["artifact_sha256"]
-            and len(raw_content) == row["size_bytes"]
-        ):
-            eligible.add(str(row["record_id"]))
+    # Read only immutable provenance metadata, never load potentially large
+    # artifact bodies while building an Attack Path or Graph projection.
+    for offset in range(0, len(record_ids), 500):
+        batch = record_ids[offset:offset + 500]
+        placeholders = ", ".join("?" for _ in batch)
+        with _connect() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT evidence.record_id, evidence.artifact_sha256,
+                       evidence.artifact_size_bytes,
+                       artifact.attempt AS artifact_attempt, artifact.sha256,
+                       artifact.size_bytes, tasks.attempt AS task_attempt,
+                       tasks.status AS task_status
+                FROM evidence_records AS evidence
+                JOIN task_artifacts AS artifact
+                  ON artifact.artifact_id = evidence.artifact_id
+                 AND artifact.task_id = evidence.task_id
+                 AND artifact.engagement_id = evidence.engagement_id
+                JOIN tasks
+                  ON tasks.task_id = evidence.task_id
+                 AND tasks.engagement_id = evidence.engagement_id
+                WHERE evidence.engagement_id = ?
+                  AND evidence.outcome = 'validated'
+                  AND evidence.record_id IN ({placeholders})
+                """,
+                (engagement_id, *batch),
+            ).fetchall()
+        for row in rows:
+            if (
+                row["task_status"] == TaskStatus.SUCCEEDED.value
+                and row["artifact_attempt"] is not None
+                and row["artifact_attempt"] == row["task_attempt"]
+                and row["sha256"] == row["artifact_sha256"]
+                and row["size_bytes"] == row["artifact_size_bytes"]
+            ):
+                eligible.add(str(row["record_id"]))
     return [
         record for record in records
         if record.outcome != "validated" or record.record_id in eligible
     ]
+
 
 
 def evaluate_engagement_attack_path(
