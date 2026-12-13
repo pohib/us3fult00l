@@ -3080,6 +3080,74 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
 
 
 
+def test_attack_path_evidence_filter_rejects_unknown_and_stale_attempts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import vre.storage as storage
+
+    rows = [
+        {
+            "record_id": "legacy",
+            "artifact_sha256": "a" * 64,
+            "artifact_size_bytes": 10,
+            "artifact_attempt": None,
+            "sha256": "a" * 64,
+            "size_bytes": 10,
+            "task_attempt": 1,
+            "task_status": "succeeded",
+        },
+        {
+            "record_id": "stale",
+            "artifact_sha256": "b" * 64,
+            "artifact_size_bytes": 10,
+            "artifact_attempt": 1,
+            "sha256": "b" * 64,
+            "size_bytes": 10,
+            "task_attempt": 2,
+            "task_status": "succeeded",
+        },
+        {
+            "record_id": "current",
+            "artifact_sha256": "c" * 64,
+            "artifact_size_bytes": 10,
+            "artifact_attempt": 2,
+            "sha256": "c" * 64,
+            "size_bytes": 10,
+            "task_attempt": 2,
+            "task_status": "succeeded",
+        },
+    ]
+
+    class _Result:
+        def fetchall(self):
+            return rows
+
+    class _Connection:
+        def execute(self, *_args):
+            return _Result()
+
+    @contextmanager
+    def fake_connect():
+        yield _Connection()
+
+    monkeypatch.setattr(storage, "_connect", fake_connect)
+    records = [
+        SimpleNamespace(record_id="legacy", outcome="validated"),
+        SimpleNamespace(record_id="stale", outcome="validated"),
+        SimpleNamespace(record_id="current", outcome="validated"),
+        SimpleNamespace(record_id="observation", outcome="observed"),
+    ]
+
+    filtered = storage._filter_current_attempt_validated_evidence_records(
+        "engagement-1", records
+    )
+
+    assert [record.record_id for record in filtered] == ["current", "observation"]
+
+
 def test_persisted_attack_path_claims_require_every_edge_and_terminal_impact() -> None:
     from sqlalchemy import create_engine, text
     from sqlalchemy.exc import DBAPIError
