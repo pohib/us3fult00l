@@ -535,11 +535,26 @@ def test_post_access_session_prerequisite_requires_linked_validated_artifact_evi
         actor="tester",
         evidence_record_ids=(evidence_id,),
     )
+    project_id = str(uuid4())
+    service_id = str(uuid4())
     host = AssetRecord(
         asset_id=host_id,
-        project_id=str(uuid4()),
+        project_id=project_id,
         asset_type="host",
         canonical_value="host.internal",
+    )
+    service = AssetRecord(
+        asset_id=service_id,
+        project_id=project_id,
+        asset_type="network_service",
+        canonical_value="tcp://192.0.2.10:8443",
+    )
+    relationship = SimpleNamespace(
+        engagement_id=engagement_id,
+        source_asset_id=host_id,
+        target_asset_id=service_id,
+        relationship_type="hosts_service",
+        confidence="unverified",
     )
     evidence = SimpleNamespace(
         record_id=evidence_id,
@@ -562,7 +577,8 @@ def test_post_access_session_prerequisite_requires_linked_validated_artifact_evi
         gaps=[],
         recommendations=[],
         post_access_contexts=[context],
-        post_access_assets=[{"asset": host}],
+        post_access_assets=[{"asset": host}, {"asset": service}],
+        post_access_relationships=[relationship],
         post_access_evidence_records=[evidence],
     )
     candidates = plan["post_access_operation_candidates"]
