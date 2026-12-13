@@ -2343,7 +2343,6 @@ def test_engagement_follow_up_plan_includes_post_access_core_candidates(
 
     from vre.core.access_context import AccessContextRecord
     from vre.core.assets import AssetRecord, AssetRelationshipRecord
-
     from vre.storage import create_engagement, create_project
 
     project = create_project("Post-access planner")
