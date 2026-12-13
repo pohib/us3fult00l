@@ -2925,8 +2925,33 @@ class OperatorWorkspaceApp(App[None]):
                     )
                     yield DataTable(id="access-context-table", cursor_type="row")
                     with Horizontal():
-                        yield Button(self._tr("Register observed access"), id="access-context-new",
-                            variant="primary")
+                        yield Button(
+                            self._tr("Register observed access"),
+                            id="access-context-new",
+                            variant="primary",
+                        )
+                        yield Select(
+                            [(self._tr(x.title()), x) for x in (
+                                "validated", "expired", "revoked", "inconclusive"
+                            )],
+                            value="validated",
+                            allow_blank=False,
+                            id="access-context-state",
+                        )
+                        yield Input(
+                            value="operator",
+                            placeholder=self._tr("Transition actor"),
+                            id="access-context-transition-actor",
+                        )
+                        yield Input(
+                            value="State changed from the Textual Access Context workspace",
+                            placeholder=self._tr("Transition reason"),
+                            id="access-context-transition-reason",
+                        )
+                        yield Button(
+                            self._tr("Apply state"),
+                            id="access-context-transition",
+                        )
                         yield Button(
                             self._tr("Analyze selected access"),
                             id="access-context-analyze",
@@ -2937,17 +2962,6 @@ class OperatorWorkspaceApp(App[None]):
                         id="post-access-summary",
                     )
                     yield DataTable(id="post-access-analysis-table")
-                        yield Select([(self._tr(x.title()), x) for x in (
-                            "validated", "expired", "revoked", "inconclusive"
-                        )], value="validated", allow_blank=False, id="access-context-state")
-                        yield Input(value="operator", placeholder=self._tr("Transition actor"),
-                            id="access-context-transition-actor")
-                        yield Input(
-                            value="State changed from the Textual Access Context workspace",
-                            placeholder=self._tr("Transition reason"),
-                            id="access-context-transition-reason",
-                        )
-                        yield Button(self._tr("Apply state"), id="access-context-transition")
                     with Vertical(id="access-context-form", classes="editor hidden"):
                         yield Input(
                             placeholder=self._tr("Principal / account"),
