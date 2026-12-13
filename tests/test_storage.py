@@ -3371,3 +3371,76 @@ def test_attack_path_claim_creation_batches_endpoint_and_relationship_validation
     assert sum("FROM engagement_assets" in statement for statement in executed) == 1
     assert sum("FROM asset_relationships" in statement for statement in executed) == 1
     assert sum("INSERT INTO attack_path_claims" in statement for statement in executed) == 1
+
+
+
+def test_engagement_timeline_includes_evidence_and_attack_path_claims() -> None:
+    from vre.storage import (
+        add_asset_observation,
+        add_asset_relationship,
+        append_evidence_record,
+        create_attack_path_claim,
+        create_engagement,
+        create_project,
+        get_engagement_timeline,
+    )
+
+    project = create_project("Timeline evidence coverage")
+    engagement = create_engagement(project.project_id, "Timeline lifecycle")
+    source_asset = add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.40",
+        source="timeline-test",
+        source_ref="timeline:source",
+    )[0]
+    terminal_asset = add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.41",
+        source="timeline-test",
+        source_ref="timeline:terminal",
+    )[0]
+    relationship = add_asset_relationship(
+        engagement.engagement_id,
+        source_asset.asset_id,
+        terminal_asset.asset_id,
+        "depends_on",
+        source="timeline-test",
+        source_ref="timeline:edge",
+        confidence="unverified",
+    )
+    claim = create_attack_path_claim(
+        engagement.engagement_id,
+        source_asset_id=source_asset.asset_id,
+        terminal_asset_id=terminal_asset.asset_id,
+        relationship_ids=[relationship.relationship_id],
+        impact_objective="Reach the protected application data.",
+        created_by="timeline-operator",
+    )
+    evidence = append_evidence_record(
+        engagement.engagement_id,
+        subject_kind="relationship",
+        subject_id=relationship.relationship_id,
+        evidence_kind="observation",
+        outcome="observed",
+        source="manual-review",
+        actor="timeline-operator",
+        context={"note": "Observed dependency; not validated reachability."},
+    )
+
+    events = get_engagement_timeline(engagement.engagement_id)
+    evidence_event = next(
+        item for item in events if item.event_id == f"evidence:{evidence.record_id}"
+    )
+    claim_event = next(
+        item for item in events if item.event_id == f"attack-path-claim:{claim.claim_id}"
+    )
+
+    assert evidence_event.event_type == "evidence_recorded"
+    assert evidence_event.entity_type == "relationship"
+    assert evidence_event.details["outcome"] == "observed"
+    assert evidence_event.details["context"]["note"].startswith("Observed dependency")
+    assert claim_event.event_type == "attack_path_claimed"
+    assert claim_event.details["relationship_ids"] == [relationship.relationship_id]
+    assert claim_event.details["impact_objective"] == claim.impact_objective

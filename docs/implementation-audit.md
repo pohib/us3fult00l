@@ -1684,3 +1684,8 @@ CLI Task Manager and the shared TUI handoff helper both recognize the operation.
 ## 2026-12-13 Nuclei resolved-IP service correlation
 
 Finding-to-network-service association still requires an exact IP, port, and protocol match. The PostgreSQL correlation function now also accepts Nuclei's separately reported `raw.ip` when the finding URL or host is a DNS name. This allows hostname-based web findings to link to an Nmap-discovered `network_service` asset at the resolved address without guessing the port or creating a confirmed Attack Graph edge. The persisted association remains `observed_on_service`, `unverified`, and explicitly non-inferential. A regression test covers exact-port matching and a different-port non-match.
+
+
+## 2026-12-13 Engagement Timeline evidence coverage
+
+The Engagement Timeline now includes append-only Evidence Records and immutable Attack Path Claim creation events alongside reports, tasks, scope decisions, asset observations, and finding lifecycle changes. Evidence events retain outcome, source, artifact digest/size, supersession reference, observed timestamp, and context. Path-claim events retain the ordered relationship IDs, endpoints, and declared impact objective. A claim event deliberately does not freeze or imply a current path evaluation; operators must inspect the current evidence-derived evaluation separately. This makes post-access and lateral-movement evidence visible in the same engagement history without upgrading observations to validated transitions.

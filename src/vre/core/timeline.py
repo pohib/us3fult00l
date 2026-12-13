@@ -13,6 +13,8 @@ TimelineEventType = Literal[
     "scope_decision",
     "asset_observed",
     "finding_lifecycle",
+    "evidence_recorded",
+    "attack_path_claimed",
 ]
 
 

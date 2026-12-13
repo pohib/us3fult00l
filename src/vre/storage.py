@@ -3384,7 +3384,7 @@ def set_project_status(project_id: str, status: Literal["active", "archived"]) -
 def get_engagement_timeline(
     engagement_id: str, *, limit: int = 200
 ) -> list[EngagementTimelineEvent]:
-    """Aggregate report, task, scope, asset, and finding events for one engagement."""
+    """Aggregate operational, finding, evidence, and attack-path events for one engagement."""
     bounded_limit = max(1, min(limit, 500))
     events: list[EngagementTimelineEvent] = []
     with _connect() as connection:
@@ -3428,6 +3428,26 @@ def get_engagement_timeline(
             SELECT event_id, finding_id, from_status, to_status,
                    actor, note, created_at
             FROM finding_events WHERE engagement_id = ?
+            """,
+            (engagement_id,),
+        ).fetchall()
+        evidence_rows = connection.execute(
+            """
+            SELECT record_id, subject_kind, subject_id, evidence_kind, outcome,
+                   source, source_version, task_id, source_ref, artifact_id,
+                   artifact_sha256, artifact_size_bytes, observed_at,
+                   recorded_at, actor, context_json, supersedes_id
+            FROM evidence_records
+            WHERE engagement_id = ?
+            """,
+            (engagement_id,),
+        ).fetchall()
+        path_claim_rows = connection.execute(
+            """
+            SELECT claim_id, source_asset_id, terminal_asset_id, relationship_ids,
+                   impact_objective, created_at, created_by
+            FROM attack_path_claims
+            WHERE engagement_id = ?
             """,
             (engagement_id,),
         ).fetchall()
@@ -3530,6 +3550,63 @@ def get_engagement_timeline(
                     "from_status": row["from_status"],
                     "to_status": row["to_status"],
                     "note": row["note"],
+                },
+            )
+        )
+    for row in evidence_rows:
+        events.append(
+            EngagementTimelineEvent(
+                event_id=f"evidence:{row['record_id']}",
+                occurred_at=row["recorded_at"],
+                event_type="evidence_recorded",
+                entity_type=row["subject_kind"],
+                entity_id=row["subject_id"],
+                actor=row["actor"],
+                summary=(
+                    f"{row['outcome'].replace('_', ' ').title()} "
+                    f"{row['evidence_kind']} evidence for {row['subject_kind']}"
+                ),
+                details={
+                    "record_id": row["record_id"],
+                    "subject_kind": row["subject_kind"],
+                    "subject_id": row["subject_id"],
+                    "evidence_kind": row["evidence_kind"],
+                    "outcome": row["outcome"],
+                    "source": row["source"],
+                    "source_version": row["source_version"],
+                    "task_id": row["task_id"],
+                    "source_ref": row["source_ref"],
+                    "artifact_id": row["artifact_id"],
+                    "artifact_sha256": row["artifact_sha256"],
+                    "artifact_size_bytes": row["artifact_size_bytes"],
+                    "observed_at": row["observed_at"].isoformat(),
+                    "supersedes_id": row["supersedes_id"],
+                    "context": _json_load(row["context_json"]),
+                },
+            )
+        )
+    for row in path_claim_rows:
+        relationship_ids = list(row["relationship_ids"] or [])
+        events.append(
+            EngagementTimelineEvent(
+                event_id=f"attack-path-claim:{row['claim_id']}",
+                occurred_at=row["created_at"],
+                event_type="attack_path_claimed",
+                entity_type="attack_path_claim",
+                entity_id=row["claim_id"],
+                actor=row["created_by"],
+                summary=(
+                    f"Attack path claim created: {len(relationship_ids)} transitions; "
+                    f"{row['impact_objective'][:180]}"
+                ),
+                details={
+                    "claim_id": row["claim_id"],
+                    "source_asset_id": row["source_asset_id"],
+                    "terminal_asset_id": row["terminal_asset_id"],
+                    "relationship_ids": relationship_ids,
+                    "relationship_count": len(relationship_ids),
+                    "impact_objective": row["impact_objective"],
+                    "evaluation": "not included in this event; query the current path evaluation",
                 },
             )
         )
