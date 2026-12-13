@@ -8821,6 +8821,8 @@ class OperatorWorkspaceApp(App[None]):
             return
         table = self.query_one("#post-access-analysis-table", DataTable)
         table.clear()
+        operation_table = self.query_one("#post-access-operation-table", DataTable)
+        operation_table.clear()
         try:
             contexts = self.access_context_loader(engagement_id)
             assets = self.asset_loader(engagement_id)
@@ -8848,8 +8850,6 @@ class OperatorWorkspaceApp(App[None]):
                 item["status"],
                 key=f"{item['session_id']}:{index}",
             )
-        operation_table = self.query_one("#post-access-operation-table", DataTable)
-        operation_table.clear()
         for candidate in candidates:
             missing = ", ".join(
                 str(item["key"])
