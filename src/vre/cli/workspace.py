@@ -1797,7 +1797,8 @@ def run_interactive_workspace(
                     )
                     continue
                 write(
-                    "Ready Core plans supported by Subfinder, dnsx, HTTPX, Nuclei, and Nmap Workers:"
+                    "Ready Core plans supported by Subfinder, dnsx, HTTPX, Nuclei, "
+                    "and Nmap Workers:"
                 )
                 for index, item in enumerate(eligible, start=1):
                     operator_inputs = item["request"].get("operator_inputs", {})
