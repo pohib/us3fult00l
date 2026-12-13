@@ -3684,31 +3684,6 @@ def run_interactive_workspace(
             for blocker in edge.blockers:
                 write(f"    Blocker: {blocker}")
 
-        write("\nCWE follow-up actions")
-        if not plan["cwe_follow_up_actions"]:
-            write("  No CWE-linked Finding follow-up actions are available.")
-        for action in plan["cwe_follow_up_actions"]:
-            write(
-                f"  [{str(action['priority']).upper()}] {action['cwe_id']} · "
-                f"{action['corroboration_state']} · "
-                f"asset={action['asset_key']}"
-            )
-            write(f"    Next: {action['next_action']}")
-            if action["missing_evidence"]:
-                write(
-                    "    Missing evidence: "
-                    + "; ".join(action["missing_evidence"])
-                )
-            resolution = action["asset_resolution"]
-            write(f"    Inventory match: {resolution['status']}")
-            if resolution.get("status") == "ambiguous":
-                write("    Operator must resolve the asset identity before handoff.")
-            for link in action.get("finding_service_context", []):
-                write(
-                    f"    Linked service context: {link['service']} "
-                    f"(not a confirmed attack path)"
-                )
-
         write("\nFinding-to-service context (not attack-path edges)")
         if not graph.finding_links:
             write("  No persisted Finding-to-service links.")
@@ -3861,6 +3836,31 @@ def run_interactive_workspace(
                 write(
                     "    Task handoff: operator selection required; no task is "
                     "created or executed by the Planner."
+                )
+
+        write("\nCWE follow-up actions")
+        if not plan["cwe_follow_up_actions"]:
+            write("  No CWE-linked Finding follow-up actions are available.")
+        for action in plan["cwe_follow_up_actions"]:
+            write(
+                f"  [{str(action['priority']).upper()}] {action['cwe_id']} · "
+                f"{action['corroboration_state']} · "
+                f"asset={action['asset_key']}"
+            )
+            write(f"    Next: {action['next_action']}")
+            if action["missing_evidence"]:
+                write(
+                    "    Missing evidence: "
+                    + "; ".join(action["missing_evidence"])
+                )
+            resolution = action["asset_resolution"]
+            write(f"    Inventory match: {resolution['status']}")
+            if resolution.get("status") == "ambiguous":
+                write("    Operator must resolve the asset identity before handoff.")
+            for link in action.get("finding_service_context", []):
+                write(
+                    f"    Linked service context: {link['service']} "
+                    f"(not a confirmed attack path)"
                 )
 
         write("\nFinding-to-service context (not attack-path edges)")
