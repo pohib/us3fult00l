@@ -42,6 +42,17 @@ def handoff_core_operation_plan(
         raise ValueError(
             "Stored plan no longer matches a registered Core operation."
         )
+    expected_tool_id = {
+        "network.subdomain_enumeration": "subfinder",
+        "network.dns_resolution": "dnsx",
+        "web.endpoint_inventory": "httpx",
+        "web.vulnerability_scan": "nuclei",
+        "network.service_inventory": "nmap",
+    }.get(operation_id)
+    if expected_tool_id is None or tool_id != expected_tool_id:
+        raise ValueError(
+            "Core operation plan must use its explicitly mapped Worker adapter."
+        )
     saved_request = stored_plan.get("request")
     operator_inputs = (
         saved_request.get("inputs", {})
