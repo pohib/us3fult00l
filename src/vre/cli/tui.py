@@ -779,6 +779,7 @@ _RU = {
     "current attempt": "текущая попытка",
     "current successful attempt": "текущая успешная попытка",
     "Task must succeed before review": "для проверки задача должна завершиться успешно",
+    "prior attempt": "предыдущая попытка",
     "prior attempt; not reviewable": "предыдущая попытка; проверка запрещена",
     "Source evidence": "Исходное доказательство",
     "No linked source records": "Нет связанных исходных записей",
