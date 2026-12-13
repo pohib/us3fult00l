@@ -646,7 +646,10 @@ def test_post_access_unlinked_or_superseded_evidence_does_not_satisfy_session():
         artifact_sha256="b" * 64,
         supersedes_id=None,
     )
-    replacement = SimpleNamespace(supersedes_id=evidence_id)
+    replacement = SimpleNamespace(
+        engagement_id=engagement_id,
+        supersedes_id=evidence_id,
+    )
     plan = build_engagement_follow_up_plan(
         engagement={
             "engagement_id": engagement_id,
