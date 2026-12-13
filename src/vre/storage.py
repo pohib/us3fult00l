@@ -4152,6 +4152,7 @@ def transition_task_record(
     result: dict[str, object] | None = None,
     error: str | None = None,
     worker_id: str | None = None,
+    expected_attempt: int | None = None,
     lease_seconds: int = 60,
 ) -> TaskRecord:
     """Apply one locked task transition and append an immutable event."""
@@ -4231,13 +4232,20 @@ def transition_task_record(
         heartbeat_at = row["heartbeat_at"]
         if transition.current is TaskStatus.RUNNING and started_at is None:
             started_at = now
-        if row["worker_id"] is not None and effective_action in {
+        if effective_action in {
             TaskAction.COMPLETE, TaskAction.FAIL, TaskAction.BLOCK, TaskAction.CONFIRM_CANCEL
         }:
-            if worker_id != row["worker_id"]:
-                raise ValueError("Worker does not own this task lease.")
-            if lease_expires_at is None or lease_expires_at <= now:
-                raise ValueError("Worker task lease has expired.")
+            if row["worker_id"] is not None or worker_id is not None:
+                if worker_id != row["worker_id"]:
+                    raise ValueError("Worker does not own this task lease.")
+                if expected_attempt is None:
+                    raise ValueError("Worker finalization requires the claimed task attempt.")
+                if row["attempt"] != expected_attempt:
+                    raise ValueError(
+                        "Worker task attempt has changed; stale finalization was rejected."
+                    )
+                if lease_expires_at is None or lease_expires_at <= now:
+                    raise ValueError("Worker task lease has expired.")
         if action is TaskAction.DISPATCH and worker_id is not None:
             if not 5 <= lease_seconds <= 3600:
                 raise ValueError("Worker lease must be between 5 and 3600 seconds.")
@@ -4376,7 +4384,7 @@ def claim_next_task(
 
 
 def heartbeat_task_lease(
-    task_id: str, *, worker_id: str, lease_seconds: int = 60
+    task_id: str, *, worker_id: str, expected_attempt: int, lease_seconds: int = 60
 ) -> TaskRecord:
     """Extend a lease only while the caller owns the running task."""
     now = datetime.now(UTC)
@@ -4384,7 +4392,8 @@ def heartbeat_task_lease(
         raise ValueError("Worker lease must be between 5 and 3600 seconds.")
     with _connect() as connection:
         row = connection.execute(
-            "SELECT status, worker_id, lease_expires_at FROM tasks WHERE task_id = ? FOR UPDATE",
+            "SELECT status, worker_id, attempt, lease_expires_at "
+            "FROM tasks WHERE task_id = ? FOR UPDATE",
             (task_id,),
         ).fetchone()
         if row is None:
@@ -4393,6 +4402,10 @@ def heartbeat_task_lease(
             TaskStatus.RUNNING.value, TaskStatus.CANCELLATION_REQUESTED.value
         } or row["worker_id"] != worker_id:
             raise ValueError("Worker does not own this active task lease.")
+        if row["attempt"] != expected_attempt:
+            raise ValueError(
+                "Worker task attempt has changed; stale heartbeat was rejected."
+            )
         if row["lease_expires_at"] is None or row["lease_expires_at"] <= now:
             raise ValueError("Worker task lease has expired.")
         connection.execute(
@@ -4491,7 +4504,7 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
 
 def save_task_artifact(
     task_id: str, *, name: str, media_type: str, content: bytes, actor: str,
-    require_active_lease: bool = False,
+    expected_attempt: int | None = None, require_active_lease: bool = False,
 ) -> dict[str, object]:
     """Persist immutable task output bytes with engagement and hash provenance."""
     normalized_name = name.strip()
@@ -4520,6 +4533,12 @@ def save_task_artifact(
         ).fetchone()
         if task is None:
             raise ValueError(f"Unknown task: {task_id}")
+        if expected_attempt is not None and (
+            isinstance(expected_attempt, bool)
+            or not isinstance(expected_attempt, int)
+            or expected_attempt < 1
+        ):
+            raise ValueError("Expected worker attempt must be a positive integer.")
         if require_active_lease:
             if task["status"] not in {
                 TaskStatus.RUNNING.value,
@@ -4527,6 +4546,12 @@ def save_task_artifact(
             }:
                 raise ValueError(
                     "Task artifacts can only be saved while the task is actively leased."
+                )
+            if expected_attempt is None:
+                raise ValueError("Worker artifact write requires the claimed task attempt.")
+            if task["attempt"] != expected_attempt:
+                raise ValueError(
+                    "Worker task attempt has changed; stale artifact write was rejected."
                 )
             lease_expires_at = task["lease_expires_at"]
             if lease_expires_at is None or lease_expires_at <= now:
