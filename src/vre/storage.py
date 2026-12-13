@@ -18,7 +18,12 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
-from vre.core.access_context import (\n    AccessContextRecord,\n    AccessState,\n    validate_access_state_transition,\n)\nfrom vre.core.assets import (
+from vre.core.access_context import (
+    AccessContextRecord,
+    AccessState,
+    validate_access_state_transition,
+)
+from vre.core.assets import (
     AssetObservationRecord,
     AssetRecord,
     AssetRelationshipRecord,
