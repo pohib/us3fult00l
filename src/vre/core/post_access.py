@@ -6,8 +6,8 @@ commands, collects credentials, or upgrades observations into confirmed attack p
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Any
+import collections.abc
+import typing
 
 
 _REVIEWABLE_RELATIONSHIPS = {
@@ -29,7 +29,7 @@ _REVIEWABLE_RELATIONSHIPS = {
 
 
 def build_post_access_hypotheses(
-    access_contexts: Sequence[Any],
+    access_contexts: collections.abc.Sequence[typing.Any],
     assets: Sequence[dict[str, Any]],
     relationships: Sequence[Any],
     *,
