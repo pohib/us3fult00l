@@ -38,6 +38,21 @@ class AttackGraphEdge(BaseModel):
     blockers: list[str] = Field(default_factory=list)
 
 
+class AttackGraphFindingLink(BaseModel):
+    """Finding-to-asset context; deliberately separate from attack-path edges."""
+
+    link_id: str
+    finding_id: str
+    asset_id: str
+    relationship_type: str
+    source: str
+    source_ref: str
+    confidence: str
+    evidence: dict[str, object] = Field(default_factory=dict)
+    finding_title: str
+    finding_severity: str | None = None
+
+
 class AttackGraphPath(BaseModel):
     claim: AttackPathClaim
     evaluation: AttackPathEvaluation
@@ -48,6 +63,7 @@ class AttackGraphProjection(BaseModel):
     nodes: list[AttackGraphNode]
     edges: list[AttackGraphEdge]
     paths: list[AttackGraphPath]
+    finding_links: list[AttackGraphFindingLink] = Field(default_factory=list)
     evidence_records: list[EvidenceRecord]
     counts: dict[str, int]
 
@@ -60,6 +76,7 @@ def build_attack_graph_projection(
     evidence_records: list[EvidenceRecord],
     claims: list[AttackPathClaim],
     evaluations: list[AttackPathEvaluation],
+    finding_links: list[dict[str, object]] | None = None,
 ) -> AttackGraphProjection:
     """Build a deterministic projection without inferring reachability or impact."""
     nodes: list[AttackGraphNode] = []
@@ -147,10 +164,17 @@ def build_attack_graph_projection(
         ),
         key=lambda item: (item.recorded_at, item.record_id),
     )
+    projected_finding_links = [
+        AttackGraphFindingLink.model_validate(item)
+        for item in (finding_links or [])
+        if item.get("engagement_id") == engagement_id
+        and item.get("asset_id") in node_ids
+    ]
     counts = {
         "nodes": len(nodes),
         "edges": len(edges),
         "paths": len(paths),
+        "finding_service_links": len(projected_finding_links),
         "observed_edges": sum(item.state == "observed" for item in edges),
         "validated_edges": sum(item.state == "validated" for item in edges),
         "contradicted_edges": sum(item.state == "contradicted" for item in edges),
@@ -168,6 +192,7 @@ def build_attack_graph_projection(
         nodes=nodes,
         edges=edges,
         paths=paths,
+        finding_links=projected_finding_links,
         evidence_records=projected_evidence,
         counts=counts,
     )
