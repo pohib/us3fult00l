@@ -7249,6 +7249,22 @@ def list_core_operation_task_results(
         lineage = task_input.get("aptt_core_operation")
         if lineage != expected_lineage:
             continue
+        plan_payload = plan.get("plan")
+        expected_verified_evidence = (
+            plan_payload.get("verified_evidence", [])
+            if isinstance(plan_payload, dict) else None
+        )
+        expected_evidence = (
+            plan_payload.get("expected_evidence", [])
+            if isinstance(plan_payload, dict) else None
+        )
+        if (
+            task_input.get("verified_evidence") != expected_verified_evidence
+            or task_input.get("expected_evidence") != expected_evidence
+        ):
+            raise RuntimeError(
+                "Core operation Task evidence lineage differs from its immutable plan."
+            )
         with _connect() as connection:
             artifact_rows = connection.execute(
                 "SELECT artifact_id, name, media_type, content, sha256, size_bytes, "
@@ -7316,6 +7332,8 @@ def list_core_operation_task_results(
                 else task_row["finished_at"]
             ) if task_row["finished_at"] is not None else None,
             "plan_lineage": expected_lineage,
+            "verified_evidence_lineage": task_input["verified_evidence"],
+            "expected_evidence": task_input["expected_evidence"],
             "artifacts": artifacts,
             "evidence_eligible": False,
             "evidence_eligibility_reason": (
