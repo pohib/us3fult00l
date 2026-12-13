@@ -3049,6 +3049,39 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
             json={"action": action, "actor": "result-worker"},
         )
         assert transitioned.status_code == 200
+    stale_artifact = save_task_artifact(
+        task_id,
+        name="inventory-attempt-1.partial.json",
+        media_type="application/json",
+        content=b'{"kind":"List","items":[{"partial":true}]}',
+        actor="result-worker",
+    )
+    failed = client.post(
+        f"/v1/tasks/{task_id}/transition",
+        json={"action": "fail", "actor": "result-worker", "error": "worker interrupted"},
+    )
+    assert failed.status_code == 200
+    assert failed.json()["status"] == "failed"
+    retried = client.post(
+        f"/v1/tasks/{task_id}/transition",
+        json={"action": "retry", "actor": "result-operator"},
+    )
+    assert retried.status_code == 200
+    assert retried.json()["status"] == "queued"
+    transitioned = client.post(
+        f"/v1/tasks/{task_id}/transition",
+        json={"action": "dispatch", "actor": "result-worker"},
+    )
+    assert transitioned.status_code == 200
+
+    artifact_bytes = b'{"kind":"List","items":[]}'
+    artifact = save_task_artifact(
+        task_id,
+        name="inventory.json",
+        media_type="application/json",
+        content=artifact_bytes,
+        actor="result-worker",
+    )
     completed = client.post(
         f"/v1/tasks/{task_id}/transition",
         json={
@@ -3059,15 +3092,6 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     )
     assert completed.status_code == 200
     assert completed.json()["status"] == "succeeded"
-
-    artifact_bytes = b'{"kind":"List","items":[]}'
-    artifact = save_task_artifact(
-        task_id,
-        name="inventory.json",
-        media_type="application/json",
-        content=artifact_bytes,
-        actor="result-worker",
-    )
     response = client.get(
         f"{base}/operation-plans/{plan['plan_id']}/task-results"
     )
@@ -3088,17 +3112,30 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
         "operation_id": "kubernetes.inventory_import",
         "entry_point": "kubernetes_cluster",
     }
-    assert result["artifacts"] == [{
+    assert len(result["artifacts"]) == 2
+    stale_result_artifact = next(
+        item for item in result["artifacts"]
+        if item["artifact_id"] == stale_artifact["artifact_id"]
+    )
+    current_result_artifact = next(
+        item for item in result["artifacts"]
+        if item["artifact_id"] == artifact["artifact_id"]
+    )
+    assert stale_result_artifact["attempt"] == 1
+    assert stale_result_artifact["current_attempt"] is False
+    assert current_result_artifact == {
         "artifact_id": artifact["artifact_id"],
         "name": "inventory.json",
         "media_type": "application/json",
         "sha256": artifact["sha256"],
         "size_bytes": len(artifact_bytes),
+        "attempt": 2,
+        "current_attempt": True,
         "created_at": artifact["created_at"].isoformat(),
         "created_by": "result-worker",
         "integrity_verified": True,
         "semantic_review_status": "not_reviewed",
-    }]
+    }
     assert result["evidence_eligible"] is False
     original_task_input = handoff.json()["task"]["input"]
     assert result["verified_evidence_lineage"] == original_task_input["verified_evidence"]
@@ -3123,6 +3160,18 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
             "UPDATE tasks SET input_json = CAST(? AS JSONB) WHERE task_id = ?",
             (json.dumps(original_task_input), task_id),
         )
+
+    stale_review = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/artifacts/{stale_artifact['artifact_id']}/review",
+        json={
+            "decision": "accepted",
+            "evidence_category": "kubernetes.inventory",
+            "actor": "review-operator",
+            "rationale": "A partial artifact from a failed attempt must not be promoted.",
+        },
+    )
+    assert stale_review.status_code == 409
+    assert "successful current attempt" in stale_review.json()["detail"]
 
     invalid_category = client.post(
         f"{base}/operation-plans/{plan['plan_id']}/artifacts/{artifact['artifact_id']}/review",
