@@ -2264,7 +2264,9 @@ def run_interactive_workspace(
                     marker in note.casefold()
                     for marker in ("password", "token", "secret", "private key", "cookie")
                 ):
-                    write(\n                        "The note appears to contain credential material; registration cancelled."\n                    )
+                    write(
+                        "The note appears to contain credential material; registration cancelled."
+                    )
                     continue
                 record = AccessContextRecord(
                     engagement_id=active_engagement.engagement_id,
