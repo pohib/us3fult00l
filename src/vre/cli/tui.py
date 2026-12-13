@@ -5043,12 +5043,21 @@ class OperatorWorkspaceApp(App[None]):
             stored = self.operation_plan_getter(engagement_id, str(plan_id))
             if stored is None:
                 raise ValueError("Selected plan is unavailable.")
+            handoff_lineage: dict[str, Any] = {}
+            if stored.get("entry_point") == "post_access_context":
+                # Reload the complete append-only history at the handoff boundary;
+                # a preview-time snapshot is not sufficient to authorize a Task.
+                handoff_lineage = {
+                    "access_contexts": self.access_context_loader(engagement_id),
+                    "evidence_records": self.evidence_record_loader(engagement_id),
+                }
             result = self.operation_handoff(
                 engagement_id=engagement_id,
                 engagement=engagement,
                 stored_plan=stored,
                 target=target,
                 tool_id=str(tool_id),
+                **handoff_lineage,
                 idempotency_key=f"aptt-tui-{uuid4()}",
                 created_by=actor,
                 approval_required=(
