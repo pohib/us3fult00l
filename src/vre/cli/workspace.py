@@ -3921,7 +3921,9 @@ def run_interactive_workspace(
                                 )
                                 operation_inputs[str(request["key"])] = value
                             from vre.core.operations import build_operation_plan
-                            from vre.storage import save_core_operation_plan
+                            from vre.storage import (
+                                save_core_operation_plan,
+                            )
 
                             selected_plan = build_operation_plan(
                                 engagement=active_engagement.model_dump(mode="json"),
@@ -3976,6 +3978,38 @@ def run_interactive_workspace(
                                     )
                             else:
                                 write("Core operation plan was not saved.")
+
+        from vre.storage import list_core_operation_plans
+
+        try:
+            stored_plans = list_core_operation_plans(
+                active_engagement.engagement_id, limit=10
+            )
+        except (ValueError, RuntimeError) as exc:
+            write(f"Unable to load saved Core operation plans: {exc}")
+        else:
+            write("\nSaved Core operation plans (latest 10)")
+            if not stored_plans:
+                write("  No operator-saved Core operation plans.")
+            for saved in stored_plans:
+                saved_plan = saved["plan"]
+                write(
+                    f"  {saved['created_at']} · {saved['operation_id']} · "
+                    f"{saved_plan['status']} · plan={saved['plan_id']}"
+                )
+                write(
+                    f"    Author: {saved['created_by']} · "
+                    f"SHA-256: {saved['plan_sha256']}"
+                )
+                missing = saved_plan.get("missing_prerequisites", [])
+                if missing:
+                    write(
+                        "    Outstanding prerequisites: "
+                        + "; ".join(
+                            str(item.get("key") or item.get("description") or item)
+                            for item in missing
+                        )
+                    )
 
         write(
             "\nPlanner safety: recommendations are read-only. They do not create "
