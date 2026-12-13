@@ -33,6 +33,15 @@ def handoff_core_operation_plan(
         )
     if str(stored_plan.get("engagement_id") or "") != engagement_id:
         raise ValueError("Core operation plan belongs to a different engagement.")
+    active_engagement_id = getattr(engagement, "engagement_id", None)
+    if (
+        active_engagement_id is not None
+        and str(active_engagement_id) != engagement_id
+    ):
+        raise ValueError("Active Engagement identity does not match the handoff.")
+    plan_id_value = stored_plan.get("plan_id")
+    if not isinstance(plan_id_value, str) or not plan_id_value.strip():
+        raise ValueError("Core operation plan has no valid immutable plan ID.")
     plan_payload = json.dumps(
         plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
@@ -104,7 +113,7 @@ def handoff_core_operation_plan(
             "Task target must exactly match the target or source context evaluated "
             "by the Core operation plan."
         )
-    plan_id = str(stored_plan["plan_id"])
+    plan_id = plan_id_value
     task = create_task(
         engagement_id=engagement_id,
         task_type="core_operation",
