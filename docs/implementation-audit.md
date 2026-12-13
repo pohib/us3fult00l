@@ -1689,3 +1689,12 @@ Finding-to-network-service association still requires an exact IP, port, and pro
 ## 2026-12-13 Engagement Timeline evidence coverage
 
 The Engagement Timeline now includes append-only Evidence Records and immutable Attack Path Claim creation events alongside reports, tasks, scope decisions, asset observations, and finding lifecycle changes. Evidence events retain outcome, source, artifact digest/size, supersession reference, observed timestamp, and context. Path-claim events retain the ordered relationship IDs, endpoints, and declared impact objective. A claim event deliberately does not freeze or imply a current path evaluation; operators must inspect the current evidence-derived evaluation separately. This makes post-access and lateral-movement evidence visible in the same engagement history without upgrading observations to validated transitions.
+
+
+## Read-only post-access analysis — 2026-12-13
+
+The Assets & Evidence workspace now derives a post-access review queue from operator-recorded Access Context metadata and engagement-scoped asset relationships. The operator selects one Access Context and explicitly runs the analysis. It considers active `observed` and `validated` records, skips expired/revoked/inconclusive contexts, and emits review hypotheses for privilege-boundary review, service inventory, application surface, name resolution, infrastructure/workload identity and authorization boundaries. Missing asset linkage is reported as a data-quality gap rather than an inferred path.
+
+Every output is labelled `hypothesis` with `unverified` confidence. Existing relationship confidence and provenance are described in the basis; neither relationship adjacency nor an Access Context marked `validated` proves network reachability, privilege escalation, or a confirmed Attack Graph edge. The feature is read-only: it does not dispatch Tasks, run commands, open sessions, collect credentials, or change Scope. Independent operator validation remains required before an item can be treated as evidence or used to claim an attack path.
+
+The pure derivation logic is in `src/vre/core/post_access.py`; the Textual workspace renders the results in a dedicated table. Regression coverage verifies active-state filtering, selected-context isolation, missing asset linkage, and that all derived items remain unverified hypotheses. This is a review foundation, not an automated lateral-movement or privilege-escalation engine.
