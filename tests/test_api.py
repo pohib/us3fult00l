@@ -2344,19 +2344,19 @@ def test_engagement_follow_up_plan_includes_post_access_core_candidates(
     from vre.core.access_context import AccessContextRecord
     from vre.core.assets import AssetRecord, AssetRelationshipRecord
 
-    project = client.post("/v1/projects", json={"name": "Post-access planner"}).json()
-    engagement = client.post(
-        f"/v1/projects/{project['project_id']}/engagements",
-        json={
-            "name": "Post-access planner",
-            "assessment_profile": "hybrid",
-            "operating_mode": "manual",
-            "scope_mode": "unscoped",
-            "execution_impact_profile": "passive",
-        },
-    ).json()
-    engagement_id = engagement["engagement_id"]
-    project_id = project["project_id"]
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("Post-access planner")
+    engagement = create_engagement(
+        project.project_id,
+        "Post-access planner",
+        assessment_profile="hybrid",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    engagement_id = engagement.engagement_id
+    project_id = project.project_id
     host_id = str(uuid4())
     service_id = str(uuid4())
     context = AccessContextRecord(
@@ -2387,6 +2387,7 @@ def test_engagement_follow_up_plan_includes_post_access_core_candidates(
         target_asset_id=service_id,
         relationship_type="hosts_service",
         source="nmap",
+        source_ref="test:nmap:host-service",
         confidence="unverified",
         evidence={"inference": False},
     )
