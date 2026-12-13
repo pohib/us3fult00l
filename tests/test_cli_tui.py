@@ -2857,7 +2857,25 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
             action="active_scanning",
             attempt=0,
             created_by="operator",
-            input={"profile": "quick_tcp"},
+            input={
+                "profile": "quick_tcp",
+                "aptt_core_operation": {
+                    "plan_id": "plan-post-access-1",
+                    "plan_sha256": "e" * 64,
+                    "operation_id": "privilege_escalation.path_review",
+                    "entry_point": "post_access_context",
+                },
+                "verified_evidence": [{
+                    "key": "access.session_observations",
+                    "sources": [{
+                        "record_id": "evidence-session-1",
+                        "artifact_id": "artifact-session-1",
+                        "artifact_sha256": "d" * 64,
+                        "session_ref": "session-1",
+                    }],
+                }],
+                "expected_evidence": ["internal.host_inventory"],
+            },
             worker_id="worker-1",
             lease_expires_at="2026-12-12T00:00:00Z",
             heartbeat_at="2026-12-11T23:59:00Z",
@@ -2889,7 +2907,18 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
             await pilot.click("#nav-tasks")
             await pilot.pause()
             assert app.selected_task_id == "task-1"
-            assert "192.0.2.10" in str(app.query_one("#tasks-detail", Static).render())
+            task_detail = str(app.query_one("#tasks-detail", Static).render())
+            assert "192.0.2.10" in task_detail
+            assert "Core operation handoff" in task_detail
+            assert "plan-post-access-1" in task_detail
+            assert "privilege_escalation.path_review" in task_detail
+            assert "post_access_context" in task_detail
+            assert "evidence-session-1" in task_detail
+            assert "artifact-session-1" in task_detail
+            assert "d" * 64 in task_detail
+            assert "session-1" in task_detail
+            assert "internal.host_inventory" in task_detail
+            assert "does not start the Worker" in task_detail
             assert "Worker lease expired; inspect events before recovery." in str(
                 app.query_one("#tasks-detail", Static).render()
             )
