@@ -3788,7 +3788,13 @@ def run_interactive_workspace(
                 }
                 for (cwe_id, asset_key), values in sorted(correlation_index.items())
             ]
-            engagement_assets = list_assets(active_engagement.engagement_id)
+            engagement_assets = [
+                {
+                    "asset": item["asset"].model_dump(mode="json"),
+                    "observation_count": item["observation_count"],
+                }
+                for item in list_assets(active_engagement.engagement_id)
+            ]
             engagement_relationships = [
                 item.model_dump(mode="json")
                 for item in list_asset_relationships(active_engagement.engagement_id)
