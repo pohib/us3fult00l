@@ -774,6 +774,8 @@ _RU = {
     "Verified": "Проверено", "Linked Task results and artifacts:": (
         "Связанные результаты задач и артефакты:"
     ),
+    "Source evidence": "Исходное доказательство",
+    "No linked source records": "Нет связанных исходных записей",
     "Network service inventory": "Инвентаризация сетевых служб",
     "Web/API endpoint inventory": "Инвентаризация веб/API-точек",
     "Source and dependency review": "Проверка исходного кода и зависимостей",
@@ -4984,6 +4986,19 @@ class OperatorWorkspaceApp(App[None]):
                     f"{result['target']} · {result['tool_id']} · "
                     f"{self._tr(str(result['result_provenance_status']))}"
                 )
+                for evidence in result.get("verified_evidence_lineage", []):
+                    if not isinstance(evidence, dict):
+                        continue
+                    source_ids = [
+                        str(source.get("record_id"))
+                        for source in evidence.get("sources", [])
+                        if isinstance(source, dict) and source.get("record_id")
+                    ]
+                    result_lines.append(
+                        f"  {self._tr('Source evidence')}: "
+                        f"{evidence.get('key', self._tr('Not declared'))} · "
+                        f"{', '.join(source_ids) or self._tr('No linked source records')}"
+                    )
                 for artifact in result.get("artifacts", []):
                     artifacts.append(artifact)
                     result_lines.append(
