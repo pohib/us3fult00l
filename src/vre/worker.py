@@ -1271,13 +1271,13 @@ class TaskWorker:
                 else host_identity[0]
             )
             endpoint = f"{protocol}://{endpoint_host}:{service.port}"
-            service_key = ("application", endpoint)
+            service_key = ("network_service", endpoint)
             service_asset_id = inventory_asset_ids.get(service_key)
             if service_asset_id is None:
                 service_asset, _ = await asyncio.to_thread(
                     add_asset_observation,
                     task.engagement_id,
-                    "application",
+                    "network_service",
                     endpoint,
                     display_name=(
                         f"{protocol.upper()}/{service.port} "

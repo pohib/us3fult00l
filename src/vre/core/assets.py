@@ -17,6 +17,7 @@ AssetType = Literal[
     "network",
     "url",
     "application",
+    "network_service",
     "cloud_resource",
     "device",
     "software_component",
@@ -43,7 +44,7 @@ def normalize_asset_value(asset_type: AssetType, value: str) -> str:
     """Return a stable identity key without merging distinct asset classes."""
     if asset_type not in {
         "ip_address", "hostname", "domain", "network", "url",
-        "application", "cloud_resource", "device", "software_component", "host",
+        "application", "network_service", "cloud_resource", "device", "software_component", "host",
         "container_instance", "container_image", "oci_image", "sbom_document",
         "k8s_cluster", "k8s_node", "k8s_namespace", "k8s_workload", "k8s_pod",
         "k8s_service", "k8s_rbac_role", "k8s_rbac_binding",

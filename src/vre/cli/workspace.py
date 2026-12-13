@@ -924,7 +924,7 @@ def run_interactive_workspace(
             return
         asset_types = (
             "ip_address", "hostname", "domain", "network", "url",
-            "application", "cloud_resource", "device", "host",
+            "application", "network_service", "cloud_resource", "device", "host",
             "software_component", "container_instance", "container_image", "oci_image",
             "sbom_document", "k8s_cluster", "k8s_node", "k8s_namespace",
             "k8s_workload", "k8s_pod", "k8s_service",

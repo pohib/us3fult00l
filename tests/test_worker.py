@@ -343,7 +343,7 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
     assert set(assets) == {
         ("ip_address", task.target),
         ("hostname", "www.example.com"),
-        ("application", f"tcp://{task.target}:443"),
+        ("network_service", f"tcp://{task.target}:443"),
     }
     service_asset = assets[("application", f"tcp://{task.target}:443")]
     service_observations = list_asset_observations(
@@ -1734,7 +1734,7 @@ def test_worker_correlates_nmap_dnsx_and_httpx_through_shared_ip_asset(monkeypat
     assert {
         ("domain", "example.com"),
         ("url", "https://example.com/"),
-        ("application", f"tcp://{address}:443"),
+        ("network_service", f"tcp://{address}:443"),
     } <= set(assets)
     ip_observations = list_asset_observations(
         ip_asset.asset_id, engagement.engagement_id

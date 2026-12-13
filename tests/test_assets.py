@@ -21,6 +21,7 @@ from vre.core.assets import (
         ("domain", "Example.Test", "example.test"),
         ("url", "HTTPS://Example.Test:443/login#fragment",
          "https://example.test/login"),
+        ("network_service", "tcp://192.0.2.10:443", "tcp://192.0.2.10:443"),
     ],
 )
 def test_asset_identity_normalization(asset_type: AssetType, value: str, expected: str) -> None:
