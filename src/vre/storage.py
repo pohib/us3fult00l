@@ -4355,7 +4355,11 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
                     "media_type": item["media_type"],
                     "sha256": item["sha256"],
                     "size_bytes": item["size_bytes"],
-                    "created_at": item["created_at"],
+                    "created_at": (
+                        item["created_at"].isoformat()
+                        if isinstance(item["created_at"], datetime)
+                        else str(item["created_at"])
+                    ),
                 }
                 for item in artifact_rows
             ]
