@@ -66,7 +66,7 @@ def test_adapter_must_match_declared_catalog_capability() -> None:
 
 def test_adapter_registry_probes_only_concrete_adapters(monkeypatch) -> None:
     registry = create_default_adapter_registry()
-    expected = ["dnsx", "httpx", "nmap", "subfinder"]
+    expected = ["dnsx", "httpx", "nmap", "nuclei", "subfinder"]
     calls = []
 
     for tool_id in expected:
