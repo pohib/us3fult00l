@@ -5109,6 +5109,48 @@ def get_engagement_attack_graph_projection(
     # Calling evaluate_engagement_attack_path here would issue several SQL queries
     # per claim and turn a 1,000-path report into thousands of round trips.
     evaluations = evaluate_attack_paths(claims, relationships, evidence_records)
+    with _connect() as connection:
+        finding_link_rows = connection.execute(
+            """
+            SELECT
+                link.link_id,
+                link.engagement_id,
+                link.finding_id,
+                link.asset_id,
+                link.relationship_type,
+                link.source,
+                link.source_ref,
+                link.confidence,
+                link.evidence_json,
+                finding.finding_json
+            FROM finding_asset_links AS link
+            JOIN engagement_findings AS finding
+              ON finding.engagement_id = link.engagement_id
+             AND finding.finding_id = link.finding_id
+            WHERE link.engagement_id = ?
+            ORDER BY link.created_at, link.link_id
+            LIMIT ?
+            """,
+            (engagement_id, limit * 20),
+        ).fetchall()
+    finding_links = []
+    for row in finding_link_rows:
+        finding_data = _json_load(row["finding_json"])
+        finding_links.append(
+            {
+                "link_id": row["link_id"],
+                "engagement_id": row["engagement_id"],
+                "finding_id": row["finding_id"],
+                "asset_id": row["asset_id"],
+                "relationship_type": row["relationship_type"],
+                "source": row["source"],
+                "source_ref": row["source_ref"],
+                "confidence": row["confidence"],
+                "evidence": _json_load(row["evidence_json"]),
+                "finding_title": str(finding_data.get("title") or "Untitled finding"),
+                "finding_severity": finding_data.get("severity"),
+            }
+        )
     return build_attack_graph_projection(
         engagement_id,
         assets=assets,
@@ -5116,6 +5158,7 @@ def get_engagement_attack_graph_projection(
         evidence_records=evidence_records,
         claims=claims,
         evaluations=evaluations,
+        finding_links=finding_links,
     )
 
 
