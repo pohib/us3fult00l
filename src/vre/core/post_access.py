@@ -4,8 +4,6 @@ This module produces review hypotheses only. It never tests reachability, execut
 commands, collects credentials, or upgrades observations into confirmed attack paths.
 """
 
-from __future__ import annotations
-
 import collections.abc
 import typing
 
