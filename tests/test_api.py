@@ -812,6 +812,7 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
         claim_next_task,
         heartbeat_task_lease,
         list_task_artifacts,
+        list_task_events,
         recover_expired_task_leases,
         save_task_artifact,
         transition_task_record,
@@ -869,6 +870,7 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
         actor="worker-test-1",
     )
     assert artifact["sha256"] == hashlib.sha256(raw_xml).hexdigest()
+    assert artifact["attempt"] == 1
     listed = list_task_artifacts(task_id)
     assert len(listed) == 1
     assert listed[0]["artifact_id"] == artifact["artifact_id"]
@@ -900,6 +902,14 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
         engagement_id=engagement["engagement_id"],
     )
     assert stale is not None and stale.task_id == second["task_id"]
+    stale_artifact = save_task_artifact(
+        stale.task_id,
+        name="partial-output.json",
+        media_type="application/json",
+        content=b'{"partial":true}',
+        actor="worker-test-2",
+    )
+    assert stale_artifact["attempt"] == 1
     with _connect() as connection:
         connection.execute(
             "UPDATE tasks SET lease_expires_at = ? WHERE task_id = ?",
@@ -913,6 +923,16 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
     assert recovered_task["status"] == "failed"
     assert recovered_task["worker_id"] is None
     assert "outcome is uncertain" in recovered_task["error"]
+    recovery_event = next(
+        event for event in list_task_events(stale.task_id)
+        if event.event_type == "lease_expired"
+    )
+    assert recovery_event.payload["automatic_retry"] is False
+    assert recovery_event.payload["attempt"] == 1
+    assert recovery_event.payload["artifacts"][0]["artifact_id"] == (
+        stale_artifact["artifact_id"]
+    )
+    assert recovery_event.payload["artifacts"][0]["attempt"] == 1
 
 
 
