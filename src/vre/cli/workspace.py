@@ -2038,6 +2038,42 @@ def run_interactive_workspace(
 
         statuses = ("new", "confirmed", "false_positive", "accepted", "fixed")
 
+        def matching_network_services(finding: Any) -> list[tuple[str, str]]:
+            """Return only exact IP/port/protocol service identity matches."""
+            import ipaddress
+            from urllib.parse import urlsplit
+
+            host = finding.host
+            port = finding.port
+            protocol = finding.raw.get("protocol")
+            if finding.matched_at:
+                try:
+                    parsed = urlsplit(finding.matched_at)
+                    if parsed.scheme.lower() in {"http", "https"} and parsed.hostname:
+                        host = parsed.hostname
+                        port = port or parsed.port or (
+                            443 if parsed.scheme.lower() == "https" else 80
+                        )
+                        protocol = "tcp"
+                except ValueError:
+                    pass
+            if not isinstance(host, str) or not isinstance(port, int):
+                return []
+            if protocol not in {"tcp", "udp"}:
+                return []
+            try:
+                address = ipaddress.ip_address(host.strip("[]")).compressed
+            except ValueError:
+                return []
+            endpoint_host = f"[{address}]" if ":" in address else address
+            endpoint = f"{protocol}://{endpoint_host}:{port}"
+            matches = []
+            for item in list_assets(active_engagement.engagement_id):
+                asset = item["asset"]
+                if asset.asset_type == "network_service" and asset.canonical_value == endpoint:
+                    matches.append((asset.asset_id, endpoint))
+            return matches
+
         def select_finding(prompt: str) -> Any | None:
             records = get_engagement_findings(active_engagement.engagement_id)
             if not records:
@@ -2097,6 +2133,16 @@ def run_interactive_workspace(
                 write(f"Source: {finding.source}")
                 write(f"Target: {finding.host or 'Not provided'}")
                 write(f"Port: {finding.port or 'Not provided'}")
+                service_matches = matching_network_services(finding)
+                if service_matches:
+                    write("Exact network service asset matches:")
+                    for _asset_id, endpoint in service_matches:
+                        write(f"  {endpoint}")
+                else:
+                    write(
+                        "Network service asset: no exact match "
+                        "(requires IP address, port and TCP/UDP protocol evidence)."
+                    )
                 write(f"Description: {finding.description or 'Not provided'}")
                 write(f"CVE: {', '.join(finding.cve_ids) or 'None'}")
                 write(f"CWE: {', '.join(finding.cwe_ids) or 'None'}")
