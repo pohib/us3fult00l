@@ -168,6 +168,7 @@ def build_engagement_follow_up_plan(
     cwe_hypotheses: list[dict[str, object]] | None = None,
     assets: list[dict[str, object]] | None = None,
     asset_relationships: list[dict[str, object]] | None = None,
+    attack_graph: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """Correlate source-specific recommendations with canonical engagement gaps.
 
@@ -349,6 +350,63 @@ def build_engagement_follow_up_plan(
         str(item["domain"]),
         str(item["gap_id"]),
     ))
+
+    graph = attack_graph or {}
+    graph_nodes = {
+        str(item.get("asset_id")): item
+        for item in graph.get("nodes", [])
+        if isinstance(item, dict) and item.get("asset_id")
+    }
+    finding_service_context: list[dict[str, object]] = []
+    for link in graph.get("finding_links", []):
+        if not isinstance(link, dict):
+            continue
+        asset_id = str(link.get("asset_id") or "")
+        asset = graph_nodes.get(asset_id, {})
+        finding_service_context.append({
+            "finding_id": link.get("finding_id"),
+            "finding_title": link.get("finding_title"),
+            "finding_severity": link.get("finding_severity"),
+            "asset_id": asset_id,
+            "asset_type": asset.get("asset_type"),
+            "service": asset.get("canonical_value"),
+            "confidence": link.get("confidence", "unverified"),
+            "source": link.get("source"),
+            "source_ref": link.get("source_ref"),
+            "evidence": link.get("evidence", {}),
+            "is_attack_path_edge": False,
+            "confirmation_status": "not_confirmed",
+        })
+    finding_service_context.sort(key=lambda item: (
+        str(item.get("finding_id") or ""),
+        str(item.get("service") or ""),
+    ))
+    edge_states: dict[str, int] = {}
+    for edge in graph.get("edges", []):
+        if isinstance(edge, dict):
+            state = str(edge.get("state") or "unknown")
+            edge_states[state] = edge_states.get(state, 0) + 1
+    path_states: dict[str, int] = {}
+    for path in graph.get("paths", []):
+        if isinstance(path, dict):
+            evaluation = path.get("evaluation", {})
+            state = str(evaluation.get("state") or "unknown") if isinstance(
+                evaluation, dict
+            ) else "unknown"
+            path_states[state] = path_states.get(state, 0) + 1
+    graph_context = {
+        "node_count": len(graph_nodes),
+        "edge_count": len(graph.get("edges", [])),
+        "edge_state_counts": dict(sorted(edge_states.items())),
+        "path_state_counts": dict(sorted(path_states.items())),
+        "finding_service_link_count": len(finding_service_context),
+        "finding_service_context": finding_service_context,
+        "interpretation": (
+            "Finding-to-service associations are contextual evidence, not graph edges. "
+            "Observed relationships do not establish reachability; path claims remain "
+            "at their evaluated evidence state."
+        ),
+    }
     return {
         "engagement_id": engagement.get("engagement_id"),
         "entry_point": "evidence_gaps",
@@ -368,6 +426,7 @@ def build_engagement_follow_up_plan(
         },
         "actions": actions,
         "cwe_follow_up_actions": cwe_actions,
+        "attack_graph_context": graph_context,
         "interpretation": (
             "This is a deterministic, read-only engagement plan over currently "
             "persisted evidence gaps. Source recommendations are correlated by "
