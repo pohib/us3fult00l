@@ -12,10 +12,13 @@ _EVIDENCE_CONTENT = b"validated session evidence"
 _EVIDENCE_SHA256 = hashlib.sha256(_EVIDENCE_CONTENT).hexdigest()
 
 
-def _namespace(**values):
-    from types import SimpleNamespace
+class _Namespace:
+    def __init__(self, **values):
+        self.__dict__.update(values)
 
-    return SimpleNamespace(**values)
+
+def _namespace(**values):
+    return _Namespace(**values)
 
 
 def _stored_plan(*, operation_id: str, entry_point: str) -> dict[str, object]:
