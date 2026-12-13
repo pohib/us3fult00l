@@ -4512,7 +4512,7 @@ def save_task_artifact(
     now = datetime.now(UTC)
     with _connect() as connection:
         task = connection.execute(
-            "SELECT engagement_id, status, worker_id, lease_expires_at "
+            "SELECT engagement_id, status, attempt, worker_id, lease_expires_at "
             "FROM tasks WHERE task_id = ? FOR UPDATE",
             (task_id,),
         ).fetchone()
@@ -4533,17 +4533,18 @@ def save_task_artifact(
                 raise ValueError("Artifact writer does not own the active task lease.")
         connection.execute(
             "INSERT INTO task_artifacts (artifact_id, task_id, engagement_id, name, "
-            "media_type, content, sha256, size_bytes, created_at, created_by) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "media_type, content, sha256, size_bytes, attempt, created_at, created_by) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 artifact_id, task_id, task["engagement_id"], normalized_name,
-                normalized_type, content, digest, len(content), now.isoformat(), normalized_actor,
+                normalized_type, content, digest, len(content), task["attempt"],
+                now.isoformat(), normalized_actor,
             ),
         )
     return {
         "artifact_id": artifact_id, "task_id": task_id,
         "engagement_id": task["engagement_id"], "name": normalized_name,
-        "media_type": normalized_type, "sha256": digest,
+        "attempt": task["attempt"], "media_type": normalized_type, "sha256": digest,
         "size_bytes": len(content), "created_at": now, "created_by": normalized_actor,
     }
 
@@ -4553,7 +4554,7 @@ def get_task_artifact(task_id: str, artifact_id: str) -> dict[str, object] | Non
     with _connect() as connection:
         row = connection.execute(
             "SELECT artifact_id, task_id, engagement_id, name, media_type, content, "
-            "sha256, size_bytes, created_at, created_by FROM task_artifacts "
+            "sha256, size_bytes, attempt, created_at, created_by FROM task_artifacts "
             "WHERE task_id = ? AND artifact_id = ?",
             (task_id, artifact_id),
         ).fetchone()
@@ -4565,7 +4566,7 @@ def list_task_artifacts(task_id: str) -> list[dict[str, object]]:
     with _connect() as connection:
         rows = connection.execute(
             "SELECT artifact_id, task_id, engagement_id, name, media_type, sha256, "
-            "size_bytes, created_at, created_by FROM task_artifacts "
+            "size_bytes, attempt, created_at, created_by FROM task_artifacts "
             "WHERE task_id = ? ORDER BY created_at, artifact_id",
             (task_id,),
         ).fetchall()
@@ -7019,7 +7020,8 @@ def review_core_task_artifact(
     with _connect() as connection:
         row = connection.execute(
             "SELECT a.artifact_id, a.task_id, a.engagement_id, a.content, a.sha256, "
-            "a.size_bytes, t.status, t.input_json FROM task_artifacts a "
+            "a.size_bytes, a.attempt AS artifact_attempt, t.attempt AS task_attempt, "
+            "t.status, t.input_json FROM task_artifacts a "
             "JOIN tasks t ON t.task_id = a.task_id "
             "WHERE a.artifact_id = ? AND a.engagement_id = ?",
             (artifact_id, engagement_id),
@@ -7034,7 +7036,14 @@ def review_core_task_artifact(
             raise ValueError("Task artifact does not belong to the selected Core plan.")
         if row["status"] != TaskStatus.SUCCEEDED.value:
             raise ValueError("Only artifacts from succeeded Tasks can be reviewed.")
-        content = row["content"]
+        if (
+            row["artifact_attempt"] is None
+            or row["artifact_attempt"] != row["task_attempt"]
+        ):
+            raise ValueError(
+                "Only artifacts produced by the Task's successful current attempt can be reviewed."
+            )
+        content = row["content"
         if not isinstance(content, (bytes, bytearray, memoryview)):
             raise RuntimeError("Core Task artifact content is unavailable.")
         raw_content = bytes(content)
@@ -7103,7 +7112,8 @@ def resolve_core_task_artifact_evidence(
             "SELECT r.review_id, r.plan_id, r.task_id, r.artifact_id, r.decision, "
             "r.evidence_category, r.artifact_sha256, r.actor, r.created_at, "
             "a.content, a.sha256, a.size_bytes, a.engagement_id AS artifact_engagement_id, "
-            "a.task_id AS artifact_task_id, t.status, t.engagement_id AS task_engagement_id, "
+            "a.task_id AS artifact_task_id, a.attempt AS artifact_attempt, "
+            "t.attempt AS task_attempt, t.status, t.engagement_id AS task_engagement_id, "
             "t.target, t.input_json, p.plan_sha256, p.plan_json, p.request_json, "
             "p.operation_id AS plan_operation_id, p.entry_point AS plan_entry_point "
             "FROM core_task_artifact_reviews r "
@@ -7142,6 +7152,8 @@ def resolve_core_task_artifact_evidence(
             or digest != row["artifact_sha256"]
             or len(raw_content) != row["size_bytes"]
             or row["status"] != TaskStatus.SUCCEEDED.value
+            or row["artifact_attempt"] is None
+            or row["artifact_attempt"] != row["task_attempt"]
         ):
             raise RuntimeError("Reviewed Core Task artifact failed provenance integrity checks.")
 
@@ -7201,6 +7213,7 @@ def resolve_core_task_artifact_evidence(
         record["sources"].append({
             "engagement_id": engagement_id, "plan_id": row["plan_id"],
             "task_id": row["task_id"], "artifact_id": artifact_id,
+            "attempt": row["artifact_attempt"],
             "artifact_sha256": digest, "review_id": row["review_id"],
             "reviewed_by": row["actor"],
             "reviewed_at": row["created_at"].isoformat()
@@ -7268,7 +7281,7 @@ def list_core_operation_task_results(
         with _connect() as connection:
             artifact_rows = connection.execute(
                 "SELECT artifact_id, name, media_type, content, sha256, size_bytes, "
-                "created_at, created_by FROM task_artifacts "
+                "attempt, created_at, created_by FROM task_artifacts "
                 "WHERE task_id = ? AND engagement_id = ? ORDER BY created_at, artifact_id",
                 (task_row["task_id"], engagement_id),
             ).fetchall()
@@ -7295,6 +7308,8 @@ def list_core_operation_task_results(
                 "media_type": artifact["media_type"],
                 "sha256": artifact["sha256"],
                 "size_bytes": artifact["size_bytes"],
+                "attempt": artifact["attempt"],
+                "current_attempt": artifact["attempt"] == task_row["attempt"],
                 "created_at": (
                     created_at.isoformat()
                     if isinstance(created_at, datetime)
