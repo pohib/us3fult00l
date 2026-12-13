@@ -4636,7 +4636,6 @@ def test_tui_post_access_candidate_uses_validated_lineage_and_binds_session_to_p
             assert resolved["sources"][0]["artifact_sha256"] == "d" * 64
 
             # Exercise the row-selection handoff without saving or executing a plan.
-            app._configure_planner_operation = lambda: None
             app.action_show_planner = lambda: None
             app.on_data_table_row_selected(
                 SimpleNamespace(
@@ -4646,6 +4645,9 @@ def test_tui_post_access_candidate_uses_validated_lineage_and_binds_session_to_p
             )
             assert app.query_one("#planner-operation", Select).value == (
                 "internal.environment_review"
+            )
+            assert app.query_one("#planner-entry-point", Select).value == (
+                "post_access_context"
             )
             operation = next(
                 item for item in app.operation_loader()
