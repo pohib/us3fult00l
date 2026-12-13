@@ -3,6 +3,7 @@
 import json
 import re
 from collections.abc import Iterator
+from urllib.parse import urlsplit
 from typing import Any
 
 from vre.core.exceptions import ScanParseError
@@ -45,15 +46,36 @@ def _finding_from_json(row: dict[str, Any]) -> Finding:
     cwe_ids = list(dict.fromkeys(item.upper() for item in cwe_ids))
 
     title = str(info.get("name") or row.get("template-id") or "Nuclei finding")
-    host = row.get("ip") or row.get("host")
     matched_at = row.get("matched-at") or row.get("matched")
+    host_value = row.get("host") or matched_at
+    host = str(host_value) if host_value else None
+    parsed_url = None
+    if host:
+        try:
+            parsed_url = urlsplit(host if "://" in host else f"//{host}")
+            host = parsed_url.hostname or host
+        except ValueError:
+            pass
+    port_value = row.get("port")
+    if port_value is None and parsed_url is not None:
+        try:
+            port_value = parsed_url.port
+        except ValueError:
+            port_value = None
+    try:
+        port = int(port_value) if port_value is not None else None
+    except (TypeError, ValueError):
+        port = None
+    if port is not None and not 1 <= port <= 65535:
+        port = None
     return Finding(
         source="nuclei",
         finding_id=str(row.get("template-id")) if row.get("template-id") else None,
         title=title,
         description=str(info["description"]) if info.get("description") else None,
         severity=str(info["severity"]).lower() if info.get("severity") else None,
-        host=str(host) if host else None,
+        host=host,
+        port=port,
         matched_at=str(matched_at) if matched_at else None,
         template_id=str(row["template-id"]) if row.get("template-id") else None,
         matcher_name=str(row["matcher-name"]) if row.get("matcher-name") else None,
@@ -63,7 +85,10 @@ def _finding_from_json(row: dict[str, Any]) -> Finding:
         cwe_ids=cwe_ids,
         raw={
             key: row[key]
-            for key in ("type", "port", "url", "matched-at", "matcher-name", "timestamp")
+            for key in (
+                "type", "port", "url", "matched-at", "matcher-name", "timestamp",
+                "ip", "scheme",
+            )
             if key in row and isinstance(row[key], (str, int, float, bool))
         },
     )

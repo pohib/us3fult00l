@@ -45,6 +45,39 @@ def test_parse_nuclei_jsonl_and_extract_classification() -> None:
     assert finding.matched_at == "https://192.0.2.30/admin"
 
 
+
+def test_parse_nuclei_preserves_hostname_and_extracts_target_port() -> None:
+    row = {
+        "template-id": "admin-panel",
+        "info": {"name": "Admin panel", "severity": "medium"},
+        "host": "https://app.example.test:8443",
+        "ip": "192.0.2.50",
+        "matched-at": "https://app.example.test:8443/admin",
+        "type": "http",
+    }
+    finding = parse_nuclei_json(json.dumps(row)).findings[0]
+    assert finding.host == "app.example.test"
+    assert finding.port == 8443
+    assert finding.matched_at == "https://app.example.test:8443/admin"
+    assert finding.raw["ip"] == "192.0.2.50"
+
+
+def test_parse_nuclei_uses_explicit_port_and_handles_invalid_port() -> None:
+    explicit = {
+        "template-id": "one",
+        "info": {"name": "One"},
+        "host": "https://example.test",
+        "port": "9443",
+    }
+    invalid = {
+        "template-id": "two",
+        "info": {"name": "Two"},
+        "host": "https://example.test:99999",
+    }
+    assert parse_nuclei_json(json.dumps(explicit)).findings[0].port == 9443
+    assert parse_nuclei_json(json.dumps(invalid)).findings[0].port is None
+
+
 def test_parse_nuclei_jsonl_multiple_lines() -> None:
     rows = [
         {"template-id": "one", "info": {"name": "First", "severity": "low"}, "host": "a"},
