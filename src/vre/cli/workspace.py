@@ -3713,6 +3713,103 @@ def run_interactive_workspace(
             "and terminal-impact evidence can confirm a claimed path."
         )
 
+    def manage_planner() -> None:
+        if active_engagement is None:
+            write("Select an active Engagement before opening the Follow-up Planner.")
+            return
+        from vre.core.planner import build_engagement_follow_up_plan
+        from vre.storage import (
+            get_engagement_attack_graph_projection,
+            get_engagement_cwe_hypotheses,
+            get_engagement_recommendations,
+            list_engagement_evidence_gaps,
+        )
+
+        try:
+            graph = get_engagement_attack_graph_projection(
+                active_engagement.engagement_id
+            )
+            recommendation_records = get_engagement_recommendations(
+                active_engagement.engagement_id
+            )
+            recommendations = [
+                record.recommendation.model_dump(mode="json")
+                for record in recommendation_records
+            ]
+            hypotheses = [
+                item.model_dump(mode="json")
+                for item in get_engagement_cwe_hypotheses(
+                    active_engagement.engagement_id
+                )
+            ]
+            plan = build_engagement_follow_up_plan(
+                engagement=active_engagement.model_dump(mode="json"),
+                gaps=list_engagement_evidence_gaps(
+                    active_engagement.engagement_id
+                ),
+                recommendations=recommendations,
+                cwe_hypotheses=hypotheses,
+                attack_graph=graph.model_dump(mode="json"),
+            )
+        except (ValueError, RuntimeError) as exc:
+            write(f"Unable to build Follow-up Plan: {exc}")
+            return
+
+        summary = plan["summary"]
+        graph_context = plan["attack_graph_context"]
+        write("\nFOLLOW-UP PLANNER — read-only Engagement assessment")
+        write(
+            f"Gaps: {summary['gap_count']} · actionable: "
+            f"{summary['actionable_gap_count']} · CWE correlations: "
+            f"{summary['cwe_correlation_count']}"
+        )
+        write(
+            f"Attack Graph: {graph_context['node_count']} assets · "
+            f"{graph_context['edge_count']} relationships · "
+            f"{graph_context['finding_service_link_count']} Finding/service links"
+        )
+        if graph_context["edge_state_counts"]:
+            write(f"Relationship states: {graph_context['edge_state_counts']}")
+        if graph_context["path_state_counts"]:
+            write(f"Path states: {graph_context['path_state_counts']}")
+
+        write("\nEvidence-gap actions")
+        if not plan["actions"]:
+            write("  No persisted evidence gaps require follow-up.")
+        for action in plan["actions"]:
+            write(
+                f"  [{str(action['priority']).upper()}] {action['domain']} · "
+                f"{action['gap_type']} · {action['status']} · gap={action['gap_id']}"
+            )
+            write(f"    Next: {action['next_action']}")
+            if action["required_evidence"]:
+                write(
+                    "    Missing evidence: "
+                    + "; ".join(str(item) for item in action["required_evidence"])
+                )
+            if action["task_handoff"]["available"]:
+                write(
+                    "    Task handoff: operator selection required; no task is "
+                    "created or executed by the Planner."
+                )
+
+        write("\nFinding-to-service context (not attack-path edges)")
+        if not graph_context["finding_service_context"]:
+            write("  No Finding-to-service associations are available.")
+        for item in graph_context["finding_service_context"]:
+            write(
+                f"  [{item['finding_severity'] or 'unknown'}] "
+                f"{item['finding_title']} -> {item['service'] or item['asset_id']} "
+                f"(confidence={item['confidence']}, source={item['source']})"
+            )
+            write("    Confirmation: not confirmed; association is not a path edge.")
+
+        write(
+            "\nPlanner safety: recommendations are read-only. They do not create "
+            "tasks, authorize targets, validate findings, or confirm attack paths. "
+            "Every selected task must pass the normal Scope and approval lifecycle."
+        )
+
     def run_api_server() -> None:
         import ipaddress
         import time
@@ -3839,6 +3936,7 @@ def run_interactive_workspace(
         write("  17. Run Worker service (continuous)")
         write("  18. Run local HTTP API")
         write("  19. Attack Graph")
+        write("  20. Follow-up Planner")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -3880,6 +3978,8 @@ def run_interactive_workspace(
             run_api_server()
         elif choice == "19":
             manage_attack_graph()
+        elif choice == "20":
+            manage_planner()
         elif choice == "7":
             active_project = None
             active_engagement = None
