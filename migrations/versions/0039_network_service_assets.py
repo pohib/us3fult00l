@@ -27,6 +27,17 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute(
+        "DELETE FROM attack_path_claims WHERE source_asset_id IN "
+        "(SELECT asset_id FROM assets WHERE asset_type = 'network_service') "
+        "OR terminal_asset_id IN "
+        "(SELECT asset_id FROM assets WHERE asset_type = 'network_service') "
+        "OR relationship_ids && ARRAY(SELECT relationship_id FROM asset_relationships "
+        "WHERE source_asset_id IN "
+        "(SELECT asset_id FROM assets WHERE asset_type = 'network_service') "
+        "OR target_asset_id IN "
+        "(SELECT asset_id FROM assets WHERE asset_type = 'network_service'))"
+    )
+    op.execute(
         "DELETE FROM asset_relationships WHERE source_asset_id IN "
         "(SELECT asset_id FROM assets WHERE asset_type = 'network_service') "
         "OR target_asset_id IN "
