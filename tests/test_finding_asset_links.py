@@ -9,6 +9,7 @@ from vre.storage import (
     add_asset_observation,
     create_engagement,
     create_project,
+    get_engagement_attack_graph_projection,
     save_report,
 )
 
@@ -83,6 +84,16 @@ def test_finding_links_only_to_exact_matching_network_service() -> None:
     assert links[0]["confidence"] == "unverified"
     assert links[0]["evidence"]["match_method"] == "exact_ip_port_protocol"
     assert links[0]["evidence"]["inference"] is False
+
+    graph = get_engagement_attack_graph_projection(engagement.engagement_id)
+    assert graph.counts["finding_service_links"] == 1
+    assert len(graph.finding_links) == 1
+    assert graph.finding_links[0].finding_id == stable_finding_id(finding)
+    assert graph.finding_links[0].asset_id == exact.asset_id
+    assert graph.finding_links[0].finding_title == "Exposed admin panel"
+    assert graph.finding_links[0].confidence == "unverified"
+    # Finding context is not promoted into a relationship/attack-path edge.
+    assert len(graph.edges) == 0
 
 
 def test_finding_service_link_is_created_when_service_asset_arrives_later() -> None:
