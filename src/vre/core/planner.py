@@ -53,9 +53,17 @@ def build_post_access_operation_candidates(
             getattr(record, "outcome", None) != "validated"
             or getattr(record, "evidence_kind", None) != "validation"
             or getattr(record, "subject_kind", None) != "asset"
+            or str(getattr(record, "engagement_id", "")) != str(
+                engagement.get("engagement_id") or ""
+            )
             or not getattr(record, "task_id", None)
             or not getattr(record, "artifact_id", None)
-            or not getattr(record, "artifact_sha256", None)
+            or not isinstance(getattr(record, "artifact_sha256", None), str)
+            or len(str(record.artifact_sha256)) != 64
+            or any(
+                character not in "0123456789abcdef"
+                for character in str(record.artifact_sha256)
+            )
             or str(record.record_id) in superseded_ids
         ):
             continue
