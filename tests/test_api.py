@@ -2771,6 +2771,92 @@ def test_core_operation_plans_are_persisted_and_retrievable() -> None:
     assert detail.json()["request"]["entry_point"] == "kubernetes_cluster"
 
 
+
+def test_post_access_api_core_plan_resolves_linked_validated_session_evidence(
+    monkeypatch,
+) -> None:
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from vre.core.access_context import AccessContextRecord
+    from vre.core.assets import AssetRecord
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("Post-access API planning")
+    engagement = create_engagement(
+        project.project_id,
+        "Post-access API planning",
+        assessment_profile="hybrid",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    engagement_id = engagement.engagement_id
+    asset_id = str(uuid4())
+    evidence_id = str(uuid4())
+    context = AccessContextRecord(
+        engagement_id=engagement_id,
+        asset_id=asset_id,
+        principal="reviewed-user",
+        method="ssh",
+        privilege="administrator",
+        state="validated",
+        source="operator_observation",
+        actor="api-planner",
+        evidence_record_ids=(evidence_id,),
+    )
+    asset = AssetRecord(
+        asset_id=asset_id,
+        project_id=project.project_id,
+        asset_type="host",
+        canonical_value="host.internal",
+    )
+    evidence = SimpleNamespace(
+        record_id=evidence_id,
+        engagement_id=engagement_id,
+        subject_kind="asset",
+        subject_id=asset_id,
+        evidence_kind="validation",
+        outcome="validated",
+        task_id=str(uuid4()),
+        artifact_id=str(uuid4()),
+        artifact_sha256="e" * 64,
+        supersedes_id=None,
+    )
+    monkeypatch.setattr(
+        "vre.api.app.list_access_contexts", lambda _engagement_id: [context]
+    )
+    monkeypatch.setattr(
+        "vre.api.app.list_engagement_evidence_records",
+        lambda _engagement_id, *, limit=500: [evidence],
+    )
+    monkeypatch.setattr(
+        "vre.api.app.list_assets",
+        lambda _engagement_id: [{"asset": asset, "observation_count": 1}],
+    )
+    monkeypatch.setattr("vre.api.app.list_asset_relationships", lambda _id: [])
+
+    response = client.post(
+        f"/v1/engagements/{engagement_id}/operation-plan",
+        json={
+            "operation_id": "internal.environment_review",
+            "entry_point": "post_access_context",
+            "inputs": {"session_ref": context.session_id},
+        },
+    )
+
+    assert response.status_code == 200
+    plan = response.json()
+    assert plan["entry_point"] == "post_access_context"
+    source = next(
+        item for item in plan["verified_evidence"]
+        if item["key"] == "access.session_observations"
+    )["sources"][0]
+    assert source["record_id"] == evidence_id
+    assert source["session_ref"] == context.session_id
+    assert source["artifact_id"] == evidence.artifact_id
+    assert source["artifact_sha256"] == evidence.artifact_sha256
+
 def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
     project = client.post("/v1/projects", json={"name": "Core task handoff"}).json()
     engagement = client.post(
