@@ -246,3 +246,52 @@ def test_graph_edge_evaluation_indexes_evidence_by_subject(monkeypatch):
 
     assert graph.edges[0].state == "observed"
     assert observed_record_counts == [1]
+
+
+def test_finding_service_context_is_projected_separately_from_graph_edges():
+    engagement, source, target, relationship, claim = fixture()
+    evaluation = evaluate_attack_path(claim, [relationship], [])
+    finding_link = {
+        "link_id": str(uuid4()),
+        "engagement_id": engagement,
+        "finding_id": "finding-123",
+        "asset_id": target.asset_id,
+        "relationship_type": "observed_on_service",
+        "source": "nuclei_json",
+        "source_ref": "finding:finding-123",
+        "confidence": "unverified",
+        "evidence": {
+            "match_method": "exact_ip_port_protocol",
+            "inference": False,
+        },
+        "finding_title": "Exposed admin panel",
+        "finding_severity": "high",
+    }
+    foreign_link = {
+        **finding_link,
+        "link_id": str(uuid4()),
+        "engagement_id": str(uuid4()),
+    }
+    orphan_link = {
+        **finding_link,
+        "link_id": str(uuid4()),
+        "asset_id": str(uuid4()),
+    }
+
+    graph = build_attack_graph_projection(
+        engagement,
+        assets=[{"asset": source}, {"asset": target}],
+        relationships=[relationship],
+        evidence_records=[],
+        claims=[claim],
+        evaluations=[evaluation],
+        finding_links=[finding_link, foreign_link, orphan_link],
+    )
+
+    assert len(graph.finding_links) == 1
+    assert graph.finding_links[0].finding_id == "finding-123"
+    assert graph.counts["finding_service_links"] == 1
+    assert len(graph.edges) == 1
+    assert graph.edges[0].relationship_id == relationship.relationship_id
+    assert graph.paths[0].evaluation.state == "hypothesized"
+
