@@ -1782,22 +1782,33 @@ def run_interactive_workspace(
                     continue
                 eligible = [
                     item for item in plans
-                    if item["operation_id"] == "web.endpoint_inventory"
+                    if item["operation_id"] in {
+                        "web.endpoint_inventory", "network.service_inventory"
+                    }
                     and item["plan"].get("status") == "ready_for_analysis"
                 ]
                 if not eligible:
                     write(
-                        "No ready web.endpoint_inventory plans are available. "
-                        "Only operations with a real Worker adapter can be handed off."
+                        "No ready Core plans with a supported Worker adapter are available."
                     )
                     continue
-                write("Ready Core plans supported by the HTTPX Worker:")
+                write("Ready Core plans supported by HTTPX and Nmap Workers:")
                 for index, item in enumerate(eligible, start=1):
                     operator_inputs = item["request"].get("operator_inputs", {})
-                    target = operator_inputs.get("base_url", "<missing URL>")
+                    target_key = (
+                        "base_url"
+                        if item["operation_id"] == "web.endpoint_inventory"
+                        else "target"
+                    )
+                    target = operator_inputs.get(target_key, "<missing target>")
+                    adapter_name = (
+                        "HTTPX"
+                        if item["operation_id"] == "web.endpoint_inventory"
+                        else "Nmap quick_tcp"
+                    )
                     write(
-                        f"  {index}. {target} · plan={item['plan_id']} · "
-                        f"author={item['created_by']}"
+                        f"  {index}. {adapter_name} · {target} · "
+                        f"plan={item['plan_id']} · author={item['created_by']}"
                     )
                 selected = read("Core plan number (0 to cancel): ").strip()
                 if selected == "0":
@@ -1818,14 +1829,17 @@ def run_interactive_workspace(
                     ("no", "yes"), input_fn=read, output_fn=write,
                 ) == "yes"
                 plan_inputs = selected_plan["request"].get("operator_inputs", {})
+                is_http = selected_plan["operation_id"] == "web.endpoint_inventory"
                 plan_target = (
-                    plan_inputs.get("base_url")
+                    plan_inputs.get("base_url" if is_http else "target")
                     if isinstance(plan_inputs, dict)
-                    else "<missing URL>"
+                    else "<missing target>"
                 )
+                adapter_name = "HTTPX" if is_http else "Nmap quick_tcp"
+                action_name = "low_impact_discovery" if is_http else "active_scanning"
                 write(
-                    f"Proposed HTTPX Task: {plan_target} · "
-                    "low_impact_discovery · fresh Scope decision required"
+                    f"Proposed {adapter_name} Task: {plan_target} · "
+                    f"{action_name} · fresh Scope decision required"
                 )
                 write(
                     f"Core plan SHA-256: {selected_plan['plan_sha256']} · "
