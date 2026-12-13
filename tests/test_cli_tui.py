@@ -4528,3 +4528,24 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
             assert "state updated: validated" in app.notice
 
     asyncio.run(scenario())
+
+
+
+def test_tui_default_post_access_evidence_loader_reads_complete_history(monkeypatch):
+    from vre import storage
+
+    calls = []
+
+    def load_records(engagement_id, *, limit=500, **_kwargs):
+        calls.append((engagement_id, limit))
+        return []
+
+    monkeypatch.setattr(storage, "list_engagement_evidence_records", load_records)
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        project_loader=lambda: [],
+        report_loader=lambda **_kwargs: [],
+    )
+
+    assert app.evidence_record_loader("engagement-history") == []
+    assert calls == [("engagement-history", None)]
