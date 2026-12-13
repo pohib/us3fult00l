@@ -2455,10 +2455,13 @@ def test_task_manager_hands_off_ready_web_core_plan_through_scope(monkeypatch) -
     assert any("not executed automatically" in line for line in output)
 
 
-def test_core_plan_task_handoff_rejects_unimplemented_operations() -> None:
+def test_task_manager_hands_off_ready_network_core_plan_to_nmap() -> None:
     from vre.core.operations import build_operation_plan
     from vre.storage import (
         create_task_from_core_operation_plan,
+        get_task,
+        list_scope_decisions,
+        list_tasks,
         save_core_operation_plan,
     )
 
@@ -2469,9 +2472,70 @@ def test_core_plan_task_handoff_rejects_unimplemented_operations() -> None:
         entry_point="network_target",
         inputs={"target": "192.0.2.10"},
     )
+    assert operation_plan["status"] == "ready_for_analysis"
+    assert operation_plan["execution_gate"]["action_category"] == "active_scanning"
     saved = save_core_operation_plan(
         engagement.engagement_id,
         request={"operator_inputs": {"target": "192.0.2.10"}},
+        plan=operation_plan,
+        created_by="planner@example.test",
+    )
+
+    output: list[str] = []
+    answers = iter([
+        "6", "8", "1", "operator@example.test", "2", "1",
+        "CREATE TASK", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    tasks = list_tasks(engagement.engagement_id)
+    assert len(tasks) == 1
+    task = get_task(tasks[0].task_id)
+    assert task is not None
+    assert task.tool_id == "nmap"
+    assert task.task_type == "network_discovery"
+    assert task.target == "192.0.2.10"
+    assert task.action == "active_scanning"
+    assert task.input["profile"] == "quick_tcp"
+    assert task.status.value == "awaiting_operator"
+    assert task.input["aptt_core_operation"] == {
+        "plan_id": saved["plan_id"],
+        "plan_sha256": saved["plan_sha256"],
+        "operation_id": "network.service_inventory",
+        "entry_point": "network_target",
+    }
+    duplicate = create_task_from_core_operation_plan(
+        engagement.engagement_id,
+        saved["plan_id"],
+        created_by="operator@example.test",
+        third_party=False,
+        approval_required=False,
+    )
+    assert duplicate.task_id == task.task_id
+    assert len(list_scope_decisions(engagement.engagement_id)) == 1
+    assert any("Worker adapter: nmap · status: awaiting_operator" in line for line in output)
+    assert any("not executed automatically" in line for line in output)
+
+
+def test_core_plan_task_handoff_rejects_unimplemented_operations() -> None:
+    from vre.core.operations import build_operation_plan
+    from vre.storage import (
+        create_task_from_core_operation_plan,
+        save_core_operation_plan,
+    )
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    operation_plan = build_operation_plan(
+        engagement=engagement.model_dump(mode="json"),
+        operation_id="source.sbom_import",
+        entry_point="sbom",
+        inputs={"source_ref": "artifact://sbom.json"},
+    )
+    saved = save_core_operation_plan(
+        engagement.engagement_id,
+        request={"operator_inputs": {"source_ref": "artifact://sbom.json"}},
         plan=operation_plan,
         created_by="planner@example.test",
     )
