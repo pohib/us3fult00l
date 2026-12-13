@@ -1563,3 +1563,28 @@ engagement-scoped URL assets with unverified confidence and scanner
 provenance; HTTP status, server headers, and technology labels are inventory
 metadata, not vulnerability findings. Malformed output and non-zero exits fail
 the Task without discarding captured artifacts.
+
+
+## 2026-12-13 persistent Finding-to-service context in Attack Graph
+
+The Attack Graph read model now includes persisted Finding-to-network-service
+associations from `finding_asset_links`. Each association exposes the canonical
+Finding ID/title/severity, linked Engagement asset, source provenance, confidence,
+and exact-match evidence. The API's existing
+`GET /v1/engagements/{engagement_id}/attack-graph` response therefore carries
+these links without requiring clients to join raw storage tables.
+
+Finding associations are intentionally projected as a separate
+`finding_links` collection and counted as `finding_service_links`; they are not
+converted into asset-to-asset graph edges and are never included in attack-path
+evaluation. Foreign-Engagement and orphan-asset links are excluded by the
+projection. The stored confidence remains `unverified`, and the evidence
+continues to identify the exact IP/port/protocol match as contextual correlation,
+not proof of reachability or exploitation.
+
+Regression coverage verifies persistence-to-projection flow, source metadata,
+Engagement/asset filtering, and that Finding links do not increase graph-edge
+counts or confirm a hypothesized path. The broader Attack Graph remains
+incomplete: identity/access-context relationships, privilege boundaries,
+validated transitions, runtime component consumption, and a complete
+evidence-driven path/impact workflow remain open.
