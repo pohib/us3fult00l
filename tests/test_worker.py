@@ -1481,6 +1481,23 @@ def test_worker_executes_nuclei_and_persists_canonical_engagement_findings(monke
     assert canonical[0].finding.title == "Exposed admin panel"
     assert canonical[0].status == "new"
     assert canonical[0].occurrence_count == 1
+    inventory = list_assets(engagement.engagement_id)
+    assets = {item["asset"].asset_type: item["asset"] for item in inventory}
+    assert set(assets) == {"hostname", "url"}
+    assert assets["hostname"].canonical_value == "example.com"
+    assert assets["url"].canonical_value == "https://example.com/admin"
+    observations = list_asset_observations(
+        assets["url"].asset_id, engagement.engagement_id
+    )
+    assert len(observations) == 1
+    assert observations[0].source == "nuclei"
+    assert observations[0].confidence == "unverified"
+    relationships = list_asset_relationships(engagement.engagement_id)
+    assert len(relationships) == 1
+    assert relationships[0].relationship_type == "hosts_service"
+    assert relationships[0].confidence == "unverified"
+    assert completed.result["assets_observed"] == 2
+    assert completed.result["asset_relationships"] == 1
     artifacts = list_task_artifacts(task.task_id)
     assert {
         item["name"] for item in artifacts
