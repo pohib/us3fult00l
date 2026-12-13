@@ -2374,3 +2374,95 @@ def test_workspace_attack_graph_shows_evidence_context_without_claiming_edges():
     assert any("No operator-authored path claims." in line for line in output)
     assert any("do not prove reachability or exploitation" in line for line in output)
 
+
+
+
+def test_task_manager_hands_off_ready_web_core_plan_through_scope(monkeypatch) -> None:
+    from vre.core.operations import build_operation_plan
+    from vre.storage import (
+        get_task,
+        list_scope_decisions,
+        list_tasks,
+        save_core_operation_plan,
+    )
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    operation_plan = build_operation_plan(
+        engagement=engagement.model_dump(mode="json"),
+        operation_id="web.endpoint_inventory",
+        entry_point="web_url",
+        inputs={"base_url": "https://app.example.test"},
+    )
+    assert operation_plan["status"] == "ready_for_analysis"
+    saved = save_core_operation_plan(
+        engagement.engagement_id,
+        request={
+            "origin": "follow_up_planner",
+            "planner_action_id": "cwe-follow-up-1",
+            "cwe_id": "CWE-89",
+            "finding_ids": [],
+            "asset_key": "app.example.test",
+            "operator_inputs": {"base_url": "https://app.example.test"},
+        },
+        plan=operation_plan,
+        created_by="planner@example.test",
+    )
+
+    output: list[str] = []
+    answers = iter([
+        "6", "8", "1", "operator@example.test", "no", "no",
+        "CREATE TASK", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    tasks = list_tasks(engagement.engagement_id)
+    assert len(tasks) == 1
+    task = get_task(tasks[0].task_id)
+    assert task is not None
+    assert task.tool_id == "httpx"
+    assert task.task_type == "web_endpoint_inventory"
+    assert task.target == "https://app.example.test"
+    assert task.action == "low_impact_discovery"
+    assert task.status.value == "awaiting_operator"
+    assert task.scope_decision_id is not None
+    assert task.input["aptt_core_operation"] == {
+        "plan_id": saved["plan_id"],
+        "plan_sha256": saved["plan_sha256"],
+        "operation_id": "web.endpoint_inventory",
+        "entry_point": "web_url",
+    }
+    decisions = list_scope_decisions(engagement.engagement_id)
+    assert len(decisions) == 1
+    assert decisions[0]["decision"].allowed is True
+    assert any("Task created from Core plan:" in line for line in output)
+    assert any("Worker adapter: httpx · status: awaiting_operator" in line for line in output)
+    assert any("not executed automatically" in line for line in output)
+
+
+def test_core_plan_task_handoff_rejects_unimplemented_operations() -> None:
+    from vre.core.operations import build_operation_plan
+    from vre.storage import create_task_from_core_operation_plan, save_core_operation_plan
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    operation_plan = build_operation_plan(
+        engagement=engagement.model_dump(mode="json"),
+        operation_id="network.service_inventory",
+        entry_point="network_target",
+        inputs={"target": "192.0.2.10"},
+    )
+    saved = save_core_operation_plan(
+        engagement.engagement_id,
+        request={"operator_inputs": {"target": "192.0.2.10"}},
+        plan=operation_plan,
+        created_by="planner@example.test",
+    )
+
+    with pytest.raises(ValueError, match="No executable Worker adapter"):
+        create_task_from_core_operation_plan(
+            engagement.engagement_id,
+            saved["plan_id"],
+            created_by="operator@example.test",
+            third_party=False,
+        )
