@@ -7043,7 +7043,7 @@ def review_core_task_artifact(
             raise ValueError(
                 "Only artifacts produced by the Task's successful current attempt can be reviewed."
             )
-        content = row["content"
+        content = row["content"]
         if not isinstance(content, (bytes, bytearray, memoryview)):
             raise RuntimeError("Core Task artifact content is unavailable.")
         raw_content = bytes(content)
