@@ -1720,10 +1720,12 @@ an operation candidate.
 The Follow-up API exposes hypothesis and operation-candidate collections with
 counts. The Textual Assets & Evidence workspace also renders the suggested
 Core operations next to the selected Access Context analysis, including phase,
-prerequisite status, and missing evidence keys. No Task, operation plan, remote
-session, or tool execution is created by this projection. Operator selection,
-evidence resolution, immutable plan saving, and normal Scope/impact/task gates
-remain separate steps.
+prerequisite status, and missing evidence keys. Selecting a candidate opens the
+Core Planner and binds only the selected session reference as operator input;
+the operator must still review and satisfy the missing prerequisites. No Task,
+saved operation plan, remote session, or tool execution is created by this
+projection. Operator selection, evidence resolution, immutable plan saving, and
+normal Scope/impact/task gates remain separate steps.
 
 Regression coverage exercises the pure Planner projection and the API response,
 including active/expired context filtering, exact session binding, missing
