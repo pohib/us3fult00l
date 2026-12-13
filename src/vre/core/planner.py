@@ -39,12 +39,19 @@ def build_post_access_operation_candidates(
         str(item["operation_id"]): str(item["title"])
         for item in list_core_operations()
     }
+    engagement_id = str(engagement.get("engagement_id") or "")
     contexts_by_id = {
-        str(item.session_id): item for item in (access_contexts or [])
+        str(item.session_id): item
+        for item in (access_contexts or [])
+        if str(getattr(item, "engagement_id", "")) == engagement_id
     }
     superseded_ids = {
-        str(item.supersedes_id) for item in (evidence_records or [])
-        if getattr(item, "supersedes_id", None)
+        str(item.supersedes_id)
+        for item in (evidence_records or [])
+        if (
+            getattr(item, "supersedes_id", None)
+            and str(getattr(item, "engagement_id", "")) == engagement_id
+        )
     }
     records_by_session: dict[str, list[dict[str, object]]] = {}
     for record in evidence_records or []:
@@ -52,9 +59,7 @@ def build_post_access_operation_candidates(
             getattr(record, "outcome", None) != "validated"
             or getattr(record, "evidence_kind", None) != "validation"
             or getattr(record, "subject_kind", None) != "asset"
-            or str(getattr(record, "engagement_id", "")) != str(
-                engagement.get("engagement_id") or ""
-            )
+            or str(getattr(record, "engagement_id", "")) != engagement_id
             or not getattr(record, "task_id", None)
             or not getattr(record, "artifact_id", None)
             or not isinstance(getattr(record, "artifact_sha256", None), str)
