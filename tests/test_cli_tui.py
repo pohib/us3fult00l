@@ -2316,11 +2316,6 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             assert operation.value == "network.service_inventory"
             entry = app.query_one("#planner-entry-point", Select)
             assert entry.value == "network_target"
-            review_history = str(
-                app.query_one("#planner-review-history", Static).render()
-            )
-            assert "Attempt 1" in review_history
-            assert "accepted" in review_history
             target = app.query_one("#planner-input-0", Input)
             await pilot.click("#planner-preview")
             await pilot.pause()
@@ -2368,6 +2363,12 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             assert app.language == "en"
 
             app.query_one("#planner-plan-select", Select).value = "planner-plan-1"
+            await pilot.pause()
+            review_history = str(
+                app.query_one("#planner-review-history", Static).render()
+            )
+            assert "Attempt 1" in review_history
+            assert "accepted" in review_history
             app.query_one("#planner-tool-select", Select).value = "nmap"
             app.query_one("#planner-handoff-confirm", Input).value = "HANDOFF"
             app.query_one("#main").scroll_to_widget(
