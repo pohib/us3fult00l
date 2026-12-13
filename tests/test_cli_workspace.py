@@ -2166,3 +2166,42 @@ def test_tool_catalog_checks_local_adapter_availability(monkeypatch) -> None:
         "Compatibility: version requirement could not be verified." in line
         for line in output
     )
+
+def test_assets_workspace_compares_dnsx_and_httpx_resolution_without_promoting_discrepancy() -> None:
+    from datetime import UTC, datetime
+
+    from vre.storage import add_asset_observation
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    observed_at = datetime(2026, 12, 13, 4, 0, tzinfo=UTC)
+    add_asset_observation(
+        engagement.engagement_id,
+        "domain",
+        "example.test",
+        source="dnsx",
+        source_ref="dnsx-evidence.jsonl",
+        observed_at=observed_at,
+        details={"record_types": {"A": ["192.0.2.10"], "AAAA": []}},
+    )
+    add_asset_observation(
+        engagement.engagement_id,
+        "url",
+        "https://example.test/",
+        source="httpx",
+        source_ref="httpx-evidence.jsonl",
+        observed_at=observed_at,
+        details={"host_ip": "192.0.2.11", "status_code": 200},
+    )
+    output: list[str] = []
+    answers = iter(["5", "15", "", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert any("DISCREPANCY" in line for line in output)
+    assert any("CDN, geo-DNS, split-horizon" in line for line in output)
+    assert any("dnsx-evidence.jsonl" in line for line in output)
+    assert any("httpx-evidence.jsonl" in line for line in output)
+    assert any("not a vulnerability" in line for line in output)
+
