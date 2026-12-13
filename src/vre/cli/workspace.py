@@ -1818,7 +1818,8 @@ def run_interactive_workspace(
                     ("no", "yes"), input_fn=read, output_fn=write,
                 ) == "yes"
                 write(
-                    f"Proposed HTTPX Task: {selected_plan['request'].get('operator_inputs', {}).get('base_url')} "
+                    "Proposed HTTPX Task: "
+                    f"{selected_plan['request'].get('operator_inputs', {}).get('base_url')} "
                     "· low_impact_discovery · fresh Scope decision required"
                 )
                 write(
