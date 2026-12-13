@@ -4174,3 +4174,67 @@ def test_tui_builds_and_exports_evidence_linked_engagement_report(tmp_path) -> N
     asyncio.run(scenario())
 
 
+
+
+def test_textual_external_recon_workflow_queues_subfinder_dnsx_and_optional_httpx(
+    monkeypatch,
+) -> None:
+    async def scenario() -> None:
+        import vre.storage
+        from vre.core.scope import ScopeAction
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(
+            engagement_id="recon-engagement", name="Recon", status="active"
+        )
+        project = SimpleNamespace(
+            project_id="recon-project", name="Recon project", status="active",
+            description="",
+        )
+        context = _ContextService(projects={"recon-project": project})
+        context.project = project
+        context.engagement = engagement
+        created = []
+
+        def create_task(**kwargs):
+            created.append(kwargs)
+            return SimpleNamespace(
+                task_id=f"recon-task-{len(created)}", status=TaskStatus.QUEUED,
+                tool_id=kwargs["tool_id"],
+            )
+
+        monkeypatch.setattr(vre.storage, "create_task", create_task)
+        app = OperatorWorkspaceApp(context_service=context)
+        async with app.run_test(size=(120, 55)) as pilot:
+            nav_tools = app.query_one("#nav-tools", Button)
+            nav_tools.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(nav_tools)
+            await pilot.pause()
+            app.query_one("#tools-recon-domain", Input).value = "Example.COM."
+            app.query_one("#tools-actor", Input).value = "operator"
+            app.query_one("#tools-recon-httpx", Select).value = "yes"
+            button = app.query_one("#tools-recon-start", Button)
+            button.scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click(button)
+            await pilot.pause()
+
+        assert [item["tool_id"] for item in created] == [
+            "subfinder", "dnsx", "httpx"
+        ]
+        assert [item["action"] for item in created] == [
+            ScopeAction.PASSIVE_COLLECTION,
+            ScopeAction.LOW_IMPACT_DISCOVERY,
+            ScopeAction.LOW_IMPACT_DISCOVERY,
+        ]
+        assert [item["target"] for item in created] == [
+            "example.com", "example.com", "https://example.com"
+        ]
+        assert all(
+            item["input_data"]["workflow"] == "external_reconnaissance"
+            for item in created
+        )
+        assert all(item["third_party"] is None for item in created)
+
+    asyncio.run(scenario())
