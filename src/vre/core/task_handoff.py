@@ -51,6 +51,7 @@ def handoff_core_operation_plan(
     if not isinstance(operator_inputs, dict):
         operator_inputs = {}
     target_input_key = {
+        "network.dns_resolution": "domain",
         "network": "target",
         "web_api": "base_url",
         "source": "source_ref",
