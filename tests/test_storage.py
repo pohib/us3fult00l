@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 
 from vre.config import settings
+from vre.core.access_context import AccessContextRecord
 from vre.core.models import (
     ComponentAdvisory,
     ComponentFingerprint,
@@ -28,11 +29,13 @@ from vre.storage import (
     add_asset_observation,
     add_asset_relationship,
     count_engagement_attack_path_claims,
+    create_access_context,
     count_engagement_reports,
     create_attack_path_claim,
     create_engagement,
     create_project,
     create_task,
+    get_access_context,
     get_asset,
     get_engagement,
     get_engagement_findings,
@@ -44,6 +47,8 @@ from vre.storage import (
     get_sbom_document,
     get_scope_policy,
     get_task,
+    list_access_context_events,
+    list_access_contexts,
     list_asset_observations,
     list_asset_relationships,
     list_assets,
@@ -59,6 +64,7 @@ from vre.storage import (
     save_scope_policy,
     set_engagement_status,
     set_project_status,
+    transition_access_context,
     update_engagement,
     update_engagement_stealth_strategy,
     update_finding_status,
@@ -3443,3 +3449,71 @@ def test_engagement_timeline_includes_evidence_and_attack_path_claims() -> None:
     assert claim_event.event_type == "attack_path_claimed"
     assert claim_event.details["relationship_ids"] == [relationship.relationship_id]
     assert claim_event.details["impact_objective"] == claim.impact_objective
+
+
+
+def test_access_context_storage_is_engagement_scoped_and_audited() -> None:
+    project = create_project("Access Context persistence")
+    engagement = create_engagement(project.project_id, "Post-access audit")
+    other_project = create_project("Access Context isolation")
+    other_engagement = create_engagement(other_project.project_id, "Other engagement")
+    record = AccessContextRecord(
+        engagement_id=engagement.engagement_id,
+        principal="DOMAIN\\analyst",
+        method="winrm",
+        privilege="administrator",
+        source="operator_observation",
+        actor="test-operator",
+        context={"port": 5986},
+    )
+
+    saved = create_access_context(
+        record, reason="Initial operator observation during authorized assessment"
+    )
+
+    assert saved.session_id == record.session_id
+    assert saved.state == "observed"
+    assert get_access_context(
+        other_engagement.engagement_id, saved.session_id
+    ) is None
+    assert [item.session_id for item in list_access_contexts(
+        engagement.engagement_id
+    )] == [saved.session_id]
+
+    validated = transition_access_context(
+        engagement.engagement_id,
+        saved.session_id,
+        "validated",
+        actor="reviewer",
+        reason="Access was independently validated",
+    )
+    assert validated.state == "validated"
+    assert validated.last_verified_at is not None
+
+    revoked = transition_access_context(
+        engagement.engagement_id,
+        saved.session_id,
+        "revoked",
+        actor="reviewer",
+        reason="Assessment access was revoked",
+    )
+    assert revoked.state == "revoked"
+    with pytest.raises(ValueError, match="Invalid access context transition"):
+        transition_access_context(
+            engagement.engagement_id,
+            saved.session_id,
+            "validated",
+            actor="reviewer",
+            reason="This transition must be rejected",
+        )
+
+    events = list_access_context_events(engagement.engagement_id, saved.session_id)
+    assert [event["to_state"] for event in events] == [
+        "observed", "validated", "revoked"
+    ]
+    assert [event["from_state"] for event in events] == [
+        None, "observed", "validated"
+    ]
+    assert list_access_context_events(
+        other_engagement.engagement_id, saved.session_id
+    ) == []
