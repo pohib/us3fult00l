@@ -5004,7 +5004,8 @@ class OperatorWorkspaceApp(App[None]):
                         f"{', '.join(source_ids) or self._tr('No linked source records')}"
                     )
                 for artifact in result.get("artifacts", []):
-                    artifacts.append(artifact)
+                    if artifact.get("current_attempt") is True:
+                        artifacts.append(artifact)
                     attempt_label = (
                         f"{self._tr('Attempt')} {artifact.get('attempt')}"
                         if artifact.get("attempt") is not None
