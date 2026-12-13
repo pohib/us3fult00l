@@ -3725,6 +3725,8 @@ def run_interactive_workspace(
             get_engagement_cwe_hypotheses,
             get_engagement_findings,
             get_engagement_recommendations,
+            list_asset_relationships,
+            list_assets,
             list_engagement_evidence_gaps,
         )
 
@@ -3786,6 +3788,11 @@ def run_interactive_workspace(
                 }
                 for (cwe_id, asset_key), values in sorted(correlation_index.items())
             ]
+            engagement_assets = list_assets(active_engagement.engagement_id)
+            engagement_relationships = [
+                item.model_dump(mode="json")
+                for item in list_asset_relationships(active_engagement.engagement_id)
+            ]
             plan = build_engagement_follow_up_plan(
                 engagement=active_engagement.model_dump(mode="json"),
                 gaps=list_engagement_evidence_gaps(
@@ -3794,6 +3801,8 @@ def run_interactive_workspace(
                 recommendations=recommendations,
                 cwe_correlations=cwe_correlations,
                 cwe_hypotheses=hypotheses,
+                assets=engagement_assets,
+                asset_relationships=engagement_relationships,
                 attack_graph=graph.model_dump(mode="json"),
             )
         except (ValueError, RuntimeError) as exc:
