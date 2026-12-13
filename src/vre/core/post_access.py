@@ -6,8 +6,8 @@ commands, collects credentials, or upgrades observations into confirmed attack p
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Any
+from collections.abc import Sequence
 
 
 _REVIEWABLE_RELATIONSHIPS = {
@@ -70,7 +70,10 @@ def build_post_access_hypotheses(
             output.append({
                 **common,
                 "analysis": "asset_linkage_gap",
-                "basis": "Access metadata has no engagement-linked asset; link and review the target.",
+                "basis": (
+                    "Access metadata has no engagement-linked asset; "
+                    "link and review the target."
+                ),
             })
             continue
 
