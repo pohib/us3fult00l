@@ -1315,6 +1315,14 @@ def core_operation_plan_task_handoff_endpoint(
     if stored is None:
         raise HTTPException(status_code=404, detail="Core operation plan not found")
     try:
+        handoff_lineage: dict[str, object] = {}
+        if stored.get("entry_point") == "post_access_context":
+            handoff_lineage = {
+                "access_contexts": list_access_contexts(engagement_id),
+                "evidence_records": list_engagement_evidence_records(
+                    engagement_id, limit=None
+                ),
+            }
         return handoff_core_operation_plan(
             engagement_id=engagement_id,
             engagement=engagement,
@@ -1325,6 +1333,7 @@ def core_operation_plan_task_handoff_endpoint(
             created_by=request.created_by,
             approval_required=request.approval_required,
             third_party=request.third_party,
+            **handoff_lineage,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
