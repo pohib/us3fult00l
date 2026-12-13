@@ -4288,3 +4288,62 @@ def test_textual_nuclei_task_button_tracks_selected_executable_adapter() -> None
             assert button.disabled is True
 
     asyncio.run(scenario())
+
+
+def test_tui_dns_core_handoff_requires_exact_planned_domain(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import pytest
+    import vre.core.task_handoff as handoff
+
+    captured = {}
+
+    def create_task(**kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(model_dump=lambda mode: {"task_id": "dns-task"})
+
+    monkeypatch.setattr(handoff, "create_task", create_task)
+    stored_plan = {
+        "plan_id": "dns-plan",
+        "plan_sha256": "a" * 64,
+        "operation_id": "network.dns_resolution",
+        "entry_point": "domain",
+        "request": {"inputs": {"domain": "example.test"}},
+        "plan": {
+            "status": "ready_for_analysis",
+            "stealth_strategy": {},
+            "stealth_strategy_version": 1,
+        },
+    }
+    engagement = SimpleNamespace(status="active")
+
+    with pytest.raises(ValueError, match="must exactly match"):
+        handoff.handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=engagement,
+            stored_plan=stored_plan,
+            target="other.example.test",
+            tool_id="dnsx",
+            idempotency_key="dns-plan-task",
+            created_by="operator",
+        )
+
+    result = handoff.handoff_core_operation_plan(
+        engagement_id="engagement-1",
+        engagement=engagement,
+        stored_plan=stored_plan,
+        target="example.test",
+        tool_id="dnsx",
+        idempotency_key="dns-plan-task",
+        created_by="operator",
+    )
+    assert result["task"]["task_id"] == "dns-task"
+    assert captured["target"] == "example.test"
+    assert captured["tool_id"] == "dnsx"
+    assert captured["action"] == "low_impact_discovery"
+    assert captured["input_data"]["aptt_core_operation"] == {
+        "plan_id": "dns-plan",
+        "plan_sha256": "a" * 64,
+        "operation_id": "network.dns_resolution",
+        "entry_point": "domain",
+    }
