@@ -1679,3 +1679,8 @@ At execution, the existing Nuclei service obtains a fresh Scope decision and its
 CLI Task Manager and the shared TUI handoff helper both recognize the operation. The shared helper also rejects a tool ID that does not match the operation's explicit adapter mapping, preventing a caller from substituting a different Worker. Regression tests cover entry-point compatibility, active-scanning classification, exact planned URL matching, plan lineage, Scope preflight, idempotent Task creation, and the requirement that handoff does not execute the scan.
 
 **Verification status:** implementation and regression tests have been pushed to `main`; the CI run for the latest commit must complete successfully before this slice is reported as verified. This is an additional Core-to-Worker workflow mapping, not a basis for changing the overall readiness percentage.
+
+
+## 2026-12-13 Nuclei resolved-IP service correlation
+
+Finding-to-network-service association still requires an exact IP, port, and protocol match. The PostgreSQL correlation function now also accepts Nuclei's separately reported `raw.ip` when the finding URL or host is a DNS name. This allows hostname-based web findings to link to an Nmap-discovered `network_service` asset at the resolved address without guessing the port or creating a confirmed Attack Graph edge. The persisted association remains `observed_on_service`, `unverified`, and explicitly non-inferential. A regression test covers exact-port matching and a different-port non-match.
