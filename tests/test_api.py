@@ -855,9 +855,13 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
     assert claimed.lease_expires_at is not None
 
     with pytest.raises(ValueError, match="does not own"):
-        heartbeat_task_lease(task_id, worker_id="different-worker")
+        heartbeat_task_lease(
+            task_id, worker_id="different-worker", expected_attempt=claimed.attempt
+        )
 
-    renewed = heartbeat_task_lease(task_id, worker_id="worker-test-1")
+    renewed = heartbeat_task_lease(
+        task_id, worker_id="worker-test-1", expected_attempt=claimed.attempt
+    )
     assert renewed.heartbeat_at is not None
     assert renewed.lease_expires_at > claimed.lease_expires_at
 
@@ -878,6 +882,7 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
     completed = transition_task_record(
         task_id, TaskAction.COMPLETE, actor="worker-test-1",
         worker_id="worker-test-1",
+        expected_attempt=claimed.attempt,
         result={"artifact_id": artifact["artifact_id"]},
     )
     assert completed.status.value == "succeeded"
@@ -916,7 +921,9 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
             ("2000-01-01T00:00:00+00:00", stale.task_id),
         )
     with pytest.raises(ValueError, match="lease has expired"):
-        heartbeat_task_lease(stale.task_id, worker_id="worker-test-2")
+        heartbeat_task_lease(
+            stale.task_id, worker_id="worker-test-2", expected_attempt=stale.attempt
+        )
     recovered = recover_expired_task_leases(actor="worker-recovery")
     assert stale.task_id in recovered
     recovered_task = client.get(f"/v1/tasks/{stale.task_id}").json()
@@ -933,6 +940,67 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
         stale_artifact["artifact_id"]
     )
     assert recovery_event.payload["artifacts"][0]["attempt"] == 1
+
+    # A worker process that resumes after recovery must not mutate the new
+    # attempt, even if its stable worker ID has been assigned the Task again.
+    retried = client.post(
+        f"/v1/tasks/{stale.task_id}/transition",
+        json={"action": "retry", "actor": "operator"},
+    )
+    assert retried.status_code == 200
+    reclaimed = claim_next_task(
+        worker_id="worker-test-2",
+        actor="worker-test-2",
+        engagement_id=engagement["engagement_id"],
+    )
+    assert reclaimed is not None
+    assert reclaimed.attempt == stale.attempt + 1
+
+    with pytest.raises(ValueError, match="attempt has changed"):
+        save_task_artifact(
+            stale.task_id,
+            name="stale-worker-output.json",
+            media_type="application/json",
+            content=b'{"stale":true}',
+            actor="worker-test-2",
+            expected_attempt=stale.attempt,
+            require_active_lease=True,
+        )
+    with pytest.raises(ValueError, match="attempt has changed"):
+        heartbeat_task_lease(
+            stale.task_id,
+            worker_id="worker-test-2",
+            expected_attempt=stale.attempt,
+        )
+    with pytest.raises(ValueError, match="attempt has changed"):
+        transition_task_record(
+            stale.task_id,
+            TaskAction.COMPLETE,
+            actor="worker-test-2",
+            worker_id="worker-test-2",
+            expected_attempt=stale.attempt,
+            result={"stale": True},
+        )
+
+    current_artifact = save_task_artifact(
+        stale.task_id,
+        name="attempt-2-output.json",
+        media_type="application/json",
+        content=b'{"attempt":2}',
+        actor="worker-test-2",
+        expected_attempt=reclaimed.attempt,
+        require_active_lease=True,
+    )
+    assert current_artifact["attempt"] == reclaimed.attempt
+    completed_retry = transition_task_record(
+        stale.task_id,
+        TaskAction.COMPLETE,
+        actor="worker-test-2",
+        worker_id="worker-test-2",
+        expected_attempt=reclaimed.attempt,
+        result={"artifact_id": current_artifact["artifact_id"]},
+    )
+    assert completed_retry.status.value == "succeeded"
 
 
 
