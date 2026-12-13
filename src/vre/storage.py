@@ -7068,6 +7068,7 @@ def review_core_task_artifact(
         "review_id": review_id, "engagement_id": engagement_id, "plan_id": plan_id,
         "task_id": row["task_id"], "artifact_id": artifact_id, "decision": decision,
         "evidence_category": evidence_category, "artifact_sha256": digest,
+        "attempt": row["artifact_attempt"], "current_attempt": True,
         "actor": normalized_actor, "rationale": normalized_rationale,
         "created_at": now.isoformat(), "integrity_verified": True,
     }
@@ -7081,10 +7082,16 @@ def list_core_task_artifact_reviews(
         raise ValueError("Core operation plan was not found in this engagement.")
     with _connect() as connection:
         rows = connection.execute(
-            "SELECT review_id, engagement_id, plan_id, task_id, artifact_id, decision, "
-            "evidence_category, artifact_sha256, actor, rationale, created_at "
-            "FROM core_task_artifact_reviews WHERE engagement_id = ? AND plan_id = ? "
-            "ORDER BY created_at, review_id", (engagement_id, plan_id),
+            "SELECT r.review_id, r.engagement_id, r.plan_id, r.task_id, r.artifact_id, "
+            "r.decision, r.evidence_category, r.artifact_sha256, r.actor, r.rationale, "
+            "r.created_at, a.attempt AS artifact_attempt, t.attempt AS task_attempt, "
+            "(a.attempt IS NOT NULL AND a.attempt = t.attempt) AS current_attempt "
+            "FROM core_task_artifact_reviews r "
+            "JOIN task_artifacts a ON a.artifact_id = r.artifact_id "
+            "AND a.task_id = r.task_id AND a.engagement_id = r.engagement_id "
+            "JOIN tasks t ON t.task_id = r.task_id AND t.engagement_id = r.engagement_id "
+            "WHERE r.engagement_id = ? AND r.plan_id = ? "
+            "ORDER BY r.created_at, r.review_id", (engagement_id, plan_id),
         ).fetchall()
     history: list[dict[str, object]] = []
     latest: dict[str, dict[str, object]] = {}
@@ -7098,6 +7105,8 @@ def list_core_task_artifact_reviews(
         {
             "evidence_category": item["evidence_category"], "artifact_id": item["artifact_id"],
             "artifact_sha256": item["artifact_sha256"], "task_id": item["task_id"],
+            "attempt": item["artifact_attempt"],
+            "current_attempt": item["current_attempt"],
             "review_id": item["review_id"], "reviewed_by": item["actor"],
             "reviewed_at": item["created_at"], "review_status": "operator_accepted",
         }
