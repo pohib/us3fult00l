@@ -51,7 +51,11 @@ from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
 from vre.core.operations import build_operation_plan, list_core_operations
-from vre.core.planner import build_engagement_follow_up_plan
+from vre.core.planner import (
+    build_engagement_follow_up_plan,
+    build_post_access_operation_candidates,
+)
+from vre.core.post_access import build_post_access_hypotheses
 from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.task_handoff import handoff_core_operation_plan
 from vre.core.tasks import TaskStatus
@@ -1171,6 +1175,46 @@ def engagement_operation_plan_endpoint(
                 category, {"resolver": "combined_verified_sources", "sources": []}
             )
             current["sources"].extend(record["sources"])
+        if request.entry_point == "post_access_context":
+            session_ref = effective_inputs.get("session_ref")
+            if not isinstance(session_ref, str) or not session_ref.strip():
+                raise ValueError(
+                    "Post-access Core planning requires an exact session_ref input."
+                )
+            access_contexts = list_access_contexts(engagement_id)
+            evidence_records = list_engagement_evidence_records(
+                engagement_id, limit=None
+            )
+            hypotheses = build_post_access_hypotheses(
+                access_contexts,
+                list_assets(engagement_id),
+                list_asset_relationships(engagement_id),
+                selected_session_id=session_ref,
+            )
+            candidates = build_post_access_operation_candidates(
+                engagement=engagement.model_dump(mode="json"),
+                hypotheses=hypotheses,
+                access_contexts=access_contexts,
+                evidence_records=evidence_records,
+            )
+            candidate = next(
+                (
+                    item for item in candidates
+                    if item["session_id"] == session_ref
+                    and item["operation_id"] == request.operation_id
+                ),
+                None,
+            )
+            if candidate is None:
+                raise ValueError(
+                    "Selected Access Context does not support this post-access Core operation."
+                )
+            for evidence_item in candidate["verified_evidence"]:
+                category = str(evidence_item["key"])
+                verified_evidence[category] = {
+                    "resolver": evidence_item.get("resolver"),
+                    "sources": evidence_item.get("sources", []),
+                }
         plan = build_operation_plan(
             engagement=engagement.model_dump(mode="json"),
             operation_id=request.operation_id,
