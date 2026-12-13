@@ -72,8 +72,8 @@ class TaskWorker:
     """Claim, execute, persist, and finalize supported background tasks.
 
     This worker supports Nmap discovery/service detection, Subfinder passive
-    subdomain collection, dnsx DNS inventory, and low-impact HTTPX service discovery
-    adapters. Tasks for
+    subdomain collection, dnsx DNS inventory, HTTPX service discovery, and bounded
+    Nuclei vulnerability scanning. Tasks for
     unsupported tool IDs are left queued for a future adapter rather than
     being consumed, failed, or executed through shell commands.
     """

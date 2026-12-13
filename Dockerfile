@@ -81,6 +81,28 @@ RUN if [ "$APTT_INSTALL_DNSX" = "1" ]; then \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
+
+ARG APTT_INSTALL_NUCLEI=0
+RUN if [ "$APTT_INSTALL_NUCLEI" = "1" ]; then \
+        case "$TARGETARCH" in \
+            amd64) archive="nuclei_3.11.1_linux_amd64.zip"; checksum="ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6" ;; \
+            arm64) archive="nuclei_3.11.1_linux_arm64.zip"; checksum="8044e3d9768ba0a744b2872c1a87e813006f013da97ca9f50f7661a4203bec07" ;; \
+            *) echo "Nuclei image build does not support TARGETARCH=$TARGETARCH" >&2; exit 1 ;; \
+        esac; \
+        apt-get update \
+        && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+        && curl --fail --location --silent --show-error \
+            "https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1/$archive" \
+            --output /tmp/nuclei.zip \
+        && echo "$checksum  /tmp/nuclei.zip" | sha256sum --check --status \
+        && unzip -p /tmp/nuclei.zip nuclei > /usr/local/bin/nuclei \
+        && chmod 0755 /usr/local/bin/nuclei \
+        && nuclei -version \
+        && rm -f /tmp/nuclei.zip \
+        && apt-get purge -y --auto-remove curl unzip \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 RUN groupadd --system aptt \
     && useradd --system --gid aptt --create-home --home-dir /home/aptt aptt \
     && mkdir -p /home/aptt/.config \
