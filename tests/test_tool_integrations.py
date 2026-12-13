@@ -20,21 +20,21 @@ def test_default_adapter_registry_exposes_only_implemented_adapters() -> None:
     assert registry.supports("Subfinder")
     assert registry.supports("HTTPX")
     assert registry.supports("dnsx")
-    assert not registry.supports("nuclei")
+    assert registry.supports("nuclei")
     assert registry.get("nmap") is not None
     assert registry.get("subfinder") is not None
     assert registry.get("httpx") is not None
     assert registry.get("dnsx") is not None
-    assert registry.get("nuclei") is None
+    assert registry.get("nuclei") is not None
     assert {item.capability.tool_id for item in registry.list()} == set(
         EXECUTABLE_WORKER_TOOL_IDS
     )
 
 
 def test_catalog_tool_without_adapter_reports_non_executable_status() -> None:
-    status = asyncio.run(create_default_adapter_registry().detect("nuclei"))
+    status = asyncio.run(create_default_adapter_registry().detect("nikto"))
 
-    assert status.tool_id == "nuclei"
+    assert status.tool_id == "nikto"
     assert status.available is False
     assert "No executable APTT adapter" in status.reason
 

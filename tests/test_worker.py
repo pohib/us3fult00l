@@ -607,7 +607,7 @@ def test_worker_leaves_unsupported_tool_queued_for_a_future_adapter() -> None:
         task_type="web_scan",
         target="example.invalid",
         action="active_scanning",
-        tool_id="nuclei",
+        tool_id="nikto",
         idempotency_key="worker-unsupported-001",
         created_by="worker-test",
         third_party=False,

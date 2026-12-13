@@ -565,9 +565,15 @@ def test_tool_capability_api_filters_declared_catalog() -> None:
     tool_ids = {item["tool_id"] for item in response.json()["tools"]}
     assert "nuclei" in tool_ids
     assert "owasp-zap" in tool_ids
+    assert next(
+        item["execution_adapter"]
+        for item in response.json()["tools"]
+        if item["tool_id"] == "nuclei"
+    ) is True
     assert all(
         item["execution_adapter"] is False
         for item in response.json()["tools"]
+        if item["tool_id"] != "nuclei"
     )
 
 

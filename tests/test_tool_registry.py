@@ -73,7 +73,12 @@ def test_registry_filters_by_domain_and_action() -> None:
 
     assert {"nuclei", "owasp-zap", "nikto", "sqlmap", "burp-suite"} <= web_ids
     assert {"trivy", "grype", "osv-scanner"} <= dependency_ids
-    assert all(not item.execution_adapter for item in web_scanners)
+    assert next(item.execution_adapter for item in web_scanners if item.tool_id == "nuclei")
+    assert all(
+        not item.execution_adapter
+        for item in web_scanners
+        if item.tool_id != "nuclei"
+    )
     assert {item.tool_id for item in kali_tools} == {"nmap"}
 
 
@@ -130,7 +135,7 @@ def test_expanded_catalog_covers_major_pentest_domains_without_claiming_adapters
     assert all(
         not item.execution_adapter
         for item in tools
-        if item.tool_id not in {"nmap", "subfinder", "httpx", "dnsx"}
+        if item.tool_id not in {"nmap", "subfinder", "httpx", "dnsx", "nuclei"}
     )
     catalog_only_ids = {
         "nmap", "subfinder", "dnsx", "host-shell", "windows-shell", "nuclei",
@@ -181,4 +186,6 @@ def test_executable_capability_contract_matches_worker_dispatch_registry() -> No
     }
 
     assert advertised == set(EXECUTABLE_WORKER_TOOL_IDS)
-    assert set(EXECUTABLE_WORKER_TOOL_IDS) == {"nmap", "subfinder", "httpx", "dnsx"}
+    assert set(EXECUTABLE_WORKER_TOOL_IDS) == {
+        "nmap", "subfinder", "httpx", "dnsx", "nuclei"
+    }

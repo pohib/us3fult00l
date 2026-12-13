@@ -741,7 +741,16 @@ def test_cli_lists_tool_capabilities_as_json(capsys) -> None:
     tool_ids = {item["tool_id"] for item in capabilities}
     assert "nuclei" in tool_ids
     assert "owasp-zap" in tool_ids
-    assert all(item["execution_adapter"] is False for item in capabilities)
+    assert next(
+        item["execution_adapter"]
+        for item in capabilities
+        if item["tool_id"] == "nuclei"
+    ) is True
+    assert all(
+        item["execution_adapter"] is False
+        for item in capabilities
+        if item["tool_id"] != "nuclei"
+    )
 
 
 
