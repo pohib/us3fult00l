@@ -8874,9 +8874,12 @@ class OperatorWorkspaceApp(App[None]):
                     "scope_mode",
                 )
             } if engagement else {}
+            evidence_records = self.evidence_record_loader(engagement_id)
             candidates = build_post_access_operation_candidates(
                 engagement=engagement_context,
                 hypotheses=hypotheses,
+                access_contexts=contexts,
+                evidence_records=evidence_records,
             )
         except (OSError, RuntimeError, ValueError, KeyError) as exc:
             self._set_notice(f"Post-access analysis failed: {exc}")
