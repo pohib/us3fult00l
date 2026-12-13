@@ -1964,7 +1964,9 @@ class OperatorWorkspaceApp(App[None]):
         self.access_context_creator = access_context_creator or create_access_context
         self.access_context_loader = access_context_loader or list_access_contexts
         self.access_context_transition = access_context_transition or transition_access_context
-        self.access_context_events_loader = access_context_events_loader or list_access_context_events
+        self.access_context_events_loader = (
+            access_context_events_loader or list_access_context_events
+        )
         self.selected_access_context_id: str | None = None
         self._attack_graph_projection = None
         self._attack_graph_edges_by_id: dict[str, Any] = {}
@@ -2923,6 +2925,13 @@ class OperatorWorkspaceApp(App[None]):
                         yield Select([(self._tr(x.title()), x) for x in (
                             "validated", "expired", "revoked", "inconclusive"
                         )], value="validated", allow_blank=False, id="access-context-state")
+                        yield Input(value="operator", placeholder=self._tr("Transition actor"),
+                            id="access-context-transition-actor")
+                        yield Input(
+                            value="State changed from the Textual Access Context workspace",
+                            placeholder=self._tr("Transition reason"),
+                            id="access-context-transition-reason",
+                        )
                         yield Button(self._tr("Apply state"), id="access-context-transition")
                     with Vertical(id="access-context-form", classes="editor hidden"):
                         yield Input(placeholder=self._tr("Principal / account"), id="access-context-principal")
@@ -8789,13 +8798,18 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice("Select an Access Context record before changing its state.")
             return
         requested_state = str(self.query_one("#access-context-state", Select).value)
+        actor = self.query_one("#access-context-transition-actor", Input).value.strip()
+        reason = self.query_one("#access-context-transition-reason", Input).value.strip()
+        if not actor or not reason:
+            self._set_notice("Access Context transitions require an actor and a reason.")
+            return
         try:
             updated = self.access_context_transition(
                 engagement_id,
                 self.selected_access_context_id,
                 requested_state,
-                actor="operator",
-                reason="State changed from the Textual Access Context workspace",
+                actor=actor,
+                reason=reason,
             )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"Access Context transition rejected: {exc}")
