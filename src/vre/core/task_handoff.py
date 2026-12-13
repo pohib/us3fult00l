@@ -38,7 +38,10 @@ def handoff_core_operation_plan(
         ),
         None,
     )
-    if operation is None or entry_point not in operation["entry_points"]:
+    if operation is None or (
+        entry_point not in operation["entry_points"]
+        and "*" not in operation["entry_points"]
+    ):
         raise ValueError(
             "Stored plan no longer matches a registered Core operation."
         )
