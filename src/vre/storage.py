@@ -4421,7 +4421,7 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
     recovered: list[str] = []
     with _connect() as connection:
         rows = connection.execute(
-            "SELECT task_id, status FROM tasks WHERE status IN (?, ?) "
+            "SELECT task_id, status, attempt FROM tasks WHERE status IN (?, ?) "
             "AND lease_expires_at IS NOT NULL AND lease_expires_at <= ? "
             "ORDER BY lease_expires_at LIMIT ? FOR UPDATE SKIP LOCKED",
             (
@@ -4446,7 +4446,7 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
                 ),
             )
             artifact_rows = connection.execute(
-                "SELECT artifact_id, name, media_type, sha256, size_bytes, created_at "
+                "SELECT artifact_id, name, media_type, sha256, size_bytes, attempt, created_at "
                 "FROM task_artifacts WHERE task_id = ? ORDER BY created_at, artifact_id",
                 (task_id,),
             ).fetchall()
@@ -4457,6 +4457,7 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
                     "media_type": item["media_type"],
                     "sha256": item["sha256"],
                     "size_bytes": item["size_bytes"],
+                    "attempt": item["attempt"],
                     "created_at": (
                         item["created_at"].isoformat()
                         if isinstance(item["created_at"], datetime)
@@ -4474,6 +4475,7 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
                     json.dumps(
                         {
                             "automatic_retry": False,
+                            "attempt": row["attempt"],
                             "outcome": "uncertain",
                             "artifact_count": len(artifact_snapshot),
                             "artifacts": artifact_snapshot,
