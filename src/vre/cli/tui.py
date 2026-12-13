@@ -4786,6 +4786,65 @@ class OperatorWorkspaceApp(App[None]):
                     category, {"resolver": "combined_verified_sources", "sources": []}
                 )
                 current["sources"].extend(record["sources"])
+            if (
+                str(operation_id) in {
+                    "internal.environment_review",
+                    "privilege_escalation.path_review",
+                }
+                and inputs.get("session_ref")
+            ):
+                from vre.core.planner import build_post_access_operation_candidates
+                from vre.core.post_access import build_post_access_hypotheses
+
+                access_contexts = self.access_context_loader(engagement_id)
+                post_access_hypotheses = build_post_access_hypotheses(
+                    access_contexts,
+                    self.asset_loader(engagement_id),
+                    self.relationship_loader(engagement_id),
+                    selected_session_id=str(inputs["session_ref"]),
+                )
+                post_access_candidates = build_post_access_operation_candidates(
+                    engagement=engagement.model_dump(mode="json"),
+                    hypotheses=post_access_hypotheses,
+                    access_contexts=access_contexts,
+                    evidence_records=self.evidence_record_loader(engagement_id),
+                )
+                selected_candidate = next(
+                    (
+                        item for item in post_access_candidates
+                        if item["operation_id"] == str(operation_id)
+                        and item["session_id"] == str(inputs["session_ref"])
+                    ),
+                    None,
+                )
+                if selected_candidate is not None:
+                    for category, record in selected_candidate.get(
+                        "verified_evidence", {}
+                    ).items():
+                        current = verified.setdefault(
+                            category,
+                            {"resolver": "combined_verified_sources", "sources": []},
+                        )
+                        sources = current.setdefault("sources", [])
+                        source_keys = {
+                            (
+                                item.get("record_id"),
+                                item.get("artifact_id"),
+                                item.get("artifact_sha256"),
+                            )
+                            for item in sources if isinstance(item, dict)
+                        }
+                        for source in record.get("sources", []):
+                            if not isinstance(source, dict):
+                                continue
+                            source_key = (
+                                source.get("record_id"),
+                                source.get("artifact_id"),
+                                source.get("artifact_sha256"),
+                            )
+                            if source_key not in source_keys:
+                                sources.append(source)
+                                source_keys.add(source_key)
             plan = self.operation_plan_builder(
                 engagement=engagement.model_dump(mode="json"),
                 operation_id=str(operation_id),
