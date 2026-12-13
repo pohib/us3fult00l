@@ -96,6 +96,53 @@ def test_finding_links_only_to_exact_matching_network_service() -> None:
     assert len(graph.edges) == 0
 
 
+def test_nuclei_hostname_finding_links_to_exact_resolved_ip_service() -> None:
+    project = create_project("Nuclei resolved IP service correlation")
+    engagement = create_engagement(project.project_id, "External assessment")
+    exact, _ = add_asset_observation(
+        engagement.engagement_id,
+        "network_service",
+        "tcp://192.0.2.30:8443",
+        source="nmap",
+        source_ref="nmap:resolved-ip",
+    )
+    add_asset_observation(
+        engagement.engagement_id,
+        "network_service",
+        "tcp://192.0.2.30:443",
+        source="nmap",
+        source_ref="nmap:resolved-ip",
+    )
+    finding = Finding(
+        source="nuclei_json",
+        template_id="exposed-admin",
+        title="Exposed admin panel",
+        host="app.example.com",
+        port=8443,
+        matched_at="https://app.example.com:8443/admin",
+        raw={"ip": "192.0.2.30"},
+    )
+    save_report(
+        ResearchReport(
+            engagement_id=engagement.engagement_id,
+            parser="nuclei_jsonl",
+            services=[],
+            findings=[finding],
+        )
+    )
+
+    links = _links_for(engagement.engagement_id, stable_finding_id(finding))
+
+    assert len(links) == 1
+    assert links[0]["asset_id"] == exact.asset_id
+    assert links[0]["relationship_type"] == "observed_on_service"
+    assert links[0]["confidence"] == "unverified"
+    assert links[0]["evidence"]["host"] == "192.0.2.30"
+    assert links[0]["evidence"]["port"] == 8443
+    assert links[0]["evidence"]["match_method"] == "exact_ip_port_protocol"
+    assert links[0]["evidence"]["inference"] is False
+
+
 def test_finding_service_link_is_created_when_service_asset_arrives_later() -> None:
     project = create_project("Late service correlation")
     engagement = create_engagement(project.project_id, "External assessment")
