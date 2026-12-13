@@ -3095,7 +3095,17 @@ def test_reports_history_compare_and_timeline_are_core_backed(tmp_path) -> None:
                     actor="operator",
                     summary="Task completed",
                     details={"status": "succeeded"},
-                )
+                ),
+                SimpleNamespace(
+                    event_id="evidence:evt-2",
+                    occurred_at="2026-12-03T00:00:00Z",
+                    event_type="evidence_recorded",
+                    entity_type="finding",
+                    entity_id="finding-2",
+                    actor="reviewer",
+                    summary="Validation evidence recorded",
+                    details={"outcome": "validated"},
+                ),
             ],
         )
         async with app.run_test(size=(150, 65)) as pilot:
@@ -3119,7 +3129,16 @@ def test_reports_history_compare_and_timeline_are_core_backed(tmp_path) -> None:
             app.query_one("#nav-timeline", Button).scroll_visible(animate=False)
             await pilot.click("#nav-timeline")
             await pilot.pause()
+            assert app.query_one("#timeline-table", DataTable).row_count == 2
+            app.query_one("#timeline-type-filter", Select).value = "evidence_recorded"
+            app._refresh_timeline()
             assert app.query_one("#timeline-table", DataTable).row_count == 1
+            app.query_one("#timeline-type-filter", Select).value = "all"
+            app.query_one("#timeline-search", Input).value = "reviewer"
+            app._refresh_timeline()
+            assert app.query_one("#timeline-table", DataTable).row_count == 1
+            app.query_one("#timeline-search", Input).value = ""
+            app._refresh_timeline()
             app._show_timeline_event("task:evt-1")
             detail = str(app.query_one("#timeline-detail", Static).render())
             assert "Task completed" in detail
