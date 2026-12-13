@@ -6552,9 +6552,8 @@ def create_task_from_core_operation_plan(
 ) -> TaskRecord:
     """Create a supported Worker Task from an immutable, ready Core plan.
 
-    This first handoff intentionally supports only web.endpoint_inventory,
-    whose Core operation maps to the existing single-origin HTTPX adapter.
-    Scope is evaluated by create_task at queue time and again by the Worker.
+    Only explicitly mapped HTTPX and bounded Nmap operations are accepted.
+    Scope is evaluated by create_task at queue time and again by each Worker.
     """
     plan_record = get_core_operation_plan(engagement_id, plan_id)
     if plan_record is None:
@@ -6565,67 +6564,97 @@ def create_task_from_core_operation_plan(
             "Core operation plan is not ready; resolve its prerequisites "
             "before Task handoff."
         )
-    if plan_record["operation_id"] != "web.endpoint_inventory":
-        raise ValueError(
-            "No executable Worker adapter is mapped to this Core operation yet."
-        )
+    operation_id = plan_record["operation_id"]
     request = plan_record["request"]
     operator_inputs = (
         request.get("operator_inputs") if isinstance(request, dict) else None
     )
-    target = (
-        operator_inputs.get("base_url")
-        if isinstance(operator_inputs, dict)
-        else None
-    )
-    if not isinstance(target, str) or not target.strip():
-        raise ValueError("Saved Core plan has no explicit application base URL.")
-    from vre.tools.httpx import HttpxAdapter
+    if not isinstance(operator_inputs, dict):
+        raise ValueError("Saved Core plan has no operator input mapping.")
 
-    try:
-        normalized_target, _port, _protocol = HttpxAdapter.normalize_target(
-            target.strip()
+    if operation_id == "web.endpoint_inventory":
+        target = operator_inputs.get("base_url")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("Saved Core plan has no explicit application base URL.")
+        from vre.tools.httpx import HttpxAdapter
+
+        try:
+            normalized_target, _port, _protocol = HttpxAdapter.normalize_target(
+                target.strip()
+            )
+        except ValueError as exc:
+            raise ValueError(
+                f"Core plan base URL is not an HTTPX origin: {exc}"
+            ) from exc
+        action = ScopeAction.LOW_IMPACT_DISCOVERY
+        expected_action = action.value
+        task_type = "web_endpoint_inventory"
+        tool_id = "httpx"
+        task_input = {}
+    elif operation_id == "network.service_inventory":
+        target = operator_inputs.get("target")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("Saved Core plan has no explicit network target.")
+        from vre.tools.nmap import NmapAdapter
+
+        try:
+            normalized_target = NmapAdapter.normalize_target(target.strip())
+            NmapAdapter().build_command(
+                target=normalized_target, options={"profile": "quick_tcp"}
+            )
+        except (ValueError, UnicodeError) as exc:
+            raise ValueError(
+                f"Core plan target is not supported by bounded Nmap discovery: {exc}"
+            ) from exc
+        action = ScopeAction.ACTIVE_SCANNING
+        expected_action = action.value
+        task_type = "network_discovery"
+        tool_id = "nmap"
+        task_input = {"profile": "quick_tcp", "enrich": True}
+    else:
+        raise ValueError(
+            "No executable Worker adapter is mapped to this Core operation yet."
         )
-    except ValueError as exc:
-        raise ValueError(f"Core plan base URL is not an HTTPX origin: {exc}") from exc
+
     execution_gate = plan.get("execution_gate")
     if (
         not isinstance(execution_gate, dict)
-        or execution_gate.get("action_category")
-        != ScopeAction.LOW_IMPACT_DISCOVERY.value
+        or execution_gate.get("action_category") != expected_action
     ):
-        raise ValueError("Core plan action category does not match the HTTPX adapter.")
+        raise ValueError(
+            "Core plan action category does not match the selected Worker adapter."
+        )
     from vre.core.operating import impact_profile_allows_action
 
     engagement = get_engagement(engagement_id)
     if engagement is None or engagement.status != "active":
         raise ValueError("Core plan Task handoff requires an active engagement.")
     if not impact_profile_allows_action(
-        engagement.execution_impact_profile,
-        ScopeAction.LOW_IMPACT_DISCOVERY,
+        engagement.execution_impact_profile, action
     ):
         raise ValueError(
-            "Current Engagement impact profile blocks low-impact discovery."
+            f"Current Engagement impact profile blocks {action.value}."
         )
     lineage = {
         "plan_id": plan_record["plan_id"],
         "plan_sha256": plan_record["plan_sha256"],
-        "operation_id": plan_record["operation_id"],
+        "operation_id": operation_id,
         "entry_point": plan_record["entry_point"],
     }
+    task_input.update({
+        "aptt_core_operation": lineage,
+        "core_operation_inputs": dict(operator_inputs),
+        "core_expected_evidence": list(plan.get("expected_evidence", [])),
+    })
     return create_task(
         engagement_id=engagement_id,
-        task_type="web_endpoint_inventory",
+        task_type=task_type,
         target=normalized_target,
-        action=ScopeAction.LOW_IMPACT_DISCOVERY,
-        tool_id="httpx",
+        action=action,
+        tool_id=tool_id,
         idempotency_key=f"core-plan-{plan_record['plan_id']}",
         created_by=created_by,
-        input_data={
-            "aptt_core_operation": lineage,
-            "core_operation_inputs": dict(operator_inputs),
-            "core_expected_evidence": list(plan.get("expected_evidence", [])),
-        },
+        input_data=task_input,
         approval_required=approval_required,
         third_party=third_party,
     )
