@@ -49,7 +49,10 @@ def handoff_core_operation_plan(
         "web.vulnerability_scan": "nuclei",
         "network.service_inventory": "nmap",
     }.get(operation_id)
-    if expected_tool_id is None or tool_id != expected_tool_id:
+    # Operations with a concrete Worker integration are bound to that adapter.
+    # Other Core operations retain the generic, operator-directed Task handoff
+    # used by existing workflows; they are not advertised as executable adapters.
+    if expected_tool_id is not None and tool_id != expected_tool_id:
         raise ValueError(
             "Core operation plan must use its explicitly mapped Worker adapter."
         )
