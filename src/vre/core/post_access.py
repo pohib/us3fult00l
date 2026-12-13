@@ -6,8 +6,8 @@ commands, collects credentials, or upgrades observations into confirmed attack p
 
 from __future__ import annotations
 
-from typing import Any
 from collections.abc import Sequence
+from typing import Any
 
 
 _REVIEWABLE_RELATIONSHIPS = {
