@@ -2205,3 +2205,51 @@ def test_assets_workspace_reports_dns_httpx_discrepancy_as_review_evidence() -> 
     assert any("httpx-evidence.jsonl" in line for line in output)
     assert any("not a vulnerability" in line for line in output)
 
+def test_finding_details_show_only_exact_network_service_asset_matches() -> None:
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import add_asset_observation, save_report
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    add_asset_observation(
+        engagement.engagement_id,
+        "network_service",
+        "tcp://192.0.2.10:8443",
+        source="nmap",
+        source_ref="nmap-report.xml",
+        details={"port": 8443, "protocol": "tcp", "state": "open"},
+    )
+    add_asset_observation(
+        engagement.engagement_id,
+        "network_service",
+        "tcp://192.0.2.10:443",
+        source="nmap",
+        source_ref="nmap-report.xml",
+        details={"port": 443, "protocol": "tcp", "state": "open"},
+    )
+    save_report(
+        ResearchReport(
+            parser="nuclei_json",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=[
+                Finding(
+                    source="nuclei",
+                    title="Test finding on exact endpoint",
+                    host="192.0.2.10",
+                    port=8443,
+                    matched_at="https://192.0.2.10:8443/",
+                )
+            ],
+        )
+    )
+    output: list[str] = []
+    answers = iter(["8", "2", "1", "", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert any("Exact network service asset matches:" in line for line in output)
+    assert any("tcp://192.0.2.10:8443" in line for line in output)
+    assert not any("tcp://192.0.2.10:443" in line for line in output)
+
