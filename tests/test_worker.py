@@ -1327,3 +1327,57 @@ def test_worker_executes_httpx_and_persists_unverified_url_observations(monkeypa
         f"httpx-{task.task_id}-attempt-1.jsonl",
         f"httpx-{task.task_id}-attempt-1.normalized.json",
     }
+
+
+
+def test_expired_worker_lease_event_snapshots_persisted_artifacts() -> None:
+    from vre import storage
+    from vre.storage import (
+        claim_next_task,
+        recover_expired_task_leases,
+        save_task_artifact,
+    )
+
+    engagement, task = _queued_nmap_task()
+    claimed = claim_next_task(
+        worker_id="lease-recovery-worker",
+        actor="lease-recovery-worker",
+        engagement_id=engagement.engagement_id,
+    )
+    assert claimed is not None
+    artifact = save_task_artifact(
+        task.task_id,
+        name="partial-output.xml",
+        media_type="application/xml",
+        content=b"<nmaprun />",
+        actor="lease-recovery-worker",
+    )
+    expired_at = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    with storage._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at = ? WHERE task_id = ?",
+            (expired_at, task.task_id),
+        )
+
+    recovered = recover_expired_task_leases(actor="recovery-test")
+
+    assert recovered == [task.task_id]
+    failed = get_task(task.task_id)
+    assert failed is not None
+    assert failed.status is TaskStatus.FAILED
+    assert failed.worker_id is None
+    event = list_task_events(task.task_id)[-1]
+    assert event.event_type == "lease_expired"
+    assert event.payload["automatic_retry"] is False
+    assert event.payload["outcome"] == "uncertain"
+    assert event.payload["artifact_count"] == 1
+    assert event.payload["artifacts"] == [
+        {
+            "artifact_id": artifact["artifact_id"],
+            "name": "partial-output.xml",
+            "media_type": "application/xml",
+            "sha256": artifact["sha256"],
+            "size_bytes": len(b"<nmaprun />"),
+            "created_at": artifact["created_at"].isoformat(),
+        }
+    ]

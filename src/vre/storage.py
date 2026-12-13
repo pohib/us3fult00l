@@ -4343,13 +4343,37 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
                     task_id,
                 ),
             )
+            artifact_rows = connection.execute(
+                "SELECT artifact_id, name, media_type, sha256, size_bytes, created_at "
+                "FROM task_artifacts WHERE task_id = ? ORDER BY created_at, artifact_id",
+                (task_id,),
+            ).fetchall()
+            artifact_snapshot = [
+                {
+                    "artifact_id": item["artifact_id"],
+                    "name": item["name"],
+                    "media_type": item["media_type"],
+                    "sha256": item["sha256"],
+                    "size_bytes": item["size_bytes"],
+                    "created_at": item["created_at"],
+                }
+                for item in artifact_rows
+            ]
             connection.execute(
                 "INSERT INTO task_events (task_id, event_type, from_status, to_status, "
                 "actor, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
                     task_id, "lease_expired", row["status"], TaskStatus.FAILED.value,
                     normalized_actor,
-                    json.dumps({"automatic_retry": False, "outcome": "uncertain"}),
+                    json.dumps(
+                        {
+                            "automatic_retry": False,
+                            "outcome": "uncertain",
+                            "artifact_count": len(artifact_snapshot),
+                            "artifacts": artifact_snapshot,
+                        },
+                        ensure_ascii=False,
+                    ),
                     now.isoformat(),
                 ),
             )
