@@ -1020,6 +1020,22 @@ def test_workspace_edits_stealth_strategy_and_shows_version_history() -> None:
     assert any("Version 2" in line for line in output)
 
 
+def test_workspace_follow_up_planner_shows_attack_graph_context():
+    _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter(["20", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert any("20. Follow-up Planner" in line for line in output)
+    assert any("FOLLOW-UP PLANNER — read-only Engagement assessment" in line for line in output)
+    assert any("No persisted evidence gaps require follow-up." in line for line in output)
+    assert any("No Finding-to-service associations are available." in line for line in output)
+    assert any("do not create tasks" in line for line in output)
+
+
 def _workspace_with_active_engagement(*, impact="active", scope_mode="scoped"):
     from vre.application.context import WorkspaceContext, WorkspaceContextService
     from vre.storage import create_engagement, create_project
