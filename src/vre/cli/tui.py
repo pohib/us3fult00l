@@ -3588,6 +3588,7 @@ class OperatorWorkspaceApp(App[None]):
                         self._tr("Create Nuclei Task"),
                         id="tools-nuclei-prepare",
                         variant="warning",
+                        disabled=True,
                     )
                     yield Label(
                         self._tr("Prepare external reconnaissance workflow"),
@@ -4992,6 +4993,9 @@ class OperatorWorkspaceApp(App[None]):
         )
         self.query_one("#tools-dnsx-prepare", Button).disabled = (
             tool_id != "dnsx" or not bool(item.execution_adapter)
+        )
+        self.query_one("#tools-nuclei-prepare", Button).disabled = (
+            tool_id != "nuclei" or not bool(item.execution_adapter)
         )
 
     def _prepare_nmap_tool_task(self) -> None:
