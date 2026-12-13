@@ -3100,6 +3100,7 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
         "semantic_review_status": "not_reviewed",
     }]
     assert result["evidence_eligible"] is False
+    original_task_input = handoff.json()["task"]["input"]
     assert result["verified_evidence_lineage"] == original_task_input["verified_evidence"]
     assert result["expected_evidence"] == original_task_input["expected_evidence"]
 
