@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from vre.core.operations import (
     build_cwe_follow_up_operation_candidates,
     build_operation_plan,
+    list_core_operations,
 )
 
 _PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -22,6 +23,7 @@ def build_post_access_operation_candidates(
     """Project post-access hypotheses into prerequisite-gated Core operations."""
     operation_by_analysis = {
         "privilege_boundary_review": "privilege_escalation.path_review",
+        "privilege_context_review": "internal.environment_review",
         "service_inventory_review": "internal.environment_review",
         "application_surface_review": "internal.environment_review",
         "name_resolution_review": "internal.environment_review",
@@ -30,6 +32,10 @@ def build_post_access_operation_candidates(
         "service_identity_review": "internal.environment_review",
         "authorization_boundary_review": "internal.environment_review",
         "workload_network_review": "internal.environment_review",
+    }
+    operation_titles = {
+        str(item["operation_id"]): str(item["title"])
+        for item in list_core_operations()
     }
     candidate_index: dict[tuple[str, str], dict[str, object]] = {}
     for hypothesis in hypotheses:
@@ -49,7 +55,7 @@ def build_post_access_operation_candidates(
             candidate = {
                 "session_id": session_id,
                 "operation_id": operation_id,
-                "title": operation_plan["selected_operation"],
+                "title": operation_titles.get(operation_id, operation_id),
                 "phase": operation_plan["selected_phase"],
                 "status": operation_plan["status"],
                 "missing_prerequisites": operation_plan["missing_prerequisites"],
