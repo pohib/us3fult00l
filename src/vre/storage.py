@@ -4409,10 +4409,22 @@ def save_task_artifact(
     now = datetime.now(UTC)
     with _connect() as connection:
         task = connection.execute(
-            "SELECT engagement_id FROM tasks WHERE task_id = ?", (task_id,)
+            "SELECT engagement_id, status, worker_id, lease_expires_at "
+            "FROM tasks WHERE task_id = ? FOR UPDATE",
+            (task_id,),
         ).fetchone()
         if task is None:
             raise ValueError(f"Unknown task: {task_id}")
+        if task["status"] not in {
+            TaskStatus.RUNNING.value,
+            TaskStatus.CANCELLATION_REQUESTED.value,
+        }:
+            raise ValueError("Task artifacts can only be saved while the task is actively leased.")
+        lease_expires_at = task["lease_expires_at"]
+        if lease_expires_at is None or lease_expires_at <= now:
+            raise ValueError("Worker task lease has expired; artifact write rejected.")
+        if task["worker_id"] != normalized_actor:
+            raise ValueError("Artifact writer does not own the active task lease.")
         connection.execute(
             "INSERT INTO task_artifacts (artifact_id, task_id, engagement_id, name, "
             "media_type, content, sha256, size_bytes, created_at, created_by) "
