@@ -1588,3 +1588,22 @@ counts or confirm a hypothesized path. The broader Attack Graph remains
 incomplete: identity/access-context relationships, privilege boundaries,
 validated transitions, runtime component consumption, and a complete
 evidence-driven path/impact workflow remain open.
+
+## Follow-up Planner and Attack Graph context
+
+The interactive Operator Workspace exposes a read-only Follow-up Planner alongside
+the Attack Graph. It loads the Engagement's persisted evidence gaps, recommendations,
+CWE hypotheses, canonical Findings, and evidence-derived graph projection.
+
+CWE follow-up groups are derived from persisted Finding-to-CWE hypotheses and exact
+Finding target metadata. Repeated observations from one source family are not counted
+as independent corroboration. When a target can be resolved to a unique inventory
+asset, the planner exposes that identity; ambiguous or absent matches remain explicit
+and never become task targets automatically.
+
+Finding-to-network-service associations are included as separate context on matching
+CWE actions. They remain unverified associations, not Attack Graph edges or proof of
+reachability. The Planner displays observed/validated relationship state and path
+claim state separately, and does not create tasks, authorize targets, validate
+Findings, or mutate the Attack Graph. Any follow-up must be selected by an operator
+and pass the normal Scope, impact, approval, and audit lifecycle.
