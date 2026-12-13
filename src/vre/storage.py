@@ -6552,7 +6552,7 @@ def create_task_from_core_operation_plan(
 ) -> TaskRecord:
     """Create a supported Worker Task from an immutable, ready Core plan.
 
-    Only explicitly mapped HTTPX and bounded Nmap operations are accepted.
+    Only explicitly mapped Subfinder, HTTPX, and bounded Nmap operations are accepted.
     Scope is evaluated by create_task at queue time and again by each Worker.
     """
     plan_record = get_core_operation_plan(engagement_id, plan_id)
@@ -6572,7 +6572,24 @@ def create_task_from_core_operation_plan(
     if not isinstance(operator_inputs, dict):
         raise ValueError("Saved Core plan has no operator input mapping.")
 
-    if operation_id == "web.endpoint_inventory":
+    if operation_id == "network.subdomain_enumeration":
+        target = operator_inputs.get("domain")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("Saved Core plan has no explicit root DNS domain.")
+        from vre.tools.subfinder import SubfinderAdapter
+
+        try:
+            normalized_target = SubfinderAdapter.normalize_target(target.strip())
+        except ValueError as exc:
+            raise ValueError(
+                f"Core plan domain is not supported by Subfinder: {exc}"
+            ) from exc
+        action = ScopeAction.PASSIVE_COLLECTION
+        expected_action = action.value
+        task_type = "subdomain_enumeration"
+        tool_id = "subfinder"
+        task_input = {}
+    elif operation_id == "web.endpoint_inventory":
         target = operator_inputs.get("base_url")
         if not isinstance(target, str) or not target.strip():
             raise ValueError("Saved Core plan has no explicit application base URL.")
