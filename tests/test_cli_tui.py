@@ -4498,6 +4498,14 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
             assert app.query_one("#access-context-table", DataTable).row_count == 1
             assert "No live session was opened" in app.notice
 
+            app._analyze_selected_access_context()
+            await pilot.pause()
+            assert app.query_one("#post-access-analysis-table", DataTable).row_count == 1
+            assert "unverified" in app.query_one("#post-access-summary", Static).renderable
+            assert "No commands or remote sessions were executed" in str(
+                app.query_one("#post-access-summary", Static).renderable
+            )
+
             app.selected_access_context_id = str(records[0].session_id)
             app._transition_selected_access_context()
             await pilot.pause()
