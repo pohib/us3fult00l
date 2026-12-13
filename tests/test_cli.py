@@ -1655,6 +1655,7 @@ def test_recon_start_queues_scoped_passive_and_optional_http_tasks(
 
 
 def test_recon_start_rejects_inactive_engagement_before_queueing(monkeypatch) -> None:
+    from types import SimpleNamespace
     from vre.main import run
 
     monkeypatch.setattr(
