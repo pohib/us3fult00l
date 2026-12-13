@@ -1605,3 +1605,69 @@ def test_cli_persisted_attack_path_and_evidence_commands(capsys) -> None:
     updated = json.loads(capsys.readouterr().out)
     assert updated["state"] == "hypothesized"
     assert updated["edges"][0]["state"] == "observed"
+
+
+
+def test_recon_start_queues_scoped_passive_and_optional_http_tasks(
+    capsys, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+    from vre.main import run
+    from vre.core.tasks import TaskStatus
+
+    engagement = SimpleNamespace(status="active")
+    monkeypatch.setattr("vre.main.get_engagement", lambda _engagement_id: engagement)
+    captured = []
+
+    def fake_create_task(**kwargs):
+        captured.append(kwargs)
+        return SimpleNamespace(
+            task_id=f"task-{len(captured)}",
+            status=TaskStatus.QUEUED,
+            model_dump=lambda **_kwargs: {
+                "task_id": f"task-{len(captured)}",
+                "tool_id": kwargs["tool_id"],
+                "target": kwargs["target"],
+                "action": kwargs["action"].value,
+                "status": TaskStatus.QUEUED.value,
+            },
+        )
+
+    monkeypatch.setattr("vre.main.create_task", fake_create_task)
+    run([
+        "recon", "start", "--engagement-id", "engagement-id",
+        "--domain", "Example.COM.", "--include-httpx",
+        "--third-party", "no", "--actor", "cli-test", "--run-id", "batch-01",
+    ])
+    output = json.loads(capsys.readouterr().out)
+
+    assert output["workflow"] == "external_reconnaissance"
+    assert output["run_id"] == "batch-01"
+    assert [item["tool_id"] for item in captured] == ["subfinder", "dnsx", "httpx"]
+    assert [item["action"].value for item in captured] == [
+        "passive_collection", "low_impact_discovery", "low_impact_discovery"
+    ]
+    assert [item["target"] for item in captured] == [
+        "example.com", "example.com", "https://example.com"
+    ]
+    assert all(item["third_party"] is False for item in captured)
+    assert output["summary"]["created_or_reused"] == 3
+
+
+def test_recon_start_rejects_inactive_engagement_before_queueing(monkeypatch) -> None:
+    from vre.main import run
+
+    monkeypatch.setattr(
+        "vre.main.get_engagement",
+        lambda _engagement_id: SimpleNamespace(status="closed"),
+    )
+    queued = []
+    monkeypatch.setattr("vre.main.create_task", lambda **kwargs: queued.append(kwargs))
+
+    with pytest.raises(SystemExit) as exc_info:
+        run([
+            "recon", "start", "--engagement-id", "closed-engagement",
+            "--domain", "example.com",
+        ])
+    assert exc_info.value.code == 2
+    assert queued == []

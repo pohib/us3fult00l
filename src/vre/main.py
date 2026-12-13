@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import TextIO
+from uuid import uuid4
 
 import uvicorn
 
@@ -348,6 +349,27 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     operation_reviews.add_argument("--engagement-id", required=True)
     operation_reviews.add_argument("--plan-id", required=True)
+
+    recon = subparsers.add_parser(
+        "recon", help="Queue a scoped external reconnaissance workflow."
+    )
+    recon_sub = recon.add_subparsers(dest="recon_action")
+    recon_start = recon_sub.add_parser(
+        "start", help="Queue passive DNS discovery and optional HTTP service discovery."
+    )
+    recon_start.add_argument("--engagement-id", required=True)
+    recon_start.add_argument("--domain", required=True, help="One root DNS domain.")
+    recon_start.add_argument(
+        "--include-httpx", action="store_true",
+        help="Also queue a low-impact HTTPS probe for https://DOMAIN.",
+    )
+    recon_start.add_argument(
+        "--third-party", choices=("yes", "no", "unknown"), default="unknown"
+    )
+    recon_start.add_argument("--actor", default=getpass.getuser())
+    recon_start.add_argument(
+        "--run-id", help="Stable identifier for safe retries; generated when omitted."
+    )
 
     tools = subparsers.add_parser("tools", help="Inspect declared tool capabilities.")
     tool_sub = tools.add_subparsers(dest="tools_action")
@@ -1568,6 +1590,86 @@ def run(argv: Sequence[str] | None = None) -> None:
                 parser.parse_args(["operations", "--help"])
         except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
             print(f"aptt: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        return
+    if args.command == "recon":
+        if args.recon_action != "start":
+            parser.parse_args(["recon", "--help"])
+            return
+        try:
+            engagement = get_engagement(args.engagement_id)
+            if engagement is None or engagement.status != "active":
+                raise ValueError("Reconnaissance requires an active engagement.")
+            actor = args.actor.strip()
+            if not actor or len(actor) > 256:
+                raise ValueError("Recon actor must contain 1 to 256 characters.")
+            domain = args.domain.strip().rstrip(".").lower()
+            # Let the DNS adapter perform the authoritative domain validation before
+            # any task is queued, so malformed input cannot create a partial workflow.
+            from vre.tools.dnsx import DnsxAdapter
+            domain = DnsxAdapter.normalize_target(domain)
+            run_id = (args.run_id or str(uuid4())).strip()
+            if not run_id or len(run_id) > 80:
+                raise ValueError("Recon run ID must contain 1 to 80 characters.")
+            third_party = (
+                True if args.third_party == "yes"
+                else False if args.third_party == "no"
+                else None
+            )
+            specifications = [
+                {
+                    "task_type": "external_reconnaissance",
+                    "target": domain,
+                    "action": ScopeAction.PASSIVE_COLLECTION,
+                    "tool_id": "subfinder",
+                    "idempotency_key": f"recon:{run_id}:subfinder",
+                    "input_data": {"workflow": "external_reconnaissance", "run_id": run_id},
+                },
+                {
+                    "task_type": "dns_inventory",
+                    "target": domain,
+                    "action": ScopeAction.LOW_IMPACT_DISCOVERY,
+                    "tool_id": "dnsx",
+                    "idempotency_key": f"recon:{run_id}:dnsx",
+                    "input_data": {"workflow": "external_reconnaissance", "run_id": run_id},
+                },
+            ]
+            if args.include_httpx:
+                specifications.append({
+                    "task_type": "web_service_discovery",
+                    "target": f"https://{domain}",
+                    "action": ScopeAction.LOW_IMPACT_DISCOVERY,
+                    "tool_id": "httpx",
+                    "idempotency_key": f"recon:{run_id}:httpx",
+                    "input_data": {"workflow": "external_reconnaissance", "run_id": run_id},
+                })
+            queued = [
+                create_task(
+                    engagement_id=args.engagement_id,
+                    created_by=actor,
+                    third_party=third_party,
+                    approval_required=False,
+                    **specification,
+                )
+                for specification in specifications
+            ]
+            print(json.dumps({
+                "workflow": "external_reconnaissance",
+                "run_id": run_id,
+                "engagement_id": args.engagement_id,
+                "domain": domain,
+                "tasks": [item.model_dump(mode="json") for item in queued],
+                "summary": {
+                    "created_or_reused": len(queued),
+                    "queued": sum(item.status.value == "queued" for item in queued),
+                    "awaiting_operator": sum(item.status.value == "awaiting_operator" for item in queued),
+                    "awaiting_approval": sum(item.status.value == "awaiting_approval" for item in queued),
+                    "blocked": sum(item.status.value == "blocked" for item in queued),
+                },
+                "execution": "Tasks are queued only; the configured Worker performs execution.",
+            }, ensure_ascii=False, indent=2))
+        except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
+            print(f"aptt recon: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
         return
     if args.command == "tools":
