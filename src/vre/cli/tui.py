@@ -4818,11 +4818,20 @@ class OperatorWorkspaceApp(App[None]):
                     None,
                 )
                 if selected_candidate is not None:
-                    for category, record in selected_candidate.get(
-                        "verified_evidence", {}
-                    ).items():
+                    candidate_evidence = selected_candidate.get(
+                        "verified_evidence", []
+                    )
+                    if isinstance(candidate_evidence, dict):
+                        evidence_items = candidate_evidence.items()
+                    else:
+                        evidence_items = (
+                            (str(item.get("key")), item)
+                            for item in candidate_evidence
+                            if isinstance(item, dict) and item.get("key")
+                        )
+                    for category, record in evidence_items:
                         current = verified.setdefault(
-                            category,
+                            str(category),
                             {"resolver": "combined_verified_sources", "sources": []},
                         )
                         sources = current.setdefault("sources", [])
