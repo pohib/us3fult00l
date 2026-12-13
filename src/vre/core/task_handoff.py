@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from vre.core.operations import list_core_operations
@@ -22,6 +22,8 @@ def handoff_core_operation_plan(
     created_by: str,
     approval_required: bool = False,
     third_party: bool | None = None,
+    access_contexts: Sequence[Any] | None = None,
+    evidence_records: Sequence[Any] | None = None,
 ) -> dict[str, object]:
     """Create, but never dispatch, a Task from an integrity-verified ready plan."""
     if getattr(engagement, "status", None) != "active":
@@ -113,6 +115,13 @@ def handoff_core_operation_plan(
             "Task target must exactly match the target or source context evaluated "
             "by the Core operation plan."
         )
+    if entry_point == "post_access_context":
+        _validate_post_access_lineage(
+            engagement_id=engagement_id,
+            stored_plan=stored_plan,
+            access_contexts=access_contexts,
+            evidence_records=evidence_records,
+        )
     plan_id = plan_id_value
     task = create_task(
         engagement_id=engagement_id,
@@ -153,3 +162,105 @@ def handoff_core_operation_plan(
             "automatic_execution": False,
         },
     }
+
+
+
+def _validate_post_access_lineage(
+    *,
+    engagement_id: str,
+    stored_plan: Mapping[str, Any],
+    access_contexts: Sequence[Any] | None,
+    evidence_records: Sequence[Any] | None,
+) -> None:
+    """Revalidate post-access session and artifact provenance immediately before handoff."""
+    if access_contexts is None or evidence_records is None:
+        raise ValueError(
+            "Post-access handoff requires current Access Context and evidence history."
+        )
+    request = stored_plan.get("request")
+    inputs = request.get("inputs", {}) if isinstance(request, Mapping) else {}
+    session_ref = inputs.get("session_ref") if isinstance(inputs, Mapping) else None
+    if not isinstance(session_ref, str) or not session_ref.strip():
+        raise ValueError("Post-access plan has no exact Access Context session reference.")
+
+    context = next(
+        (
+            item for item in access_contexts
+            if str(getattr(item, "session_id", "")) == session_ref
+            and str(getattr(item, "engagement_id", "")) == engagement_id
+        ),
+        None,
+    )
+    if context is None:
+        raise ValueError("Post-access Access Context is no longer available in this Engagement.")
+    context_state = getattr(context, "state", None)
+    context_state = getattr(context_state, "value", context_state)
+    if context_state not in {"observed", "validated"}:
+        raise ValueError("Post-access Access Context is no longer eligible for analysis.")
+    asset_id = getattr(context, "asset_id", None)
+    if not asset_id:
+        raise ValueError("Post-access Access Context has no linked asset.")
+    linked_record_ids = {str(item) for item in (getattr(context, "evidence_record_ids", ()) or ())}
+
+    plan = stored_plan.get("plan")
+    verified = plan.get("verified_evidence", []) if isinstance(plan, Mapping) else []
+    lineage = next(
+        (
+            item for item in verified
+            if isinstance(item, Mapping)
+            and item.get("key") == "access.session_observations"
+        ),
+        None,
+    ) if isinstance(verified, list) else None
+    sources = lineage.get("sources", []) if isinstance(lineage, Mapping) else []
+    if not isinstance(sources, list) or not sources:
+        raise ValueError("Post-access plan has no linked validated session evidence.")
+
+    current_records = {
+        str(getattr(record, "record_id", "")): record
+        for record in evidence_records
+        if str(getattr(record, "engagement_id", "")) == engagement_id
+    }
+    superseded_ids = {
+        str(getattr(record, "supersedes_id"))
+        for record in current_records.values()
+        if getattr(record, "supersedes_id", None)
+    }
+    for source in sources:
+        if not isinstance(source, Mapping):
+            raise ValueError("Post-access evidence lineage is malformed.")
+        record_id = str(source.get("record_id") or "")
+        record = current_records.get(record_id)
+        if record is None or record_id in superseded_ids:
+            raise ValueError(
+                "Post-access evidence was removed, superseded, or moved out of this Engagement."
+            )
+        outcome = getattr(record, "outcome", None)
+        evidence_kind = getattr(record, "evidence_kind", None)
+        subject_kind = getattr(record, "subject_kind", None)
+        if (
+            outcome != "validated"
+            or evidence_kind != "validation"
+            or subject_kind != "asset"
+            or str(getattr(record, "subject_id", "")) != str(asset_id)
+            or record_id not in linked_record_ids
+            or not getattr(record, "task_id", None)
+            or not getattr(record, "artifact_id", None)
+            or not isinstance(getattr(record, "artifact_sha256", None), str)
+            or len(str(record.artifact_sha256)) != 64
+            or any(
+                char not in "0123456789abcdef"
+                for char in str(record.artifact_sha256)
+            )
+        ):
+            raise ValueError(
+                "Post-access evidence no longer matches the validated session, asset, and artifact."
+            )
+        if (
+            str(source.get("artifact_id") or "") != str(record.artifact_id)
+            or str(source.get("artifact_sha256") or "") != str(record.artifact_sha256)
+            or str(source.get("session_ref") or "") != session_ref
+            or str(source.get("task_id") or "") != str(record.task_id)
+            or str(source.get("subject_id") or "") != str(record.subject_id)
+        ):
+            raise ValueError("Post-access evidence lineage does not match current source records.")
