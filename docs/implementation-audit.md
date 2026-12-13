@@ -1768,3 +1768,25 @@ session, or executes a tool.
   confirmation. It creates a Task only; it does not dispatch or execute it.
 - Regression coverage verifies both wildcard acceptance and rejection of an
   unsupported entry point for an explicitly constrained operation.
+
+
+## Core plan handoff integrity and evidence provenance — 2026-12-13
+
+The shared Core-to-Task handoff boundary now independently recomputes the
+canonical SHA-256 of the saved plan before creating a Task. It rejects plans
+from another Engagement, mismatched operation/entry-point metadata, and plan
+content whose digest no longer matches the stored digest. The storage getter
+continues to perform its own integrity check; the handoff check is a second
+boundary rather than an assumption that every caller used that getter.
+
+Task input snapshots now retain the Core plan's verified evidence records and
+expected evidence categories alongside the plan ID/digest, operation ID,
+entry point, and operator inputs. This keeps the validated artifact lineage
+available from the Task record without upgrading observations or changing
+execution permissions. The handoff still creates a Task only; it never starts
+the Worker or dispatches a tool.
+
+Regression coverage checks evidence-lineage persistence, tampered-plan
+rejection, cross-Engagement rejection, inconsistent metadata rejection, and
+continued rejection of unsupported entry points. Full CI verification is
+pending for the current commit.
