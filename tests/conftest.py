@@ -16,6 +16,7 @@ def isolate_postgresql_database(request):
         "test_cli",
         "test_cli_workspace",
         "test_storage",
+        "test_finding_asset_links",
         "test_sqlite_import",
     }
     if request.module.__name__ not in persistence_modules:
