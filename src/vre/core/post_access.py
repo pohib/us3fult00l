@@ -4,10 +4,6 @@ This module produces review hypotheses only. It never tests reachability, execut
 commands, collects credentials, or upgrades observations into confirmed attack paths.
 """
 
-import collections.abc
-import typing
-
-
 _REVIEWABLE_RELATIONSHIPS = {
     "hosts_service": "service_inventory_review",
     "serves_application": "application_surface_review",
@@ -27,9 +23,9 @@ _REVIEWABLE_RELATIONSHIPS = {
 
 
 def build_post_access_hypotheses(
-    access_contexts: collections.abc.Sequence[typing.Any],
-    assets: collections.abc.Sequence[dict[str, typing.Any]],
-    relationships: collections.abc.Sequence[typing.Any],
+    access_contexts: list[object],
+    assets: list[dict],
+    relationships: list[object],
     *,
     selected_session_id: str | None = None,
 ) -> list[dict[str, str]]:
