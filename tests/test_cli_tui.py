@@ -4468,9 +4468,16 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
             })
             return updated
 
+        evidence_loads = []
+
+        def load_evidence(loaded_engagement_id):
+            evidence_loads.append(loaded_engagement_id)
+            return []
+
         app = OperatorWorkspaceApp(
             context_service=_ContextService(),
             project_loader=lambda: [],
+            evidence_record_loader=load_evidence,
             access_context_creator=create_context,
             access_context_loader=lambda _engagement_id: records,
             access_context_transition=transition_context,
@@ -4500,6 +4507,7 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
 
             app._analyze_selected_access_context()
             await pilot.pause()
+            assert evidence_loads == [engagement_id]
             assert app.query_one("#post-access-analysis-table", DataTable).row_count == 1
             post_access_summary = str(
                 app.query_one("#post-access-summary", Static).render()
