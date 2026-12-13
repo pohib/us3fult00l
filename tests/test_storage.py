@@ -3373,7 +3373,6 @@ def test_attack_path_claim_creation_batches_endpoint_and_relationship_validation
     assert sum("INSERT INTO attack_path_claims" in statement for statement in executed) == 1
 
 
-
 def test_engagement_timeline_includes_evidence_and_attack_path_claims() -> None:
     from vre.storage import (
         add_asset_observation,
