@@ -23,7 +23,7 @@ from vre.storage import (
     heartbeat_task_lease,
     recover_expired_task_leases,
     save_report,
-    save_task_artifact,
+    save_task_artifact as _save_task_artifact,
     transition_task_record,
 )
 from vre.tools.adapter import ExecutionError, ExecutionLimits
@@ -33,6 +33,12 @@ from vre.tools.httpx_execution import HttpxExecutionService
 from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
 from vre.tools.scope_gate import PersistentScopeExecutionGate
 from vre.tools.subfinder_execution import SubfinderExecutionService
+
+
+def save_task_artifact(task_id: str, **kwargs: Any) -> dict[str, object]:
+    """Persist worker output only while this worker owns a live task lease."""
+    kwargs["require_active_lease"] = True
+    return _save_task_artifact(task_id, **kwargs)
 
 
 @dataclass(frozen=True)
