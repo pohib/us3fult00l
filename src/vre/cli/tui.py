@@ -5276,6 +5276,7 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('External reconnaissance Tasks queued')}: {states}. "
                 f"{self._tr('The Worker has not been started by this action.')}"
             )
+            self._refresh_tasks()
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(
                 f"{self._tr('External reconnaissance workflow could not be queued')}: {exc}"
