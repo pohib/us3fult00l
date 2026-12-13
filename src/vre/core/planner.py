@@ -19,7 +19,6 @@ def build_post_access_operation_candidates(
     *,
     engagement: dict[str, object],
     hypotheses: list[dict[str, str]],
-    *,
     access_contexts: list[object] | None = None,
     evidence_records: list[object] | None = None,
 ) -> list[dict[str, object]]:
