@@ -439,6 +439,7 @@ def test_post_access_contexts_produce_prerequisite_gated_core_candidates():
         target_asset_id=service_id,
         relationship_type="hosts_service",
         source="nmap",
+        source_ref="test:nmap:host-service",
         confidence="unverified",
         evidence={"inference": False},
     )
