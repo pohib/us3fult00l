@@ -135,7 +135,7 @@ def _create_sync_function(*, use_resolved_ip: bool) -> None:
                 engagement_id, finding_id, asset_id, relationship_type, source_ref
             ) DO NOTHING;
         END;
-        $;
+        $$;
         """
     op.execute(sql.replace("__RAW_HOST__", raw_host))
 
