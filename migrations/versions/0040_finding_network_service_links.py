@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "0040_finding_network_service_links"
+revision = "0040_finding_service_links"
 down_revision = "0039_network_service_assets"
 branch_labels = None
 depends_on = None
