@@ -2421,6 +2421,17 @@ def test_task_manager_hands_off_ready_web_core_plan_through_scope(monkeypatch) -
     assert len(tasks) == 1
     task = get_task(tasks[0].task_id)
     assert task is not None
+    from vre.storage import create_task_from_core_operation_plan
+
+    duplicate = create_task_from_core_operation_plan(
+        engagement.engagement_id,
+        saved["plan_id"],
+        created_by="operator@example.test",
+        third_party=False,
+        approval_required=False,
+    )
+    assert duplicate.task_id == task.task_id
+    assert len(list_scope_decisions(engagement.engagement_id)) == 1
     assert task.tool_id == "httpx"
     assert task.task_type == "web_endpoint_inventory"
     assert task.target == "https://app.example.test"
