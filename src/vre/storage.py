@@ -6542,6 +6542,71 @@ def list_core_operation_plans(
     return [_core_operation_plan_record(row) for row in rows]
 
 
+def create_task_from_core_operation_plan(
+    engagement_id: str,
+    plan_id: str,
+    *,
+    created_by: str,
+    third_party: bool | None,
+    approval_required: bool = False,
+) -> TaskRecord:
+    """Create a supported Worker Task from an immutable, ready Core plan.
+
+    This first handoff intentionally supports only web.endpoint_inventory,
+    whose Core operation maps to the existing single-origin HTTPX adapter.
+    Scope is evaluated by create_task at queue time and again by the Worker.
+    """
+    plan_record = get_core_operation_plan(engagement_id, plan_id)
+    if plan_record is None:
+        raise ValueError("Core operation plan was not found in this engagement.")
+    plan = plan_record["plan"]
+    if plan.get("status") != "ready_for_analysis":
+        raise ValueError(
+            "Core operation plan is not ready; resolve its prerequisites before Task handoff."
+        )
+    if plan_record["operation_id"] != "web.endpoint_inventory":
+        raise ValueError(
+            "No executable Worker adapter is mapped to this Core operation yet."
+        )
+    request = plan_record["request"]
+    operator_inputs = request.get("operator_inputs") if isinstance(request, dict) else None
+    target = operator_inputs.get("base_url") if isinstance(operator_inputs, dict) else None
+    if not isinstance(target, str) or not target.strip():
+        raise ValueError("Saved Core plan has no explicit application base URL.")
+    parsed = urlsplit(target.strip())
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        raise ValueError("Core plan base URL must be an absolute HTTP(S) URL without credentials.")
+    if plan.get("execution_gate", {}).get("action_category") != ScopeAction.LOW_IMPACT_DISCOVERY.value:
+        raise ValueError("Core plan action category does not match the HTTPX adapter.")
+    lineage = {
+        "plan_id": plan_record["plan_id"],
+        "plan_sha256": plan_record["plan_sha256"],
+        "operation_id": plan_record["operation_id"],
+        "entry_point": plan_record["entry_point"],
+    }
+    return create_task(
+        engagement_id=engagement_id,
+        task_type="web_endpoint_inventory",
+        target=target.strip(),
+        action=ScopeAction.LOW_IMPACT_DISCOVERY,
+        tool_id="httpx",
+        idempotency_key=f"core-plan-{plan_record['plan_id']}",
+        created_by=created_by,
+        input_data={
+            "aptt_core_operation": lineage,
+            "core_operation_inputs": dict(operator_inputs),
+            "core_expected_evidence": list(plan.get("expected_evidence", [])),
+        },
+        approval_required=approval_required,
+        third_party=third_party,
+    )
+
+
 def review_core_task_artifact(
     engagement_id: str, plan_id: str, artifact_id: str, *,
     decision: str, evidence_category: str | None,
