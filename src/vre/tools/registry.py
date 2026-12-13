@@ -38,7 +38,7 @@ ToolPlatform = Literal["kali", "linux", "macos", "windows"]
 IntegrationLevel = Literal["catalog_only", "command_guidance", "import_only"]
 
 # Keep Worker dispatch and advertised executable adapters in one explicit contract.
-EXECUTABLE_WORKER_TOOL_IDS = ("nmap", "subfinder", "httpx", "dnsx")
+EXECUTABLE_WORKER_TOOL_IDS = ("nmap", "subfinder", "httpx", "dnsx", "nuclei")
 
 
 class ToolCapability(
@@ -221,8 +221,10 @@ BUILTIN_TOOL_CAPABILITIES = (
         supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("active_scan", "diagnostic_validation"),
         import_formats=("nuclei_json", "nuclei_jsonl", "nuclei_text"),
-        integration_level="import_only",
-        notes="Nuclei output parsing is supported; scanner execution is not implemented.",
+        output_formats=("nuclei_jsonl",),
+        integration_level="command_guidance",
+        execution_adapter=True,
+        notes="Executes one scoped HTTP(S) target with bounded rate, concurrency, timeout and output; stores raw JSONL and normalized Findings in the Engagement.",
     ),
     ToolCapability(
         tool_id="owasp-zap",

@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import json
+import hashlib
 from dataclasses import dataclass
 from typing import Any
 
 from vre.core.models import ResearchReport
+from vre.input.nuclei import parse_nuclei_json
 from vre.core.scope import ScopeAction
 from vre.core.tasks import TaskAction, TaskRecord, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
@@ -30,6 +32,7 @@ from vre.tools.adapter import ExecutionError, ExecutionLimits
 from vre.tools.dnsx_execution import DnsxExecutionService
 from vre.tools.execution import ExecutionDenied, NmapExecutionService
 from vre.tools.httpx_execution import HttpxExecutionService
+from vre.tools.nuclei_execution import NucleiExecutionService
 from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
 from vre.tools.scope_gate import PersistentScopeExecutionGate
 from vre.tools.subfinder_execution import SubfinderExecutionService
@@ -673,6 +676,51 @@ class TaskWorker:
                 "artifact": artifact, "tool_version": result.tool_version,
                 "exit_code": result.process.exit_code}
 
+    async def _execute_nuclei_task(self, task: TaskRecord) -> dict[str, Any]:
+        """Run Nuclei and persist raw output plus a normalized engagement report."""
+        if task.action != ScopeAction.ACTIVE_SCANNING.value:
+            raise WorkerExecutionError(f"Nuclei does not support task action {task.action!r}.")
+        if task.scope_decision_id is None:
+            raise WorkerExecutionError("Task has no persisted Scope decision.")
+        prior = await asyncio.to_thread(get_scope_decision, task.engagement_id, task.scope_decision_id)
+        if prior is None:
+            raise WorkerExecutionError("Task Scope decision could not be loaded.")
+        service = NucleiExecutionService(actor=self.config.worker_id,
+            gate=PersistentScopeExecutionGate(actor=self.config.worker_id))
+        result = await service.run(engagement_id=task.engagement_id, target=task.target,
+            third_party=prior["request"].third_party, task_id=task.task_id)
+        artifact = f"nuclei-{task.task_id}-attempt-{task.attempt}.jsonl"
+        await asyncio.to_thread(save_task_artifact, task.task_id, name=artifact,
+            media_type="application/x-ndjson", content=result.process.stdout, actor=self.config.worker_id)
+        if result.process.stderr:
+            await asyncio.to_thread(save_task_artifact, task.task_id,
+                name=f"nuclei-{task.task_id}-attempt-{task.attempt}.stderr.txt",
+                media_type="text/plain; charset=utf-8", content=result.process.stderr, actor=self.config.worker_id)
+        if result.process.exit_code != 0:
+            raise WorkerExecutionError(f"Nuclei exited with status {result.process.exit_code}; raw output was retained.")
+        try:
+            output = result.process.stdout.decode("utf-8", errors="strict")
+            parsed = parse_nuclei_json(output)
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise WorkerExecutionError(f"Nuclei output was retained, but JSONL parsing failed: {exc}") from exc
+        await asyncio.to_thread(save_task_artifact, task.task_id,
+            name=f"nuclei-{task.task_id}-attempt-{task.attempt}.normalized.json",
+            media_type="application/json", content=parsed.model_dump_json(indent=2).encode("utf-8"),
+            actor=self.config.worker_id)
+        report = ResearchReport(engagement_id=task.engagement_id, origin_task_id=task.task_id,
+            origin_task_attempt=task.attempt, parser=parsed.parser, source_name=artifact,
+            source_sha256=hashlib.sha256(result.process.stdout).hexdigest(), services=[],
+            findings=parsed.findings, warnings=[*parsed.warnings,
+            "Nuclei template matches are scanner observations; exploitation is not confirmed."])
+        report_id = await asyncio.to_thread(save_report, report)
+        await asyncio.to_thread(save_task_artifact, task.task_id,
+            name=f"aptt-report-{task.task_id}-attempt-{task.attempt}.json",
+            media_type="application/json", content=report.model_dump_json(indent=2).encode("utf-8"),
+            actor=self.config.worker_id)
+        return {"tool_id": "nuclei", "tool_version": result.tool_version,
+            "report_id": report_id, "findings": len(parsed.findings),
+            "exit_code": result.process.exit_code, "artifact": artifact}
+
     async def _execute_supported_task(self, task: TaskRecord) -> dict[str, Any]:
         """Dispatch only to the explicitly implemented adapter for this task."""
         if task.tool_id == "dnsx":
@@ -681,6 +729,8 @@ class TaskWorker:
             return await self._execute_subfinder_task(task)
         if task.tool_id == "httpx":
             return await self._execute_httpx_task(task)
+        if task.tool_id == "nuclei":
+            return await self._execute_nuclei_task(task)
         if task.tool_id != "nmap" or task.tool_id not in EXECUTABLE_WORKER_TOOL_IDS:
             raise WorkerExecutionError(
                 f"No executable adapter is registered for tool {task.tool_id!r}."

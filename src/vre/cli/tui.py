@@ -3575,6 +3575,17 @@ class OperatorWorkspaceApp(App[None]):
                         variant="warning",
                         disabled=True,
                     )
+                    yield Label(self._tr("Prepare Nuclei vulnerability scan"), id="tools-nuclei-title",
+                        classes="section-title")
+                    yield Input(
+                        placeholder=self._tr("Nuclei HTTP(S) target URL or hostname"),
+                        id="tools-nuclei-target",
+                    )
+                    yield Button(
+                        self._tr("Create Nuclei Task"),
+                        id="tools-nuclei-prepare",
+                        variant="warning",
+                    )
                     yield Label(
                         self._tr("Prepare external reconnaissance workflow"),
                         id="tools-recon-title",
@@ -5207,6 +5218,49 @@ class OperatorWorkspaceApp(App[None]):
                 )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('dnsx Task could not be created')}: {exc}")
+
+    def _prepare_nuclei_tool_task(self) -> None:
+        if self.selected_tool_id != "nuclei":
+            self._set_notice(self._tr("Select the Nuclei capability first."))
+            return
+        if self._require_active_engagement() is None:
+            return
+        engagement = self.active_engagement
+        if engagement is None:
+            return
+        target = self.query_one("#tools-nuclei-target", Input).value.strip()
+        actor = self.query_one("#tools-actor", Input).value.strip()
+        third_party = self.query_one("#tools-third-party", Select).value
+        if not target or not actor:
+            self._set_notice(self._tr("Nuclei target and operator are required."))
+            return
+        try:
+            from uuid import uuid4
+            from vre.core.scope import ScopeAction
+            from vre.storage import create_task
+            from vre.tools.nuclei import NucleiAdapter
+
+            normalized = NucleiAdapter.normalize_target(target)
+            NucleiAdapter().build_command(target=normalized)
+            task = create_task(
+                engagement_id=engagement.engagement_id,
+                task_type="vulnerability_scanning",
+                target=normalized,
+                action=ScopeAction.ACTIVE_SCANNING,
+                tool_id="nuclei",
+                idempotency_key=str(uuid4()),
+                created_by=actor,
+                input_data={"profile": "bounded_default"},
+                third_party={"unknown": None, "true": True, "false": False}[str(third_party)],
+            )
+            self.query_one("#tools-nuclei-target", Input).value = ""
+            self._set_notice(
+                f"{self._tr('Nuclei Task created')}: {task.task_id} · {task.status.value}. "
+                f"{self._tr('The Worker has not been started by this action.')}"
+            )
+            self._refresh_tasks()
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Nuclei Task could not be created')}: {exc}")
 
     def _prepare_external_reconnaissance_workflow(self) -> None:
         engagement_id = self._require_active_engagement()
@@ -7146,6 +7200,8 @@ class OperatorWorkspaceApp(App[None]):
             self._prepare_httpx_tool_task()
         elif button_id == "tools-dnsx-prepare":
             self._prepare_dnsx_tool_task()
+        elif button_id == "tools-nuclei-prepare":
+            self._prepare_nuclei_tool_task()
         elif button_id == "tools-recon-start":
             self._prepare_external_reconnaissance_workflow()
         elif button_id == "docker-container-import":
