@@ -1851,7 +1851,8 @@ def run_interactive_workspace(
                 write(f"Persisted Scope decision: {task.scope_decision_id}")
                 write(
                     "The Task is not executed automatically; normal operator start, "
-                    "approval, Worker dispatch, and execution-time Scope checks remain required."
+                    "approval, Worker dispatch, and execution-time Scope checks "
+                    "remain required."
                 )
                 continue
             if choice == "1":
