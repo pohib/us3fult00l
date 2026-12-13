@@ -30,8 +30,8 @@ _REVIEWABLE_RELATIONSHIPS = {
 
 def build_post_access_hypotheses(
     access_contexts: collections.abc.Sequence[typing.Any],
-    assets: Sequence[dict[str, Any]],
-    relationships: Sequence[Any],
+    assets: collections.abc.Sequence[dict[str, typing.Any]],
+    relationships: collections.abc.Sequence[typing.Any],
     *,
     selected_session_id: str | None = None,
 ) -> list[dict[str, str]]:
