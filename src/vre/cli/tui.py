@@ -5050,7 +5050,9 @@ class OperatorWorkspaceApp(App[None]):
         else:
             rendered = "\n".join(
                 f"{item.get('decision')} · {item.get('artifact_id')} · "
-                f"{item.get('actor')} · {item.get('rationale')}"
+                f"{self._tr('Attempt')} {item.get('artifact_attempt')}"
+                f"{'' if item.get('current_attempt') else ' · ' + self._tr('prior attempt')}"
+                f" · {item.get('actor')} · {item.get('rationale')}"
                 for item in reviews
             )
         self.query_one("#planner-review-history", Static).update(rendered)
