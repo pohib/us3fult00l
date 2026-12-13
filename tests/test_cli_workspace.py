@@ -1041,9 +1041,16 @@ def test_follow_up_planner_persists_operator_selected_core_plan(monkeypatch) -> 
     from types import SimpleNamespace
 
     from vre.core.models import Finding
-    from vre.storage import list_core_operation_plans
+    from vre.storage import add_asset_observation, list_core_operation_plans
 
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    add_asset_observation(
+        engagement.engagement_id,
+        "hostname",
+        "example.test",
+        source="manual",
+        source_ref="test:planner-target",
+    )
     finding = Finding(
         source="nuclei",
         title="Login endpoint weakness",
@@ -1111,6 +1118,7 @@ def test_follow_up_planner_persists_operator_selected_core_plan(monkeypatch) -> 
     assert saved[0]["operation_id"] == "web.endpoint_inventory"
     assert saved[0]["plan"]["selected_operation"] == "web.endpoint_inventory"
     assert any("Immutable Core plan saved" in line for line in output)
+    assert any("Inventory match: resolved" in line for line in output)
     assert any("does not create a Task" in line for line in output)
 
 def _workspace_with_active_engagement(*, impact="active", scope_mode="scoped"):
