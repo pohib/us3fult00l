@@ -1604,6 +1604,10 @@ and never become task targets automatically.
 Finding-to-network-service associations are included as separate context on matching
 CWE actions. They remain unverified associations, not Attack Graph edges or proof of
 reachability. The Planner displays observed/validated relationship state and path
-claim state separately, and does not create tasks, authorize targets, validate
-Findings, or mutate the Attack Graph. Any follow-up must be selected by an operator
-and pass the normal Scope, impact, approval, and audit lifecycle.
+claim state separately. An operator may explicitly select a compatible Core operation,
+provide its requested inputs, and save an immutable, hash-verified Core operation plan
+snapshot. The saved request retains the originating CWE action, Finding identities,
+correlated target key, and operator-supplied inputs; recent plan history is displayed
+in the TUI. This handoff does not create a Task, authorize a target, validate Findings,
+or mutate the Attack Graph. A later Task handoff must independently re-evaluate
+prerequisites and pass the normal Scope, impact, approval, and audit lifecycle.
