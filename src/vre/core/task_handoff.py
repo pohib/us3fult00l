@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping
 from typing import Any
 
@@ -29,8 +31,26 @@ def handoff_core_operation_plan(
         raise ValueError(
             "Only a ready Core operation plan can be handed to Task Manager."
         )
+    if str(stored_plan.get("engagement_id") or "") != engagement_id:
+        raise ValueError("Core operation plan belongs to a different engagement.")
+    plan_payload = json.dumps(
+        plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    expected_digest = hashlib.sha256(plan_payload).hexdigest()
+    supplied_digest = stored_plan.get("plan_sha256")
+    if (
+        not isinstance(supplied_digest, str)
+        or supplied_digest != expected_digest
+    ):
+        raise ValueError("Stored Core operation plan failed SHA-256 integrity.")
     operation_id = str(stored_plan.get("operation_id") or "")
     entry_point = stored_plan.get("entry_point")
+    if (
+        plan.get("engagement_id") != engagement_id
+        or plan.get("selected_operation") != operation_id
+        or plan.get("entry_point") != entry_point
+    ):
+        raise ValueError("Stored Core operation plan metadata is inconsistent.")
     operation = next(
         (
             item for item in list_core_operations()
@@ -101,6 +121,8 @@ def handoff_core_operation_plan(
                 "entry_point": entry_point,
             },
             "operator_inputs": operator_inputs,
+            "verified_evidence": plan.get("verified_evidence", []),
+            "expected_evidence": plan.get("expected_evidence", []),
         },
         approval_required=approval_required,
         third_party=third_party,
