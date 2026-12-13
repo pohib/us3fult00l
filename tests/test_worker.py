@@ -1614,7 +1614,9 @@ def test_worker_correlates_nmap_dnsx_and_httpx_through_shared_ip_asset(monkeypat
         third_party=False,
     )
 
-    async def fake_nmap(self, *, engagement_id, target, third_party, task_id=None, attempt=1):
+    async def fake_nmap(
+        self, *, engagement_id, target, third_party, task_id=None, attempt=1
+    ):
         now = datetime.now(UTC)
         return SimpleNamespace(
             process=ProcessResult(
@@ -1659,7 +1661,7 @@ def test_worker_correlates_nmap_dnsx_and_httpx_through_shared_ip_asset(monkeypat
                 exit_code=0,
                 stdout=(
                     b'{"url":"https://example.com/","status_code":200,'
-                    b'"host_ip":"192.0.2.90"}\\n'
+                    b'"host_ip":"192.0.2.90"}\n'
                 ),
                 stderr=b"",
                 started_at=now,
@@ -1687,7 +1689,7 @@ def test_worker_correlates_nmap_dnsx_and_httpx_through_shared_ip_asset(monkeypat
             process=ProcessResult(
                 exit_code=0,
                 stdout=(
-                    b'{"host":"example.com","a":["192.0.2.90"]}\\n'
+                    b'{"host":"example.com","a":["192.0.2.90"]}\n'
                 ),
                 stderr=b"",
                 started_at=now,
