@@ -4294,6 +4294,7 @@ def test_tui_dns_core_handoff_requires_exact_planned_domain(monkeypatch) -> None
     from types import SimpleNamespace
 
     import pytest
+
     import vre.core.task_handoff as handoff
 
     captured = {}
