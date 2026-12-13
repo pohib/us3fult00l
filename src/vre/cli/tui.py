@@ -1959,7 +1959,10 @@ class OperatorWorkspaceApp(App[None]):
             attack_path_claim_loader or list_engagement_attack_path_claims
         )
         self.attack_path_evaluator = attack_path_evaluator or evaluate_engagement_attack_path
-        self.evidence_record_loader = evidence_record_loader or list_engagement_evidence_records
+        def load_evidence_history(engagement_id: str) -> Sequence[Any]:
+            return list_engagement_evidence_records(engagement_id, limit=None)
+
+        self.evidence_record_loader = evidence_record_loader or load_evidence_history
         self.evidence_record_adder = evidence_record_adder or append_evidence_record
         self.access_context_creator = access_context_creator or create_access_context
         self.access_context_loader = access_context_loader or list_access_contexts
