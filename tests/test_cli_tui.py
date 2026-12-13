@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from datetime import datetime
 from types import SimpleNamespace
@@ -4323,19 +4324,30 @@ def test_tui_nuclei_core_handoff_requires_exact_planned_url(monkeypatch) -> None
         return SimpleNamespace(model_dump=lambda mode: {"task_id": "nuclei-task"})
 
     monkeypatch.setattr(handoff, "create_task", create_task)
+    plan = {
+        "engagement_id": "engagement-1",
+        "selected_operation": "web.vulnerability_scan",
+        "entry_point": "web_url",
+        "status": "ready_for_analysis",
+        "stealth_strategy": {},
+        "stealth_strategy_version": 1,
+    }
     stored_plan = {
         "plan_id": "nuclei-plan",
-        "plan_sha256": "b" * 64,
+        "plan_sha256": hashlib.sha256(
+            json.dumps(
+                plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")
+        ).hexdigest(),
+        "engagement_id": "engagement-1",
         "operation_id": "web.vulnerability_scan",
         "entry_point": "web_url",
         "request": {"inputs": {"base_url": "https://app.example.test/path"}},
-        "plan": {
-            "status": "ready_for_analysis",
-            "stealth_strategy": {},
-            "stealth_strategy_version": 1,
-        },
+        "plan": plan,
     }
-    engagement = SimpleNamespace(status="active")
+    engagement = SimpleNamespace(
+        status="active", engagement_id="engagement-1"
+    )
 
     with pytest.raises(ValueError, match="explicitly mapped Worker adapter"):
         handoff.handoff_core_operation_plan(
@@ -4394,19 +4406,30 @@ def test_tui_dns_core_handoff_requires_exact_planned_domain(monkeypatch) -> None
         return SimpleNamespace(model_dump=lambda mode: {"task_id": "dns-task"})
 
     monkeypatch.setattr(handoff, "create_task", create_task)
+    plan = {
+        "engagement_id": "engagement-1",
+        "selected_operation": "network.dns_resolution",
+        "entry_point": "domain",
+        "status": "ready_for_analysis",
+        "stealth_strategy": {},
+        "stealth_strategy_version": 1,
+    }
     stored_plan = {
         "plan_id": "dns-plan",
-        "plan_sha256": "a" * 64,
+        "plan_sha256": hashlib.sha256(
+            json.dumps(
+                plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")
+        ).hexdigest(),
+        "engagement_id": "engagement-1",
         "operation_id": "network.dns_resolution",
         "entry_point": "domain",
         "request": {"inputs": {"domain": "example.test"}},
-        "plan": {
-            "status": "ready_for_analysis",
-            "stealth_strategy": {},
-            "stealth_strategy_version": 1,
-        },
+        "plan": plan,
     }
-    engagement = SimpleNamespace(status="active")
+    engagement = SimpleNamespace(
+        status="active", engagement_id="engagement-1"
+    )
 
     with pytest.raises(ValueError, match="must exactly match"):
         handoff.handoff_core_operation_plan(
