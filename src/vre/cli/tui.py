@@ -4272,7 +4272,7 @@ class OperatorWorkspaceApp(App[None]):
         elif domain == "web_api":
             parser_sources = {
                 parser: "web_report_artifact"
-                for parser in ("zap_xml", "burp_xml", "nuclei_json", "nuclei_text")
+                for parser in ("zap_xml", "burp_xml", "nuclei_jsonl", "nuclei_json", "nuclei_text")
             }
         elif domain == "source" and operation_id == "source.dependency_review":
             parser_sources = {
