@@ -4518,7 +4518,7 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
             # Language redraw must preserve the evidence-lineage column.
             app._change_language("ru")
             await pilot.pause()
-            assert app.query_one("#post-access-operation-table", DataTable).column_count == 6
+            assert len(app.query_one("#post-access-operation-table", DataTable).columns) == 6
 
             app.selected_access_context_id = str(records[0].session_id)
             app._transition_selected_access_context()
