@@ -152,6 +152,7 @@ class _ConnectionAdapter:
                     "request_json",
                     "plan_json",
                     "context_json",
+                    "evidence_record_ids",
                 }:
                     values[index] = f"CAST({values[index]} AS JSONB)"
             statement = (
@@ -4665,8 +4666,7 @@ def create_access_context(record: AccessContextRecord, *, reason: str) -> Access
                 session_id, engagement_id, asset_id, principal, method, privilege,
                 state, source, actor, observed_at, last_verified_at,
                 evidence_record_ids, context_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSONB),
-                      CAST(? AS JSONB), ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 record.session_id, record.engagement_id, record.asset_id,
