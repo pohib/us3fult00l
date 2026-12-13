@@ -877,6 +877,11 @@ _RU = {
     ),
     "Event limit (1–500)": "Лимит событий (1–500)",
     "Refresh timeline": "Обновить хронологию",
+    "All event types": "Все типы событий",
+    "Search timeline events": "Поиск по событиям хронологии",
+    "Apply timeline filters": "Применить фильтры хронологии",
+    "Showing": "Показано",
+    "of": "из",
     "Select an event to inspect its provenance.": "Выберите событие для просмотра подробностей.",
     "Could not load timeline": "Не удалось загрузить хронологию",
     "Could not load timeline event": "Не удалось загрузить событие хронологии",
@@ -3703,7 +3708,19 @@ class OperatorWorkspaceApp(App[None]):
                     with Horizontal():
                         yield Input(value="200", id="timeline-limit",
                             placeholder=self._tr("Event limit (1–500)"))
-                        yield Button(self._tr("Refresh timeline"), id="timeline-refresh",
+                        yield Select(
+                            [(self._tr("All event types"), "all")]
+                            + [(self._tr(item.replace("_", " ").title()), item) for item in (
+                                "report_saved", "task_event", "scope_decision",
+                                "asset_observed", "finding_lifecycle", "evidence_recorded",
+                                "attack_path_claimed",
+                            )],
+                            value="all", allow_blank=False, id="timeline-type-filter",
+                        )
+                    with Horizontal():
+                        yield Input(placeholder=self._tr("Search timeline events"),
+                            id="timeline-search")
+                        yield Button(self._tr("Apply timeline filters"), id="timeline-refresh",
                             variant="primary")
                     yield DataTable(id="timeline-table", cursor_type="row")
                     yield Static(self._tr("Select an event to inspect its provenance."),
@@ -5360,6 +5377,8 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_reports()
         elif event.select.id == "kb-category":
             self._refresh_kb()
+        elif event.select.id == "timeline-type-filter":
+            self._refresh_timeline()
         elif event.select.id == "planner-operation":
             self._configure_planner_operation()
         elif (
@@ -5758,13 +5777,28 @@ class OperatorWorkspaceApp(App[None]):
             if not 1 <= limit <= 500:
                 raise ValueError("Timeline limit must be between 1 and 500.")
             events = self.timeline_loader(engagement_id, limit=limit)
-            for item in events:
+            selected_type = self.query_one("#timeline-type-filter", Select).value
+            query = self.query_one("#timeline-search", Input).value.strip().casefold()
+            visible_events = [
+                item for item in events
+                if (selected_type in (None, Select.NULL, "all")
+                    or str(item.event_type) == str(selected_type))
+                and (
+                    not query
+                    or query in " ".join((
+                        str(item.event_type), str(item.entity_type), str(item.entity_id),
+                        str(item.actor), str(item.summary),
+                    )).casefold()
+                )
+            ]
+            for item in visible_events:
                 table.add_row(
                     str(item.occurred_at), str(item.event_type), str(item.entity_type),
                     str(item.actor), str(item.summary), key=str(item.event_id),
                 )
             self.query_one("#timeline-detail", Static).update(
-                f"{self._tr('Timeline events')}: {len(events)} · "
+                f"{self._tr('Showing')} {len(visible_events)} {self._tr('of')} "
+                f"{len(events)} {self._tr('Timeline events')} · "
                 f"{self._tr('Engagement')}: {self.active_engagement.name}"
             )
         except (OSError, RuntimeError, ValueError, SQLAlchemyError) as exc:
