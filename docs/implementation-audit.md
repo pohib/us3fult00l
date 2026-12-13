@@ -1731,3 +1731,26 @@ Regression coverage exercises the pure Planner projection and the API response,
 including active/expired context filtering, exact session binding, missing
 evidence prerequisites, and the absence of automatic Task creation/execution.
 
+
+### Canonical post-access evidence parity — 2026-12-13
+
+Post-access operation candidates now resolve session observations only from
+validated Evidence Records explicitly linked by the Access Context, bound to the
+same Engagement and asset, and backed by a Task ID, immutable artifact ID, and
+well-formed SHA-256 digest. Superseded records are excluded using the complete
+Engagement evidence history; supersession references from another Engagement
+cannot invalidate local evidence.
+
+The API and TUI use the same candidate resolver. The TUI default loader requests
+the full append-only evidence history rather than the storage listing's bounded
+default page, so an older record cannot be treated as current merely because its
+replacement fell outside the UI's recent-record window. The operation table
+shows the verified record/task/artifact digest lineage, or an explicit absence
+marker. Selecting a candidate transfers only its exact session reference into
+Core Planner inputs.
+
+Regression coverage checks full-history loading, Engagement-isolated
+supersession, positive validated-evidence resolution, visible lineage, and
+session-reference handoff. No candidate creates a Task, saves a plan, opens a
+session, or executes a tool.
+
