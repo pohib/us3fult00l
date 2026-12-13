@@ -1297,6 +1297,7 @@ def test_worker_executes_httpx_and_persists_unverified_url_observations(monkeypa
     )
     raw = (
         b'{"url":"https://192.0.2.20/","status_code":200,"host_ip":"192.0.2.20"}\n'
+        b'{"url":"https://192.0.2.20/","status_code":301,"host_ip":"192.0.2.20"}\n'
         b'{"url":"https://192.0.2.20/","status_code":204,"host_ip":"2001:db8::20"}\n'
     )
 
@@ -1325,6 +1326,15 @@ def test_worker_executes_httpx_and_persists_unverified_url_observations(monkeypa
                 ),
                 HttpxObservation(
                     url=target,
+                    host_ip="192.0.2.20",
+                    status_code=301,
+                    title="Example redirect",
+                    webserver="test-server",
+                    content_type="text/html",
+                    technologies=("Python",),
+                ),
+                HttpxObservation(
+                    url=target,
                     host_ip="2001:db8::20",
                     status_code=204,
                     title="Example IPv6",
@@ -1343,7 +1353,7 @@ def test_worker_executes_httpx_and_persists_unverified_url_observations(monkeypa
 
     completed = get_task(task.task_id)
     assert completed is not None and completed.status is TaskStatus.SUCCEEDED
-    assert completed.result["observations"] == 2
+    assert completed.result["observations"] == 3
     assert completed.result["asset_relationships"] == 2
     assets = list_assets(engagement.engagement_id)
     url_asset = next(
@@ -1355,7 +1365,7 @@ def test_worker_executes_httpx_and_persists_unverified_url_observations(monkeypa
     assert {
         (item.details["host_ip"], item.details["status_code"])
         for item in observations
-    } == {("192.0.2.20", 200), ("2001:db8::20", 204)}
+    } == {("192.0.2.20", 200), ("192.0.2.20", 301), ("2001:db8::20", 204)}
     ip_assets = {
         item["asset"].canonical_value: item["asset"]
         for item in assets if item["asset"].asset_type == "ip_address"
