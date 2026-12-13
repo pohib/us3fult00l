@@ -524,6 +524,26 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         ),
     ),
     CoreOperation(
+        operation_id="web.vulnerability_scan",
+        title="Bounded web vulnerability scan",
+        domain="web_api",
+        phase="vulnerability_research",
+        entry_points=("web_url",),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "base_url",
+                "One explicit HTTP(S) application URL for a bounded Nuclei scan.",
+                asset_types=("url",),
+            ),
+        ),
+        expected_evidence=("web.vulnerability_findings", "vulnerability.candidates"),
+        action_category=ScopeAction.ACTIVE_SCANNING,
+        summary=(
+            "Run a rate-limited, single-target Nuclei scan after fresh Scope "
+            "authorization; template matches remain unverified scanner observations."
+        ),
+    ),
+    CoreOperation(
         operation_id="report.evidence_synthesis",
         title="Reporting and evidence synthesis",
         domain="reporting",
