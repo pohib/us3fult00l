@@ -394,6 +394,19 @@ def build_engagement_follow_up_plan(
                 evaluation, dict
             ) else "unknown"
             path_states[state] = path_states.get(state, 0) + 1
+    for action in actions:
+        subject_refs = {str(value) for value in action.get("subject_refs", [])}
+        action["finding_service_context"] = [
+            item for item in finding_service_context
+            if str(item.get("finding_id") or "") in subject_refs
+            or f"finding:{item.get('finding_id')}" in subject_refs
+        ]
+    for action in cwe_actions:
+        finding_ids = {str(value) for value in action.get("finding_ids", [])}
+        action["finding_service_context"] = [
+            item for item in finding_service_context
+            if str(item.get("finding_id") or "") in finding_ids
+        ]
     graph_context = {
         "node_count": len(graph_nodes),
         "edge_count": len(graph.get("edges", [])),
