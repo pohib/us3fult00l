@@ -239,6 +239,8 @@ def verify_database_connection() -> None:
             "engagement_evidence_gaps",
             "evidence_gap_events",
             "evidence_records",
+            "access_contexts",
+            "access_context_events",
             "assets",
             "engagement_assets",
             "asset_observations",
