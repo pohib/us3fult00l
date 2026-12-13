@@ -6587,8 +6587,15 @@ def create_task_from_core_operation_plan(
         or parsed.username is not None
         or parsed.password is not None
     ):
-        raise ValueError("Core plan base URL must be an absolute HTTP(S) URL without credentials.")
-    if plan.get("execution_gate", {}).get("action_category") != ScopeAction.LOW_IMPACT_DISCOVERY.value:
+        raise ValueError(
+            "Core plan base URL must be an absolute HTTP(S) URL without credentials."
+        )
+    execution_gate = plan.get("execution_gate")
+    if (
+        not isinstance(execution_gate, dict)
+        or execution_gate.get("action_category")
+        != ScopeAction.LOW_IMPACT_DISCOVERY.value
+    ):
         raise ValueError("Core plan action category does not match the HTTPX adapter.")
     from vre.core.operating import impact_profile_allows_action
 
