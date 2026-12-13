@@ -3965,7 +3965,8 @@ class OperatorWorkspaceApp(App[None]):
             "Principal", "Asset", "Review", "Basis", "Status"
         )
         self.query_one("#post-access-operation-table", DataTable).add_columns(
-            "Session", "Core operation", "Phase", "Status", "Missing prerequisites"
+            "Session", "Core operation", "Phase", "Status", "Missing prerequisites",
+            "Verified evidence lineage",
         )
         self.query_one("#attack-path-table", DataTable).add_columns(
             "Path", "Source", "Terminal", "Impact objective", "State"
@@ -8898,6 +8899,21 @@ class OperatorWorkspaceApp(App[None]):
                 str(item["key"])
                 for item in candidate["missing_prerequisites"]
             ) or "—"
+            verified = candidate.get("verified_evidence", {})
+            session_evidence = (
+                verified.get("access.session_observations", {})
+                if isinstance(verified, dict) else {}
+            )
+            sources = (
+                session_evidence.get("sources", [])
+                if isinstance(session_evidence, dict) else []
+            )
+            evidence_lineage = "; ".join(
+                f"{str(item.get('record_id', ''))[:8]} · "
+                f"Task {str(item.get('task_id', ''))[:8]} · "
+                f"SHA-256 {str(item.get('artifact_sha256', ''))[:12]}"
+                for item in sources if isinstance(item, dict)
+            ) or "No linked validated artifact"
             row_key = f"{candidate['session_id']}:{candidate['operation_id']}"
             self._post_access_operation_candidates_by_id[row_key] = candidate
             operation_table.add_row(
@@ -8906,6 +8922,7 @@ class OperatorWorkspaceApp(App[None]):
                 str(candidate["phase"]),
                 str(candidate["status"]),
                 missing,
+                evidence_lineage,
                 key=row_key,
             )
         self.query_one("#post-access-summary", Static).update(
