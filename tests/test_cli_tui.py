@@ -4318,6 +4318,17 @@ def test_tui_nuclei_core_handoff_requires_exact_planned_url(monkeypatch) -> None
     }
     engagement = SimpleNamespace(status="active")
 
+    with pytest.raises(ValueError, match="explicitly mapped Worker adapter"):
+        handoff.handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=engagement,
+            stored_plan=stored_plan,
+            target="https://app.example.test/path",
+            tool_id="httpx",
+            idempotency_key="nuclei-plan-task",
+            created_by="operator",
+        )
+
     with pytest.raises(ValueError, match="must exactly match"):
         handoff.handoff_core_operation_plan(
             engagement_id="engagement-1",
