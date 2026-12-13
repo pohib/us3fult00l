@@ -12,6 +12,7 @@ from vre.storage import (
     create_project,
     create_task,
     get_report,
+    get_engagement_findings,
     get_task,
     list_asset_observations,
     list_asset_relationships,
@@ -1405,3 +1406,86 @@ def test_expired_worker_lease_event_snapshots_persisted_artifacts() -> None:
     assert [item["name"] for item in list_task_artifacts(task.task_id)] == [
         "partial-output.xml"
     ]
+
+def test_worker_executes_nuclei_and_persists_canonical_engagement_findings(monkeypatch) -> None:
+    from vre.tools.nuclei_execution import NucleiExecutionService
+
+    project = create_project("Worker Nuclei integration")
+    engagement = create_engagement(
+        project.project_id,
+        "Nuclei vulnerability assessment",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="vulnerability_scanning",
+        target="https://example.com",
+        action="active_scanning",
+        tool_id="nuclei",
+        idempotency_key="worker-nuclei-integration-001",
+        created_by="worker-test",
+        input_data={"profile": "bounded_default"},
+        third_party=False,
+    )
+    raw = (
+        b'{"template-id":"exposed-admin-panel","matched-at":"https://example.com/admin",'
+        b'"host":"example.com","info":{"name":"Exposed admin panel","severity":"high",'
+        b'"description":"An administrative interface is publicly reachable.",'
+        b'"classification":{"cve-id":["CVE-2025-12345"],"cwe-id":["CWE-200"]}}}\\n'
+    )
+
+    async def fake_run(
+        self, *, engagement_id, target, third_party, task_id
+    ):
+        assert engagement_id == engagement.engagement_id
+        assert target == "https://example.com/"
+        assert third_party is False
+        assert task_id == task.task_id
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=raw,
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=10),
+                duration_seconds=0.01,
+            ),
+            tool_version="3.11.1",
+        )
+
+    monkeypatch.setattr(NucleiExecutionService, "run", fake_run)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-nuclei-integration"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None
+    assert completed.status is TaskStatus.SUCCEEDED
+    assert completed.result["tool_id"] == "nuclei"
+    report = get_report(completed.result["report_id"])
+    assert report is not None
+    assert report.parser == "nuclei_json"
+    assert report.origin_task_id == task.task_id
+    assert len(report.findings) == 1
+    finding = report.findings[0]
+    assert finding.source == "nuclei"
+    assert finding.host == "example.com"
+    assert finding.matched_at == "https://example.com/admin"
+    assert finding.cve_ids == ["CVE-2025-12345"]
+    assert finding.cwe_ids == ["CWE-200"]
+    canonical = get_engagement_findings(engagement.engagement_id)
+    assert len(canonical) == 1
+    assert canonical[0].finding.title == "Exposed admin panel"
+    assert canonical[0].status == "new"
+    assert canonical[0].occurrence_count == 1
+    artifacts = list_task_artifacts(task.task_id)
+    assert {
+        item["name"] for item in artifacts
+    } >= {
+        f"nuclei-{task.task_id}-attempt-1.jsonl",
+        f"nuclei-{task.task_id}-attempt-1.normalized.json",
+        f"aptt-report-{task.task_id}-attempt-1.json",
+    }
