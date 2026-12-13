@@ -8865,8 +8865,17 @@ class OperatorWorkspaceApp(App[None]):
                 selected_session_id=self.selected_access_context_id,
             )
             engagement = self.active_engagement
+            engagement_context = {
+                key: getattr(engagement, key, None)
+                for key in (
+                    "engagement_id",
+                    "assessment_profile",
+                    "execution_impact_profile",
+                    "scope_mode",
+                )
+            } if engagement else {}
             candidates = build_post_access_operation_candidates(
-                engagement=engagement.model_dump(mode="json") if engagement else {},
+                engagement=engagement_context,
                 hypotheses=hypotheses,
             )
         except (OSError, RuntimeError, ValueError, KeyError) as exc:
