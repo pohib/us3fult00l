@@ -172,10 +172,16 @@ def upgrade() -> None:
         CREATE FUNCTION finding_asset_links_after_asset() RETURNS trigger
         LANGUAGE plpgsql AS $$
         BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM assets
+                WHERE asset_id = NEW.asset_id AND asset_type = 'network_service'
+            ) THEN
+                RETURN NEW;
+            END IF;
             PERFORM sync_finding_network_service_links(NEW.engagement_id);
             RETURN NEW;
         END;
-        $$;
+        $;
         """
     )
     op.execute(
