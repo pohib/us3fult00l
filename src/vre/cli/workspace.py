@@ -3874,6 +3874,109 @@ def run_interactive_workspace(
             )
             write("    Confirmation: not confirmed; association is not a path edge.")
 
+        if plan["cwe_follow_up_actions"]:
+            write("\nPrepare an operator-reviewed Core operation plan")
+            action_choice = read(
+                "CWE action number to prepare (0 to skip): "
+            ).strip()
+            if action_choice != "0":
+                if (
+                    not action_choice.isdigit()
+                    or not 1 <= int(action_choice) <= len(plan["cwe_follow_up_actions"])
+                ):
+                    write("Invalid CWE action selection; no plan was created.")
+                else:
+                    selected_action = plan["cwe_follow_up_actions"][
+                        int(action_choice) - 1
+                    ]
+                    candidates = selected_action["operation_candidates"]
+                    write("Compatible Core operations:")
+                    for index, candidate in enumerate(candidates, start=1):
+                        write(
+                            f"  {index}. {candidate['title']} "
+                            f"[{candidate['status']}] · {candidate['operation_id']}"
+                        )
+                        for prerequisite in candidate["missing_prerequisites"]:
+                            write(
+                                f"      Missing {prerequisite['kind']}: "
+                                f"{prerequisite['description']}"
+                            )
+                    operation_choice = read(
+                        "Operation number (0 to cancel): "
+                    ).strip()
+                    if operation_choice != "0":
+                        if (
+                            not operation_choice.isdigit()
+                            or not 1 <= int(operation_choice) <= len(candidates)
+                        ):
+                            write("Invalid operation selection; no plan was created.")
+                        else:
+                            selected_candidate = candidates[int(operation_choice) - 1]
+                            operation_inputs: dict[str, str] = {}
+                            for request in selected_candidate["operator_input_requests"]:
+                                value = _prompt_nonempty(
+                                    f"{request['description']} ",
+                                    input_fn=read,
+                                    output_fn=write,
+                                )
+                                operation_inputs[str(request["key"])] = value
+                            from vre.core.operations import build_operation_plan
+                            from vre.storage import save_core_operation_plan
+
+                            selected_plan = build_operation_plan(
+                                engagement=active_engagement.model_dump(mode="json"),
+                                operation_id=str(selected_candidate["operation_id"]),
+                                entry_point=str(selected_candidate["entry_point"]),
+                                inputs=operation_inputs,
+                                evidence=(),
+                                verified_evidence={},
+                            )
+                            actor = _prompt_nonempty(
+                                "Plan author/operator: ",
+                                input_fn=read,
+                                output_fn=write,
+                            )
+                            write(
+                                f"Selected operation: {selected_plan['selected_operation']} "
+                                f"· status={selected_plan['status']}"
+                            )
+                            write(
+                                "This saves an immutable planning snapshot only. "
+                                "It does not create a Task or authorize execution."
+                            )
+                            confirmation = read(
+                                "Type SAVE to persist this Core operation plan: "
+                            ).strip()
+                            if confirmation == "SAVE":
+                                try:
+                                    saved_plan = save_core_operation_plan(
+                                        active_engagement.engagement_id,
+                                        request={
+                                            "origin": "follow_up_planner",
+                                            "planner_action_id": selected_action["action_id"],
+                                            "cwe_id": selected_action["cwe_id"],
+                                            "finding_ids": selected_action["finding_ids"],
+                                            "asset_key": selected_action["asset_key"],
+                                            "operator_inputs": operation_inputs,
+                                        },
+                                        plan=selected_plan,
+                                        created_by=actor,
+                                    )
+                                except (ValueError, RuntimeError) as exc:
+                                    write(f"Could not persist Core operation plan: {exc}")
+                                else:
+                                    write(
+                                        f"Immutable Core plan saved: {saved_plan['plan_id']} "
+                                                                               f"(SHA-256 {saved_plan['plan_sha256']})"
+                                    )
+                                    write(
+                                        f"Plan status: {selected_plan['status']}; "
+                                        f"missing prerequisites: "
+                                        f"{len(selected_plan['missing_prerequisites'])}"
+                                    )
+                            else:
+                                write("Core operation plan was not saved.")
+
         write(
             "\nPlanner safety: recommendations are read-only. They do not create "
             "tasks, authorize targets, validate findings, or confirm attack paths. "
