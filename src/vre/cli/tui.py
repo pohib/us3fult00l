@@ -774,6 +774,10 @@ _RU = {
     "Verified": "Проверено", "Linked Task results and artifacts:": (
         "Связанные результаты задач и артефакты:"
     ),
+    "Attempt": "Попытка",
+    "Attempt unknown": "Попытка неизвестна",
+    "current attempt": "текущая попытка",
+    "prior attempt; not reviewable": "предыдущая попытка; проверка запрещена",
     "Source evidence": "Исходное доказательство",
     "No linked source records": "Нет связанных исходных записей",
     "Network service inventory": "Инвентаризация сетевых служб",
@@ -5001,10 +5005,20 @@ class OperatorWorkspaceApp(App[None]):
                     )
                 for artifact in result.get("artifacts", []):
                     artifacts.append(artifact)
+                    attempt_label = (
+                        f"{self._tr('Attempt')} {artifact.get('attempt')}"
+                        if artifact.get("attempt") is not None
+                        else self._tr("Attempt unknown")
+                    )
+                    eligibility_label = (
+                        self._tr("current attempt")
+                        if artifact.get("current_attempt") is True
+                        else self._tr("prior attempt; not reviewable")
+                    )
                     result_lines.append(
                         f"  {self._tr('Artifact')}: {artifact['name']} · "
-                        f"{self._tr('SHA-256 verified')} · "
-                        f"{self._tr('semantic review required')}"
+                        f"{attempt_label} · {eligibility_label} · "
+                        f"{self._tr('SHA-256 verified')}"
                     )
             if not results:
                 result_lines.append(self._tr("No Task results are linked to this plan."))
