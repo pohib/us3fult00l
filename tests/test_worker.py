@@ -1433,14 +1433,14 @@ def test_worker_executes_nuclei_and_persists_canonical_engagement_findings(monke
         b'{"template-id":"exposed-admin-panel","matched-at":"https://example.com/admin",'
         b'"host":"example.com","info":{"name":"Exposed admin panel","severity":"high",'
         b'"description":"An administrative interface is publicly reachable.",'
-        b'"classification":{"cve-id":["CVE-2025-12345"],"cwe-id":["CWE-200"]}}}\\n'
+        b'"classification":{"cve-id":["CVE-2025-12345"],"cwe-id":["CWE-200"]}}}\n'
     )
 
     async def fake_run(
         self, *, engagement_id, target, third_party, task_id
     ):
         assert engagement_id == engagement.engagement_id
-        assert target == "https://example.com/"
+        assert target == "https://example.com"
         assert third_party is False
         assert task_id == task.task_id
         now = datetime.now(UTC)
