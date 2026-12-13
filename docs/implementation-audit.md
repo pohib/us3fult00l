@@ -1611,3 +1611,29 @@ correlated target key, and operator-supplied inputs; recent plan history is disp
 in the TUI. This handoff does not create a Task, authorize a target, validate Findings,
 or mutate the Attack Graph. A later Task handoff must independently re-evaluate
 prerequisites and pass the normal Scope, impact, approval, and audit lifecycle.
+
+
+
+## 2026-12-13 operator-reviewed Core plan to Worker Task handoff
+
+Task Manager now exposes a deliberate handoff from saved Core operation plans to
+the existing Task lifecycle. The first executable mapping is
+`web.endpoint_inventory` → HTTPX. Only a hash-verified plan with
+`ready_for_analysis` status and an explicit absolute HTTP(S) base URL can be
+submitted through this path; operations without a concrete Worker adapter are
+rejected rather than creating tasks that cannot execute.
+
+The handoff binds the Task input to the immutable Core plan ID, SHA-256,
+operation ID, and entry point. It reuses the normal Task creation path, which
+records a fresh Scope decision for `low_impact_discovery`, preserves the
+Engagement operating mode and approval requirement, and applies the standard
+idempotency contract. Manual-mode tasks remain `awaiting_operator`; the
+handoff does not start, approve, dispatch, or execute the Task. HTTPX performs
+its own execution-time Scope revalidation and pinned-address checks.
+
+The initial adapter mapping is intentionally narrow. Network inventory,
+vulnerability research, Kubernetes review, and other Core operations remain
+plan-only until a matching executable Worker adapter and operation-specific
+input/evidence contract exist. Tests cover successful HTTPX Task creation,
+persisted plan lineage, Scope decision creation, manual operator gating, and
+rejection of an operation without a Worker adapter.
