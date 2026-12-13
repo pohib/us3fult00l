@@ -2288,7 +2288,15 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
                 "attempt": 1, "current_attempt": True,
             }],
         }]
-        app.operation_review_history_loader = lambda *_args: []
+        app.operation_review_history_loader = lambda *_args: [{
+            "decision": "accepted",
+            "artifact_id": "artifact-1",
+            "artifact_attempt": 1,
+            "task_attempt": 1,
+            "current_attempt": True,
+            "actor": "reviewer",
+            "rationale": "Checked output.",
+        }]
         app.operation_handoff = lambda **_kwargs: {
             "task": {"task_id": "planner-task-1", "status": "awaiting_operator"}
         }
@@ -2308,6 +2316,11 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             assert operation.value == "network.service_inventory"
             entry = app.query_one("#planner-entry-point", Select)
             assert entry.value == "network_target"
+            review_history = str(
+                app.query_one("#planner-review-history", Static).render()
+            )
+            assert "Attempt 1" in review_history
+            assert "accepted" in review_history
             target = app.query_one("#planner-input-0", Input)
             await pilot.click("#planner-preview")
             await pilot.pause()
