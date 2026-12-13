@@ -19,6 +19,9 @@ def build_post_access_operation_candidates(
     *,
     engagement: dict[str, object],
     hypotheses: list[dict[str, str]],
+    *,
+    access_contexts: list[object] | None = None,
+    evidence_records: list[object] | None = None,
 ) -> list[dict[str, object]]:
     """Project post-access hypotheses into prerequisite-gated Core operations."""
     operation_by_analysis = {
@@ -37,6 +40,43 @@ def build_post_access_operation_candidates(
         str(item["operation_id"]): str(item["title"])
         for item in list_core_operations()
     }
+    contexts_by_id = {
+        str(item.session_id): item for item in (access_contexts or [])
+    }
+    superseded_ids = {
+        str(item.supersedes_id) for item in (evidence_records or [])
+        if getattr(item, "supersedes_id", None)
+    }
+    records_by_session: dict[str, list[dict[str, object]]] = {}
+    for record in evidence_records or []:
+        if (
+            getattr(record, "outcome", None) != "validated"
+            or getattr(record, "evidence_kind", None) != "validation"
+            or getattr(record, "subject_kind", None) != "asset"
+            or not getattr(record, "task_id", None)
+            or not getattr(record, "artifact_id", None)
+            or not getattr(record, "artifact_sha256", None)
+            or str(record.record_id) in superseded_ids
+        ):
+            continue
+        for context in contexts_by_id.values():
+            if (
+                str(record.record_id) in set(context.evidence_record_ids)
+                and context.asset_id is not None
+                and str(record.subject_id) == str(context.asset_id)
+                and context.state in {"observed", "validated"}
+            ):
+                records_by_session.setdefault(str(context.session_id), []).append({
+                    "record_id": str(record.record_id),
+                    "session_ref": str(context.session_id),
+                    "subject_id": str(record.subject_id),
+                    "task_id": str(record.task_id),
+                    "artifact_id": str(record.artifact_id),
+                    "artifact_sha256": str(record.artifact_sha256),
+                    "outcome": "validated",
+                    "integrity_verified": True,
+                    "engagement_id": str(record.engagement_id),
+                })
     candidate_index: dict[tuple[str, str], dict[str, object]] = {}
     for hypothesis in hypotheses:
         operation_id = operation_by_analysis.get(hypothesis["analysis"])
@@ -51,6 +91,16 @@ def build_post_access_operation_candidates(
                 operation_id=operation_id,
                 entry_point="post_access_context",
                 inputs={"session_ref": session_id},
+                verified_evidence=(
+                    {
+                        "access.session_observations": {
+                            "resolver": "linked_access_context_evidence",
+                            "sources": records_by_session.get(session_id, []),
+                        }
+                    }
+                    if records_by_session.get(session_id)
+                    else {}
+                ),
             )
             candidate = {
                 "session_id": session_id,
@@ -241,6 +291,7 @@ def build_engagement_follow_up_plan(
     post_access_contexts: list[object] | None = None,
     post_access_assets: list[dict] | None = None,
     post_access_relationships: list[object] | None = None,
+    post_access_evidence_records: list[object] | None = None,
 ) -> dict[str, object]:
     """Correlate source-specific recommendations with canonical engagement gaps.
 
@@ -491,6 +542,8 @@ def build_engagement_follow_up_plan(
     post_access_operation_candidates = build_post_access_operation_candidates(
         engagement=engagement,
         hypotheses=post_access_hypotheses,
+        access_contexts=post_access_contexts,
+        evidence_records=post_access_evidence_records,
     )
 
     graph_context = {
