@@ -777,6 +777,8 @@ _RU = {
     "Attempt": "Попытка",
     "Attempt unknown": "Попытка неизвестна",
     "current attempt": "текущая попытка",
+    "current successful attempt": "текущая успешная попытка",
+    "Task must succeed before review": "для проверки задача должна завершиться успешно",
     "prior attempt; not reviewable": "предыдущая попытка; проверка запрещена",
     "Source evidence": "Исходное доказательство",
     "No linked source records": "Нет связанных исходных записей",
@@ -5004,18 +5006,22 @@ class OperatorWorkspaceApp(App[None]):
                         f"{', '.join(source_ids) or self._tr('No linked source records')}"
                     )
                 for artifact in result.get("artifacts", []):
-                    if artifact.get("current_attempt") is True:
+                    if (
+                        artifact.get("current_attempt") is True
+                        and result.get("status") == "succeeded"
+                    ):
                         artifacts.append(artifact)
                     attempt_label = (
                         f"{self._tr('Attempt')} {artifact.get('attempt')}"
                         if artifact.get("attempt") is not None
                         else self._tr("Attempt unknown")
                     )
-                    eligibility_label = (
-                        self._tr("current attempt")
-                        if artifact.get("current_attempt") is True
-                        else self._tr("prior attempt; not reviewable")
-                    )
+                    if artifact.get("current_attempt") is not True:
+                        eligibility_label = self._tr("prior attempt; not reviewable")
+                    elif result.get("status") != "succeeded":
+                        eligibility_label = self._tr("Task must succeed before review")
+                    else:
+                        eligibility_label = self._tr("current successful attempt")
                     result_lines.append(
                         f"  {self._tr('Artifact')}: {artifact['name']} · "
                         f"{attempt_label} · {eligibility_label} · "
