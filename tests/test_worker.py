@@ -4,7 +4,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from vre.core.models import ComponentFingerprint, ParseResult, ServiceFingerprint, ServiceResearch
+from vre.core.models import (
+    ComponentFingerprint,
+    HostFingerprint,
+    ParseResult,
+    ServiceFingerprint,
+    ServiceResearch,
+)
 from vre.core.tasks import TaskAction, TaskStatus
 from vre.storage import (
     claim_next_task,
@@ -270,7 +276,26 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
             parsed=ParseResult(
                 parser="nmap_xml",
                 source_name=f"nmap-{task.task_id}.xml",
-                services=[],
+                hosts=[
+                    HostFingerprint(
+                        address=task.target,
+                        hostname="www.example.com",
+                        status="up",
+                        os_matches=["Linux"],
+                    )
+                ],
+                services=[
+                    ServiceFingerprint(
+                        host=task.target,
+                        port=443,
+                        protocol="tcp",
+                        state="open",
+                        service="https",
+                        product="nginx",
+                        version="1.25",
+                        source="nmap_xml",
+                    )
+                ],
                 components=[
                     ComponentFingerprint(
                         name="openssl",
@@ -285,7 +310,14 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
             tool_version="7.99",
         )
 
+    async def fake_service_detection(self, **kwargs):
+        return None
+
     monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_run)
+    monkeypatch.setattr(
+        NmapExecutionService, "run_service_detection", fake_service_detection
+    )
+    monkeypatch.setattr("vre.worker.research_services", lambda services: ([], [], []))
     worker = TaskWorker(WorkerConfig(worker_id="worker-integration-test"))
 
     assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
@@ -303,6 +335,32 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
     assert report.components[0].purl == "pkg:generic/openssl@3.0.2"
     assert report.component_research[0].component.purl == "pkg:generic/openssl@3.0.2"
     assert report.component_research[0].lookup_status == "not_attempted"
+    inventory = list_assets(engagement.engagement_id)
+    assets = {
+        (item["asset"].asset_type, item["asset"].canonical_value): item["asset"]
+        for item in inventory
+    }
+    assert set(assets) == {
+        ("ip_address", task.target),
+        ("hostname", "www.example.com"),
+        ("application", f"tcp://{task.target}:443"),
+    }
+    service_asset = assets[("application", f"tcp://{task.target}:443")]
+    service_observations = list_asset_observations(
+        service_asset.asset_id, engagement.engagement_id
+    )
+    assert len(service_observations) == 1
+    assert service_observations[0].source == "nmap"
+    assert service_observations[0].confidence == "unverified"
+    relationships = list_asset_relationships(engagement.engagement_id)
+    assert len(relationships) == 1
+    assert relationships[0].relationship_type == "hosts_service"
+    assert relationships[0].confidence == "unverified"
+    assert relationships[0].evidence["port"] == 443
+    assert relationships[0].evidence["inference"] is False
+    assert completed.result["assets_observed"] == 3
+    assert completed.result["service_assets"] == 1
+    assert completed.result["asset_relationships"] == 1
     artifacts = list_task_artifacts(task.task_id)
     assert {item["name"] for item in artifacts} == {
         f"nmap-{task.task_id}-attempt-1.xml",
