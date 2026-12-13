@@ -115,6 +115,9 @@ def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) ->
             "content": _EVIDENCE_CONTENT,
             "sha256": _EVIDENCE_SHA256,
             "size_bytes": len(_EVIDENCE_CONTENT),
+            "attempt": 1,
+            "task_attempt": 1,
+            "task_status": "succeeded",
         },
     )
 
@@ -312,6 +315,52 @@ def test_post_access_handoff_rejects_stale_session_or_superseded_evidence(
         )
 
 
+@pytest.mark.parametrize(
+    ("artifact_attempt", "task_attempt", "task_status"),
+    [
+        (1, 2, "succeeded"),
+        (1, 1, "failed"),
+    ],
+)
+def test_post_access_handoff_rejects_artifacts_outside_successful_current_attempt(
+    monkeypatch, artifact_attempt: int, task_attempt: int, task_status: str
+) -> None:
+    monkeypatch.setattr(
+        "vre.core.task_handoff.create_task",
+        lambda **_kwargs: pytest.fail("Stale source artifacts must not create a Task."),
+    )
+    monkeypatch.setattr(
+        "vre.core.task_handoff.get_task_artifact",
+        lambda *_args: {
+            "task_id": "task-source-1",
+            "artifact_id": "artifact-1",
+            "engagement_id": "engagement-1",
+            "content": _EVIDENCE_CONTENT,
+            "sha256": _EVIDENCE_SHA256,
+            "size_bytes": len(_EVIDENCE_CONTENT),
+            "attempt": artifact_attempt,
+            "task_attempt": task_attempt,
+            "task_status": task_status,
+        },
+    )
+    contexts, records = _fresh_post_access_lineage()
+    with pytest.raises(ValueError, match="current successful Task attempt"):
+        handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=_namespace(status="active"),
+            stored_plan=_stored_plan(
+                operation_id="internal.environment_review",
+                entry_point="post_access_context",
+            ),
+            target="session-1",
+            tool_id="operator-review",
+            idempotency_key="handoff-stale-source-attempt",
+            created_by="operator",
+            access_contexts=contexts,
+            evidence_records=records,
+        )
+
+
 def test_post_access_handoff_requires_current_engagement_lineage(
     monkeypatch,
 ) -> None:
@@ -358,6 +407,9 @@ def test_post_access_handoff_rejects_missing_or_corrupt_source_artifact(
             "content": b"tampered bytes",
             "sha256": _EVIDENCE_SHA256,
             "size_bytes": len(b"tampered bytes"),
+            "attempt": 1,
+            "task_attempt": 1,
+            "task_status": "succeeded",
         }
     monkeypatch.setattr("vre.core.task_handoff.get_task_artifact", lambda *_args: artifact)
     contexts, records = _fresh_post_access_lineage()
