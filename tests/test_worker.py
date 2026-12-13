@@ -1388,6 +1388,18 @@ def test_expired_worker_lease_event_snapshots_persisted_artifacts() -> None:
             media_type="application/xml",
             content=b"<late />",
             actor="lease-recovery-worker",
+            require_active_lease=True,
+        )
+    assert [item["name"] for item in list_task_artifacts(task.task_id)] == [
+        "partial-output.xml"
+    ]
+    with pytest.raises(ValueError, match="actively leased"):
+        save_task_artifact(
+            task.task_id,
+            name="late-output.xml",
+            media_type="application/xml",
+            content=b"<late />",
+            actor="lease-recovery-worker",
         )
     assert [item["name"] for item in list_task_artifacts(task.task_id)] == [
         "partial-output.xml"

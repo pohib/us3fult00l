@@ -4386,7 +4386,8 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
 
 
 def save_task_artifact(
-    task_id: str, *, name: str, media_type: str, content: bytes, actor: str
+    task_id: str, *, name: str, media_type: str, content: bytes, actor: str,
+    require_active_lease: bool = False,
 ) -> dict[str, object]:
     """Persist immutable task output bytes with engagement and hash provenance."""
     normalized_name = name.strip()
@@ -4415,16 +4416,17 @@ def save_task_artifact(
         ).fetchone()
         if task is None:
             raise ValueError(f"Unknown task: {task_id}")
-        if task["status"] not in {
-            TaskStatus.RUNNING.value,
-            TaskStatus.CANCELLATION_REQUESTED.value,
-        }:
-            raise ValueError("Task artifacts can only be saved while the task is actively leased.")
-        lease_expires_at = task["lease_expires_at"]
-        if lease_expires_at is None or lease_expires_at <= now:
-            raise ValueError("Worker task lease has expired; artifact write rejected.")
-        if task["worker_id"] != normalized_actor:
-            raise ValueError("Artifact writer does not own the active task lease.")
+        if require_active_lease:
+            if task["status"] not in {
+                TaskStatus.RUNNING.value,
+                TaskStatus.CANCELLATION_REQUESTED.value,
+            }:
+                raise ValueError("Task artifacts can only be saved while the task is actively leased.")
+            lease_expires_at = task["lease_expires_at"]
+            if lease_expires_at is None or lease_expires_at <= now:
+                raise ValueError("Worker task lease has expired; artifact write rejected.")
+            if task["worker_id"] != normalized_actor:
+                raise ValueError("Artifact writer does not own the active task lease.")
         connection.execute(
             "INSERT INTO task_artifacts (artifact_id, task_id, engagement_id, name, "
             "media_type, content, sha256, size_bytes, created_at, created_by) "
