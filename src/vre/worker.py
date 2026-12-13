@@ -185,7 +185,7 @@ class TaskWorker:
                     TaskAction.CONFIRM_CANCEL,
                     actor=self.config.worker_id,
                     worker_id=self.config.worker_id,
-                        expected_attempt=task.attempt,
+                    expected_attempt=task.attempt,
                 )
                 return
             await asyncio.to_thread(
@@ -194,7 +194,7 @@ class TaskWorker:
                 TaskAction.COMPLETE,
                 actor=self.config.worker_id,
                 worker_id=self.config.worker_id,
-                        expected_attempt=task.attempt,
+                expected_attempt=task.attempt,
                 result=result,
             )
         except asyncio.CancelledError:
@@ -212,7 +212,7 @@ class TaskWorker:
                     TaskAction.BLOCK,
                     actor=self.config.worker_id,
                     worker_id=self.config.worker_id,
-                        expected_attempt=task.attempt,
+                    expected_attempt=task.attempt,
                     error=f"Execution-time policy denied launch: {exc}"[:4000],
                 )
             except ValueError:
@@ -228,7 +228,7 @@ class TaskWorker:
                     TaskAction.FAIL,
                     actor=self.config.worker_id,
                     worker_id=self.config.worker_id,
-                        expected_attempt=task.attempt,
+                    expected_attempt=task.attempt,
                     error=f"{type(exc).__name__}: {exc}"[:4000],
                 )
             except ValueError:
