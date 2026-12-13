@@ -1754,3 +1754,17 @@ supersession, positive validated-evidence resolution, visible lineage, and
 session-reference handoff. No candidate creates a Task, saves a plan, opens a
 session, or executes a tool.
 
+
+
+## Post-access Core handoff entry-point consistency — 2026-12-13
+
+- Core operations registered with the wildcard entry point accept explicit contextual
+  entry points such as `post_access_context` during Task handoff; operations with
+  enumerated entry points remain restricted to their declared values.
+- Selecting a post-access operation candidate in the TUI now sets the matching
+  `post_access_context` entry point and preserves the exact Access Context session
+  reference in the Planner inputs.
+- The handoff still requires a saved, ready Core plan and explicit `HANDOFF`
+  confirmation. It creates a Task only; it does not dispatch or execute it.
+- Regression coverage verifies both wildcard acceptance and rejection of an
+  unsupported entry point for an explicitly constrained operation.
