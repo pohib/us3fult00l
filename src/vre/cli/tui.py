@@ -3933,6 +3933,9 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#access-context-table", DataTable).add_columns(
             "Principal", "Method", "Privilege", "State", "Asset", "Updated"
         )
+        self.query_one("#post-access-analysis-table", DataTable).add_columns(
+            "Principal", "Asset", "Review", "Basis", "Status"
+        )
         self.query_one("#attack-path-table", DataTable).add_columns(
             "Path", "Source", "Terminal", "Impact objective", "State"
         )
@@ -7096,6 +7099,8 @@ class OperatorWorkspaceApp(App[None]):
             "asset-table": ("Type", "Asset", "Observations", "Last observed"),
             "asset-evidence-table": ("Source", "Reference", "Confidence", "Observed", "Created by"),
             "asset-relationship-table": ("From", "Relationship", "To", "Source", "Confidence"),
+            "access-context-table": ("Principal", "Method", "Privilege", "State", "Asset", "Updated"),
+            "post-access-analysis-table": ("Principal", "Asset", "Review", "Basis", "Status"),
             "evidence-report-table": ("ID", "Imported", "Parser", "Findings", "Services", "CVEs"),
             "finding-table": ("Severity", "Title", "Host", "Status", "Occurrences"),
             "finding-events-table": ("From", "To", "Actor", "Note", "Created"),
