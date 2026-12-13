@@ -5027,7 +5027,7 @@ class OperatorWorkspaceApp(App[None]):
                 target=normalized_target, options=command_options
             )
             task = create_task(
-                engagement_id=engagement_id,
+                engagement_id=engagement.engagement_id,
                 task_type="network_discovery",
                 target=normalized_target,
                 action=self._scope_action_type.ACTIVE_SCANNING,
@@ -5210,7 +5210,7 @@ class OperatorWorkspaceApp(App[None]):
 
     def _prepare_external_reconnaissance_workflow(self) -> None:
         engagement_id = self._require_active_engagement()
-        if engagement is None:
+        if engagement_id is None:
             return
         domain = self.query_one("#tools-recon-domain", Input).value.strip()
         actor = self.query_one("#tools-actor", Input).value.strip()
@@ -5260,7 +5260,7 @@ class OperatorWorkspaceApp(App[None]):
                 })
             tasks = [
                 create_task(
-                    engagement_id=engagement.engagement_id,
+                    engagement_id=engagement_id,
                     created_by=actor,
                     third_party=ownership,
                     input_data={"workflow": "external_reconnaissance", "run_id": run_id},
