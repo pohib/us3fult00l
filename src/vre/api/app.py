@@ -115,6 +115,7 @@ from vre.storage import (
     import_docker_image_inventory,
     import_docker_inventory,
     import_kubernetes_inventory,
+    list_access_contexts,
     list_asset_observations,
     list_asset_relationships,
     list_assets,
@@ -1032,6 +1033,8 @@ def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
         item.model_dump(mode="json")
         for item in get_engagement_cwe_hypotheses(engagement_id)
     ]
+    asset_items = list_assets(engagement_id)
+    relationship_items = list_asset_relationships(engagement_id)
     return build_engagement_follow_up_plan(
         engagement=engagement.model_dump(mode="json"), gaps=gaps,
         recommendations=source_recommendations, cwe_correlations=cwe_correlations,
@@ -1041,7 +1044,7 @@ def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
                 **item,
                 "asset": item["asset"].model_dump(mode="json"),
             }
-            for item in list_assets(engagement_id)
+            for item in asset_items
         ],
         asset_relationships=[
             {
@@ -1053,8 +1056,11 @@ def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
                 "source_ref": item.source_ref,
                 "evidence": item.evidence,
             }
-            for item in list_asset_relationships(engagement_id)
+            for item in relationship_items
         ],
+        post_access_contexts=list_access_contexts(engagement_id),
+        post_access_assets=asset_items,
+        post_access_relationships=relationship_items,
     )
 
 
