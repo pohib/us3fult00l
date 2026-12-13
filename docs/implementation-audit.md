@@ -1788,5 +1788,20 @@ the Worker or dispatches a tool.
 
 Regression coverage checks evidence-lineage persistence, tampered-plan
 rejection, cross-Engagement rejection, inconsistent metadata rejection, and
-continued rejection of unsupported entry points. Full CI verification is
-pending for the current commit.
+continued rejection of unsupported entry points. CI run `49138263880` completed
+successfully across Quality, PostgreSQL schema, fuzz smoke, Windows installer,
+and container build jobs.
+
+
+## Task Manager Core lineage visibility — 2026-12-13
+
+Task details now render the Core handoff as a dedicated provenance section in
+addition to the immutable task input snapshot. The section exposes the saved
+plan ID and SHA-256, operation and entry point, each verified Evidence Record
+and artifact digest, the associated session reference, and expected evidence
+categories. It explicitly states that creating the Task does not start the
+Worker. The existing Task API already returns the complete structured input
+snapshot, so no duplicate or divergent API lineage representation was added.
+
+Regression coverage verifies that a post-access Task displays its complete
+plan/evidence lineage and the non-dispatch boundary in Task Manager.
