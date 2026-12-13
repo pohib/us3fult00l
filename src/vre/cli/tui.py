@@ -735,6 +735,13 @@ _RU = {
     "dnsx Task created": "Задача dnsx создана",
     "dnsx Task blocked by Scope policy": "Задача dnsx заблокирована политикой Scope",
     "dnsx Task could not be created": "Не удалось создать задачу dnsx",
+    "Prepare external reconnaissance workflow": "Подготовка внешней разведки",
+    "Root domain for reconnaissance": "Корневой домен для разведки",
+    "Include HTTPS probe": "Добавить HTTPS-проверку",
+    "Queue external reconnaissance": "Поставить внешнюю разведку в очередь",
+    "External reconnaissance Tasks queued": "Задачи внешней разведки поставлены в очередь",
+    "External reconnaissance workflow could not be queued": "Не удалось поставить внешнюю разведку в очередь",
+
     "Select the dnsx capability first.": "Сначала выберите возможность dnsx.",
     "ready_for_analysis": "Готова к анализу",
     "needs_prerequisites": "Не хватает предпосылок",
@@ -3565,6 +3572,29 @@ class OperatorWorkspaceApp(App[None]):
                         variant="warning",
                         disabled=True,
                     )
+                    yield Label(
+                        self._tr("Prepare external reconnaissance workflow"),
+                        id="tools-recon-title",
+                        classes="section-title",
+                    )
+                    yield Input(
+                        placeholder=self._tr("Root domain for reconnaissance"),
+                        id="tools-recon-domain",
+                    )
+                    yield Select(
+                        [
+                            (self._tr("No HTTPS probe"), "no"),
+                            (self._tr("Include HTTPS probe"), "yes"),
+                        ],
+                        value="no",
+                        allow_blank=False,
+                        id="tools-recon-httpx",
+                    )
+                    yield Button(
+                        self._tr("Queue external reconnaissance"),
+                        id="tools-recon-start",
+                        variant="warning",
+                    )
 
                 with Vertical(id="settings-view", classes="hidden"):
                     yield Label(self._tr("Settings"), id="settings-title", classes="section-title")
@@ -5174,6 +5204,80 @@ class OperatorWorkspaceApp(App[None]):
                 )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('dnsx Task could not be created')}: {exc}")
+
+    def _prepare_external_reconnaissance_workflow(self) -> None:
+        engagement = self._require_active_engagement()
+        if engagement is None:
+            return
+        domain = self.query_one("#tools-recon-domain", Input).value.strip()
+        actor = self.query_one("#tools-actor", Input).value.strip()
+        third_party = self.query_one("#tools-third-party", Select).value
+        include_httpx = self.query_one("#tools-recon-httpx", Select).value == "yes"
+        if not domain or not actor:
+            self._set_notice(self._tr("Domain and operator are required."))
+            return
+        try:
+            from uuid import uuid4
+
+            from vre.core.scope import ScopeAction
+            from vre.storage import create_task
+            from vre.tools.dnsx import DnsxAdapter
+            from vre.tools.httpx import HttpxAdapter
+
+            normalized_domain = DnsxAdapter.normalize_target(domain)
+            if include_httpx:
+                HttpxAdapter.normalize_target(f"https://{normalized_domain}")
+            run_id = str(uuid4())
+            ownership = {"unknown": None, "true": True, "false": False}[
+                str(third_party)
+            ]
+            specifications = [
+                {
+                    "task_type": "external_reconnaissance",
+                    "target": normalized_domain,
+                    "action": ScopeAction.PASSIVE_COLLECTION,
+                    "tool_id": "subfinder",
+                    "idempotency_key": f"tui-recon:{run_id}:subfinder",
+                },
+                {
+                    "task_type": "dns_inventory",
+                    "target": normalized_domain,
+                    "action": ScopeAction.LOW_IMPACT_DISCOVERY,
+                    "tool_id": "dnsx",
+                    "idempotency_key": f"tui-recon:{run_id}:dnsx",
+                },
+            ]
+            if include_httpx:
+                specifications.append({
+                    "task_type": "web_service_discovery",
+                    "target": f"https://{normalized_domain}",
+                    "action": ScopeAction.LOW_IMPACT_DISCOVERY,
+                    "tool_id": "httpx",
+                    "idempotency_key": f"tui-recon:{run_id}:httpx",
+                })
+            tasks = [
+                create_task(
+                    engagement_id=engagement.engagement_id,
+                    created_by=actor,
+                    third_party=ownership,
+                    input_data={"workflow": "external_reconnaissance", "run_id": run_id},
+                    **specification,
+                )
+                for specification in specifications
+            ]
+            self.query_one("#tools-recon-domain", Input).value = ""
+            states = ", ".join(
+                f"{item.tool_id}: {item.status.value}" for item in tasks
+            )
+            self._set_notice(
+                f"{self._tr('External reconnaissance Tasks queued')}: {states}. "
+                f"{self._tr('The Worker has not been started by this action.')}"
+            )
+            self._refresh_tasks()
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(
+                f"{self._tr('External reconnaissance workflow could not be queued')}: {exc}"
+            )
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "tasks-select" and event.value is not Select.NULL:
@@ -7039,6 +7143,8 @@ class OperatorWorkspaceApp(App[None]):
             self._prepare_httpx_tool_task()
         elif button_id == "tools-dnsx-prepare":
             self._prepare_dnsx_tool_task()
+        elif button_id == "tools-recon-start":
+            self._prepare_external_reconnaissance_workflow()
         elif button_id == "docker-container-import":
             self._import_docker_inventory(image=False)
         elif button_id == "docker-image-import":
