@@ -1564,3 +1564,179 @@ def test_worker_executes_nuclei_and_persists_canonical_engagement_findings(monke
         f"nuclei-{task.task_id}-attempt-1.normalized.json",
         f"aptt-report-{task.task_id}-attempt-1.json",
     }
+
+
+def test_worker_correlates_nmap_dnsx_and_httpx_through_shared_ip_asset(monkeypatch) -> None:
+    from vre.core.models import HostFingerprint
+    from vre.tools.dnsx import DnsRecordObservation
+    from vre.tools.dnsx_execution import DnsxExecutionService
+    from vre.tools.httpx import HttpxObservation
+    from vre.tools.httpx_execution import HttpxExecutionService
+
+    project = create_project("Cross-tool asset correlation")
+    engagement = create_engagement(
+        project.project_id,
+        "Shared network and web inventory",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    address = "192.0.2.90"
+    nmap_task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target=address,
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="cross-tool-nmap-001",
+        created_by="worker-test",
+        input_data={"profile": "quick_tcp", "enrich": False},
+        third_party=False,
+    )
+    create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="web_discovery",
+        target="https://example.com",
+        action="low_impact_discovery",
+        tool_id="httpx",
+        idempotency_key="cross-tool-httpx-001",
+        created_by="worker-test",
+        third_party=False,
+    )
+    create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="external_reconnaissance",
+        target="example.com",
+        action="low_impact_discovery",
+        tool_id="dnsx",
+        idempotency_key="cross-tool-dnsx-001",
+        created_by="worker-test",
+        third_party=False,
+    )
+
+    async def fake_nmap(self, *, engagement_id, target, third_party, task_id=None, attempt=1):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun />",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(
+                parser="nmap_xml",
+                source_name="cross-tool.xml",
+                hosts=[HostFingerprint(address=address, status="up")],
+                services=[
+                    ServiceFingerprint(
+                        host=address,
+                        port=443,
+                        protocol="tcp",
+                        service="https",
+                        state="open",
+                        source="nmap_xml",
+                    )
+                ],
+            ),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(
+                decision_id=nmap_task.scope_decision_id
+            ),
+            tool_version="7.99",
+        )
+
+    async def fake_service_detection(self, **kwargs):
+        return None
+
+    async def fake_httpx(
+        self, *, engagement_id, target, third_party, task_id
+    ):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=(
+                    b'{"url":"https://example.com/","status_code":200,'
+                    b'"host_ip":"192.0.2.90"}\\n'
+                ),
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            observations=(
+                HttpxObservation(
+                    url="https://example.com/",
+                    host_ip=address,
+                    status_code=200,
+                    title="Example",
+                    webserver="test-server",
+                    content_type="text/html",
+                    technologies=(),
+                ),
+            ),
+            parse_error=None,
+            tool_version="1.6.0",
+        )
+
+    async def fake_dnsx(self, **kwargs):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=(
+                    b'{"host":"example.com","a":["192.0.2.90"]}\\n'
+                ),
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            observations=(
+                DnsRecordObservation(domain="example.com", a=(address,)),
+            ),
+            parse_error=None,
+            tool_version="1.3.1",
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", fake_nmap)
+    monkeypatch.setattr(
+        NmapExecutionService, "run_service_detection", fake_service_detection
+    )
+    monkeypatch.setattr(HttpxExecutionService, "run", fake_httpx)
+    monkeypatch.setattr(DnsxExecutionService, "run", fake_dnsx)
+    worker = TaskWorker(WorkerConfig(worker_id="cross-tool-inventory-worker"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id))
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id))
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id))
+
+    inventory = list_assets(engagement.engagement_id)
+    assets = {
+        (item["asset"].asset_type, item["asset"].canonical_value): item["asset"]
+        for item in inventory
+    }
+    ip_asset = assets[("ip_address", address)]
+    assert {
+        ("domain", "example.com"),
+        ("url", "https://example.com/"),
+        ("application", f"tcp://{address}:443"),
+    } <= set(assets)
+    ip_observations = list_asset_observations(
+        ip_asset.asset_id, engagement.engagement_id
+    )
+    assert {item.source for item in ip_observations} == {"nmap", "httpx", "dnsx"}
+    assert len(ip_observations) == 3
+
+    relationships = list_asset_relationships(engagement.engagement_id)
+    assert {
+        (item.relationship_type, item.source, item.confidence)
+        for item in relationships
+    } == {
+        ("hosts_service", "nmap", "unverified"),
+        ("serves_application", "httpx", "unverified"),
+        ("resolves_to", "dnsx", "unverified"),
+    }
+    assert all(item.evidence["inference"] is False for item in relationships)
