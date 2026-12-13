@@ -1698,3 +1698,34 @@ The Assets & Evidence workspace now derives a post-access review queue from oper
 Every output is labelled `hypothesis` with `unverified` confidence. Existing relationship confidence and provenance are described in the basis; neither relationship adjacency nor an Access Context marked `validated` proves network reachability, privilege escalation, or a confirmed Attack Graph edge. The feature is read-only: it does not dispatch Tasks, run commands, open sessions, collect credentials, or change Scope. Independent operator validation remains required before an item can be treated as evidence or used to claim an attack path.
 
 The pure derivation logic is in `src/vre/core/post_access.py`; the Textual workspace renders the results in a dedicated table. Regression coverage verifies active-state filtering, selected-context isolation, missing asset linkage, and that all derived items remain unverified hypotheses. This is a review foundation, not an automated lateral-movement or privilege-escalation engine.
+
+## 2026-12-13 post-access evidence in Core follow-up planning
+
+The engagement Follow-up Planner now consumes operator-recorded Access Context
+records alongside the Engagement's asset inventory and observed relationships.
+It emits the same conservative post-access review hypotheses used by the Assets
+workspace and projects relevant hypotheses into existing Core operations:
+`internal.environment_review` and
+`privilege_escalation.path_review`.
+
+Each suggested operation is evaluated through the Core operation registry with
+the exact Access Context session reference bound as operator input. The Planner
+does not claim the session-observation or internal-host-inventory evidence
+prerequisites are satisfied merely because an Access Context exists. Candidates
+therefore remain `needs_prerequisites` until canonical evidence is resolved
+through the normal evidence lifecycle. Hypotheses remain `unverified`;
+missing asset linkage is shown as a data-quality hypothesis and does not create
+an operation candidate.
+
+The Follow-up API exposes hypothesis and operation-candidate collections with
+counts. The Textual Assets & Evidence workspace also renders the suggested
+Core operations next to the selected Access Context analysis, including phase,
+prerequisite status, and missing evidence keys. No Task, operation plan, remote
+session, or tool execution is created by this projection. Operator selection,
+evidence resolution, immutable plan saving, and normal Scope/impact/task gates
+remain separate steps.
+
+Regression coverage exercises the pure Planner projection and the API response,
+including active/expired context filtering, exact session binding, missing
+evidence prerequisites, and the absence of automatic Task creation/execution.
+
