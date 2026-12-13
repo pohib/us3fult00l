@@ -1661,3 +1661,10 @@ adapter and end-to-end evidence lifecycle exist.
 The Follow-up Planner can now prepare a `network.subdomain_enumeration` operation from an explicit root DNS domain. Task Manager exposes ready plans for the existing Subfinder Worker adapter and creates a `subdomain_enumeration` Task using `PASSIVE_COLLECTION`. The handoff normalizes the domain with the same Subfinder adapter rules used at execution, retains the immutable Core plan ID/hash and expected evidence, and relies on normal Scope preflight plus the Subfinder execution-time Scope recheck. The Task is not started automatically.
 
 Subfinder observations remain unverified domain inventory evidence with raw JSONL provenance; this handoff does not imply DNS resolution, HTTP reachability, ownership, or a confirmed attack path. The change adds an operator-flow regression for task creation, idempotency, lineage, and the passive Scope action. It is not counted as verified until the full CI run passes.
+
+
+## 2026-12-13 Core plan to DNSx Worker handoff
+
+The Core operation catalog now exposes `network.dns_resolution` as a single-domain, low-impact DNS inventory step. Task Manager can hand a ready immutable plan to the existing DNSx Worker adapter after the operator confirms the handoff. The domain is normalized with the DNSx adapter before the Task is created; the normal Scope preflight and execution-time Scope recheck remain mandatory. The Task is not started automatically.
+
+DNS answers are persisted as unverified inventory observations with raw JSONL provenance. This operation does not infer domain ownership, service reachability, vulnerability, or an attack path. The regression test covers operation readiness, Task creation, normalized target, action category, plan hash lineage, idempotency, and the persisted Scope decision.
