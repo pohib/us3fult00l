@@ -6580,16 +6580,14 @@ def create_task_from_core_operation_plan(
     )
     if not isinstance(target, str) or not target.strip():
         raise ValueError("Saved Core plan has no explicit application base URL.")
-    parsed = urlsplit(target.strip())
-    if (
-        parsed.scheme not in {"http", "https"}
-        or not parsed.hostname
-        or parsed.username is not None
-        or parsed.password is not None
-    ):
-        raise ValueError(
-            "Core plan base URL must be an absolute HTTP(S) URL without credentials."
+    from vre.tools.httpx import HttpxAdapter
+
+    try:
+        normalized_target, _port, _protocol = HttpxAdapter.normalize_target(
+            target.strip()
         )
+    except ValueError as exc:
+        raise ValueError(f"Core plan base URL is not an HTTPX origin: {exc}") from exc
     execution_gate = plan.get("execution_gate")
     if (
         not isinstance(execution_gate, dict)
@@ -6618,7 +6616,7 @@ def create_task_from_core_operation_plan(
     return create_task(
         engagement_id=engagement_id,
         task_type="web_endpoint_inventory",
-        target=target.strip(),
+        target=normalized_target,
         action=ScopeAction.LOW_IMPACT_DISCOVERY,
         tool_id="httpx",
         idempotency_key=f"core-plan-{plan_record['plan_id']}",
