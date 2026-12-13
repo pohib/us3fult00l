@@ -963,6 +963,95 @@ def run_interactive_workspace(
                     raise ValueError(f"Pasted input exceeds the {limit:,}-byte limit.")
                 lines.append(line)
             return "\n".join(lines), "interactive paste"
+
+        def review_dns_httpx_consistency() -> None:
+            """Compare DNS and HTTP endpoint observations without asserting compromise."""
+            from urllib.parse import urlsplit
+
+            assets = list_assets(active_engagement.engagement_id)
+            dns_by_domain: dict[str, list[dict[str, Any]]] = {}
+            http_by_domain: dict[str, list[dict[str, Any]]] = {}
+            for item in assets:
+                asset = item["asset"]
+                observations = list_asset_observations(
+                    asset.asset_id, active_engagement.engagement_id
+                )
+                if asset.asset_type == "domain":
+                    for observation in observations:
+                        if observation.source != "dnsx":
+                            continue
+                        records = observation.details.get("record_types", {})
+                        if not isinstance(records, dict):
+                            continue
+                        addresses = {
+                            str(value)
+                            for record_type in ("A", "AAAA")
+                            for value in records.get(record_type, [])
+                            if isinstance(value, str)
+                        }
+                        if addresses:
+                            dns_by_domain.setdefault(asset.canonical_value, []).append({
+                                "addresses": addresses,
+                                "observed_at": observation.observed_at,
+                                "source_ref": observation.source_ref,
+                            })
+                elif asset.asset_type == "url":
+                    parsed = urlsplit(asset.canonical_value)
+                    hostname = (parsed.hostname or "").rstrip(".").lower()
+                    if not hostname:
+                        continue
+                    for observation in observations:
+                        if observation.source != "httpx":
+                            continue
+                        address = observation.details.get("host_ip")
+                        if isinstance(address, str) and address:
+                            http_by_domain.setdefault(hostname, []).append({
+                                "address": address,
+                                "observed_at": observation.observed_at,
+                                "source_ref": observation.source_ref,
+                            })
+
+            common = sorted(set(dns_by_domain) & set(http_by_domain))
+            if not common:
+                write("No matching domain has both DNSx A/AAAA and HTTPX endpoint evidence.")
+                return
+            write("DNSx ↔ HTTPX RESOLUTION REVIEW")
+            write("Comparison window: 24 hours. Older or mismatched timestamps are inconclusive.")
+            for domain in common:
+                dns_items = sorted(
+                    dns_by_domain[domain], key=lambda value: value["observed_at"], reverse=True
+                )
+                http_items = sorted(
+                    http_by_domain[domain], key=lambda value: value["observed_at"], reverse=True
+                )
+                dns_latest = dns_items[0]
+                http_latest = http_items[0]
+                dns_addresses = dns_latest["addresses"]
+                http_address = http_latest["address"]
+                age = abs((dns_latest["observed_at"] - http_latest["observed_at"]).total_seconds())
+                if age > 24 * 60 * 60:
+                    status = "INCONCLUSIVE · observations are more than 24h apart"
+                elif http_address in dns_addresses:
+                    status = "CONSISTENT · HTTPX endpoint IP appears in DNS A/AAAA"
+                else:
+                    status = (
+                        "DISCREPANCY · HTTPX endpoint IP is absent from latest DNS A/AAAA; "
+                        "CDN, geo-DNS, split-horizon or DNS changes may explain this"
+                    )
+                write(f"\n{domain}: {status}")
+                write(
+                    f"  DNSx: {', '.join(sorted(dns_addresses))} · "
+                    f"{dns_latest['observed_at']} · {dns_latest['source_ref'] or 'artifact unavailable'}"
+                )
+                write(
+                    f"  HTTPX: {http_address} · "
+                    f"{http_latest['observed_at']} · {http_latest['source_ref'] or 'artifact unavailable'}"
+                )
+                write(
+                    "  Review only: this comparison is inventory evidence, not a vulnerability "
+                    "or a confirmed Attack Graph path."
+                )
+
         while True:
             write("\nASSETS")
             items = list_assets(active_engagement.engagement_id)
@@ -981,11 +1070,16 @@ def run_interactive_workspace(
             write("  12. Browse Kubernetes assessment history")
             write("  13. Show Kubernetes assessment details")
             write("  14. Diff Kubernetes workload templates")
+            write("  15. Compare DNSx and HTTPX resolution evidence")
             write("  0. Back")
             choice = read("Asset action: ").strip()
             if choice == "0":
                 return
             try:
+                if choice == "15":
+                    review_dns_httpx_consistency()
+                    read("Press Enter to return to Assets: ")
+                    continue
                 if choice == "11":
                     cluster_id = _prompt_nonempty(
                         "Explicit Kubernetes cluster ID: ",
