@@ -265,6 +265,14 @@ def _validate_post_access_lineage(
         ):
             raise ValueError("Post-access evidence lineage does not match current source records.")
         artifact = get_task_artifact(str(record.task_id), str(record.artifact_id))
+        if artifact is not None and (
+            artifact.get("attempt") is None
+            or artifact.get("attempt") != artifact.get("task_attempt")
+            or artifact.get("task_status") != "succeeded"
+        ):
+            raise ValueError(
+                "Post-access source artifact is not from the current successful Task attempt."
+            )
         content = artifact.get("content") if isinstance(artifact, Mapping) else None
         if (
             artifact is None
