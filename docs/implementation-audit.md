@@ -1668,3 +1668,14 @@ Subfinder observations remain unverified domain inventory evidence with raw JSON
 The Core operation catalog now exposes `network.dns_resolution` as a single-domain, low-impact DNS inventory step. Task Manager can hand a ready immutable plan to the existing DNSx Worker adapter after the operator confirms the handoff. The domain is normalized with the DNSx adapter before the Task is created; the normal Scope preflight and execution-time Scope recheck remain mandatory. The Task is not started automatically.
 
 DNS answers are persisted as unverified inventory observations with raw JSONL provenance. This operation does not infer domain ownership, service reachability, vulnerability, or an attack path. The regression test covers operation readiness, Task creation, normalized target, action category, plan hash lineage, idempotency, and the persisted Scope decision.
+
+
+## Core-to-Worker Nuclei handoff — 2026-12-13
+
+The Core operation registry now exposes `web.vulnerability_scan` for one explicit HTTP(S) application URL. The Task Manager can hand a ready, immutable plan to the existing bounded Nuclei Worker adapter. Handoff validates and canonicalizes the planned URL, binds the Task target to the exact saved application context, requires an active-scanning Engagement impact profile, checks the plan's action category, and creates the Task through the ordinary Scope preflight path. The Task is not dispatched automatically; the operator must start it under the Engagement's Manual/Assisted/Automated policy.
+
+At execution, the existing Nuclei service obtains a fresh Scope decision and its subprocess gate revalidates authorization before launch. The adapter limits the scan to one HTTP(S) target, disables redirects, and applies bounded rate, concurrency, retries, and timeout settings. Raw JSONL, normalized findings, and a report are retained with task provenance. Nuclei template matches remain scanner observations; the Worker does not claim exploitation or confirmed vulnerability status.
+
+CLI Task Manager and the shared TUI handoff helper both recognize the operation. Regression tests cover entry-point compatibility, active-scanning classification, exact planned URL matching, plan lineage, Scope preflight, idempotent Task creation, and the requirement that handoff does not execute the scan.
+
+**Verification status:** implementation and regression tests have been pushed to `main`; the CI run for the latest commit must complete successfully before this slice is reported as verified. This is an additional Core-to-Worker workflow mapping, not a basis for changing the overall readiness percentage.
