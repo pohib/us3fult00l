@@ -21,6 +21,8 @@ def _stored_plan(*, operation_id: str, entry_point: str) -> dict[str, object]:
                 "sources": [
                     {
                         "record_id": "evidence-1",
+                        "subject_id": "asset-1",
+                        "task_id": "task-source-1",
                         "artifact_id": "artifact-1",
                         "artifact_sha256": "d" * 64,
                         "session_ref": "session-1",
@@ -44,6 +46,36 @@ def _stored_plan(*, operation_id: str, entry_point: str) -> dict[str, object]:
         "request": {"inputs": {"session_ref": "session-1"}},
         "plan": plan,
     }
+
+
+def _fresh_post_access_lineage(*, state: str = "validated", superseded: bool = False):
+    context = SimpleNamespace(
+        engagement_id="engagement-1",
+        session_id="session-1",
+        state=state,
+        asset_id="asset-1",
+        evidence_record_ids=("evidence-1",),
+    )
+    record = SimpleNamespace(
+        record_id="evidence-1",
+        engagement_id="engagement-1",
+        subject_kind="asset",
+        subject_id="asset-1",
+        evidence_kind="validation",
+        outcome="validated",
+        task_id="task-source-1",
+        artifact_id="artifact-1",
+        artifact_sha256="d" * 64,
+        supersedes_id=None,
+    )
+    records = [record]
+    if superseded:
+        records.append(SimpleNamespace(
+            record_id="evidence-replacement",
+            engagement_id="engagement-1",
+            supersedes_id="evidence-1",
+        ))
+    return [context], records
 
 
 def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) -> None:
@@ -71,6 +103,8 @@ def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) ->
         tool_id="operator-review",
         idempotency_key="handoff-1",
         created_by="operator",
+        access_contexts=_fresh_post_access_lineage()[0],
+        evidence_records=_fresh_post_access_lineage()[1],
     )
 
     assert result["task"]["task_id"] == "task-1"
@@ -212,4 +246,69 @@ def test_active_engagement_identity_must_match_handoff_scope(monkeypatch) -> Non
             tool_id="operator-review",
             idempotency_key="handoff-wrong-active-engagement",
             created_by="operator",
+        )
+
+
+
+@pytest.mark.parametrize(
+    ("context_state", "superseded", "message"),
+    [
+        ("revoked", False, "no longer eligible"),
+        ("validated", True, "superseded"),
+    ],
+)
+def test_post_access_handoff_rejects_stale_session_or_superseded_evidence(
+    monkeypatch, context_state: str, superseded: bool, message: str
+) -> None:
+    def unexpected_create_task(**_kwargs):
+        pytest.fail("Stale post-access evidence must never create a Task.")
+
+    monkeypatch.setattr(
+        "vre.core.task_handoff.create_task", unexpected_create_task
+    )
+    contexts, records = _fresh_post_access_lineage(
+        state=context_state, superseded=superseded
+    )
+    with pytest.raises(ValueError, match=message):
+        handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=SimpleNamespace(status="active"),
+            stored_plan=_stored_plan(
+                operation_id="internal.environment_review",
+                entry_point="post_access_context",
+            ),
+            target="session-1",
+            tool_id="operator-review",
+            idempotency_key="handoff-stale-lineage",
+            created_by="operator",
+            access_contexts=contexts,
+            evidence_records=records,
+        )
+
+
+def test_post_access_handoff_requires_current_engagement_lineage(
+    monkeypatch,
+) -> None:
+    def unexpected_create_task(**_kwargs):
+        pytest.fail("Missing current lineage must never create a Task.")
+
+    monkeypatch.setattr(
+        "vre.core.task_handoff.create_task", unexpected_create_task
+    )
+    contexts, records = _fresh_post_access_lineage()
+    records[0].engagement_id = "engagement-2"
+    with pytest.raises(ValueError, match="removed, superseded"):
+        handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=SimpleNamespace(status="active"),
+            stored_plan=_stored_plan(
+                operation_id="internal.environment_review",
+                entry_point="post_access_context",
+            ),
+            target="session-1",
+            tool_id="operator-review",
+            idempotency_key="handoff-foreign-lineage",
+            created_by="operator",
+            access_contexts=contexts,
+            evidence_records=records,
         )
