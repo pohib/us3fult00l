@@ -3642,6 +3642,77 @@ def run_interactive_workspace(
         else:
             write("Worker service stopped cleanly.")
 
+    def manage_attack_graph() -> None:
+        if active_engagement is None:
+            write("Select an active Engagement before opening its Attack Graph.")
+            return
+        from vre.storage import get_engagement_attack_graph_projection
+
+        try:
+            graph = get_engagement_attack_graph_projection(
+                active_engagement.engagement_id
+            )
+        except (ValueError, RuntimeError) as exc:
+            write(f"Unable to load Attack Graph: {exc}")
+            return
+
+        write("\\nAttack Graph — evidence-derived Engagement projection")
+        write(
+            "  "
+            + " · ".join(
+                f"{key}={value}" for key, value in graph.counts.items()
+            )
+        )
+        write("\\nAssets")
+        if not graph.nodes:
+            write("  No Engagement assets.")
+        for node in graph.nodes:
+            write(
+                f"  [{node.asset_type}] {node.canonical_value} "
+                f"(observations={node.observation_count}, id={node.asset_id})"
+            )
+
+        write("\\nAsset relationships (these are graph edges)")
+        if not graph.edges:
+            write("  No asset-to-asset relationships.")
+        for edge in graph.edges:
+            write(
+                f"  {edge.state.upper()} {edge.relationship_type}: "
+                f"{edge.source_asset_id} -> {edge.target_asset_id} "
+                f"(source={edge.source}, confidence={edge.confidence})"
+            )
+            for blocker in edge.blockers:
+                write(f"    Blocker: {blocker}")
+
+        write("\\nFinding-to-service context (not attack-path edges)")
+        if not graph.finding_links:
+            write("  No persisted Finding-to-service links.")
+        for link in graph.finding_links:
+            severity = link.finding_severity or "unknown"
+            write(
+                f"  [{severity}] {link.finding_title} "
+                f"(finding={link.finding_id}) -> asset={link.asset_id}; "
+                f"confidence={link.confidence}; source={link.source}"
+            )
+            write(f"    Evidence: {link.evidence}")
+
+        write("\\nAttack-path claims")
+        if not graph.paths:
+            write("  No operator-authored path claims.")
+        for path in graph.paths:
+            evaluation = path.evaluation
+            write(
+                f"  {evaluation.state.upper()}: {path.claim.impact_objective} "
+                f"(claim={path.claim.claim_id})"
+            )
+            for blocker in evaluation.blockers:
+                write(f"    Blocker: {blocker}")
+        write(
+            "\\nInterpretation: observed inventory and Finding associations do not "
+            "prove reachability or exploitation. Only explicitly validated edge "
+            "and terminal-impact evidence can confirm a claimed path."
+        )
+
     def run_api_server() -> None:
         import ipaddress
         import time
@@ -3767,6 +3838,7 @@ def run_interactive_workspace(
         write("  16. Switch active context (search)")
         write("  17. Run Worker service (continuous)")
         write("  18. Run local HTTP API")
+        write("  19. Attack Graph")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -3806,6 +3878,8 @@ def run_interactive_workspace(
             run_worker_service()
         elif choice == "18":
             run_api_server()
+        elif choice == "19":
+            manage_attack_graph()
         elif choice == "7":
             active_project = None
             active_engagement = None
