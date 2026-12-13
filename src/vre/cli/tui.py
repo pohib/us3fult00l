@@ -2927,6 +2927,16 @@ class OperatorWorkspaceApp(App[None]):
                     with Horizontal():
                         yield Button(self._tr("Register observed access"), id="access-context-new",
                             variant="primary")
+                        yield Button(
+                            self._tr("Analyze selected access"),
+                            id="access-context-analyze",
+                            variant="primary",
+                        )
+                    yield Static(
+                        self._tr("Select an access record and run read-only post-access analysis."),
+                        id="post-access-summary",
+                    )
+                    yield DataTable(id="post-access-analysis-table")
                         yield Select([(self._tr(x.title()), x) for x in (
                             "validated", "expired", "revoked", "inconclusive"
                         )], value="validated", allow_blank=False, id="access-context-state")
@@ -7365,6 +7375,8 @@ class OperatorWorkspaceApp(App[None]):
             self._create_access_context()
         elif button_id == "access-context-transition":
             self._transition_selected_access_context()
+        elif button_id == "access-context-analyze":
+            self._analyze_selected_access_context()
         elif button_id == "access-context-cancel":
             self.query_one("#access-context-form").add_class("hidden")
         elif button_id == "asset-relationship-new":
@@ -8754,6 +8766,49 @@ class OperatorWorkspaceApp(App[None]):
                 record.asset_id or "—", str(record.last_verified_at or record.observed_at),
                 key=str(record.session_id),
             )
+
+    def _analyze_selected_access_context(self) -> None:
+        from vre.core.post_access import build_post_access_hypotheses
+
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        if self.selected_access_context_id is None:
+            self._set_notice("Select an Access Context record before running post-access analysis.")
+            return
+        table = self.query_one("#post-access-analysis-table", DataTable)
+        table.clear()
+        try:
+            contexts = self.access_context_loader(engagement_id)
+            assets = self.asset_loader(engagement_id)
+            relationships = self.relationship_loader(engagement_id)
+            hypotheses = build_post_access_hypotheses(
+                contexts,
+                assets,
+                relationships,
+                selected_session_id=self.selected_access_context_id,
+            )
+        except (OSError, RuntimeError, ValueError, KeyError) as exc:
+            self._set_notice(f"Post-access analysis failed: {exc}")
+            return
+        for index, item in enumerate(hypotheses):
+            table.add_row(
+                item["principal"],
+                item["asset"],
+                item["analysis"],
+                item["basis"],
+                item["status"],
+                key=f"{item['session_id']}:{index}",
+            )
+        self.query_one("#post-access-summary", Static).update(
+            f"{len(hypotheses)} review hypotheses. All are unverified; "
+            "no reachability, privilege escalation, or attack path is confirmed. "
+            "No commands or remote sessions were executed."
+        )
+        self._set_notice(
+            f"Post-access review generated {len(hypotheses)} hypotheses; "
+            "operator validation is required."
+        )
 
     def _create_access_context(self) -> None:
         from vre.core.access_context import AccessContextRecord
