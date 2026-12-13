@@ -2339,6 +2339,7 @@ def test_engagement_follow_up_plan_unifies_kubernetes_gap_and_preserves_task_gat
 def test_engagement_follow_up_plan_includes_post_access_core_candidates(
     monkeypatch,
 ) -> None:
+    from types import SimpleNamespace
     from uuid import uuid4
 
     from vre.core.access_context import AccessContextRecord
@@ -2358,6 +2359,7 @@ def test_engagement_follow_up_plan_includes_post_access_core_candidates(
     project_id = project.project_id
     host_id = str(uuid4())
     service_id = str(uuid4())
+    evidence_id = str(uuid4())
     context = AccessContextRecord(
         engagement_id=engagement_id,
         asset_id=host_id,
@@ -2367,6 +2369,7 @@ def test_engagement_follow_up_plan_includes_post_access_core_candidates(
         state="validated",
         source="operator_observation",
         actor="api-test",
+        evidence_record_ids=(evidence_id,),
     )
     host = AssetRecord(
         asset_id=host_id,
@@ -2389,6 +2392,25 @@ def test_engagement_follow_up_plan_includes_post_access_core_candidates(
         source_ref="test:nmap:host-service",
         confidence="unverified",
         evidence={"inference": False},
+    )
+    evidence = SimpleNamespace(
+        record_id=evidence_id,
+        engagement_id=engagement_id,
+        subject_kind="asset",
+        subject_id=host_id,
+        evidence_kind="validation",
+        outcome="validated",
+        task_id=str(uuid4()),
+        artifact_id=str(uuid4()),
+        artifact_sha256="e" * 64,
+        supersedes_id=None,
+    )
+    evidence_limits = []
+    monkeypatch.setattr(
+        "vre.api.app.list_engagement_evidence_records",
+        lambda _id, *, limit=500: (
+            evidence_limits.append(limit) or [evidence]
+        ),
     )
     monkeypatch.setattr("vre.api.app.list_access_contexts", lambda _id: [context])
     monkeypatch.setattr(
@@ -2416,12 +2438,29 @@ def test_engagement_follow_up_plan_includes_post_access_core_candidates(
         "internal.environment_review",
         "privilege_escalation.path_review",
     }
+    assert evidence_limits == [None]
+    assert {
+        item["operation_id"]: item["status"]
+        for item in plan["post_access_operation_candidates"]
+    } == {
+        "internal.environment_review": "ready_for_analysis",
+        "privilege_escalation.path_review": "needs_prerequisites",
+    }
     assert all(
-        item["status"] == "needs_prerequisites"
-        and item["automatic_task_creation"] is False
+        item["automatic_task_creation"] is False
         and item["automatic_execution"] is False
         for item in plan["post_access_operation_candidates"]
     )
+    environment_candidate = next(
+        item for item in plan["post_access_operation_candidates"]
+        if item["operation_id"] == "internal.environment_review"
+    )
+    session_evidence = next(
+        item for item in environment_candidate["verified_evidence"]
+        if item["key"] == "access.session_observations"
+    )
+    assert session_evidence["sources"][0]["record_id"] == evidence_id
+    assert session_evidence["sources"][0]["artifact_sha256"] == "e" * 64
     assert all(
         item["confidence"] == "unverified"
         for item in plan["post_access_hypotheses"]
