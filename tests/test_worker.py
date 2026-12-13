@@ -1752,3 +1752,17 @@ def test_worker_correlates_nmap_dnsx_and_httpx_through_shared_ip_asset(monkeypat
         ("resolves_to", "dnsx", "unverified"),
     }
     assert all(item.evidence["inference"] is False for item in relationships)
+
+    from vre.core.attack_graph import build_attack_graph_projection
+
+    projection = build_attack_graph_projection(
+        engagement.engagement_id,
+        assets=inventory,
+        relationships=relationships,
+        evidence_records=[],
+        claims=[],
+        evaluations=[],
+    )
+    assert projection.counts["nodes"] == len(inventory)
+    assert projection.counts["edges"] == 3
+    assert {edge.state for edge in projection.edges} == {"observed"}
