@@ -3,9 +3,9 @@ from __future__ import annotations
 import hashlib
 import json
 
-from vre.core.task_handoff import handoff_core_operation_plan
-
 import pytest
+
+from vre.core.task_handoff import handoff_core_operation_plan
 
 
 _EVIDENCE_CONTENT = b"validated session evidence"
