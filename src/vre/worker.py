@@ -9,11 +9,11 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from vre.core.scope import ScopeAction
 from vre.core.models import ResearchReport
-from vre.input.nuclei import parse_nuclei_json
+from vre.core.scope import ScopeAction
 from vre.core.tasks import TaskAction, TaskRecord, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
+from vre.input.nuclei import parse_nuclei_json
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,

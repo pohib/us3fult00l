@@ -65,7 +65,7 @@ class NucleiAdapter:
             try:
                 host = hostname.encode("idna").decode("ascii").lower().rstrip(".")
             except UnicodeError as exc:
-                raise ValueError("Nuclei target hostname is invalid.") from None from exc
+                raise ValueError("Nuclei target hostname is invalid.") from None
             labels = host.split(".")
             if (
                 not host or len(host) > 253
