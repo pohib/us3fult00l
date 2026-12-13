@@ -973,6 +973,7 @@ def test_task_artifact_api_lists_metadata_and_downloads_immutable_bytes() -> Non
     listed = client.get(f"/v1/tasks/{task['task_id']}/artifacts")
     assert listed.status_code == 200
     assert listed.json()["artifacts"][0]["sha256"] == artifact["sha256"]
+    assert listed.json()["artifacts"][0]["attempt"] == 0
     assert "content" not in listed.json()["artifacts"][0]
 
     downloaded = client.get(
