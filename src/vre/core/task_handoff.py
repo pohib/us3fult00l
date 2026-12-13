@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from vre.core.operations import list_core_operations
-from vre.storage import create_task
+from vre.storage import create_task, get_task_artifact
 
 
 def handoff_core_operation_plan(
@@ -264,3 +264,21 @@ def _validate_post_access_lineage(
             or str(source.get("subject_id") or "") != str(record.subject_id)
         ):
             raise ValueError("Post-access evidence lineage does not match current source records.")
+        artifact = get_task_artifact(str(record.task_id), str(record.artifact_id))
+        content = artifact.get("content") if isinstance(artifact, Mapping) else None
+        if (
+            artifact is None
+            or str(artifact.get("engagement_id") or "") != engagement_id
+            or str(artifact.get("task_id") or "") != str(record.task_id)
+            or str(artifact.get("artifact_id") or "") != str(record.artifact_id)
+            or not isinstance(content, (bytes, bytearray, memoryview))
+            or hashlib.sha256(bytes(content)).hexdigest() != str(record.artifact_sha256)
+            or artifact.get("sha256") != str(record.artifact_sha256)
+            or (
+                artifact.get("size_bytes") is not None
+                and int(artifact["size_bytes"]) != len(bytes(content))
+            )
+        ):
+            raise ValueError(
+                "Post-access source artifact is missing or failed SHA-256 integrity."
+            )
