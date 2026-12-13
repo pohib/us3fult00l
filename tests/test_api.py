@@ -1236,20 +1236,20 @@ def test_cwe_hypothesis_api_keeps_mapping_lifecycle_separate_from_finding() -> N
         input_data={"finding_ids": [finding.finding_id]},
         created_by="api-analyst",
     )
+    transition_task_record(task.task_id, TaskAction.OPERATOR_START, actor="api-analyst")
+    transition_task_record(task.task_id, TaskAction.DISPATCH, actor="api-worker")
     artifact = save_task_artifact(
         task.task_id, name="authorization-matrix.txt", media_type="text/plain",
-        content=b"role A denied; role B allowed", actor="api-analyst",
+        content=b"role A denied; role B allowed", actor="api-worker",
     )
     evidence_ref = f"task-artifact:{task.task_id}:{artifact['artifact_id']}"
     contradictory_artifact = save_task_artifact(
         task.task_id, name="counter-evidence.txt", media_type="text/plain",
-        content=b"Gateway policy may deny the observed request", actor="api-analyst",
+        content=b"Gateway policy may deny the observed request", actor="api-worker",
     )
     contradictory_ref = (
         f"task-artifact:{task.task_id}:{contradictory_artifact['artifact_id']}"
     )
-    transition_task_record(task.task_id, TaskAction.OPERATOR_START, actor="api-analyst")
-    transition_task_record(task.task_id, TaskAction.DISPATCH, actor="api-worker")
     transition_task_record(
         task.task_id, TaskAction.COMPLETE, actor="api-worker",
         result={"evidence_capture": "completed"},
