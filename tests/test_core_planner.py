@@ -573,7 +573,12 @@ def test_post_access_session_prerequisite_requires_linked_validated_artifact_evi
         }
         for candidate in candidates
     )
-    assert all(candidate["status"] == "needs_prerequisites" for candidate in candidates)
+    assert {
+        item["operation_id"]: item["status"] for item in candidates
+    } == {
+        "internal.environment_review": "ready_for_analysis",
+        "privilege_escalation.path_review": "needs_prerequisites",
+    }
     assert all(candidate["automatic_execution"] is False for candidate in candidates)
     for candidate in candidates:
         resolved = next(
