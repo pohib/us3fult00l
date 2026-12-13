@@ -2253,3 +2253,24 @@ def test_finding_details_show_only_exact_network_service_asset_matches() -> None
     assert any("tcp://192.0.2.10:8443" in line for line in output)
     assert not any("tcp://192.0.2.10:443" in line for line in output)
 
+
+def test_workspace_attack_graph_shows_evidence_context_without_claiming_edges():
+    from vre.storage import create_asset_observation, create_project
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    # Keep the inventory empty: the workspace must still render a useful,
+    # explicit empty state for an engagement with no graph evidence.
+    output: list[str] = []
+    answers = iter(["19", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    assert any("Attack Graph — evidence-derived Engagement projection" in line for line in output)
+    assert any("No Engagement assets." in line for line in output)
+    assert any("No asset-to-asset relationships." in line for line in output)
+    assert any("No persisted Finding-to-service links." in line for line in output)
+    assert any("No operator-authored path claims." in line for line in output)
+    assert any("do not prove reachability or exploitation" in line for line in output)
+
