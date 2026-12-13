@@ -2167,7 +2167,7 @@ def test_tool_catalog_checks_local_adapter_availability(monkeypatch) -> None:
         for line in output
     )
 
-def test_assets_workspace_compares_dnsx_and_httpx_resolution_without_promoting_discrepancy() -> None:
+def test_assets_workspace_reports_dns_httpx_discrepancy_as_review_evidence() -> None:
     from datetime import UTC, datetime
 
     from vre.storage import add_asset_observation
