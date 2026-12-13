@@ -353,6 +353,13 @@ def test_attack_graph_finding_service_context_is_available_to_planner_without_ed
         engagement={"engagement_id": "engagement-1"},
         gaps=[],
         recommendations=[],
+        cwe_correlations=[{
+            "cwe_id": "CWE-89",
+            "asset_key": "192.0.2.10:8443/",
+            "finding_ids": ["finding-1"],
+            "sources": ["nuclei"],
+            "independent_source_count": 1,
+        }],
         attack_graph={
             "nodes": [{
                 "asset_id": "service-1",
@@ -389,4 +396,6 @@ def test_attack_graph_finding_service_context_is_available_to_planner_without_ed
     assert link["confidence"] == "unverified"
     assert link["is_attack_path_edge"] is False
     assert link["confirmation_status"] == "not_confirmed"
+    cwe_action = plan["cwe_follow_up_actions"][0]
+    assert cwe_action["finding_service_context"] == [link]
 
