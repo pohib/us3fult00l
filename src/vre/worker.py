@@ -39,8 +39,11 @@ from vre.tools.scope_gate import PersistentScopeExecutionGate
 from vre.tools.subfinder_execution import SubfinderExecutionService
 
 
-def save_task_artifact(task_id: str, **kwargs: Any) -> dict[str, object]:
-    """Persist worker output only while this worker owns a live task lease."""
+def save_task_artifact(
+    task_id: str, *, expected_attempt: int, **kwargs: Any
+) -> dict[str, object]:
+    """Persist output only for the exact attempt that owns the active lease."""
+    kwargs["expected_attempt"] = expected_attempt
     kwargs["require_active_lease"] = True
     return _save_task_artifact(task_id, **kwargs)
 
@@ -149,7 +152,9 @@ class TaskWorker:
     async def _execute_claimed(self, task: TaskRecord) -> None:
         """Run one claimed task while renewing its lease and watching cancellation."""
         execution = asyncio.create_task(self._execute_supported_task(task))
-        monitor = asyncio.create_task(self._monitor_lease(task.task_id, execution))
+        monitor = asyncio.create_task(
+            self._monitor_lease(task.task_id, task.attempt, execution)
+        )
         try:
             done, _ = await asyncio.wait(
                 {execution, monitor}, return_when=asyncio.FIRST_COMPLETED
@@ -164,6 +169,7 @@ class TaskWorker:
                         TaskAction.CONFIRM_CANCEL,
                         actor=self.config.worker_id,
                         worker_id=self.config.worker_id,
+                        expected_attempt=task.attempt,
                     )
                     return
                 if monitor_result == "lease_lost":
@@ -179,6 +185,7 @@ class TaskWorker:
                     TaskAction.CONFIRM_CANCEL,
                     actor=self.config.worker_id,
                     worker_id=self.config.worker_id,
+                        expected_attempt=task.attempt,
                 )
                 return
             await asyncio.to_thread(
@@ -187,6 +194,7 @@ class TaskWorker:
                 TaskAction.COMPLETE,
                 actor=self.config.worker_id,
                 worker_id=self.config.worker_id,
+                        expected_attempt=task.attempt,
                 result=result,
             )
         except asyncio.CancelledError:
@@ -204,6 +212,7 @@ class TaskWorker:
                     TaskAction.BLOCK,
                     actor=self.config.worker_id,
                     worker_id=self.config.worker_id,
+                        expected_attempt=task.attempt,
                     error=f"Execution-time policy denied launch: {exc}"[:4000],
                 )
             except ValueError:
@@ -219,6 +228,7 @@ class TaskWorker:
                     TaskAction.FAIL,
                     actor=self.config.worker_id,
                     worker_id=self.config.worker_id,
+                        expected_attempt=task.attempt,
                     error=f"{type(exc).__name__}: {exc}"[:4000],
                 )
             except ValueError:
@@ -231,7 +241,8 @@ class TaskWorker:
                 await asyncio.gather(monitor, return_exceptions=True)
 
     async def _monitor_lease(
-        self, task_id: str, execution: asyncio.Task[dict[str, Any]]
+        self, task_id: str, expected_attempt: int,
+        execution: asyncio.Task[dict[str, Any]]
     ) -> str:
         """Renew the lease and propagate persisted cancellation to the subprocess."""
         loop = asyncio.get_running_loop()
@@ -240,7 +251,11 @@ class TaskWorker:
         while not execution.done():
             await asyncio.sleep(poll_interval)
             current = await asyncio.to_thread(get_task, task_id)
-            if current is None or current.worker_id != self.config.worker_id:
+            if (
+                current is None
+                or current.worker_id != self.config.worker_id
+                or current.attempt != expected_attempt
+            ):
                 execution.cancel()
                 return "lease_lost"
             if current.status is TaskStatus.CANCELLATION_REQUESTED:
@@ -255,6 +270,7 @@ class TaskWorker:
                         heartbeat_task_lease,
                         task_id,
                         worker_id=self.config.worker_id,
+                        expected_attempt=expected_attempt,
                         lease_seconds=self.config.lease_seconds,
                     )
                 except ValueError:
@@ -292,7 +308,8 @@ class TaskWorker:
         )
         await asyncio.to_thread(
             save_task_artifact,
-            task.task_id,
+                task.task_id,
+                expected_attempt=task.attempt,
             name=artifact_name,
             media_type="application/x-ndjson",
             content=result.process.stdout,
@@ -301,7 +318,8 @@ class TaskWorker:
         if result.process.stderr:
             await asyncio.to_thread(
                 save_task_artifact,
-                task.task_id,
+                    task.task_id,
+                    expected_attempt=task.attempt,
                 name=f"subfinder-{task.task_id}-attempt-{task.attempt}.stderr.txt",
                 media_type="text/plain; charset=utf-8",
                 content=result.process.stderr,
@@ -368,7 +386,8 @@ class TaskWorker:
         artifact_name = f"httpx-{task.task_id}-attempt-{task.attempt}.jsonl"
         await asyncio.to_thread(
             save_task_artifact,
-            task.task_id,
+                task.task_id,
+                expected_attempt=task.attempt,
             name=artifact_name,
             media_type="application/x-ndjson",
             content=result.process.stdout,
@@ -377,7 +396,8 @@ class TaskWorker:
         if result.process.stderr:
             await asyncio.to_thread(
                 save_task_artifact,
-                task.task_id,
+                    task.task_id,
+                    expected_attempt=task.attempt,
                 name=f"httpx-{task.task_id}-attempt-{task.attempt}.stderr.txt",
                 media_type="text/plain; charset=utf-8",
                 content=result.process.stderr,
@@ -405,7 +425,8 @@ class TaskWorker:
             ).encode("utf-8")
             await asyncio.to_thread(
                 save_task_artifact,
-                task.task_id,
+                    task.task_id,
+                    expected_attempt=task.attempt,
                 name=f"httpx-{task.task_id}-attempt-{task.attempt}.resolution.json",
                 media_type="application/json",
                 content=resolution_artifact,
@@ -430,7 +451,8 @@ class TaskWorker:
         ).encode("utf-8")
         await asyncio.to_thread(
             save_task_artifact,
-            task.task_id,
+                task.task_id,
+                expected_attempt=task.attempt,
             name=f"httpx-{task.task_id}-attempt-{task.attempt}.normalized.json",
             media_type="application/json",
             content=normalized,
@@ -554,13 +576,17 @@ class TaskWorker:
         )
         artifact = f"dnsx-{task.task_id}-attempt-{task.attempt}.jsonl"
         await asyncio.to_thread(
-            save_task_artifact, task.task_id, name=artifact,
+            save_task_artifact,
+                task.task_id,
+                expected_attempt=task.attempt, name=artifact,
             media_type="application/x-ndjson", content=result.process.stdout,
             actor=self.config.worker_id,
         )
         if result.process.stderr:
             await asyncio.to_thread(
-                save_task_artifact, task.task_id,
+                save_task_artifact,
+                    task.task_id,
+                    expected_attempt=task.attempt,
                 name=f"dnsx-{task.task_id}-attempt-{task.attempt}.stderr.txt",
                 media_type="text/plain; charset=utf-8", content=result.process.stderr,
                 actor=self.config.worker_id,
@@ -570,7 +596,9 @@ class TaskWorker:
             ensure_ascii=False, sort_keys=True, separators=(",", ":"),
         ).encode("utf-8")
         await asyncio.to_thread(
-            save_task_artifact, task.task_id,
+            save_task_artifact,
+                task.task_id,
+                expected_attempt=task.attempt,
             name=f"dnsx-{task.task_id}-attempt-{task.attempt}.normalized.json",
             media_type="application/json", content=normalized,
             actor=self.config.worker_id,
@@ -701,7 +729,8 @@ class TaskWorker:
         artifact = f"nuclei-{task.task_id}-attempt-{task.attempt}.jsonl"
         await asyncio.to_thread(
             save_task_artifact,
-            task.task_id,
+                task.task_id,
+                expected_attempt=task.attempt,
             name=artifact,
             media_type="application/x-ndjson",
             content=result.process.stdout,
@@ -710,7 +739,8 @@ class TaskWorker:
         if result.process.stderr:
             await asyncio.to_thread(
                 save_task_artifact,
-                task.task_id,
+                    task.task_id,
+                    expected_attempt=task.attempt,
                 name=f"nuclei-{task.task_id}-attempt-{task.attempt}.stderr.txt",
                 media_type="text/plain; charset=utf-8",
                 content=result.process.stderr,
@@ -728,7 +758,10 @@ class TaskWorker:
             raise WorkerExecutionError(
                 f"Nuclei output was retained, but JSONL parsing failed: {exc}"
             ) from exc
-        await asyncio.to_thread(save_task_artifact, task.task_id,
+        await asyncio.to_thread(
+            save_task_artifact,
+            task.task_id,
+            expected_attempt=task.attempt,
             name=f"nuclei-{task.task_id}-attempt-{task.attempt}.normalized.json",
             media_type="application/json", content=parsed.model_dump_json(indent=2).encode("utf-8"),
             actor=self.config.worker_id)
@@ -738,7 +771,10 @@ class TaskWorker:
             findings=parsed.findings, warnings=[*parsed.warnings,
             "Nuclei template matches are scanner observations; exploitation is not confirmed."])
         report_id = await asyncio.to_thread(save_report, report)
-        await asyncio.to_thread(save_task_artifact, task.task_id,
+        await asyncio.to_thread(
+            save_task_artifact,
+            task.task_id,
+            expected_attempt=task.attempt,
             name=f"aptt-report-{task.task_id}-attempt-{task.attempt}.json",
             media_type="application/json", content=report.model_dump_json(indent=2).encode("utf-8"),
             actor=self.config.worker_id)
@@ -968,7 +1004,8 @@ class TaskWorker:
             ).encode("utf-8")
             await asyncio.to_thread(
                 save_task_artifact,
-                task.task_id,
+                    task.task_id,
+                    expected_attempt=task.attempt,
                 name=f"nmap-{task.task_id}-attempt-{task.attempt}.resolution.json",
                 media_type="application/json",
                 content=resolution_artifact,
@@ -976,7 +1013,8 @@ class TaskWorker:
             )
         await asyncio.to_thread(
             save_task_artifact,
-            task.task_id,
+                task.task_id,
+                expected_attempt=task.attempt,
             name=f"nmap-{task.task_id}-attempt-{task.attempt}.xml",
             media_type="application/xml",
             content=process.stdout,
@@ -985,7 +1023,8 @@ class TaskWorker:
         if process.stderr:
             await asyncio.to_thread(
                 save_task_artifact,
-                task.task_id,
+                    task.task_id,
+                    expected_attempt=task.attempt,
                 name=f"nmap-{task.task_id}-attempt-{task.attempt}.stderr.txt",
                 media_type="text/plain; charset=utf-8",
                 content=process.stderr,
@@ -995,7 +1034,8 @@ class TaskWorker:
             normalized = result.parsed.model_dump_json(indent=2).encode("utf-8")
             await asyncio.to_thread(
                 save_task_artifact,
-                task.task_id,
+                    task.task_id,
+                    expected_attempt=task.attempt,
                 name=f"nmap-{task.task_id}-attempt-{task.attempt}.normalized.json",
                 media_type="application/json",
                 content=normalized,
@@ -1046,7 +1086,8 @@ class TaskWorker:
                     detection_process = service_detection.process
                     await asyncio.to_thread(
                         save_task_artifact,
-                        task.task_id,
+                            task.task_id,
+                            expected_attempt=task.attempt,
                         name=(
                             f"nmap-service-detection-{task.task_id}-"
                             f"attempt-{task.attempt}.xml"
@@ -1058,7 +1099,8 @@ class TaskWorker:
                     if detection_process.stderr:
                         await asyncio.to_thread(
                             save_task_artifact,
-                            task.task_id,
+                                task.task_id,
+                                expected_attempt=task.attempt,
                             name=(
                                 f"nmap-service-detection-{task.task_id}-"
                                 f"attempt-{task.attempt}.stderr.txt"
@@ -1073,7 +1115,8 @@ class TaskWorker:
                         )
                         await asyncio.to_thread(
                             save_task_artifact,
-                            task.task_id,
+                                task.task_id,
+                                expected_attempt=task.attempt,
                             name=(
                                 f"nmap-service-detection-{task.task_id}-"
                                 f"attempt-{task.attempt}.normalized.json"
@@ -1214,7 +1257,8 @@ class TaskWorker:
         report_id = await asyncio.to_thread(save_report, report)
         await asyncio.to_thread(
             save_task_artifact,
-            task.task_id,
+                task.task_id,
+                expected_attempt=task.attempt,
             name=f"aptt-report-{task.task_id}-attempt-{task.attempt}.json",
             media_type="application/json",
             content=report.model_dump_json(indent=2).encode("utf-8"),
