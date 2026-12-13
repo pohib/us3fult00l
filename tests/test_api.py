@@ -2336,7 +2336,9 @@ def test_engagement_follow_up_plan_unifies_kubernetes_gap_and_preserves_task_gat
     assert action["confirmation_status"] == "not_confirmed"
 
 
-def test_engagement_follow_up_plan_includes_post_access_core_candidates(monkeypatch) -> None:
+def test_engagement_follow_up_plan_includes_post_access_core_candidates(
+    monkeypatch,
+) -> None:
     from uuid import uuid4
 
     from vre.core.access_context import AccessContextRecord
@@ -2408,7 +2410,9 @@ def test_engagement_follow_up_plan_includes_post_access_core_candidates(monkeypa
     plan = response.json()
     assert plan["summary"]["post_access_hypothesis_count"] == 2
     assert plan["summary"]["post_access_operation_candidate_count"] == 2
-    assert {item["operation_id"] for item in plan["post_access_operation_candidates"]} == {
+    assert {
+        item["operation_id"] for item in plan["post_access_operation_candidates"]
+    } == {
         "internal.environment_review",
         "privilege_escalation.path_review",
     }
