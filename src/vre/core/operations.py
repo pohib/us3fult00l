@@ -52,25 +52,6 @@ class CoreOperation:
 
 _OPERATIONS: tuple[CoreOperation, ...] = (
     CoreOperation(
-        operation_id="network.subdomain_enumeration",
-        title="Passive subdomain enumeration",
-        domain="network",
-        phase="external_reconnaissance",
-        entry_points=("domain", "hostname"),
-        prerequisites=(
-            OperationPrerequisite(
-                "input", "domain", "One explicit root DNS domain.",
-                asset_types=("domain", "hostname"),
-            ),
-        ),
-        expected_evidence=("network.subdomains",),
-        action_category=ScopeAction.PASSIVE_COLLECTION,
-        summary=(
-            "Collect passive subdomain observations with Subfinder; results remain "
-            "unverified until independently resolved or validated."
-        ),
-    ),
-    CoreOperation(
         operation_id="network.service_inventory",
         title="Network service inventory",
         domain="network",
@@ -87,6 +68,25 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         summary=(
             "Prepare a bounded Nmap service inventory; the Worker handoff requires "
             "an active-scanning impact profile and fresh Scope authorization."
+        ),
+    ),
+    CoreOperation(
+        operation_id="network.subdomain_enumeration",
+        title="Passive subdomain enumeration",
+        domain="network",
+        phase="external_reconnaissance",
+        entry_points=("domain", "hostname"),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "domain", "One explicit root DNS domain.",
+                asset_types=("domain", "hostname"),
+            ),
+        ),
+        expected_evidence=("network.subdomains",),
+        action_category=ScopeAction.PASSIVE_COLLECTION,
+        summary=(
+            "Collect passive subdomain observations with Subfinder; results remain "
+            "unverified until independently resolved or validated."
         ),
     ),
     CoreOperation(
