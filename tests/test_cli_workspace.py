@@ -2615,6 +2615,75 @@ def test_core_plan_task_handoff_rejects_unimplemented_operations() -> None:
         )
 
 
+def test_task_manager_hands_off_ready_web_core_plan_to_nuclei() -> None:
+    from vre.core.operations import build_operation_plan
+    from vre.storage import (
+        create_task_from_core_operation_plan,
+        get_task,
+        list_scope_decisions,
+        list_tasks,
+        save_core_operation_plan,
+    )
+
+    engagement = _workspace_with_active_engagement(
+        impact="active", scope_mode="unscoped"
+    )
+    operation_plan = build_operation_plan(
+        engagement=engagement.model_dump(mode="json"),
+        operation_id="web.vulnerability_scan",
+        entry_point="web_url",
+        inputs={"base_url": "https://App.Example.test/path"},
+    )
+    assert operation_plan["status"] == "ready_for_analysis"
+    assert operation_plan["execution_gate"]["action_category"] == "active_scanning"
+    saved = save_core_operation_plan(
+        engagement.engagement_id,
+        request={"operator_inputs": {"base_url": "https://App.Example.test/path"}},
+        plan=operation_plan,
+        created_by="planner@example.test",
+    )
+
+    output: list[str] = []
+    answers = iter([
+        "6", "8", "1", "operator@example.test", "2", "1",
+        "CREATE TASK", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    tasks = list_tasks(engagement.engagement_id)
+    assert len(tasks) == 1
+    task = get_task(tasks[0].task_id)
+    assert task is not None
+    assert task.tool_id == "nuclei"
+    assert task.task_type == "web_vulnerability_scan"
+    assert task.target == "https://app.example.test/path"
+    assert task.action == "active_scanning"
+    assert task.status.value == "awaiting_operator"
+    assert task.input["aptt_core_operation"] == {
+        "plan_id": saved["plan_id"],
+        "plan_sha256": saved["plan_sha256"],
+        "operation_id": "web.vulnerability_scan",
+        "entry_point": "web_url",
+    }
+    duplicate = create_task_from_core_operation_plan(
+        engagement.engagement_id,
+        saved["plan_id"],
+        created_by="operator@example.test",
+        third_party=False,
+        approval_required=False,
+    )
+    assert duplicate.task_id == task.task_id
+    decisions = list_scope_decisions(engagement.engagement_id)
+    assert len(decisions) == 1
+    assert decisions[0]["decision"].allowed is True
+    assert any(
+        "Worker adapter: nuclei · status: awaiting_operator" in line for line in output
+    )
+    assert any("not executed automatically" in line for line in output)
+
+
 def test_task_manager_hands_off_ready_dns_core_plan_to_dnsx() -> None:
     from vre.core.operations import build_operation_plan
     from vre.storage import (
