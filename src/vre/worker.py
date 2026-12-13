@@ -1265,7 +1265,12 @@ class TaskWorker:
             protocol = service.protocol.lower()
             if protocol not in {"tcp", "udp", "sctp"}:
                 continue
-            endpoint = f"{protocol}://{host_identity[0]}:{service.port}"
+            endpoint_host = (
+                f"[{host_identity[0]}]"
+                if ":" in host_identity[0]
+                else host_identity[0]
+            )
+            endpoint = f"{protocol}://{endpoint_host}:{service.port}"
             service_key = ("application", endpoint)
             service_asset_id = inventory_asset_ids.get(service_key)
             if service_asset_id is None:
