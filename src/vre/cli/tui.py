@@ -4928,6 +4928,13 @@ class OperatorWorkspaceApp(App[None]):
                 for item in matching_tools
             )
         )
+        self.query_one("#tools-nuclei-prepare", Button).disabled = (
+            self.selected_tool_id != "nuclei"
+            or not any(
+                item.tool_id == "nuclei" and item.execution_adapter
+                for item in matching_tools
+            )
+        )
 
     async def _probe_tool_adapter_status(self) -> None:
         """Probe installed versions only for adapters implemented by APTT."""
