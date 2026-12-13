@@ -1968,6 +1968,7 @@ class OperatorWorkspaceApp(App[None]):
             access_context_events_loader or list_access_context_events
         )
         self.selected_access_context_id: str | None = None
+        self._post_access_operation_candidates_by_id: dict[str, dict[str, object]] = {}
         self._attack_graph_projection = None
         self._attack_graph_edges_by_id: dict[str, Any] = {}
         self._attack_graph_paths_by_id: dict[str, Any] = {}
@@ -2974,7 +2975,7 @@ class OperatorWorkspaceApp(App[None]):
                         ),
                         id="post-access-operations-intro",
                     )
-                    yield DataTable(id="post-access-operation-table")
+                    yield DataTable(id="post-access-operation-table", cursor_type="row")
                     with Vertical(id="access-context-form", classes="editor hidden"):
                         yield Input(
                             placeholder=self._tr("Principal / account"),
@@ -4177,6 +4178,35 @@ class OperatorWorkspaceApp(App[None]):
             self._select_engagement(str(event.row_key.value))
         elif event.data_table.id == "asset-table":
             self._select_asset(str(event.row_key.value))
+        elif event.data_table.id == "post-access-operation-table":
+            candidate = self._post_access_operation_candidates_by_id.get(
+                str(event.row_key.value)
+            )
+            if candidate is not None:
+                operation_id = str(candidate["operation_id"])
+                self.query_one("#planner-operation", Select).value = operation_id
+                self._configure_planner_operation()
+                operation = next(
+                    (
+                        item for item in self.operation_loader()
+                        if item["operation_id"] == operation_id
+                    ),
+                    None,
+                )
+                requirements = [
+                    item for item in (operation or {}).get("prerequisites", [])
+                    if item.get("kind") == "input"
+                ]
+                for index, requirement in enumerate(requirements[:4]):
+                    if requirement["key"] == "session_ref":
+                        self.query_one(
+                            f"#planner-input-{index}", Input
+                        ).value = str(candidate["session_id"])
+                self.action_show_planner()
+                self._set_notice(
+                    "Core Planner opened with the selected Access Context reference. "
+                    "Review missing evidence before saving any plan."
+                )
         elif event.data_table.id == "access-context-table":
             self.selected_access_context_id = str(event.row_key.value)
             self._show_access_context_history(self.selected_access_context_id)
@@ -8823,6 +8853,7 @@ class OperatorWorkspaceApp(App[None]):
         table.clear()
         operation_table = self.query_one("#post-access-operation-table", DataTable)
         operation_table.clear()
+        self._post_access_operation_candidates_by_id.clear()
         try:
             contexts = self.access_context_loader(engagement_id)
             assets = self.asset_loader(engagement_id)
@@ -8855,13 +8886,15 @@ class OperatorWorkspaceApp(App[None]):
                 str(item["key"])
                 for item in candidate["missing_prerequisites"]
             ) or "—"
+            row_key = f"{candidate['session_id']}:{candidate['operation_id']}"
+            self._post_access_operation_candidates_by_id[row_key] = candidate
             operation_table.add_row(
                 str(candidate["session_id"])[:8],
                 str(candidate["operation_id"]),
                 str(candidate["phase"]),
                 str(candidate["status"]),
                 missing,
-                key=f"{candidate['session_id']}:{candidate['operation_id']}",
+                key=row_key,
             )
         self.query_one("#post-access-summary", Static).update(
             f"{len(hypotheses)} review hypotheses · "
