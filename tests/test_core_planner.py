@@ -399,3 +399,113 @@ def test_attack_graph_finding_service_context_is_available_to_planner_without_ed
     cwe_action = plan["cwe_follow_up_actions"][0]
     assert cwe_action["finding_service_context"] == [link]
 
+
+
+def test_post_access_contexts_produce_prerequisite_gated_core_candidates():
+    from uuid import uuid4
+
+    from vre.core.access_context import AccessContextRecord
+    from vre.core.assets import AssetRecord, AssetRelationshipRecord
+
+    engagement_id = str(uuid4())
+    project_id = str(uuid4())
+    host_id = str(uuid4())
+    service_id = str(uuid4())
+    context = AccessContextRecord(
+        engagement_id=engagement_id,
+        asset_id=host_id,
+        principal="operator-user",
+        method="ssh",
+        privilege="user",
+        state="validated",
+        source="operator_observation",
+        actor="tester",
+    )
+    host = AssetRecord(
+        asset_id=host_id,
+        project_id=project_id,
+        asset_type="host",
+        canonical_value="host.internal",
+    )
+    service = AssetRecord(
+        asset_id=service_id,
+        project_id=project_id,
+        asset_type="network_service",
+        canonical_value="tcp://192.0.2.10:8443",
+    )
+    relationship = AssetRelationshipRecord(
+        engagement_id=engagement_id,
+        source_asset_id=host_id,
+        target_asset_id=service_id,
+        relationship_type="hosts_service",
+        source="nmap",
+        confidence="unverified",
+        evidence={"inference": False},
+    )
+
+    plan = build_engagement_follow_up_plan(
+        engagement={
+            "engagement_id": engagement_id,
+            "assessment_profile": "hybrid",
+            "execution_impact_profile": "passive",
+        },
+        gaps=[],
+        recommendations=[],
+        post_access_contexts=[context],
+        post_access_assets=[{"asset": host}, {"asset": service}],
+        post_access_relationships=[relationship],
+    )
+
+    assert plan["summary"]["post_access_hypothesis_count"] == 2
+    candidates = plan["post_access_operation_candidates"]
+    assert {item["operation_id"] for item in candidates} == {
+        "internal.environment_review",
+        "privilege_escalation.path_review",
+    }
+    assert all(item["status"] == "needs_prerequisites" for item in candidates)
+    assert all(item["automatic_task_creation"] is False for item in candidates)
+    assert all(item["automatic_execution"] is False for item in candidates)
+    privilege = next(
+        item for item in candidates
+        if item["operation_id"] == "privilege_escalation.path_review"
+    )
+    assert "internal.host_inventory" in {
+        item["key"] for item in privilege["missing_prerequisites"]
+    }
+    assert all(item["confidence"] == "unverified"
+               for item in plan["post_access_hypotheses"])
+
+
+def test_post_access_planner_excludes_expired_contexts_and_unlinked_assets():
+    from uuid import uuid4
+
+    from vre.core.access_context import AccessContextRecord
+
+    engagement_id = str(uuid4())
+    expired = AccessContextRecord(
+        engagement_id=engagement_id,
+        principal="old-user",
+        method="ssh",
+        privilege="user",
+        state="expired",
+        source="operator_observation",
+        actor="tester",
+    )
+    unlinked = AccessContextRecord(
+        engagement_id=engagement_id,
+        principal="service-user",
+        method="ssh",
+        privilege="service",
+        source="operator_observation",
+        actor="tester",
+    )
+    plan = build_engagement_follow_up_plan(
+        engagement={"engagement_id": engagement_id, "assessment_profile": "hybrid"},
+        gaps=[],
+        recommendations=[],
+        post_access_contexts=[expired, unlinked],
+    )
+
+    assert plan["summary"]["post_access_hypothesis_count"] == 1
+    assert plan["post_access_hypotheses"][0]["analysis"] == "asset_linkage_gap"
+    assert plan["post_access_operation_candidates"] == []
