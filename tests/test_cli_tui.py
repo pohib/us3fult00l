@@ -4501,10 +4501,11 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
             app._analyze_selected_access_context()
             await pilot.pause()
             assert app.query_one("#post-access-analysis-table", DataTable).row_count == 1
-            assert "unverified" in app.query_one("#post-access-summary", Static).renderable
-            assert "No commands or remote sessions were executed" in str(
-                app.query_one("#post-access-summary", Static).renderable
+            post_access_summary = str(
+                app.query_one("#post-access-summary", Static).render()
             )
+            assert "unverified" in post_access_summary
+            assert "No commands or remote sessions were executed" in post_access_summary
 
             app.selected_access_context_id = str(records[0].session_id)
             app._transition_selected_access_context()
