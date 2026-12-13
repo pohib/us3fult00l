@@ -1041,11 +1041,13 @@ def run_interactive_workspace(
                 write(f"\n{domain}: {status}")
                 write(
                     f"  DNSx: {', '.join(sorted(dns_addresses))} · "
-                    f"{dns_latest['observed_at']} · {dns_latest['source_ref'] or 'artifact unavailable'}"
+                    f"{dns_latest['observed_at']} · "
+                    f"{dns_latest['source_ref'] or 'artifact unavailable'}"
                 )
                 write(
                     f"  HTTPX: {http_address} · "
-                    f"{http_latest['observed_at']} · {http_latest['source_ref'] or 'artifact unavailable'}"
+                    f"{http_latest['observed_at']} · "
+                    f"{http_latest['source_ref'] or 'artifact unavailable'}"
                 )
                 write(
                     "  Review only: this comparison is inventory evidence, not a vulnerability "
