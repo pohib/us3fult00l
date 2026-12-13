@@ -1401,15 +1401,15 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
         action=ScopeAction.PASSIVE_COLLECTION, tool_id="test-fixture",
         idempotency_key="unlinked-cwe-evidence", created_by="test-analyst",
     )
-    unlinked_artifact = save_task_artifact(
-        unlinked_task.task_id, name="unlinked.txt", media_type="text/plain",
-        content=b"same-host but no Finding association", actor="test-analyst",
-    )
     transition_task_record(
         unlinked_task.task_id, TaskAction.OPERATOR_START, actor="test-analyst"
     )
     transition_task_record(
         unlinked_task.task_id, TaskAction.DISPATCH, actor="test-worker"
+    )
+    unlinked_artifact = save_task_artifact(
+        unlinked_task.task_id, name="unlinked.txt", media_type="text/plain",
+        content=b"same-host but no Finding association", actor="test-analyst",
     )
     transition_task_record(
         unlinked_task.task_id, TaskAction.COMPLETE, actor="test-worker",
@@ -1435,15 +1435,15 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
         input_data={"finding_ids": [unrelated_finding_record.finding_id]},
         created_by="test-analyst",
     )
-    wrong_finding_artifact = save_task_artifact(
-        wrong_finding_task.task_id, name="other-finding.txt", media_type="text/plain",
-        content=b"same host but different Finding association", actor="test-analyst",
-    )
     transition_task_record(
         wrong_finding_task.task_id, TaskAction.OPERATOR_START, actor="test-analyst"
     )
     transition_task_record(
         wrong_finding_task.task_id, TaskAction.DISPATCH, actor="test-worker"
+    )
+    wrong_finding_artifact = save_task_artifact(
+        wrong_finding_task.task_id, name="other-finding.txt", media_type="text/plain",
+        content=b"same host but different Finding association", actor="test-analyst",
     )
     transition_task_record(
         wrong_finding_task.task_id, TaskAction.COMPLETE, actor="test-worker",
@@ -1469,15 +1469,15 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
         input_data={"finding_ids": [finding_record.finding_id]},
         created_by="test-analyst",
     )
-    wrong_asset_artifact = save_task_artifact(
-        wrong_asset_task.task_id, name="other-host.txt", media_type="text/plain",
-        content=b"evidence from a different host", actor="test-analyst",
-    )
     transition_task_record(
         wrong_asset_task.task_id, TaskAction.OPERATOR_START, actor="test-analyst"
     )
     transition_task_record(
         wrong_asset_task.task_id, TaskAction.DISPATCH, actor="test-worker"
+    )
+    wrong_asset_artifact = save_task_artifact(
+        wrong_asset_task.task_id, name="other-host.txt", media_type="text/plain",
+        content=b"evidence from a different host", actor="test-analyst",
     )
     transition_task_record(
         wrong_asset_task.task_id, TaskAction.COMPLETE, actor="test-worker",
