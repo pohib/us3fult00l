@@ -1168,10 +1168,175 @@ class TaskWorker:
             content=report.model_dump_json(indent=2).encode("utf-8"),
             actor=self.config.worker_id,
         )
+        # Persist Nmap hosts and open service endpoints into the shared
+        # Engagement inventory. IP identities are shared with DNSx/HTTPX;
+        # service edges retain scanner provenance and remain unverified.
+        nmap_artifact = f"nmap-{task.task_id}-attempt-{task.attempt}.xml"
+        inventory_asset_ids: dict[tuple[str, str], str] = {}
+        inventory_relationships: set[tuple[str, str, str]] = set()
+
+        async def ensure_ip_asset(
+            raw_address: str, *, details: dict[str, object]
+        ) -> tuple[str, str] | None:
+            try:
+                normalized_address = ipaddress.ip_address(raw_address).compressed
+            except ValueError:
+                return None
+            key = ("ip_address", normalized_address)
+            asset_id = inventory_asset_ids.get(key)
+            if asset_id is None:
+                asset, _ = await asyncio.to_thread(
+                    add_asset_observation,
+                    task.engagement_id,
+                    "ip_address",
+                    normalized_address,
+                    display_name=normalized_address,
+                    source="nmap",
+                    source_ref=nmap_artifact,
+                    confidence="unverified",
+                    details={
+                        **details,
+                        "task_id": task.task_id,
+                        "tool_version": result.tool_version,
+                    },
+                    created_by=self.config.worker_id,
+                )
+                asset_id = asset.asset_id
+                inventory_asset_ids[key] = asset_id
+            return normalized_address, asset_id
+
+        for host in result.parsed.hosts:
+            host_identity = await ensure_ip_asset(
+                host.address,
+                details={
+                    "observation": "nmap_host",
+                    "status": host.status,
+                    "hostname": host.hostname,
+                    "mac_vendor": host.mac_vendor,
+                    "os_matches": list(host.os_matches),
+                },
+            )
+            if host_identity is None or not host.hostname:
+                continue
+            try:
+                hostname_asset, _ = await asyncio.to_thread(
+                    add_asset_observation,
+                    task.engagement_id,
+                    "hostname",
+                    host.hostname,
+                    display_name=host.hostname,
+                    source="nmap",
+                    source_ref=nmap_artifact,
+                    confidence="unverified",
+                    details={
+                        "observation": "nmap_reverse_dns_name",
+                        "address": host_identity[0],
+                        "task_id": task.task_id,
+                        "tool_version": result.tool_version,
+                    },
+                    created_by=self.config.worker_id,
+                )
+            except (UnicodeError, ValueError):
+                # A malformed reverse-DNS label must not discard the scan report.
+                continue
+            inventory_asset_ids[("hostname", hostname_asset.canonical_value)] = (
+                hostname_asset.asset_id
+            )
+
+        service_assets_created = 0
+        for service in result.parsed.services:
+            host_identity = await ensure_ip_asset(
+                service.host,
+                details={"observation": "nmap_service_host"},
+            )
+            if host_identity is None:
+                continue
+            protocol = service.protocol.lower()
+            if protocol not in {"tcp", "udp", "sctp"}:
+                continue
+            endpoint = f"{protocol}://{host_identity[0]}:{service.port}"
+            service_key = ("application", endpoint)
+            service_asset_id = inventory_asset_ids.get(service_key)
+            if service_asset_id is None:
+                service_asset, _ = await asyncio.to_thread(
+                    add_asset_observation,
+                    task.engagement_id,
+                    "application",
+                    endpoint,
+                    display_name=(
+                        f"{protocol.upper()}/{service.port} "
+                        f"{service.service or 'unknown'}"
+                    ),
+                    source="nmap",
+                    source_ref=nmap_artifact,
+                    confidence="unverified",
+                    details={
+                        "observation": "open_network_service",
+                        "host": host_identity[0],
+                        "port": service.port,
+                        "protocol": protocol,
+                        "state": service.state,
+                        "service": service.service,
+                        "product": service.product,
+                        "version": service.version,
+                        "extra_info": service.extra_info,
+                        "cpe": list(service.cpe),
+                        "task_id": task.task_id,
+                        "tool_version": result.tool_version,
+                    },
+                    created_by=self.config.worker_id,
+                )
+                service_asset_id = service_asset.asset_id
+                inventory_asset_ids[service_key] = service_asset_id
+                service_assets_created += 1
+            relationship_key = (
+                host_identity[1],
+                service_asset_id,
+                "hosts_service",
+            )
+            if relationship_key in inventory_relationships:
+                continue
+            await asyncio.to_thread(
+                add_asset_relationship,
+                task.engagement_id,
+                host_identity[1],
+                service_asset_id,
+                "hosts_service",
+                source="nmap",
+                source_ref=nmap_artifact,
+                confidence="unverified",
+                evidence={
+                    "host": host_identity[0],
+                    "port": service.port,
+                    "protocol": protocol,
+                    "state": service.state,
+                    "service": service.service,
+                    "product": service.product,
+                    "version": service.version,
+                    "task_id": task.task_id,
+                    "tool_version": result.tool_version,
+                    "inference": False,
+                },
+                created_by=self.config.worker_id,
+            )
+            inventory_relationships.add(relationship_key)
+
         return {
             "tool_id": "nmap",
             "tool_version": result.tool_version,
             "profile": profile,
+            "report_id": report_id,
+            "exit_code": process.exit_code,
+            "duration_seconds": process.duration_seconds,
+            "started_at": process.started_at.isoformat(),
+            "finished_at": process.finished_at.isoformat(),
+            "scope_preflight_decision_id": result.preflight_decision.decision_id,
+            "assets_observed": len(inventory_asset_ids),
+            "service_assets": service_assets_created,
+            "asset_relationships": len(inventory_relationships),
+            "parsed": result.parsed.model_dump(mode="json") if result.parsed else None,
+        }
+
             "report_id": report_id,
             "exit_code": process.exit_code,
             "duration_seconds": process.duration_seconds,
