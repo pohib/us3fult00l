@@ -4549,3 +4549,119 @@ def test_tui_default_post_access_evidence_loader_reads_complete_history(monkeypa
 
     assert app.evidence_record_loader("engagement-history") == []
     assert calls == [("engagement-history", None)]
+
+
+
+def test_tui_post_access_candidate_uses_validated_lineage_and_binds_session_to_planner():
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from vre.core.access_context import AccessContextRecord
+    from vre.core.assets import AssetRecord
+
+    engagement_id = str(uuid4())
+    session_id = str(uuid4())
+    host_id = str(uuid4())
+    service_id = str(uuid4())
+    evidence_id = str(uuid4())
+    context = AccessContextRecord(
+        session_id=session_id,
+        engagement_id=engagement_id,
+        asset_id=host_id,
+        principal="operator-user",
+        method="ssh",
+        privilege="user",
+        state="validated",
+        source="operator_observation",
+        actor="tester",
+        evidence_record_ids=(evidence_id,),
+    )
+    host = AssetRecord(
+        asset_id=host_id,
+        project_id=str(uuid4()),
+        asset_type="host",
+        canonical_value="host.internal",
+    )
+    service = AssetRecord(
+        asset_id=service_id,
+        project_id=host.project_id,
+        asset_type="network_service",
+        canonical_value="tcp://192.0.2.10:8443",
+    )
+    relationship = SimpleNamespace(
+        engagement_id=engagement_id,
+        source_asset_id=host_id,
+        target_asset_id=service_id,
+        relationship_type="hosts_service",
+        confidence="unverified",
+    )
+    evidence = SimpleNamespace(
+        record_id=evidence_id,
+        engagement_id=engagement_id,
+        subject_kind="asset",
+        subject_id=host_id,
+        evidence_kind="validation",
+        outcome="validated",
+        task_id=str(uuid4()),
+        artifact_id=str(uuid4()),
+        artifact_sha256="d" * 64,
+        supersedes_id=None,
+    )
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        project_loader=lambda: [],
+        access_context_loader=lambda _engagement_id: [context],
+        asset_loader=lambda _engagement_id: [{"asset": host}, {"asset": service}],
+        relationship_loader=lambda _engagement_id: [relationship],
+        evidence_record_loader=lambda _engagement_id: [evidence],
+        report_loader=lambda **_kwargs: [],
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(150, 65)):
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            app.selected_access_context_id = session_id
+            app._analyze_selected_access_context()
+
+            candidates = app._post_access_operation_candidates_by_id
+            environment_key = f"{session_id}:internal.environment_review"
+            candidate = candidates[environment_key]
+            assert candidate["status"] == "ready_for_analysis"
+            resolved = next(
+                item for item in candidate["verified_evidence"]
+                if item["key"] == "access.session_observations"
+            )
+            assert resolved["sources"][0]["record_id"] == evidence_id
+            assert resolved["sources"][0]["artifact_sha256"] == "d" * 64
+
+            # Exercise the row-selection handoff without saving or executing a plan.
+            app._configure_planner_operation = lambda: None
+            app.action_show_planner = lambda: None
+            app.on_data_table_row_selected(
+                SimpleNamespace(
+                    data_table=SimpleNamespace(id="post-access-operation-table"),
+                    row_key=SimpleNamespace(value=environment_key),
+                )
+            )
+            assert app.query_one("#planner-operation", Select).value == (
+                "internal.environment_review"
+            )
+            operation = next(
+                item for item in app.operation_loader()
+                if item["operation_id"] == "internal.environment_review"
+            )
+            session_input_index = next(
+                index for index, requirement in enumerate(
+                    item for item in operation["prerequisites"]
+                    if item.get("kind") == "input"
+                )
+                if requirement["key"] == "session_ref"
+            )
+            assert app.query_one(
+                f"#planner-input-{session_input_index}", Input
+            ).value == session_id
+            assert candidate["automatic_task_creation"] is False
+            assert candidate["automatic_execution"] is False
+
+    asyncio.run(scenario())
