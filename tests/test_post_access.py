@@ -68,9 +68,10 @@ def test_post_access_analysis_derives_only_unverified_review_hypotheses() -> Non
         [relationship, serving_relationship],
     )
 
-    assert len(result) == 2
+    assert len(result) == 3
     assert {item["analysis"] for item in result} == {
         "privilege_boundary_review",
+        "service_inventory_review",
         "application_surface_review",
     }
     assert all(item["status"] == "hypothesis" for item in result)
