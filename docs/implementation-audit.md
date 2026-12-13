@@ -1,9 +1,9 @@
 # Existing implementation audit
 
-Audit date: 2026-12-07  
+Audit date: 2026-12-14  
 Audited branch: `main`  
-Latest verified full green CI: [run 47706269689](https://github.com/pohib/us3fult00l/actions/runs/47706269689) for commit `a9cdd4d8539c23f1fe8e93778a6a500805d2bb35` — Linux quality (Ruff and pytest: **797 passed, 3 warnings; 86% line coverage**), PostgreSQL schema, fuzz-smoke, Windows installer checks, and both non-root container image builds passed. Scheduled fuzz campaign and GUI preview/package jobs were skipped by workflow conditions; they are not reported as passed. The later run [47714545784](https://github.com/pohib/us3fult00l/actions/runs/47714545784) validated the new Task Stealth Strategy schema upgrade/downgrade and Windows installer/fuzz-smoke jobs, but its quality job stopped at Ruff before pytest because of one overlong SQL parameter line in `src/vre/storage.py`; it is not a green run.  
-Project readiness snapshot: **33%** as of 2026-12-07; see [README](../README.md#project-readiness) and [weighted roadmap snapshot](roadmap.md#project-readiness-snapshot--2026-12-07). The percentage is a weighted product-readiness estimate, not test coverage or code volume.
+Latest verified full green CI: [run 49152776173](https://github.com/pohib/us3fult00l/actions/runs/49152776173) for commit `96e2f61097f2f1d1a420978658c2565b6fe727d3` — Linux quality (Ruff and pytest: **1,285 passed, 3 warnings**), PostgreSQL schema upgrade/downgrade/re-upgrade, fuzz-smoke, Windows installer checks, and non-root container builds plus TCP/UDP execution checks passed. Scheduled fuzz campaign and GUI preview/package jobs were skipped by workflow conditions; they are not reported as passed.  
+Project readiness snapshot: **36%** as of 2026-12-13; see [README](../README.md#project-readiness) and [weighted roadmap snapshot](roadmap.md#project-readiness-snapshot--2026-12-07). The percentage is a weighted product-readiness estimate, not test coverage or code volume.
 
 ## Scope and interpretation
 
@@ -1805,3 +1805,43 @@ snapshot, so no duplicate or divergent API lineage representation was added.
 
 Regression coverage verifies that a post-access Task displays its complete
 plan/evidence lineage and the non-dispatch boundary in Task Manager.
+
+
+## 2026-12-14 — Worker artifact attempt provenance and handoff hardening
+
+Worker-produced Task artifacts now persist the Task's execution attempt in
+migration `0043_task_artifact_attempts`. The field is nullable for historical
+artifacts because their attempt cannot be reconstructed reliably; no guessed
+backfill is performed. New artifacts are bound to the attempt active when
+their bytes are saved. The Core Planner's Task Results view exposes artifact
+attempt and whether it is still the Task's current attempt. Semantic review
+accepts only artifacts from the current attempt of a succeeded Task, and the
+trusted evidence resolver independently rechecks this binding before
+satisfying prerequisites.
+
+The Task retry regression covers a partial artifact from a failed first
+attempt and a complete artifact from a successful second attempt. Both remain
+visible in the result history, but only the second can be reviewed. Post-access
+Core handoff applies the same current-attempt and succeeded-Task requirements
+to its source artifact. Expired-lease recovery records the Task attempt and
+artifact-attempt snapshots in its append-only event; it still does not replay
+an uncertain external side effect automatically.
+
+Core Plan → Task handoff is idempotent for the same immutable plan and
+idempotency key. Repeating an unchanged handoff returns the existing Task
+without appending duplicate lifecycle events; reusing the key with a changed
+target is rejected. This preserves the explicit operator handoff boundary and
+does not start the Worker.
+
+The latest verified green run above includes the attempt-bound artifact
+storage, review rejection for stale attempts, lease-recovery snapshots,
+idempotent handoff, and their API/PostgreSQL regressions. A subsequent
+incremental change now also returns the artifact attempt in review responses
+and history/grants and renders it in the TUI review-history panel. That
+incremental review-display change and its new API/TUI assertions are pending
+verification in the CI run triggered by the current commits.
+
+This hardening improves Task/evidence provenance but does not close the
+broader evidence lifecycle, distributed Worker recovery, authenticated actor
+identity, or full post-access execution workflow. Product readiness remains
+36%; this audit entry is not a readiness-score adjustment.
