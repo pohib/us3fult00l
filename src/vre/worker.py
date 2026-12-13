@@ -6,9 +6,9 @@ import asyncio
 import hashlib
 import ipaddress
 import json
-from urllib.parse import urlsplit
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from vre.core.models import ResearchReport
 from vre.core.scope import ScopeAction
