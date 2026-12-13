@@ -2434,7 +2434,7 @@ def test_task_manager_hands_off_ready_web_core_plan_through_scope(monkeypatch) -
     assert len(list_scope_decisions(engagement.engagement_id)) == 1
     assert task.tool_id == "httpx"
     assert task.task_type == "web_endpoint_inventory"
-    assert task.target == "https://app.example.test"
+    assert task.target == "https://app.example.test/"
     assert task.action == "low_impact_discovery"
     assert task.status.value == "awaiting_operator"
     assert task.scope_decision_id is not None
