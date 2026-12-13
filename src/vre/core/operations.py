@@ -64,7 +64,11 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
             ),
         ),
         expected_evidence=("network.hosts", "network.services"),
-        summary="Normalize existing network observations or prepare a bounded inventory request.",
+        action_category=ScopeAction.ACTIVE_SCANNING,
+        summary=(
+            "Prepare a bounded Nmap service inventory; the Worker handoff requires "
+            "an active-scanning impact profile and fresh Scope authorization."
+        ),
     ),
     CoreOperation(
         operation_id="web.endpoint_inventory",
