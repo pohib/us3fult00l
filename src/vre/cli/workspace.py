@@ -3656,14 +3656,14 @@ def run_interactive_workspace(
             write(f"Unable to load Attack Graph: {exc}")
             return
 
-        write("\\nAttack Graph — evidence-derived Engagement projection")
+        write("\nAttack Graph — evidence-derived Engagement projection")
         write(
             "  "
             + " · ".join(
                 f"{key}={value}" for key, value in graph.counts.items()
             )
         )
-        write("\\nAssets")
+        write("\nAssets")
         if not graph.nodes:
             write("  No Engagement assets.")
         for node in graph.nodes:
@@ -3672,7 +3672,7 @@ def run_interactive_workspace(
                 f"(observations={node.observation_count}, id={node.asset_id})"
             )
 
-        write("\\nAsset relationships (these are graph edges)")
+        write("\nAsset relationships (these are graph edges)")
         if not graph.edges:
             write("  No asset-to-asset relationships.")
         for edge in graph.edges:
@@ -3684,7 +3684,7 @@ def run_interactive_workspace(
             for blocker in edge.blockers:
                 write(f"    Blocker: {blocker}")
 
-        write("\\nFinding-to-service context (not attack-path edges)")
+        write("\nFinding-to-service context (not attack-path edges)")
         if not graph.finding_links:
             write("  No persisted Finding-to-service links.")
         for link in graph.finding_links:
@@ -3696,7 +3696,7 @@ def run_interactive_workspace(
             )
             write(f"    Evidence: {link.evidence}")
 
-        write("\\nAttack-path claims")
+        write("\nAttack-path claims")
         if not graph.paths:
             write("  No operator-authored path claims.")
         for path in graph.paths:
@@ -3708,7 +3708,7 @@ def run_interactive_workspace(
             for blocker in evaluation.blockers:
                 write(f"    Blocker: {blocker}")
         write(
-            "\\nInterpretation: observed inventory and Finding associations do not "
+            "\nInterpretation: observed inventory and Finding associations do not "
             "prove reachability or exploitation. Only explicitly validated edge "
             "and terminal-impact evidence can confirm a claimed path."
         )
