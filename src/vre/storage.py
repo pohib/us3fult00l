@@ -6562,7 +6562,8 @@ def create_task_from_core_operation_plan(
     plan = plan_record["plan"]
     if plan.get("status") != "ready_for_analysis":
         raise ValueError(
-            "Core operation plan is not ready; resolve its prerequisites before Task handoff."
+            "Core operation plan is not ready; resolve its prerequisites "
+            "before Task handoff."
         )
     if plan_record["operation_id"] != "web.endpoint_inventory":
         raise ValueError(
