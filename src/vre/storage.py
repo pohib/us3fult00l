@@ -6584,6 +6584,18 @@ def create_task_from_core_operation_plan(
         raise ValueError("Core plan base URL must be an absolute HTTP(S) URL without credentials.")
     if plan.get("execution_gate", {}).get("action_category") != ScopeAction.LOW_IMPACT_DISCOVERY.value:
         raise ValueError("Core plan action category does not match the HTTPX adapter.")
+    from vre.core.operating import impact_profile_allows_action
+
+    engagement = get_engagement(engagement_id)
+    if engagement is None or engagement.status != "active":
+        raise ValueError("Core plan Task handoff requires an active engagement.")
+    if not impact_profile_allows_action(
+        engagement.execution_impact_profile,
+        ScopeAction.LOW_IMPACT_DISCOVERY,
+    ):
+        raise ValueError(
+            "Current Engagement impact profile blocks low-impact discovery."
+        )
     lineage = {
         "plan_id": plan_record["plan_id"],
         "plan_sha256": plan_record["plan_sha256"],
