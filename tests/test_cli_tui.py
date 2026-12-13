@@ -2331,7 +2331,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
                 "operation_id": "network.service_inventory",
                 "entry_point": "network_target",
                 "created_at": "2026-12-08T00:00:00Z",
-                "plan_sha256": stored_plan["plan_sha256"],
+                "plan_sha256": "a" * 64,
                 "request": {"inputs": {"target": "192.0.2.10"}},
                 "plan": plan,
             })
@@ -4457,7 +4457,7 @@ def test_tui_dns_core_handoff_requires_exact_planned_domain(monkeypatch) -> None
     assert captured["action"] == "low_impact_discovery"
     assert captured["input_data"]["aptt_core_operation"] == {
         "plan_id": "dns-plan",
-        "plan_sha256": "a" * 64,
+        "plan_sha256": stored_plan["plan_sha256"],
         "operation_id": "network.dns_resolution",
         "entry_point": "domain",
     }
