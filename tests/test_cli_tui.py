@@ -4290,6 +4290,66 @@ def test_textual_nuclei_task_button_tracks_selected_executable_adapter() -> None
     asyncio.run(scenario())
 
 
+def test_tui_nuclei_core_handoff_requires_exact_planned_url(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import pytest
+
+    import vre.core.task_handoff as handoff
+
+    captured = {}
+
+    def create_task(**kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(model_dump=lambda mode: {"task_id": "nuclei-task"})
+
+    monkeypatch.setattr(handoff, "create_task", create_task)
+    stored_plan = {
+        "plan_id": "nuclei-plan",
+        "plan_sha256": "b" * 64,
+        "operation_id": "web.vulnerability_scan",
+        "entry_point": "web_url",
+        "request": {"inputs": {"base_url": "https://app.example.test/path"}},
+        "plan": {
+            "status": "ready_for_analysis",
+            "stealth_strategy": {},
+            "stealth_strategy_version": 1,
+        },
+    }
+    engagement = SimpleNamespace(status="active")
+
+    with pytest.raises(ValueError, match="must exactly match"):
+        handoff.handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=engagement,
+            stored_plan=stored_plan,
+            target="https://other.example.test/",
+            tool_id="nuclei",
+            idempotency_key="nuclei-plan-task",
+            created_by="operator",
+        )
+
+    result = handoff.handoff_core_operation_plan(
+        engagement_id="engagement-1",
+        engagement=engagement,
+        stored_plan=stored_plan,
+        target="https://app.example.test/path",
+        tool_id="nuclei",
+        idempotency_key="nuclei-plan-task",
+        created_by="operator",
+    )
+    assert result["task"]["task_id"] == "nuclei-task"
+    assert captured["target"] == "https://app.example.test/path"
+    assert captured["tool_id"] == "nuclei"
+    assert captured["action"] == "active_scanning"
+    assert captured["input_data"]["aptt_core_operation"] == {
+        "plan_id": "nuclei-plan",
+        "plan_sha256": "b" * 64,
+        "operation_id": "web.vulnerability_scan",
+        "entry_point": "web_url",
+    }
+
+
 def test_tui_dns_core_handoff_requires_exact_planned_domain(monkeypatch) -> None:
     from types import SimpleNamespace
 
