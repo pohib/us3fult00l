@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import types
 
 import pytest
 
@@ -11,6 +10,10 @@ from vre.core.task_handoff import handoff_core_operation_plan
 
 _EVIDENCE_CONTENT = b"validated session evidence"
 _EVIDENCE_SHA256 = hashlib.sha256(_EVIDENCE_CONTENT).hexdigest()
+
+
+def _namespace(**values):
+    return type("TestNamespace", (), values)()
 
 
 def _stored_plan(*, operation_id: str, entry_point: str) -> dict[str, object]:
@@ -55,7 +58,7 @@ def _stored_plan(*, operation_id: str, entry_point: str) -> dict[str, object]:
 
 
 def _fresh_post_access_lineage(*, state: str = "validated", superseded: bool = False):
-    context = types.SimpleNamespace(
+    context = _namespace(
         engagement_id="engagement-1",
         session_id="session-1",
         state=state,
