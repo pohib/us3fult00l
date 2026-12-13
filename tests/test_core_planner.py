@@ -575,6 +575,13 @@ def test_post_access_session_prerequisite_requires_linked_validated_artifact_evi
     )
     assert all(candidate["status"] == "needs_prerequisites" for candidate in candidates)
     assert all(candidate["automatic_execution"] is False for candidate in candidates)
+    for candidate in candidates:
+        resolved = next(
+            item for item in candidate["verified_evidence"]
+            if item["key"] == "access.session_observations"
+        )
+        assert resolved["sources"][0]["record_id"] == evidence_id
+        assert resolved["sources"][0]["artifact_sha256"] == "a" * 64
 
 
 def test_post_access_unlinked_or_superseded_evidence_does_not_satisfy_session():
