@@ -3025,7 +3025,12 @@ def test_post_access_api_handoff_reloads_current_context_and_full_evidence_histo
 def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifacts() -> None:
     from sqlalchemy.exc import DBAPIError
 
-    from vre.storage import _connect, resolve_core_task_artifact_evidence, save_task_artifact
+    from vre.storage import (
+        _connect,
+        list_task_events,
+        resolve_core_task_artifact_evidence,
+        save_task_artifact,
+    )
 
     project = client.post("/v1/projects", json={"name": "Core result provenance"}).json()
     engagement = client.post(
@@ -3112,6 +3117,36 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     )
     assert completed.status_code == 200
     assert completed.json()["status"] == "succeeded"
+
+    events_before_replay = list_task_events(task_id)
+    replayed_handoff = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/tasks",
+        json={
+            "target": "198.51.100.58",
+            "tool_id": "kubectl",
+            "idempotency_key": "core-result-handoff-001",
+            "created_by": "result-operator",
+        },
+    )
+    assert replayed_handoff.status_code == 200
+    assert replayed_handoff.json()["task"]["task_id"] == task_id
+    assert replayed_handoff.json()["task"]["status"] == "succeeded"
+    assert list_task_events(task_id) == events_before_replay
+
+    conflicting_handoff = client.post(
+        f"{base}/operation-plans/{plan['plan_id']}/tasks",
+        json={
+            "target": "198.51.100.59",
+            "tool_id": "kubectl",
+            "idempotency_key": "core-result-handoff-001",
+            "created_by": "result-operator",
+        },
+    )
+    assert conflicting_handoff.status_code == 409
+    assert "already associated with different parameters" in (
+        conflicting_handoff.json()["detail"]
+    )
+
     response = client.get(
         f"{base}/operation-plans/{plan['plan_id']}/task-results"
     )
