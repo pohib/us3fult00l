@@ -2437,7 +2437,10 @@ def test_task_manager_hands_off_ready_web_core_plan_through_scope(monkeypatch) -
     assert len(decisions) == 1
     assert decisions[0]["decision"].allowed is True
     assert any("Task created from Core plan:" in line for line in output)
-    assert any("Worker adapter: httpx · status: awaiting_operator" in line for line in output)
+    assert any(
+        "Worker adapter: httpx · status: awaiting_operator" in line
+        for line in output
+    )
     assert any("not executed automatically" in line for line in output)
 
 
