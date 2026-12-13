@@ -1352,12 +1352,3 @@ class TaskWorker:
             "asset_relationships": len(inventory_relationships),
             "parsed": result.parsed.model_dump(mode="json") if result.parsed else None,
         }
-
-            "report_id": report_id,
-            "exit_code": process.exit_code,
-            "duration_seconds": process.duration_seconds,
-            "started_at": process.started_at.isoformat(),
-            "finished_at": process.finished_at.isoformat(),
-            "scope_preflight_decision_id": result.preflight_decision.decision_id,
-            "parsed": result.parsed.model_dump(mode="json") if result.parsed else None,
-        }
