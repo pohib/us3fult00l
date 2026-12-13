@@ -153,7 +153,7 @@ def upgrade() -> None:
                 engagement_id, finding_id, asset_id, relationship_type, source_ref
             ) DO NOTHING;
         END;
-        $$$;
+        $;
         """
     )
     op.execute(
@@ -164,7 +164,7 @@ def upgrade() -> None:
             PERFORM sync_finding_network_service_links(NEW.engagement_id);
             RETURN NEW;
         END;
-        $$$;
+        $;
         """
     )
     op.execute(
