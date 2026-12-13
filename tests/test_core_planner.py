@@ -510,3 +510,130 @@ def test_post_access_planner_excludes_expired_contexts_and_unlinked_assets():
     assert plan["summary"]["post_access_hypothesis_count"] == 1
     assert plan["post_access_hypotheses"][0]["analysis"] == "asset_linkage_gap"
     assert plan["post_access_operation_candidates"] == []
+
+
+def test_post_access_session_prerequisite_requires_linked_validated_artifact_evidence():
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from vre.core.access_context import AccessContextRecord
+    from vre.core.assets import AssetRecord
+
+    engagement_id = str(uuid4())
+    session_id = str(uuid4())
+    host_id = str(uuid4())
+    evidence_id = str(uuid4())
+    context = AccessContextRecord(
+        session_id=session_id,
+        engagement_id=engagement_id,
+        asset_id=host_id,
+        principal="operator-user",
+        method="ssh",
+        privilege="user",
+        state="validated",
+        source="operator_observation",
+        actor="tester",
+        evidence_record_ids=(evidence_id,),
+    )
+    host = AssetRecord(
+        asset_id=host_id,
+        project_id=str(uuid4()),
+        asset_type="host",
+        canonical_value="host.internal",
+    )
+    evidence = SimpleNamespace(
+        record_id=evidence_id,
+        engagement_id=engagement_id,
+        subject_kind="asset",
+        subject_id=host_id,
+        evidence_kind="validation",
+        outcome="validated",
+        task_id=str(uuid4()),
+        artifact_id=str(uuid4()),
+        artifact_sha256="a" * 64,
+        supersedes_id=None,
+    )
+    plan = build_engagement_follow_up_plan(
+        engagement={
+            "engagement_id": engagement_id,
+            "assessment_profile": "hybrid",
+            "execution_impact_profile": "passive",
+        },
+        gaps=[],
+        recommendations=[],
+        post_access_contexts=[context],
+        post_access_assets=[{"asset": host}],
+        post_access_evidence_records=[evidence],
+    )
+    candidates = plan["post_access_operation_candidates"]
+    assert candidates
+    assert all(
+        "access.session_observations" not in {
+            item["key"] for item in candidate["missing_prerequisites"]
+        }
+        for candidate in candidates
+    )
+    assert all(candidate["status"] == "needs_prerequisites" for candidate in candidates)
+    assert all(candidate["automatic_execution"] is False for candidate in candidates)
+
+
+def test_post_access_unlinked_or_superseded_evidence_does_not_satisfy_session():
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from vre.core.access_context import AccessContextRecord
+    from vre.core.assets import AssetRecord
+
+    engagement_id = str(uuid4())
+    session_id = str(uuid4())
+    host_id = str(uuid4())
+    evidence_id = str(uuid4())
+    context = AccessContextRecord(
+        session_id=session_id,
+        engagement_id=engagement_id,
+        asset_id=host_id,
+        principal="operator-user",
+        method="ssh",
+        privilege="user",
+        state="validated",
+        source="operator_observation",
+        actor="tester",
+        evidence_record_ids=(evidence_id,),
+    )
+    host = AssetRecord(
+        asset_id=host_id,
+        project_id=str(uuid4()),
+        asset_type="host",
+        canonical_value="host.internal",
+    )
+    evidence = SimpleNamespace(
+        record_id=evidence_id,
+        engagement_id=engagement_id,
+        subject_kind="asset",
+        subject_id=host_id,
+        evidence_kind="validation",
+        outcome="validated",
+        task_id=str(uuid4()),
+        artifact_id=str(uuid4()),
+        artifact_sha256="b" * 64,
+        supersedes_id=None,
+    )
+    replacement = SimpleNamespace(supersedes_id=evidence_id)
+    plan = build_engagement_follow_up_plan(
+        engagement={
+            "engagement_id": engagement_id,
+            "assessment_profile": "hybrid",
+            "execution_impact_profile": "passive",
+        },
+        gaps=[],
+        recommendations=[],
+        post_access_contexts=[context],
+        post_access_assets=[{"asset": host}],
+        post_access_evidence_records=[evidence, replacement],
+    )
+    assert all(
+        "access.session_observations" in {
+            item["key"] for item in candidate["missing_prerequisites"]
+        }
+        for candidate in plan["post_access_operation_candidates"]
+    )
