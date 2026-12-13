@@ -6440,6 +6440,42 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Updated')}: {task.updated_at}",
             f"{self._tr('Input')}: {task.input}",
         ])
+        core_handoff = task.input.get("aptt_core_operation")
+        if isinstance(core_handoff, dict):
+            detail_lines.extend([
+                "",
+                "Core operation handoff",
+                f"Plan ID: {core_handoff.get('plan_id') or '—'}",
+                f"Plan SHA-256: {core_handoff.get('plan_sha256') or '—'}",
+                f"Operation: {core_handoff.get('operation_id') or '—'}",
+                f"Entry point: {core_handoff.get('entry_point') or '—'}",
+                "Verified evidence lineage:",
+            ])
+            verified_evidence = task.input.get("verified_evidence", [])
+            if isinstance(verified_evidence, list):
+                for evidence in verified_evidence:
+                    if not isinstance(evidence, dict):
+                        continue
+                    category = evidence.get("key") or "unknown"
+                    sources = evidence.get("sources", [])
+                    if not isinstance(sources, list) or not sources:
+                        detail_lines.append(f"  {category}: no source records")
+                        continue
+                    for source in sources:
+                        if not isinstance(source, dict):
+                            continue
+                        detail_lines.append(
+                            f"  {category}: record={source.get('record_id') or '—'} "
+                            f"artifact={source.get('artifact_id') or '—'} "
+                            f"sha256={source.get('artifact_sha256') or '—'} "
+                            f"session={source.get('session_ref') or '—'}"
+                        )
+            expected_evidence = task.input.get("expected_evidence", [])
+            if isinstance(expected_evidence, list) and expected_evidence:
+                detail_lines.append(
+                    "Expected evidence: " + ", ".join(str(item) for item in expected_evidence)
+                )
+            detail_lines.append("Task handoff does not start the Worker.")
         self.query_one("#tasks-detail", Static).update("\n".join(detail_lines))
         result_text = task.result if task.result is not None else "—"
         self.query_one("#tasks-result", Static).update(
