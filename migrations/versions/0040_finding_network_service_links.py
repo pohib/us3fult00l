@@ -90,18 +90,18 @@ def upgrade() -> None:
             CROSS JOIN LATERAL (
                 SELECT
                     COALESCE(
-                        NULLIF(finding.finding_json->>'host', ''),
                         substring(
                             finding.finding_json->>'matched_at'
                             FROM '^https?://(\\[[^]]+\\]|[^/:?#]+)'
-                        )
+                        ),
+                        NULLIF(finding.finding_json->>'host', '')
                     ) AS raw_host,
                     COALESCE(
-                        NULLIF(finding.finding_json->>'port', '')::INTEGER,
                         substring(
                             finding.finding_json->>'matched_at'
                             FROM '^https?://(?:\\[[^]]+\\]|[^/:?#]+):([0-9]+)'
                         )::INTEGER,
+                        NULLIF(finding.finding_json->>'port', '')::INTEGER,
                         CASE
                             WHEN finding.finding_json->>'matched_at' ~* '^https://' THEN 443
                             WHEN finding.finding_json->>'matched_at' ~* '^http://' THEN 80
