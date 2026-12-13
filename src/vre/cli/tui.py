@@ -738,6 +738,7 @@ _RU = {
     "Prepare external reconnaissance workflow": "Подготовка внешней разведки",
     "Root domain for reconnaissance": "Корневой домен для разведки",
     "Include HTTPS probe": "Добавить HTTPS-проверку",
+    "No HTTPS probe": "Без HTTPS-проверки",
     "Queue external reconnaissance": "Поставить внешнюю разведку в очередь",
     "External reconnaissance Tasks queued": "Задачи внешней разведки поставлены в очередь",
     "External reconnaissance workflow could not be queued": "Не удалось поставить внешнюю разведку в очередь",
