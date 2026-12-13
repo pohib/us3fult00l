@@ -2519,6 +2519,72 @@ def test_task_manager_hands_off_ready_network_core_plan_to_nmap() -> None:
     assert any("not executed automatically" in line for line in output)
 
 
+def test_task_manager_hands_off_ready_subdomain_core_plan_to_subfinder() -> None:
+    from vre.core.operations import build_operation_plan
+    from vre.storage import (
+        create_task_from_core_operation_plan,
+        get_task,
+        list_scope_decisions,
+        list_tasks,
+        save_core_operation_plan,
+    )
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    operation_plan = build_operation_plan(
+        engagement=engagement.model_dump(mode="json"),
+        operation_id="network.subdomain_enumeration",
+        entry_point="domain",
+        inputs={"domain": "example.test"},
+    )
+    assert operation_plan["status"] == "ready_for_analysis"
+    assert operation_plan["execution_gate"]["action_category"] == "passive_collection"
+    saved = save_core_operation_plan(
+        engagement.engagement_id,
+        request={"operator_inputs": {"domain": "example.test"}},
+        plan=operation_plan,
+        created_by="planner@example.test",
+    )
+
+    output: list[str] = []
+    answers = iter([
+        "6", "8", "1", "operator@example.test", "2", "1",
+        "CREATE TASK", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers), output_fn=output.append,
+    )
+
+    tasks = list_tasks(engagement.engagement_id)
+    assert len(tasks) == 1
+    task = get_task(tasks[0].task_id)
+    assert task is not None
+    assert task.tool_id == "subfinder"
+    assert task.task_type == "subdomain_enumeration"
+    assert task.target == "example.test"
+    assert task.action == "passive_collection"
+    assert task.status.value == "awaiting_operator"
+    assert task.input["aptt_core_operation"] == {
+        "plan_id": saved["plan_id"],
+        "plan_sha256": saved["plan_sha256"],
+        "operation_id": "network.subdomain_enumeration",
+        "entry_point": "domain",
+    }
+    duplicate = create_task_from_core_operation_plan(
+        engagement.engagement_id,
+        saved["plan_id"],
+        created_by="operator@example.test",
+        third_party=False,
+        approval_required=False,
+    )
+    assert duplicate.task_id == task.task_id
+    assert len(list_scope_decisions(engagement.engagement_id)) == 1
+    assert any(
+        "Worker adapter: subfinder · status: awaiting_operator" in line
+        for line in output
+    )
+    assert any("not executed automatically" in line for line in output)
+
+
 def test_core_plan_task_handoff_rejects_unimplemented_operations() -> None:
     from vre.core.operations import build_operation_plan
     from vre.storage import (
