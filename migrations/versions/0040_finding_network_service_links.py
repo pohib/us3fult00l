@@ -112,7 +112,8 @@ def upgrade() -> None:
                         WHEN lower(finding.finding_json->>'matched_at') LIKE 'http://%'
                           OR lower(finding.finding_json->>'matched_at') LIKE 'https://%'
                             THEN 'tcp'
-                        WHEN lower(finding.finding_json #>> '{raw,protocol}') IN ('tcp', 'udp', 'sctp')
+                        WHEN lower(finding.finding_json #>> '{raw,protocol}')
+                             IN ('tcp', 'udp', 'sctp')
                             THEN lower(finding.finding_json #>> '{raw,protocol}')
                         ELSE NULL
                     END AS protocol_value
