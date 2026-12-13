@@ -3684,6 +3684,31 @@ def run_interactive_workspace(
             for blocker in edge.blockers:
                 write(f"    Blocker: {blocker}")
 
+        write("\nCWE follow-up actions")
+        if not plan["cwe_follow_up_actions"]:
+            write("  No CWE-linked Finding follow-up actions are available.")
+        for action in plan["cwe_follow_up_actions"]:
+            write(
+                f"  [{str(action['priority']).upper()}] {action['cwe_id']} · "
+                f"{action['corroboration_state']} · "
+                f"asset={action['asset_key']}"
+            )
+            write(f"    Next: {action['next_action']}")
+            if action["missing_evidence"]:
+                write(
+                    "    Missing evidence: "
+                    + "; ".join(action["missing_evidence"])
+                )
+            resolution = action["asset_resolution"]
+            write(f"    Inventory match: {resolution['status']}")
+            if resolution.get("status") == "ambiguous":
+                write("    Operator must resolve the asset identity before handoff.")
+            for link in action.get("finding_service_context", []):
+                write(
+                    f"    Linked service context: {link['service']} "
+                    f"(not a confirmed attack path)"
+                )
+
         write("\nFinding-to-service context (not attack-path edges)")
         if not graph.finding_links:
             write("  No persisted Finding-to-service links.")
@@ -3717,16 +3742,22 @@ def run_interactive_workspace(
         if active_engagement is None:
             write("Select an active Engagement before opening the Follow-up Planner.")
             return
+        from urllib.parse import urlsplit
+
         from vre.core.planner import build_engagement_follow_up_plan
         from vre.storage import (
             get_engagement_attack_graph_projection,
             get_engagement_cwe_hypotheses,
+            get_engagement_findings,
             get_engagement_recommendations,
             list_engagement_evidence_gaps,
         )
 
         try:
             graph = get_engagement_attack_graph_projection(
+                active_engagement.engagement_id
+            )
+            finding_records = get_engagement_findings(
                 active_engagement.engagement_id
             )
             recommendation_records = get_engagement_recommendations(
@@ -3742,12 +3773,51 @@ def run_interactive_workspace(
                     active_engagement.engagement_id
                 )
             ]
+            findings_by_id = {
+                record.finding_id: record.finding for record in finding_records
+            }
+            correlation_index: dict[tuple[str, str], dict[str, set[str]]] = {}
+            for hypothesis in hypotheses:
+                finding = findings_by_id.get(str(hypothesis["finding_id"]))
+                if finding is None:
+                    continue
+                target_key = finding.matched_at or finding.host or ""
+                if target_key:
+                    parsed = urlsplit(target_key)
+                    if parsed.scheme and parsed.netloc:
+                        target_key = parsed.netloc + parsed.path
+                    elif parsed.netloc:
+                        target_key = parsed.netloc + parsed.path
+                if not target_key:
+                    continue
+                if finding.port and finding.host and not finding.matched_at:
+                    host = finding.host
+                    if ":" in host and not host.startswith("["):
+                        host = f"[{host}]"
+                    target_key = f"{host}:{finding.port}"
+                key = (str(hypothesis["cwe_id"]), target_key)
+                record = correlation_index.setdefault(
+                    key, {"finding_ids": set(), "sources": set()}
+                )
+                record["finding_ids"].add(str(hypothesis["finding_id"]))
+                record["sources"].add(finding.source.strip().lower())
+            cwe_correlations = [
+                {
+                    "cwe_id": cwe_id,
+                    "asset_key": asset_key,
+                    "finding_ids": sorted(values["finding_ids"]),
+                    "sources": sorted(values["sources"]),
+                    "independent_source_count": len(values["sources"]),
+                }
+                for (cwe_id, asset_key), values in sorted(correlation_index.items())
+            ]
             plan = build_engagement_follow_up_plan(
                 engagement=active_engagement.model_dump(mode="json"),
                 gaps=list_engagement_evidence_gaps(
                     active_engagement.engagement_id
                 ),
                 recommendations=recommendations,
+                cwe_correlations=cwe_correlations,
                 cwe_hypotheses=hypotheses,
                 attack_graph=graph.model_dump(mode="json"),
             )
