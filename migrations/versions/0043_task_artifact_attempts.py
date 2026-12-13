@@ -19,15 +19,15 @@ def upgrade() -> None:
         sa.Column("attempt", sa.Integer(), nullable=True),
     )
     op.create_check_constraint(
-        "ck_task_artifacts_attempt_positive",
+        "ck_task_artifacts_attempt_nonnegative",
         "task_artifacts",
-        "attempt IS NULL OR attempt >= 1",
+        "attempt IS NULL OR attempt >= 0",
     )
 
 
 def downgrade() -> None:
     op.drop_constraint(
-        "ck_task_artifacts_attempt_positive",
+        "ck_task_artifacts_attempt_nonnegative",
         "task_artifacts",
         type_="check",
     )
