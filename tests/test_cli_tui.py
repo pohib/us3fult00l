@@ -4240,3 +4240,51 @@ def test_textual_external_recon_workflow_queues_subfinder_dnsx_and_optional_http
         assert all(item["third_party"] is None for item in created)
 
     asyncio.run(scenario())
+
+def test_textual_nuclei_task_button_tracks_selected_executable_adapter() -> None:
+    class _Registry:
+        def list(self):
+            return [
+                SimpleNamespace(
+                    display_name="Nuclei",
+                    tool_id="nuclei",
+                    integration_level="command_guidance",
+                    execution_adapter=True,
+                    domains=("web",),
+                    actions=("active_scanning",),
+                    supported_platforms=("linux",),
+                    import_formats=(),
+                    output_formats=("nuclei_jsonl",),
+                    notes="Bounded HTTP(S) vulnerability scan.",
+                ),
+                SimpleNamespace(
+                    display_name="Nikto",
+                    tool_id="nikto",
+                    integration_level="import_only",
+                    execution_adapter=False,
+                    domains=("web",),
+                    actions=("import",),
+                    supported_platforms=("linux",),
+                    import_formats=("nikto_text",),
+                    output_formats=(),
+                    notes="Import existing reports only.",
+                ),
+            ]
+
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        tool_registry=_Registry(),
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(140, 55)) as pilot:
+            await pilot.click("#nav-tools")
+            await pilot.pause()
+            button = app.query_one("#tools-nuclei-prepare", Button)
+            assert button.disabled is True
+            app._select_tool("nuclei")
+            assert button.disabled is False
+            app._select_tool("nikto")
+            assert button.disabled is True
+
+    asyncio.run(scenario())
