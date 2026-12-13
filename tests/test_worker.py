@@ -698,6 +698,7 @@ def test_worker_owned_task_cannot_be_completed_by_another_worker() -> None:
             TaskAction.COMPLETE,
             actor="intruder",
             worker_id="intruder",
+            expected_attempt=claimed.attempt,
             result={"claimed": True},
         )
     still_running = get_task(task.task_id)
@@ -1460,6 +1461,7 @@ def test_expired_worker_lease_event_snapshots_persisted_artifacts() -> None:
             media_type="application/xml",
             content=b"<late />",
             actor="lease-recovery-worker",
+            expected_attempt=claimed.attempt,
             require_active_lease=True,
         )
     assert [item["name"] for item in list_task_artifacts(task.task_id)] == [
@@ -1472,6 +1474,7 @@ def test_expired_worker_lease_event_snapshots_persisted_artifacts() -> None:
             media_type="application/xml",
             content=b"<late />",
             actor="lease-recovery-worker",
+            expected_attempt=claimed.attempt,
         )
     assert [item["name"] for item in list_task_artifacts(task.task_id)] == [
         "partial-output.xml"
