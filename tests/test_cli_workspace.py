@@ -1036,6 +1036,83 @@ def test_workspace_follow_up_planner_shows_attack_graph_context():
     assert any("do not create tasks" in line for line in output)
 
 
+
+def test_follow_up_planner_persists_operator_selected_core_plan(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre.core.models import Finding
+    from vre.storage import list_core_operation_plans
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    finding = Finding(
+        source="nuclei",
+        title="Login endpoint weakness",
+        severity="high",
+        host="example.test",
+        matched_at="https://example.test/login",
+        cwe_ids=["CWE-89"],
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_engagement_attack_graph_projection",
+        lambda _engagement_id: SimpleNamespace(
+            nodes=[],
+            edges=[],
+            paths=[],
+            finding_links=[],
+            model_dump=lambda mode="json": {
+                "nodes": [], "edges": [], "paths": [], "finding_links": [],
+            },
+            counts={},
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_engagement_findings",
+        lambda _engagement_id: [
+            SimpleNamespace(finding_id="finding-1", finding=finding)
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_engagement_recommendations",
+        lambda _engagement_id: [],
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_engagement_cwe_hypotheses",
+        lambda _engagement_id: [
+            SimpleNamespace(
+                model_dump=lambda mode="json": {
+                    "cwe_id": "CWE-89",
+                    "finding_id": "finding-1",
+                    "status": "open",
+                    "domain": "web_api",
+                    "missing_evidence": ["reproduction"],
+                    "contradictory_evidence_refs": [],
+                }
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_engagement_evidence_gaps",
+        lambda _engagement_id: [],
+    )
+
+    output: list[str] = []
+    answers = iter([
+        "20", "1", "1", "https://example.test", "tester", "SAVE", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    saved = list_core_operation_plans(engagement.engagement_id)
+    assert len(saved) == 1
+    assert saved[0]["request"]["origin"] == "follow_up_planner"
+    assert saved[0]["request"]["cwe_id"] == "CWE-89"
+    assert saved[0]["operation_id"] == "web.endpoint_inventory"
+    assert saved[0]["plan"]["selected_operation"] == "web.endpoint_inventory"
+    assert any("Immutable Core plan saved" in line for line in output)
+    assert any("does not create a Task" in line for line in output)
+
 def _workspace_with_active_engagement(*, impact="active", scope_mode="scoped"):
     from vre.application.context import WorkspaceContext, WorkspaceContextService
     from vre.storage import create_engagement, create_project
