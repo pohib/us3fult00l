@@ -5027,7 +5027,7 @@ class OperatorWorkspaceApp(App[None]):
                 target=normalized_target, options=command_options
             )
             task = create_task(
-                engagement_id=engagement.engagement_id,
+                engagement_id=engagement_id,
                 task_type="network_discovery",
                 target=normalized_target,
                 action=self._scope_action_type.ACTIVE_SCANNING,
@@ -5209,7 +5209,7 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(f"{self._tr('dnsx Task could not be created')}: {exc}")
 
     def _prepare_external_reconnaissance_workflow(self) -> None:
-        engagement = self._require_active_engagement()
+        engagement_id = self._require_active_engagement()
         if engagement is None:
             return
         domain = self.query_one("#tools-recon-domain", Input).value.strip()

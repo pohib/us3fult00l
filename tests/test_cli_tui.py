@@ -3301,6 +3301,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "projects": "guided",
         "engagements": "guided",
         "assets": "guided",
+        "recon": "guided",
         "tasks": "guided",
         "paths": "guided",
         "graph": "guided",
@@ -3342,6 +3343,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "graph": {"show"},
         "evidence": {"add", "list"},
         "scope": {"set", "show", "history", "evaluate", "decisions"},
+        "recon": {"start"},
     }
     for family, expected_actions in nested_coverage.items():
         nested_action = next(
