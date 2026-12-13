@@ -2962,6 +2962,19 @@ class OperatorWorkspaceApp(App[None]):
                         id="post-access-summary",
                     )
                     yield DataTable(id="post-access-analysis-table")
+                    yield Label(
+                        self._tr("Suggested Core operations"),
+                        id="post-access-operations-title",
+                        classes="section-title",
+                    )
+                    yield Static(
+                        self._tr(
+                            "Candidates are prerequisite-gated review plans. "
+                            "Missing evidence must be collected and reviewed before any handoff."
+                        ),
+                        id="post-access-operations-intro",
+                    )
+                    yield DataTable(id="post-access-operation-table")
                     with Vertical(id="access-context-form", classes="editor hidden"):
                         yield Input(
                             placeholder=self._tr("Principal / account"),
@@ -3949,6 +3962,9 @@ class OperatorWorkspaceApp(App[None]):
         )
         self.query_one("#post-access-analysis-table", DataTable).add_columns(
             "Principal", "Asset", "Review", "Basis", "Status"
+        )
+        self.query_one("#post-access-operation-table", DataTable).add_columns(
+            "Session", "Core operation", "Phase", "Status", "Missing prerequisites"
         )
         self.query_one("#attack-path-table", DataTable).add_columns(
             "Path", "Source", "Terminal", "Impact objective", "State"
@@ -7117,6 +7133,9 @@ class OperatorWorkspaceApp(App[None]):
                 "Principal", "Method", "Privilege", "State", "Asset", "Updated"
             ),
             "post-access-analysis-table": ("Principal", "Asset", "Review", "Basis", "Status"),
+            "post-access-operation-table": (
+                "Session", "Core operation", "Phase", "Status", "Missing prerequisites"
+            ),
             "evidence-report-table": ("ID", "Imported", "Parser", "Findings", "Services", "CVEs"),
             "finding-table": ("Severity", "Title", "Host", "Status", "Occurrences"),
             "finding-events-table": ("From", "To", "Actor", "Note", "Created"),
@@ -8728,6 +8747,8 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-evidence-table", DataTable).clear()
         self.query_one("#asset-relationship-table", DataTable).clear()
         self.query_one("#access-context-table", DataTable).clear()
+        self.query_one("#post-access-analysis-table", DataTable).clear()
+        self.query_one("#post-access-operation-table", DataTable).clear()
         self.query_one("#evidence-report-table", DataTable).clear()
         self.query_one("#attack-path-table", DataTable).clear()
         self.query_one("#attack-path-evidence-table", DataTable).clear()
@@ -8789,6 +8810,7 @@ class OperatorWorkspaceApp(App[None]):
             )
 
     def _analyze_selected_access_context(self) -> None:
+        from vre.core.planner import build_post_access_operation_candidates
         from vre.core.post_access import build_post_access_hypotheses
 
         engagement_id = self._require_active_engagement()
@@ -8809,6 +8831,11 @@ class OperatorWorkspaceApp(App[None]):
                 relationships,
                 selected_session_id=self.selected_access_context_id,
             )
+            engagement = self.active_engagement
+            candidates = build_post_access_operation_candidates(
+                engagement=engagement.model_dump(mode="json") if engagement else {},
+                hypotheses=hypotheses,
+            )
         except (OSError, RuntimeError, ValueError, KeyError) as exc:
             self._set_notice(f"Post-access analysis failed: {exc}")
             return
@@ -8821,10 +8848,26 @@ class OperatorWorkspaceApp(App[None]):
                 item["status"],
                 key=f"{item['session_id']}:{index}",
             )
+        operation_table = self.query_one("#post-access-operation-table", DataTable)
+        operation_table.clear()
+        for candidate in candidates:
+            missing = ", ".join(
+                str(item["key"])
+                for item in candidate["missing_prerequisites"]
+            ) or "—"
+            operation_table.add_row(
+                str(candidate["session_id"])[:8],
+                str(candidate["operation_id"]),
+                str(candidate["phase"]),
+                str(candidate["status"]),
+                missing,
+                key=f"{candidate['session_id']}:{candidate['operation_id']}",
+            )
         self.query_one("#post-access-summary", Static).update(
-            f"{len(hypotheses)} review hypotheses. All are unverified; "
-            "no reachability, privilege escalation, or attack path is confirmed. "
-            "No commands or remote sessions were executed."
+            f"{len(hypotheses)} review hypotheses · "
+            f"{len(candidates)} prerequisite-gated Core operation candidates. "
+            "All hypotheses are unverified; no reachability, privilege escalation, "
+            "or attack path is confirmed. No commands or remote sessions were executed."
         )
         self._set_notice(
             f"Post-access review generated {len(hypotheses)} hypotheses; "
