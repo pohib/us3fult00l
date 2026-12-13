@@ -2446,7 +2446,10 @@ def test_task_manager_hands_off_ready_web_core_plan_through_scope(monkeypatch) -
 
 def test_core_plan_task_handoff_rejects_unimplemented_operations() -> None:
     from vre.core.operations import build_operation_plan
-    from vre.storage import create_task_from_core_operation_plan, save_core_operation_plan
+    from vre.storage import (
+        create_task_from_core_operation_plan,
+        save_core_operation_plan,
+    )
 
     engagement = _workspace_with_active_engagement(scope_mode="unscoped")
     operation_plan = build_operation_plan(
