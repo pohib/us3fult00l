@@ -1783,7 +1783,9 @@ def run_interactive_workspace(
                 eligible = [
                     item for item in plans
                     if item["operation_id"] in {
-                        "web.endpoint_inventory", "network.service_inventory"
+                        "network.subdomain_enumeration",
+                        "web.endpoint_inventory",
+                        "network.service_inventory",
                     }
                     and item["plan"].get("status") == "ready_for_analysis"
                 ]
@@ -1795,17 +1797,17 @@ def run_interactive_workspace(
                 write("Ready Core plans supported by HTTPX and Nmap Workers:")
                 for index, item in enumerate(eligible, start=1):
                     operator_inputs = item["request"].get("operator_inputs", {})
-                    target_key = (
-                        "base_url"
-                        if item["operation_id"] == "web.endpoint_inventory"
-                        else "target"
-                    )
+                    target_key = {
+                        "network.subdomain_enumeration": "domain",
+                        "web.endpoint_inventory": "base_url",
+                        "network.service_inventory": "target",
+                    }[item["operation_id"]]
                     target = operator_inputs.get(target_key, "<missing target>")
-                    adapter_name = (
-                        "HTTPX"
-                        if item["operation_id"] == "web.endpoint_inventory"
-                        else "Nmap quick_tcp"
-                    )
+                    adapter_name = {
+                        "network.subdomain_enumeration": "Subfinder (passive)",
+                        "web.endpoint_inventory": "HTTPX",
+                        "network.service_inventory": "Nmap quick_tcp",
+                    }[item["operation_id"]]
                     write(
                         f"  {index}. {adapter_name} · {target} · "
                         f"plan={item['plan_id']} · author={item['created_by']}"
@@ -1829,14 +1831,23 @@ def run_interactive_workspace(
                     ("no", "yes"), input_fn=read, output_fn=write,
                 ) == "yes"
                 plan_inputs = selected_plan["request"].get("operator_inputs", {})
-                is_http = selected_plan["operation_id"] == "web.endpoint_inventory"
+                selected_operation = selected_plan["operation_id"]
+                target_key, adapter_name, action_name = {
+                    "network.subdomain_enumeration": (
+                        "domain", "Subfinder (passive)", "passive_collection"
+                    ),
+                    "web.endpoint_inventory": (
+                        "base_url", "HTTPX", "low_impact_discovery"
+                    ),
+                    "network.service_inventory": (
+                        "target", "Nmap quick_tcp", "active_scanning"
+                    ),
+                }[selected_operation]
                 plan_target = (
-                    plan_inputs.get("base_url" if is_http else "target")
+                    plan_inputs.get(target_key)
                     if isinstance(plan_inputs, dict)
                     else "<missing target>"
                 )
-                adapter_name = "HTTPX" if is_http else "Nmap quick_tcp"
-                action_name = "low_impact_discovery" if is_http else "active_scanning"
                 write(
                     f"Proposed {adapter_name} Task: {plan_target} · "
                     f"{action_name} · fresh Scope decision required"
