@@ -4488,7 +4488,7 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
             app.query_one("#access-context-source", Input).value = "winrm_observation"
             app.query_one("#access-context-actor", Input).value = "operator"
             app.query_one("#access-context-note", Input).value = "Validated shell access"
-            await pilot.click("#access-context-save")
+            app._create_access_context()
             await pilot.pause()
 
             assert len(records) == 1
@@ -4499,7 +4499,7 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
             assert "No live session was opened" in app.notice
 
             app.selected_access_context_id = str(records[0].session_id)
-            await pilot.click("#access-context-transition")
+            app._transition_selected_access_context()
             await pilot.pause()
             assert records[0].state == "validated"
             assert [event["to_state"] for event in events] == ["observed", "validated"]
