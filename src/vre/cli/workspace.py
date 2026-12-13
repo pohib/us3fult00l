@@ -3967,7 +3967,7 @@ def run_interactive_workspace(
                                 else:
                                     write(
                                         f"Immutable Core plan saved: {saved_plan['plan_id']} "
-                                                                               f"(SHA-256 {saved_plan['plan_sha256']})"
+                                        f"(SHA-256 {saved_plan['plan_sha256']})"
                                     )
                                     write(
                                         f"Plan status: {selected_plan['status']}; "
