@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from urllib.parse import urlsplit
 
 from vre.tools.adapter import ToolAvailability, ToolCommand, probe_tool_version
@@ -26,7 +27,7 @@ class NucleiAdapter:
         return await probe_tool_version(
             self.binary_name, tool_id=self.capability.tool_id,
             version_args=("-version",),
-            version_pattern=r"(?i)nuclei\s+v?([0-9]+(?:\.[0-9]+){1,2})",
+            version_pattern=r"(?i)(?:current version:\s*v?|nuclei[^\n]*?version:\s*v?)([0-9]+(?:\.[0-9]+){1,2})",
             minimum_version=(3, 0, 0),
         )
 
@@ -51,9 +52,25 @@ class NucleiAdapter:
         if port is not None and not 1 <= port <= 65535:
             raise ValueError("Nuclei target port is invalid.")
         # Preserve a supplied path while canonicalizing the origin.
-        host = hostname.encode("idna").decode("ascii").lower().rstrip(".")
-        if not host or len(host) > 253:
-            raise ValueError("Nuclei target hostname is invalid.")
+        try:
+            address = ipaddress.ip_address(hostname)
+            host = address.compressed
+        except ValueError:
+            try:
+                host = hostname.encode("idna").decode("ascii").lower().rstrip(".")
+            except UnicodeError as exc:
+                raise ValueError("Nuclei target hostname is invalid.") from exc
+            labels = host.split(".")
+            if (
+                not host or len(host) > 253
+                or any(not label or len(label) > 63 for label in labels)
+                or any(
+                    not label[0].isalnum() or not label[-1].isalnum()
+                    or any(not (char.isalnum() or char == "-") for char in label)
+                    for label in labels
+                )
+            ):
+                raise ValueError("Nuclei target hostname is invalid.")
         netloc = f"[{host}]" if ":" in host else host
         if port is not None:
             netloc += f":{port}"
