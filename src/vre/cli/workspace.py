@@ -1727,6 +1727,8 @@ def run_interactive_workspace(
         from vre.core.tasks import TaskAction, TaskStatus
         from vre.storage import (
             create_task,
+            create_task_from_core_operation_plan,
+            list_core_operation_plans,
             get_task,
             get_task_artifact,
             list_task_artifacts,
@@ -1765,10 +1767,89 @@ def run_interactive_workspace(
             write("  5. Show task event history")
             write("  6. Show task artifacts")
             write("  7. Download a task artifact")
+            write("  8. Create Task from a saved Core plan")
             write("  0. Back")
             choice = read("Task action: ").strip()
             if choice == "0":
                 return
+            if choice == "8":
+                try:
+                    plans = list_core_operation_plans(
+                        active_engagement.engagement_id, limit=100
+                    )
+                except (ValueError, RuntimeError) as exc:
+                    write(f"Unable to load Core plans: {exc}")
+                    continue
+                eligible = [
+                    item for item in plans
+                    if item["operation_id"] == "web.endpoint_inventory"
+                    and item["plan"].get("status") == "ready_for_analysis"
+                ]
+                if not eligible:
+                    write(
+                        "No ready web.endpoint_inventory plans are available. "
+                        "Only operations with a real Worker adapter can be handed off."
+                    )
+                    continue
+                write("Ready Core plans supported by the HTTPX Worker:")
+                for index, item in enumerate(eligible, start=1):
+                    operator_inputs = item["request"].get("operator_inputs", {})
+                    target = operator_inputs.get("base_url", "<missing URL>")
+                    write(
+                        f"  {index}. {target} · plan={item['plan_id']} · "
+                        f"author={item['created_by']}"
+                    )
+                selected = read("Core plan number (0 to cancel): ").strip()
+                if selected == "0":
+                    continue
+                if not selected.isdigit() or not 1 <= int(selected) <= len(eligible):
+                    write("Choose a listed Core plan number.")
+                    continue
+                selected_plan = eligible[int(selected) - 1]
+                actor = _prompt_nonempty(
+                    "Task operator: ", input_fn=read, output_fn=write
+                )
+                third_party_value = _choose_value(
+                    "Is this target a third party?",
+                    ("unknown", "no", "yes"), input_fn=read, output_fn=write,
+                )
+                approval_required = _choose_value(
+                    "Require an additional approval?",
+                    ("no", "yes"), input_fn=read, output_fn=write,
+                ) == "yes"
+                write(
+                    f"Proposed HTTPX Task: {selected_plan['request'].get('operator_inputs', {}).get('base_url')} "
+                    "· low_impact_discovery · fresh Scope decision required"
+                )
+                write(
+                    f"Core plan SHA-256: {selected_plan['plan_sha256']} · "
+                    f"additional approval: {approval_required}"
+                )
+                if read("Type CREATE TASK to submit through Scope preflight: ").strip() != "CREATE TASK":
+                    write("Core plan Task handoff cancelled.")
+                    continue
+                try:
+                    task = create_task_from_core_operation_plan(
+                        active_engagement.engagement_id,
+                        selected_plan["plan_id"],
+                        created_by=actor,
+                        third_party=(
+                            None if third_party_value == "unknown"
+                            else third_party_value == "yes"
+                        ),
+                        approval_required=approval_required,
+                    )
+                except (ValueError, RuntimeError) as exc:
+                    write(f"Core plan Task handoff rejected: {exc}")
+                    continue
+                write(f"Task created from Core plan: {task.task_id}")
+                write(f"Worker adapter: {task.tool_id} · status: {task.status.value}")
+                write(f"Persisted Scope decision: {task.scope_decision_id}")
+                write(
+                    "The Task is not executed automatically; normal operator start, "
+                    "approval, Worker dispatch, and execution-time Scope checks remain required."
+                )
+                continue
             if choice == "1":
                 from vre.core.tasks import TaskStatus
 
