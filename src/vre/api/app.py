@@ -1061,6 +1061,7 @@ def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
         post_access_contexts=list_access_contexts(engagement_id),
         post_access_assets=asset_items,
         post_access_relationships=relationship_items,
+        post_access_evidence_records=list_engagement_evidence_records(engagement_id),
     )
 
 
