@@ -2410,7 +2410,7 @@ def test_task_manager_hands_off_ready_web_core_plan_through_scope(monkeypatch) -
 
     output: list[str] = []
     answers = iter([
-        "6", "8", "1", "operator@example.test", "no", "no",
+        "6", "8", "1", "operator@example.test", "2", "1",
         "CREATE TASK", "0", "0",
     ])
     run_interactive_workspace(
