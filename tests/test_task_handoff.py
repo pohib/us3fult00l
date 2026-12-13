@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from types import SimpleNamespace
+import types
 
 import pytest
 
@@ -55,14 +55,14 @@ def _stored_plan(*, operation_id: str, entry_point: str) -> dict[str, object]:
 
 
 def _fresh_post_access_lineage(*, state: str = "validated", superseded: bool = False):
-    context = SimpleNamespace(
+    context = types.SimpleNamespace(
         engagement_id="engagement-1",
         session_id="session-1",
         state=state,
         asset_id="asset-1",
         evidence_record_ids=("evidence-1",),
     )
-    record = SimpleNamespace(
+    record = types.SimpleNamespace(
         record_id="evidence-1",
         engagement_id="engagement-1",
         subject_kind="asset",
@@ -76,7 +76,7 @@ def _fresh_post_access_lineage(*, state: str = "validated", superseded: bool = F
     )
     records = [record]
     if superseded:
-        records.append(SimpleNamespace(
+        records.append(types.SimpleNamespace(
             record_id="evidence-replacement",
             engagement_id="engagement-1",
             supersedes_id="evidence-1",
@@ -89,7 +89,7 @@ def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) ->
 
     def create_task(**kwargs):
         created.update(kwargs)
-        return SimpleNamespace(
+        return types.SimpleNamespace(
             model_dump=lambda mode="json": {
                 "task_id": "task-1",
                 "status": "awaiting_operator",
@@ -111,7 +111,7 @@ def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) ->
 
     result = handoff_core_operation_plan(
         engagement_id="engagement-1",
-        engagement=SimpleNamespace(status="active"),
+        engagement=types.SimpleNamespace(status="active"),
         stored_plan=_stored_plan(
             operation_id="internal.environment_review",
             entry_point="post_access_context",
@@ -151,7 +151,7 @@ def test_explicit_core_operation_entry_points_remain_restricted(monkeypatch) -> 
     with pytest.raises(ValueError, match="no longer matches"):
         handoff_core_operation_plan(
             engagement_id="engagement-1",
-            engagement=SimpleNamespace(status="active"),
+            engagement=types.SimpleNamespace(status="active"),
             stored_plan=_stored_plan(
                 operation_id="network.service_inventory",
                 entry_point="post_access_context",
@@ -180,7 +180,7 @@ def test_tampered_core_plan_is_rejected_before_task_creation(monkeypatch) -> Non
     with pytest.raises(ValueError, match="SHA-256 integrity"):
         handoff_core_operation_plan(
             engagement_id="engagement-1",
-            engagement=SimpleNamespace(status="active"),
+            engagement=types.SimpleNamespace(status="active"),
             stored_plan=stored,
             target="session-1",
             tool_id="operator-review",
@@ -205,7 +205,7 @@ def test_cross_engagement_core_plan_is_rejected_before_task_creation(monkeypatch
     with pytest.raises(ValueError, match="different engagement"):
         handoff_core_operation_plan(
             engagement_id="engagement-1",
-            engagement=SimpleNamespace(status="active"),
+            engagement=types.SimpleNamespace(status="active"),
             stored_plan=stored,
             target="session-1",
             tool_id="operator-review",
@@ -230,7 +230,7 @@ def test_core_plan_metadata_must_match_hashed_plan_before_handoff(monkeypatch) -
     with pytest.raises(ValueError, match="metadata is inconsistent"):
         handoff_core_operation_plan(
             engagement_id="engagement-1",
-            engagement=SimpleNamespace(status="active"),
+            engagement=types.SimpleNamespace(status="active"),
             stored_plan=stored,
             target="session-1",
             tool_id="operator-review",
@@ -255,7 +255,7 @@ def test_active_engagement_identity_must_match_handoff_scope(monkeypatch) -> Non
     with pytest.raises(ValueError, match="Active Engagement identity"):
         handoff_core_operation_plan(
             engagement_id="engagement-1",
-            engagement=SimpleNamespace(
+            engagement=types.SimpleNamespace(
                 status="active", engagement_id="engagement-2"
             ),
             stored_plan=stored,
@@ -289,7 +289,7 @@ def test_post_access_handoff_rejects_stale_session_or_superseded_evidence(
     with pytest.raises(ValueError, match=message):
         handoff_core_operation_plan(
             engagement_id="engagement-1",
-            engagement=SimpleNamespace(status="active"),
+            engagement=types.SimpleNamespace(status="active"),
             stored_plan=_stored_plan(
                 operation_id="internal.environment_review",
                 entry_point="post_access_context",
@@ -317,7 +317,7 @@ def test_post_access_handoff_requires_current_engagement_lineage(
     with pytest.raises(ValueError, match="removed, superseded"):
         handoff_core_operation_plan(
             engagement_id="engagement-1",
-            engagement=SimpleNamespace(status="active"),
+            engagement=types.SimpleNamespace(status="active"),
             stored_plan=_stored_plan(
                 operation_id="internal.environment_review",
                 entry_point="post_access_context",
@@ -355,7 +355,7 @@ def test_post_access_handoff_rejects_missing_or_corrupt_source_artifact(
     with pytest.raises(ValueError, match="missing or failed SHA-256"):
         handoff_core_operation_plan(
             engagement_id="engagement-1",
-            engagement=SimpleNamespace(status="active"),
+            engagement=types.SimpleNamespace(status="active"),
             stored_plan=_stored_plan(
                 operation_id="internal.environment_review",
                 entry_point="post_access_context",
