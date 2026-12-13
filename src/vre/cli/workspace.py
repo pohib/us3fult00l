@@ -1826,7 +1826,10 @@ def run_interactive_workspace(
                     f"Core plan SHA-256: {selected_plan['plan_sha256']} · "
                     f"additional approval: {approval_required}"
                 )
-                if read("Type CREATE TASK to submit through Scope preflight: ").strip() != "CREATE TASK":
+                if (
+                    read("Type CREATE TASK to submit through Scope preflight: ").strip()
+                    != "CREATE TASK"
+                ):
                     write("Core plan Task handoff cancelled.")
                     continue
                 try:
