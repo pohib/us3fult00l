@@ -587,6 +587,7 @@ def build_operation_plan(
     def evidence_matches_context(key: str, record: Mapping[str, Any]) -> bool:
         context_bindings = (
             ("kubernetes.", "cluster_id", "cluster_id"),
+            ("network.dns_", "domain", "domain"),
             ("network.", "target", "target"),
             ("web.", "base_url", "base_url"),
             ("source.", "source_ref", "source_ref"),
