@@ -23,9 +23,9 @@ from vre.storage import (
     heartbeat_task_lease,
     recover_expired_task_leases,
     save_report,
-    save_task_artifact as _save_task_artifact,
     transition_task_record,
 )
+from vre.storage import save_task_artifact as _save_task_artifact
 from vre.tools.adapter import ExecutionError, ExecutionLimits
 from vre.tools.dnsx_execution import DnsxExecutionService
 from vre.tools.execution import ExecutionDenied, NmapExecutionService

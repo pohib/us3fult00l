@@ -4421,7 +4421,9 @@ def save_task_artifact(
                 TaskStatus.RUNNING.value,
                 TaskStatus.CANCELLATION_REQUESTED.value,
             }:
-                raise ValueError("Task artifacts can only be saved while the task is actively leased.")
+                raise ValueError(
+                    "Task artifacts can only be saved while the task is actively leased."
+                )
             lease_expires_at = task["lease_expires_at"]
             if lease_expires_at is None or lease_expires_at <= now:
                 raise ValueError("Worker task lease has expired; artifact write rejected.")
