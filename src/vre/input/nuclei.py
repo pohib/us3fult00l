@@ -3,8 +3,8 @@
 import json
 import re
 from collections.abc import Iterator
-from urllib.parse import urlsplit
 from typing import Any
+from urllib.parse import urlsplit
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import Finding, ParseResult
