@@ -4197,6 +4197,11 @@ class OperatorWorkspaceApp(App[None]):
                     ),
                     None,
                 )
+                entry_points = list((operation or {}).get("entry_points", []))
+                if "*" in entry_points:
+                    self.query_one("#planner-entry-point", Select).value = (
+                        "post_access_context"
+                    )
                 requirements = [
                     item for item in (operation or {}).get("prerequisites", [])
                     if item.get("kind") == "input"
@@ -4500,9 +4505,16 @@ class OperatorWorkspaceApp(App[None]):
         )
         entry_points = list(operation["entry_points"]) if operation else []
         entry_select = self.query_one("#planner-entry-point", Select)
+        entry_point_options = [
+            (self._tr(str(value)), str(value)) for value in entry_points
+        ]
+        if "*" in entry_points:
+            entry_point_options.append(
+                (self._tr("Post-access context"), "post_access_context")
+            )
         self._set_select_options_preserving_value(
             entry_select,
-            [(self._tr(str(value)), str(value)) for value in entry_points],
+            entry_point_options,
         )
         if entry_points and entry_select.value not in entry_points:
             entry_select.value = str(entry_points[0])
