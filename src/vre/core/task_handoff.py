@@ -53,6 +53,7 @@ def handoff_core_operation_plan(
     target_input_key = {
         "network.dns_resolution": "domain",
         "web.endpoint_inventory": "base_url",
+        "web.vulnerability_scan": "base_url",
     }.get(operation_id) or {
         "network": "target",
         "web_api": "base_url",
