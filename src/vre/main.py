@@ -1662,8 +1662,12 @@ def run(argv: Sequence[str] | None = None) -> None:
                 "summary": {
                     "created_or_reused": len(queued),
                     "queued": sum(item.status.value == "queued" for item in queued),
-                    "awaiting_operator": sum(item.status.value == "awaiting_operator" for item in queued),
-                    "awaiting_approval": sum(item.status.value == "awaiting_approval" for item in queued),
+                    "awaiting_operator": sum(
+                        item.status.value == "awaiting_operator" for item in queued
+                    ),
+                    "awaiting_approval": sum(
+                        item.status.value == "awaiting_approval" for item in queued
+                    ),
                     "blocked": sum(item.status.value == "blocked" for item in queued),
                 },
                 "execution": "Tasks are queued only; the configured Worker performs execution.",

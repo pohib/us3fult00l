@@ -741,7 +741,9 @@ _RU = {
     "No HTTPS probe": "Без HTTPS-проверки",
     "Queue external reconnaissance": "Поставить внешнюю разведку в очередь",
     "External reconnaissance Tasks queued": "Задачи внешней разведки поставлены в очередь",
-    "External reconnaissance workflow could not be queued": "Не удалось поставить внешнюю разведку в очередь",
+    "External reconnaissance workflow could not be queued": (
+        "Не удалось поставить внешнюю разведку в очередь"
+    ),
 
     "Select the dnsx capability first.": "Сначала выберите возможность dnsx.",
     "ready_for_analysis": "Готова к анализу",
