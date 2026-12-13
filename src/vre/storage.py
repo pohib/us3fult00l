@@ -18,7 +18,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Connection, Engine, MappingResult
 
 from vre.config import settings
-from vre.core.assets import (
+from vre.core.access_context import (\n    AccessContextRecord,\n    AccessState,\n    validate_access_state_transition,\n)\nfrom vre.core.assets import (
     AssetObservationRecord,
     AssetRecord,
     AssetRelationshipRecord,
@@ -4592,6 +4592,197 @@ def list_task_events(task_id: str, *, limit: int = 200) -> list[TaskEventRecord]
     ]
 
 
+
+
+def _access_context_from_row(row: Any) -> AccessContextRecord:
+    """Deserialize a persisted Access Context without exposing credential material."""
+    return AccessContextRecord(
+        session_id=row["session_id"],
+        engagement_id=row["engagement_id"],
+        asset_id=row["asset_id"],
+        principal=row["principal"],
+        method=row["method"],
+        privilege=row["privilege"],
+        state=row["state"],
+        source=row["source"],
+        actor=row["actor"],
+        observed_at=row["observed_at"],
+        last_verified_at=row["last_verified_at"],
+        evidence_record_ids=tuple(_json_load(row["evidence_record_ids"])),
+        context=_json_load(row["context_json"]),
+    )
+
+
+def create_access_context(record: AccessContextRecord, *, reason: str) -> AccessContextRecord:
+    """Persist an operator-observed access context and its immutable initial event."""
+    normalized_reason = reason.strip()
+    if not normalized_reason or len(normalized_reason) > 2000:
+        raise ValueError("Access Context creation requires a reason of 1 to 2000 characters.")
+    if record.state != "observed":
+        raise ValueError("A new Access Context must start in observed state.")
+    if len(set(record.evidence_record_ids)) != len(record.evidence_record_ids):
+        raise ValueError("Access Context evidence references cannot contain duplicates.")
+    if len(record.evidence_record_ids) > 64:
+        raise ValueError("Access Context can reference at most 64 evidence records.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (record.engagement_id,),
+        ).fetchone()
+        if engagement is None or engagement["status"] != "active":
+            raise ValueError("Access Context requires an active Engagement.")
+        if record.asset_id is not None:
+            asset = connection.execute(
+                "SELECT 1 FROM engagement_assets WHERE engagement_id = ? AND asset_id = ?",
+                (record.engagement_id, record.asset_id),
+            ).fetchone()
+            if asset is None:
+                raise ValueError("Access Context asset must belong to the same Engagement.")
+        if record.evidence_record_ids:
+            evidence_rows = connection.execute(
+                """
+                SELECT record_id FROM evidence_records
+                WHERE engagement_id = ?
+                  AND record_id = ANY(CAST(? AS VARCHAR(36)[]))
+                """,
+                (record.engagement_id, list(record.evidence_record_ids)),
+            ).fetchall()
+            if {row["record_id"] for row in evidence_rows} != set(record.evidence_record_ids):
+                raise ValueError(
+                    "Every Access Context evidence reference must belong to the same Engagement."
+                )
+        connection.execute(
+            """
+            INSERT INTO access_contexts (
+                session_id, engagement_id, asset_id, principal, method, privilege,
+                state, source, actor, observed_at, last_verified_at,
+                evidence_record_ids, context_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSONB),
+                      CAST(? AS JSONB), ?, ?)
+            """,
+            (
+                record.session_id, record.engagement_id, record.asset_id,
+                record.principal, record.method, record.privilege, record.state,
+                record.source, record.actor, record.observed_at,
+                record.last_verified_at,
+                json.dumps(list(record.evidence_record_ids)),
+                json.dumps(record.context, ensure_ascii=False, allow_nan=False),
+                now, now,
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO access_context_events (
+                event_id, engagement_id, session_id, from_state, to_state,
+                actor, reason, created_at
+            ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?)
+            """,
+            (str(uuid4()), record.engagement_id, record.session_id,
+             record.state, record.actor, normalized_reason, now),
+        )
+    return get_access_context(record.engagement_id, record.session_id) or record
+
+
+def get_access_context(engagement_id: str, session_id: str) -> AccessContextRecord | None:
+    """Retrieve one Access Context strictly within its Engagement."""
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM access_contexts WHERE engagement_id = ? AND session_id = ?",
+            (engagement_id, session_id),
+        ).fetchone()
+    return _access_context_from_row(row) if row is not None else None
+
+
+def list_access_contexts(
+    engagement_id: str, *, state: AccessState | None = None, limit: int = 500
+) -> list[AccessContextRecord]:
+    """List access metadata in one Engagement, newest changes first."""
+    bounded_limit = max(1, min(limit, 2000))
+    with _connect() as connection:
+        if state is None:
+            rows = connection.execute(
+                "SELECT * FROM access_contexts WHERE engagement_id = ? "
+                "ORDER BY updated_at DESC, session_id LIMIT ?",
+                (engagement_id, bounded_limit),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT * FROM access_contexts WHERE engagement_id = ? AND state = ? "
+                "ORDER BY updated_at DESC, session_id LIMIT ?",
+                (engagement_id, state, bounded_limit),
+            ).fetchall()
+    return [_access_context_from_row(row) for row in rows]
+
+
+def transition_access_context(
+    engagement_id: str,
+    session_id: str,
+    requested_state: AccessState,
+    *,
+    actor: str,
+    reason: str,
+) -> AccessContextRecord:
+    """Apply a guarded state transition while preserving append-only audit history."""
+    normalized_actor = actor.strip()
+    normalized_reason = reason.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Access Context actor must contain 1 to 256 characters.")
+    if not normalized_reason or len(normalized_reason) > 2000:
+        raise ValueError("Access Context transition requires a reason of 1 to 2000 characters.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT state FROM access_contexts "
+            "WHERE engagement_id = ? AND session_id = ? FOR UPDATE",
+            (engagement_id, session_id),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Access Context was not found in this Engagement.")
+        current_state = row["state"]
+        next_state = validate_access_state_transition(current_state, requested_state)
+        connection.execute(
+            """
+            UPDATE access_contexts
+            SET state = ?, actor = ?, last_verified_at = CASE
+                WHEN ? = 'validated' THEN ? ELSE last_verified_at END,
+                updated_at = ?
+            WHERE engagement_id = ? AND session_id = ?
+            """,
+            (next_state, normalized_actor, next_state, now, now, engagement_id, session_id),
+        )
+        connection.execute(
+            """
+            INSERT INTO access_context_events (
+                event_id, engagement_id, session_id, from_state, to_state,
+                actor, reason, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (str(uuid4()), engagement_id, session_id, current_state,
+             next_state, normalized_actor, normalized_reason, now),
+        )
+    updated = get_access_context(engagement_id, session_id)
+    if updated is None:
+        raise RuntimeError("Updated Access Context could not be loaded.")
+    return updated
+
+
+def list_access_context_events(
+    engagement_id: str, session_id: str
+) -> list[dict[str, Any]]:
+    """Return immutable lifecycle history for one Engagement-scoped context."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT event_id, engagement_id, session_id, from_state, to_state,
+                   actor, reason, created_at
+            FROM access_context_events
+            WHERE engagement_id = ? AND session_id = ?
+            ORDER BY created_at, event_id
+            """,
+            (engagement_id, session_id),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def append_evidence_record(
