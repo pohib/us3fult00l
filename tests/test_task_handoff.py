@@ -7,6 +7,10 @@ import pytest
 from vre.core.task_handoff import handoff_core_operation_plan
 
 
+_EVIDENCE_CONTENT = b"validated session evidence"
+_EVIDENCE_SHA256 = hashlib.sha256(_EVIDENCE_CONTENT).hexdigest()
+
+
 def _stored_plan(*, operation_id: str, entry_point: str) -> dict[str, object]:
     plan = {
         "engagement_id": "engagement-1",
@@ -24,7 +28,7 @@ def _stored_plan(*, operation_id: str, entry_point: str) -> dict[str, object]:
                         "subject_id": "asset-1",
                         "task_id": "task-source-1",
                         "artifact_id": "artifact-1",
-                        "artifact_sha256": "d" * 64,
+                        "artifact_sha256": _EVIDENCE_SHA256,
                         "session_ref": "session-1",
                     }
                 ],
@@ -65,7 +69,7 @@ def _fresh_post_access_lineage(*, state: str = "validated", superseded: bool = F
         outcome="validated",
         task_id="task-source-1",
         artifact_id="artifact-1",
-        artifact_sha256="d" * 64,
+        artifact_sha256=_EVIDENCE_SHA256,
         supersedes_id=None,
     )
     records = [record]
@@ -91,6 +95,17 @@ def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) ->
         )
 
     monkeypatch.setattr("vre.core.task_handoff.create_task", create_task)
+    monkeypatch.setattr(
+        "vre.core.task_handoff.get_task_artifact",
+        lambda task_id, artifact_id: {
+            "task_id": task_id,
+            "artifact_id": artifact_id,
+            "engagement_id": "engagement-1",
+            "content": _EVIDENCE_CONTENT,
+            "sha256": _EVIDENCE_SHA256,
+            "size_bytes": len(_EVIDENCE_CONTENT),
+        },
+    )
 
     result = handoff_core_operation_plan(
         engagement_id="engagement-1",
@@ -118,7 +133,7 @@ def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) ->
         "evidence-1"
     )
     assert task_input["verified_evidence"][0]["sources"][0]["artifact_sha256"] == (
-        "d" * 64
+        _EVIDENCE_SHA256
     )
     assert task_input["expected_evidence"] == ["internal.host_inventory"]
 
@@ -308,6 +323,44 @@ def test_post_access_handoff_requires_current_engagement_lineage(
             target="session-1",
             tool_id="operator-review",
             idempotency_key="handoff-foreign-lineage",
+            created_by="operator",
+            access_contexts=contexts,
+            evidence_records=records,
+        )
+
+
+@pytest.mark.parametrize("artifact_mode", ["missing", "corrupt"])
+def test_post_access_handoff_rejects_missing_or_corrupt_source_artifact(
+    monkeypatch, artifact_mode: str
+) -> None:
+    def unexpected_create_task(**_kwargs):
+        pytest.fail("An unverified source artifact must never create a Task.")
+
+    monkeypatch.setattr("vre.core.task_handoff.create_task", unexpected_create_task)
+    if artifact_mode == "missing":
+        artifact = None
+    else:
+        artifact = {
+            "task_id": "task-source-1",
+            "artifact_id": "artifact-1",
+            "engagement_id": "engagement-1",
+            "content": b"tampered bytes",
+            "sha256": _EVIDENCE_SHA256,
+            "size_bytes": len(b"tampered bytes"),
+        }
+    monkeypatch.setattr("vre.core.task_handoff.get_task_artifact", lambda *_args: artifact)
+    contexts, records = _fresh_post_access_lineage()
+    with pytest.raises(ValueError, match="missing or failed SHA-256"):
+        handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=SimpleNamespace(status="active"),
+            stored_plan=_stored_plan(
+                operation_id="internal.environment_review",
+                entry_point="post_access_context",
+            ),
+            target="session-1",
+            tool_id="operator-review",
+            idempotency_key=f"handoff-artifact-{artifact_mode}",
             created_by="operator",
             access_contexts=contexts,
             evidence_records=records,
