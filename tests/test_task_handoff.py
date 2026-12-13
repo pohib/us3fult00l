@@ -1,3 +1,5 @@
+import hashlib
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -6,17 +8,41 @@ from vre.core.task_handoff import handoff_core_operation_plan
 
 
 def _stored_plan(*, operation_id: str, entry_point: str) -> dict[str, object]:
+    plan = {
+        "engagement_id": "engagement-1",
+        "selected_operation": operation_id,
+        "entry_point": entry_point,
+        "status": "ready_for_analysis",
+        "stealth_strategy": {},
+        "stealth_strategy_version": 1,
+        "verified_evidence": [
+            {
+                "key": "access.session_observations",
+                "sources": [
+                    {
+                        "record_id": "evidence-1",
+                        "artifact_id": "artifact-1",
+                        "artifact_sha256": "d" * 64,
+                        "session_ref": "session-1",
+                    }
+                ],
+            }
+        ],
+        "expected_evidence": ["internal.host_inventory"],
+    }
+    digest = hashlib.sha256(
+        json.dumps(
+            plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+    ).hexdigest()
     return {
         "plan_id": "plan-1",
-        "plan_sha256": "a" * 64,
+        "engagement_id": "engagement-1",
+        "plan_sha256": digest,
         "operation_id": operation_id,
         "entry_point": entry_point,
         "request": {"inputs": {"session_ref": "session-1"}},
-        "plan": {
-            "status": "ready_for_analysis",
-            "stealth_strategy": {},
-            "stealth_strategy_version": 1,
-        },
+        "plan": plan,
     }
 
 
@@ -53,6 +79,14 @@ def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) ->
         "post_access_context"
     )
     assert result["handoff"]["automatic_execution"] is False
+    task_input = created["input_data"]
+    assert task_input["verified_evidence"][0]["sources"][0]["record_id"] == (
+        "evidence-1"
+    )
+    assert task_input["verified_evidence"][0]["sources"][0]["artifact_sha256"] == (
+        "d" * 64
+    )
+    assert task_input["expected_evidence"] == ["internal.host_inventory"]
 
 
 def test_explicit_core_operation_entry_points_remain_restricted(monkeypatch) -> None:
@@ -74,5 +108,81 @@ def test_explicit_core_operation_entry_points_remain_restricted(monkeypatch) -> 
             target="192.0.2.10",
             tool_id="nmap",
             idempotency_key="handoff-2",
+            created_by="operator",
+        )
+
+
+
+def test_tampered_core_plan_is_rejected_before_task_creation(monkeypatch) -> None:
+    def unexpected_create_task(**_kwargs):
+        pytest.fail("A tampered plan must never create a Task.")
+
+    monkeypatch.setattr(
+        "vre.core.task_handoff.create_task", unexpected_create_task
+    )
+    stored = _stored_plan(
+        operation_id="internal.environment_review",
+        entry_point="post_access_context",
+    )
+    stored["plan"]["verified_evidence"] = []
+
+    with pytest.raises(ValueError, match="SHA-256 integrity"):
+        handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=SimpleNamespace(status="active"),
+            stored_plan=stored,
+            target="session-1",
+            tool_id="operator-review",
+            idempotency_key="handoff-tampered",
+            created_by="operator",
+        )
+
+
+def test_cross_engagement_core_plan_is_rejected_before_task_creation(monkeypatch) -> None:
+    def unexpected_create_task(**_kwargs):
+        pytest.fail("A foreign Engagement plan must never create a Task.")
+
+    monkeypatch.setattr(
+        "vre.core.task_handoff.create_task", unexpected_create_task
+    )
+    stored = _stored_plan(
+        operation_id="internal.environment_review",
+        entry_point="post_access_context",
+    )
+    stored["engagement_id"] = "engagement-2"
+
+    with pytest.raises(ValueError, match="different engagement"):
+        handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=SimpleNamespace(status="active"),
+            stored_plan=stored,
+            target="session-1",
+            tool_id="operator-review",
+            idempotency_key="handoff-cross-engagement",
+            created_by="operator",
+        )
+
+
+def test_core_plan_metadata_must_match_hashed_plan_before_handoff(monkeypatch) -> None:
+    def unexpected_create_task(**_kwargs):
+        pytest.fail("Inconsistent plan metadata must never create a Task.")
+
+    monkeypatch.setattr(
+        "vre.core.task_handoff.create_task", unexpected_create_task
+    )
+    stored = _stored_plan(
+        operation_id="internal.environment_review",
+        entry_point="post_access_context",
+    )
+    stored["entry_point"] = "different_entry_point"
+
+    with pytest.raises(ValueError, match="metadata is inconsistent"):
+        handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=SimpleNamespace(status="active"),
+            stored_plan=stored,
+            target="session-1",
+            tool_id="operator-review",
+            idempotency_key="handoff-metadata",
             created_by="operator",
         )
