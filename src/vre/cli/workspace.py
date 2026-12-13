@@ -1784,6 +1784,7 @@ def run_interactive_workspace(
                     item for item in plans
                     if item["operation_id"] in {
                         "network.subdomain_enumeration",
+                        "network.dns_resolution",
                         "web.endpoint_inventory",
                         "network.service_inventory",
                     }
@@ -1794,17 +1795,19 @@ def run_interactive_workspace(
                         "No ready Core plans with a supported Worker adapter are available."
                     )
                     continue
-                write("Ready Core plans supported by HTTPX and Nmap Workers:")
+                write("Ready Core plans supported by Subfinder, dnsx, HTTPX, and Nmap Workers:")
                 for index, item in enumerate(eligible, start=1):
                     operator_inputs = item["request"].get("operator_inputs", {})
                     target_key = {
                         "network.subdomain_enumeration": "domain",
+                        "network.dns_resolution": "domain",
                         "web.endpoint_inventory": "base_url",
                         "network.service_inventory": "target",
                     }[item["operation_id"]]
                     target = operator_inputs.get(target_key, "<missing target>")
                     adapter_name = {
                         "network.subdomain_enumeration": "Subfinder (passive)",
+                        "network.dns_resolution": "dnsx (DNS records)",
                         "web.endpoint_inventory": "HTTPX",
                         "network.service_inventory": "Nmap quick_tcp",
                     }[item["operation_id"]]
@@ -1835,6 +1838,9 @@ def run_interactive_workspace(
                 target_key, adapter_name, action_name = {
                     "network.subdomain_enumeration": (
                         "domain", "Subfinder (passive)", "passive_collection"
+                    ),
+                    "network.dns_resolution": (
+                        "domain", "dnsx (DNS records)", "low_impact_discovery"
                     ),
                     "web.endpoint_inventory": (
                         "base_url", "HTTPX", "low_impact_discovery"
