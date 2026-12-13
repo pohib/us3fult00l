@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import ipaddress
 import json
+from urllib.parse import urlsplit
 from dataclasses import dataclass
 from typing import Any
 
@@ -735,8 +736,87 @@ class TaskWorker:
             name=f"aptt-report-{task.task_id}-attempt-{task.attempt}.json",
             media_type="application/json", content=report.model_dump_json(indent=2).encode("utf-8"),
             actor=self.config.worker_id)
+
+        # Link each scanner observation to the shared Engagement asset inventory.
+        # These are unverified observations, not proof that a service is exploitable.
+        asset_ids: dict[tuple[str, str], str] = {}
+        relationships_created = 0
+        for finding in parsed.findings:
+            host_value = finding.host
+            if not host_value and finding.matched_at:
+                try:
+                    matched = urlsplit(finding.matched_at)
+                    host_value = matched.hostname
+                except ValueError:
+                    host_value = None
+            if not host_value:
+                continue
+            try:
+                host_address = ipaddress.ip_address(host_value)
+                host_type = "ip_address"
+                normalized_host = host_address.compressed
+            except ValueError:
+                host_type = "hostname"
+                normalized_host = host_value.rstrip(".").encode("idna").decode("ascii").lower()
+            host_key = (host_type, normalized_host)
+            host_asset_id = asset_ids.get(host_key)
+            if host_asset_id is None:
+                host_asset, _ = await asyncio.to_thread(
+                    add_asset_observation, task.engagement_id, host_type, normalized_host,
+                    display_name=normalized_host, source="nuclei", source_ref=artifact,
+                    confidence="unverified",
+                    details={"task_id": task.task_id, "tool_version": result.tool_version,
+                             "observation": "scanner_finding_target"},
+                    created_by=self.config.worker_id,
+                )
+                host_asset_id = host_asset.asset_id
+                asset_ids[host_key] = host_asset_id
+
+            matched_at = finding.matched_at
+            if not matched_at:
+                continue
+            try:
+                matched_url = urlsplit(matched_at)
+                matched_hostname = matched_url.hostname
+                if (
+                    matched_url.scheme.lower() not in {"http", "https"}
+                    or not matched_hostname
+                    or matched_url.username is not None
+                    or matched_url.password is not None
+                    or matched_hostname.encode("idna").decode("ascii").lower()
+                    != normalized_host
+                ):
+                    continue
+                url_key = ("url", matched_at)
+                url_asset_id = asset_ids.get(url_key)
+                if url_asset_id is None:
+                    url_asset, _ = await asyncio.to_thread(
+                        add_asset_observation, task.engagement_id, "url", matched_at,
+                        display_name=matched_at, source="nuclei", source_ref=artifact,
+                        confidence="unverified",
+                        details={"task_id": task.task_id, "template_id": finding.template_id,
+                                 "finding_title": finding.title},
+                        created_by=self.config.worker_id,
+                    )
+                    url_asset_id = url_asset.asset_id
+                    asset_ids[url_key] = url_asset_id
+                await asyncio.to_thread(
+                    add_asset_relationship, task.engagement_id, host_asset_id, url_asset_id,
+                    "hosts_service", source="nuclei", source_ref=artifact,
+                    confidence="unverified",
+                    evidence={"matched_at": matched_at, "template_id": finding.template_id,
+                              "finding_title": finding.title, "inference": False},
+                    created_by=self.config.worker_id,
+                )
+                relationships_created += 1
+            except (UnicodeError, ValueError):
+                # Preserve the Finding/report even if malformed location metadata
+                # cannot be represented as a canonical inventory asset.
+                continue
+
         return {"tool_id": "nuclei", "tool_version": result.tool_version,
             "report_id": report_id, "findings": len(parsed.findings),
+            "assets_observed": len(asset_ids), "asset_relationships": relationships_created,
             "exit_code": result.process.exit_code, "artifact": artifact}
 
     async def _execute_supported_task(self, task: TaskRecord) -> dict[str, Any]:
