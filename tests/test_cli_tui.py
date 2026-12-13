@@ -4438,3 +4438,71 @@ def test_tui_dns_core_handoff_requires_exact_planned_domain(monkeypatch) -> None
         "operation_id": "network.dns_resolution",
         "entry_point": "domain",
     }
+
+
+
+def test_textual_access_context_registers_and_transitions_operator_observed_access() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        from vre.core.access_context import AccessContextRecord
+
+        engagement_id = str(uuid4())
+        records = []
+        events = []
+
+        def create_context(record, *, reason):
+            assert reason
+            records.append(record)
+            events.append({
+                "from_state": None, "to_state": "observed", "actor": record.actor,
+            })
+            return record
+
+        def transition_context(_engagement_id, session_id, state, *, actor, reason):
+            current = records[0]
+            updated = current.model_copy(update={"state": state, "actor": actor})
+            records[0] = updated
+            events.append({
+                "from_state": current.state, "to_state": state, "actor": actor,
+            })
+            return updated
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            access_context_creator=create_context,
+            access_context_loader=lambda _engagement_id: records,
+            access_context_transition=transition_context,
+            access_context_events_loader=lambda _engagement_id, _session_id: events,
+            report_loader=lambda **_kwargs: [],
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            await pilot.click("#nav-assets")
+            await pilot.pause()
+            await pilot.click("#access-context-new")
+            await pilot.pause()
+            app.query_one("#access-context-principal", Input).value = "DOMAIN\\analyst"
+            app.query_one("#access-context-source", Input).value = "winrm_observation"
+            app.query_one("#access-context-actor", Input).value = "operator"
+            app.query_one("#access-context-note", Input).value = "Validated shell access"
+            await pilot.click("#access-context-save")
+            await pilot.pause()
+
+            assert len(records) == 1
+            assert isinstance(records[0], AccessContextRecord)
+            assert records[0].state == "observed"
+            assert records[0].method == "ssh"
+            assert app.query_one("#access-context-table", DataTable).row_count == 1
+            assert "No live session was opened" in app.notice
+
+            app.selected_access_context_id = str(records[0].session_id)
+            await pilot.click("#access-context-transition")
+            await pilot.pause()
+            assert records[0].state == "validated"
+            assert [event["to_state"] for event in events] == ["observed", "validated"]
+            assert "state updated: validated" in app.notice
+
+    asyncio.run(scenario())
