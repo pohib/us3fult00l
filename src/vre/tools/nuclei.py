@@ -64,7 +64,7 @@ class NucleiAdapter:
         except ValueError:
             try:
                 host = hostname.encode("idna").decode("ascii").lower().rstrip(".")
-            except UnicodeError as exc:
+            except UnicodeError:
                 raise ValueError("Nuclei target hostname is invalid.") from None
             labels = host.split(".")
             if (
@@ -76,7 +76,7 @@ class NucleiAdapter:
                     for label in labels
                 )
             ):
-                raise ValueError("Nuclei target hostname is invalid.")
+                raise ValueError("Nuclei target hostname is invalid.") from None
         netloc = f"[{host}]" if ":" in host else host
         if port is not None:
             netloc += f":{port}"
