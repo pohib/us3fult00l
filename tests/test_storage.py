@@ -2827,8 +2827,8 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
         result={"exit_code": 0},
     )
     stale_evidence_kwargs = {
-        "subject_kind": "relationship",
-        "subject_id": second_relationship.relationship_id,
+        "subject_kind": "asset",
+        "subject_id": target_asset.asset_id,
         "evidence_kind": "validation",
         "outcome": "validated",
         "source": "retry-evidence-test",
