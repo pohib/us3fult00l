@@ -6552,7 +6552,7 @@ def create_task_from_core_operation_plan(
 ) -> TaskRecord:
     """Create a supported Worker Task from an immutable, ready Core plan.
 
-    Only explicitly mapped Subfinder, HTTPX, and bounded Nmap operations are accepted.
+    Only explicitly mapped Subfinder, dnsx, HTTPX, and bounded Nmap operations are accepted.
     Scope is evaluated by create_task at queue time and again by each Worker.
     """
     plan_record = get_core_operation_plan(engagement_id, plan_id)
@@ -6607,6 +6607,23 @@ def create_task_from_core_operation_plan(
         expected_action = action.value
         task_type = "web_endpoint_inventory"
         tool_id = "httpx"
+        task_input = {}
+    elif operation_id == "network.dns_resolution":
+        target = operator_inputs.get("domain")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("Saved Core plan has no explicit DNS domain.")
+        from vre.tools.dnsx import DnsxAdapter
+
+        try:
+            normalized_target = DnsxAdapter.normalize_target(target.strip())
+        except ValueError as exc:
+            raise ValueError(
+                f"Core plan domain is not supported by dnsx: {exc}"
+            ) from exc
+        action = ScopeAction.LOW_IMPACT_DISCOVERY
+        expected_action = action.value
+        task_type = "dns_resolution"
+        tool_id = "dnsx"
         task_input = {}
     elif operation_id == "network.service_inventory":
         target = operator_inputs.get("target")
