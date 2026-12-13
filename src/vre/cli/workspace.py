@@ -49,11 +49,13 @@ def run_interactive_workspace(
     from datetime import UTC, datetime, timedelta
 
     from vre.application.context import WorkspaceContext, WorkspaceContextService
+    from vre.core.access_context import AccessContextRecord
     from vre.core.operating import LifecycleEntryPoint, StealthStrategy
     from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest, ScopeRule
     from vre.input import kubernetes, kubernetes_analysis
     from vre.storage import (
         add_asset_observation,
+        create_access_context,
         add_asset_relationship,
         create_engagement,
         create_project,
@@ -69,6 +71,8 @@ def run_interactive_workspace(
         import_docker_image_inventory,
         import_docker_inventory,
         import_kubernetes_inventory,
+        list_access_context_events,
+        list_access_contexts,
         list_asset_observations,
         list_asset_relationships,
         list_assets,
@@ -85,6 +89,7 @@ def run_interactive_workspace(
         save_scope_policy,
         set_engagement_status,
         set_project_status,
+        transition_access_context,
         update_engagement_stealth_strategy,
         update_finding_status,
         update_recommendation_status,
@@ -2161,6 +2166,171 @@ def run_interactive_workspace(
                 continue
             write("Choose one of the displayed task actions.")
 
+
+    def manage_access_contexts() -> None:
+        """Review and audit operator-observed post-access context metadata."""
+        if active_engagement is None:
+            write("Select an Engagement before managing Access Contexts.")
+            return
+
+        methods = (
+            "ssh", "rdp", "winrm", "smb", "http", "database",
+            "kubernetes", "cloud_console", "local", "other",
+        )
+        privileges = ("unknown", "user", "administrator", "root", "service", "system")
+        states = ("observed", "validated", "expired", "revoked", "inconclusive")
+
+        def select_context() -> Any | None:
+            items = list_access_contexts(active_engagement.engagement_id)
+            if not items:
+                write("No Access Context records exist in this Engagement.")
+                return None
+            for index, item in enumerate(items, start=1):
+                write(
+                    f"  {index}. {item.principal} · {item.method} · "
+                    f"{item.privilege} · {item.state} · {item.session_id}"
+                )
+            selected = read("Access Context number: ").strip()
+            if not selected.isdigit() or not 1 <= int(selected) <= len(items):
+                write("Choose a listed Access Context number.")
+                return None
+            return items[int(selected) - 1]
+
+        while True:
+            items = list_access_contexts(active_engagement.engagement_id)
+            write("\nACCESS CONTEXT")
+            write(f"Records in this Engagement: {len(items)}")
+            write("  1. List Access Context records")
+            write("  2. Register observed access metadata")
+            write("  3. Change lifecycle state")
+            write("  4. Show lifecycle event history")
+            write("  0. Back")
+            choice = read("Access Context action: ").strip()
+            if choice == "0":
+                return
+            if choice == "1":
+                if not items:
+                    write("No Access Context records exist in this Engagement.")
+                for item in items:
+                    write(
+                        f"{item.session_id} · {item.principal} · {item.method} · "
+                        f"{item.privilege} · {item.state} · asset={item.asset_id or 'none'}"
+                    )
+                    write(
+                        f"  Source: {item.source} · Actor: {item.actor} · "
+                        f"Evidence refs: {len(item.evidence_record_ids)}"
+                    )
+                continue
+            if choice == "2":
+                principal = _prompt_nonempty(
+                    "Principal (for example DOMAIN\\user): ", input_fn=read, output_fn=write
+                )
+                method = _choose_value(
+                    "Access method:", methods, input_fn=read, output_fn=write
+                )
+                privilege = _choose_value(
+                    "Observed privilege:", privileges, input_fn=read, output_fn=write
+                )
+                source = _prompt_nonempty(
+                    "Observation source: ", input_fn=read, output_fn=write
+                )
+                actor = _prompt_nonempty(
+                    "Operator / actor: ", input_fn=read, output_fn=write
+                )
+                assets = list_assets(active_engagement.engagement_id)
+                asset_id = None
+                if assets:
+                    write("Associate an asset (0 for none):")
+                    for index, entry in enumerate(assets, start=1):
+                        asset = entry["asset"]
+                        write(f"  {index}. {asset.asset_type} · {asset.canonical_value}")
+                    selected = read("Asset number: ").strip()
+                    if selected.isdigit() and int(selected) > 0:
+                        if int(selected) > len(assets):
+                            write("Invalid asset selection.")
+                            continue
+                        asset_id = assets[int(selected) - 1]["asset"].asset_id
+                    elif selected != "0":
+                        write("Invalid asset selection.")
+                        continue
+                evidence_raw = read(
+                    "Evidence record IDs (comma-separated, optional): "
+                ).strip()
+                evidence_ids = tuple(
+                    item.strip() for item in evidence_raw.split(",") if item.strip()
+                )
+                note = read("Non-secret operator note (optional): ").strip()
+                if any(
+                    marker in note.casefold()
+                    for marker in ("password", "token", "secret", "private key", "cookie")
+                ):
+                    write("The note appears to contain credential material; registration cancelled.")
+                    continue
+                record = AccessContextRecord(
+                    engagement_id=active_engagement.engagement_id,
+                    asset_id=asset_id,
+                    principal=principal,
+                    method=method,
+                    privilege=privilege,
+                    state="observed",
+                    source=source,
+                    actor=actor,
+                    evidence_record_ids=evidence_ids,
+                    context={"operator_note": note} if note else {},
+                )
+                try:
+                    saved = create_access_context(
+                        record, reason="Initial operator-observed access context"
+                    )
+                except (ValueError, RuntimeError) as exc:
+                    write(f"Could not register Access Context: {exc}")
+                else:
+                    write(
+                        f"Access Context recorded: {saved.session_id} "
+                        f"[{saved.state}]. No live session was opened."
+                    )
+                continue
+            if choice == "3":
+                selected = select_context()
+                if selected is None:
+                    continue
+                requested = _choose_value(
+                    "New lifecycle state:", states, input_fn=read, output_fn=write
+                )
+                actor = _prompt_nonempty(
+                    "Operator / actor: ", input_fn=read, output_fn=write
+                )
+                reason = _prompt_nonempty(
+                    "Reason for state change: ", input_fn=read, output_fn=write
+                )
+                try:
+                    updated = transition_access_context(
+                        active_engagement.engagement_id,
+                        selected.session_id,
+                        requested,
+                        actor=actor,
+                        reason=reason,
+                    )
+                except (ValueError, RuntimeError) as exc:
+                    write(f"Access Context transition rejected: {exc}")
+                else:
+                    write(f"Access Context state is now {updated.state}.")
+                continue
+            if choice == "4":
+                selected = select_context()
+                if selected is None:
+                    continue
+                events = list_access_context_events(
+                    active_engagement.engagement_id, selected.session_id
+                )
+                for event in events:
+                    previous = event["from_state"] or "created"
+                    write(
+                        f"{event['created_at']} · {previous} → {event['to_state']} · "
+                        f"{event['actor']} · {event['reason']}"
+                    )
+                continue
+            write("Choose one of the displayed actions.")
 
     def manage_findings() -> None:
         if active_engagement is None:
@@ -4290,6 +4460,7 @@ def run_interactive_workspace(
         write("  18. Run local HTTP API")
         write("  19. Attack Graph")
         write("  20. Follow-up Planner")
+        write("  21. Access Context")
         write("  0. Exit")
         choice = read("APTT › ").strip()
         if choice == "0":
@@ -4333,6 +4504,8 @@ def run_interactive_workspace(
             manage_attack_graph()
         elif choice == "20":
             manage_planner()
+        elif choice == "21":
+            manage_access_contexts()
         elif choice == "7":
             active_project = None
             active_engagement = None
