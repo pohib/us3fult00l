@@ -1787,6 +1787,10 @@ class OperatorWorkspaceApp(App[None]):
         attack_path_evaluator: Callable[[str, str], Any] | None = None,
         evidence_record_loader: Callable[..., Sequence[Any]] | None = None,
         evidence_record_adder: Callable[..., Any] | None = None,
+        access_context_creator: Callable[..., Any] | None = None,
+        access_context_loader: Callable[..., Sequence[Any]] | None = None,
+        access_context_transition: Callable[..., Any] | None = None,
+        access_context_events_loader: Callable[..., Sequence[Any]] | None = None,
         finding_loader: Callable[[str], Sequence[Any]] | None = None,
         poc_creator: Callable[..., Any] | None = None,
         poc_loader: Callable[..., Sequence[Any]] | None = None,
@@ -1873,6 +1877,7 @@ class OperatorWorkspaceApp(App[None]):
             add_asset_observation,
             add_asset_relationship,
             append_evidence_record,
+            create_access_context,
             count_engagement_attack_path_claims,
             count_engagement_reports,
             create_attack_path_claim,
@@ -1895,6 +1900,8 @@ class OperatorWorkspaceApp(App[None]):
             import_docker_image_inventory,
             import_docker_inventory,
             import_kubernetes_inventory,
+            list_access_context_events,
+            list_access_contexts,
             list_asset_observations,
             list_asset_relationships,
             list_assets,
@@ -1922,6 +1929,7 @@ class OperatorWorkspaceApp(App[None]):
             save_scope_policy,
             set_engagement_status,
             set_project_status,
+            transition_access_context,
             transition_task_record,
             update_engagement,
             update_engagement_stealth_strategy,
@@ -1953,6 +1961,11 @@ class OperatorWorkspaceApp(App[None]):
         self.attack_path_evaluator = attack_path_evaluator or evaluate_engagement_attack_path
         self.evidence_record_loader = evidence_record_loader or list_engagement_evidence_records
         self.evidence_record_adder = evidence_record_adder or append_evidence_record
+        self.access_context_creator = access_context_creator or create_access_context
+        self.access_context_loader = access_context_loader or list_access_contexts
+        self.access_context_transition = access_context_transition or transition_access_context
+        self.access_context_events_loader = access_context_events_loader or list_access_context_events
+        self.selected_access_context_id: str | None = None
         self._attack_graph_projection = None
         self._attack_graph_edges_by_id: dict[str, Any] = {}
         self._attack_graph_paths_by_id: dict[str, Any] = {}
@@ -2899,6 +2912,39 @@ class OperatorWorkspaceApp(App[None]):
                     yield DataTable(id="asset-relationship-table")
                     yield Button(self._tr("Add asset relationship"), id="asset-relationship-new",
                         variant="primary")
+                    yield Label(self._tr("Post-access contexts"), id="access-context-title",
+                        classes="section-title")
+                    yield Static(self._tr("Record operator-observed access metadata; this does not open a remote session."),
+                        id="access-context-intro")
+                    yield DataTable(id="access-context-table", cursor_type="row")
+                    with Horizontal():
+                        yield Button(self._tr("Register observed access"), id="access-context-new",
+                            variant="primary")
+                        yield Select([(self._tr(x.title()), x) for x in (
+                            "validated", "expired", "revoked", "inconclusive"
+                        )], value="validated", allow_blank=False, id="access-context-state")
+                        yield Button(self._tr("Apply state"), id="access-context-transition")
+                    with Vertical(id="access-context-form", classes="editor hidden"):
+                        yield Input(placeholder=self._tr("Principal / account"), id="access-context-principal")
+                        yield Select([(x.upper(), x) for x in (
+                            "ssh", "rdp", "winrm", "smb", "http", "database",
+                            "kubernetes", "cloud_console", "local", "other"
+                        )], value="ssh", allow_blank=False, id="access-context-method")
+                        yield Select([(self._tr(x.title()), x) for x in (
+                            "unknown", "user", "administrator", "root", "service", "system"
+                        )], value="unknown", allow_blank=False, id="access-context-privilege")
+                        yield Input(value="operator_observation", placeholder=self._tr("Observation source"),
+                            id="access-context-source")
+                        yield Input(value="operator", placeholder=self._tr("Actor / operator"),
+                            id="access-context-actor")
+                        yield Input(placeholder=self._tr("Evidence record IDs (comma-separated, optional)"),
+                            id="access-context-evidence")
+                        yield Input(placeholder=self._tr("Non-secret note (optional)"),
+                            id="access-context-note")
+                        with Horizontal():
+                            yield Button(self._tr("Save observed access"), id="access-context-save",
+                                variant="success")
+                            yield Button(self._tr("Cancel"), id="access-context-cancel")
                     yield Label(self._tr("Attack Paths"), id="attack-paths-title",
                         classes="section-title")
                     yield Static(
@@ -3850,6 +3896,9 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-relationship-table", DataTable).add_columns(
             "From", "Relationship", "To", "Source", "Confidence"
         )
+        self.query_one("#access-context-table", DataTable).add_columns(
+            "Principal", "Method", "Privilege", "State", "Asset", "Updated"
+        )
         self.query_one("#attack-path-table", DataTable).add_columns(
             "Path", "Source", "Terminal", "Impact objective", "State"
         )
@@ -4061,6 +4110,9 @@ class OperatorWorkspaceApp(App[None]):
             self._select_engagement(str(event.row_key.value))
         elif event.data_table.id == "asset-table":
             self._select_asset(str(event.row_key.value))
+        elif event.data_table.id == "access-context-table":
+            self.selected_access_context_id = str(event.row_key.value)
+            self._show_access_context_history(self.selected_access_context_id)
         elif event.data_table.id == "attack-path-table":
             self._select_attack_path(str(event.row_key.value))
         elif event.data_table.id == "attack-graph-nodes-table":
@@ -7281,6 +7333,16 @@ class OperatorWorkspaceApp(App[None]):
                 self.query_one("#asset-value", Input).focus()
         elif button_id == "asset-save":
             self._add_asset_observation()
+        elif button_id == "access-context-new":
+            if self._require_active_engagement() is not None:
+                self.query_one("#access-context-form").remove_class("hidden")
+                self.query_one("#access-context-principal", Input).focus()
+        elif button_id == "access-context-save":
+            self._create_access_context()
+        elif button_id == "access-context-transition":
+            self._transition_selected_access_context()
+        elif button_id == "access-context-cancel":
+            self.query_one("#access-context-form").add_class("hidden")
         elif button_id == "asset-relationship-new":
             if self._require_active_engagement() is None:
                 return
@@ -8330,7 +8392,8 @@ class OperatorWorkspaceApp(App[None]):
             details.update("")
             return
         try:
-            asset_items = list(self.asset_loader(engagement_id))
+            self._refresh_access_contexts(engagement_id)
+        asset_items = list(self.asset_loader(engagement_id))
             relationships = list(self.relationship_loader(engagement_id))
             claims = list(self.attack_path_claim_loader(engagement_id))
             evidence_records = [
@@ -8608,6 +8671,7 @@ class OperatorWorkspaceApp(App[None]):
         table.clear()
         self.query_one("#asset-evidence-table", DataTable).clear()
         self.query_one("#asset-relationship-table", DataTable).clear()
+        self.query_one("#access-context-table", DataTable).clear()
         self.query_one("#evidence-report-table", DataTable).clear()
         self.query_one("#attack-path-table", DataTable).clear()
         self.query_one("#attack-path-evidence-table", DataTable).clear()
@@ -8617,6 +8681,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#evidence-report-details", Static).update("")
         engagement_id = self._require_active_engagement()
         if engagement_id is None:
+            self._refresh_access_contexts(None)
             self.query_one("#asset-details", Static).update(self._tr("No active Engagement"))
             self._refresh_asset_relationship_options([])
             self._refresh_attack_path_relationship_options([])
@@ -8647,6 +8712,117 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_attack_paths(asset_items)
         if self.selected_asset_id:
             self._select_asset(self.selected_asset_id)
+
+    def _refresh_access_contexts(self, engagement_id: str | None) -> None:
+        table = self.query_one("#access-context-table", DataTable)
+        table.clear()
+        self.selected_access_context_id = None
+        if engagement_id is None:
+            return
+        try:
+            records = self.access_context_loader(engagement_id)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"Could not load Access Context records: {exc}")
+            return
+        for record in records:
+            table.add_row(
+                record.principal, record.method, record.privilege, record.state,
+                record.asset_id or "—", str(record.last_verified_at or record.observed_at),
+                key=str(record.session_id),
+            )
+
+    def _create_access_context(self) -> None:
+        from vre.core.access_context import AccessContextRecord
+
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        principal = self.query_one("#access-context-principal", Input).value.strip()
+        source = self.query_one("#access-context-source", Input).value.strip()
+        actor = self.query_one("#access-context-actor", Input).value.strip()
+        evidence_ids = tuple(
+            item.strip()
+            for item in self.query_one("#access-context-evidence", Input).value.split(",")
+            if item.strip()
+        )
+        note = self.query_one("#access-context-note", Input).value.strip()
+        if any(
+            marker in note.casefold()
+            for marker in ("password", "token", "secret", "private key", "cookie")
+        ):
+            self._set_notice("Access Context note appears to contain credential material.")
+            return
+        try:
+            record = AccessContextRecord(
+                engagement_id=engagement_id,
+                asset_id=self.selected_asset_id,
+                principal=principal,
+                method=str(self.query_one("#access-context-method", Select).value),
+                privilege=str(self.query_one("#access-context-privilege", Select).value),
+                state="observed",
+                source=source,
+                actor=actor,
+                evidence_record_ids=evidence_ids,
+                context={"operator_note": note} if note else {},
+            )
+            saved = self.access_context_creator(
+                record, reason="Initial operator-observed access context"
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"Access Context registration rejected: {exc}")
+            return
+        self.query_one("#access-context-form").add_class("hidden")
+        self.query_one("#access-context-principal", Input).value = ""
+        self.query_one("#access-context-evidence", Input).value = ""
+        self.query_one("#access-context-note", Input).value = ""
+        self._refresh_access_contexts(engagement_id)
+        self.selected_access_context_id = str(saved.session_id)
+        self._set_notice(
+            f"Access Context recorded as observed. No live session was opened: {saved.session_id}"
+        )
+
+    def _transition_selected_access_context(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        if self.selected_access_context_id is None:
+            self._set_notice("Select an Access Context record before changing its state.")
+            return
+        requested_state = str(self.query_one("#access-context-state", Select).value)
+        try:
+            updated = self.access_context_transition(
+                engagement_id,
+                self.selected_access_context_id,
+                requested_state,
+                actor="operator",
+                reason="State changed from the Textual Access Context workspace",
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"Access Context transition rejected: {exc}")
+            return
+        self._refresh_access_contexts(engagement_id)
+        self.selected_access_context_id = str(updated.session_id)
+        self._show_access_context_history(self.selected_access_context_id)
+        self._set_notice(f"Access Context state updated: {updated.state}")
+
+    def _show_access_context_history(self, session_id: str) -> None:
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            return
+        try:
+            events = self.access_context_events_loader(engagement_id, session_id)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"Could not load Access Context history: {exc}")
+            return
+        if events:
+            self.query_one("#access-context-intro", Static).update(
+                f"{self._tr('Lifecycle history')}: "
+                + " · ".join(
+                    f"{event['from_state'] or 'created'} → {event['to_state']} "
+                    f"({event['actor']})"
+                    for event in events
+                )
+            )
 
     def _refresh_asset_relationship_options(self, asset_items: Sequence[Any] | None = None) -> None:
         target = self.query_one("#asset-relationship-target", Select)
