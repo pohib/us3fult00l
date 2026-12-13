@@ -1534,10 +1534,43 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
         )
     transition_task_record(task.task_id, TaskAction.OPERATOR_START, actor="test-analyst")
     transition_task_record(task.task_id, TaskAction.DISPATCH, actor="test-worker")
+    attempt_one_artifact = save_task_artifact(
+        task.task_id,
+        name="controlled-auth-attempt-1.txt",
+        media_type="text/plain",
+        content=b"partial first attempt",
+        actor="test-worker",
+    )
+    transition_task_record(
+        task.task_id, TaskAction.FAIL, actor="test-worker",
+        error="first evidence attempt failed",
+    )
+    transition_task_record(task.task_id, TaskAction.RETRY, actor="test-analyst")
+    transition_task_record(task.task_id, TaskAction.DISPATCH, actor="test-worker")
+    current_artifact = save_task_artifact(
+        task.task_id,
+        name="controlled-auth-attempt-2.txt",
+        media_type="text/plain",
+        content=b"principal A denied; principal B allowed",
+        actor="test-worker",
+    )
     transition_task_record(
         task.task_id, TaskAction.COMPLETE, actor="test-worker",
         result={"evidence_capture": "completed"},
     )
+    for stale_artifact in (artifact, attempt_one_artifact):
+        stale_ref = (
+            f"task-artifact:{task.task_id}:{stale_artifact['artifact_id']}"
+        )
+        with pytest.raises(ValueError, match="successful current attempt"):
+            update_cwe_hypothesis(
+                engagement.engagement_id, hypothesis.hypothesis_id,
+                status="validated", confidence="high",
+                rationale="An artifact from an earlier Task attempt is stale.",
+                evidence_refs=[stale_ref],
+                missing_evidence=[], validation_guidance=[],
+            )
+    evidence_ref = f"task-artifact:{task.task_id}:{current_artifact['artifact_id']}"
 
     failed_task = create_task(
         engagement_id=engagement.engagement_id, task_type="evidence_capture",
