@@ -2916,8 +2916,13 @@ class OperatorWorkspaceApp(App[None]):
                         variant="primary")
                     yield Label(self._tr("Post-access contexts"), id="access-context-title",
                         classes="section-title")
-                    yield Static(self._tr("Record operator-observed access metadata; this does not open a remote session."),
-                        id="access-context-intro")
+                    yield Static(
+                        self._tr(
+                            "Record operator-observed access metadata; "
+                            "this does not open a remote session."
+                        ),
+                        id="access-context-intro",
+                    )
                     yield DataTable(id="access-context-table", cursor_type="row")
                     with Horizontal():
                         yield Button(self._tr("Register observed access"), id="access-context-new",
@@ -2934,7 +2939,10 @@ class OperatorWorkspaceApp(App[None]):
                         )
                         yield Button(self._tr("Apply state"), id="access-context-transition")
                     with Vertical(id="access-context-form", classes="editor hidden"):
-                        yield Input(placeholder=self._tr("Principal / account"), id="access-context-principal")
+                        yield Input(
+                            placeholder=self._tr("Principal / account"),
+                            id="access-context-principal",
+                        )
                         yield Select([(x.upper(), x) for x in (
                             "ssh", "rdp", "winrm", "smb", "http", "database",
                             "kubernetes", "cloud_console", "local", "other"
@@ -2942,12 +2950,19 @@ class OperatorWorkspaceApp(App[None]):
                         yield Select([(self._tr(x.title()), x) for x in (
                             "unknown", "user", "administrator", "root", "service", "system"
                         )], value="unknown", allow_blank=False, id="access-context-privilege")
-                        yield Input(value="operator_observation", placeholder=self._tr("Observation source"),
-                            id="access-context-source")
+                        yield Input(
+                            value="operator_observation",
+                            placeholder=self._tr("Observation source"),
+                            id="access-context-source",
+                        )
                         yield Input(value="operator", placeholder=self._tr("Actor / operator"),
                             id="access-context-actor")
-                        yield Input(placeholder=self._tr("Evidence record IDs (comma-separated, optional)"),
-                            id="access-context-evidence")
+                        yield Input(
+                            placeholder=self._tr(
+                                "Evidence record IDs (comma-separated, optional)"
+                            ),
+                            id="access-context-evidence",
+                        )
                         yield Input(placeholder=self._tr("Non-secret note (optional)"),
                             id="access-context-note")
                         with Horizontal():
@@ -8401,8 +8416,7 @@ class OperatorWorkspaceApp(App[None]):
             details.update("")
             return
         try:
-            self._refresh_access_contexts(engagement_id)
-        asset_items = list(self.asset_loader(engagement_id))
+            asset_items = list(self.asset_loader(engagement_id))
             relationships = list(self.relationship_loader(engagement_id))
             claims = list(self.attack_path_claim_loader(engagement_id))
             evidence_records = [
@@ -8718,6 +8732,7 @@ class OperatorWorkspaceApp(App[None]):
                 str(report["vulnerability_count"]), key=str(report["id"]),
             )
         self._refresh_asset_relationship_options(asset_items)
+        self._refresh_access_contexts(engagement_id)
         self._refresh_attack_paths(asset_items)
         if self.selected_asset_id:
             self._select_asset(self.selected_asset_id)
