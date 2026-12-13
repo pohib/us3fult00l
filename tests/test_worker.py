@@ -1446,6 +1446,7 @@ def test_expired_worker_lease_event_snapshots_persisted_artifacts() -> None:
         {
             "artifact_id": artifact["artifact_id"],
             "name": "partial-output.xml",
+            "attempt": 1,
             "media_type": "application/xml",
             "sha256": artifact["sha256"],
             "size_bytes": len(b"<nmaprun />"),
