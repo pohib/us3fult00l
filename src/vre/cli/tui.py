@@ -7165,7 +7165,8 @@ class OperatorWorkspaceApp(App[None]):
             ),
             "post-access-analysis-table": ("Principal", "Asset", "Review", "Basis", "Status"),
             "post-access-operation-table": (
-                "Session", "Core operation", "Phase", "Status", "Missing prerequisites"
+                "Session", "Core operation", "Phase", "Status", "Missing prerequisites",
+                "Verified evidence lineage",
             ),
             "evidence-report-table": ("ID", "Imported", "Parser", "Findings", "Services", "CVEs"),
             "finding-table": ("Severity", "Title", "Host", "Status", "Occurrences"),
