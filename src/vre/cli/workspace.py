@@ -55,8 +55,8 @@ def run_interactive_workspace(
     from vre.input import kubernetes, kubernetes_analysis
     from vre.storage import (
         add_asset_observation,
-        create_access_context,
         add_asset_relationship,
+        create_access_context,
         create_engagement,
         create_project,
         get_asset,
@@ -2264,7 +2264,7 @@ def run_interactive_workspace(
                     marker in note.casefold()
                     for marker in ("password", "token", "secret", "private key", "cookie")
                 ):
-                    write("The note appears to contain credential material; registration cancelled.")
+                    write(\n                        "The note appears to contain credential material; registration cancelled."\n                    )
                     continue
                 record = AccessContextRecord(
                     engagement_id=active_engagement.engagement_id,
