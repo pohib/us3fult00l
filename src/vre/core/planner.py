@@ -6,7 +6,10 @@ import hashlib
 import ipaddress
 from urllib.parse import urlsplit
 
-from vre.core.operations import build_cwe_follow_up_operation_candidates
+from vre.core.operations import (
+    build_cwe_follow_up_operation_candidates,
+    build_operation_plan,
+)
 
 _PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
@@ -169,6 +172,9 @@ def build_engagement_follow_up_plan(
     assets: list[dict[str, object]] | None = None,
     asset_relationships: list[dict[str, object]] | None = None,
     attack_graph: dict[str, object] | None = None,
+    post_access_contexts: list[object] | None = None,
+    post_access_assets: list[dict] | None = None,
+    post_access_relationships: list[object] | None = None,
 ) -> dict[str, object]:
     """Correlate source-specific recommendations with canonical engagement gaps.
 
@@ -407,6 +413,67 @@ def build_engagement_follow_up_plan(
             item for item in finding_service_context
             if str(item.get("finding_id") or "") in finding_ids
         ]
+    post_access_hypotheses: list[dict[str, str]] = []
+    post_access_operation_candidates: list[dict[str, object]] = []
+    if post_access_contexts:
+        from vre.core.post_access import build_post_access_hypotheses
+
+        post_access_hypotheses = build_post_access_hypotheses(
+            post_access_contexts,
+            post_access_assets or [],
+            post_access_relationships or [],
+        )
+        candidate_index: dict[tuple[str, str], dict[str, object]] = {}
+        operation_by_analysis = {
+            "privilege_boundary_review": "privilege_escalation.path_review",
+            "service_inventory_review": "internal.environment_review",
+            "application_surface_review": "internal.environment_review",
+            "name_resolution_review": "internal.environment_review",
+            "infrastructure_boundary_review": "internal.environment_review",
+            "workload_identity_review": "internal.environment_review",
+            "service_identity_review": "internal.environment_review",
+            "authorization_boundary_review": "internal.environment_review",
+            "workload_network_review": "internal.environment_review",
+        }
+        for hypothesis in post_access_hypotheses:
+            operation_id = operation_by_analysis.get(hypothesis["analysis"])
+            session_id = hypothesis["session_id"]
+            if operation_id is None:
+                continue
+            key = (session_id, operation_id)
+            candidate = candidate_index.get(key)
+            if candidate is None:
+                operation_plan = build_operation_plan(
+                    engagement=engagement,
+                    operation_id=operation_id,
+                    entry_point="post_access_context",
+                    inputs={"session_ref": session_id},
+                )
+                candidate = {
+                    "session_id": session_id,
+                    "operation_id": operation_id,
+                    "title": operation_plan["selected_operation"],
+                    "phase": operation_plan["selected_phase"],
+                    "status": operation_plan["status"],
+                    "missing_prerequisites": operation_plan["missing_prerequisites"],
+                    "operator_input_requests": operation_plan["operator_input_requests"],
+                    "triggered_by": [],
+                    "automatic_task_creation": False,
+                    "automatic_execution": False,
+                    "confirmation_status": "not_confirmed",
+                }
+                candidate_index[key] = candidate
+            triggered_by = candidate["triggered_by"]
+            if hypothesis["analysis"] not in triggered_by:
+                triggered_by.append(hypothesis["analysis"])
+        post_access_operation_candidates = sorted(
+            candidate_index.values(),
+            key=lambda item: (str(item["phase"]), str(item["operation_id"]),
+                              str(item["session_id"])),
+        )
+        for candidate in post_access_operation_candidates:
+            candidate["triggered_by"].sort()
+
     graph_context = {
         "node_count": len(graph_nodes),
         "edge_count": len(graph.get("edges", [])),
@@ -436,9 +503,13 @@ def build_engagement_follow_up_plan(
             ),
             "status_counts": dict(sorted(status_counts.items())),
             "cwe_correlation_count": len(cwe_actions),
+            "post_access_hypothesis_count": len(post_access_hypotheses),
+            "post_access_operation_candidate_count": len(post_access_operation_candidates),
         },
         "actions": actions,
         "cwe_follow_up_actions": cwe_actions,
+        "post_access_hypotheses": post_access_hypotheses,
+        "post_access_operation_candidates": post_access_operation_candidates,
         "attack_graph_context": graph_context,
         "interpretation": (
             "This is a deterministic, read-only engagement plan over currently "
