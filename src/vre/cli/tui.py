@@ -7113,7 +7113,9 @@ class OperatorWorkspaceApp(App[None]):
             "asset-table": ("Type", "Asset", "Observations", "Last observed"),
             "asset-evidence-table": ("Source", "Reference", "Confidence", "Observed", "Created by"),
             "asset-relationship-table": ("From", "Relationship", "To", "Source", "Confidence"),
-            "access-context-table": ("Principal", "Method", "Privilege", "State", "Asset", "Updated"),
+            "access-context-table": (
+                "Principal", "Method", "Privilege", "State", "Asset", "Updated"
+            ),
             "post-access-analysis-table": ("Principal", "Asset", "Review", "Basis", "Status"),
             "evidence-report-table": ("ID", "Imported", "Parser", "Findings", "Services", "CVEs"),
             "finding-table": ("Severity", "Title", "Host", "Status", "Occurrences"),
