@@ -1845,3 +1845,47 @@ This hardening improves Task/evidence provenance but does not close the
 broader evidence lifecycle, distributed Worker recovery, authenticated actor
 identity, or full post-access execution workflow. Product readiness remains
 36%; this audit entry is not a readiness-score adjustment.
+
+
+## 2026-12-14 — Worker lease fencing and attempt-bound evidence
+
+Worker-owned mutations now carry the immutable attempt number returned by
+Task claim. The storage layer checks that attempt while holding the Task row
+lock for artifact writes, lease heartbeats, and Worker finalization. The lease
+monitor also compares the live Task attempt with the attempt it started
+executing. A stable `worker_id` is no longer sufficient to mutate a Task
+after it has been recovered and claimed again by a Worker using the same ID.
+The regression simulates an expired first attempt, retries the Task, reuses the
+same Worker ID, and verifies that the old attempt cannot write an artifact,
+extend the lease, or complete the new attempt while the new attempt can finish.
+
+The same provenance boundary now applies to evidence promotion. A validated
+Evidence Record and a validated CWE hypothesis must reference an artifact
+whose recorded attempt equals the Task's successful current attempt. The
+Attack Path and Attack Graph evidence resolvers also fail closed for legacy
+records whose artifact attempt is unknown or stale. Their checks use immutable
+artifact hash/size metadata in bounded batches; graph evaluation does not load
+large artifact bodies merely to check attempt provenance. Historical records
+remain in the evidence history and are not rewritten or assigned guessed
+attempt numbers.
+
+The Core Planner review API and TUI additionally expose the artifact attempt
+in review history and current evidence grants. Stale artifacts remain
+inspectable but cannot be semantically reviewed or promoted to trusted
+evidence. Core Plan handoff idempotency, lease-expiry snapshots, and
+post-access source-artifact validation retain their separate checks.
+
+**Verification status:** the latest full green run remains
+[49152776173](https://github.com/pohib/us3fult00l/actions/runs/49152776173),
+which verified the earlier attempt-bound artifact storage and retry
+regressions. The subsequent lease-fencing, Evidence/CWE promotion checks,
+Attack Path legacy-evidence filter, review-history display, and their
+regressions are committed but awaiting a complete CI run. The current
+workflow run is [49159496970](https://github.com/pohib/us3fult00l/actions/runs/49159496970);
+do not treat this incremental work as CI-verified until its Quality,
+PostgreSQL, Windows installer, fuzz-smoke, and container jobs finish.
+
+These changes close attempt-provenance gaps in the current Task and evidence
+paths; they do not complete distributed scheduling, process isolation,
+authenticated operator identity, or the full post-access lifecycle. Product
+readiness remains **36%**.
