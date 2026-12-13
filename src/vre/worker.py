@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
 import json
-import hashlib
 from dataclasses import dataclass
 from typing import Any
 
+from vre.core.scope import ScopeAction
 from vre.core.models import ResearchReport
 from vre.input.nuclei import parse_nuclei_json
-from vre.core.scope import ScopeAction
 from vre.core.tasks import TaskAction, TaskRecord, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.research import research_components, research_cves, research_services
@@ -682,7 +682,9 @@ class TaskWorker:
             raise WorkerExecutionError(f"Nuclei does not support task action {task.action!r}.")
         if task.scope_decision_id is None:
             raise WorkerExecutionError("Task has no persisted Scope decision.")
-        prior = await asyncio.to_thread(get_scope_decision, task.engagement_id, task.scope_decision_id)
+        prior = await asyncio.to_thread(
+            get_scope_decision, task.engagement_id, task.scope_decision_id
+        )
         if prior is None:
             raise WorkerExecutionError("Task Scope decision could not be loaded.")
         service = NucleiExecutionService(actor=self.config.worker_id,
@@ -690,19 +692,35 @@ class TaskWorker:
         result = await service.run(engagement_id=task.engagement_id, target=task.target,
             third_party=prior["request"].third_party, task_id=task.task_id)
         artifact = f"nuclei-{task.task_id}-attempt-{task.attempt}.jsonl"
-        await asyncio.to_thread(save_task_artifact, task.task_id, name=artifact,
-            media_type="application/x-ndjson", content=result.process.stdout, actor=self.config.worker_id)
+        await asyncio.to_thread(
+            save_task_artifact,
+            task.task_id,
+            name=artifact,
+            media_type="application/x-ndjson",
+            content=result.process.stdout,
+            actor=self.config.worker_id,
+        )
         if result.process.stderr:
-            await asyncio.to_thread(save_task_artifact, task.task_id,
+            await asyncio.to_thread(
+                save_task_artifact,
+                task.task_id,
                 name=f"nuclei-{task.task_id}-attempt-{task.attempt}.stderr.txt",
-                media_type="text/plain; charset=utf-8", content=result.process.stderr, actor=self.config.worker_id)
+                media_type="text/plain; charset=utf-8",
+                content=result.process.stderr,
+                actor=self.config.worker_id,
+            )
         if result.process.exit_code != 0:
-            raise WorkerExecutionError(f"Nuclei exited with status {result.process.exit_code}; raw output was retained.")
+            raise WorkerExecutionError(
+                f"Nuclei exited with status {result.process.exit_code}; "
+                "raw output was retained."
+            )
         try:
             output = result.process.stdout.decode("utf-8", errors="strict")
             parsed = parse_nuclei_json(output)
         except (UnicodeDecodeError, ValueError) as exc:
-            raise WorkerExecutionError(f"Nuclei output was retained, but JSONL parsing failed: {exc}") from exc
+            raise WorkerExecutionError(
+                f"Nuclei output was retained, but JSONL parsing failed: {exc}"
+            ) from exc
         await asyncio.to_thread(save_task_artifact, task.task_id,
             name=f"nuclei-{task.task_id}-attempt-{task.attempt}.normalized.json",
             media_type="application/json", content=parsed.model_dump_json(indent=2).encode("utf-8"),

@@ -8,8 +8,13 @@ from dataclasses import dataclass
 from vre.core.scope import ScopeAction, ScopeDecision, ScopeRequest
 from vre.storage import record_scope_decision
 from vre.tools.adapter import (
-    ExecutionContext, ExecutionDenied, ExecutionGate, ExecutionLimits,
-    ProcessResult, SubprocessExecutor, ToolUnavailable,
+    ExecutionContext,
+    ExecutionDenied,
+    ExecutionGate,
+    ExecutionLimits,
+    ProcessResult,
+    SubprocessExecutor,
+    ToolUnavailable,
 )
 from vre.tools.nuclei import NucleiAdapter
 

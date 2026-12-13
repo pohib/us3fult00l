@@ -25,9 +25,13 @@ class NucleiAdapter:
 
     async def detect(self) -> ToolAvailability:
         return await probe_tool_version(
-            self.binary_name, tool_id=self.capability.tool_id,
+            self.binary_name,
+            tool_id=self.capability.tool_id,
             version_args=("-version",),
-            version_pattern=r"(?i)(?:current version:\s*v?|nuclei[^\n]*?version:\s*v?)([0-9]+(?:\.[0-9]+){1,2})",
+            version_pattern=(
+                r"(?i)(?:current version:\s*v?|nuclei[^\n]*?version:\s*v?)"
+                r"([0-9]+(?:\.[0-9]+){1,2})"
+            ),
             minimum_version=(3, 0, 0),
         )
 
@@ -48,7 +52,9 @@ class NucleiAdapter:
             or parsed.username is not None or parsed.password is not None
             or parsed.query or parsed.fragment
         ):
-            raise ValueError("Nuclei accepts one HTTP(S) target without credentials, query, or fragment.")
+            raise ValueError(
+                "Nuclei accepts one HTTP(S) target without credentials, query, or fragment."
+            )
         if port is not None and not 1 <= port <= 65535:
             raise ValueError("Nuclei target port is invalid.")
         # Preserve a supplied path while canonicalizing the origin.

@@ -3575,8 +3575,11 @@ class OperatorWorkspaceApp(App[None]):
                         variant="warning",
                         disabled=True,
                     )
-                    yield Label(self._tr("Prepare Nuclei vulnerability scan"), id="tools-nuclei-title",
-                        classes="section-title")
+                    yield Label(
+                        self._tr("Prepare Nuclei vulnerability scan"),
+                        id="tools-nuclei-title",
+                        classes="section-title",
+                    )
                     yield Input(
                         placeholder=self._tr("Nuclei HTTP(S) target URL or hostname"),
                         id="tools-nuclei-target",
@@ -5236,6 +5239,7 @@ class OperatorWorkspaceApp(App[None]):
             return
         try:
             from uuid import uuid4
+
             from vre.core.scope import ScopeAction
             from vre.storage import create_task
             from vre.tools.nuclei import NucleiAdapter

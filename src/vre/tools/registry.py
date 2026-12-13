@@ -224,7 +224,10 @@ BUILTIN_TOOL_CAPABILITIES = (
         output_formats=("nuclei_jsonl",),
         integration_level="command_guidance",
         execution_adapter=True,
-        notes="Executes one scoped HTTP(S) target with bounded rate, concurrency, timeout and output; stores raw JSONL and normalized Findings in the Engagement.",
+        notes=(
+            "Executes one scoped HTTP(S) target with bounded rate, concurrency, "
+            "timeout and output; stores raw JSONL and normalized Findings in the Engagement."
+        ),
     ),
     ToolCapability(
         tool_id="owasp-zap",
