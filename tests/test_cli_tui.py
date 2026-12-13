@@ -2278,11 +2278,15 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
         )
         app.operation_task_results_loader = lambda *_args: [{
             "task_id": "planner-task-1",
-            "status": "completed",
+            "status": "succeeded",
+            "current_attempt": 1,
             "target": "192.0.2.10",
             "tool_id": "nmap",
             "result_provenance_status": "verified",
-            "artifacts": [{"artifact_id": "artifact-1", "name": "nmap.xml"}],
+            "artifacts": [{
+                "artifact_id": "artifact-1", "name": "nmap.xml",
+                "attempt": 1, "current_attempt": True,
+            }],
         }]
         app.operation_review_history_loader = lambda *_args: []
         app.operation_handoff = lambda **_kwargs: {
