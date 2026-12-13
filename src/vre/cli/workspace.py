@@ -1817,10 +1817,15 @@ def run_interactive_workspace(
                     "Require an additional approval?",
                     ("no", "yes"), input_fn=read, output_fn=write,
                 ) == "yes"
+                plan_inputs = selected_plan["request"].get("operator_inputs", {})
+                plan_target = (
+                    plan_inputs.get("base_url")
+                    if isinstance(plan_inputs, dict)
+                    else "<missing URL>"
+                )
                 write(
-                    "Proposed HTTPX Task: "
-                    f"{selected_plan['request'].get('operator_inputs', {}).get('base_url')} "
-                    "· low_impact_discovery · fresh Scope decision required"
+                    f"Proposed HTTPX Task: {plan_target} · "
+                    "low_impact_discovery · fresh Scope decision required"
                 )
                 write(
                     f"Core plan SHA-256: {selected_plan['plan_sha256']} · "
