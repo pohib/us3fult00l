@@ -2750,6 +2750,72 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
         source_ref="manual:reverse-link",
         confidence="low",
     )
+    retry_task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="evidence_capture",
+        target="192.0.2.40",
+        action=ScopeAction.PASSIVE_COLLECTION,
+        tool_id="evidence-fixture",
+        idempotency_key="evidence-record-retry-attempt",
+        created_by="test-analyst",
+    )
+    transition_task_record(
+        retry_task.task_id, TaskAction.OPERATOR_START, actor="test-analyst"
+    )
+    transition_task_record(
+        retry_task.task_id, TaskAction.DISPATCH, actor="test-worker"
+    )
+    stale_attempt_artifact = save_task_artifact(
+        retry_task.task_id,
+        name="attempt-1-partial.txt",
+        media_type="text/plain",
+        content=b"partial first attempt",
+        actor="test-worker",
+    )
+    transition_task_record(
+        retry_task.task_id, TaskAction.FAIL, actor="test-worker",
+        error="first attempt failed",
+    )
+    transition_task_record(
+        retry_task.task_id, TaskAction.RETRY, actor="test-analyst"
+    )
+    transition_task_record(
+        retry_task.task_id, TaskAction.DISPATCH, actor="test-worker"
+    )
+    current_attempt_artifact = save_task_artifact(
+        retry_task.task_id,
+        name="attempt-2-validation.txt",
+        media_type="text/plain",
+        content=b"complete second attempt",
+        actor="test-worker",
+    )
+    transition_task_record(
+        retry_task.task_id, TaskAction.COMPLETE, actor="test-worker",
+        result={"exit_code": 0},
+    )
+    stale_evidence_kwargs = {
+        "subject_kind": "relationship",
+        "subject_id": second_relationship.relationship_id,
+        "evidence_kind": "validation",
+        "outcome": "validated",
+        "source": "retry-evidence-test",
+        "actor": "test-analyst",
+        "task_id": retry_task.task_id,
+    }
+    with pytest.raises(ValueError, match="successful current attempt"):
+        append_evidence_record(
+            engagement.engagement_id,
+            **stale_evidence_kwargs,
+            artifact_id=stale_attempt_artifact["artifact_id"],
+            artifact_sha256=stale_attempt_artifact["sha256"],
+        )
+    current_attempt_evidence = append_evidence_record(
+        engagement.engagement_id,
+        **stale_evidence_kwargs,
+        artifact_id=current_attempt_artifact["artifact_id"],
+        artifact_sha256=current_attempt_artifact["sha256"],
+    )
+    assert current_attempt_evidence.artifact_id == current_attempt_artifact["artifact_id"]
     mismatched_task = create_task(
         engagement_id=engagement.engagement_id,
         task_type="evidence_capture",
