@@ -13,7 +13,9 @@ _EVIDENCE_SHA256 = hashlib.sha256(_EVIDENCE_CONTENT).hexdigest()
 
 
 def _namespace(**values):
-    return type("TestNamespace", (), values)()
+    from types import SimpleNamespace
+
+    return SimpleNamespace(**values)
 
 
 def _stored_plan(*, operation_id: str, entry_point: str) -> dict[str, object]:
