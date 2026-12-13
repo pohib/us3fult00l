@@ -505,6 +505,25 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         summary="Reconcile activity records and prepare operator-reviewed cleanup and recovery.",
     ),
     CoreOperation(
+        operation_id="network.dns_resolution",
+        title="DNS record resolution",
+        domain="network",
+        phase="external_reconnaissance",
+        entry_points=("domain", "hostname"),
+        prerequisites=(
+            OperationPrerequisite(
+                "input", "domain", "One explicit DNS domain to resolve.",
+                asset_types=("domain", "hostname"),
+            ),
+        ),
+        expected_evidence=("network.dns_records", "network.resolved_addresses"),
+        action_category=ScopeAction.LOW_IMPACT_DISCOVERY,
+        summary=(
+            "Resolve DNS records with dnsx using a single normalized domain; "
+            "answers remain unverified observations until independently assessed."
+        ),
+    ),
+    CoreOperation(
         operation_id="report.evidence_synthesis",
         title="Reporting and evidence synthesis",
         domain="reporting",
