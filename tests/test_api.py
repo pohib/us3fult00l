@@ -2336,6 +2336,94 @@ def test_engagement_follow_up_plan_unifies_kubernetes_gap_and_preserves_task_gat
     assert action["confirmation_status"] == "not_confirmed"
 
 
+def test_engagement_follow_up_plan_includes_post_access_core_candidates(monkeypatch) -> None:
+    from uuid import uuid4
+
+    from vre.core.access_context import AccessContextRecord
+    from vre.core.assets import AssetRecord, AssetRelationshipRecord
+
+    project = client.post("/v1/projects", json={"name": "Post-access planner"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Post-access planner",
+            "assessment_profile": "hybrid",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+        },
+    ).json()
+    engagement_id = engagement["engagement_id"]
+    project_id = project["project_id"]
+    host_id = str(uuid4())
+    service_id = str(uuid4())
+    context = AccessContextRecord(
+        engagement_id=engagement_id,
+        asset_id=host_id,
+        principal="operator-user",
+        method="ssh",
+        privilege="user",
+        state="validated",
+        source="operator_observation",
+        actor="api-test",
+    )
+    host = AssetRecord(
+        asset_id=host_id,
+        project_id=project_id,
+        asset_type="host",
+        canonical_value="host.internal",
+    )
+    service = AssetRecord(
+        asset_id=service_id,
+        project_id=project_id,
+        asset_type="network_service",
+        canonical_value="tcp://192.0.2.10:8443",
+    )
+    relationship = AssetRelationshipRecord(
+        engagement_id=engagement_id,
+        source_asset_id=host_id,
+        target_asset_id=service_id,
+        relationship_type="hosts_service",
+        source="nmap",
+        confidence="unverified",
+        evidence={"inference": False},
+    )
+    monkeypatch.setattr("vre.api.app.list_access_contexts", lambda _id: [context])
+    monkeypatch.setattr(
+        "vre.api.app.list_assets",
+        lambda _id: [
+            {"asset": host, "observation_count": 1},
+            {"asset": service, "observation_count": 1},
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.api.app.list_asset_relationships", lambda _id: [relationship]
+    )
+
+    response = client.get(
+        f"/v1/engagements/{engagement_id}/follow-up-plan"
+    )
+
+    assert response.status_code == 200
+    plan = response.json()
+    assert plan["summary"]["post_access_hypothesis_count"] == 2
+    assert plan["summary"]["post_access_operation_candidate_count"] == 2
+    assert {item["operation_id"] for item in plan["post_access_operation_candidates"]} == {
+        "internal.environment_review",
+        "privilege_escalation.path_review",
+    }
+    assert all(
+        item["status"] == "needs_prerequisites"
+        and item["automatic_task_creation"] is False
+        and item["automatic_execution"] is False
+        for item in plan["post_access_operation_candidates"]
+    )
+    assert all(
+        item["confidence"] == "unverified"
+        for item in plan["post_access_hypotheses"]
+    )
+
+
 def test_engagement_follow_up_plan_returns_404_for_unknown_engagement() -> None:
     response = client.get(
         "/v1/engagements/00000000-0000-0000-0000-000000000000/follow-up-plan"
