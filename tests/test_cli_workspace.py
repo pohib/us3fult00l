@@ -1121,6 +1121,7 @@ def test_follow_up_planner_persists_operator_selected_core_plan(monkeypatch) -> 
     assert any("Inventory match: resolved" in line for line in output)
     assert any("does not create a Task" in line for line in output)
 
+
 def _workspace_with_active_engagement(*, impact="active", scope_mode="scoped"):
     from vre.application.context import WorkspaceContext, WorkspaceContextService
     from vre.storage import create_engagement, create_project
