@@ -75,16 +75,10 @@ def transition_task(
     }:
         next_status = TaskStatus.BLOCKED
         reason = "Task was blocked by current execution policy or engagement state."
-    elif requested is TaskAction.COMPLETE and current in {
-        TaskStatus.RUNNING,
-        TaskStatus.CANCELLATION_REQUESTED,
-    }:
+    elif requested is TaskAction.COMPLETE and current is TaskStatus.RUNNING:
         next_status = TaskStatus.SUCCEEDED
         reason = "Worker reported successful completion."
-    elif requested is TaskAction.FAIL and current in {
-        TaskStatus.RUNNING,
-        TaskStatus.CANCELLATION_REQUESTED,
-    }:
+    elif requested is TaskAction.FAIL and current is TaskStatus.RUNNING:
         next_status = TaskStatus.FAILED
         reason = "Worker reported task failure."
     elif requested is TaskAction.RETRY and current is TaskStatus.FAILED:

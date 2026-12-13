@@ -4124,9 +4124,18 @@ def transition_task_record(
         ).fetchone()
         if row is None:
             raise ValueError(f"Unknown task: {task_id}")
+        # Cancellation and worker finalization race on this row. Resolve the
+        # winner while holding the row lock: once cancellation is requested,
+        # no late COMPLETE/FAIL/BLOCK may overwrite the operator's decision.
+        effective_action = action
+        if (
+            row["status"] == TaskStatus.CANCELLATION_REQUESTED.value
+            and action in {TaskAction.COMPLETE, TaskAction.FAIL, TaskAction.BLOCK}
+        ):
+            effective_action = TaskAction.CONFIRM_CANCEL
         transition = transition_task(
             row["status"],
-            action,
+            effective_action,
             attempt=row["attempt"],
             approval_required=row["approval_required"],
         )
@@ -4137,7 +4146,7 @@ def transition_task_record(
         heartbeat_at = row["heartbeat_at"]
         if transition.current is TaskStatus.RUNNING and started_at is None:
             started_at = now
-        if row["worker_id"] is not None and action in {
+        if row["worker_id"] is not None and effective_action in {
             TaskAction.COMPLETE, TaskAction.FAIL, TaskAction.BLOCK, TaskAction.CONFIRM_CANCEL
         }:
             if worker_id != row["worker_id"]:
@@ -4155,7 +4164,9 @@ def transition_task_record(
                 raise ValueError("Worker ID must contain 1 to 128 characters.")
             heartbeat_at = now
             lease_expires_at = now + timedelta(seconds=lease_seconds)
-        if action is TaskAction.RETRY:
+        persisted_result = result if effective_action is action else None
+        persisted_error = error if effective_action is action else None
+        if effective_action is TaskAction.RETRY:
             finished_at = None
         elif transition.current in {
             TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.BLOCKED
@@ -4198,7 +4209,7 @@ def transition_task_record(
             """,
             (
                 task_id,
-                action.value,
+                effective_action.value,
                 row["status"],
                 transition.current.value,
                 normalized_actor,
@@ -4207,7 +4218,10 @@ def transition_task_record(
                         "reason": transition.reason,
                         "attempt": transition.attempt,
                         "scope_decision_id": fresh_scope_decision_id or row["scope_decision_id"],
-                        "error": error,
+                        "error": persisted_error,
+                        "requested_action": (
+                            action.value if effective_action is not action else None
+                        ),
                     },
                     ensure_ascii=False,
                 ),
