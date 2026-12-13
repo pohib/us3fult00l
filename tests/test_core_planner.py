@@ -347,3 +347,46 @@ def test_cwe_asset_resolution_ignores_unrelated_and_wrong_direction_relationship
     )
     assert resolution["status"] == "resolved"
     assert resolution["related_assets"] == []
+
+def test_attack_graph_finding_service_context_is_available_to_planner_without_edges():
+    plan = build_engagement_follow_up_plan(
+        engagement={"engagement_id": "engagement-1"},
+        gaps=[],
+        recommendations=[],
+        attack_graph={
+            "nodes": [{
+                "asset_id": "service-1",
+                "asset_type": "network_service",
+                "canonical_value": "tcp://192.0.2.10:8443",
+            }],
+            "edges": [{
+                "relationship_id": "edge-1",
+                "state": "observed",
+            }],
+            "paths": [{
+                "evaluation": {"state": "hypothesized"},
+            }],
+            "finding_links": [{
+                "finding_id": "finding-1",
+                "finding_title": "Exposed management endpoint",
+                "finding_severity": "high",
+                "asset_id": "service-1",
+                "confidence": "unverified",
+                "source": "nuclei",
+                "source_ref": "finding:finding-1",
+                "evidence": {"match_method": "exact_ip_port_protocol"},
+            }],
+        },
+    )
+
+    context = plan["attack_graph_context"]
+    assert context["node_count"] == 1
+    assert context["edge_state_counts"] == {"observed": 1}
+    assert context["path_state_counts"] == {"hypothesized": 1}
+    assert context["finding_service_link_count"] == 1
+    link = context["finding_service_context"][0]
+    assert link["service"] == "tcp://192.0.2.10:8443"
+    assert link["confidence"] == "unverified"
+    assert link["is_attack_path_edge"] is False
+    assert link["confirmation_status"] == "not_confirmed"
+
