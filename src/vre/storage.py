@@ -4174,8 +4174,11 @@ def transition_task_record(
             (
                 transition.current.value,
                 transition.attempt,
-                json.dumps(result, ensure_ascii=False) if result is not None else None,
-                error,
+                (
+                    json.dumps(persisted_result, ensure_ascii=False)
+                    if persisted_result is not None else None
+                ),
+                persisted_error,
                 now.isoformat(),
                 started_at.isoformat() if started_at else None,
                 finished_at.isoformat() if finished_at else None,
