@@ -114,6 +114,36 @@ def test_operation_plan_checks_entry_point_without_impact_profile_gate() -> None
     assert blocked["impact_profile_allows_action"] is True
 
 
+def test_bounded_nuclei_operation_requires_web_url_and_active_scanning() -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-nuclei",
+            "assessment_profile": "black_box",
+            "execution_impact_profile": "active",
+            "operating_mode": "manual",
+        },
+        operation_id="web.vulnerability_scan",
+        entry_point="web_url",
+        inputs={"base_url": "https://app.example.test"},
+    )
+    assert plan["status"] == "ready_for_analysis"
+    assert plan["execution_gate"]["action_category"] == "active_scanning"
+    assert plan["execution_gate"]["scope_recheck_required"] is True
+    assert plan["execution_gate"]["automatic_execution"] is False
+    assert plan["expected_evidence"] == [
+        "web.vulnerability_findings",
+        "vulnerability.candidates",
+    ]
+
+    incompatible = build_operation_plan(
+        engagement={"assessment_profile": "black_box", "execution_impact_profile": "active"},
+        operation_id="web.vulnerability_scan",
+        entry_point="source_repository",
+        inputs={"base_url": "https://app.example.test"},
+    )
+    assert incompatible["status"] == "incompatible_entry_point"
+
+
 def test_operation_plan_rejects_unknown_operation() -> None:
     with pytest.raises(ValueError, match="Unknown Core operation"):
         build_operation_plan(
