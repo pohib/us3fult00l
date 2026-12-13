@@ -2839,6 +2839,83 @@ def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
     assert repeated.json()["task"]["task_id"] == task["task_id"]
 
 
+
+def test_post_access_api_handoff_reloads_current_context_and_full_evidence_history(
+    monkeypatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("Post-access API handoff")
+    engagement = create_engagement(
+        project.project_id,
+        "Post-access API handoff",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    engagement_id = engagement.engagement_id
+    stored_plan = {
+        "plan_id": "plan-post-access-api",
+        "engagement_id": engagement_id,
+        "entry_point": "post_access_context",
+    }
+    contexts = [SimpleNamespace(session_id="session-api")]
+    evidence_records = [SimpleNamespace(record_id="evidence-api")]
+    captured: dict[str, object] = {}
+
+    monkeypatch.setattr(
+        "vre.api.app.get_core_operation_plan",
+        lambda _engagement_id, _plan_id: stored_plan,
+    )
+    monkeypatch.setattr(
+        "vre.api.app.list_access_contexts",
+        lambda requested_engagement_id: (
+            captured.update(access_engagement_id=requested_engagement_id)
+            or contexts
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.api.app.list_engagement_evidence_records",
+        lambda requested_engagement_id, *, limit=500: (
+            captured.update(
+                evidence_engagement_id=requested_engagement_id,
+                evidence_limit=limit,
+            )
+            or evidence_records
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.api.app.handoff_core_operation_plan",
+        lambda **kwargs: (
+            captured.update(handoff=kwargs)
+            or {
+                "task": {"task_id": "task-post-access-api"},
+                "handoff": {"automatic_execution": False},
+            }
+        ),
+    )
+
+    response = client.post(
+        f"/v1/engagements/{engagement_id}/operation-plans/"
+        "plan-post-access-api/tasks",
+        json={
+            "target": "session-api",
+            "tool_id": "operator-review",
+            "idempotency_key": "post-access-api-handoff-1",
+            "created_by": "api-operator",
+        },
+    )
+
+    assert response.status_code == 200
+    assert captured["access_engagement_id"] == engagement_id
+    assert captured["evidence_engagement_id"] == engagement_id
+    assert captured["evidence_limit"] is None
+    assert captured["handoff"]["access_contexts"] == contexts
+    assert captured["handoff"]["evidence_records"] == evidence_records
+    assert response.json()["handoff"]["automatic_execution"] is False
+
 def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifacts() -> None:
     from sqlalchemy.exc import DBAPIError
 
