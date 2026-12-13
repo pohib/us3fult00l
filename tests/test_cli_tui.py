@@ -4607,6 +4607,23 @@ def test_tui_post_access_candidate_uses_validated_lineage_and_binds_session_to_p
         artifact_sha256="d" * 64,
         supersedes_id=None,
     )
+    plan_arguments = {}
+
+    def capture_plan(**kwargs):
+        plan_arguments.update(kwargs)
+        return {
+            "status": "ready_for_analysis",
+            "selected_phase": "internal_reconnaissance",
+            "assessment_profile_compatible": True,
+            "impact_profile_allows_action": True,
+            "stealth_strategy_version": None,
+            "verified_evidence": kwargs["verified_evidence"],
+            "missing_prerequisites": [],
+            "unverified_evidence_claims": [],
+            "suggested_branches": [],
+            "forward_candidates": [],
+        }
+
     app = OperatorWorkspaceApp(
         context_service=_ContextService(),
         project_loader=lambda: [],
@@ -4614,6 +4631,9 @@ def test_tui_post_access_candidate_uses_validated_lineage_and_binds_session_to_p
         asset_loader=lambda _engagement_id: [{"asset": host}, {"asset": service}],
         relationship_loader=lambda _engagement_id: [relationship],
         evidence_record_loader=lambda _engagement_id: [evidence],
+        operation_evidence_resolver=lambda *_args, **_kwargs: {},
+        operation_reviewed_evidence_loader=lambda _engagement_id: {},
+        operation_plan_builder=capture_plan,
         report_loader=lambda **_kwargs: [],
     )
 
@@ -4665,5 +4685,20 @@ def test_tui_post_access_candidate_uses_validated_lineage_and_binds_session_to_p
             ).value == session_id
             assert candidate["automatic_task_creation"] is False
             assert candidate["automatic_execution"] is False
+
+            app.active_engagement.model_dump = lambda mode="json": {
+                "engagement_id": engagement_id,
+                "assessment_profile": "hybrid",
+                "execution_impact_profile": "passive",
+                "scope_mode": "unscoped",
+                "stealth_strategy": {},
+            }
+            app._preview_operation_plan()
+            assert plan_arguments["inputs"]["session_ref"] == session_id
+            linked_evidence = plan_arguments["verified_evidence"][
+                "access.session_observations"
+            ]["sources"]
+            assert linked_evidence[0]["record_id"] == evidence_id
+            assert linked_evidence[0]["artifact_sha256"] == "d" * 64
 
     asyncio.run(scenario())
