@@ -186,3 +186,30 @@ def test_core_plan_metadata_must_match_hashed_plan_before_handoff(monkeypatch) -
             idempotency_key="handoff-metadata",
             created_by="operator",
         )
+
+
+
+def test_active_engagement_identity_must_match_handoff_scope(monkeypatch) -> None:
+    def unexpected_create_task(**_kwargs):
+        pytest.fail("A mismatched active Engagement must never create a Task.")
+
+    monkeypatch.setattr(
+        "vre.core.task_handoff.create_task", unexpected_create_task
+    )
+    stored = _stored_plan(
+        operation_id="internal.environment_review",
+        entry_point="post_access_context",
+    )
+
+    with pytest.raises(ValueError, match="Active Engagement identity"):
+        handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=SimpleNamespace(
+                status="active", engagement_id="engagement-2"
+            ),
+            stored_plan=stored,
+            target="session-1",
+            tool_id="operator-review",
+            idempotency_key="handoff-wrong-active-engagement",
+            created_by="operator",
+        )
