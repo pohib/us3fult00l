@@ -446,6 +446,7 @@ class TaskWorker:
                 f"HTTPX exited with status {result.process.exit_code}; raw output was retained."
             )
         relationships_created = 0
+        relationship_keys: set[tuple[str, str]] = set()
         for observation in result.observations:
             details = {
                 "status_code": observation.status_code,
@@ -495,7 +496,11 @@ class TaskWorker:
                 },
                 created_by=self.config.worker_id,
             )
-            if host_asset.asset_id == url_asset.asset_id:
+            relationship_key = (host_asset.asset_id, url_asset.asset_id)
+            if (
+                host_asset.asset_id == url_asset.asset_id
+                or relationship_key in relationship_keys
+            ):
                 continue
             await asyncio.to_thread(
                 add_asset_relationship,
@@ -516,6 +521,7 @@ class TaskWorker:
                 },
                 created_by=self.config.worker_id,
             )
+            relationship_keys.add(relationship_key)
             relationships_created += 1
         return {
             "tool_id": "httpx",
@@ -740,6 +746,7 @@ class TaskWorker:
         # Link each scanner observation to the shared Engagement asset inventory.
         # These are unverified observations, not proof that a service is exploitable.
         asset_ids: dict[tuple[str, str], str] = {}
+        relationship_keys: set[tuple[str, str]] = set()
         relationships_created = 0
         for finding in parsed.findings:
             host_value = finding.host
@@ -800,6 +807,9 @@ class TaskWorker:
                     )
                     url_asset_id = url_asset.asset_id
                     asset_ids[url_key] = url_asset_id
+                relationship_key = (host_asset_id, url_asset_id)
+                if relationship_key in relationship_keys:
+                    continue
                 await asyncio.to_thread(
                     add_asset_relationship, task.engagement_id, host_asset_id, url_asset_id,
                     "hosts_service", source="nuclei", source_ref=artifact,
@@ -808,6 +818,7 @@ class TaskWorker:
                               "finding_title": finding.title, "inference": False},
                     created_by=self.config.worker_id,
                 )
+                relationship_keys.add(relationship_key)
                 relationships_created += 1
             except (UnicodeError, ValueError):
                 # Preserve the Finding/report even if malformed location metadata
