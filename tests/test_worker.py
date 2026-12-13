@@ -1500,7 +1500,8 @@ def test_worker_executes_nuclei_and_persists_canonical_engagement_findings(monke
     )
     raw = (
         b'{"template-id":"exposed-admin-panel","matched-at":"https://example.com/admin",'
-        b'"host":"example.com","info":{"name":"Exposed admin panel","severity":"high",'
+        b'"host":"example.com","ip":"192.0.2.44",'
+        b'"info":{"name":"Exposed admin panel","severity":"high",'
         b'"description":"An administrative interface is publicly reachable.",'
         b'"classification":{"cve-id":["CVE-2025-12345"],"cwe-id":["CWE-200"]}}}\n'
     )
@@ -1552,8 +1553,9 @@ def test_worker_executes_nuclei_and_persists_canonical_engagement_findings(monke
     assert canonical[0].occurrence_count == 1
     inventory = list_assets(engagement.engagement_id)
     assets = {item["asset"].asset_type: item["asset"] for item in inventory}
-    assert set(assets) == {"hostname", "url"}
+    assert set(assets) == {"hostname", "ip_address", "url"}
     assert assets["hostname"].canonical_value == "example.com"
+    assert assets["ip_address"].canonical_value == "192.0.2.44"
     assert assets["url"].canonical_value == "https://example.com/admin"
     observations = list_asset_observations(
         assets["url"].asset_id, engagement.engagement_id
@@ -1562,11 +1564,12 @@ def test_worker_executes_nuclei_and_persists_canonical_engagement_findings(monke
     assert observations[0].source == "nuclei"
     assert observations[0].confidence == "unverified"
     relationships = list_asset_relationships(engagement.engagement_id)
-    assert len(relationships) == 1
-    assert relationships[0].relationship_type == "hosts_service"
-    assert relationships[0].confidence == "unverified"
-    assert completed.result["assets_observed"] == 2
-    assert completed.result["asset_relationships"] == 1
+    assert {item.relationship_type for item in relationships} == {
+        "hosts_service", "resolves_to"
+    }
+    assert all(item.confidence == "unverified" for item in relationships)
+    assert completed.result["assets_observed"] == 3
+    assert completed.result["asset_relationships"] == 2
     artifacts = list_task_artifacts(task.task_id)
     assert {
         item["name"] for item in artifacts
