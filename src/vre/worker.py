@@ -779,6 +779,47 @@ class TaskWorker:
                 host_asset_id = host_asset.asset_id
                 asset_ids[host_key] = host_asset_id
 
+            # Nuclei may report the resolved endpoint IP separately from its
+            # hostname target. Reuse the shared IP identity and record only the
+            # scanner-observed DNS association, never a confirmed reachability edge.
+            raw_ip = finding.raw.get("ip") if isinstance(finding.raw, dict) else None
+            if isinstance(raw_ip, str) and host_type == "hostname":
+                try:
+                    normalized_ip = ipaddress.ip_address(raw_ip.strip()).compressed
+                except ValueError:
+                    normalized_ip = None
+                if normalized_ip:
+                    ip_key = ("ip_address", normalized_ip)
+                    ip_asset_id = asset_ids.get(ip_key)
+                    if ip_asset_id is None:
+                        ip_asset, _ = await asyncio.to_thread(
+                            add_asset_observation, task.engagement_id, "ip_address",
+                            normalized_ip, display_name=normalized_ip, source="nuclei",
+                            source_ref=artifact, confidence="unverified",
+                            details={"hostname": normalized_host, "task_id": task.task_id,
+                                     "tool_version": result.tool_version,
+                                     "observation": "scanner_resolved_ip"},
+                            created_by=self.config.worker_id,
+                        )
+                        ip_asset_id = ip_asset.asset_id
+                        asset_ids[ip_key] = ip_asset_id
+                    relationship_key = (host_asset_id, ip_asset_id)
+                    if (
+                        host_asset_id != ip_asset_id
+                        and relationship_key not in relationship_keys
+                    ):
+                        await asyncio.to_thread(
+                            add_asset_relationship, task.engagement_id,
+                            host_asset_id, ip_asset_id, "resolves_to",
+                            source="nuclei", source_ref=artifact, confidence="unverified",
+                            evidence={"hostname": normalized_host, "address": normalized_ip,
+                                      "task_id": task.task_id,
+                                      "tool_version": result.tool_version, "inference": False},
+                            created_by=self.config.worker_id,
+                        )
+                        relationship_keys.add(relationship_key)
+                        relationships_created += 1
+
             matched_at = finding.matched_at
             if not matched_at:
                 continue
