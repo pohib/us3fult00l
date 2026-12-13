@@ -3100,6 +3100,28 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
         "semantic_review_status": "not_reviewed",
     }]
     assert result["evidence_eligible"] is False
+    assert result["verified_evidence_lineage"] == original_task_input["verified_evidence"]
+    assert result["expected_evidence"] == original_task_input["expected_evidence"]
+
+    # A Task cannot retain a matching plan ID/SHA while silently replacing
+    # the evidence lineage that was snapshotted from that plan.
+    tampered_evidence_input = json.loads(json.dumps(original_task_input))
+    tampered_evidence_input["verified_evidence"] = [{"key": "forged.evidence"}]
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET input_json = CAST(? AS JSONB) WHERE task_id = ?",
+            (json.dumps(tampered_evidence_input), task_id),
+        )
+    rejected_lineage = client.get(
+        f"{base}/operation-plans/{plan['plan_id']}/task-results"
+    )
+    assert rejected_lineage.status_code == 409
+    assert "evidence lineage differs" in rejected_lineage.json()["detail"]
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET input_json = CAST(? AS JSONB) WHERE task_id = ?",
+            (json.dumps(original_task_input), task_id),
+        )
 
     invalid_category = client.post(
         f"{base}/operation-plans/{plan['plan_id']}/artifacts/{artifact['artifact_id']}/review",
