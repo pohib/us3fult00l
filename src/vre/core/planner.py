@@ -523,7 +523,9 @@ def build_engagement_follow_up_plan(
             "status_counts": dict(sorted(status_counts.items())),
             "cwe_correlation_count": len(cwe_actions),
             "post_access_hypothesis_count": len(post_access_hypotheses),
-            "post_access_operation_candidate_count": len(post_access_operation_candidates),
+            "post_access_operation_candidate_count": len(
+                post_access_operation_candidates
+            ),
         },
         "actions": actions,
         "cwe_follow_up_actions": cwe_actions,
