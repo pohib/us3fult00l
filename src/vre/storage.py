@@ -6570,8 +6570,14 @@ def create_task_from_core_operation_plan(
             "No executable Worker adapter is mapped to this Core operation yet."
         )
     request = plan_record["request"]
-    operator_inputs = request.get("operator_inputs") if isinstance(request, dict) else None
-    target = operator_inputs.get("base_url") if isinstance(operator_inputs, dict) else None
+    operator_inputs = (
+        request.get("operator_inputs") if isinstance(request, dict) else None
+    )
+    target = (
+        operator_inputs.get("base_url")
+        if isinstance(operator_inputs, dict)
+        else None
+    )
     if not isinstance(target, str) or not target.strip():
         raise ValueError("Saved Core plan has no explicit application base URL.")
     parsed = urlsplit(target.strip())
