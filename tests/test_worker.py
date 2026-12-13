@@ -1337,6 +1337,7 @@ def test_expired_worker_lease_event_snapshots_persisted_artifacts() -> None:
         recover_expired_task_leases,
         save_task_artifact,
     )
+    from vre.worker import save_task_artifact as save_worker_task_artifact
 
     engagement, task = _queued_nmap_task()
     claimed = claim_next_task(
@@ -1394,7 +1395,7 @@ def test_expired_worker_lease_event_snapshots_persisted_artifacts() -> None:
         "partial-output.xml"
     ]
     with pytest.raises(ValueError, match="actively leased"):
-        save_task_artifact(
+        save_worker_task_artifact(
             task.task_id,
             name="late-output.xml",
             media_type="application/xml",
