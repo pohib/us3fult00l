@@ -117,6 +117,7 @@ def build_post_access_operation_candidates(
                 "phase": operation_plan["selected_phase"],
                 "status": operation_plan["status"],
                 "missing_prerequisites": operation_plan["missing_prerequisites"],
+                "verified_evidence": operation_plan["verified_evidence"],
                 "operator_input_requests": operation_plan["operator_input_requests"],
                 "triggered_by": [],
                 "automatic_task_creation": False,
