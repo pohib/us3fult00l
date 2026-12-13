@@ -222,9 +222,9 @@ def _validate_post_access_lineage(
         if str(getattr(record, "engagement_id", "")) == engagement_id
     }
     superseded_ids = {
-        str(getattr(record, "supersedes_id"))
+        str(record.supersedes_id)
         for record in current_records.values()
-        if getattr(record, "supersedes_id", None)
+        if record.supersedes_id
     }
     for source in sources:
         if not isinstance(source, Mapping):
