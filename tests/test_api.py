@@ -3255,6 +3255,8 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     assert accepted.status_code == 200
     assert accepted.json()["integrity_verified"] is True
     assert accepted.json()["decision"] == "accepted"
+    assert accepted.json()["attempt"] == 2
+    assert accepted.json()["current_attempt"] is True
 
     resolved_evidence = resolve_core_task_artifact_evidence(engagement["engagement_id"])
     assert resolved_evidence["kubernetes.inventory"]["sources"][0]["target"] == (
@@ -3317,9 +3319,14 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     )
     assert reviews.status_code == 200
     assert len(reviews.json()["history"]) == 1
-    assert reviews.json()["current_evidence_grants"][0]["evidence_category"] == (
-        "kubernetes.inventory"
-    )
+    review_history = reviews.json()["history"][0]
+    assert review_history["artifact_attempt"] == 2
+    assert review_history["task_attempt"] == 2
+    assert review_history["current_attempt"] is True
+    grant = reviews.json()["current_evidence_grants"][0]
+    assert grant["evidence_category"] == "kubernetes.inventory"
+    assert grant["attempt"] == 2
+    assert grant["current_attempt"] is True
 
     replanned = client.post(
         f"{base}/operation-plan",
