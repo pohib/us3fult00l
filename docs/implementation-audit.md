@@ -1637,3 +1637,20 @@ plan-only until a matching executable Worker adapter and operation-specific
 input/evidence contract exist. Tests cover successful HTTPX Task creation,
 persisted plan lineage, Scope decision creation, manual operator gating, and
 rejection of an operation without a Worker adapter.
+
+## 2026-12-13 Core plan to Nmap Worker handoff
+
+The operator-reviewed Core plan handoff now supports a second explicit operation
+mapping: `network.service_inventory` to the existing bounded Nmap
+`quick_tcp` Worker path. The operation is classified as `active_scanning`,
+so a plan is only ready when the Engagement impact profile permits that action.
+Task creation retains the immutable Core plan ID and SHA-256 lineage, uses the
+normal Task Manager idempotency and persisted Scope preflight, and leaves the
+Task in its ordinary operator/approval lifecycle. The Worker still performs its
+own execution-time Scope revalidation. The TUI identifies the selected adapter
+and target before requiring the exact `CREATE TASK` confirmation.
+
+This does not introduce a new Nmap scan profile, broaden the Worker execution
+surface, auto-start Tasks, or treat scan observations as validated findings.
+Other Core operations remain unavailable for handoff until a matching Worker
+adapter and end-to-end evidence lifecycle exist.
