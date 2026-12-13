@@ -42,8 +42,7 @@ def _create_sync_function(*, use_resolved_ip: bool) -> None:
         )
         """
     )
-    op.execute(
-        f"""
+    sql = """
         CREATE OR REPLACE FUNCTION sync_finding_network_service_links(
             target_engagement_id VARCHAR
         )
@@ -77,7 +76,7 @@ def _create_sync_function(*, use_resolved_ip: bool) -> None:
             FROM engagement_findings AS finding
             CROSS JOIN LATERAL (
                 SELECT
-                    {raw_host} AS raw_host,
+                    __RAW_HOST__ AS raw_host,
                     COALESCE(
                         substring(
                             finding.finding_json->>'matched_at'
@@ -136,9 +135,9 @@ def _create_sync_function(*, use_resolved_ip: bool) -> None:
                 engagement_id, finding_id, asset_id, relationship_type, source_ref
             ) DO NOTHING;
         END;
-        $$;
+        $;
         """
-    )
+    op.execute(sql.replace("__RAW_HOST__", raw_host))
 
 
 def upgrade() -> None:
