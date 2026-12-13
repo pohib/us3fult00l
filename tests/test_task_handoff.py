@@ -4,6 +4,7 @@ import hashlib
 import json
 
 import pytest
+
 from vre.core.task_handoff import handoff_core_operation_plan
 
 
