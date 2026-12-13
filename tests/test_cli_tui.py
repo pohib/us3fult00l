@@ -2851,15 +2851,15 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
         task = SimpleNamespace(
             task_id="task-1", engagement_id="task-engagement",
             task_type="network_discovery", target="192.0.2.10",
-            status=TaskStatus.QUEUED,
+            status=TaskStatus.RUNNING,
             tool_id="nmap",
             action="active_scanning",
             attempt=0,
             created_by="operator",
             input={"profile": "quick_tcp"},
-            worker_id=None,
-            lease_expires_at=None,
-            heartbeat_at=None,
+            worker_id="worker-1",
+            lease_expires_at="2026-12-12T00:00:00Z",
+            heartbeat_at="2026-12-11T23:59:00Z",
             error=None,
             started_at=None,
             finished_at=None,
@@ -2889,6 +2889,9 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
             await pilot.pause()
             assert app.selected_task_id == "task-1"
             assert "192.0.2.10" in str(app.query_one("#tasks-detail", Static).render())
+            assert "Worker lease expired; inspect events before recovery." in str(
+                app.query_one("#tasks-detail", Static).render()
+            )
             overview = str(app.query_one("#tasks-overview", Static).render())
             result = str(app.query_one("#tasks-result", Static).render())
             assert "Queue overview" in overview

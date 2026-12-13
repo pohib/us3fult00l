@@ -248,6 +248,14 @@ _RU = {
     "Worker found no eligible queued Tasks.": "Worker не нашёл подходящих задач в очереди.",
     "Worker execution failed": "Ошибка выполнения Worker",
     "Lease expires": "Аренда до",
+    "Lease health": "Состояние аренды",
+    "Worker lease is missing; recovery may be required.": (
+        "Аренда Worker отсутствует; возможно, требуется восстановление."
+    ),
+    "Worker lease expired; inspect events before recovery.": (
+        "Аренда Worker истекла; перед восстановлением проверьте события."
+    ),
+    "Worker lease is active.": "Аренда Worker активна.",
     "Heartbeat": "Последний сигнал",
     "Error": "Ошибка",
     "Input": "Входные данные",
@@ -5945,6 +5953,28 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_task_id = task_id
         status = task.status.value
         action = task.action.value if hasattr(task.action, "value") else task.action
+        lease_health = None
+        if task.status.value in {"running", "cancellation_requested"}:
+            if task.lease_expires_at is None:
+                lease_health = self._tr("Worker lease is missing; recovery may be required.")
+            else:
+                lease_expiry = task.lease_expires_at
+                if isinstance(lease_expiry, str):
+                    try:
+                        lease_expiry = datetime.fromisoformat(
+                            lease_expiry.replace("Z", "+00:00")
+                        )
+                    except ValueError:
+                        lease_expiry = None
+                if isinstance(lease_expiry, datetime):
+                    if lease_expiry.tzinfo is None:
+                        lease_expiry = lease_expiry.replace(tzinfo=UTC)
+                    if lease_expiry <= datetime.now(UTC):
+                        lease_health = self._tr(
+                            "Worker lease expired; inspect events before recovery."
+                        )
+                    else:
+                        lease_health = self._tr("Worker lease is active.")
         detail_lines = [
             f"{task.task_type} · {self._tr(status)}",
             f"ID: {task.task_id}",
@@ -5957,6 +5987,8 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Lease expires')}: {task.lease_expires_at or '—'}",
             f"{self._tr('Heartbeat')}: {task.heartbeat_at or '—'}",
         ]
+        if lease_health:
+            detail_lines.append(f"{self._tr('Lease health')}: {lease_health}")
         if task.error:
             detail_lines.append(f"{self._tr('Error')}: {task.error}")
         detail_lines.extend([
