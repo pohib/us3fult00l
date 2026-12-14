@@ -20,6 +20,7 @@ import uvicorn
 from vre.cli.branding import (
     get_version,
     print_banner,
+    print_project_info,
 )
 from vre.comparison import compare_reports
 from vre.config import settings
@@ -1103,6 +1104,7 @@ def run(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.command == "info":
         print_banner()
+        print_project_info()
         return
     if args.command == "shell":
         from vre.cli.shell import run_shell
