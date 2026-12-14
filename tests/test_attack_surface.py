@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 ENGAGEMENT = "engagement-00000000-0000-0000-0000-000000000001"
 OTHER_ENGAGEMENT = "engagement-00000000-0000-0000-000000000002"
 ASSET_A = "asset-00000000-0000-0000-0000-000000000001"
@@ -90,7 +89,7 @@ def test_attack_surface_groups_existing_assets_and_preserves_provenance() -> Non
 
 
 def test_attack_surface_keeps_inferred_and_unverified_edges_as_hypotheses() -> None:
-    surface = build_attack_surface_map(
+    surface = _build_attack_surface_map(
         engagement_id=ENGAGEMENT,
         assets=[
             _asset(ASSET_A, "domain", "example.test"),
@@ -109,7 +108,7 @@ def test_attack_surface_keeps_inferred_and_unverified_edges_as_hypotheses() -> N
 
 
 def test_attack_surface_keeps_unknown_types_and_drops_cross_engagement_records() -> None:
-    surface = build_attack_surface_map(
+    surface = _build_attack_surface_map(
         engagement_id=ENGAGEMENT,
         assets=[
             _asset(ASSET_A, "domain", "example.test"),
@@ -133,7 +132,7 @@ def test_attack_surface_keeps_unknown_types_and_drops_cross_engagement_records()
 
 
 def test_attack_surface_retains_conflicting_classification_claims() -> None:
-    surface = build_attack_surface_map(
+    surface = _build_attack_surface_map(
         engagement_id=ENGAGEMENT,
         assets=[_asset(ASSET_A, "ip_address", "192.0.2.10")],
         observations=[
