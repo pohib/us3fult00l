@@ -1078,11 +1078,67 @@ def run_interactive_workspace(
             write("  13. Show Kubernetes assessment details")
             write("  14. Diff Kubernetes workload templates")
             write("  15. Compare DNSx and HTTPX resolution evidence")
+            write("  16. Classify asset evidence")
             write("  0. Back")
             choice = read("Asset action: ").strip()
             if choice == "0":
                 return
             try:
+                if choice == "16":
+                    from vre.core.classification import classify_asset
+
+                    if not items:
+                        write("No assets are available for classification.")
+                        continue
+                    for index, item in enumerate(items, start=1):
+                        asset = item["asset"]
+                        write(
+                            f"  {index}. {asset.asset_type} · {asset.canonical_value} "
+                            f"({item['observation_count']} observations)"
+                        )
+                    selected = read("Asset number to classify: ").strip()
+                    if not selected.isdigit() or not 1 <= int(selected) <= len(items):
+                        write("Choose a listed asset number.")
+                        continue
+                    asset = items[int(selected) - 1]["asset"]
+                    observations = list_asset_observations(
+                        asset.asset_id, active_engagement.engagement_id
+                    )
+                    result = classify_asset(
+                        asset=asset,
+                        engagement_id=active_engagement.engagement_id,
+                        observations=observations,
+                    )
+                    write(
+                        f"Classification: {result.status} · "
+                        f"{result.evaluated_observation_count} engagement observations"
+                    )
+                    write("Evidence-backed claims:")
+                    for claim in result.claims:
+                        write(
+                            f"  {claim.category}: {claim.value} "
+                            f"[{claim.confidence}] · rule={claim.rule_id}"
+                        )
+                        if claim.observation_id:
+                            write(
+                                f"    {claim.source} · {claim.source_ref or 'no source ref'} "
+                                f"· observation={claim.observation_id}"
+                            )
+                    if result.conflicts:
+                        write("Contradictory classifications:")
+                        for conflict in result.conflicts:
+                            write(
+                                f"  {conflict.category}: {' vs '.join(conflict.values)}"
+                            )
+                            write(f"    {conflict.reason}")
+                    else:
+                        write("No mutually exclusive classification conflicts detected.")
+                    write(
+                        "This is a read-only projection. Source observations remain unchanged; "
+                        "insufficient evidence is not evidence of absence."
+                    )
+                    continue
+
                 if choice == "15":
                     review_dns_httpx_consistency()
                     read("Press Enter to return to Assets: ")
