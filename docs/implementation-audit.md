@@ -1875,17 +1875,54 @@ inspectable but cannot be semantically reviewed or promoted to trusted
 evidence. Core Plan handoff idempotency, lease-expiry snapshots, and
 post-access source-artifact validation retain their separate checks.
 
-**Verification status:** the latest full green run remains
-[49152776173](https://github.com/pohib/us3fult00l/actions/runs/49152776173),
-which verified the earlier attempt-bound artifact storage and retry
-regressions. The subsequent lease-fencing, Evidence/CWE promotion checks,
+**Verification status:** CI run
+[49159558687](https://github.com/pohib/us3fult00l/actions/runs/49159558687)
+passed Quality, PostgreSQL schema, Windows installer, fuzz-smoke, and
+container-build jobs. It verifies the lease-fencing, Evidence/CWE promotion,
 Attack Path legacy-evidence filter, review-history display, and their
-regressions are committed but awaiting a complete CI run. The current
-workflow run is [49159496970](https://github.com/pohib/us3fult00l/actions/runs/49159496970);
-do not treat this incremental work as CI-verified until its Quality,
-PostgreSQL, Windows installer, fuzz-smoke, and container jobs finish.
+regressions. Scheduled fuzz campaign and GUI packaging jobs were skipped by
+workflow conditions; they are not reported as passed.
 
 These changes close attempt-provenance gaps in the current Task and evidence
 paths; they do not complete distributed scheduling, process isolation,
 authenticated operator identity, or the full post-access lifecycle. Product
 readiness remains **36%**.
+
+
+## 2026-12-14 — Worker queue fairness and dispatch race handling
+
+Worker selection now queries the globally oldest queued Task across the
+registry-declared executable adapter set instead of iterating adapters in a
+fixed priority order. The existing single-adapter `tool_id` filter remains
+supported; the new `tool_ids` filter validates a bounded set of identifiers
+and uses a parameterized SQL `IN` predicate. Migration
+`0044_worker_queue_order` adds a partial ordered index on queued Tasks
+(`created_at`, `task_id`) with `tool_id` included, matching the global
+selection order without indexing terminal/running Tasks.
+
+Dispatch-time policy/profile revalidation can invalidate the oldest queued
+candidate after selection. The Worker now blocks that candidate with the
+existing audited Task transition and continues to the next oldest candidate,
+with a bounded maximum of 100 selection attempts per poll. If another Worker
+wins the row-state race between candidate selection and dispatch, the stale
+candidate is skipped and selection continues rather than leaving other
+eligible adapters idle until the next polling cycle. Scope checks, impact
+limits, idempotency, and the execution-time gates are unchanged.
+
+Regression coverage proves that an older HTTPX Task is selected ahead of a
+newer Nmap Task regardless of adapter declaration order, stale dispatch
+candidates are blocked without stalling the queue, concurrent claims advance
+to the next queued Task, and invalid/conflicting adapter filters are rejected.
+
+**Verification status:** full green CI runs
+[49290957520](https://github.com/pohib/us3fult00l/actions/runs/49290957520),
+[49292416374](https://github.com/pohib/us3fult00l/actions/runs/49292416374),
+and [49294341450](https://github.com/pohib/us3fult00l/actions/runs/49294341450)
+verified the queue-order index and selection, blocked-candidate recovery, and
+concurrent-claim recovery respectively. Each run passed Quality, PostgreSQL
+upgrade/downgrade/re-upgrade, Windows installer, fuzz-smoke, and container
+build/execution checks. GUI build/package jobs and the scheduled fuzz campaign
+were skipped by workflow conditions. These queue and Worker hardening changes
+do not complete distributed scheduling, process isolation, authenticated
+operator identity, or the full post-access lifecycle. Product readiness
+remains **36%**.
