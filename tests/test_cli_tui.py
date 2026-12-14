@@ -4797,3 +4797,56 @@ def test_tui_renders_branded_project_header() -> None:
             assert "PostgreSQL" in app.sub_title
 
     asyncio.run(scenario())
+
+
+def test_tui_discovery_filters_core_planner_by_entry_point_and_profile() -> None:
+    async def scenario() -> None:
+        project = SimpleNamespace(
+            project_id="discovery-project",
+            name="Discovery project",
+            status="active",
+            description="",
+        )
+        engagement = SimpleNamespace(
+            engagement_id="discovery-engagement",
+            project_id="discovery-project",
+            name="Discovery campaign",
+            status="active",
+            objective="",
+            assessment_profile="black_box",
+            operating_mode="manual",
+            scope_mode="unscoped",
+            execution_impact_profile="passive",
+            model_dump=lambda mode="json": {
+                "engagement_id": "discovery-engagement",
+                "assessment_profile": "black_box",
+                "operating_mode": "manual",
+                "scope_mode": "unscoped",
+                "execution_impact_profile": "passive",
+                "stealth_strategy": {},
+            },
+        )
+        context = _ContextService({"discovery-project": project})
+        context.project = project
+        context.engagement = engagement
+        app = OperatorWorkspaceApp(context_service=context)
+
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-planner")
+            await pilot.pause()
+            app.query_one("#planner-discovery-type", Select).value = "ip_address"
+            await pilot.click("#planner-discover")
+            await pilot.pause()
+
+            assert app.query_one("#planner-operation", Select).value == (
+                "network.service_inventory"
+            )
+            assert app.query_one("#planner-entry-point", Select).value == "ip"
+            assert "Discovery candidates" in str(
+                app.query_one("#planner-preview-details", Static).render()
+            )
+            assert "Profile-incompatible candidates" in str(
+                app.query_one("#planner-preview-details", Static).render()
+            )
+
+    asyncio.run(scenario())
