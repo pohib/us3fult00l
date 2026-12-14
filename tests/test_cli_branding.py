@@ -5,9 +5,13 @@ import re
 from vre.cli.branding import render_banner
 
 
-def test_banner_uses_custom_block_letter_wordmark() -> None:
+def _logo(rendered: str) -> str:
+    return rendered.strip("\n").split("\n\n", 1)[0]
+
+
+def test_banner_uses_custom_gothic_wordmark() -> None:
     rendered = render_banner(color=False, unicode=True)
-    logo = rendered.lstrip("\n").lstrip("\n").split("\n\n", 1)[0]
+    logo = _logo(rendered)
 
     assert "𝕬𝕻𝕿𝕿" in logo
     assert "╱╲" in logo
@@ -19,7 +23,7 @@ def test_banner_uses_custom_block_letter_wordmark() -> None:
 
 def test_banner_has_ascii_fallback_for_legacy_terminal_encodings() -> None:
     rendered = render_banner(color=False, unicode=False)
-    logo = rendered.split("\n\n", 1)[0]
+    logo = _logo(rendered)
 
     assert "/\\" in logo
     assert "▄" not in logo
@@ -46,7 +50,7 @@ def test_banner_plain_mode_has_no_ansi_sequences() -> None:
 
 
 def test_banner_preserves_logo_geometry_in_color_and_plain_modes() -> None:
-    plain = render_banner(color=False, unicode=True).split("\n\n", 1)[0]
-    colored = render_banner(color=True, unicode=True).split("\n\n", 1)[0]
+    plain = _logo(render_banner(color=False, unicode=True))
+    colored = _logo(render_banner(color=True, unicode=True))
     strip_ansi = re.compile(r"\033\[[0-9;]*m")
     assert strip_ansi.sub("", colored) == plain
