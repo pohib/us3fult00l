@@ -28,7 +28,8 @@ from textual.widgets import (
     TextArea,
 )
 
-from vre.cli.branding import render_compact_header\nfrom vre.core.attack_graph import build_attack_graph_projection
+from vre.cli.branding import render_compact_header
+from vre.core.attack_graph import build_attack_graph_projection
 from vre.core.exceptions import ScanParseError
 
 _RU = {

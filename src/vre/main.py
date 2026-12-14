@@ -17,7 +17,8 @@ from uuid import uuid4
 
 import uvicorn
 
-from vre.cli.branding import get_version, render_banner\nfrom vre.comparison import compare_reports
+from vre.cli.branding import get_version, render_banner
+from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.exceptions import ScanParseError

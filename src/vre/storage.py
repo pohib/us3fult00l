@@ -61,7 +61,8 @@ from vre.core.models import (
     SBOMDocumentMetadata,
     StealthStrategyEventRecord,
 )
-from vre.core.operation_context import task_target_input_key\nfrom vre.core.operating import (
+from vre.core.operation_context import task_target_input_key
+from vre.core.operating import (
     DispatchState,
     LifecycleEntryPoint,
     StealthStrategy,
