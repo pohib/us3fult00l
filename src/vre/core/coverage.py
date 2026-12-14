@@ -28,6 +28,7 @@ def build_engagement_coverage_summary(
     *,
     surface: AttackSurfaceMap,
     evidence_gaps: Sequence[Mapping[str, object] | object],
+    evidence_records: Sequence[Mapping[str, object] | object] = (),
 ) -> CoverageSummary:
     """Summarize observed coverage and canonical unresolved gaps by domain.
 
@@ -35,14 +36,47 @@ def build_engagement_coverage_summary(
     stored relationships. Hypothesis relationships are deliberately excluded.
     Resolved gaps remain historical and do not count as current coverage gaps.
     """
-    evidence_counts: dict[str, int] = defaultdict(int)
-    for node in surface.nodes:
-        domain = node.domain or "unknown"
-        evidence_counts[domain] += node.observation_count
     node_domains = {node.asset_id: node.domain or "unknown" for node in surface.nodes}
+    relationship_domains = {
+        edge.relationship_id: node_domains.get(edge.source_asset_id, "unknown")
+        for edge in surface.edges
+    }
+    observation_counts: dict[str, int] = defaultdict(int)
+    for node in surface.nodes:
+        observation_counts[node.domain or "unknown"] += node.observation_count
+    confirmed_relationship_counts: dict[str, int] = defaultdict(int)
     for edge in surface.edges:
         if edge.status == "confirmed":
-            evidence_counts[node_domains.get(edge.source_asset_id, "unknown")] += 1
+            confirmed_relationship_counts[
+                node_domains.get(edge.source_asset_id, "unknown")
+            ] += 1
+
+    evidence_rows = [
+        _mapping(item)
+        for item in evidence_records
+        if _mapping(item).get("engagement_id") == surface.engagement_id
+    ]
+    superseded_ids = {
+        str(item.get("supersedes_id"))
+        for item in evidence_rows
+        if item.get("supersedes_id")
+    }
+    evidence_ids_by_domain: dict[str, set[str]] = defaultdict(set)
+    for record in evidence_rows:
+        record_id = str(record.get("record_id") or "")
+        if not record_id or record_id in superseded_ids:
+            continue
+        subject_kind = str(record.get("subject_kind") or "")
+        subject_id = str(record.get("subject_id") or "")
+        if subject_kind == "asset":
+            domain = node_domains.get(subject_id, "unknown")
+        elif subject_kind == "relationship":
+            domain = relationship_domains.get(subject_id, "unknown")
+        else:
+            context = record.get("context")
+            context_map = context if isinstance(context, Mapping) else {}
+            domain = str(context_map.get("domain") or "unknown")
+        evidence_ids_by_domain[domain].add(record_id)
 
     open_gaps: dict[str, list[dict[str, object]]] = defaultdict(list)
     for item in evidence_gaps:
@@ -54,15 +88,20 @@ def build_engagement_coverage_summary(
         domain = str(gap.get("domain") or "unknown")
         open_gaps[domain].append(gap)
 
-    domains = sorted(set(evidence_counts) | set(open_gaps))
+    domains = sorted(set(observation_counts) | set(confirmed_relationship_counts) | set(evidence_ids_by_domain) | set(open_gaps))
     dimensions: list[CoverageDimension] = []
     assessed_domains: list[str] = []
     domains_with_gaps: list[str] = []
     for domain in domains:
-        evidence_count = evidence_counts.get(domain, 0)
+        evidence_record_count = len(evidence_ids_by_domain.get(domain, set()))
+        observation_count = observation_counts.get(domain, 0)
+        confirmed_relationship_count = confirmed_relationship_counts.get(domain, 0)
+        has_observed_evidence = (
+            evidence_record_count + observation_count + confirmed_relationship_count
+        ) > 0
         gaps = open_gaps.get(domain, [])
         gap_count = len(gaps)
-        if evidence_count == 0:
+        if not has_observed_evidence:
             status = "not_assessed"
             notes = ["No qualifying observation or confirmed relationship was recorded."]
         elif gap_count:
@@ -87,11 +126,17 @@ def build_engagement_coverage_summary(
                 if source_ref:
                     note += f" · {source_ref}"
                 notes.append(note)
+        if observation_count:
+            notes.append(f"Asset observations: {observation_count}.")
+        if confirmed_relationship_count:
+            notes.append(
+                f"Confirmed asset relationships: {confirmed_relationship_count}."
+            )
         dimensions.append(
             CoverageDimension(
                 domain=domain,
                 status=status,
-                evidence_record_count=evidence_count,
+                evidence_record_count=evidence_record_count,
                 unresolved_gap_count=gap_count,
                 notes=notes[:50],
             )

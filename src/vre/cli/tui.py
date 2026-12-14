@@ -9237,11 +9237,14 @@ class OperatorWorkspaceApp(App[None]):
                 ),
             )
             from vre.core.coverage import build_engagement_coverage_summary
-            from vre.storage import list_engagement_evidence_gaps
+            from vre.storage import (\n                list_engagement_evidence_gaps,\n                list_engagement_evidence_records,\n            )
 
             coverage = build_engagement_coverage_summary(
                 surface=surface,
                 evidence_gaps=list_engagement_evidence_gaps(engagement_id),
+                evidence_records=list_engagement_evidence_records(
+                    engagement_id, limit=None
+                ),
             )
             lines.append(
                 f"Coverage: {coverage.overall_status} · "
