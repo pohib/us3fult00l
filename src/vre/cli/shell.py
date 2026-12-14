@@ -19,11 +19,11 @@ from prompt_toolkit.styles import Style
 UPDATE_REQUEST_EXIT = 42
 _WORD = re.compile(r"\S+")
 _STYLE = Style.from_dict({
-    "prompt": "#ff5b67 bold",
+    "": "#ded6d8",\n    "prompt": "#ff6678 bold",
     "command": "#ff858d bold",
     "option": "#d99a9f",
     "invalid": "#ff334f bold underline",
-    "argument": "#e6d6d7",
+    "argument": "#ded6d8",\n    "completion-menu": "bg:#171217 #e8dfe1",\n    "completion-menu.completion.current": "bg:#651b2a #ffffff",
 })
 
 
@@ -86,7 +86,7 @@ def run_shell(
     dispatch: Callable[[Sequence[str] | None], object],
 ) -> None:
     """Run a persistent shell; every feature is dispatched by the main CLI."""
-    from vre.cli.branding import print_banner
+    from vre.cli.branding import print_shell_banner
 
     tree = _command_tree(parser)
     command_names = set(tree)
