@@ -1685,7 +1685,8 @@ class OperatorWorkspaceApp(App[None]):
     #reports-overview, #report-detail, #reports-compare-result,
     #timeline-detail, #kb-article, #kb-sources, #diagnostics-summary,
     #backup-summary, #adapter-detail, #help-content,
-    #scope-summary, #asset-details, #finding-details, #recommendation-details,
+    #scope-summary, #asset-details, #asset-classification-details,
+    #finding-details, #recommendation-details,
     #project-details, #engagement-details {
         background: #25252E;
         border: round #4A2630;
@@ -2938,6 +2939,7 @@ class OperatorWorkspaceApp(App[None]):
                         classes="section-title")
                     yield Static(self._tr("Select an asset to inspect its evidence provenance."),
                         id="asset-details")
+                    yield Static("", id="asset-classification-details")
                     yield DataTable(id="asset-table", cursor_type="row")
                     with Horizontal():
                         yield Button(self._tr("Add asset observation"), id="asset-new",
@@ -4702,8 +4704,15 @@ class OperatorWorkspaceApp(App[None]):
             )
             self._set_notice(self._tr("No compatible discovery operations found."))
             return
-        operation_select.value = str(compatible[0]["operation_id"])
+        self.pending_operation_plan = None
+        self.pending_operation_request = {}
+        self.query_one("#planner-save", Button).disabled = True
+        selected_operation_id = str(compatible[0]["operation_id"])
+        operation_select.value = selected_operation_id
         self._configure_planner_operation()
+        matched_entry_points = self._discovery_entry_points[selected_operation_id]
+        if matched_entry_points:
+            self.query_one("#planner-entry-point", Select).value = matched_entry_points[0]
         incompatible_count = len(discovery["candidates"]) - len(compatible)
         self.query_one("#planner-preview-details", Static).update(
             "\n".join([
@@ -9110,6 +9119,7 @@ class OperatorWorkspaceApp(App[None]):
         table.clear()
         self.query_one("#asset-evidence-table", DataTable).clear()
         self.query_one("#asset-relationship-table", DataTable).clear()
+        self.query_one("#asset-classification-details", Static).update("")
         self.query_one("#access-context-table", DataTable).clear()
         self.query_one("#post-access-analysis-table", DataTable).clear()
         self.query_one("#post-access-operation-table", DataTable).clear()
@@ -9124,6 +9134,7 @@ class OperatorWorkspaceApp(App[None]):
         if engagement_id is None:
             self._refresh_access_contexts(None)
             self.query_one("#asset-details", Static).update(self._tr("No active Engagement"))
+            self.query_one("#asset-classification-details", Static).update("")
             self._refresh_asset_relationship_options([])
             self._refresh_attack_path_relationship_options([])
             self._attack_path_draft_relationships.clear()
@@ -9802,6 +9813,7 @@ class OperatorWorkspaceApp(App[None]):
         if asset_record is None:
             self.selected_asset_id = None
             self.query_one("#asset-details", Static).update(self._tr("No asset selected"))
+            self.query_one("#asset-classification-details", Static).update("")
             return
         self.selected_asset_id = asset_id
         asset = asset_record["asset"]
@@ -9809,7 +9821,44 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr(asset.asset_type.replace('_', ' ').title())}: {asset.canonical_value}\n"
             f"{asset.display_name or '—'} · {asset_record['observation_count']} observations"
         )
-        for observation in self.observation_loader(asset_id, engagement_id):
+        observations = list(self.observation_loader(asset_id, engagement_id))
+        try:
+            from vre.core.classification import classify_asset
+
+            classification = classify_asset(
+                asset=asset,
+                engagement_id=engagement_id,
+                observations=observations,
+            )
+            classification_lines = [
+                f"Classification: {classification.status} · "
+                f"{classification.evaluated_observation_count} observations"
+            ]
+            for claim in classification.claims:
+                source = f" · {claim.source}"
+                if claim.source_ref:
+                    source += f" ({claim.source_ref})"
+                classification_lines.append(
+                    f"  {claim.category}: {claim.value} [{claim.confidence}]{source}"
+                )
+            for conflict in classification.conflicts:
+                classification_lines.append(
+                    f"CONFLICT {conflict.category}: {' vs '.join(conflict.values)}"
+                )
+                classification_lines.append(f"  {conflict.reason}")
+            if not classification.conflicts:
+                classification_lines.append("No mutually exclusive platform conflicts detected.")
+            classification_lines.append(
+                "Read-only projection; insufficient evidence does not mean absence."
+            )
+            self.query_one("#asset-classification-details", Static).update(
+                "\n".join(classification_lines)
+            )
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self.query_one("#asset-classification-details", Static).update(
+                f"Classification unavailable: {exc}"
+            )
+        for observation in observations:
             evidence_table.add_row(
                 observation.source, observation.source_ref or "—",
                 self._tr(observation.confidence),

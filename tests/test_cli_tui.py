@@ -4850,3 +4850,78 @@ def test_tui_discovery_filters_core_planner_by_entry_point_and_profile() -> None
             )
 
     asyncio.run(scenario())
+
+
+def test_tui_asset_selection_renders_evidence_classification_and_conflicts() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        from vre.core.assets import AssetObservationRecord, AssetRecord
+
+        engagement_id = str(uuid4())
+        project_id = str(uuid4())
+        asset = AssetRecord(
+            project_id=project_id,
+            asset_type="ip_address",
+            canonical_value="192.0.2.88",
+        )
+        observation = AssetObservationRecord(
+            engagement_id=engagement_id,
+            asset_id=asset.asset_id,
+            source="nmap_xml",
+            source_ref="report:tui-classification",
+            confidence="high",
+            details={
+                "host": {"os_matches": ["Linux 6.1"]},
+                "services": [{
+                    "service": "http",
+                    "product": "nginx",
+                    "version": "1.24",
+                    "port": 443,
+                    "protocol": "tcp",
+                }],
+            },
+            observed_at=datetime.now().astimezone(),
+        )
+        project = SimpleNamespace(
+            project_id=project_id,
+            name="Classification project",
+            status="active",
+            description="",
+        )
+        engagement = SimpleNamespace(
+            engagement_id=engagement_id,
+            project_id=project_id,
+            name="Classification campaign",
+            status="active",
+            assessment_profile="black_box",
+            operating_mode="manual",
+            scope_mode="unscoped",
+            execution_impact_profile="passive",
+        )
+        context = _ContextService({project_id: project})
+        context.project = project
+        context.engagement = engagement
+        asset_items = [{
+            "asset": asset,
+            "observation_count": 1,
+            "latest_observed_at": observation.observed_at,
+        }]
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            asset_loader=lambda _engagement_id: asset_items,
+            observation_loader=lambda _asset_id, _engagement_id: [observation],
+            relationship_loader=lambda _engagement_id, *, asset_id=None: [],
+        )
+
+        async with app.run_test(size=(140, 60)):
+            app._select_asset(asset.asset_id)
+            rendered = str(
+                app.query_one("#asset-classification-details", Static).render()
+            )
+            assert "Classification: classified" in rendered
+            assert "platform: linux" in rendered
+            assert "technology: nginx" in rendered
+            assert "report:tui-classification" in rendered
+
+    asyncio.run(scenario())
