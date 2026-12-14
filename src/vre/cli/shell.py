@@ -7,8 +7,8 @@ import os
 import re
 import shlex
 import sys
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Callable, Sequence
 
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import NestedCompleter

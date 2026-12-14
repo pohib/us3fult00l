@@ -5,7 +5,7 @@ import io
 from prompt_toolkit.document import Document
 
 from vre.cli.branding import print_tui_banner
-from vre.cli.shell import _CommandLexer, _command_tree
+from vre.cli.shell import _command_tree, _CommandLexer
 from vre.main import _build_parser
 
 
