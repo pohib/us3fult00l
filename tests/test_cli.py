@@ -1686,7 +1686,7 @@ def test_recon_start_rejects_inactive_engagement_before_queueing(monkeypatch) ->
     assert queued == []
 
 
-def test_cli_top_level_help_displays_project_banner(capsys) -> None:
+def test_cli_top_level_help_is_fast_and_does_not_render_banner(capsys) -> None:
     from vre.main import run
 
     with pytest.raises(SystemExit) as result:
@@ -1694,8 +1694,9 @@ def test_cli_top_level_help_displays_project_banner(capsys) -> None:
 
     assert result.value.code == 0
     output = capsys.readouterr().out
-    assert "OFFENSIVE CORE" in output
-    assert "v0.3.0" in output
+    assert "usage: aptt" in output
+    assert "OFFENSIVE CORE" not in output
+    assert "DECRYPTING" not in output
 
 
 def test_cli_info_displays_project_banner_and_version(capsys) -> None:
@@ -1706,8 +1707,8 @@ def test_cli_info_displays_project_banner_and_version(capsys) -> None:
     assert "Automated Penetration Testing Toolkit" in output
     assert "Evidence-driven security assessment" in output
     assert "CLI + TUI" in output
-    assert "PostgreSQL" in output
-    assert "12-stage assessment lifecycle" in output
+    assert "POSTGRESQL" in output
+    assert "12-STAGE LIFECYCLE" in output
 
 
 def test_cli_version_flag_reports_distribution_version(capsys) -> None:
