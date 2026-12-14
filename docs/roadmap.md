@@ -1543,6 +1543,10 @@ Relationships preserve their semantics: namespace/cluster containment, ownerRefe
 - [x] Expose engagement-level current Kubernetes evidence gaps and coverage projections from the latest verified analysis per cluster.
 - [x] Preserve immutable source analysis provenance and distinguish historical snapshots from current projections.
 - [x] Add a first network scan-report evidence-gap and coverage producer using deterministic follow-up recommendations.
+- [x] Build a read-only Attack Surface projection over engagement assets, observations, classification claims, and persisted relationships; preserve provenance and separate confirmed relationships from hypotheses.
+- [x] Add an asset-aware domain workflow projection using the existing Core Operations registry and entry-point discovery; retain profile-incompatible candidates and require Core Planner review for Scope/prerequisite evaluation.
+- [x] Project canonical evidence gaps and observed surface evidence into the existing CoverageSummary contract; never infer complete assessment from inventory presence or absence of unresolved gaps.
+- [ ] Connect surface, workflow, and coverage refresh to the event-driven task-result/evidence feedback loop and independently verified completion records.
 - [ ] Generalize evidence-gap producers beyond the initial network adapter to web/API, source, dependency, cloud, Windows/Linux, and other assessment domains.
 - [x] Implement operator-selected recommendation-to-task conversion through the existing task creation and policy enforcement path for Kubernetes analysis and saved network scan-report gaps.
 - [ ] Add evidence ingestion that can resolve a gap only when independently sourced evidence satisfies its explicit requirement.

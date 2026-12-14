@@ -1695,7 +1695,7 @@ def test_cli_top_level_help_displays_project_banner(capsys) -> None:
     assert result.value.code == 0
     output = capsys.readouterr().out
     assert "OFFENSIVE CORE" in output
-    assert "v0.2.0" in output
+    assert "v0.3.0" in output
 
 
 def test_cli_info_displays_project_banner_and_version(capsys) -> None:
