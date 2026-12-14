@@ -1704,7 +1704,7 @@ def test_cli_info_displays_project_banner_and_version(capsys) -> None:
 
     run(["info"])
     output = capsys.readouterr().out
-    assert "Automated Penetration Testing Toolkit" in output
+    assert "AUTOMATED PENETRATION TESTING TOOLKIT" in output
     assert "EVIDENCE-DRIVEN SECURITY ASSESSMENT" in output
     assert "CLI + TUI" in output
     assert "POSTGRESQL" in output
