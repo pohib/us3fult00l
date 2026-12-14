@@ -106,7 +106,11 @@ if [[ "${1:-}" == "kb" ]]; then
 fi
 for arg in "$@"; do
   if [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
-    compose run --no-deps --rm cli "$@"
+    if compose ps --status running -q api 2>/dev/null | grep -q .; then
+      compose exec -T api aptt "$@"
+    else
+      compose run --no-deps --rm cli "$@"
+    fi
     exit $?
   fi
 done
