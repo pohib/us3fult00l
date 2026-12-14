@@ -422,6 +422,7 @@ def test_cli_launcher_environment_forces_interactive_workspace(monkeypatch) -> N
         "vre.cli.tui.run_textual_workspace",
         lambda: called.append(True),
     )
+    monkeypatch.setattr("builtins.input", lambda _prompt: "1")
 
     run([])
 
@@ -1707,8 +1708,9 @@ def test_cli_info_displays_project_banner_and_version(capsys) -> None:
     assert "AUTOMATED PENETRATION TESTING TOOLKIT" in output
     assert "EVIDENCE-DRIVEN SECURITY ASSESSMENT" in output
     assert "CLI + TUI" in output
-    assert "POSTGRESQL" in output
-    assert "12-STAGE LIFECYCLE" in output
+    assert "PostgreSQL" in output
+    assert "12-stage lifecycle" in output
+    assert "PROJECT OVERVIEW" in output
 
 
 def test_cli_version_flag_reports_distribution_version(capsys) -> None:
