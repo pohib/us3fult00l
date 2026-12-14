@@ -26,7 +26,7 @@ def _surface(*, observations: int = 0, domain: str | None = "network"):
 def _build_coverage_summary(**kwargs):
     from vre.core.coverage import build_engagement_coverage_summary
 
-    return _build_coverage_summary(**kwargs)
+    return build_engagement_coverage_summary(**kwargs)
 
 
 def _gap(

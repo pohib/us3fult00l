@@ -10,7 +10,7 @@ ASSET_UNKNOWN = "asset-00000000-0000-0000-0000-000000000003"
 def _build_workflow_registry(**kwargs):
     from vre.core.surface_workflows import build_surface_workflow_registry
 
-    return _build_workflow_registry(**kwargs)
+    return build_surface_workflow_registry(**kwargs)
 
 
 def _surface(*asset_types: tuple[str, str]):
