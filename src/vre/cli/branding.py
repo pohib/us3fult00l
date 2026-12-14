@@ -12,6 +12,7 @@ from types import ModuleType
 
 from vre import __version__
 
+TUI_WORDMARK = "APTT"
 PROJECT_NAME = "Automated Penetration Testing Toolkit"
 PROJECT_TAGLINE = "Evidence-driven security assessment and orchestration"
 PROJECT_DETAILS = (
