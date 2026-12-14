@@ -318,9 +318,9 @@ def _build_parser() -> argparse.ArgumentParser:
     operation_plan = operation_sub.add_parser(
         "plan", help="Evaluate one selected operation from an explicit entry point."
     )
-    operation_plan.add_argument("--engagement-id", required=True)
+    operation_plan.add_argument("--engagement-id")
     operation_plan.add_argument("--operation-id", required=True)
-    operation_plan.add_argument("--entry-point", required=True)
+    operation_plan.add_argument("--entry-point")
     operation_plan.add_argument("--inputs-json", default="{}")
     operation_plan.add_argument("--evidence-json", default="[]")
     operation_plan.add_argument("--evidence-sources-json", default="[]")
@@ -415,6 +415,27 @@ def _build_parser() -> argparse.ArgumentParser:
     context_use.add_argument("--project-id", required=True)
     context_use.add_argument("--engagement-id")
     context_sub.add_parser("clear", help="Clear the active local workspace context.")
+
+    stages = subparsers.add_parser(
+        "stages", help="Enter any lifecycle stage without manually creating a campaign."
+    )
+    stages_sub = stages.add_subparsers(dest="stage_action")
+    stages_list = stages_sub.add_parser("list", help="List all twelve lifecycle stages.")
+    stages_list.add_argument("--json", action="store_true")
+    stages_open = stages_sub.add_parser(
+        "open", help="Open a standalone stage and prepare its internal assessment context."
+    )
+    stages_open.add_argument(
+        "stage_id",
+        choices=(
+            "engagement_setup", "external_reconnaissance", "vulnerability_research",
+            "poc_engineering", "initial_access", "internal_reconnaissance",
+            "privilege_escalation_research", "persistence_research",
+            "post_exploitation_research", "lateral_movement_pivot_research",
+            "cleanup_recovery", "reporting",
+        ),
+    )
+    stages_open.add_argument("--json", action="store_true")
 
     projects = subparsers.add_parser("projects", help="Manage project workspaces.")
     project_sub = projects.add_subparsers(dest="project_action")
@@ -1583,11 +1604,23 @@ def run(argv: Sequence[str] | None = None) -> None:
                     )
                 print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
             elif args.operation_action == "plan":
-                engagement = get_engagement(args.engagement_id)
+                engagement_id = engagement_id
+                if engagement_id is None:
+                    from vre.application.context import WorkspaceContextService
+
+                    active_context = WorkspaceContextService().restore()
+                    if active_context.engagement is None:
+                        raise ValueError(
+                            "No active assessment context. Open a stage first with "
+                            "'aptt stages open <stage_id>'."
+                        )
+                    engagement_id = str(active_context.engagement.engagement_id)
+                engagement = get_engagement(engagement_id)
                 if engagement is None:
-                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                    raise ValueError(f"Unknown engagement: {engagement_id}")
                 if engagement.status != "active":
                     raise ValueError("Engagement is not active.")
+                entry_point = entry_point or str(engagement.lifecycle_entry_point)
                 inputs = json.loads(args.inputs_json)
                 evidence = json.loads(args.evidence_json)
                 evidence_sources = json.loads(args.evidence_sources_json)
@@ -1604,7 +1637,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                         "--evidence-sources-json must contain a JSON object list."
                     )
                 verified_evidence = resolve_core_evidence_sources(
-                    args.engagement_id,
+                    engagement_id,
                     evidence_sources,
                     load_kubernetes_analysis=get_kubernetes_assessment_analysis,
                     load_sbom_document=get_engagement_sbom_document,
@@ -1613,7 +1646,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                     load_source_code_report=get_engagement_report_source,
                 )
                 reviewed_artifact_evidence = resolve_core_task_artifact_evidence(
-                    args.engagement_id
+                    engagement_id
                 )
                 for category, record in reviewed_artifact_evidence.items():
                     current = verified_evidence.setdefault(
@@ -1624,16 +1657,16 @@ def run(argv: Sequence[str] | None = None) -> None:
                 plan = build_operation_plan(
                     engagement=engagement.model_dump(mode="json"),
                     operation_id=args.operation_id,
-                    entry_point=args.entry_point,
+                    entry_point=entry_point,
                     inputs=inputs,
                     evidence=evidence,
                     verified_evidence=verified_evidence,
                 )
                 stored = save_core_operation_plan(
-                    args.engagement_id,
+                    engagement_id,
                     request={
                         "operation_id": args.operation_id,
-                        "entry_point": args.entry_point,
+                        "entry_point": entry_point,
                         "inputs": inputs,
                         "evidence": evidence,
                         "evidence_sources": evidence_sources,
@@ -2220,6 +2253,82 @@ def run(argv: Sequence[str] | None = None) -> None:
             parser.parse_args(["context", "--help"])
         return
 
+    if args.command == "stages":
+        from vre.application.context import WorkspaceContextService
+        from vre.application.standalone import prepare_standalone_assessment_context
+
+        stage_titles = {
+            "engagement_setup": "Engagement Setup",
+            "external_reconnaissance": "External Reconnaissance",
+            "vulnerability_research": "Vulnerability Research",
+            "poc_engineering": "PoC Engineering",
+            "initial_access": "Initial Access",
+            "internal_reconnaissance": "Internal Reconnaissance",
+            "privilege_escalation_research": "Privilege Escalation Research",
+            "persistence_research": "Persistence Research",
+            "post_exploitation_research": "Post-Exploitation Research",
+            "lateral_movement_pivot_research": "Lateral Movement & Pivot Research",
+            "cleanup_recovery": "Cleanup & Recovery",
+            "reporting": "Reporting",
+        }
+        if args.stage_action == "list":
+            stages = [
+                {"stage_id": stage_id, "title": title}
+                for stage_id, title in stage_titles.items()
+            ]
+            if args.json:
+                print(json.dumps(stages, ensure_ascii=False, indent=2))
+            else:
+                for index, stage in enumerate(stages, start=1):
+                    print(f"{index:02d}. {stage['title']}  [{stage['stage_id']}]")
+            return
+        if args.stage_action == "open":
+            try:
+                context_service = WorkspaceContextService()
+                current = context_service.restore()
+                prepared = prepare_standalone_assessment_context(
+                    args.stage_id,
+                    context_service=context_service,
+                    active_project=current.project,
+                    active_engagement=current.engagement,
+                )
+            except (OSError, RuntimeError, ValueError, TypeError) as exc:
+                print(f"aptt stages: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            result = {
+                "stage_id": args.stage_id,
+                "stage": stage_titles[args.stage_id],
+                "project": prepared.project.name,
+                "engagement": prepared.engagement.name,
+                "engagement_id": prepared.engagement.engagement_id,
+                "assessment_profile": prepared.engagement.assessment_profile,
+                "operating_mode": prepared.engagement.operating_mode,
+                "scope_mode": prepared.engagement.scope_mode,
+                "execution_impact_profile": prepared.engagement.execution_impact_profile,
+                "notice": (
+                    "Standalone context prepared. Manual execution and low-impact ceiling. "
+                    "Unscoped mode has no target allowlist and is not authorization."
+                ),
+            }
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            else:
+                print(f"APTT // {result['stage']}")
+                print(f"Assessment: {result['engagement']}")
+                print(
+                    f"Profile: {result['assessment_profile']} · Mode: {result['operating_mode']} "
+                    f"· Impact: {result['execution_impact_profile']} · Scope: {result['scope_mode']}"
+                )
+                print(result["notice"])
+                print("Browse available operations with: aptt operations list")
+                print(
+                    "Plan an operation with: aptt operations plan "
+                    f"--operation-id <ID> --inputs-json '{{...}}' "
+                    f"(active assessment: {result['engagement_id']})"
+                )
+            return
+        parser.parse_args(["stages", "--help"])
+        return
     if args.command == "projects":
         if args.project_action == "create":
             try:
