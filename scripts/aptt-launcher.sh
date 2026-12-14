@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-SOURCE="\${BASH_SOURCE[0]}"
+SOURCE="${BASH_SOURCE[0]}"
 while [ -h "$SOURCE" ]; do
   SOURCE_DIR="$(cd -P -- "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
   LINK_TARGET="$(readlink "$SOURCE")"
@@ -51,7 +51,7 @@ run_interactive() {
   done
 }
 
-if [[ "\${1:-}" == "info" || "\${1:-}" == "--version" ]]; then
+if [[ "${1:-}" == "info" || "${1:-}" == "--version" ]]; then
   compose run --no-deps --rm cli "$@"
   exit $?
 fi
@@ -92,7 +92,7 @@ if (($# == 0)); then
   fi
 fi
 
-if [[ "\${1:-}" == "shell" || "\${1:-}" == "tui" ]]; then
+if [[ "${1:-}" == "shell" || "${1:-}" == "tui" ]]; then
   mode="$1"
   shift
   [[ -t 0 && -t 1 ]] || die "The $mode interface requires an interactive terminal."
@@ -100,7 +100,7 @@ if [[ "\${1:-}" == "shell" || "\${1:-}" == "tui" ]]; then
   exit $?
 fi
 
-if [[ "\${1:-}" == "kb" ]]; then
+if [[ "${1:-}" == "kb" ]]; then
   if command -v python3 >/dev/null 2>&1; then
     exec python3 "$APP/scripts/aptt-kb.py" "$@"
   fi
