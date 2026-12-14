@@ -64,12 +64,12 @@ if command -v script >/dev/null 2>&1; then
   : > "$APTT_TEST_DOCKER_LOG"
   script -q -e -c "$TMP/aptt" "$TMP/tty.typescript" > "$TMP/tty.out"
   grep -q 'CLI_OUTPUT' "$TMP/tty.out"
-  grep -q 'run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli' "$APTT_TEST_DOCKER_LOG"
+  grep -q 'exec --interactive --tty api aptt' "$APTT_TEST_DOCKER_LOG"
 
   # A terminal wrapper may redirect stdout but still provide /dev/tty.
   : > "$APTT_TEST_DOCKER_LOG"
   script -q -e -c "$TMP/aptt > $TMP/redirected.out" "$TMP/tty.redirected.typescript" >/dev/null
-  grep -q 'run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli' "$APTT_TEST_DOCKER_LOG"
+  grep -q 'exec --interactive --tty api aptt' "$APTT_TEST_DOCKER_LOG"
 fi
 
 : > "$APTT_TEST_DOCKER_LOG"
@@ -97,7 +97,7 @@ grep -q '^CLI_OUTPUT$' <<< "$NORMAL_OUTPUT"
 ! grep -q 'COMPOSE_CONTAINER_SUMMARY' <<< "$NORMAL_OUTPUT"
 ! grep -q 'COMPOSE_CONTAINER_SUMMARY_STDERR' <<< "$NORMAL_OUTPUT"
 grep -q 'compose .* up -d --no-deps postgres api worker' "$APTT_TEST_DOCKER_LOG"
-grep -q 'compose --progress quiet .* run --no-deps --rm cli tools list' "$APTT_TEST_DOCKER_LOG"
+grep -q 'compose --progress quiet .* exec -T api aptt tools list' "$APTT_TEST_DOCKER_LOG"
 ! grep -q -- '--build' "$APTT_TEST_DOCKER_LOG"
 ! grep -q 'migrate' "$APTT_TEST_DOCKER_LOG"
 
