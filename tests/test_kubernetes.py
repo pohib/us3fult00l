@@ -3301,3 +3301,125 @@ def test_kubernetes_rbac_pod_attribution_uses_only_unique_controller_owner_chain
     )
 
     assert target_path.observed_pod_uids == (pod_uids["valid"],)
+
+
+def test_kubernetes_assessment_plans_workload_service_account_rbac_delta_end_to_end():
+    from datetime import UTC, datetime
+
+    from vre.input.kubernetes import parse_kubernetes_audit_events_json
+    from vre.input.kubernetes_analysis import analyze_kubernetes_assessment
+
+    deployment_uid = "00000000-0000-0000-0000-000000009201"
+    pod_uid = "00000000-0000-0000-0000-000000009202"
+    role_uid = "00000000-0000-0000-0000-000000009203"
+    binding_uid = "00000000-0000-0000-0000-000000009204"
+
+    def snapshot(service_account: str, image: str, *, include_pod: bool):
+        objects = [
+            {
+                "kind": "Deployment",
+                "metadata": {
+                    "uid": deployment_uid, "name": "api", "namespace": "apps",
+                },
+                "spec": {"template": {"spec": {
+                    "serviceAccountName": service_account,
+                    "containers": [{"name": "api", "image": image}],
+                }}},
+            },
+            {
+                "kind": "ServiceAccount",
+                "metadata": {
+                    "uid": "00000000-0000-0000-0000-000000009205",
+                    "name": service_account, "namespace": "apps",
+                },
+            },
+            {
+                "kind": "Role",
+                "metadata": {"uid": role_uid, "name": "reader", "namespace": "apps"},
+                "rules": [{
+                    "apiGroups": [""], "resources": ["secrets"], "verbs": ["get"],
+                }],
+            },
+            {
+                "kind": "RoleBinding",
+                "metadata": {
+                    "uid": binding_uid, "name": "reader-binding", "namespace": "apps",
+                },
+                "roleRef": {
+                    "apiGroup": "rbac.authorization.k8s.io",
+                    "kind": "Role", "name": "reader",
+                },
+                "subjects": [{
+                    "kind": "ServiceAccount", "name": service_account, "namespace": "apps",
+                }],
+            },
+        ]
+        if include_pod:
+            objects.append({
+                "kind": "Pod",
+                "metadata": {
+                    "uid": pod_uid, "name": "api-new", "namespace": "apps",
+                    "ownerReferences": [{
+                        "uid": deployment_uid, "kind": "Deployment", "name": "api",
+                        "controller": True,
+                    }],
+                },
+                "spec": {
+                    "serviceAccountName": service_account,
+                    "containers": [{"name": "api", "image": image}],
+                },
+            })
+        return parse_kubernetes_inventory_json(
+            json.dumps(objects), cluster_id="sa-audit-integration"
+        )
+
+    previous = snapshot("old-runtime", "api:v1", include_pod=False)
+    current = snapshot("new-runtime", "api:v2", include_pod=True)
+    audit = parse_kubernetes_audit_events_json(json.dumps([
+        {
+            "kind": "Event", "apiVersion": "audit.k8s.io/v1",
+            "auditID": "deployment-update", "stage": "ResponseComplete",
+            "stageTimestamp": "2026-12-14T05:30:00Z", "verb": "patch",
+            "objectRef": {
+                "apiGroup": "apps", "resource": "deployments",
+                "namespace": "apps", "name": "api", "uid": deployment_uid,
+            },
+            "responseStatus": {"code": 200},
+        },
+        {
+            "kind": "Event", "apiVersion": "audit.k8s.io/v1",
+            "auditID": "pod-create", "stage": "ResponseComplete",
+            "stageTimestamp": "2026-12-14T05:30:01Z", "verb": "create",
+            "objectRef": {
+                "resource": "pods", "namespace": "apps",
+                "name": "api-new", "uid": pod_uid,
+            },
+            "responseStatus": {"code": 201},
+        },
+    ]))
+
+    result = analyze_kubernetes_assessment(
+        previous,
+        current,
+        audit,
+        previous_captured_at=datetime(2026, 12, 14, 5, 0, tzinfo=UTC),
+        current_captured_at=datetime(2026, 12, 14, 6, 0, tzinfo=UTC),
+    )
+
+    planner = result["planner_analysis"]
+    gap = next(
+        item for item in planner["evidence_gaps"]
+        if item["gap_type"] == "kubernetes_workload_service_account_rbac_change"
+    )
+    assert gap["actor"] == "apps/new-runtime"
+    assert gap["target"] == "Deployment:api"
+    assert gap["evidence_refs"]["binding_uids"] == [binding_uid]
+    assert planner["service_account_gap_count"] == 1
+    assert "kubernetes_workload_service_account_rbac" in (
+        planner["coverage"]["assessed_domains"]
+    )
+    assert result["controller_analysis"]["chains"][0]["sequence_assessment"] == (
+        "exact_uid_audit_sequence_temporally_compatible"
+    )
+    assert result["findings_created"] is False
+    assert result["attack_graph_edges_created"] is False

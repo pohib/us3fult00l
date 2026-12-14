@@ -4,7 +4,7 @@ title: Kubernetes cluster and workload security assessment
 category: Infrastructure-Security/Kubernetes
 tags: [kubernetes, rbac, pods, networkpolicy, admission, secrets, etcd]
 status: reviewed
-version: 2
+version: 3
 created: 2026-12-04
 updated: 2026-12-14
 reviewed: 2026-12-04
@@ -65,6 +65,11 @@ Map Services, Ingress/Gateway, NetworkPolicies, CNI enforcement, DNS, egress, an
 
 ## Controller ownership and workload correlation
 Kubernetes ownerReferences are resolved by immutable UID together with exact kind, name, and namespace. Only one reference marked `controller: true` is treated as controller ownership; non-controller references remain informational. Multiple controller references, missing owners, identity mismatches, cycles, and over-depth chains are reported as unresolved evidence gaps rather than inferred workload links. DaemonSet, StatefulSet, Deployment/ReplicaSet, Job, and CronJob chains must preserve their intermediate controller objects. A Pod's owner chain does not prove that a controller caused a change, that a Pod is reachable, or that its ServiceAccount token was available.
+
+## Temporal audit and ServiceAccount correlation
+Compare successive, same-cluster inventory snapshots with sanitized Kubernetes audit events. Audit correlation requires exact object UID, API group/resource, namespace/name, operation, a successful ResponseComplete status, and a timestamp inside the declared capture window. Controller-chain correlation follows only unambiguous ownerReference UID chains; intermediate ReplicaSet/Job objects may be resolved from the adjacent snapshot when they are absent from the current export. A missing event or non-monotonic event order becomes an evidence gap and a non-executable follow-up recommendation. Neither audit usernames nor event ordering establish controller identity or causation.
+
+Workload ServiceAccount analysis joins template and observed Pod identities to added/modified RBAC grant deltas. It highlights changes that deserve independent authorization validation; it does not prove token possession, effective access, or permission use. Removed grants are retained in the snapshot delta but do not generate escalation-validation recommendations. Review effective authorization decisions and runtime identity evidence separately.
 
 ## Evidence and interpretation
 Preserve sanitized YAML/JSON, resource UIDs, namespaces, labels, image digests, role/binding paths, policy versions, timestamps, audit event IDs, and collection principal. Redact tokens, kubeconfig credentials, secret data, private keys, and sensitive environment values. Report configuration evidence separately from runtime-confirmed reachability or privilege transition.

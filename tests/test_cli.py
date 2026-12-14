@@ -1420,6 +1420,7 @@ def test_cli_persists_and_retrieves_kubernetes_assessment_history(tmp_path, caps
     analysis_id = created["analysis_id"]
     assert created["engagement_id"] == engagement.engagement_id
     assert created["provenance"]["analyzer_version"] == "1.3"
+    assert created["analysis"]["planner_analysis"]["planner_version"] == "1.1"
 
     run([
         "assets", "list-kubernetes-analyses",
