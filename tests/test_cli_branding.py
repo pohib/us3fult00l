@@ -21,6 +21,11 @@ def test_banner_uses_repository_art_and_current_package_version() -> None:
 
     assert PROJECT_NAME.upper() in rendered
     assert "OFFENSIVE CORE" in rendered
+    assert "DISCOVERY" in rendered
+    assert "PROJECTS" in rendered
+    assert "WEB/API" in rendered
+    assert "ATTACK GRAPH" in rendered
+    assert "COVERAGE" in rendered
     assert f"v{__version__}" in rendered
     assert "v1.0.0" not in rendered
     assert get_version() == __version__
@@ -35,6 +40,7 @@ def test_banner_engine_loads_the_user_supplied_asset() -> None:
     assert engine.__file__.endswith("assets/banner/banner.py")
     assert engine.Path(engine.__file__).with_name("banner.ans").is_file()
     assert engine.DECRYPTION_FRAME_HOLD > 1
+    assert engine.pick("random") in engine.THEMES
 
 
 def test_animation_omits_targeting_and_impact_sequences(monkeypatch) -> None:
@@ -53,6 +59,9 @@ def test_animation_omits_targeting_and_impact_sequences(monkeypatch) -> None:
     assert "EDGE HIGHLIGHT" in rendered
     assert "TARGETING" not in rendered
     assert "IMPACT" not in rendered
+    assert "TARGET LOCKED" not in rendered
+    assert "ACCESS GRANTED" not in rendered
+    assert "●" not in rendered
     assert "⌖" not in rendered
 
 

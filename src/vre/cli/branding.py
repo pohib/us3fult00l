@@ -19,7 +19,10 @@ PROJECT_DETAILS = (
     f"{PROJECT_NAME}\n"
     f"{PROJECT_TAGLINE}\n"
     f"Version {__version__}  |  CLI + TUI  |  PostgreSQL\n"
-    "12-stage assessment lifecycle  |  Core Planner  |  Evidence-backed reporting"
+    "Projects & Engagements  |  Scope & Asset Intelligence\n"
+    "Network  |  Web/API  |  Source/SBOM  |  Docker/Kubernetes\n"
+    "Core Planner  |  Tasks  |  Findings  |  Attack Graph\n"
+    "Evidence & Provenance  |  Coverage  |  Reporting"
 )
 
 
@@ -60,4 +63,4 @@ def render_banner() -> str:
     """Render a static banner and project metadata for tests and noninteractive use."""
     output = io.StringIO()
     print_banner(stream=output, animated=False)
-    return f"{output.getvalue().rstrip()}\n\n{PROJECT_DETAILS}\n"
+    return output.getvalue().rstrip() + "\n"
