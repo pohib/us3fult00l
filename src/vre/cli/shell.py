@@ -105,8 +105,8 @@ def run_shell(
         enable_history_search=True,
     )
 
-    print_banner()
-    print("\033[38;5;203mAPTT SHELL\033[0m  \033[38;5;245mhelp · update · exit\033[0m")
+    print_shell_banner()
+    print("APTT SHELL  ·  help  /  update  /  exit")
     while True:
         try:
             raw = session.prompt([("class:prompt", "aptt"), ("", " » ")])
