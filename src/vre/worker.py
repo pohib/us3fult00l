@@ -90,18 +90,14 @@ class TaskWorker:
         self, *, engagement_id: str | None = None
     ) -> TaskRecord | None:
         """Claim only tasks backed by an executable Worker adapter."""
-        for tool_id in EXECUTABLE_WORKER_TOOL_IDS:
-            task = await asyncio.to_thread(
-                claim_next_task,
-                worker_id=self.config.worker_id,
-                actor=self.config.worker_id,
-                engagement_id=engagement_id,
-                tool_id=tool_id,
-                lease_seconds=self.config.lease_seconds,
-            )
-            if task is not None:
-                return task
-        return None
+        return await asyncio.to_thread(
+            claim_next_task,
+            worker_id=self.config.worker_id,
+            actor=self.config.worker_id,
+            engagement_id=engagement_id,
+            tool_ids=EXECUTABLE_WORKER_TOOL_IDS,
+            lease_seconds=self.config.lease_seconds,
+        )
 
     async def run_once(self, *, engagement_id: str | None = None) -> bool:
         """Claim and execute at most one eligible task."""

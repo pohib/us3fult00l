@@ -1262,17 +1262,63 @@ def test_worker_keeps_discovery_report_when_service_detection_is_denied(monkeypa
 def test_worker_claims_only_registry_declared_executable_tool_ids(monkeypatch) -> None:
     from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
 
-    claimed_tools: list[str] = []
+    calls: list[dict[str, object]] = []
 
     def claim(**kwargs):
-        claimed_tools.append(kwargs["tool_id"])
+        calls.append(kwargs)
         return None
 
     monkeypatch.setattr("vre.worker.claim_next_task", claim)
     worker = TaskWorker(WorkerConfig(worker_id="worker-capability-contract"))
 
     assert asyncio.run(worker._claim_next_supported_task()) is None
-    assert tuple(claimed_tools) == EXECUTABLE_WORKER_TOOL_IDS
+    assert len(calls) == 1
+    assert calls[0]["tool_ids"] == EXECUTABLE_WORKER_TOOL_IDS
+    assert "tool_id" not in calls[0]
+
+
+def test_worker_claims_globally_oldest_task_across_supported_adapters() -> None:
+    from vre.storage import get_task
+
+    project = create_project("Worker fair queue")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker fair queue engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    oldest_httpx = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="web_discovery",
+        target="https://198.51.100.40/",
+        action="low_impact_discovery",
+        tool_id="httpx",
+        idempotency_key="worker-fair-httpx-first",
+        created_by="worker-test",
+        third_party=False,
+    )
+    newer_nmap = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.41",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-fair-nmap-second",
+        created_by="worker-test",
+        input_data={"profile": "quick_tcp"},
+        third_party=False,
+    )
+
+    worker = TaskWorker(WorkerConfig(worker_id="worker-fair-queue"))
+    claimed = asyncio.run(worker._claim_next_supported_task(
+        engagement_id=engagement.engagement_id
+    ))
+
+    assert claimed is not None
+    assert claimed.task_id == oldest_httpx.task_id
+    assert claimed.tool_id == "httpx"
+    assert get_task(newer_nmap.task_id).status is TaskStatus.QUEUED
 
 
 def test_worker_executes_httpx_and_persists_unverified_url_observations(monkeypatch) -> None:

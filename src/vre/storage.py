@@ -4333,16 +4333,30 @@ def claim_next_task(
     actor: str,
     engagement_id: str | None = None,
     tool_id: str | None = None,
+    tool_ids: Sequence[str] | None = None,
     lease_seconds: int = 60,
 ) -> TaskRecord | None:
-    """Claim the oldest queued task; row-locked dispatch rechecks current policy."""
+    """Claim the globally oldest queued task matching the supported tool set."""
     normalized_worker = worker_id.strip()
     if not normalized_worker or len(normalized_worker) > 128:
         raise ValueError("Worker ID must contain 1 to 128 characters.")
     if not 5 <= lease_seconds <= 3600:
         raise ValueError("Worker lease must be between 5 and 3600 seconds.")
+    if tool_id is not None and tool_ids is not None:
+        raise ValueError("Specify either tool_id or tool_ids, not both.")
     if tool_id is not None and (not tool_id.strip() or len(tool_id) > 128):
         raise ValueError("Worker tool filter must contain 1 to 128 characters.")
+    normalized_tool_ids: tuple[str, ...] | None = None
+    if tool_ids is not None:
+        if isinstance(tool_ids, (str, bytes)):
+            raise ValueError("Worker tool IDs must be a sequence of tool identifiers.")
+        normalized_tool_ids = tuple(dict.fromkeys(item.strip() for item in tool_ids))
+        if (
+            not normalized_tool_ids
+            or len(normalized_tool_ids) > 64
+            or any(not item or len(item) > 128 for item in normalized_tool_ids)
+        ):
+            raise ValueError("Worker tool IDs must contain 1 to 64 valid identifiers.")
     filters = ["status = ?"]
     parameters: list[object] = [TaskStatus.QUEUED.value]
     if engagement_id is not None:
@@ -4351,6 +4365,10 @@ def claim_next_task(
     if tool_id is not None:
         filters.append("tool_id = ?")
         parameters.append(tool_id.strip())
+    elif normalized_tool_ids is not None:
+        placeholders = ", ".join("?" for _ in normalized_tool_ids)
+        filters.append(f"tool_id IN ({placeholders})")
+        parameters.extend(normalized_tool_ids)
     query = (
         "SELECT task_id FROM tasks WHERE "
         + " AND ".join(filters)
