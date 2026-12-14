@@ -442,6 +442,7 @@ _RU = {
     "Asset relationships": "Связи активов",
     "Add asset relationship": "Добавить связь активов",
     "From": "От", "Relationship": "Связь", "To": "К",
+    "High": "Высокая",
     "High": "Высокая", "Medium": "Средняя",
     "Low": "Низкая", "Unverified": "Не проверено", "unverified": "Не проверено",
     "Ip Address": "IP-адрес", "Hostname": "Имя узла", "Domain": "Домен",
@@ -542,6 +543,7 @@ _RU = {
         "Не удалось проверить целостность исходного файла: "
     ),
     "Vulnerabilities": "Уязвимости", "Warnings": "Предупреждения",
+    "Priority": "Приоритет",
     "Reason": "Причина", "Tool": "Инструмент",
     "Tool selection": "Выбор инструмента", "Constraints": "Ограничения",
     "Missing data": "Недостающие данные", "Expected evidence": "Ожидаемые доказательства",
@@ -694,6 +696,7 @@ _RU = {
     "Paranoid": "Параноидальный",
     "Sneaky": "Скрытный",
     "Polite": "Вежливый",
+    "Normal": "Обычный",
     "Aggressive": "Агрессивный",
     "Insane": "Максимальная скорость",
     "Top UDP · 100 common ports": "Основные UDP · 100 распространённых портов",
