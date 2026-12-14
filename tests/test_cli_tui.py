@@ -3926,6 +3926,11 @@ def test_russian_translation_covers_remaining_workspace_navigation_and_lifecycle
     assert app._tr("awaiting_approval") == "Ожидает подтверждения"
     assert app._tr("cancellation_requested") == "Запрошена отмена"
     assert app._tr("Intrusive") == "Инвазивное"
+    assert app._tr("High") == "Высокая"
+    assert app._tr("Low priority") == "Низкий"
+    assert app._tr("Normal priority") == "Обычный"
+    assert app._tr("High priority") == "Высокий"
+    assert app._tr("Critical priority") == "Критический"
 
 
 def test_textual_red_team_styles_cover_multiline_and_choice_controls() -> None:
