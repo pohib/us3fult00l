@@ -286,7 +286,7 @@ def compose(
     return [" " * (1 + shift) + row for row in frame(body, status, **style)]
 
 
-def banner_lines(version="v0.3.0", theme="random"):
+def banner_lines(version="v0.4.0", theme="random"):
     lines = [""] + compose(logo(), version, mirror=reflection()) + [""]
     return [recolor(line, theme) for line in lines]
 
@@ -409,7 +409,7 @@ def animate(version, stream, theme):
     draw(compose(logo(), version, "READY // ASSESSMENT", mirror=mirrored()))
 
 
-def print_banner(version="v0.3.0", theme="random", stream=None, animated=True):
+def print_banner(version="v0.4.0", theme="random", stream=None, animated=True):
     if os.name == "nt":
         os.system("")
     theme = pick(theme)
