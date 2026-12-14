@@ -143,14 +143,17 @@ def diff_kubernetes_rbac_analysis(
 
 
 
-def _workload_pod_descendants(inventory: KubernetesInventory) -> dict[str, list[object]]:
+def _workload_pod_descendants(
+    inventory: KubernetesInventory,
+    fallback: KubernetesInventory | None = None,
+) -> dict[str, list[object]]:
     """Map workload UIDs to Pods through explicit, bounded ownerReference UID chains."""
     workload_uids = {
         item.uid for item in inventory.objects
         if item.kind in {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}
     }
     result: dict[str, list[object]] = {uid: [] for uid in workload_uids}
-    chains = resolve_kubernetes_pod_controller_chains(inventory)
+    chains = resolve_kubernetes_pod_controller_chains(inventory, fallback)
     for pod in (item for item in inventory.objects if item.kind == "Pod"):
         for owner in chains.get(pod.uid, ()):
             if owner.uid in workload_uids:
@@ -214,8 +217,8 @@ def correlate_kubernetes_workload_service_accounts(
 
     previous_workloads = workload_map(previous_inventory)
     current_workloads = workload_map(current_inventory)
-    previous_pods = _workload_pod_descendants(previous_inventory)
-    current_pods = _workload_pod_descendants(current_inventory)
+    previous_pods = _workload_pod_descendants(previous_inventory, current_inventory)
+    current_pods = _workload_pod_descendants(current_inventory, previous_inventory)
     results = []
 
     for uid in sorted(set(previous_workloads) | set(current_workloads)):

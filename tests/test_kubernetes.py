@@ -3186,3 +3186,45 @@ def test_kubernetes_controller_ownership_analysis_explains_ambiguous_and_missing
         "missing": "owner_not_found",
         "informational": "non_controller_references_only",
     }
+
+
+def test_workload_pod_descendants_resolves_controller_chain_across_snapshot_gaps():
+    from vre.input.kubernetes_analysis import _workload_pod_descendants
+
+    previous_objects = [
+        {"kind": "Deployment", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009141",
+            "name": "web", "namespace": "apps",
+        }},
+        {"kind": "ReplicaSet", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009142",
+            "name": "web-rs", "namespace": "apps",
+            "ownerReferences": [{
+                "uid": "00000000-0000-0000-0000-000000009141",
+                "kind": "Deployment", "name": "web", "controller": True,
+            }],
+        }},
+    ]
+    current_objects = [{
+        "kind": "Pod", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009143",
+            "name": "web-pod", "namespace": "apps",
+            "ownerReferences": [{
+                "uid": "00000000-0000-0000-0000-000000009142",
+                "kind": "ReplicaSet", "name": "web-rs", "controller": True,
+            }],
+        },
+        "spec": {"containers": [{"name": "web", "image": "web:v1"}]},
+    }]
+    previous = parse_kubernetes_inventory_json(
+        json.dumps(previous_objects), cluster_id="snapshot-gap"
+    )
+    current = parse_kubernetes_inventory_json(
+        json.dumps(current_objects), cluster_id="snapshot-gap"
+    )
+
+    descendants = _workload_pod_descendants(current, previous)
+
+    assert [pod.uid for pod in descendants["00000000-0000-0000-0000-000000009141"]] == [
+        "00000000-0000-0000-0000-000000009143"
+    ]
