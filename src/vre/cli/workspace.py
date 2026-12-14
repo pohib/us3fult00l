@@ -2944,10 +2944,6 @@ def run_interactive_workspace(
                     if not discovery["candidates"]:
                         write("No Core operation is registered for this entry point.")
                         continue
-                    eligible = [
-                        item for item in discovery["candidates"]
-                        if item["status"] == "candidate"
-                    ]
                     for index, item in enumerate(discovery["candidates"], start=1):
                         write(
                             f"  {index}. {item['title']} [{item['status']}] "
