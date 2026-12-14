@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+import io
+
+from prompt_toolkit.document import Document
+
+from vre.cli.branding import print_tui_banner
+from vre.cli.shell import _CommandLexer, _command_tree
+from vre.main import _build_parser
+
+
+def test_shell_command_tree_tracks_regular_cli_commands() -> None:
+    tree = _command_tree(_build_parser())
+
+    assert "projects" in tree
+    assert "engagements" in tree
+    assert "operations" in tree
+    assert "evidence" in tree
+    assert "shell" in tree
+    assert "tui" in tree
+    assert "plan" in tree["operations"]
+
+
+def test_shell_lexer_marks_valid_invalid_commands_and_options() -> None:
+    lexer = _CommandLexer({"projects", "operations"})
+    get_line = lexer.lex_document(Document("projects list --json"))
+    tokens = get_line(0)
+
+    assert ("class:command", "projects") in tokens
+    assert ("class:argument", "list") in tokens
+    assert ("class:option", "--json") in tokens
+
+    invalid = _CommandLexer({"projects"}).lex_document(Document("madeup list"))(0)
+    assert ("class:invalid", "madeup") in invalid
+
+
+def test_tui_banner_has_distinct_workspace_identity() -> None:
+    output = io.StringIO()
+    print_tui_banner(stream=output, theme="crimson")
+    rendered = output.getvalue()
+
+    assert "APTT // OFFENSIVE CORE" in rendered
+    assert "TUI // OPERATOR WORKSPACE" in rendered
+    assert "READY // ASSESSMENT" not in rendered
