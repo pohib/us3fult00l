@@ -2747,3 +2747,28 @@ def test_task_manager_hands_off_ready_dns_core_plan_to_dnsx() -> None:
     assert decisions[0]["decision"].allowed is True
     assert any("Worker adapter: dnsx · status: awaiting_operator" in line for line in output)
     assert any("not executed automatically" in line for line in output)
+
+
+def test_workspace_discovers_from_entry_point_and_saves_advisory_core_plan() -> None:
+    from vre.storage import list_core_operation_plans, list_tasks
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    output: list[str] = []
+    answers = iter([
+        "11", "8", "1", "1", "192.0.2.10", "0", "0",
+    ])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    plans = list_core_operation_plans(engagement.engagement_id)
+    assert len(plans) == 1
+    assert plans[0]["operation_id"] == "network.service_inventory"
+    assert plans[0]["request"]["origin"] == "assessment_discovery"
+    assert plans[0]["request"]["entry_point_type"] == "ip_address"
+    assert plans[0]["request"]["inputs"]["target"] == "192.0.2.10"
+    assert list_tasks(engagement.engagement_id) == []
+    assert any("Discovery candidates:" in line for line in output)
+    assert any("Saved Discovery plan:" in line for line in output)
+    assert any("no Task is created" in line for line in output)
