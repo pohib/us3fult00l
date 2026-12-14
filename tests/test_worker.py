@@ -1277,6 +1277,29 @@ def test_worker_claims_only_registry_declared_executable_tool_ids(monkeypatch) -
     assert "tool_id" not in calls[0]
 
 
+@pytest.mark.parametrize(
+    "tool_ids",
+    [(), ("",), ("x" * 129,), tuple(f"tool-{index}" for index in range(65))],
+)
+def test_worker_tool_filter_rejects_invalid_tool_id_sets(tool_ids) -> None:
+    with pytest.raises(ValueError, match="Worker tool IDs"):
+        claim_next_task(
+            worker_id="worker-invalid-filter",
+            actor="worker-invalid-filter",
+            tool_ids=tool_ids,
+        )
+
+
+def test_worker_tool_filter_rejects_conflicting_filter_arguments() -> None:
+    with pytest.raises(ValueError, match="either tool_id or tool_ids"):
+        claim_next_task(
+            worker_id="worker-conflicting-filter",
+            actor="worker-conflicting-filter",
+            tool_id="nmap",
+            tool_ids=("nmap",),
+        )
+
+
 def test_worker_claims_globally_oldest_task_across_supported_adapters() -> None:
     from vre.storage import get_task
 

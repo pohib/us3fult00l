@@ -4350,6 +4350,8 @@ def claim_next_task(
     if tool_ids is not None:
         if isinstance(tool_ids, (str, bytes)):
             raise ValueError("Worker tool IDs must be a sequence of tool identifiers.")
+        if any(not isinstance(item, str) for item in tool_ids):
+            raise ValueError("Worker tool IDs must be strings.")
         normalized_tool_ids = tuple(dict.fromkeys(item.strip() for item in tool_ids))
         if (
             not normalized_tool_ids
