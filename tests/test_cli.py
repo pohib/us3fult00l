@@ -1684,3 +1684,25 @@ def test_recon_start_rejects_inactive_engagement_before_queueing(monkeypatch) ->
         ])
     assert exc_info.value.code == 2
     assert queued == []
+
+
+def test_cli_info_displays_project_banner_and_version(capsys) -> None:
+    from vre.main import run
+
+    run(["info"])
+    output = capsys.readouterr().out
+    assert "Automated Penetration Testing Toolkit" in output
+    assert "Evidence-driven security assessment" in output
+    assert "CLI + TUI" in output
+    assert "PostgreSQL" in output
+    assert "12-stage assessment lifecycle" in output
+
+
+def test_cli_version_flag_reports_distribution_version(capsys) -> None:
+    from vre.main import run
+
+    with pytest.raises(SystemExit) as result:
+        run(["--version"])
+
+    assert result.value.code == 0
+    assert capsys.readouterr().out.startswith("aptt ")
