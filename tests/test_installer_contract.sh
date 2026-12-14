@@ -21,7 +21,7 @@ grep -Fq 'pull --ff-only' "$ROOT/scripts/update.sh"
 grep -Fq 'APTT_APP_DIR="$app" bash "$app/scripts/install.sh"' "$ROOT/scripts/update.sh"
 grep -Fq 'if [ -n "${APTT_APP_DIR:-}" ]; then' "$ROOT/scripts/update.sh"
 ! grep -Fq '\\${APTT_APP_DIR' "$ROOT/scripts/update.sh"
-grep -Fq 'APTT_INTERACTIVE=1' "$ROOT/scripts/aptt-launcher.sh"
+grep -Fq 'compose exec --interactive --tty api aptt' "$ROOT/scripts/aptt-launcher.sh"
 
 # The CLI service must not append --help to every bare invocation. With
 # entrypoint=aptt and an empty command, `compose run cli` reaches the
