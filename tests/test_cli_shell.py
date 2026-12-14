@@ -22,7 +22,8 @@ def test_shell_command_tree_tracks_regular_cli_commands() -> None:
 
 
 def test_shell_lexer_marks_valid_invalid_commands_and_options() -> None:
-    lexer = _CommandLexer({"projects", "operations"})
+    tree = _command_tree(_build_parser())
+    lexer = _CommandLexer(tree)
     get_line = lexer.lex_document(Document("projects list --json"))
     tokens = get_line(0)
 
@@ -30,8 +31,10 @@ def test_shell_lexer_marks_valid_invalid_commands_and_options() -> None:
     assert ("class:argument", "list") in tokens
     assert ("class:option", "--json") in tokens
 
-    invalid = _CommandLexer({"projects"}).lex_document(Document("madeup list"))(0)
+    invalid = _CommandLexer(tree).lex_document(Document("madeup list"))(0)
     assert ("class:invalid", "madeup") in invalid
+    invalid_subcommand = _CommandLexer(tree).lex_document(Document("projects not-a-command"))(0)
+    assert ("class:invalid", "not-a-command") in invalid_subcommand
 
 
 def test_tui_banner_has_distinct_workspace_identity() -> None:
