@@ -4793,7 +4793,7 @@ def test_tui_renders_branded_project_header() -> None:
             report_loader=lambda **_kwargs: [],
         )
         async with app.run_test(size=(100, 30)):
-            assert app.title == "ΛPΤΤ"
+            assert app.title == "APTT"
             assert "Automated Penetration Testing Toolkit" in app.sub_title
             assert "PostgreSQL" in app.sub_title
 

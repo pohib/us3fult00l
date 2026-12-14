@@ -9,25 +9,22 @@ from importlib.metadata import PackageNotFoundError, version
 PROJECT_NAME = "Automated Penetration Testing Toolkit"
 PROJECT_TAGLINE = "Evidence-driven security assessment and orchestration"
 FALLBACK_VERSION = "0.1.0"
-TUI_WORDMARK = "ΛPΤΤ"
+TUI_WORDMARK = "APTT"
 _RESET = "\033[0m"
 
-# A gothic wordmark with thorn-like crown details and blood-drop terminals.
-# Keep the artwork compact and centered; the Fraktur letters are the visual anchor.
+# Hand-drawn terminal lettering: angular A/P/T/T strokes with a restrained thorn
+# crest and tapered terminals. Keep it plain ASCII for reliable terminal rendering.
 _LOGO_UNICODE = (
-    "       ╱╲   ╱╲   ╱╲   ╱╲\n"
-    "    ⟪ 𝕬𝕻𝕿𝕿 ⟫\n"
-    "      ╲╱╲╱╲╱╲╱╲╱\n"
-    "        ╵  ╵  ╵\n"
-    "        ▼  ▼  ▼"
+    "       /\\          .-._.-.          .-._.-.          .-._.-.\n"
+    "      /  \\         |  ___|          |  ___|          |  ___|\n"
+    "     / /\\ \\        | |              | |              | |\n"
+    "    / /  \\ \\       | |___           | |___           | |___\n"
+    "   / /____\\ \\      |  ___|          |  ___|          |  ___|\n"
+    "  /_/      \\_\\     | |              | |              | |\n"
+    "  | |      | |       |_|              |_|              |_|\n"
+    "  |_|      |_|        \\              \\              \\"
 )
-_LOGO_ASCII = (
-    "       /\\   /\\   /\\   /\\\n"
-    "    << APTT >>\n"
-    "      \\/\\/\\/\\/\\/\n"
-    "        |  |  |\n"
-    "        v  v  v"
-)
+_LOGO_ASCII = _LOGO_UNICODE
 
 
 def get_version() -> str:
