@@ -28,6 +28,11 @@ _KIND_RESOURCE = {
 }
 _INTERMEDIATE_KINDS = {"ReplicaSet", "Job"}
 _WORKLOAD_KINDS = {"Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "ReplicaSet"}
+_CHANGE_VERBS = {
+    "added": {"create"},
+    "modified": {"update", "patch"},
+    "removed": {"delete", "deletecollection"},
+}
 
 
 @dataclass(frozen=True)
@@ -147,9 +152,16 @@ def correlate_kubernetes_controller_audit_chains(
         missing: list[str] = []
         expected_events: list[list[KubernetesAuditEvent]] = []
         parent_ids = successful_parent_ids.get(workload.uid, set())
+        group, resource = _KIND_RESOURCE[workload.kind]
         parent_events = [
-            event for event in events
-            if event.audit_id in parent_ids and event.uid == workload.uid
+            event for event in successful_events.get(workload.uid, [])
+            if event.audit_id in parent_ids
+            and event.api_group == group
+            and event.resource == resource
+            and event.subresource is None
+            and event.namespace == workload.namespace
+            and event.name == workload.name
+            and event.verb in _CHANGE_VERBS.get(change.change_kind, set())
         ]
         if parent_events:
             expected_events.append(parent_events)

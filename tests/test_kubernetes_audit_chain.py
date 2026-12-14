@@ -431,3 +431,32 @@ def test_audit_chain_resolves_intermediate_owner_from_previous_snapshot():
         f"Pod/web-pod[{pod_uid}]",
     )
     assert chains[0].audit_event_ids == ("gap-a", "gap-b", "gap-c")
+
+
+def test_parent_audit_chain_uses_response_complete_stage_not_earlier_request_received():
+    before, after = inventory(False, "web:v1"), inventory(True, "web:v2")
+    parent_response = event(
+        uid(1), "web", "deployments", "apps",
+        "2026-12-06T05:30:00Z", "shared-parent-id", "patch",
+    )
+    parent_received = {
+        **parent_response,
+        "stage": "RequestReceived",
+        "stageTimestamp": "2026-12-06T05:29:00Z",
+    }
+    raw = [
+        parent_received,
+        parent_response,
+        event(uid(2), "web-rs", "replicasets", "apps",
+              "2026-12-06T05:29:30Z", "child-rs"),
+        event(uid(3), "web-pod", "pods", "",
+              "2026-12-06T05:29:45Z", "child-pod"),
+    ]
+
+    chains = correlate(before, after, raw)
+
+    assert len(chains) == 1
+    assert chains[0].audit_event_ids == (
+        "shared-parent-id", "child-rs", "child-pod"
+    )
+    assert chains[0].sequence_assessment == "audit_sequence_not_monotonic"
