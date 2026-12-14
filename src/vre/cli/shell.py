@@ -40,8 +40,8 @@ def _command_tree(parser: argparse.ArgumentParser) -> dict[str, object]:
 class _CommandLexer(Lexer):
     """Highlight known commands and flags while the operator types."""
 
-    def __init__(self, commands: set[str]) -> None:
-        self.commands = commands
+    def __init__(self, command_tree: dict[str, object]) -> None:
+        self.command_tree = command_tree
 
     def lex_document(self, document):
         def get_line(index: int):
@@ -49,15 +49,28 @@ class _CommandLexer(Lexer):
             formatted: list[tuple[str, str]] = []
             cursor = 0
             first = True
+            next_level: object = self.command_tree
             for match in _WORD.finditer(line):
                 if match.start() > cursor:
                     formatted.append(("", line[cursor:match.start()]))
                 word = match.group()
-                if first:
-                    style = "class:command" if word in self.commands else "class:invalid"
-                    first = False
-                elif word.startswith("-"):
+                if word.startswith("-"):
                     style = "class:option"
+                elif first:
+                    style = (
+                        "class:command"
+                        if word in self.command_tree
+                        else "class:invalid"
+                    )
+                    next_level = self.command_tree.get(word)
+                    first = False
+                elif isinstance(next_level, dict):
+                    if word in next_level:
+                        style = "class:command"
+                        next_level = next_level[word]
+                    else:
+                        style = "class:invalid"
+                        next_level = None
                 else:
                     style = "class:argument"
                 formatted.append((style, word))
@@ -83,7 +96,7 @@ def run_shell(
     session: PromptSession[str] = PromptSession(
         history=FileHistory(str(history_file)),
         completer=NestedCompleter.from_nested_dict(tree),
-        lexer=_CommandLexer(command_names),
+        lexer=_CommandLexer(tree),
         style=_STYLE,
         complete_while_typing=True,
         enable_history_search=True,
