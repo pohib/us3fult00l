@@ -19,11 +19,14 @@ from prompt_toolkit.styles import Style
 UPDATE_REQUEST_EXIT = 42
 _WORD = re.compile(r"\S+")
 _STYLE = Style.from_dict({
-    "": "#ded6d8",\n    "prompt": "#ff6678 bold",
+    "": "#ded6d8",
+    "prompt": "#ff6678 bold",
     "command": "#ff858d bold",
     "option": "#d99a9f",
     "invalid": "#ff334f bold underline",
-    "argument": "#ded6d8",\n    "completion-menu": "bg:#171217 #e8dfe1",\n    "completion-menu.completion.current": "bg:#651b2a #ffffff",
+    "argument": "#ded6d8",
+    "completion-menu": "bg:#171217 #e8dfe1",
+    "completion-menu.completion.current": "bg:#651b2a #ffffff",
 })
 
 
