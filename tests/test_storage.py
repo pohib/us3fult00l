@@ -3688,11 +3688,17 @@ def test_access_context_storage_is_engagement_scoped_and_audited() -> None:
 
 def test_kubernetes_inventory_persists_only_unambiguous_controller_edges() -> None:
     from vre.input.kubernetes import parse_kubernetes_inventory_json
-    from vre.storage import create_engagement, create_project, import_kubernetes_inventory, list_asset_relationships
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        import_kubernetes_inventory,
+        list_asset_relationships,
+    )
 
     project = create_project("Kubernetes controller ownership")
     engagement = create_engagement(project.project_id, "Ambiguous owner references")
-    uid = lambda value: f"00000000-0000-0000-0000-{value:012d}"
+    def uid(value: int) -> str:
+        return f"00000000-0000-0000-0000-{value:012d}"
     objects = [
         {"kind": "DaemonSet", "metadata": {
             "uid": uid(9101), "name": "agent-a", "namespace": "system",
@@ -3724,7 +3730,9 @@ def test_kubernetes_inventory_persists_only_unambiguous_controller_edges() -> No
             ],
         }},
     ]
-    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="owner-edge-cluster")
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="owner-edge-cluster"
+    )
     import_kubernetes_inventory(engagement.engagement_id, inventory)
     relationships = list_asset_relationships(engagement.engagement_id)
     managed_child_uids = {
