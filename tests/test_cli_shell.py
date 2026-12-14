@@ -28,7 +28,7 @@ def test_shell_lexer_marks_valid_invalid_commands_and_options() -> None:
     tokens = get_line(0)
 
     assert ("class:command", "projects") in tokens
-    assert ("class:argument", "list") in tokens
+    assert ("class:command", "list") in tokens
     assert ("class:option", "--json") in tokens
 
     invalid = _CommandLexer(tree).lex_document(Document("madeup list"))(0)
