@@ -37,26 +37,35 @@ compose() {
 
 # Help is local CLI functionality and must never start application services.
 if (($# == 0)); then
-  # The Python entry point starts the interactive workspace only when both
-  # streams are TTYs. Explicitly forward a terminal to the one-shot container;
-  # Compose's auto-detection can otherwise leave the container non-interactive.
   if [[ -t 0 && -t 1 ]]; then
-    compose run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli
-  elif exec 3<>/dev/tty 2>/dev/null; then
-    # Some terminal wrappers redirect stdin/stdout while keeping a controlling
-    # terminal. Open it for real (permission checks alone are insufficient),
-    # then pass the same descriptor to Compose as its interactive stdio.
-    if compose run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli <&3 >&3; then
-      status=0
-    else
+    while true; do
+      set +e
+      compose run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli
       status=$?
-    fi
-    exec 3>&-
-    exit "$status"
+      set -e
+      if [[ "$status" -eq 42 ]]; then
+        bash "$APP/scripts/update.sh"
+        continue
+      fi
+      exit "$status"
+    done
+  elif exec 3<>/dev/tty 2>/dev/null; then
+    while true; do
+      set +e
+      compose run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli <&3 >&3
+      status=$?
+      set -e
+      if [[ "$status" -eq 42 ]]; then
+        bash "$APP/scripts/update.sh"
+        continue
+      fi
+      exec 3>&-
+      exit "$status"
+    done
   else
     compose run --no-deps --rm cli
+    exit $?
   fi
-  exit $?
 fi
 
 # Interactive entry points need an explicit terminal allocation. The shell's
