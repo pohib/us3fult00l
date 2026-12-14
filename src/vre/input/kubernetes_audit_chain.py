@@ -14,6 +14,7 @@ from vre.input.kubernetes import (
     KubernetesInventory,
     KubernetesWorkloadTemplateChange,
     _aware_utc,
+    resolve_kubernetes_pod_controller_chains,
 )
 
 _MAX_CHAIN_DEPTH = 16
@@ -118,32 +119,12 @@ def correlate_kubernetes_controller_audit_chains(
         item.uid for item in previous_inventory.objects if item.kind == "Pod"
     }
     results: list[KubernetesControllerAuditChain] = []
+    controller_chains = resolve_kubernetes_pod_controller_chains(inventory)
     for pod in (
         item for item in inventory.objects
         if item.kind == "Pod" and item.uid not in previous_pod_uids
     ):
-        reverse_chain = [pod]
-        current = pod
-        visited = {pod.uid}
-        for _ in range(_MAX_CHAIN_DEPTH):
-            controllers = [
-                ref for ref in current.owner_references
-                if ref.get("controller") == "true"
-            ]
-            if len(controllers) != 1:
-                break
-            ref = controllers[0]
-            owner = objects.get(ref.get("uid", ""))
-            if (
-                owner is None
-                or owner.uid in visited
-                or owner.kind != ref.get("kind")
-                or owner.namespace != current.namespace
-            ):
-                break
-            visited.add(owner.uid)
-            reverse_chain.append(owner)
-            current = owner
+        reverse_chain = [pod, *controller_chains.get(pod.uid, ())]
 
         changed_ancestors = [
             item for item in reversed(reverse_chain)

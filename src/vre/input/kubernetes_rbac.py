@@ -3,7 +3,11 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
 
-from vre.input.kubernetes import KubernetesInventory, KubernetesInventoryItem
+from vre.input.kubernetes import (
+    KubernetesInventory,
+    KubernetesInventoryItem,
+    resolve_kubernetes_pod_controller_chains,
+)
 
 _MAX_RBAC_GRANTS = 100_000
 _MAX_PRIVILEGE_PATHS = 50_000
@@ -245,24 +249,11 @@ def analyze_kubernetes_privilege_paths(
     accounts = {(item.namespace or "", item.name): item for item in objects
                 if item.kind == "ServiceAccount"}
     pods = [item for item in objects if item.kind == "Pod"]
-    objects_by_uid = {item.uid: item for item in objects}
     pods_by_owner_uid: dict[str, dict[str, KubernetesInventoryItem]] = {}
+    controller_chains = resolve_kubernetes_pod_controller_chains(inventory)
     for pod in pods:
-        frontier = [pod]
-        visited = {pod.uid}
-        for _ in range(16):
-            next_frontier: list[KubernetesInventoryItem] = []
-            for current in frontier:
-                for reference in current.owner_references:
-                    owner = objects_by_uid.get(reference.get("uid", ""))
-                    if owner is None or owner.uid in visited:
-                        continue
-                    visited.add(owner.uid)
-                    pods_by_owner_uid.setdefault(owner.uid, {})[pod.uid] = pod
-                    next_frontier.append(owner)
-            if not next_frontier:
-                break
-            frontier = next_frontier
+        for owner in controller_chains.get(pod.uid, ()):
+            pods_by_owner_uid.setdefault(owner.uid, {})[pod.uid] = pod
     paths: list[KubernetesPrivilegePath] = []
     for grant in resolved:
         actor = dict(cluster_id=grant.cluster_id, status="potential",

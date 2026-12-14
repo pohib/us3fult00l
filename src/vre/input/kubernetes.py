@@ -77,6 +77,60 @@ class KubernetesInventory(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+def resolve_kubernetes_pod_controller_chains(
+    inventory: KubernetesInventory,
+    fallback: KubernetesInventory | None = None,
+) -> dict[str, tuple[KubernetesInventoryItem, ...]]:
+    """Resolve unambiguous Pod controller chains by UID, kind, name and namespace.
+
+    Only one ownerReference marked controller=true is followed at each hop.
+    Non-controller references, ambiguous owners, missing objects and cycles stop
+    traversal. A fallback snapshot supplies omitted owners without overriding
+    objects present in the primary snapshot.
+    """
+    objects_by_uid: dict[str, KubernetesInventoryItem] = {}
+    duplicate_uids: set[str] = set()
+    for item in inventory.objects:
+        if item.uid in objects_by_uid:
+            duplicate_uids.add(item.uid)
+        else:
+            objects_by_uid[item.uid] = item
+    for uid in duplicate_uids:
+        objects_by_uid.pop(uid, None)
+    if fallback is not None:
+        for item in fallback.objects:
+            if item.uid not in objects_by_uid and item.uid not in duplicate_uids:
+                objects_by_uid[item.uid] = item
+
+    chains: dict[str, tuple[KubernetesInventoryItem, ...]] = {}
+    for pod in (item for item in inventory.objects if item.kind == "Pod"):
+        current = pod
+        visited = {pod.uid}
+        owners: list[KubernetesInventoryItem] = []
+        for _ in range(16):
+            controllers = [
+                reference for reference in current.owner_references
+                if reference.get("controller") == "true"
+            ]
+            if len(controllers) != 1:
+                break
+            reference = controllers[0]
+            owner = objects_by_uid.get(reference.get("uid", ""))
+            if (
+                owner is None
+                or owner.uid in visited
+                or owner.kind != reference.get("kind")
+                or owner.name != reference.get("name")
+                or owner.namespace != current.namespace
+            ):
+                break
+            visited.add(owner.uid)
+            owners.append(owner)
+            current = owner
+        chains[pod.uid] = tuple(owners)
+    return chains
+
+
 
 
 _MAX_AUDIT_INPUT_CHARS = 8_000_000

@@ -13,6 +13,7 @@ from vre.input.kubernetes import (
     correlate_kubernetes_audit_events,
     correlate_kubernetes_workload_changes,
     diff_kubernetes_workload_templates,
+    resolve_kubernetes_pod_controller_chains,
 )
 from vre.input.kubernetes_audit_chain import correlate_kubernetes_controller_audit_chains
 from vre.input.kubernetes_planner import build_kubernetes_follow_up_plan
@@ -143,36 +144,16 @@ def diff_kubernetes_rbac_analysis(
 
 def _workload_pod_descendants(inventory: KubernetesInventory) -> dict[str, list[object]]:
     """Map workload UIDs to Pods through explicit, bounded ownerReference UID chains."""
-    objects = list(inventory.objects)
-    by_uid = {item.uid: item for item in objects}
     workload_uids = {
-        item.uid for item in objects
+        item.uid for item in inventory.objects
         if item.kind in {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}
     }
     result: dict[str, list[object]] = {uid: [] for uid in workload_uids}
-    for pod in (item for item in objects if item.kind == "Pod"):
-        frontier = [pod]
-        visited = {pod.uid}
-        matched: set[str] = set()
-        for _ in range(16):
-            next_frontier = []
-            for child in frontier:
-                for reference in child.owner_references:
-                    owner_uid = reference.get("uid", "")
-                    owner = by_uid.get(owner_uid)
-                    if owner is None or owner.uid in visited:
-                        continue
-                    if owner.namespace != pod.namespace:
-                        continue
-                    visited.add(owner.uid)
-                    if owner.uid in workload_uids:
-                        matched.add(owner.uid)
-                    next_frontier.append(owner)
-            if not next_frontier:
-                break
-            frontier = next_frontier
-        for workload_uid in sorted(matched):
-            result[workload_uid].append(pod)
+    chains = resolve_kubernetes_pod_controller_chains(inventory)
+    for pod in (item for item in inventory.objects if item.kind == "Pod"):
+        for owner in chains.get(pod.uid, ()):
+            if owner.uid in workload_uids:
+                result[owner.uid].append(pod)
     return result
 
 

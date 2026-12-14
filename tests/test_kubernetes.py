@@ -3006,3 +3006,76 @@ def test_kubernetes_workload_service_account_analysis_joins_runtime_identity_and
     assert result["findings_created"] is False
     assert result["attack_graph_edges_created"] is False
 
+
+
+def test_pod_controller_chain_handles_daemonsets_and_multiple_pods_without_false_owners():
+    from vre.input.kubernetes import resolve_kubernetes_pod_controller_chains
+    from vre.input.kubernetes_analysis import _workload_pod_descendants
+
+    daemonset_uid = "00000000-0000-0000-0000-000000009101"
+    unrelated_uid = "00000000-0000-0000-0000-000000009102"
+    pod_uids = [
+        "00000000-0000-0000-0000-000000009103",
+        "00000000-0000-0000-0000-000000009104",
+    ]
+    objects = [{
+        "kind": "DaemonSet",
+        "metadata": {"uid": daemonset_uid, "name": "node-agent", "namespace": "system"},
+        "spec": {"template": {"spec": {"containers": [{"name": "agent", "image": "agent:v1"}]}}},
+    }, {
+        "kind": "Deployment",
+        "metadata": {"uid": unrelated_uid, "name": "observer", "namespace": "system"},
+    }]
+    for index, pod_uid in enumerate(pod_uids):
+        objects.append({
+            "kind": "Pod",
+            "metadata": {
+                "uid": pod_uid, "name": f"node-agent-{index}", "namespace": "system",
+                "ownerReferences": [
+                    {"uid": unrelated_uid, "kind": "Deployment", "name": "observer",
+                     "controller": False},
+                    {"uid": daemonset_uid, "kind": "DaemonSet", "name": "node-agent",
+                     "controller": True},
+                ],
+            },
+            "spec": {"containers": [{"name": "agent", "image": "agent:v1"}]},
+        })
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="daemonset-chain")
+
+    chains = resolve_kubernetes_pod_controller_chains(inventory)
+    descendants = _workload_pod_descendants(inventory)
+
+    assert [owner.kind for owner in chains[pod_uids[0]]] == ["DaemonSet"]
+    assert [owner.uid for owner in chains[pod_uids[1]]] == [daemonset_uid]
+    assert [pod.uid for pod in descendants[daemonset_uid]] == sorted(pod_uids)
+    assert descendants[unrelated_uid] == []
+
+
+def test_pod_controller_chain_stops_on_ambiguous_controller_references():
+    from vre.input.kubernetes import resolve_kubernetes_pod_controller_chains
+
+    objects = [
+        {"kind": "DaemonSet", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009111",
+            "name": "agent-a", "namespace": "system",
+        }},
+        {"kind": "DaemonSet", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009112",
+            "name": "agent-b", "namespace": "system",
+        }},
+        {"kind": "Pod", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009113",
+            "name": "agent-pod", "namespace": "system",
+            "ownerReferences": [
+                {"uid": "00000000-0000-0000-0000-000000009111",
+                 "kind": "DaemonSet", "name": "agent-a", "controller": True},
+                {"uid": "00000000-0000-0000-0000-000000009112",
+                 "kind": "DaemonSet", "name": "agent-b", "controller": True},
+            ],
+        }},
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="ambiguous-owner")
+
+    assert resolve_kubernetes_pod_controller_chains(inventory)[
+        "00000000-0000-0000-0000-000000009113"
+    ] == ()
