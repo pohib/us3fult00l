@@ -127,6 +127,8 @@ def _build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser(
         "info", help="Display APTT project information and terminal banner."
     )
+    subparsers.add_parser("shell", help="Open the interactive command shell.")
+    subparsers.add_parser("tui", help="Open the Textual Operator Workspace.")
 
     kb = subparsers.add_parser(
         "kb", help="Browse and validate the offline APTT Knowledge Base."
@@ -1101,6 +1103,18 @@ def run(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.command == "info":
         print_banner()
+        return
+    if args.command == "shell":
+        from vre.cli.shell import run_shell
+
+        run_shell(parser, run)
+        return
+    if args.command == "tui":
+        from vre.cli.branding import print_tui_banner
+        from vre.cli.tui import run_textual_workspace
+
+        print_tui_banner()
+        run_textual_workspace()
         return
     if args.command is None:
         # The launcher sets this only after verifying host TTYs and allocating
