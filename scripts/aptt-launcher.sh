@@ -59,6 +59,32 @@ if (($# == 0)); then
   exit $?
 fi
 
+# Interactive entry points need an explicit terminal allocation. The shell's
+# update command returns a sentinel status so this host-side launcher can run
+# the exact same update.sh workflow against the real Git checkout.
+if [[ "${1:-}" == "shell" || "${1:-}" == "tui" ]]; then
+  mode="$1"
+  shift
+  if [[ ! -t 0 || ! -t 1 ]]; then
+    die "The $mode interface requires an interactive terminal."
+  fi
+  if [[ "$mode" == "shell" ]]; then
+    while true; do
+      set +e
+      compose run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli shell "$@"
+      status=$?
+      set -e
+      if [[ "$status" -eq 42 ]]; then
+        bash "$APP/scripts/update.sh"
+        continue
+      fi
+      exit "$status"
+    done
+  fi
+  compose run --no-deps --rm --interactive --tty -e APTT_INTERACTIVE=1 cli tui "$@"
+  exit $?
+fi
+
 # KB commands use the host's Python standard library and local Markdown corpus.
 # They do not start Docker, PostgreSQL, the API, or the Worker.
 if [[ "${1:-}" == "kb" ]]; then
