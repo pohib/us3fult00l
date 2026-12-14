@@ -109,11 +109,9 @@ from vre.worker import TaskWorker, WorkerConfig
 
 
 class APTTArgumentParser(argparse.ArgumentParser):
-    """Add the animated APTT identity to top-level help output."""
+    """Keep help output fast and free of animated branding."""
 
     def print_help(self, file: TextIO | None = None) -> None:
-        if self.prog == "aptt":
-            print_banner(stream=file or sys.stdout)
         super().print_help(file)
 
 
