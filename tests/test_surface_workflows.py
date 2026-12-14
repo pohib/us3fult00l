@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from vre.core.surface_workflows import build_surface_workflow_registry
 from vre.core.attack_surface import AttackSurfaceMap, AttackSurfaceNode
+from vre.core.surface_workflows import build_surface_workflow_registry
 
 
 ENGAGEMENT = "engagement-00000000-0000-0000-0000-000000000001"

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import datetime as dt
 
 from vre.core.attack_surface import build_attack_surface_map
 
@@ -10,7 +10,7 @@ OTHER_ENGAGEMENT = "engagement-00000000-0000-0000-000000000002"
 ASSET_A = "asset-00000000-0000-0000-0000-000000000001"
 ASSET_B = "asset-00000000-0000-0000-0000-000000000002"
 ASSET_UNKNOWN = "asset-00000000-0000-0000-0000-000000000003"
-OBSERVED_AT = datetime(2026, 12, 14, tzinfo=UTC).isoformat()
+OBSERVED_AT = dt.datetime(2026, 12, 14, tzinfo=dt.UTC).isoformat()
 
 
 def _asset(asset_id: str, asset_type: str, value: str) -> dict[str, object]:

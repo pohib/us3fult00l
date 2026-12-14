@@ -9279,14 +9279,11 @@ class OperatorWorkspaceApp(App[None]):
                 )
             if len(surface.edges) > 8:
                 lines.append(f"  … {len(surface.edges) - 8} more relationships")
-            lines.append(
-                self._tr(
-                    (
-                        "Scope and prerequisites are not evaluated here; "
-                        "review candidates in Core Planner."
-                    )
-                )
+            planner_note = (
+                "Scope and prerequisites are not evaluated here; "
+                "review candidates in Core Planner."
             )
+            lines.append(self._tr(planner_note))
             panel.update("\\n".join(lines))
         except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
             panel.update(f"{self._tr('Attack Surface Map')}: {exc}")

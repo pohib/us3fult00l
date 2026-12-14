@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from vre.core.attack_surface import AttackSurfaceMap, AttackSurfaceEdge, AttackSurfaceNode
+from vre.core.attack_surface import AttackSurfaceEdge, AttackSurfaceMap, AttackSurfaceNode
 from vre.core.coverage import build_engagement_coverage_summary
 
 
