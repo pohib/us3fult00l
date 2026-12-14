@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime, UTC
 
 from vre.core.attack_surface import build_attack_surface_map
 
@@ -152,14 +152,19 @@ def test_attack_surface_retains_conflicting_classification_claims() -> None:
     node = surface.nodes[0]
     assert node.classification_status == "conflicting"
     assert node.classification_conflicts
-    assert {claim["value"] for claim in node.classification_claims if claim["category"] == "platform"} == {
-        "linux",
-        "windows",
+    platform_claims = {
+        claim["value"]
+        for claim in node.classification_claims
+        if claim["category"] == "platform"
     }
+    assert platform_claims == {"linux", "windows"}
 
 
 def test_attack_surface_is_deterministic_for_reordered_inputs() -> None:
-    assets = [_asset(ASSET_A, "domain", "example.test"), _asset(ASSET_B, "ip_address", "192.0.2.10")]
+    assets = [
+        _asset(ASSET_A, "domain", "example.test"),
+        _asset(ASSET_B, "ip_address", "192.0.2.10"),
+    ]
     relationships = [_relationship(ASSET_A, ASSET_B)]
     first = build_attack_surface_map(
         engagement_id=ENGAGEMENT, assets=assets, observations=[], relationships=relationships

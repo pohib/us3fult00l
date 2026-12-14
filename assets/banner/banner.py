@@ -128,7 +128,7 @@ def pixels(shine=REST, heat=0, glint=None):
             flicker = random.uniform(-0.35, 0.35) * heat
             col = mix(col, HOT, 0.45 + flicker)
         col = mix(col, (255, 255, 255), 0.6 * max(0, 1 - abs(x + y * 2 - shine - 1.5) / 3.5))
-        lx, letter = (x - PAD) % 16, (x - PAD) // 16
+        letter = (x - PAD) // 16
         if glint is not None and letter >= 2 and y >= 4:          # блик по клинкам
             col = mix(col, WHITE, 1 - abs(y - glint) / 2.5)
         img[(x, y)] = col
@@ -384,7 +384,10 @@ def animate(version, stream, theme):
     for i in range(1, 37):
         t = i / 36
         comet += 3
-        text = tuple(min(max(t * 2.4 - d, 0), 1) for d in (0.04, 0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.88))
+        text = tuple(
+            min(max(t * 2.4 - delay, 0), 1)
+            for delay in (0.04, 0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.88)
+        )
         grid = logo(shine=-12 + (REST + 12) * (1 - (1 - t) ** 3), heat=1 - t)
         draw(compose(grid, version, "SCANNING", mirror=mirrored(),
                      text=text, line=min(t * 2, 1), comet=comet, power=min((1 - t) * 2.5, 1)))
