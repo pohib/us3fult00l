@@ -2939,7 +2939,7 @@ class OperatorWorkspaceApp(App[None]):
                         classes="section-title")
                     yield Static(self._tr("Select an asset to inspect its evidence provenance."),
                         id="asset-details")
-                    yield Static("", id="asset-classification-details")
+                    yield Static("", id="asset-classification-details", classes="hidden")
                     yield DataTable(id="asset-table", cursor_type="row")
                     with Horizontal():
                         yield Button(self._tr("Add asset observation"), id="asset-new",
@@ -9120,6 +9120,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-evidence-table", DataTable).clear()
         self.query_one("#asset-relationship-table", DataTable).clear()
         self.query_one("#asset-classification-details", Static).update("")
+        self.query_one("#asset-classification-details", Static).add_class("hidden")
         self.query_one("#access-context-table", DataTable).clear()
         self.query_one("#post-access-analysis-table", DataTable).clear()
         self.query_one("#post-access-operation-table", DataTable).clear()
@@ -9814,8 +9815,10 @@ class OperatorWorkspaceApp(App[None]):
             self.selected_asset_id = None
             self.query_one("#asset-details", Static).update(self._tr("No asset selected"))
             self.query_one("#asset-classification-details", Static).update("")
+            self.query_one("#asset-classification-details", Static).add_class("hidden")
             return
         self.selected_asset_id = asset_id
+        self.query_one("#asset-classification-details", Static).remove_class("hidden")
         asset = asset_record["asset"]
         self.query_one("#asset-details", Static).update(
             f"{self._tr(asset.asset_type.replace('_', ' ').title())}: {asset.canonical_value}\n"

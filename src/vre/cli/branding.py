@@ -12,21 +12,21 @@ FALLBACK_VERSION = "0.1.0"
 TUI_WORDMARK = "ΛPΤΤ"
 _RESET = "\033[0m"
 
-# A custom, compact block-letter wordmark: angular A/P forms and cut terminal bars.
-# Keep the glyph layout centralized so CLI and TUI share one visual identity.
+# A gothic wordmark with thorn-like crown details and blood-drop terminals.
+# Keep the artwork compact and centered; the Fraktur letters are the visual anchor.
 _LOGO_UNICODE = (
-    "   ▄██▄    █████    █████    █████\n"
-    "  █▀  ▀█   █   █      █        █\n"
-    "  ██████   █████      █        █\n"
-    "  █   █    █          █        █\n"
-    "  ▀   ▀    ▀          ▀        ▀"
+    "       ╱╲   ╱╲   ╱╲   ╱╲\n"
+    "    ⟪ 𝕬𝕻𝕿𝕿 ⟫\n"
+    "      ╲╱╲╱╲╱╲╱╲╱\n"
+    "        ╵  ╵  ╵\n"
+    "        ▼  ▼  ▼"
 )
 _LOGO_ASCII = (
-    "   /\\     ____     _____     _____\n"
-    "  /  \\   |  _ \\      |         |\n"
-    " / /\\ \\  | |_) |     |         |\n"
-    " / ____ \\ |  __/      |         |\n"
-    "/_/    \\_\\|_|        |         |"
+    "       /\\   /\\   /\\   /\\\n"
+    "    << APTT >>\n"
+    "      \\/\\/\\/\\/\\/\n"
+    "        |  |  |\n"
+    "        v  v  v"
 )
 
 
@@ -107,13 +107,13 @@ def render_banner(
         "12-stage assessment lifecycle  |  Core Planner  |  Evidence-backed reporting"
     )
     if not color:
-        return f"{logo}\n\n{details}"
+        return f"\n\n{logo}\n\n{details}"
 
     crimson = "\033[38;2;190;24;48m"
     muted = "\033[38;2;145;125;130m"
     bright = "\033[1;38;2;245;65;78m"
     return (
-        f"{_gradient_logo(logo)}\n\n"
+        f"\n\n{_gradient_logo(logo)}\n\n"
         f"{bright}{PROJECT_NAME}{_RESET}\n"
         f"{muted}{PROJECT_TAGLINE}{_RESET}\n"
         f"{crimson}Version {get_version()}  |  CLI + TUI  |  PostgreSQL{_RESET}\n"

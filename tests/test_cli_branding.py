@@ -7,11 +7,13 @@ from vre.cli.branding import render_banner
 
 def test_banner_uses_custom_block_letter_wordmark() -> None:
     rendered = render_banner(color=False, unicode=True)
-    logo = rendered.split("\n\n", 1)[0]
+    logo = rendered.lstrip("\n").lstrip("\n").split("\n\n", 1)[0]
 
-    assert "▄██▄" in logo
-    assert "█████" in logo
+    assert "𝕬𝕻𝕿𝕿" in logo
+    assert "╱╲" in logo
+    assert "▼" in logo
     assert len(logo.splitlines()) == 5
+    assert rendered.startswith("\n\n")
     assert "Automated Penetration Testing Toolkit" in rendered
 
 
@@ -38,7 +40,7 @@ def test_banner_uses_red_truecolor_gradient_when_enabled() -> None:
 def test_banner_plain_mode_has_no_ansi_sequences() -> None:
     rendered = render_banner(color=False)
 
-    assert "APTT" not in rendered
+    assert "APTT" in rendered
     assert "Automated Penetration Testing Toolkit" in rendered
     assert "\033[" not in rendered
 
