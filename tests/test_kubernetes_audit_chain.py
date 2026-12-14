@@ -483,3 +483,75 @@ def test_controller_chain_requires_audit_ids_for_every_selected_event():
     assert chains[0].sequence_assessment == "incomplete_audit_sequence"
     assert chains[0].missing_audit_objects == ("ReplicaSet/web-rs",)
     assert chains[0].audit_event_ids == ("deployment-patch", "pod-create")
+
+
+def test_cronjob_job_pod_chain_prefers_highest_changed_controller():
+    cronjob_uid, job_uid, pod_uid = uid(80), uid(81), uid(82)
+
+    def cronjob_snapshot(image, include_runtime):
+        objects = [{
+            "kind": "CronJob",
+            "metadata": {
+                "uid": cronjob_uid, "name": "nightly", "namespace": "apps",
+            },
+            "spec": {"jobTemplate": {"spec": {"template": {"spec": {
+                "containers": [{"name": "worker", "image": image}],
+            }}}}},
+        }]
+        if include_runtime:
+            objects.extend([
+                {
+                    "kind": "Job",
+                    "metadata": {
+                        "uid": job_uid, "name": "nightly-run", "namespace": "apps",
+                        "ownerReferences": [{
+                            "uid": cronjob_uid, "kind": "CronJob", "name": "nightly",
+                            "controller": True,
+                        }],
+                    },
+                    "spec": {"template": {"spec": {
+                        "containers": [{"name": "worker", "image": image}],
+                    }}},
+                },
+                {
+                    "kind": "Pod",
+                    "metadata": {
+                        "uid": pod_uid, "name": "nightly-run-pod", "namespace": "apps",
+                        "ownerReferences": [{
+                            "uid": job_uid, "kind": "Job", "name": "nightly-run",
+                            "controller": True,
+                        }],
+                    },
+                    "spec": {"containers": [{"name": "worker", "image": image}]},
+                },
+            ])
+        return parse_kubernetes_inventory_json(
+            json.dumps(objects), cluster_id="cluster-a"
+        )
+
+    before = cronjob_snapshot("worker:v1", False)
+    after = cronjob_snapshot("worker:v2", True)
+    raw = [
+        event(cronjob_uid, "nightly", "cronjobs", "batch",
+              "2026-12-06T05:30:00Z", "cronjob-update", "patch", 200),
+        event(job_uid, "nightly-run", "jobs", "batch",
+              "2026-12-06T05:30:01Z", "job-create"),
+        event(pod_uid, "nightly-run-pod", "pods", "",
+              "2026-12-06T05:30:02Z", "cron-pod-create"),
+    ]
+
+    chains = correlate(before, after, raw)
+
+    assert len(chains) == 1
+    assert chains[0].workload_kind == "CronJob"
+    assert chains[0].object_chain == (
+        f"CronJob/nightly[{cronjob_uid}]",
+        f"Job/nightly-run[{job_uid}]",
+        f"Pod/nightly-run-pod[{pod_uid}]",
+    )
+    assert chains[0].audit_event_ids == (
+        "cronjob-update", "job-create", "cron-pod-create"
+    )
+    assert chains[0].sequence_assessment == (
+        "exact_uid_audit_sequence_temporally_compatible"
+    )
