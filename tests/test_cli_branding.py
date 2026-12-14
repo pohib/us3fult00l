@@ -38,7 +38,7 @@ def test_banner_engine_loads_the_user_supplied_asset() -> None:
     engine = _load_banner_engine()
 
     assert engine.__file__.endswith("assets/banner/banner.py")
-    assert engine.Path(engine.__file__).with_name("banner.ans").is_file()
+    assert Path(engine.__file__).with_name("banner.ans").is_file()
     assert engine.DECRYPTION_FRAME_HOLD > 1
     assert engine.pick("random") in engine.THEMES
 

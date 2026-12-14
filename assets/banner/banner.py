@@ -312,7 +312,7 @@ def animate(version, stream, theme):
     for i in range(1, 15):
         draw(compose(empty, version, "INITIALIZING", build=i / 14, **hidden))
     for wave in (0, 14, 28):
-        draw(compose(empty, version, "◌ OFFLINE", wave=wave, **hidden))
+        draw(compose(empty, version, "INITIALIZING", wave=wave, **hidden))
 
     # 2. шифр падает и заполняет силуэт, затем расшифровывается в буквы
     final = logo()
