@@ -109,6 +109,15 @@ _RU = {
     "Select an asset, edge or path to inspect its evidence state.": (
         "Выберите актив, связь или путь для просмотра состояния доказательств."
     ),
+    "Standalone Assessments": "Самостоятельные проверки",
+    "Standalone assessment": "Самостоятельная проверка",
+    "Standalone assessment context prepared": "Контекст самостоятельной проверки подготовлен",
+    "Unscoped mode has no target allowlist and is not authorization.": (
+        "Режим без Scope не содержит списка разрешённых целей и не является разрешением."
+    ),
+    "Could not prepare standalone assessment context": (
+        "Не удалось подготовить контекст самостоятельной проверки"
+    ),
     "No active Engagement is selected.": "Активная кампания не выбрана.",
     "Attack Graph could not be refreshed": "Не удалось обновить граф атак",
     "Attack Graph refreshed.": "Граф атак обновлён.",
@@ -4497,6 +4506,89 @@ class OperatorWorkspaceApp(App[None]):
             stage_operation.value = str(available[0]["operation_id"])
         self.query_one("#stage-open-planner", Button).disabled = not available
 
+    def _prepare_standalone_stage_context(self, stage: dict[str, Any]) -> bool:
+        """Provision the minimum internal workspace context for a direct stage entry.
+
+        The operator does not have to create campaign records manually. The
+        existing Project/Engagement storage model remains the shared persistence
+        boundary, with conservative defaults and no inherited authorization.
+        """
+        if self._active_engagement_id() is not None:
+            return True
+
+        try:
+            project = self.active_project
+            if project is None:
+                project = next(
+                    (
+                        item for item in self.project_loader()
+                        if item.name == "Standalone Assessments" and item.status == "active"
+                    ),
+                    None,
+                )
+                if project is None:
+                    project = self.project_creator(
+                        "Standalone Assessments",
+                        "APTT-managed workspace for independent lifecycle-stage assessments.",
+                    )
+
+            stage_entry_points = {
+                "engagement_setup": "campaign_planning",
+                "external_reconnaissance": "external_reconnaissance",
+                "vulnerability_research": "vulnerability_research",
+                "poc_engineering": "exploit_poc",
+                "initial_access": "initial_access",
+                "internal_reconnaissance": "internal_reconnaissance",
+                "privilege_escalation_research": "privilege_escalation",
+                "persistence_research": "persistence_assessment",
+                "post_exploitation_research": "post_exploitation",
+                "lateral_movement_pivot_research": "lateral_movement",
+                "cleanup_recovery": "cleanup_recovery",
+                "reporting": "reporting",
+            }
+            stage_id = str(stage["stage_id"])
+            entry_point = stage_entry_points[stage_id]
+            assessment_name = f"Standalone · {stage['title']}"
+            engagement = next(
+                (
+                    item for item in self.engagement_loader(str(project.project_id))
+                    if item.name == assessment_name and item.status == "active"
+                ),
+                None,
+            )
+            if engagement is None:
+                engagement = self.engagement_creator(
+                    str(project.project_id),
+                    assessment_name,
+                    objective=f"Independent assessment stage: {stage['title']}",
+                    assessment_profile="black_box",
+                    operating_mode="manual",
+                    scope_mode="unscoped",
+                    execution_impact_profile="low_impact",
+                    lifecycle_entry_point=entry_point,
+                )
+
+            selected = self.context_service.select(
+                str(project.project_id), str(engagement.engagement_id)
+            )
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
+            self._set_notice(
+                f"{self._tr('Could not prepare standalone assessment context')}: {exc}"
+            )
+            return False
+
+        self.active_project = selected.project
+        self.active_engagement = selected.engagement
+        self.selected_engagement_id = str(selected.engagement.engagement_id)
+        self._update_context_label()
+        self._refresh_dashboard()
+        self._set_notice(
+            f"{self._tr('Standalone assessment context prepared')}: "
+            f"{self._tr(stage['title'])}. Manual execution, low-impact ceiling. "
+            f"{self._tr('Unscoped mode has no target allowlist and is not authorization.')}"
+        )
+        return True
+
     def _open_selected_stage_workspace(self) -> None:
         stage = next(
             item for item in _ASSESSMENT_STAGES
@@ -4504,11 +4596,7 @@ class OperatorWorkspaceApp(App[None]):
         )
         view = str(stage["workspace"])
         if view in {"findings", "tasks", "inventory", "assets", "reports"}:
-            if self._active_engagement_id() is None:
-                self._set_notice(self._tr(
-                    "Select an active Engagement before opening this stage workspace."
-                ))
-                self.action_show_engagements()
+            if not self._prepare_standalone_stage_context(stage):
                 return
         if view == "poc":
             self.action_show_poc()
@@ -4523,11 +4611,11 @@ class OperatorWorkspaceApp(App[None]):
         operation_id = self.query_one("#stage-operation", Select).value
         if operation_id in (None, Select.NULL):
             return
-        if self._active_engagement_id() is None:
-            self._set_notice(self._tr(
-                "Select an active Engagement before planning this stage."
-            ))
-            self.action_show_engagements()
+        stage = next(
+            item for item in _ASSESSMENT_STAGES
+            if item["stage_id"] == self.selected_assessment_stage_id
+        )
+        if not self._prepare_standalone_stage_context(stage):
             return
         self.query_one("#planner-operation", Select).value = str(operation_id)
         self._configure_planner_operation()
