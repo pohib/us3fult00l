@@ -148,8 +148,11 @@ def _workload_pod_descendants(
     fallback: KubernetesInventory | None = None,
 ) -> dict[str, list[object]]:
     """Map workload UIDs to Pods through explicit, bounded ownerReference UID chains."""
+    objects = [*inventory.objects]
+    if fallback is not None:
+        objects.extend(fallback.objects)
     workload_uids = {
-        item.uid for item in inventory.objects
+        item.uid for item in objects
         if item.kind in {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}
     }
     result: dict[str, list[object]] = {uid: [] for uid in workload_uids}
