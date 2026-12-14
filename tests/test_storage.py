@@ -3684,3 +3684,66 @@ def test_access_context_storage_is_engagement_scoped_and_audited() -> None:
     assert list_access_context_events(
         other_engagement.engagement_id, saved.session_id
     ) == []
+
+
+def test_kubernetes_inventory_persists_only_unambiguous_controller_edges() -> None:
+    from vre.input.kubernetes import parse_kubernetes_inventory_json
+    from vre.storage import create_engagement, create_project, import_kubernetes_inventory, list_asset_relationships
+
+    project = create_project("Kubernetes controller ownership")
+    engagement = create_engagement(project.project_id, "Ambiguous owner references")
+    uid = lambda value: f"00000000-0000-0000-0000-{value:012d}"
+    objects = [
+        {"kind": "DaemonSet", "metadata": {
+            "uid": uid(9101), "name": "agent-a", "namespace": "system",
+        }},
+        {"kind": "DaemonSet", "metadata": {
+            "uid": uid(9102), "name": "agent-b", "namespace": "system",
+        }},
+        {"kind": "Deployment", "metadata": {
+            "uid": uid(9103), "name": "observer", "namespace": "system",
+        }},
+        {"kind": "Pod", "metadata": {
+            "uid": uid(9104), "name": "agent-a-1", "namespace": "system",
+            "ownerReferences": [
+                {"uid": uid(9103), "kind": "Deployment", "name": "observer", "controller": False},
+                {"uid": uid(9101), "kind": "DaemonSet", "name": "agent-a", "controller": True},
+            ],
+        }},
+        {"kind": "Pod", "metadata": {
+            "uid": uid(9105), "name": "agent-a-2", "namespace": "system",
+            "ownerReferences": [
+                {"uid": uid(9101), "kind": "DaemonSet", "name": "agent-a", "controller": True},
+            ],
+        }},
+        {"kind": "Pod", "metadata": {
+            "uid": uid(9106), "name": "ambiguous", "namespace": "system",
+            "ownerReferences": [
+                {"uid": uid(9101), "kind": "DaemonSet", "name": "agent-a", "controller": True},
+                {"uid": uid(9102), "kind": "DaemonSet", "name": "agent-b", "controller": True},
+            ],
+        }},
+    ]
+    inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="owner-edge-cluster")
+    import_kubernetes_inventory(engagement.engagement_id, inventory)
+    relationships = list_asset_relationships(engagement.engagement_id)
+    managed = {
+        item.target_asset_id for item in relationships
+        if item.relationship_type == "manages_pod"
+    }
+    pods = {
+        item.uid: item for item in inventory.objects if item.kind == "Pod"
+    }
+    assert managed == {
+        next(asset.asset_id for asset in __import__("vre.storage", fromlist=["list_assets"]).list_assets(engagement.engagement_id)
+             if asset.canonical_value == f"k8s:owner-edge-cluster:{pods[uid(value)].uid}")
+        for value in (9104, 9105)
+    }
+    assert not any(
+        item.relationship_type == "manages_pod"
+        and item.target_asset_id == next(
+            asset.asset_id for asset in __import__("vre.storage", fromlist=["list_assets"]).list_assets(engagement.engagement_id)
+            if asset.canonical_value == f"k8s:owner-edge-cluster:{uid(9106)}"
+        )
+        for item in relationships
+    )

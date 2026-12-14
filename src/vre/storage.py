@@ -97,7 +97,10 @@ from vre.cwe_intelligence import (
 )
 from vre.input.docker import DockerInventory
 from vre.input.docker_image import DockerImageInventory
-from vre.input.kubernetes import KubernetesInventory
+from vre.input.kubernetes import (
+    KubernetesInventory,
+    resolve_kubernetes_controller_owner_chains,
+)
 
 
 @lru_cache(maxsize=4)
@@ -2467,7 +2470,6 @@ def import_kubernetes_inventory(
         asset_count += 1
 
         assets_by_uid: dict[str, AssetRecord] = {}
-        objects_by_uid = {item.uid: item for item in inventory.objects}
         assets_by_kind_name: dict[tuple[str, str, str | None], AssetRecord] = {}
         asset_type_by_kind = {
             "Node": "k8s_node",
@@ -2638,39 +2640,43 @@ def import_kubernetes_inventory(
                         },
                     )
 
-        # Owner references are authoritative API references. Keep intermediate workload
-        # ownership edges so ReplicaSet/Job chains remain navigable rather than flattened.
+        # Persist only unambiguous controller ownership. Non-controller ownerReferences
+        # are not workload-management edges; ambiguous/missing chains remain unlinked.
+        controller_chains = resolve_kubernetes_controller_owner_chains(inventory)
         for item in inventory.objects:
-            child_asset = assets_by_uid.get(item.uid)
-            if child_asset is None:
+            chain = controller_chains.get(item.uid, ())
+            if not chain:
                 continue
-            for owner in item.owner_references:
-                owner_asset = assets_by_uid.get(owner["uid"])
-                owner_item = objects_by_uid.get(owner["uid"])
-                if owner_asset is None or owner_item is None:
-                    continue
-                if owner_item.kind in {
-                    "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "ReplicaSet"
-                } and item.kind in {
-                    "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "ReplicaSet"
-                }:
-                    edge_type = "owns_workload"
-                elif owner_item.kind in {
-                    "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "ReplicaSet"
-                } and item.kind == "Pod":
-                    edge_type = "manages_pod"
-                else:
-                    continue
-                persist_edge(
-                    owner_asset, child_asset, edge_type,
-                    f"kubernetes-inventory:{import_id}:{item.uid}",
-                    {
-                        "owner_reference": owner,
-                        "child_uid": item.uid,
-                        "child_kind": item.kind,
-                        "inference": False,
+            owner_item = chain[0]
+            child_asset = assets_by_uid.get(item.uid)
+            owner_asset = assets_by_uid.get(owner_item.uid)
+            if child_asset is None or owner_asset is None:
+                continue
+            workload_kinds = {
+                "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "ReplicaSet"
+            }
+            if owner_item.kind in workload_kinds and item.kind in workload_kinds:
+                edge_type = "owns_workload"
+            elif owner_item.kind in workload_kinds and item.kind == "Pod":
+                edge_type = "manages_pod"
+            else:
+                continue
+            persist_edge(
+                owner_asset, child_asset, edge_type,
+                f"kubernetes-inventory:{import_id}:{item.uid}",
+                {
+                    "owner_reference": {
+                        "uid": owner_item.uid,
+                        "kind": owner_item.kind,
+                        "name": owner_item.name,
+                        "controller": "true",
                     },
-                )
+                    "child_uid": item.uid,
+                    "child_kind": item.kind,
+                    "inference": False,
+                    "resolution": "unique_controller_uid_kind_name_namespace",
+                },
+            )
 
         nodes_by_name = {
             item.name: assets_by_uid[item.uid]

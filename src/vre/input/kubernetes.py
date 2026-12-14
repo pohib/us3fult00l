@@ -77,19 +77,19 @@ class KubernetesInventory(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
-def resolve_kubernetes_pod_controller_chains(
+def resolve_kubernetes_controller_owner_chains(
     inventory: KubernetesInventory,
     fallback: KubernetesInventory | None = None,
 ) -> dict[str, tuple[KubernetesInventoryItem, ...]]:
-    """Resolve unambiguous Pod controller chains by UID, kind, name and namespace.
+    """Resolve unambiguous controller chains for imported objects by immutable identity.
 
-    Inventories from different clusters cannot be combined. Only one ownerReference marked controller=true is followed at each hop.
-    Non-controller references, ambiguous owners, missing objects and cycles stop
-    traversal. A fallback snapshot supplies omitted owners without overriding
-    objects present in the primary snapshot.
+    Only a single ownerReference marked controller=true is followed at each hop.
+    UID, kind, name and namespace must match. Ambiguous references, missing owners,
+    duplicate UIDs, cycles and chains deeper than 16 are not resolved.
     """
     if fallback is not None and fallback.cluster_id != inventory.cluster_id:
         raise ValueError("Kubernetes controller-chain inventories must belong to the same cluster.")
+
     objects_by_uid: dict[str, KubernetesInventoryItem] = {}
     duplicate_uids: set[str] = set()
     for item in inventory.objects:
@@ -104,35 +104,64 @@ def resolve_kubernetes_pod_controller_chains(
             if item.uid not in objects_by_uid and item.uid not in duplicate_uids:
                 objects_by_uid[item.uid] = item
 
+    parent_by_child: dict[str, KubernetesInventoryItem] = {}
+    for child in inventory.objects:
+        if child.uid in duplicate_uids:
+            continue
+        controllers = [
+            reference for reference in child.owner_references
+            if reference.get("controller") == "true"
+        ]
+        if len(controllers) != 1:
+            continue
+        reference = controllers[0]
+        owner = objects_by_uid.get(reference.get("uid", ""))
+        if (
+            owner is None
+            or owner.uid == child.uid
+            or owner.kind != reference.get("kind")
+            or owner.name != reference.get("name")
+            or owner.namespace != child.namespace
+        ):
+            continue
+        parent_by_child[child.uid] = owner
+
     chains: dict[str, tuple[KubernetesInventoryItem, ...]] = {}
-    for pod in (item for item in inventory.objects if item.kind == "Pod"):
-        current = pod
-        visited = {pod.uid}
+    for child in inventory.objects:
+        if child.uid in duplicate_uids:
+            continue
+        current_uid = child.uid
+        visited = {child.uid}
         owners: list[KubernetesInventoryItem] = []
+        invalid = False
         for _ in range(16):
-            controllers = [
-                reference for reference in current.owner_references
-                if reference.get("controller") == "true"
-            ]
-            if len(controllers) != 1:
+            owner = parent_by_child.get(current_uid)
+            if owner is None:
                 break
-            reference = controllers[0]
-            owner = objects_by_uid.get(reference.get("uid", ""))
-            if (
-                owner is None
-                or owner.uid in visited
-                or owner.kind != reference.get("kind")
-                or owner.name != reference.get("name")
-                or owner.namespace != current.namespace
-            ):
+            if owner.uid in visited:
+                invalid = True
                 break
             visited.add(owner.uid)
             owners.append(owner)
-            current = owner
-        chains[pod.uid] = tuple(owners)
+            current_uid = owner.uid
+        else:
+            if current_uid in parent_by_child:
+                invalid = True
+        if not invalid:
+            chains[child.uid] = tuple(owners)
     return chains
 
 
+def resolve_kubernetes_pod_controller_chains(
+    inventory: KubernetesInventory,
+    fallback: KubernetesInventory | None = None,
+) -> dict[str, tuple[KubernetesInventoryItem, ...]]:
+    """Resolve each Pod's unambiguous controller chain by immutable UID."""
+    chains = resolve_kubernetes_controller_owner_chains(inventory, fallback)
+    return {
+        item.uid: chains.get(item.uid, ())
+        for item in inventory.objects if item.kind == "Pod"
+    }
 
 
 _MAX_AUDIT_INPUT_CHARS = 8_000_000
