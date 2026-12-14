@@ -71,7 +71,7 @@ if (($# == 0)); then
       fi
       exit "$status"
     done
-  elif exec 3<>/dev/tty 2>/dev/null; then
+  elif tty -s 2>/dev/null && exec 2>/dev/null 3<>/dev/tty; then
     ensure_runtime
     while true; do
       set +e
