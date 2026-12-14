@@ -59,8 +59,8 @@ class AttackSurfaceMap(BaseModel):
     edges: list[AttackSurfaceEdge] = Field(default_factory=list)
     domains: dict[str, list[str]] = Field(default_factory=dict)
     unknown_asset_ids: list[str] = Field(default_factory=list)
-    confirmed_edge_count: int = Field(ge=0)
-    hypothesis_edge_count: int = Field(ge=0)
+    confirmed_edge_count: int = Field(default=0, ge=0)
+    hypothesis_edge_count: int = Field(default=0, ge=0)
 
 
 def _mapping(value: object) -> dict[str, object]:
