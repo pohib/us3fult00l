@@ -293,3 +293,69 @@ def test_missing_or_cross_namespace_owner_reference_does_not_create_chain():
     pod.namespace = "other"
     assert correlate(before, after, raw) == ()
 
+
+
+def test_daemonset_change_correlates_multiple_new_pods_without_flattening_ownership():
+    daemonset_uid = uid(20)
+    pod_one_uid = uid(21)
+    pod_two_uid = uid(22)
+
+    def snapshot(image, include_pods):
+        objects = [{
+            "kind": "DaemonSet",
+            "metadata": {"uid": daemonset_uid, "name": "node-agent", "namespace": "apps"},
+            "spec": {"template": {"spec": {
+                "containers": [{"name": "agent", "image": image}],
+            }}},
+        }]
+        if include_pods:
+            for pod_uid, name in (
+                (pod_one_uid, "node-agent-one"),
+                (pod_two_uid, "node-agent-two"),
+            ):
+                objects.append({
+                    "kind": "Pod",
+                    "metadata": {
+                        "uid": pod_uid, "name": name, "namespace": "apps",
+                        "ownerReferences": [{
+                            "uid": daemonset_uid, "kind": "DaemonSet",
+                            "name": "node-agent", "controller": True,
+                        }],
+                    },
+                    "spec": {"containers": [{"name": "agent", "image": image}]},
+                })
+        return parse_kubernetes_inventory_json(
+            json.dumps(objects), cluster_id="daemonset-audit"
+        )
+
+    before = snapshot("agent:v1", False)
+    after = snapshot("agent:v2", True)
+    raw_events = [
+        event(
+            daemonset_uid, "node-agent", "daemonsets", "apps",
+            "2026-12-06T05:30:00Z", "daemonset-change", "patch",
+        ),
+        event(
+            pod_one_uid, "node-agent-one", "pods", "",
+            "2026-12-06T05:30:01Z", "pod-one",
+        ),
+        event(
+            pod_two_uid, "node-agent-two", "pods", "",
+            "2026-12-06T05:30:02Z", "pod-two",
+        ),
+    ]
+
+    chains = correlate(before, after, raw_events)
+
+    assert len(chains) == 2
+    assert {item.pod_uid for item in chains} == {pod_one_uid, pod_two_uid}
+    assert all(item.workload_uid == daemonset_uid for item in chains)
+    assert all(
+        item.sequence_assessment == "exact_uid_audit_sequence_temporally_compatible"
+        for item in chains
+    )
+    assert {item.audit_event_ids for item in chains} == {
+        ("daemonset-change", "pod-one"),
+        ("daemonset-change", "pod-two"),
+    }
+    assert all(not item.causal_link_established for item in chains)
