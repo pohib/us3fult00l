@@ -31,7 +31,7 @@ def render_compact_header() -> str:
 def render_banner(*, color: bool | None = None) -> str:
     """Render the CLI project banner without requiring a terminal UI library."""
     if color is None:
-        color = bool(getattr(sys.stdout, "isatty", lambda: False)()) and "NO_COLOR" not in os.environ
+        color = (\n            bool(getattr(sys.stdout, "isatty", lambda: False)())\n            and "NO_COLOR" not in os.environ\n        )
 
     logo = (
         "    _    ____ _____ _____\n"
