@@ -299,3 +299,78 @@ def test_kubernetes_planner_creates_gap_for_non_monotonic_audit_sequence():
     )
     assert "not ordered consistently" in recommendation["reason"]
     assert recommendation["tool_executable"] is False
+
+
+def test_kubernetes_planner_tracks_workload_service_account_grant_changes():
+    analysis = _analysis()
+    analysis["workload_service_account_analysis"] = {
+        "items": [{
+            "workload_uid": "deployment-uid",
+            "workload_kind": "Deployment",
+            "workload_name": "api",
+            "namespace": "production",
+            "related_service_account_rbac_deltas": [{
+                "service_account_ref": "production/api-runtime",
+                "grant_changes": [{
+                    "status": "added",
+                    "identity": ["binding-uid", "ServiceAccount", "api-runtime"],
+                    "previous": None,
+                    "current": {
+                        "binding_uid": "binding-uid",
+                        "role_uid": "role-uid",
+                    },
+                }],
+            }],
+        }],
+    }
+
+    result = build_kubernetes_follow_up_plan(analysis)
+
+    gap = next(
+        item for item in result["evidence_gaps"]
+        if item["gap_type"] == "kubernetes_workload_service_account_rbac_change"
+    )
+    recommendation = next(
+        item for item in result["recommendations"]
+        if item["evidence_gap_id"] == gap["gap_id"]
+    )
+    assert result["service_account_gap_count"] == 1
+    assert gap["domain"] == "kubernetes_workload_service_account_rbac"
+    assert gap["actor"] == "production/api-runtime"
+    assert gap["target"] == "Deployment:api"
+    assert gap["evidence_refs"]["binding_uids"] == ["binding-uid"]
+    assert gap["evidence_refs"]["role_uids"] == ["role-uid"]
+    assert "effective authorization" in " ".join(gap["missing_evidence"])
+    assert recommendation["tool_executable"] is False
+    assert "No command generated" in recommendation["command"]
+    assert result["findings_created"] is False
+    assert result["attack_graph_edges_created"] is False
+
+
+def test_kubernetes_planner_ignores_removed_workload_service_account_grants():
+    analysis = _analysis()
+    analysis["workload_service_account_analysis"] = {
+        "items": [{
+            "workload_uid": "deployment-uid",
+            "workload_kind": "Deployment",
+            "workload_name": "api",
+            "namespace": "production",
+            "related_service_account_rbac_deltas": [{
+                "service_account_ref": "production/api-runtime",
+                "grant_changes": [{
+                    "status": "removed",
+                    "identity": ["binding-uid"],
+                    "previous": {"binding_uid": "binding-uid"},
+                    "current": None,
+                }],
+            }],
+        }],
+    }
+
+    result = build_kubernetes_follow_up_plan(analysis)
+
+    assert result["service_account_gap_count"] == 0
+    assert not any(
+        item["gap_type"] == "kubernetes_workload_service_account_rbac_change"
+        for item in result["evidence_gaps"]
+    )

@@ -370,6 +370,140 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
         })
         temporal_gaps += 1
 
+    # Workload ServiceAccount changes and new/modified grants are correlated
+    # evidence requests, not proof that credentials or permissions were exercised.
+    service_account_gaps = 0
+    service_account_analysis = analysis.get("workload_service_account_analysis")
+    if isinstance(service_account_analysis, dict):
+        for workload in service_account_analysis.get("items", []):
+            if not isinstance(workload, dict):
+                continue
+            workload_uid = str(workload.get("workload_uid") or "")
+            workload_kind = str(workload.get("workload_kind") or "Workload")
+            workload_name = str(workload.get("workload_name") or workload_uid or "unknown")
+            namespace = workload.get("namespace")
+            for account in workload.get("related_service_account_rbac_deltas", []):
+                if not isinstance(account, dict):
+                    continue
+                changes = [
+                    change for change in account.get("grant_changes", [])
+                    if isinstance(change, dict)
+                    and change.get("status") in {"added", "modified"}
+                ]
+                if not changes:
+                    continue
+                service_account_ref = str(account.get("service_account_ref") or "")
+                if not service_account_ref:
+                    continue
+                changes = sorted(
+                    changes,
+                    key=lambda change: (
+                        str(change.get("status")),
+                        repr(change.get("identity")),
+                    ),
+                )
+                gap_id = _stable_id(
+                    f"{cluster_id}|workload-service-account|{workload_uid}|"
+                    f"{service_account_ref}|"
+                    + "|".join(
+                        f"{change.get('status')}:{change.get('identity')!r}"
+                        for change in changes
+                    )
+                )
+                binding_refs: set[str] = set()
+                role_refs: set[str] = set()
+                for change in changes:
+                    for snapshot in (change.get("previous"), change.get("current")):
+                        if not isinstance(snapshot, dict):
+                            continue
+                        binding_uid = snapshot.get("binding_uid")
+                        role_uid = snapshot.get("role_uid")
+                        if binding_uid:
+                            binding_refs.add(str(binding_uid))
+                        if role_uid:
+                            role_refs.add(str(role_uid))
+                missing = [
+                    "an independently observed authorization decision for the ServiceAccount",
+                    "evidence that the workload's runtime identity and credentials are available",
+                    "the effective permissions after admission and authorization policy",
+                ]
+                target = f"{workload_kind}:{workload_name}"
+                evidence_refs = {
+                    "workload_uid": workload_uid,
+                    "service_account_ref": service_account_ref,
+                    "binding_uids": sorted(binding_refs),
+                    "role_uids": sorted(role_refs),
+                    "grant_changes": changes,
+                }
+                subject_refs = [
+                    value for value in (workload_uid, *sorted(binding_refs), *sorted(role_refs))
+                    if value
+                ]
+                gaps.append({
+                    "gap_id": gap_id,
+                    "cluster_id": cluster_id,
+                    "gap_type": "kubernetes_workload_service_account_rbac_change",
+                    "domain": "kubernetes_workload_service_account_rbac",
+                    "source_type": "kubernetes_assessment",
+                    "source_ref": f"kubernetes://{cluster_id}/assessment",
+                    "subject_refs": subject_refs,
+                    "path_kind": "workload_service_account_rbac_delta",
+                    "actor": service_account_ref,
+                    "target": target,
+                    "target_namespace": namespace,
+                    "status": "unresolved",
+                    "missing_evidence": missing,
+                    "conditions": [
+                        "A configured grant does not establish effective authorization.",
+                        "A workload reference does not prove token or credential possession.",
+                    ],
+                    "evidence_refs": evidence_refs,
+                    "confirmation_status": "not_confirmed",
+                })
+                recommendations.append({
+                    "recommendation_id": gap_id,
+                    "evidence_gap_id": gap_id,
+                    "source_domain": "kubernetes_workload_service_account_rbac",
+                    "source_ref": f"kubernetes://{cluster_id}/assessment",
+                    "reason": (
+                        f"The {target} workload is associated with {service_account_ref}, "
+                        "and its ServiceAccount has added or modified RBAC grants. "
+                        "This configuration change does not prove effective access."
+                    ),
+                    "target": (
+                        f"kubernetes://{cluster_id}/{target} "
+                        f"using ServiceAccount {service_account_ref}"
+                    ),
+                    "missing_data": missing,
+                    "objective": "Validate workload ServiceAccount authorization changes",
+                    "tool": "kubernetes-evidence-review",
+                    "command": (
+                        "No command generated. Review the exact RoleBinding/ClusterRoleBinding "
+                        "and collect read-only authorization evidence through the approved "
+                        "Kubernetes assessment workflow."
+                    ),
+                    "tool_executable": False,
+                    "tool_selection_reason": (
+                        "This is an evidence-validation task, not a registered command adapter."
+                    ),
+                    "tool_constraints": [
+                        "Do not infer token possession from ServiceAccount references.",
+                        "Do not treat RBAC grants as proof of successful API access.",
+                        "Do not create confirmed Attack Graph edges from configuration deltas.",
+                    ],
+                    "expected_evidence": (
+                        "The effective authorization decision, runtime identity evidence, "
+                        "and the exact grant provenance for the selected workload."
+                    ),
+                    "priority": "medium",
+                    "status": "suggested",
+                    "next_action": (
+                        "Validate each changed grant independently and preserve denied, "
+                        "unavailable, or inconclusive results without promoting the candidate."
+                    ),
+                })
+                service_account_gaps += 1
+
     gaps.sort(key=lambda item: item["gap_id"])
     recommendations.sort(key=lambda item: item["recommendation_id"])
     recommendations = [
@@ -406,6 +540,16 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
         ("kubernetes_rbac", raw_rbac_path_count),
         ("kubernetes_controller_runtime", controller_chain_count),
     ]
+    if "workload_service_account_analysis" in analysis:
+        service_account_items = (service_account_analysis or {}).get("items", [])
+        service_account_evidence_count = sum(
+            len(item.get("related_service_account_rbac_deltas", []))
+            for item in service_account_items if isinstance(item, dict)
+        )
+        coverage_inputs.insert(
+            2,
+            ("kubernetes_workload_service_account_rbac", service_account_evidence_count),
+        )
     if "controller_ownership_analysis" in analysis:
         coverage_inputs.insert(
             1,
@@ -458,6 +602,7 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
         "recommendation_count": len(recommendations),
         "temporal_gap_count": temporal_gaps,
         "ownership_gap_count": ownership_gaps,
+        "service_account_gap_count": service_account_gaps,
         "truncated_gap_count": truncated,
         "evidence_gaps": canonical_gaps,
         "coverage": coverage.model_dump(mode="json"),
