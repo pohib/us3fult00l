@@ -539,6 +539,7 @@ def test_bare_cli_opens_workspace_only_when_both_streams_are_tty(monkeypatch) ->
     )
     monkeypatch.setattr(main.sys, "stdin", TTYStringIO())
     monkeypatch.setattr(main.sys, "stdout", TTYStringIO())
+    monkeypatch.setattr("builtins.input", lambda _prompt: "1")
 
     main.run([])
 
