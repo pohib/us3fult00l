@@ -1686,6 +1686,18 @@ def test_recon_start_rejects_inactive_engagement_before_queueing(monkeypatch) ->
     assert queued == []
 
 
+def test_cli_top_level_help_displays_project_banner(capsys) -> None:
+    from vre.main import run
+
+    with pytest.raises(SystemExit) as result:
+        run(["-h"])
+
+    assert result.value.code == 0
+    output = capsys.readouterr().out
+    assert "OFFENSIVE CORE" in output
+    assert "v0.2.0" in output
+
+
 def test_cli_info_displays_project_banner_and_version(capsys) -> None:
     from vre.main import run
 

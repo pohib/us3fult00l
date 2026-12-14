@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "automated-penetration-testing-toolkit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Automated penetration testing toolkit with a shared research and orchestration core"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -65,6 +65,8 @@ packages = ["src/vre", "src/aptt"]
 "assets/icons/ui/tools.svg" = "aptt/assets/icons/ui/tools.svg"
 "assets/icons/ui/core_planner.svg" = "aptt/assets/icons/ui/core_planner.svg"
 "assets/icons/ui/knowledge_base.svg" = "aptt/assets/icons/ui/knowledge_base.svg"
+"assets/banner/banner.py" = "aptt/assets/banner/banner.py"
+"assets/banner/banner.ans" = "aptt/assets/banner/banner.ans"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

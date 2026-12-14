@@ -17,7 +17,11 @@ from uuid import uuid4
 
 import uvicorn
 
-from vre.cli.branding import get_version, render_banner
+from vre.cli.branding import (
+    PROJECT_DETAILS,
+    get_version,
+    print_banner,
+)
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.evidence_resolver import resolve_core_evidence_sources
@@ -105,8 +109,17 @@ from vre.tools.registry import create_default_tool_registry
 from vre.worker import TaskWorker, WorkerConfig
 
 
+class APTTArgumentParser(argparse.ArgumentParser):
+    """Add the animated APTT identity to top-level help output."""
+
+    def print_help(self, file: TextIO | None = None) -> None:
+        if self.prog == "aptt":
+            print_banner(stream=file or sys.stdout)
+        super().print_help(file)
+
+
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = APTTArgumentParser(
         prog="aptt",
         description="Automated Penetration Testing Toolkit — standalone CLI and local API.",
     )
@@ -1090,7 +1103,8 @@ def run(argv: Sequence[str] | None = None) -> None:
     parser = _build_parser()
     args = parser.parse_args(argv)
     if args.command == "info":
-        print(render_banner())
+        print_banner()
+        print(PROJECT_DETAILS)
         return
     if args.command is None:
         # The launcher sets this only after verifying host TTYs and allocating

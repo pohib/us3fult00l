@@ -2,117 +2,61 @@
 
 from __future__ import annotations
 
-import os
+import importlib.util
+import io
 import sys
-from importlib.metadata import PackageNotFoundError, version
+from functools import lru_cache
+from importlib.resources import files
+from pathlib import Path
+from types import ModuleType
+
+from vre import __version__
 
 PROJECT_NAME = "Automated Penetration Testing Toolkit"
 PROJECT_TAGLINE = "Evidence-driven security assessment and orchestration"
-FALLBACK_VERSION = "0.1.0"
-TUI_WORDMARK = "APTT"
-_RESET = "\033[0m"
-
-# A hand-drawn, angular A/P/T/T wordmark. The strokes use terminal-safe
-# characters rather than decorative Unicode letterforms or block glyphs.
-_LOGO_UNICODE = (
-    "       /\\          _______          __________          __________\n"
-    "      /  \\        |  ___  \\        |_______  |        |_______  |\n"
-    "     / /\\ \\       | |   | |                | |                | |\n"
-    "    / /__\\ \\      | |___| |                | |                | |\n"
-    "   / ______ \\     |  ____/                 | |                | |\n"
-    "  /_/      \\_\\    | |                      | |                | |\n"
-    "  |_|      |_|    |_|                      |_|                |_|"
+PROJECT_DETAILS = (
+    f"{PROJECT_NAME}\n"
+    f"{PROJECT_TAGLINE}\n"
+    f"Version {__version__}  |  CLI + TUI  |  PostgreSQL\n"
+    "12-stage assessment lifecycle  |  Core Planner  |  Evidence-backed reporting"
 )
-_LOGO_ASCII = _LOGO_UNICODE
 
 
 def get_version() -> str:
-    """Return the installed distribution version with a source-tree fallback."""
-    try:
-        return version("automated-penetration-testing-toolkit")
-    except PackageNotFoundError:
-        return FALLBACK_VERSION
+    """Return the single package version used by CLI metadata and the banner."""
+    return __version__
 
 
-def _supports_color() -> bool:
-    """Avoid ANSI styling in redirected output and explicitly plain terminals."""
-    return (
-        bool(getattr(sys.stdout, "isatty", lambda: False)())
-        and "NO_COLOR" not in os.environ
-        and os.environ.get("TERM", "").lower() != "dumb"
+@lru_cache(maxsize=1)
+def _load_banner_engine() -> ModuleType:
+    """Load the user-provided banner animation from source or wheel assets."""
+    source_asset = Path(__file__).resolve().parents[3] / "assets" / "banner" / "banner.py"
+    if source_asset.is_file():
+        asset_path = source_asset
+    else:
+        asset_path = Path(str(files("aptt").joinpath("assets", "banner", "banner.py")))
+
+    spec = importlib.util.spec_from_file_location("aptt_banner_engine", asset_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load APTT banner asset: {asset_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def print_banner(*, stream=None, animated: bool = True, theme: str = "crimson") -> None:
+    """Print the shared APTT banner, animating only in an interactive terminal."""
+    target = stream or sys.stdout
+    _load_banner_engine().print_banner(
+        version=f"v{get_version()}",
+        theme=theme,
+        stream=target,
+        animated=animated,
     )
 
 
-def _supports_unicode() -> bool:
-    """Check whether stdout can encode the custom wordmark."""
-    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
-    try:
-        _LOGO_UNICODE.encode(encoding)
-    except (LookupError, UnicodeEncodeError):
-        return False
-    return True
-
-
-def _gradient_logo(logo: str) -> str:
-    """Apply a left-to-right crimson-to-scarlet truecolor gradient."""
-    visible = [index for index, char in enumerate(logo) if not char.isspace()]
-    if not visible:
-        return logo
-
-    start = (92, 0, 18)
-    end = (255, 54, 72)
-    positions = {index: offset for offset, index in enumerate(visible)}
-    output: list[str] = []
-    active_color: tuple[int, int, int] | None = None
-
-    for index, char in enumerate(logo):
-        if char.isspace():
-            output.append(char)
-            continue
-        ratio = positions[index] / max(1, len(visible) - 1)
-        rgb = tuple(
-            round(a + (b - a) * ratio)
-            for a, b in zip(start, end, strict=True)
-        )
-        color = (rgb[0], rgb[1], rgb[2])
-        if color != active_color:
-            output.append(f"\033[38;2;{color[0]};{color[1]};{color[2]}m")
-            active_color = color
-        output.append(char)
-
-    output.append(_RESET)
-    return "".join(output)
-
-
-def render_banner(
-    *,
-    color: bool | None = None,
-    unicode: bool | None = None,
-) -> str:
-    """Render the APTT identity with its hand-drawn Red Team wordmark."""
-    if color is None:
-        color = _supports_color()
-    if unicode is None:
-        unicode = _supports_unicode()
-
-    logo = _LOGO_UNICODE if unicode else _LOGO_ASCII
-    details = (
-        f"{PROJECT_NAME}\n"
-        f"{PROJECT_TAGLINE}\n"
-        f"Version {get_version()}  |  CLI + TUI  |  PostgreSQL\n"
-        "12-stage assessment lifecycle  |  Core Planner  |  Evidence-backed reporting"
-    )
-    if not color:
-        return f"\n\n{logo}\n\n{details}"
-
-    crimson = "\033[38;2;190;24;48m"
-    muted = "\033[38;2;145;125;130m"
-    bright = "\033[1;38;2;245;65;78m"
-    return (
-        f"\n\n{_gradient_logo(logo)}\n\n"
-        f"{bright}{PROJECT_NAME}{_RESET}\n"
-        f"{muted}{PROJECT_TAGLINE}{_RESET}\n"
-        f"{crimson}Version {get_version()}  |  CLI + TUI  |  PostgreSQL{_RESET}\n"
-        f"{muted}12-stage assessment lifecycle  |  Core Planner  |  "
-        f"Evidence-backed reporting{_RESET}"
-    )
+def render_banner() -> str:
+    """Render a static banner and project metadata for tests and noninteractive use."""
+    output = io.StringIO()
+    print_banner(stream=output, animated=False)
+    return f"{output.getvalue().rstrip()}\n\n{PROJECT_DETAILS}\n"
