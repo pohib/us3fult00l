@@ -20,7 +20,7 @@ def get_version() -> str:
 
 
 def render_compact_header() -> str:
-    """Return a compact, two-line identity block suitable for a TUI."""
+    """Return a compact identity block sized for the TUI navigation sidebar."""
     return (
         "A P T T\n"
         "AUTOMATED PENETRATION\n"
