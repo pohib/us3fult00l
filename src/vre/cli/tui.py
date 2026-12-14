@@ -2337,6 +2337,16 @@ class OperatorWorkspaceApp(App[None]):
             "sha256": "SHA-256",
             "Projects": "Проекты",
             "Assets & Evidence": "Активы и доказательства",
+    "Attack Surface Map": "Карта поверхности атаки",
+    "Confirmed relationships": "Подтверждённые связи",
+    "Hypotheses": "Гипотезы",
+    "Unknown asset domains": "Неизвестные домены активов",
+    "No assets are available for the attack surface map.": (
+        "Нет активов для построения карты поверхности атаки."
+    ),
+    "Read-only projection over engagement assets and evidence.": (
+        "Проекция активов и доказательств кампании только для чтения."
+    ),
             "Container & Kubernetes": "Контейнеры и Kubernetes",
             "Core Planner": "Планировщик",
             "Tasks": "Задачи",
@@ -2937,6 +2947,7 @@ class OperatorWorkspaceApp(App[None]):
                 with Vertical(id="assets-view", classes="hidden"):
                     yield Label(self._tr("Assets & Evidence"), id="assets-title",
                         classes="section-title")
+                    yield Static("", id="attack-surface-summary")
                     yield Static(self._tr("Select an asset to inspect its evidence provenance."),
                         id="asset-details")
                     yield Static("", id="asset-classification-details", classes="hidden")
@@ -9121,6 +9132,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#asset-relationship-table", DataTable).clear()
         self.query_one("#asset-classification-details", Static).update("")
         self.query_one("#asset-classification-details", Static).add_class("hidden")
+        self.query_one("#attack-surface-summary", Static).update("")
         self.query_one("#access-context-table", DataTable).clear()
         self.query_one("#post-access-analysis-table", DataTable).clear()
         self.query_one("#post-access-operation-table", DataTable).clear()
@@ -9136,6 +9148,7 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_access_contexts(None)
             self.query_one("#asset-details", Static).update(self._tr("No active Engagement"))
             self.query_one("#asset-classification-details", Static).update("")
+            self.query_one("#attack-surface-summary", Static).update("")
             self._refresh_asset_relationship_options([])
             self._refresh_attack_path_relationship_options([])
             self._attack_path_draft_relationships.clear()
@@ -9148,6 +9161,7 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#attack-path-evidence-form").add_class("hidden")
             return
         asset_items = list(self.asset_loader(engagement_id))
+        self._refresh_attack_surface_summary(engagement_id, asset_items)
         for item in asset_items:
             asset = item["asset"]
             table.add_row(
@@ -9166,6 +9180,57 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_attack_paths(asset_items)
         if self.selected_asset_id:
             self._select_asset(self.selected_asset_id)
+
+    def _refresh_attack_surface_summary(
+        self, engagement_id: str, asset_items: Sequence[dict[str, Any]]
+    ) -> None:
+        panel = self.query_one("#attack-surface-summary", Static)
+        if not asset_items:
+            panel.update(self._tr("No assets are available for the attack surface map."))
+            return
+        try:
+            from vre.core.attack_surface import build_attack_surface_map
+
+            observations = [
+                observation
+                for item in asset_items
+                for observation in self.observation_loader(
+                    str(item["asset"].asset_id), engagement_id
+                )
+            ]
+            surface = build_attack_surface_map(
+                engagement_id=engagement_id,
+                assets=asset_items,
+                observations=observations,
+                relationships=self.relationship_loader(engagement_id),
+            )
+            lines = [
+                f"{self._tr('Attack Surface Map')} · {len(surface.nodes)} assets · "
+                f"{len(surface.edges)} relationships",
+                f"{self._tr('Confirmed relationships')}: {surface.confirmed_edge_count} · "
+                f"{self._tr('Hypotheses')}: {surface.hypothesis_edge_count} · "
+                f"{self._tr('Unknown asset domains')}: {len(surface.unknown_asset_ids)}",
+                self._tr("Read-only projection over engagement assets and evidence."),
+            ]
+            lines.extend(
+                f"  {domain}: {len(asset_ids)} assets"
+                for domain, asset_ids in surface.domains.items()
+            )
+            if surface.unknown_asset_ids:
+                lines.append(
+                    "  unknown: "
+                    + ", ".join(asset_id[:8] for asset_id in surface.unknown_asset_ids)
+                )
+            for edge in surface.edges[:8]:
+                lines.append(
+                    f"  {edge.status.upper()} · {edge.relationship_type} · "
+                    f"{edge.source} · {edge.source_ref}"
+                )
+            if len(surface.edges) > 8:
+                lines.append(f"  … {len(surface.edges) - 8} more relationships")
+            panel.update("\\n".join(lines))
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
+            panel.update(f"{self._tr('Attack Surface Map')}: {exc}")
 
     def _refresh_access_contexts(self, engagement_id: str | None) -> None:
         table = self.query_one("#access-context-table", DataTable)

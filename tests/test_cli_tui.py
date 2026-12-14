@@ -4916,6 +4916,12 @@ def test_tui_asset_selection_renders_evidence_classification_and_conflicts() -> 
         )
 
         async with app.run_test(size=(140, 60)):
+            app._refresh_attack_surface_summary(engagement_id, asset_items)
+            surface_summary = str(
+                app.query_one("#attack-surface-summary", Static).render()
+            )
+            assert "Attack Surface Map" in surface_summary
+            assert "network: 1 assets" in surface_summary
             app._select_asset(asset.asset_id)
             rendered = str(
                 app.query_one("#asset-classification-details", Static).render()

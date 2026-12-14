@@ -1079,11 +1079,66 @@ def run_interactive_workspace(
             write("  14. Diff Kubernetes workload templates")
             write("  15. Compare DNSx and HTTPX resolution evidence")
             write("  16. Classify asset evidence")
+            write("  17. View evidence-backed attack surface map")
             write("  0. Back")
             choice = read("Asset action: ").strip()
             if choice == "0":
                 return
             try:
+                if choice == "17":
+                    from vre.core.attack_surface import build_attack_surface_map
+
+                    observations = [
+                        observation
+                        for item in items
+                        for observation in list_asset_observations(
+                            item["asset"].asset_id, active_engagement.engagement_id
+                        )
+                    ]
+                    surface = build_attack_surface_map(
+                        engagement_id=active_engagement.engagement_id,
+                        assets=items,
+                        observations=observations,
+                        relationships=list_asset_relationships(
+                            active_engagement.engagement_id
+                        ),
+                    )
+                    write(
+                        f"Attack Surface Map: {len(surface.nodes)} assets · "
+                        f"{len(surface.edges)} relationships"
+                    )
+                    write(
+                        f"Confirmed relationships: {surface.confirmed_edge_count} · "
+                        f"Hypotheses: {surface.hypothesis_edge_count} · "
+                        f"Unknown asset domains: {len(surface.unknown_asset_ids)}"
+                    )
+                    for domain, asset_ids in surface.domains.items():
+                        write(f"  {domain}: {len(asset_ids)} assets")
+                    if surface.unknown_asset_ids:
+                        write("  unknown: " + ", ".join(
+                            asset_id[:8] for asset_id in surface.unknown_asset_ids
+                        ))
+                    labels = {
+                        node.asset_id: f"{node.asset_type}:{node.canonical_value}"
+                        for node in surface.nodes
+                    }
+                    for edge in surface.edges:
+                        write(
+                            f"  {edge.status.upper()} · "
+                            f"{labels[edge.source_asset_id]} --{edge.relationship_type}--> "
+                            f"{labels[edge.target_asset_id]}"
+                        )
+                        write(
+                            f"    {edge.source} · {edge.source_ref} · "
+                            f"confidence={edge.confidence}"
+                        )
+                    write(
+                        "Read-only projection over existing assets and relationships. "
+                        "Hypotheses remain separate; no Tasks or tools are started."
+                    )
+                    read("Press Enter to return to Assets: ")
+                    continue
+
                 if choice == "16":
                     from vre.core.classification import classify_asset
 
