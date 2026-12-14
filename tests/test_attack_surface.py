@@ -6,7 +6,7 @@ OTHER_ENGAGEMENT = "engagement-00000000-0000-0000-000000000002"
 ASSET_A = "asset-00000000-0000-0000-0000-000000000001"
 ASSET_B = "asset-00000000-0000-0000-0000-000000000002"
 ASSET_UNKNOWN = "asset-00000000-0000-0000-0000-000000000003"
-OBSERVED_AT = dt.datetime(2026, 12, 14, tzinfo=dt.UTC).isoformat()
+OBSERVED_AT = "2026-12-14T00:00:00+00:00"
 
 
 def _build_attack_surface_map(**kwargs):
@@ -34,8 +34,6 @@ def _observation(
     observation_id: str = "observation-00000000-0000-0000-0000-000000000001",
     details: dict[str, object] | None = None,
 ) -> dict[str, object]:
-    import datetime as dt
-
     return {
         "observation_id": observation_id,
         "engagement_id": engagement_id,

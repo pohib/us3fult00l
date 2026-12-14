@@ -10,7 +10,7 @@ ASSET_UNKNOWN = "asset-00000000-0000-0000-0000-000000000003"
 def _build_workflow_registry(**kwargs):
     from vre.core.surface_workflows import build_surface_workflow_registry
 
-    return build_surface_workflow_registry(**kwargs)
+    return _build_workflow_registry(**kwargs)
 
 
 def _surface(*asset_types: tuple[str, str]):
@@ -79,7 +79,7 @@ def test_surface_workflows_preserve_profile_incompatibility_and_planner_gates() 
             "assessment_profiles": ("white_box",),
         },
     )
-    result = build_surface_workflow_registry(
+    result = _build_workflow_registry(
         surface=_surface((ASSET_IP, "ip_address")),
         assessment_profile="black_box",
         registry=registry,
@@ -96,7 +96,7 @@ def test_surface_workflows_preserve_profile_incompatibility_and_planner_gates() 
 
 
 def test_surface_workflows_report_unknown_asset_types_without_guessing() -> None:
-    result = build_surface_workflow_registry(
+    result = _build_workflow_registry(
         surface=_surface((ASSET_UNKNOWN, "future_asset_kind")),
         assessment_profile="hybrid",
         registry=(),

@@ -26,7 +26,7 @@ def _surface(*, observations: int = 0, domain: str | None = "network"):
 def _build_coverage_summary(**kwargs):
     from vre.core.coverage import build_engagement_coverage_summary
 
-    return build_engagement_coverage_summary(**kwargs)
+    return _build_coverage_summary(**kwargs)
 
 
 def _gap(
@@ -72,7 +72,7 @@ def test_coverage_marks_evidence_without_gaps_as_partial_not_complete() -> None:
 
 
 def test_coverage_reports_open_gaps_and_preserves_required_evidence() -> None:
-    result = build_engagement_coverage_summary(
+    result = _build_coverage_summary(
         surface=_surface(observations=1),
         evidence_gaps=[_gap()],
     )
@@ -86,7 +86,7 @@ def test_coverage_reports_open_gaps_and_preserves_required_evidence() -> None:
 
 
 def test_coverage_does_not_count_resolved_or_foreign_engagement_gaps() -> None:
-    result = build_engagement_coverage_summary(
+    result = _build_coverage_summary(
         surface=_surface(observations=1),
         evidence_gaps=[
             _gap(status="resolved"),
@@ -99,7 +99,7 @@ def test_coverage_does_not_count_resolved_or_foreign_engagement_gaps() -> None:
 
 
 def test_coverage_keeps_gap_only_domains_not_assessed() -> None:
-    result = build_engagement_coverage_summary(
+    result = _build_coverage_summary(
         surface=_surface(observations=0),
         evidence_gaps=[_gap(domain="web_api")],
     )
@@ -140,7 +140,7 @@ def test_coverage_counts_confirmed_relationships_but_not_hypotheses() -> None:
         ]
     })
 
-    result = build_engagement_coverage_summary(surface=surface, evidence_gaps=[])
+    result = _build_coverage_summary(surface=surface, evidence_gaps=[])
     assert result.dimensions[0].evidence_record_count == 0
     assert "Confirmed asset relationships: 1." in result.dimensions[0].notes
     assert result.overall_status == "partial"
