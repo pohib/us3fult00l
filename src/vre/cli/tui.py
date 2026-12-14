@@ -4656,8 +4656,9 @@ class OperatorWorkspaceApp(App[None]):
             )
 
     def _discover_planner_operations(self) -> None:
-        engagement = self._require_active_engagement()
-        if engagement is None:
+        engagement_id = self._require_active_engagement()
+        engagement = self.active_engagement
+        if engagement_id is None or engagement is None:
             return
         from vre.core.discovery import build_assessment_discovery_plan
 
