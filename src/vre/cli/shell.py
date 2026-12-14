@@ -1,0 +1,131 @@
+"""Interactive APTT shell backed by the regular CLI command dispatcher."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shlex
+import sys
+from pathlib import Path
+from typing import Callable, Sequence
+
+from prompt_toolkit import PromptSession
+from prompt_toolkit.completion import NestedCompleter
+from prompt_toolkit.history import FileHistory
+from prompt_toolkit.lexers import Lexer
+from prompt_toolkit.styles import Style
+
+UPDATE_REQUEST_EXIT = 42
+_WORD = re.compile(r"\S+")
+_STYLE = Style.from_dict({
+    "prompt": "#ff5b67 bold",
+    "command": "#ff858d bold",
+    "option": "#d99a9f",
+    "invalid": "#ff334f bold underline",
+    "argument": "#e6d6d7",
+})
+
+
+def _command_tree(parser: argparse.ArgumentParser) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for action in parser._actions:
+        choices = getattr(action, "choices", None)
+        if isinstance(choices, dict):
+            for name, child in choices.items():
+                result[name] = _command_tree(child) or None
+    return result
+
+
+class _CommandLexer(Lexer):
+    """Highlight known commands and flags while the operator types."""
+
+    def __init__(self, commands: set[str]) -> None:
+        self.commands = commands
+
+    def lex_document(self, document):
+        def get_line(index: int):
+            line = document.lines[index]
+            formatted: list[tuple[str, str]] = []
+            cursor = 0
+            first = True
+            for match in _WORD.finditer(line):
+                if match.start() > cursor:
+                    formatted.append(("", line[cursor:match.start()]))
+                word = match.group()
+                if first:
+                    style = "class:command" if word in self.commands else "class:invalid"
+                    first = False
+                elif word.startswith("-"):
+                    style = "class:option"
+                else:
+                    style = "class:argument"
+                formatted.append((style, word))
+                cursor = match.end()
+            if cursor < len(line):
+                formatted.append(("", line[cursor:]))
+            return formatted
+        return get_line
+
+
+def run_shell(
+    parser: argparse.ArgumentParser,
+    dispatch: Callable[[Sequence[str] | None], object],
+) -> None:
+    """Run a persistent shell; every feature is dispatched by the main CLI."""
+    from vre.cli.branding import print_banner
+
+    tree = _command_tree(parser)
+    command_names = set(tree)
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    history_file = config_home / "aptt" / "shell_history"
+    history_file.parent.mkdir(parents=True, exist_ok=True)
+    session: PromptSession[str] = PromptSession(
+        history=FileHistory(str(history_file)),
+        completer=NestedCompleter.from_nested_dict(tree),
+        lexer=_CommandLexer(command_names),
+        style=_STYLE,
+        complete_while_typing=True,
+        enable_history_search=True,
+    )
+
+    print_banner()
+    print("\033[38;5;203mAPTT SHELL\033[0m  \033[38;5;245mhelp · update · exit\033[0m")
+    while True:
+        try:
+            raw = session.prompt([("class:prompt", "aptt"), ("", " » ")])
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        command = raw.strip()
+        if not command:
+            continue
+        if command in {"exit", "quit"}:
+            return
+        if command in {"help", "?"}:
+            print(parser.format_help())
+            continue
+        if command == "clear":
+            os.system("cls" if os.name == "nt" else "clear")
+            continue
+        if command in {"update", "self-update"}:
+            print("Handing update request to the host launcher...")
+            raise SystemExit(UPDATE_REQUEST_EXIT)
+        try:
+            arguments = shlex.split(command)
+            if not arguments:
+                continue
+            if arguments[0] not in command_names and arguments[0] not in {
+                "-h", "--help", "--version"
+            }:
+                print(
+                    f"\033[38;5;196mUnknown command: {arguments[0]}\033[0m",
+                    file=sys.stderr,
+                )
+                continue
+            dispatch(arguments)
+        except SystemExit as exc:
+            if exc.code not in (None, 0):
+                print(f"\033[38;5;196mCommand exited with status {exc.code}\033[0m")
+        except (OSError, ValueError) as exc:
+            print(f"\033[38;5;196m{exc}\033[0m", file=sys.stderr)
