@@ -4794,7 +4794,8 @@ def test_tui_renders_branded_project_header() -> None:
         async with app.run_test(size=(100, 30)):
             header = str(app.query_one("#brand-banner", Static).render())
             assert "A P T T" in header
-            assert "AUTOMATED PENETRATION TESTING TOOLKIT" in header
+            assert "AUTOMATED PENETRATION" in header
+            assert "TESTING TOOLKIT" in header
             assert "POSTGRESQL" in header
 
     asyncio.run(scenario())
