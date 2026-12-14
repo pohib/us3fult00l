@@ -9191,9 +9191,6 @@ class OperatorWorkspaceApp(App[None]):
         self, engagement_id: str, asset_items: Sequence[dict[str, Any]]
     ) -> None:
         panel = self.query_one("#attack-surface-summary", Static)
-        if not asset_items:
-            panel.update(self._tr("No assets are available for the attack surface map."))
-            return
         try:
             from vre.core.attack_surface import build_attack_surface_map
 
@@ -9210,14 +9207,21 @@ class OperatorWorkspaceApp(App[None]):
                 observations=observations,
                 relationships=self.relationship_loader(engagement_id),
             )
-            lines = [
-                f"{self._tr('Attack Surface Map')} · {len(surface.nodes)} assets · "
-                f"{len(surface.edges)} relationships",
-                f"{self._tr('Confirmed relationships')}: {surface.confirmed_edge_count} · "
-                f"{self._tr('Hypotheses')}: {surface.hypothesis_edge_count} · "
-                f"{self._tr('Unknown asset domains')}: {len(surface.unknown_asset_ids)}",
-                self._tr("Read-only projection over engagement assets and evidence."),
-            ]
+            lines = []
+            if not asset_items:
+                lines.append(
+                    self._tr("No assets are available for the attack surface map.")
+                )
+            lines.extend(
+                [
+                    f"{self._tr('Attack Surface Map')} · {len(surface.nodes)} assets · "
+                    f"{len(surface.edges)} relationships",
+                    f"{self._tr('Confirmed relationships')}: {surface.confirmed_edge_count} · "
+                    f"{self._tr('Hypotheses')}: {surface.hypothesis_edge_count} · "
+                    f"{self._tr('Unknown asset domains')}: {len(surface.unknown_asset_ids)}",
+                    self._tr("Read-only projection over engagement assets and evidence."),
+                ]
+            )
             lines.extend(
                 f"  {domain}: {len(asset_ids)} assets"
                 for domain, asset_ids in surface.domains.items()

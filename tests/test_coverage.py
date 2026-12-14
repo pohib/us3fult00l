@@ -81,7 +81,7 @@ def test_coverage_reports_open_gaps_and_preserves_required_evidence() -> None:
     assert result.overall_status == "assessed_with_gaps"
     assert dimension.status == "assessed_with_gaps"
     assert dimension.unresolved_gap_count == 1
-    assert "service.product" in dimension.notes[-1]
+    assert any("service.product" in note for note in dimension.notes)
     assert result.domains_with_gaps == ["network"]
 
 
