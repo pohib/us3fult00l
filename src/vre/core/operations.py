@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from vre.core.operating import (
+from vre.core.operation_context import evidence_context_binding\nfrom vre.core.operating import (
     StealthStrategy,
     build_stealth_phase_context,
     impact_profile_allows_action,
@@ -605,30 +605,10 @@ def build_operation_plan(
     verified_records = dict(verified_evidence or {})
 
     def evidence_matches_context(key: str, record: Mapping[str, Any]) -> bool:
-        context_bindings = (
-            ("kubernetes.", "cluster_id", "cluster_id"),
-            ("network.dns_", "domain", "domain"),
-            ("network.subdomains", "domain", "domain"),
-            ("network.resolved_addresses", "domain", "domain"),
-            ("network.", "target", "target"),
-            ("web.", "base_url", "base_url"),
-            ("source.", "source_ref", "source_ref"),
-            ("vulnerability.", "finding_ref", "finding_ref"),
-            ("poc.", "finding_ref", "finding_ref"),
-            ("access.", "session_ref", "session_ref"),
-            ("internal.", "session_ref", "session_ref"),
-            ("privilege.", "session_ref", "session_ref"),
-            ("persistence.", "host_ref", "host_ref"),
-            ("post_exploitation.", "session_ref", "session_ref"),
-            ("lateral.", "network_ref", "network_ref"),
-        )
-        binding = next(
-            (item for item in context_bindings if key.startswith(item[0])),
-            None,
-        )
+        binding = evidence_context_binding(key)
         if binding is None:
             return True
-        _prefix, input_key, source_key = binding
+        input_key, source_key = binding
         expected_context = supplied_inputs.get(input_key)
         # Domain-scoped evidence must never be promoted without an explicit
         # operation context to bind it to. Missing context is not a wildcard.

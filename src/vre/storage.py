@@ -61,7 +61,7 @@ from vre.core.models import (
     SBOMDocumentMetadata,
     StealthStrategyEventRecord,
 )
-from vre.core.operating import (
+from vre.core.operation_context import task_target_input_key\nfrom vre.core.operating import (
     DispatchState,
     LifecycleEntryPoint,
     StealthStrategy,
@@ -7351,16 +7351,8 @@ def resolve_core_task_artifact_evidence(
 
         # Independently bind the Task target for operations where it represents
         # the same primary context as the planner input.
-        target_input_key = None
         operation_id = str(row["plan_operation_id"])
-        if operation_id in {"network.dns_resolution", "network.subdomain_enumeration"}:
-            target_input_key = "domain"
-        elif operation_id.startswith("network."):
-            target_input_key = "target"
-        elif operation_id.startswith("web."):
-            target_input_key = "base_url"
-        elif str(row["plan_operation_id"]).startswith("source."):
-            target_input_key = "source_ref"
+        target_input_key = task_target_input_key(operation_id)
         expected_target = planned_inputs.get(target_input_key) if target_input_key else None
         target_mismatch = str(row["target"]).strip() != str(expected_target).strip()
         if expected_target not in (None, "") and target_mismatch:
