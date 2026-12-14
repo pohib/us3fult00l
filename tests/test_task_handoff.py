@@ -132,11 +132,13 @@ def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) ->
         tool_id="operator-review",
         idempotency_key="handoff-1",
         created_by="operator",
+        priority=85,
         access_contexts=_fresh_post_access_lineage()[0],
         evidence_records=_fresh_post_access_lineage()[1],
     )
 
     assert result["task"]["task_id"] == "task-1"
+    assert created["priority"] == 85
     assert result["plan"]["entry_point"] == "post_access_context"
     assert created["input_data"]["aptt_core_operation"]["entry_point"] == (
         "post_access_context"

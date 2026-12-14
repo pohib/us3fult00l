@@ -983,6 +983,7 @@ def create_task_from_evidence_gap_endpoint(
             input_data=task_input,
             approval_required=request.approval_required,
             third_party=request.third_party,
+            priority=request.priority,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -1377,6 +1378,7 @@ def core_operation_plan_task_handoff_endpoint(
             created_by=request.created_by,
             approval_required=request.approval_required,
             third_party=request.third_party,
+            priority=request.priority,
             **handoff_lineage,
         )
     except ValueError as exc:
@@ -2036,6 +2038,7 @@ def create_task_endpoint(
             input_data=request.input_data,
             approval_required=request.approval_required,
             third_party=request.third_party,
+            priority=request.priority,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

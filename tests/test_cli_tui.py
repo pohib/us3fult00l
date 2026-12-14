@@ -2297,9 +2297,11 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             "actor": "reviewer",
             "rationale": "Checked output.",
         }]
-        app.operation_handoff = lambda **_kwargs: {
-            "task": {"task_id": "planner-task-1", "status": "awaiting_operator"}
-        }
+        handoff_calls = []
+        app.operation_handoff = lambda **kwargs: (
+            handoff_calls.append(kwargs)
+            or {"task": {"task_id": "planner-task-1", "status": "awaiting_operator"}}
+        )
         reviews = []
         app.operation_artifact_reviewer = (
             lambda engagement_id, plan_id, artifact_id, **kwargs: (
@@ -2370,6 +2372,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             assert "Attempt 1" in review_history
             assert "accepted" in review_history
             app.query_one("#planner-tool-select", Select).value = "nmap"
+            app.query_one("#planner-priority", Select).value = "75"
             app.query_one("#planner-handoff-confirm", Input).value = "HANDOFF"
             app.query_one("#main").scroll_to_widget(
                 app.query_one("#planner-handoff"), animate=False
@@ -2379,6 +2382,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             await pilot.pause()
             assert "planner-task-1" in app.notice
             assert "execution was not started" in app.notice.lower()
+            assert handoff_calls[0]["priority"] == 75
 
             app.query_one("#planner-artifact-select", Select).value = "artifact-1"
             app.query_one("#planner-review-decision", Select).value = "accepted"

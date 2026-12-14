@@ -679,6 +679,7 @@ def test_task_manager_api_persists_idempotent_tasks_and_transitions() -> None:
         "idempotency_key": "api-task-0001",
         "created_by": "api-test-operator",
         "input_data": {"profile": "quick_tcp"},
+        "priority": 80,
         "third_party": None,
     }
 
@@ -689,6 +690,7 @@ def test_task_manager_api_persists_idempotent_tasks_and_transitions() -> None:
     assert created.status_code == 200
     task = created.json()
     assert task["status"] == "awaiting_operator"
+    assert task["priority"] == 80
     assert task["scope_decision_id"]
 
     repeated = client.post(
@@ -704,6 +706,23 @@ def test_task_manager_api_persists_idempotent_tasks_and_transitions() -> None:
     )
     assert conflicting.status_code == 409
     assert "different parameters" in conflicting.json()["detail"]
+
+    priority_conflict = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json={**payload, "priority": 20},
+    )
+    assert priority_conflict.status_code == 409
+    assert "different parameters" in priority_conflict.json()["detail"]
+
+    invalid_priority = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json={
+            **payload,
+            "idempotency_key": "api-task-invalid-priority",
+            "priority": 101,
+        },
+    )
+    assert invalid_priority.status_code == 422
 
     started = client.post(
         f"/v1/tasks/{task['task_id']}/transition",

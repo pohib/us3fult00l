@@ -588,6 +588,8 @@ _RU = {
     "Refresh history": "Обновить историю", "Task handoff": "Передача в менеджер задач",
     "Create Task from ready plan": "Создать задачу из готового плана",
     "Task target": "Цель задачи", "Created by": "Кем создано",
+    "Task priority": "Приоритет задачи", "Low": "Низкий", "Normal": "Обычный",
+    "High": "Высокий", "Critical": "Критический", "Priority": "Приоритет",
     "Approval required": "Требуется подтверждение",
     "No additional approval": "Без дополнительного подтверждения",
     "Third-party unknown": "Сторонняя цель: неизвестно",
@@ -3453,6 +3455,13 @@ class OperatorWorkspaceApp(App[None]):
                              (self._tr("Third-party: no"), "false")],
                             value="unknown", allow_blank=False, id="planner-third-party",
                         )
+                    with Horizontal():
+                        yield Label(self._tr("Task priority"))
+                        yield Select(
+                            [(self._tr("Low"), "25"), (self._tr("Normal"), "50"),
+                             (self._tr("High"), "75"), (self._tr("Critical"), "100")],
+                            value="50", allow_blank=False, id="planner-priority",
+                        )
                     yield Input(
                         placeholder=self._tr(
                             "Type HANDOFF to create a Task (not execute it)"
@@ -5105,6 +5114,7 @@ class OperatorWorkspaceApp(App[None]):
                 third_party={
                     "true": True, "false": False, "unknown": None
                 }[str(self.query_one("#planner-third-party", Select).value)],
+                priority=int(self.query_one("#planner-priority", Select).value),
             )
             self.query_one("#planner-handoff-confirm", Input).value = ""
             self._set_notice(
@@ -6405,7 +6415,7 @@ class OperatorWorkspaceApp(App[None]):
                 or task.status.value == str(filter_value)
             ]
             options = [
-                (f"{task.task_type} · {task.target} · "
+                (f"P{getattr(task, 'priority', 50)} · {task.task_type} · {task.target} · "
                  f"{self._tr(task.status.value)} · #{task.attempt}", task.task_id)
                 for task in visible_tasks
             ]
@@ -6471,6 +6481,7 @@ class OperatorWorkspaceApp(App[None]):
             f"ID: {task.task_id}",
             f"Target: {task.target}",
             f"Tool: {task.tool_id}",
+            f"{self._tr('Priority')}: {getattr(task, 'priority', 50)}/100",
             f"Action: {action}",
             f"Attempt: {task.attempt}",
             f"Created by: {task.created_by}",

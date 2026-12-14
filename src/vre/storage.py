@@ -3798,6 +3798,7 @@ def _validate_task_idempotency_match(
     input_data: dict[str, object] | None,
     approval_required: bool,
     third_party: bool | None,
+    priority: int,
 ) -> None:
     """Reject reuse of one idempotency key for a different task payload."""
     if (
@@ -3807,6 +3808,7 @@ def _validate_task_idempotency_match(
         or existing.tool_id != tool_id
         or existing.input != (input_data or {})
         or existing.approval_required != approval_required
+        or existing.priority != priority
     ):
         raise ValueError(
             "Task idempotency key is already associated with different parameters."
@@ -3865,6 +3867,7 @@ def create_task(
     input_data: dict[str, object] | None = None,
     approval_required: bool = False,
     third_party: bool | None = None,
+    priority: int = 50,
     stealth_strategy_snapshot: StealthStrategy | dict[str, object] | None = None,
     stealth_strategy_version_snapshot: int | None = None,
 ) -> TaskRecord:
@@ -3881,6 +3884,12 @@ def create_task(
         raise ValueError("Task target must contain 1 to 2048 characters.")
     if not tool_id.strip() or len(tool_id) > 128:
         raise ValueError("Task tool ID must contain 1 to 128 characters.")
+    if (
+        not isinstance(priority, int)
+        or isinstance(priority, bool)
+        or not 0 <= priority <= 100
+    ):
+        raise ValueError("Task priority must be an integer between 0 and 100.")
     if input_data is not None and not isinstance(input_data, dict):
         raise ValueError("Task input must be a JSON object.")
     normalized_input, linked_finding_ids = _normalize_task_finding_links(input_data)
@@ -3906,6 +3915,7 @@ def create_task(
             input_data=normalized_input,
             approval_required=approval_required,
             third_party=third_party,
+            priority=priority,
         )
         return existing_task
 
@@ -3972,6 +3982,7 @@ def create_task(
         target=target,
         action=action.value,
         tool_id=tool_id,
+        priority=priority,
         operating_mode=engagement.operating_mode,
         execution_impact_profile=engagement.execution_impact_profile,
         stealth_strategy=selected_strategy,
@@ -3990,14 +4001,14 @@ def create_task(
         inserted = connection.execute(
             """
             INSERT INTO tasks (
-                task_id, engagement_id, task_type, target, action, tool_id,
+                task_id, engagement_id, task_type, target, action, tool_id, priority,
                 operating_mode, execution_impact_profile, stealth_strategy_json,
                 stealth_strategy_version, status, scope_decision_id, idempotency_key,
                 input_json, result_json,
                 error_text, attempt,
                 approval_required, created_by, created_at, updated_at,
                 started_at, finished_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (engagement_id, idempotency_key) DO NOTHING
             RETURNING task_id
             """,
@@ -4008,6 +4019,7 @@ def create_task(
                 task.target,
                 task.action,
                 task.tool_id,
+                task.priority,
                 task.operating_mode,
                 task.execution_impact_profile,
                 json.dumps(
@@ -4054,6 +4066,7 @@ def create_task(
                             "scope_decision_id": decision.decision_id,
                             "scope_mode": decision.scope_mode,
                             "dispatch_reason": dispatch.reason,
+                            "priority": task.priority,
                             "stealth_profile": task.stealth_strategy.profile,
                             "stealth_strategy_version": task.stealth_strategy_version,
                             "stealth_execution_mode": task.stealth_strategy.execution_mode,
@@ -4076,6 +4089,7 @@ def create_task(
         input_data=normalized_input,
         approval_required=approval_required,
         third_party=third_party,
+        priority=priority,
     )
     return created
 
@@ -4095,6 +4109,7 @@ def get_task(task_id: str) -> TaskRecord | None:
         target=row["target"],
         action=row["action"],
         tool_id=row["tool_id"],
+        priority=row["priority"],
         operating_mode=row["operating_mode"],
         execution_impact_profile=row["execution_impact_profile"],
         stealth_strategy=StealthStrategy.model_validate(
@@ -4374,7 +4389,7 @@ def claim_next_task(
     query = (
         "SELECT task_id FROM tasks WHERE "
         + " AND ".join(filters)
-        + " ORDER BY created_at, task_id LIMIT 1"
+        + " ORDER BY priority DESC, created_at, task_id LIMIT 1"
     )
     # A dispatch-time policy/profile change can invalidate the oldest queued
     # candidate. Block it and continue so one stale task cannot stall every

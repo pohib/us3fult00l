@@ -126,6 +126,7 @@ class TaskRecord(BaseModel):
     target: str = Field(min_length=1, max_length=2048)
     action: str = Field(min_length=1, max_length=64)
     tool_id: str = Field(min_length=1, max_length=128)
+    priority: int = Field(default=50, ge=0, le=100)
     operating_mode: Literal["manual", "assisted", "automated"]
     execution_impact_profile: Literal["passive", "low_impact", "active", "intrusive"]
     stealth_strategy: StealthStrategy = Field(default_factory=StealthStrategy)

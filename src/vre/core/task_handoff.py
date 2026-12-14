@@ -22,6 +22,7 @@ def handoff_core_operation_plan(
     created_by: str,
     approval_required: bool = False,
     third_party: bool | None = None,
+    priority: int = 50,
     access_contexts: Sequence[Any] | None = None,
     evidence_records: Sequence[Any] | None = None,
 ) -> dict[str, object]:
@@ -144,6 +145,7 @@ def handoff_core_operation_plan(
         },
         approval_required=approval_required,
         third_party=third_party,
+        priority=priority,
         stealth_strategy_snapshot=plan.get("stealth_strategy"),
         stealth_strategy_version_snapshot=plan.get("stealth_strategy_version"),
     )

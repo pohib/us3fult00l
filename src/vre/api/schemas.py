@@ -195,6 +195,7 @@ class TaskCreateRequest(BaseModel):
     )
     approval_required: bool = False
     third_party: bool | None = None
+    priority: int = Field(default=50, ge=0, le=100)
 
 
 class TaskTransitionRequest(BaseModel):
@@ -249,6 +250,7 @@ class CoreOperationTaskHandoffRequest(BaseModel):
     created_by: str = Field(min_length=1, max_length=256)
     approval_required: bool = False
     third_party: bool | None = None
+    priority: int = Field(default=50, ge=0, le=100)
 
 
 class CweHypothesisCreateRequest(BaseModel):

@@ -1393,6 +1393,52 @@ def test_worker_skips_oldest_task_blocked_by_dispatch_revalidation(monkeypatch) 
     assert get_task(eligible_candidate.task_id).status is TaskStatus.RUNNING
 
 
+def test_worker_claims_higher_priority_before_older_queued_task() -> None:
+    project = create_project("Worker priority queue")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker priority queue engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    older_low_priority = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.70",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-priority-low",
+        created_by="worker-test",
+        input_data={"profile": "quick_tcp"},
+        priority=20,
+        third_party=False,
+    )
+    newer_high_priority = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.71",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-priority-high",
+        created_by="worker-test",
+        input_data={"profile": "quick_tcp"},
+        priority=90,
+        third_party=False,
+    )
+
+    claimed = claim_next_task(
+        worker_id="worker-priority-queue",
+        actor="worker-priority-queue",
+        tool_ids=("nmap",),
+    )
+
+    assert claimed is not None
+    assert claimed.task_id == newer_high_priority.task_id
+    assert claimed.priority == 90
+    assert get_task(older_low_priority.task_id).status is TaskStatus.QUEUED
+
+
 def test_worker_claims_globally_oldest_task_across_supported_adapters() -> None:
     from vre.storage import get_task
 
