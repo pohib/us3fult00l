@@ -24,7 +24,7 @@ from vre.input.kubernetes_rbac import (
     summarize_kubernetes_privilege_analysis,
 )
 
-KUBERNETES_ANALYZER_VERSION = "1.4"
+KUBERNETES_ANALYZER_VERSION = "1.5"
 
 
 def _inventory_summary(inventory: KubernetesInventory) -> dict[str, object]:

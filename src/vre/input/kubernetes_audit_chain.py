@@ -112,6 +112,7 @@ def correlate_kubernetes_controller_audit_chains(
             or event.response_code is None
             or not 200 <= event.response_code < 300
             or not event.uid
+            or not event.audit_id
         ):
             continue
         stamp = datetime.fromisoformat(event.timestamp.replace("Z", "+00:00"))

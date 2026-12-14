@@ -460,3 +460,26 @@ def test_parent_audit_chain_uses_response_complete_stage_not_earlier_request_rec
         "shared-parent-id", "child-rs", "child-pod"
     )
     assert chains[0].sequence_assessment == "audit_sequence_not_monotonic"
+
+
+def test_controller_chain_requires_audit_ids_for_every_selected_event():
+    before, after = inventory(False, "web:v1"), inventory(True, "web:v2")
+    replica_event = event(
+        uid(2), "web-rs", "replicasets", "apps",
+        "2026-12-06T05:30:01Z", "replicaset-create",
+    )
+    replica_event.pop("auditID")
+    raw = [
+        event(uid(1), "web", "deployments", "apps",
+              "2026-12-06T05:30:00Z", "deployment-patch", "patch"),
+        replica_event,
+        event(uid(3), "web-pod", "pods", "",
+              "2026-12-06T05:30:02Z", "pod-create"),
+    ]
+
+    chains = correlate(before, after, raw)
+
+    assert len(chains) == 1
+    assert chains[0].sequence_assessment == "incomplete_audit_sequence"
+    assert chains[0].missing_audit_objects == ("ReplicaSet/web-rs",)
+    assert chains[0].audit_event_ids == ("deployment-patch", "pod-create")
