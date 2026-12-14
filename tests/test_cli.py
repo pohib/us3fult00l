@@ -441,6 +441,9 @@ def test_cli_without_subcommand_displays_help_instead_of_starting_api(
 
     output = capsys.readouterr().out
     assert "usage: aptt" in output
+    assert "Automated Penetration Testing Toolkit" in output
+    assert "Evidence-driven security assessment" in output
+    assert "CLI + TUI" in output
     assert "analyze" in output
     assert "serve" in output
 

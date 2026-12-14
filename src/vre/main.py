@@ -1101,6 +1101,8 @@ def run(argv: Sequence[str] | None = None) -> None:
 
             run_textual_workspace()
         else:
+            print(render_banner())
+            print()
             parser.print_help()
         return
     if args.command == "poc":
