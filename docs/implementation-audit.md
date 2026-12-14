@@ -1942,3 +1942,16 @@ green run before this audit update is
 [49303135633](https://github.com/pohib/us3fult00l/actions/runs/49303135633).
 The follow-up cleanup commit is awaiting its own CI result. No product
 readiness increase is claimed.
+
+
+## 2026-12-14 — Repository-wide direction and duplicate-work review
+
+A bounded source-and-test audit covered the repository tree, the Core operation registry and planner, trusted evidence resolution, asset/evidence models, Access Context and Attack Graph foundations, the Kubernetes parser/analyzers, and their test modules. This review changes the next implementation focus; it does not claim that every roadmap acceptance item has been re-audited line by line.
+
+- Kubernetes already has a substantial implemented slice: normalized RBAC and privilege-path candidates, workload/ServiceAccount correlation, snapshot deltas, Audit Event correlation, controller audit chains, and bounded mutating-admission-webhook observations from allowlisted audit annotations. The webhook observation model deliberately excludes patch payloads and does not prove admission acceptance or field-level effects. Additional generic webhook/audit correlation would duplicate existing work; Kubernetes feature expansion is therefore paused unless a concrete uncovered requirement is found.
+- The Core already has a multi-domain operation registry and a trusted resolver for network reports, web reports, SBOM reports, source-code/SARIF reports, and persisted Kubernetes assessments. Caller-supplied evidence labels remain untrusted. Remaining planner work is broader discovery/classification, verified task-artifact-to-evidence promotion across domains, richer domain providers and closed-loop coverage—not another isolated Kubernetes planner.
+- Asset identities, observations and typed relationships exist, as do Access Context metadata, Evidence Records, Attack Graph projection and path-claim evaluation. These are foundations, not a live session/terminal/C2 subsystem or a complete post-access lifecycle. The 0% post-access readiness label describes the complete lifecycle gap and must not erase the implemented foundations.
+- The next engineering sequence is to close the cross-domain Core/Planner gap: audit the existing asset and evidence contracts, implement a provenance-backed discovery/classification slice that reuses them, then connect verified Task artifacts and operation outputs to evidence-gap refresh and replanning. Only after those shared capabilities are exercised across multiple domains should domain-specific analysis be expanded.
+- This direction follows the roadmap's dependency order (M7 before remaining M0–M6 work). It does not increase product readiness; new capability must pass Core, persistence, CLI/TUI, negative/boundary tests and CI before any percentage is revised.
+
+The repository documentation was reconciled with the current runtime: the Worker has five bounded executable adapters (including Nuclei), and the existing PySide6 shell is transitional while the Tauri target remains deferred. The source inventory now distinguishes implemented Access Context/Attack Graph foundations from the still-missing live session and post-access lifecycle.

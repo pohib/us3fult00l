@@ -4,9 +4,7 @@
 
 Automated Penetration Testing Toolkit (APTT) is a standalone penetration-testing
 research and orchestration platform. The deterministic Core and CLI work without
-an LLM, Open WebUI, remote agent, or always-on HTTP listener. The GUI is planned;
-it is not yet implemented. The current installable runtime is CLI + PostgreSQL +
-optional local API + background Worker through Docker Compose.
+an LLM, Open WebUI, remote agent, or always-on HTTP listener. An early API-backed PySide6 desktop shell exists as a transitional client; it is not the target GUI and does not provide full workspace parity. The selected target is Tauri 2 + React + TypeScript, whose migration remains deferred until Core and headless-client exit gates are met. The current installable runtime is CLI + PostgreSQL + optional local API + background Worker through Docker Compose.
 
 ## Workspace and assessment flow
 
@@ -32,12 +30,7 @@ optional local API + background Worker through Docker Compose.
 8. Persistent tasks move through the Task Manager lifecycle. Queue-time and
    execution-time Scope/impact decisions are recorded independently of legal
    authorization.
-9. The asynchronous Compose Worker executes four bounded tool paths: Nmap
-   discovery/service detection, passive Subfinder subdomain collection, low-impact
-   HTTPX origin probing, and single-domain dnsx DNS record inventory. Each path
-   revalidates Scope at execution time and stores task events/artifacts with
-   provenance; the Nmap path additionally performs per-port authorization for
-   service detection.
+9. The asynchronous Compose Worker executes five bounded tool paths: Nmap discovery/service detection, passive Subfinder subdomain collection, low-impact HTTPX origin probing, single-domain dnsx DNS inventory, and scoped Nuclei vulnerability scanning. Each path revalidates the applicable Scope/action policy at execution time and stores task events/artifacts with provenance; the Nmap path additionally performs per-port authorization for service detection.
 10. The CLI and local API expose the same persisted records and Core services.
     The API is optional for direct Core/CLI workflows and is started explicitly
     when needed outside the Compose deployment.
@@ -58,17 +51,15 @@ optional local API + background Worker through Docker Compose.
   and updates; SQLite is supported only by the one-time legacy importer.
 - **Task Manager and Worker:** PostgreSQL task/event state, idempotency,
   approvals, retries, cancellation, leases, policy revalidation, and immutable
-  artifacts. The Worker currently supports bounded Nmap, Subfinder, HTTPX, and dnsx
-  task execution; the runtime adapter registry exposes these same four tools for
-  capability checks and availability detection.
+  artifacts. The Worker currently supports bounded Nmap, Subfinder, HTTPX, dnsx, and Nuclei task execution; the runtime adapter registry exposes these five tools for capability checks and availability detection.
 - **Tool capability registry:** declarative domain/action/platform/import
   metadata and integration maturity. Most catalog entries are catalog-only or
   import/guidance capabilities, not executable integrations.
-- **Docker Compose:** PostgreSQL, migration job, API, multi-tool Worker (Nmap, Subfinder, HTTPX, dnsx), and
+- **Docker Compose:** PostgreSQL, migration job, API, multi-tool Worker (Nmap, Subfinder, HTTPX, dnsx, Nuclei), and
   on-demand CLI service. The Linux and Windows launchers suppress routine
   Compose lifecycle output and do not rebuild images or rerun migrations for
   each command.
-- **Future components:** PySide6 GUI, broader executable adapters, full
+- **Future components:** Tauri 2 + React + TypeScript GUI migration, broader executable adapters, full
   multi-domain lifecycle workspaces, PoC engineering, session/C2 management,
   native platform packages, and optional LLM provider integrations.
 
