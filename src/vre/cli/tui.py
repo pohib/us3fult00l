@@ -2123,6 +2123,7 @@ class OperatorWorkspaceApp(App[None]):
         self.pending_operation_plan: dict[str, Any] | None = None
         self.pending_operation_request: dict[str, Any] = {}
         self._configured_operation_id: str | None = None
+        self._discovery_entry_points: dict[str, tuple[str, ...]] = {}
         self.selected_assessment_stage_id = "external_reconnaissance"
         self.selected_operation_plan_id: str | None = None
         self.selected_tool_id: str | None = None
@@ -2360,6 +2361,37 @@ class OperatorWorkspaceApp(App[None]):
             "Confidence": "Уверенность",
             "Update finding": "Обновить находку",
             "Lifecycle entry point": "Начальная точка этапа",
+            "Starting asset type": "Тип исходного актива",
+            "Discover operations": "Найти операции",
+            "IP address": "IP-адрес",
+            "Network": "Сеть",
+            "Hostname": "Имя узла",
+            "Domain": "Домен",
+            "Web URL": "Веб-адрес",
+            "Source repository": "Репозиторий исходного кода",
+            "Source archive": "Архив исходного кода",
+            "SBOM document": "Документ SBOM",
+            "Kubernetes cluster": "Кластер Kubernetes",
+            "Kubernetes node": "Узел Kubernetes",
+            "Kubernetes namespace": "Пространство имён Kubernetes",
+            "Kubernetes workload": "Рабочая нагрузка Kubernetes",
+            "Kubernetes pod": "Pod Kubernetes",
+            "Kubernetes service": "Сервис Kubernetes",
+            "Discovery candidates": "Кандидаты разведки",
+            "Profile-incompatible candidates": "Несовместимые с профилем кандидаты",
+            "Select an entry-point type before discovery.": "Сначала выберите тип исходной точки.",
+            "Assessment discovery failed": "Не удалось выполнить подбор разведки",
+            "No compatible Core operations were found for this entry point and assessment profile.": (
+                "Для этой исходной точки и профиля нет совместимых операций Core."
+            ),
+            "No compatible discovery operations found.": "Совместимые операции разведки не найдены.",
+            "Select an operation, provide its inputs, and preview the plan. Discovery does not create Tasks or execute tools.": (
+                "Выберите операцию, заполните входные данные и просмотрите план. "
+                "Разведка не создаёт задачи и не запускает инструменты."
+            ),
+            "Assessment discovery candidates loaded into Core Planner.": (
+                "Кандидаты разведки загружены в планировщик Core."
+            ),
             "Save plan": "Сохранить план",
             "Task handoff": "Передача задачи",
             "Third-party: no": "Сторонняя система: нет",
@@ -3405,6 +3437,37 @@ class OperatorWorkspaceApp(App[None]):
                         ),
                         id="planner-intro",
                     )
+                    yield Label(
+                        self._tr("Starting asset type"),
+                        id="planner-discovery-type-label",
+                    )
+                    with Horizontal():
+                        yield Select(
+                            [
+                                (self._tr("IP address"), "ip_address"),
+                                (self._tr("Network"), "network"),
+                                (self._tr("Hostname"), "hostname"),
+                                (self._tr("Domain"), "domain"),
+                                (self._tr("Web URL"), "url"),
+                                (self._tr("Source repository"), "source_repository"),
+                                (self._tr("Source archive"), "source_archive"),
+                                (self._tr("SBOM document"), "sbom_document"),
+                                (self._tr("Kubernetes cluster"), "k8s_cluster"),
+                                (self._tr("Kubernetes node"), "k8s_node"),
+                                (self._tr("Kubernetes namespace"), "k8s_namespace"),
+                                (self._tr("Kubernetes workload"), "k8s_workload"),
+                                (self._tr("Kubernetes pod"), "k8s_pod"),
+                                (self._tr("Kubernetes service"), "k8s_service"),
+                            ],
+                            value="ip_address",
+                            allow_blank=False,
+                            id="planner-discovery-type",
+                        )
+                        yield Button(
+                            self._tr("Discover operations"),
+                            id="planner-discover",
+                            variant="primary",
+                        )
                     yield Label(self._tr("Operation"), id="planner-operation-label")
                     yield Select(
                         [
@@ -4442,6 +4505,7 @@ class OperatorWorkspaceApp(App[None]):
         self.action_show_planner()
 
     def _refresh_planner_operation_options(self) -> None:
+        self._discovery_entry_points = {}
         operations = self.operation_loader()
         self._set_select_options_preserving_value(
             self.query_one("#planner-operation", Select),
@@ -4533,7 +4597,11 @@ class OperatorWorkspaceApp(App[None]):
              if item["operation_id"] == selected),
             None,
         )
-        entry_points = list(operation["entry_points"]) if operation else []
+        entry_points = (
+            list(self._discovery_entry_points.get(str(selected), ()))
+            if selected in self._discovery_entry_points
+            else list(operation["entry_points"]) if operation else []
+        )
         entry_select = self.query_one("#planner-entry-point", Select)
         entry_point_options = [
             (self._tr(str(value)), str(value)) for value in entry_points
@@ -4576,6 +4644,67 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#planner-preview-details", Static).update(
                 self._tr("Complete the required inputs, then preview the plan.")
             )
+
+    def _discover_planner_operations(self) -> None:
+        engagement = self._require_active_engagement()
+        if engagement is None:
+            return
+        from vre.core.discovery import build_assessment_discovery_plan
+
+        entry_point_type = self.query_one("#planner-discovery-type", Select).value
+        if entry_point_type in (None, Select.NULL):
+            self._set_notice(self._tr("Select an entry-point type before discovery."))
+            return
+        try:
+            discovery = build_assessment_discovery_plan(
+                entry_point_type=str(entry_point_type),
+                assessment_profile=str(engagement.assessment_profile),
+                registry=tuple(self.operation_loader()),
+            )
+        except (TypeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Assessment discovery failed')}: {exc}")
+            return
+        compatible = [
+            item for item in discovery["candidates"]
+            if item["status"] == "candidate"
+        ]
+        self._discovery_entry_points = {
+            str(item["operation_id"]): tuple(
+                str(value) for value in item["matched_entry_points"]
+            )
+            for item in compatible
+        }
+        options = [
+            (self._tr(str(item["title"])), str(item["operation_id"]))
+            for item in compatible
+        ]
+        operation_select = self.query_one("#planner-operation", Select)
+        self._set_select_options_preserving_value(operation_select, options)
+        if not compatible:
+            self.pending_operation_plan = None
+            self.query_one("#planner-save", Button).disabled = True
+            self.query_one("#planner-preview-details", Static).update(
+                self._tr(
+                    "No compatible Core operations were found for this entry point "
+                    "and assessment profile."
+                )
+            )
+            self._set_notice(self._tr("No compatible discovery operations found."))
+            return
+        operation_select.value = str(compatible[0]["operation_id"])
+        self._configure_planner_operation()
+        incompatible_count = len(discovery["candidates"]) - len(compatible)
+        self.query_one("#planner-preview-details", Static).update(
+            "\n".join([
+                f"{self._tr('Discovery candidates')}: {len(compatible)}",
+                f"{self._tr('Profile-incompatible candidates')}: {incompatible_count}",
+                self._tr(
+                    "Select an operation, provide its inputs, and preview the plan. "
+                    "Discovery does not create Tasks or execute tools."
+                ),
+            ])
+        )
+        self._set_notice(self._tr("Assessment discovery candidates loaded into Core Planner."))
 
     def _refresh_planner(self) -> None:
         if self._require_active_engagement() is None:
@@ -7573,6 +7702,8 @@ class OperatorWorkspaceApp(App[None]):
             self._export_selected_task_artifact()
         elif button_id == "tasks-apply":
             self._apply_task_action()
+        elif button_id == "planner-discover":
+            self._discover_planner_operations()
         elif button_id == "planner-campaign-refresh":
             self._refresh_campaign_operation_candidates()
         elif button_id == "planner-preview":
