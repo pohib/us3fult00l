@@ -5080,3 +5080,74 @@ def test_engagement_report_api_exposes_persisted_source_totals() -> None:
         "limit": 1000,
         "truncated": False,
     }
+
+
+
+def test_network_dns_task_artifact_retains_domain_context_for_core_evidence():
+    from vre.storage import resolve_core_task_artifact_evidence, save_task_artifact
+
+    project = client.post("/v1/projects", json={"name": "DNS evidence context"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "DNS evidence context",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "low_impact",
+        },
+    ).json()
+    base = f"/v1/engagements/{engagement['engagement_id']}"
+    planned = client.post(
+        f"{base}/operation-plan",
+        json={
+            "operation_id": "network.dns_resolution",
+            "entry_point": "domain",
+            "inputs": {"domain": "example.test"},
+        },
+    )
+    assert planned.status_code == 200
+    assert planned.json()["status"] == "ready_for_analysis"
+    plan_id = planned.json()["plan_id"]
+    handoff = client.post(
+        f"{base}/operation-plans/{plan_id}/tasks",
+        json={
+            "target": "example.test",
+            "tool_id": "dnsx",
+            "idempotency_key": "dns-domain-evidence-001",
+            "created_by": "dns-operator",
+        },
+    )
+    assert handoff.status_code == 200
+    task_id = handoff.json()["task"]["task_id"]
+    for action in ("operator_start", "dispatch"):
+        response = client.post(
+            f"/v1/tasks/{task_id}/transition",
+            json={"action": action, "actor": "dns-worker"},
+        )
+        assert response.status_code == 200
+    artifact = save_task_artifact(
+        task_id,
+        name="dns.jsonl",
+        media_type="application/x-ndjson",
+        content=b'{"host":"example.test","a":["192.0.2.10"]}\\n',
+        actor="dns-worker",
+    )
+    completed = client.post(
+        f"/v1/tasks/{task_id}/transition",
+        json={"action": "complete", "actor": "dns-worker", "result": {"records": 1}},
+    )
+    assert completed.status_code == 200
+    reviewed = client.post(
+        f"{base}/operation-plans/{plan_id}/artifacts/{artifact['artifact_id']}/review",
+        json={
+            "decision": "accepted",
+            "evidence_category": "network.dns_records",
+            "actor": "dns-reviewer",
+            "rationale": "The artifact was checked against the selected DNS domain.",
+        },
+    )
+    assert reviewed.status_code == 200
+    resolved = resolve_core_task_artifact_evidence(engagement["engagement_id"])
+    source = resolved["network.dns_records"]["sources"][0]
+    assert source["target"] == "example.test"
+    assert source["domain"] == "example.test"

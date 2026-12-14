@@ -7352,9 +7352,12 @@ def resolve_core_task_artifact_evidence(
         # Independently bind the Task target for operations where it represents
         # the same primary context as the planner input.
         target_input_key = None
-        if str(row["plan_operation_id"]).startswith("network."):
+        operation_id = str(row["plan_operation_id"])
+        if operation_id in {"network.dns_resolution", "network.subdomain_enumeration"}:
+            target_input_key = "domain"
+        elif operation_id.startswith("network."):
             target_input_key = "target"
-        elif str(row["plan_operation_id"]).startswith("web."):
+        elif operation_id.startswith("web."):
             target_input_key = "base_url"
         elif str(row["plan_operation_id"]).startswith("source."):
             target_input_key = "source_ref"
@@ -7378,6 +7381,7 @@ def resolve_core_task_artifact_evidence(
             "operation_id": lineage["operation_id"],
             "entry_point": lineage["entry_point"],
             "target": row["target"],
+            "domain": operator_inputs.get("domain"),
             "base_url": operator_inputs.get("base_url"),
             "source_ref": operator_inputs.get("source_ref"),
             "cluster_id": operator_inputs.get("cluster_id"),

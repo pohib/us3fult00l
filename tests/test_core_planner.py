@@ -737,3 +737,70 @@ def test_post_access_evidence_supersession_is_engagement_scoped():
         }
         for candidate in plan["post_access_operation_candidates"]
     )
+
+
+@pytest.mark.parametrize(
+    ("operation_id", "entry_point", "evidence_key"),
+    [
+        ("network.dns_resolution", "domain", "network.dns_records"),
+        ("network.dns_resolution", "domain", "network.resolved_addresses"),
+        ("network.subdomain_enumeration", "domain", "network.subdomains"),
+    ],
+)
+def test_network_domain_evidence_is_bound_to_the_selected_domain(
+    operation_id, entry_point, evidence_key
+):
+    from vre.core.operations import build_operation_plan
+
+    engagement = {
+        "engagement_id": "engagement-1",
+        "assessment_profile": "hybrid",
+        "execution_impact_profile": "low_impact",
+        "operating_mode": "manual",
+        "scope_mode": "unscoped",
+    }
+    evidence = {
+        evidence_key: {
+            "resolver": "operator_reviewed_core_task_artifact",
+            "sources": [{"domain": "example.test"}],
+        }
+    }
+    matching = build_operation_plan(
+        engagement=engagement,
+        operation_id=operation_id,
+        entry_point=entry_point,
+        inputs={"domain": "example.test"},
+        verified_evidence=evidence,
+    )
+    assert matching["status"] == "ready_for_analysis"
+    assert evidence_key in {item["key"] for item in matching["verified_evidence"]}
+
+    mismatched = build_operation_plan(
+        engagement=engagement,
+        operation_id=operation_id,
+        entry_point=entry_point,
+        inputs={"domain": "other.test"},
+        verified_evidence=evidence,
+    )
+    assert evidence_key not in {item["key"] for item in mismatched["verified_evidence"]}
+
+
+def test_network_service_evidence_remains_bound_to_target_not_domain():
+    from vre.core.operations import build_operation_plan
+
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-1",
+            "assessment_profile": "hybrid",
+            "execution_impact_profile": "active",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+        },
+        operation_id="network.service_inventory",
+        entry_point="network_target",
+        inputs={"target": "192.0.2.10"},
+        verified_evidence={
+            "network.services": {"sources": [{"target": "192.0.2.10"}]},
+        },
+    )
+    assert "network.services" in {item["key"] for item in plan["verified_evidence"]}

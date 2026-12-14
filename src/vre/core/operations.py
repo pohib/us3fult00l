@@ -608,6 +608,8 @@ def build_operation_plan(
         context_bindings = (
             ("kubernetes.", "cluster_id", "cluster_id"),
             ("network.dns_", "domain", "domain"),
+            ("network.subdomains", "domain", "domain"),
+            ("network.resolved_addresses", "domain", "domain"),
             ("network.", "target", "target"),
             ("web.", "base_url", "base_url"),
             ("source.", "source_ref", "source_ref"),
