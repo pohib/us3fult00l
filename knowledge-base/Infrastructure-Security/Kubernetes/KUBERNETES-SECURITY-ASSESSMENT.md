@@ -4,9 +4,9 @@ title: Kubernetes cluster and workload security assessment
 category: Infrastructure-Security/Kubernetes
 tags: [kubernetes, rbac, pods, networkpolicy, admission, secrets, etcd]
 status: reviewed
-version: 1
+version: 2
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-14
 reviewed: 2026-12-04
 review_interval_days: 180
 sources:

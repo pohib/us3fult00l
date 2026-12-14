@@ -1980,6 +1980,9 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
     assert body["audit_analysis"]["correlation_count"] == 1
     assert body["runtime_analysis"]["correlation_count"] == 1
     assert body["controller_analysis"]["chain_count"] == 1
+    ownership = body["controller_ownership_analysis"]["current"]
+    assert ownership["resolved_controller_count"] == 1
+    assert ownership["ambiguous_controller_count"] == 0
     chain = body["controller_analysis"]["chains"][0]
     assert chain["audit_event_ids"] == ["deployment-patch", "pod-create"]
     assert chain["controller_identity_verified"] is False
@@ -1995,7 +1998,7 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
     assert body["provenance"]["audit_source_sha256"] == hashlib.sha256(
         json.dumps(audit).encode("utf-8")
     ).hexdigest()
-    assert body["provenance"]["analyzer_version"] == "1.0"
+    assert body["provenance"]["analyzer_version"] == "1.1"
     assert len(body["provenance"]["analysis_sha256"]) == 64
     history = client.get(
         f"/v1/engagements/{engagement.engagement_id}/kubernetes-analyses"
@@ -2014,6 +2017,8 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
     planner = body["planner_analysis"]
     assert planner["evidence_gaps"]
     assert planner["coverage"]["overall_status"] == "assessed_with_gaps"
+    assert planner["ownership_gap_count"] == 0
+    assert "kubernetes_controller_ownership" in planner["coverage"]["assessed_domains"]
     assert all(
         item["evidence_gap_id"] in {
             gap["gap_id"] for gap in planner["evidence_gaps"]
