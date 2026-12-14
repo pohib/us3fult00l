@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import random
+import re
 import tomllib
 from pathlib import Path
 
@@ -39,12 +40,15 @@ def test_banner_engine_loads_the_user_supplied_asset() -> None:
 def test_animation_omits_targeting_and_impact_sequences(monkeypatch) -> None:
     engine = _load_banner_engine()
     monkeypatch.setattr(engine.time, "sleep", lambda _delay: None)
-    random.seed(7)
+    random_state = random.getstate()
     output = io.StringIO()
+    try:
+        random.seed(7)
+        engine.animate(f"v{__version__}", output, "crimson")
+    finally:
+        random.setstate(random_state)
 
-    engine.animate(f"v{__version__}", output, "crimson")
-
-    rendered = output.getvalue()
+    rendered = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output.getvalue())
     assert "DECRYPTING" in rendered
     assert "EDGE HIGHLIGHT" in rendered
     assert "TARGETING" not in rendered
