@@ -149,7 +149,7 @@ def _workload_pod_descendants(inventory: KubernetesInventory) -> dict[str, list[
         if item.kind in {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}
     }
     result: dict[str, list[object]] = {uid: [] for uid in workload_uids}
-    chains = resolve_kubernetes_pod_controller_chains(inventory, fallback)
+    chains = resolve_kubernetes_pod_controller_chains(inventory)
     for pod in (item for item in inventory.objects if item.kind == "Pod"):
         for owner in chains.get(pod.uid, ()):
             if owner.uid in workload_uids:

@@ -3727,23 +3727,8 @@ def test_kubernetes_inventory_persists_only_unambiguous_controller_edges() -> No
     inventory = parse_kubernetes_inventory_json(json.dumps(objects), cluster_id="owner-edge-cluster")
     import_kubernetes_inventory(engagement.engagement_id, inventory)
     relationships = list_asset_relationships(engagement.engagement_id)
-    managed = {
-        item.target_asset_id for item in relationships
+    managed_child_uids = {
+        item.evidence["child_uid"] for item in relationships
         if item.relationship_type == "manages_pod"
     }
-    pods = {
-        item.uid: item for item in inventory.objects if item.kind == "Pod"
-    }
-    assert managed == {
-        next(asset.asset_id for asset in __import__("vre.storage", fromlist=["list_assets"]).list_assets(engagement.engagement_id)
-             if asset.canonical_value == f"k8s:owner-edge-cluster:{pods[uid(value)].uid}")
-        for value in (9104, 9105)
-    }
-    assert not any(
-        item.relationship_type == "manages_pod"
-        and item.target_asset_id == next(
-            asset.asset_id for asset in __import__("vre.storage", fromlist=["list_assets"]).list_assets(engagement.engagement_id)
-            if asset.canonical_value == f"k8s:owner-edge-cluster:{uid(9106)}"
-        )
-        for item in relationships
-    )
+    assert managed_child_uids == {uid(9104), uid(9105)}

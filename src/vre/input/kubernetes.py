@@ -651,32 +651,12 @@ def _pod_owners_by_workload(
     fallback: KubernetesInventory,
 ) -> dict[str, dict[str, KubernetesInventoryItem]]:
     """Resolve controller-owner chains by immutable UID, never by names or labels."""
-    objects_by_uid = {item.uid: item for item in inventory.objects}
-    for item in fallback.objects:
-        objects_by_uid.setdefault(item.uid, item)
     result: dict[str, dict[str, KubernetesInventoryItem]] = {}
+    chains = resolve_kubernetes_pod_controller_chains(inventory, fallback)
     for pod in (item for item in inventory.objects if item.kind == "Pod"):
-        current = pod
-        visited = {pod.uid}
-        for _ in range(16):
-            controllers = [
-                reference for reference in current.owner_references
-                if reference.get("controller") == "true"
-            ]
-            if len(controllers) != 1:
-                break
-            reference = controllers[0]
-            owner = objects_by_uid.get(reference.get("uid", ""))
-            if (
-                owner is None
-                or owner.uid in visited
-                or owner.kind != reference.get("kind")
-            ):
-                break
-            visited.add(owner.uid)
+        for owner in chains.get(pod.uid, ()):
             if owner.kind in _WORKLOAD_KINDS:
                 result.setdefault(owner.uid, {})[pod.uid] = pod
-            current = owner
     return result
 
 
