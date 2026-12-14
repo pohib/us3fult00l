@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Proprietary - see repository owner for terms" }
 dependencies = [
-  "fastapi>=0.165.1,<0.166",
+  "fastapi>=0.165.1,<0.168",
   "uvicorn[standard]>=0.55.0,<0.56",
   "pydantic>=2.14.4,<2.15",
   "pydantic-settings>=2.16.4,<2.17",
