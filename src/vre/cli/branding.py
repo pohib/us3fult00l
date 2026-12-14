@@ -60,5 +60,6 @@ def render_banner(*, color: bool | None = None) -> str:
         f"{red}{PROJECT_NAME}{reset}\n"
         f"{muted}{PROJECT_TAGLINE}{reset}\n"
         f"{muted}Version {get_version()}  |  CLI + TUI  |  PostgreSQL{reset}\n"
-        f"{muted}12-stage assessment lifecycle  |  Core Planner  |  Evidence-backed reporting{reset}"
+        f"{muted}12-stage assessment lifecycle  |  Core Planner  |  "
+        f"Evidence-backed reporting{reset}"
     )

@@ -61,13 +61,13 @@ from vre.core.models import (
     SBOMDocumentMetadata,
     StealthStrategyEventRecord,
 )
-from vre.core.operation_context import task_target_input_key
 from vre.core.operating import (
     DispatchState,
     LifecycleEntryPoint,
     StealthStrategy,
     decide_task_dispatch,
 )
+from vre.core.operation_context import task_target_input_key
 from vre.core.runtime_attribution import (
     _derive_runtime_component_attributions_from_verified_sources,
 )

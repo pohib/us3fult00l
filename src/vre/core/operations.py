@@ -10,12 +10,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from vre.core.operation_context import evidence_context_binding
 from vre.core.operating import (
     StealthStrategy,
     build_stealth_phase_context,
     impact_profile_allows_action,
 )
+from vre.core.operation_context import evidence_context_binding
 from vre.core.scope import ScopeAction
 
 
