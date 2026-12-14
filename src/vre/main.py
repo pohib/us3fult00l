@@ -1123,11 +1123,11 @@ def run(argv: Sequence[str] | None = None) -> None:
         if not ((sys.stdin.isatty() and sys.stdout.isatty()) or interactive_requested):
             parser.print_help()
             return
-        print("\\n  APTT // SELECT INTERFACE\\n")
+        print("\n  APTT // SELECT INTERFACE\n")
         print("  [1] TUI  — Operator Workspace")
         print("  [2] CLI  — Interactive Command Shell")
         try:
-            choice = input("\\n  Select interface [1/2]: ").strip().casefold()
+            choice = input("\n  Select interface [1/2]: ").strip().casefold()
         except (EOFError, KeyboardInterrupt):
             print()
             return
