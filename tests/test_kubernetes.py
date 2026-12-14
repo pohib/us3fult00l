@@ -3228,3 +3228,76 @@ def test_workload_pod_descendants_resolves_controller_chain_across_snapshot_gaps
     assert [pod.uid for pod in descendants["00000000-0000-0000-0000-000000009141"]] == [
         "00000000-0000-0000-0000-000000009143"
     ]
+
+
+def test_kubernetes_rbac_pod_attribution_uses_only_unique_controller_owner_chains():
+    from vre.input.kubernetes_rbac import (
+        analyze_kubernetes_privilege_paths,
+        analyze_kubernetes_rbac,
+    )
+
+    daemonset_uid = "00000000-0000-0000-0000-000000009151"
+    second_daemonset_uid = "00000000-0000-0000-0000-000000009152"
+    pod_uids = {
+        "valid": "00000000-0000-0000-0000-000000009153",
+        "non_controller": "00000000-0000-0000-0000-000000009154",
+        "ambiguous": "00000000-0000-0000-0000-000000009155",
+    }
+    objects = [
+        {"kind": "DaemonSet", "metadata": {
+            "uid": daemonset_uid, "name": "agent-a", "namespace": "system",
+        }},
+        {"kind": "DaemonSet", "metadata": {
+            "uid": second_daemonset_uid, "name": "agent-b", "namespace": "system",
+        }},
+        {"kind": "ClusterRole", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009156",
+            "name": "daemonset-operator",
+        }, "rules": [{
+            "apiGroups": ["apps"],
+            "resources": ["daemonsets"],
+            "resourceNames": ["agent-a"],
+            "verbs": ["patch"],
+        }]},
+        {"kind": "ClusterRoleBinding", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009157",
+            "name": "daemonset-operator-binding",
+        }, "roleRef": {
+            "apiGroup": "rbac.authorization.k8s.io",
+            "kind": "ClusterRole",
+            "name": "daemonset-operator",
+        }, "subjects": [{"kind": "User", "name": "operator"}]},
+    ]
+    for name, pod_uid in pod_uids.items():
+        references = [{
+            "uid": daemonset_uid, "kind": "DaemonSet",
+            "name": "agent-a", "controller": name != "non_controller",
+        }]
+        if name == "ambiguous":
+            references.append({
+                "uid": second_daemonset_uid, "kind": "DaemonSet",
+                "name": "agent-b", "controller": True,
+            })
+        objects.append({
+            "kind": "Pod",
+            "metadata": {
+                "uid": pod_uid, "name": f"agent-a-{name}", "namespace": "system",
+                "ownerReferences": references,
+            },
+            "spec": {"containers": [{"name": "agent", "image": "agent:v1"}]},
+        })
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="rbac-controller-attribution"
+    )
+
+    paths = analyze_kubernetes_privilege_paths(
+        inventory, analyze_kubernetes_rbac(inventory)
+    )
+    target_path = next(
+        item for item in paths
+        if item.path_kind == "workload_pod_template_control"
+        and item.target_kind == "DaemonSet"
+        and item.target_name == "agent-a"
+    )
+
+    assert target_path.observed_pod_uids == (pod_uids["valid"],)
