@@ -9294,7 +9294,7 @@ class OperatorWorkspaceApp(App[None]):
                 "review candidates in Core Planner."
             )
             lines.append(self._tr(planner_note))
-            panel.update("\\n".join(lines))
+            panel.update("\n".join(lines))
         except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
             panel.update(f"{self._tr('Attack Surface Map')}: {exc}")
 
