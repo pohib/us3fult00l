@@ -19,14 +19,16 @@ from prompt_toolkit.styles import Style
 UPDATE_REQUEST_EXIT = 42
 _WORD = re.compile(r"\S+")
 _STYLE = Style.from_dict({
-    "": "#ded6d8",
-    "prompt": "#ff6678 bold",
-    "command": "#ff858d bold",
-    "option": "#d99a9f",
+    # Typed input stays warm cream; valid commands are deliberately subdued
+    # dark green, while invalid command tokens remain unmistakably red.
+    "": "#f2ead8",
+    "prompt": "#d94b5b bold",
+    "command": "#477b50 bold",
+    "option": "#c7bca8",
     "invalid": "#ff334f bold underline",
-    "argument": "#ded6d8",
-    "completion-menu": "bg:#171217 #e8dfe1",
-    "completion-menu.completion.current": "bg:#651b2a #ffffff",
+    "argument": "#f2ead8",
+    "completion-menu": "bg:#171717 #e8dfd0",
+    "completion-menu.completion.current": "bg:#651b2a #fff4e3",
 })
 
 
