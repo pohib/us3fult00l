@@ -596,7 +596,7 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
     )
     return {
         "planner": "deterministic_kubernetes_follow_up",
-        "planner_version": "1.1",
+        "planner_version": "1.2",
         "cluster_id": cluster_id,
         "gap_count": len(gaps),
         "recommendation_count": len(recommendations),

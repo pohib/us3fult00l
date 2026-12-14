@@ -1999,7 +1999,7 @@ def test_kubernetes_unified_analysis_api_combines_inventory_rbac_and_audit_evide
         json.dumps(audit).encode("utf-8")
     ).hexdigest()
     assert body["provenance"]["analyzer_version"] == "1.4"
-    assert body["analysis"]["planner_analysis"]["planner_version"] == "1.1"
+    assert body["analysis"]["planner_analysis"]["planner_version"] == "1.2"
     assert len(body["provenance"]["analysis_sha256"]) == 64
     history = client.get(
         f"/v1/engagements/{engagement.engagement_id}/kubernetes-analyses"
