@@ -2909,11 +2909,131 @@ def run_interactive_workspace(
             write("  5. Hand off a ready plan to Task Manager")
             write("  6. Review artifact history")
             write("  7. Review a Task artifact")
+            write("  8. Discover from an assessment entry point")
             write("  0. Back")
             choice = read("Operations action: ").strip()
             if choice == "0":
                 return
             try:
+                if choice == "8":
+                    from vre.core.discovery import build_assessment_discovery_plan
+
+                    entry_point_type = _choose_value(
+                        "Select the supplied entry-point type:",
+                        (
+                            "ip_address", "network", "hostname", "domain", "url",
+                            "source_repository", "source_archive", "sbom_document",
+                            "k8s_cluster", "k8s_node", "k8s_namespace",
+                            "k8s_workload", "k8s_pod", "k8s_service",
+                        ),
+                        input_fn=read,
+                        output_fn=write,
+                    )
+                    discovery = build_assessment_discovery_plan(
+                        entry_point_type=entry_point_type,
+                        assessment_profile=active_engagement.assessment_profile,
+                    )
+                    write(
+                        f"Discovery candidates: {len(discovery['candidates'])} "
+                        f"· profile={discovery['assessment_profile']}"
+                    )
+                    write(
+                        "Discovery is advisory. Scope and action policy are evaluated "
+                        "separately; no Task is created and no tool is executed."
+                    )
+                    if not discovery["candidates"]:
+                        write("No Core operation is registered for this entry point.")
+                        continue
+                    eligible = [
+                        item for item in discovery["candidates"]
+                        if item["status"] == "candidate"
+                    ]
+                    for index, item in enumerate(discovery["candidates"], start=1):
+                        write(
+                            f"  {index}. {item['title']} [{item['status']}] "
+                            f"· {item['operation_id']}"
+                        )
+                        write(
+                            "     Entry-point match: "
+                            + ", ".join(item["matched_entry_points"])
+                            + f" · Domain: {item['domain']} · Phase: {item['phase']}"
+                        )
+                    selectable = [
+                        item for item in discovery["candidates"]
+                        if item["status"] == "candidate"
+                    ]
+                    if not selectable:
+                        write("No candidate is compatible with the active assessment profile.")
+                        continue
+                    selected = read("Candidate number to prepare (0 to cancel): ").strip()
+                    if selected == "0":
+                        continue
+                    if not selected.isdigit() or not 1 <= int(selected) <= len(
+                        discovery["candidates"]
+                    ):
+                        write("Choose a listed candidate number.")
+                        continue
+                    selected_candidate = discovery["candidates"][int(selected) - 1]
+                    if selected_candidate["status"] != "candidate":
+                        write("This operation is incompatible with the active profile.")
+                        continue
+                    operation = next(
+                        item for item in list_core_operations()
+                        if item["operation_id"] == selected_candidate["operation_id"]
+                    )
+                    entry_point = str(selected_candidate["matched_entry_points"][0])
+                    inputs: dict[str, Any] = {}
+                    for requirement in operation["prerequisites"]:
+                        if requirement["kind"] == "input":
+                            value = read(
+                                f"{requirement['description']} "
+                                f"({requirement['key']}): "
+                            ).strip()
+                            if value:
+                                inputs[str(requirement["key"])] = value
+                    verified = resolve_core_evidence_sources(
+                        active_engagement.engagement_id,
+                        [],
+                        load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+                    )
+                    reviewed = resolve_core_task_artifact_evidence(
+                        active_engagement.engagement_id
+                    )
+                    for category, record in reviewed.items():
+                        current = verified.setdefault(
+                            category,
+                            {"resolver": "combined_verified_sources", "sources": []},
+                        )
+                        current["sources"].extend(record["sources"])
+                    plan = build_operation_plan(
+                        engagement=active_engagement.model_dump(mode="json"),
+                        operation_id=str(selected_candidate["operation_id"]),
+                        entry_point=entry_point,
+                        inputs=inputs,
+                        evidence=(),
+                        verified_evidence=verified,
+                    )
+                    stored = save_core_operation_plan(
+                        active_engagement.engagement_id,
+                        request={
+                            "origin": "assessment_discovery",
+                            "entry_point_type": entry_point_type,
+                            "operation_id": selected_candidate["operation_id"],
+                            "entry_point": entry_point,
+                            "inputs": inputs,
+                        },
+                        plan=plan,
+                        created_by="operator",
+                    )
+                    write(f"Saved Discovery plan: {stored['plan_id']}")
+                    write(f"Integrity SHA-256: {stored['plan_sha256']}")
+                    write(f"Plan status: {plan.get('status', 'unknown')}")
+                    write(
+                        "The immutable plan is saved; Task Manager handoff remains "
+                        "a separate operator decision."
+                    )
+                    continue
+
                 if choice == "1":
                     operations = list_core_operations()
                     for index, item in enumerate(operations, start=1):
