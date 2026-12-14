@@ -83,11 +83,13 @@ def resolve_kubernetes_pod_controller_chains(
 ) -> dict[str, tuple[KubernetesInventoryItem, ...]]:
     """Resolve unambiguous Pod controller chains by UID, kind, name and namespace.
 
-    Only one ownerReference marked controller=true is followed at each hop.
+    Inventories from different clusters cannot be combined. Only one ownerReference marked controller=true is followed at each hop.
     Non-controller references, ambiguous owners, missing objects and cycles stop
     traversal. A fallback snapshot supplies omitted owners without overriding
     objects present in the primary snapshot.
     """
+    if fallback is not None and fallback.cluster_id != inventory.cluster_id:
+        raise ValueError("Kubernetes controller-chain inventories must belong to the same cluster.")
     objects_by_uid: dict[str, KubernetesInventoryItem] = {}
     duplicate_uids: set[str] = set()
     for item in inventory.objects:

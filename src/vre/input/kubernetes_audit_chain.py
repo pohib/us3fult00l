@@ -17,7 +17,6 @@ from vre.input.kubernetes import (
     resolve_kubernetes_pod_controller_chains,
 )
 
-_MAX_CHAIN_DEPTH = 16
 _KIND_RESOURCE = {
     "Deployment": ("apps", "deployments"),
     "StatefulSet": ("apps", "statefulsets"),
@@ -101,7 +100,6 @@ def correlate_kubernetes_controller_audit_chains(
         ):
             successful_parent_ids.setdefault(item.workload_uid, set()).add(item.audit_id)
 
-    objects = {item.uid: item for item in inventory.objects}
     successful_events: dict[str, list[KubernetesAuditEvent]] = {}
     for event in events:
         if (
