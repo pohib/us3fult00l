@@ -442,7 +442,6 @@ _RU = {
     "Asset relationships": "Связи активов",
     "Add asset relationship": "Добавить связь активов",
     "From": "От", "Relationship": "Связь", "To": "К",
-    "High": "Высокая",
     "High": "Высокая", "Medium": "Средняя",
     "Low": "Низкая", "Unverified": "Не проверено", "unverified": "Не проверено",
     "Ip Address": "IP-адрес", "Hostname": "Имя узла", "Domain": "Домен",
