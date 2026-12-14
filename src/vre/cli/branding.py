@@ -21,8 +21,10 @@ PROJECT_DETAILS = (
     f"Version {__version__}  |  CLI + TUI  |  PostgreSQL\n"
     "Projects & Engagements  |  Scope & Asset Intelligence\n"
     "Network  |  Web/API  |  Source/SBOM  |  Docker/Kubernetes\n"
-    "Core Planner  |  Tasks  |  Findings  |  Attack Graph\n"
-    "Evidence & Provenance  |  Coverage  |  Reporting"
+    "Core Planner  |  Tasks  |  Findings  |  Recommendations\n"
+    "CVE/CWE Intelligence  |  PoC Engine  |  Attack Graph/Paths\n"
+    "Evidence & Provenance  |  Coverage  |  Access Context  |  Cleanup\n"
+    "Stealth Strategy  |  Knowledge Base  |  PostgreSQL  |  CLI/TUI/API"
 )
 
 

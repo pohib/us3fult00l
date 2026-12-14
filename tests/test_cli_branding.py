@@ -26,6 +26,10 @@ def test_banner_uses_repository_art_and_current_package_version() -> None:
     assert "WEB/API" in rendered
     assert "ATTACK GRAPH" in rendered
     assert "COVERAGE" in rendered
+    assert "PoC ENGINE" in rendered
+    assert "ACCESS CONTEXT" in rendered
+    assert "KNOWLEDGE BASE" in rendered
+    assert "RECOMMENDATIONS" in rendered
     assert f"v{__version__}" in rendered
     assert "v1.0.0" not in rendered
     assert get_version() == __version__

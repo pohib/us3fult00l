@@ -65,11 +65,13 @@ GLYPHS = "01ABCDEF<>/\\|#$%&*+=?"
 TITLE = "▰▰▰  AUTOMATED PENETRATION TESTING TOOLKIT  ▰▰▰"
 STAGES = "RECON  ◆  DISCOVERY  ◆  SCAN  ◆  ANALYZE  ◆  EXPLOIT  ◆  REPORT"
 INFO_LINES = (
-    "PROJECTS  ◆  ENGAGEMENTS  ◆  SCOPE  ◆  ASSETS",
-    "NETWORK  ◆  WEB/API  ◆  SOURCE/SBOM  ◆  KUBERNETES",
-    "CORE PLANNER  ◆  TASKS  ◆  FINDINGS  ◆  ATTACK GRAPH",
-    "EVIDENCE  ◆  COVERAGE  ◆  REPORTING  ◆  POSTGRESQL",
-    "CLI + TUI  ◆  POSTGRESQL  ◆  12-STAGE LIFECYCLE",
+    "PROJECTS  ◆  ENGAGEMENTS  ◆  SCOPE  ◆  ASSET INTELLIGENCE",
+    "NETWORK  ◆  WEB/API  ◆  SOURCE/SBOM  ◆  DOCKER/KUBERNETES",
+    "CORE PLANNER  ◆  TASK MANAGER  ◆  FINDINGS  ◆  RECOMMENDATIONS",
+    "CVE/CWE INTELLIGENCE  ◆  PoC ENGINE  ◆  ATTACK GRAPH",
+    "EVIDENCE/PROVENANCE  ◆  COVERAGE  ◆  ACCESS CONTEXT  ◆  ATTACK PATHS",
+    "STEALTH STRATEGY  ◆  CLEANUP  ◆  KNOWLEDGE BASE  ◆  POSTGRESQL",
+    "CLI  ◆  TUI  ◆  API  ◆  12-STAGE LIFECYCLE",
 )
 TAGLINE = "EVIDENCE-DRIVEN SECURITY ASSESSMENT & ORCHESTRATION"
 RESET = "\033[0m"
@@ -254,7 +256,7 @@ def compose(
     version,
     status="READY // ASSESSMENT",
     mirror=None,
-    text=(1, 1, 1, 1, 1, 1, 1, 1),
+    text=(1, 1, 1, 1, 1, 1, 1, 1, 1),
     line=1.0,
     shift=0,
     **style,
@@ -273,12 +275,14 @@ def compose(
         (205, 95, 115),
         (180, 75, 100),
         (160, 65, 90),
+        (145, 55, 80),
+        (130, 45, 70),
     )
     body.extend(
         text_row(label, color, text[index + 2])
         for index, (label, color) in enumerate(zip(INFO_LINES, info_colors, strict=True))
     )
-    body.append(text_row(f"{STAGES}   ◢ {version} ◣", (255, 80, 70), text[7]))
+    body.append(text_row(f"{STAGES}   ◢ {version} ◣", (255, 80, 70), text[8]))
     return [" " * (1 + shift) + row for row in frame(body, status, **style)]
 
 
@@ -291,7 +295,7 @@ def banner_lines(version="v0.3.0", theme="random"):
 
 def animate(version, stream, theme):
     empty = [[" "] * W for _ in range(ROWS)]
-    hidden = dict(text=(0, 0, 0, 0, 0, 0, 0, 0), line=0)
+    hidden = dict(text=(0, 0, 0, 0, 0, 0, 0, 0, 0), line=0)
     started, comet, tick = False, 0, time.monotonic()
 
     def draw(lines, hold=1.0):
@@ -386,7 +390,7 @@ def animate(version, stream, theme):
         comet += 3
         text = tuple(
             min(max(t * 2.4 - delay, 0), 1)
-            for delay in (0.04, 0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.88)
+            for delay in (0.03, 0.13, 0.23, 0.33, 0.43, 0.53, 0.63, 0.73, 0.83)
         )
         grid = logo(shine=-12 + (REST + 12) * (1 - (1 - t) ** 3), heat=1 - t)
         draw(compose(grid, version, "SCANNING", mirror=mirrored(),
