@@ -4843,10 +4843,10 @@ def test_tui_discovery_filters_core_planner_by_entry_point_and_profile() -> None
                 "network.service_inventory"
             )
             assert app.query_one("#planner-entry-point", Select).value == "ip"
-            assert "Discovery candidates" in str(
+            assert app._tr("Discovery candidates") in str(
                 app.query_one("#planner-preview-details", Static).render()
             )
-            assert "Profile-incompatible candidates" in str(
+            assert app._tr("Profile-incompatible candidates") in str(
                 app.query_one("#planner-preview-details", Static).render()
             )
 

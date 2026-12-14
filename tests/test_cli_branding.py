@@ -44,7 +44,9 @@ def test_banner_uses_red_truecolor_gradient_when_enabled() -> None:
 def test_banner_plain_mode_has_no_ansi_sequences() -> None:
     rendered = render_banner(color=False)
 
-    assert "APTT" in rendered
+    assert "𝕬𝕻𝕿𝕿" in rendered
+    assert "APTT" not in rendered
+    assert "\033[" not in render_banner(color=False, unicode=False)
     assert "Automated Penetration Testing Toolkit" in rendered
     assert "\033[" not in rendered
 
