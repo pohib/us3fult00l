@@ -1,3 +1,5 @@
+import pytest
+
 from vre.core.planner import build_engagement_follow_up_plan
 
 
