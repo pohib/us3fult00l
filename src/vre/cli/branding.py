@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import os
 import sys
 from functools import lru_cache
 from importlib.resources import files
@@ -66,3 +67,24 @@ def render_banner() -> str:
     output = io.StringIO()
     print_banner(stream=output, animated=False)
     return output.getvalue().rstrip() + "\n"
+
+
+def print_tui_banner(*, stream=None, theme: str = "random") -> None:
+    """Render the Operator Workspace startup identity using the supplied art."""
+    target = stream or sys.stdout
+    engine = _load_banner_engine()
+    selected_theme = engine.pick(theme)
+    lines = engine.compose(
+        engine.logo(power=1.0),
+        f"v{get_version()}",
+        status="TUI // OPERATOR WORKSPACE",
+        mirror=engine.reflection(),
+    )
+    target.write("\n")
+    for line in lines:
+        rendered = engine.recolor(line, selected_theme)
+        if not getattr(target, "isatty", lambda: False)() or "NO_COLOR" in os.environ:
+            rendered = engine.ANSI.sub("", rendered)
+        target.write(rendered + "\n")
+    target.write("\n")
+    target.flush()
