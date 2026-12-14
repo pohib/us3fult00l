@@ -88,3 +88,64 @@ def print_tui_banner(*, stream=None, theme: str = "random") -> None:
         target.write(rendered + "\n")
     target.write("\n")
     target.flush()
+
+
+def print_shell_banner(*, stream=None, theme: str = "random") -> None:
+    """Show a short, distinct loading animation for the interactive CLI Shell."""
+    import time
+
+    target = stream or sys.stdout
+    engine = _load_banner_engine()
+    selected_theme = engine.pick(theme)
+    tty = bool(getattr(target, "isatty", lambda: False)()) and "NO_COLOR" not in os.environ
+    frames = (0.25, 0.4, 0.58, 0.76, 0.9, 1.0)
+    if not tty:
+        lines = engine.compose(
+            engine.logo(power=1.0), f"v{get_version()}",
+            status="CLI SHELL // READY",
+        )
+        target.write("\\n".join(engine.ANSI.sub("", line) for line in lines) + "\\n")
+        target.flush()
+        return
+    target.write("\\033[?25l")
+    try:
+        for index, power in enumerate(frames):
+            lines = engine.compose(
+                engine.logo(power=power),
+                f"v{get_version()}",
+                status="CLI SHELL // LOADING",
+                text=(min((index + 1) / 2, 1), 0, 0, 0, 0, 0, 0, 0, 1),
+                line=min((index + 1) / 2, 1),
+            )
+            if index:
+                target.write(f"\\033[{len(lines)}F")
+            for line in lines:
+                target.write(engine.recolor(line, selected_theme) + "\\033[K\\n")
+            target.flush()
+            time.sleep(0.035)
+    finally:
+        target.write(engine.RESET + "\\033[?25h\\n")
+        target.flush()
+
+
+def print_project_info(*, stream=None) -> None:
+    """Print the detailed project overview below the compact identity banner."""
+    target = stream or sys.stdout
+    color = bool(getattr(target, "isatty", lambda: False)()) and "NO_COLOR" not in os.environ
+    red = "\\033[38;5;203m" if color else ""
+    muted = "\\033[38;5;245m" if color else ""
+    reset = "\\033[0m" if color else ""
+    sections = (
+        ("PLATFORM", "CLI  ◆  TUI  ◆  API  ◆  PostgreSQL  ◆  12-stage lifecycle"),
+        ("ASSESSMENT", "Network  ◆  Web/API  ◆  Source/SBOM  ◆  Docker  ◆  Kubernetes"),
+        ("CORE", "Assets  ◆  Evidence  ◆  Core Planner  ◆  Task Manager  ◆  Findings"),
+        ("INTELLIGENCE", "CVE/CWE  ◆  PoC Engine  ◆  Attack Graph  ◆  Attack Paths"),
+        ("CONTROL", "Scope  ◆  Access Context  ◆  Stealth Strategy  ◆  Cleanup  ◆  Coverage"),
+        ("KNOWLEDGE", "Knowledge Base  ◆  Recommendations  ◆  Evidence Provenance"),
+    )
+    target.write(f"{red}APTT  /  PROJECT OVERVIEW{reset}\\n")
+    target.write(f"{muted}{PROJECT_TAGLINE}  ·  v{get_version()}{reset}\\n\\n")
+    for label, detail in sections:
+        target.write(f"{red}{label:<14}{reset} {detail}\\n")
+    target.write("\\n")
+    target.flush()
