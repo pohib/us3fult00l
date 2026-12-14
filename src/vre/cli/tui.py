@@ -9236,6 +9236,23 @@ class OperatorWorkspaceApp(App[None]):
                     getattr(engagement, "assessment_profile", "black_box") or "black_box"
                 ),
             )
+            from vre.core.coverage import build_engagement_coverage_summary
+            from vre.storage import list_engagement_evidence_gaps
+
+            coverage = build_engagement_coverage_summary(
+                surface=surface,
+                evidence_gaps=list_engagement_evidence_gaps(engagement_id),
+            )
+            lines.append(
+                f"Coverage: {coverage.overall_status} · "
+                f"{len(coverage.assessed_domains)} domains with observations"
+            )
+            lines.extend(
+                f"  {dimension.domain}: {dimension.status} · "
+                f"{dimension.evidence_record_count} evidence records · "
+                f"{dimension.unresolved_gap_count} open gaps"
+                for dimension in coverage.dimensions
+            )
             lines.append(
                 f"{self._tr('Domain workflow candidates')}: "
                 f"{workflows.candidate_count} · "

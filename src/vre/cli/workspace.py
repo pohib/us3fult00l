@@ -1141,6 +1141,25 @@ def run_interactive_workspace(
                             or "black_box"
                         ),
                     )
+                    from vre.core.coverage import build_engagement_coverage_summary
+                    from vre.storage import list_engagement_evidence_gaps
+
+                    coverage = build_engagement_coverage_summary(
+                        surface=surface,
+                        evidence_gaps=list_engagement_evidence_gaps(
+                            active_engagement.engagement_id
+                        ),
+                    )
+                    write(
+                        f"Coverage: {coverage.overall_status} · "
+                        f"{len(coverage.assessed_domains)} domains with observations"
+                    )
+                    for dimension in coverage.dimensions:
+                        write(
+                            f"  {dimension.domain}: {dimension.status} · "
+                            f"{dimension.evidence_record_count} evidence records · "
+                            f"{dimension.unresolved_gap_count} open gaps"
+                        )
                     write(
                         f"Domain workflow candidates: {workflows.candidate_count} · "
                         f"profile-incompatible: {workflows.profile_incompatible_count}"

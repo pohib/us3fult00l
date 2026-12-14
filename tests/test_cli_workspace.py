@@ -2839,5 +2839,7 @@ def test_workspace_attack_surface_map_shows_evidence_and_domain_workflows() -> N
     assert "Attack Surface Map: 1 assets" in rendered
     assert "network: 1 assets" in rendered
     assert "Domain workflow candidates:" in rendered
+    assert "Coverage: partial" in rendered
+    assert "network: partial" in rendered
     assert "Core Planner" in rendered
     assert list_tasks(engagement.engagement_id) == []
