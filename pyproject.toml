@@ -1,0 +1,86 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "automated-penetration-testing-toolkit"
+version = "0.1.0"
+description = "Automated penetration testing toolkit with a shared research and orchestration core"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Proprietary - see repository owner for terms" }
+dependencies = [
+  "fastapi>=0.165.1,<0.166",
+  "uvicorn[standard]>=0.55.0,<0.56",
+  "pydantic>=2.14.4,<2.15",
+  "pydantic-settings>=2.16.4,<2.17",
+  "httpx>=0.29.0,<0.30",
+  "defusedxml>=0.7,<1.0",
+  "SQLAlchemy>=2.1.9,<2.2",
+  "alembic>=1.20.1,<1.21",
+  "psycopg[binary,pool]>=3.3.9,<3.4",
+  "textual>=1.0,<10",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=9.2.0,<9.3",
+  "pytest-cov>=7.1.0,<7.2",
+  "ruff>=0.17.6,<0.18",
+  "mypy>=2.4.1,<2.5",
+  "hypothesis>=6.170.27,<6.171",
+]
+
+fuzz = [
+  "atheris>=3.1.0,<3.2",
+]
+
+gui = [
+  "PySide6-Essentials>=6.8,<7",
+]
+
+[project.scripts]
+aptt = "aptt.main:run"
+aptt-import-sqlite = "vre.migrate_sqlite:run"
+aptt-gui = "vre.gui.app:run"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vre", "src/aptt"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"knowledge-base" = "vre/knowledge_base"
+"assets/icons/app/aptt.svg" = "aptt/assets/icons/aptt.svg"
+"assets/icons/ui/dashboard.svg" = "aptt/assets/icons/ui/dashboard.svg"
+"assets/icons/ui/projects.svg" = "aptt/assets/icons/ui/projects.svg"
+"assets/icons/ui/engagements.svg" = "aptt/assets/icons/ui/engagements.svg"
+"assets/icons/ui/scope.svg" = "aptt/assets/icons/ui/scope.svg"
+"assets/icons/ui/scope_decisions.svg" = "aptt/assets/icons/ui/scope_decisions.svg"
+"assets/icons/ui/evidence.svg" = "aptt/assets/icons/ui/evidence.svg"
+"assets/icons/ui/assets.svg" = "aptt/assets/icons/ui/assets.svg"
+"assets/icons/ui/findings.svg" = "aptt/assets/icons/ui/findings.svg"
+"assets/icons/ui/recommendations.svg" = "aptt/assets/icons/ui/recommendations.svg"
+"assets/icons/ui/tasks.svg" = "aptt/assets/icons/ui/tasks.svg"
+"assets/icons/ui/reports.svg" = "aptt/assets/icons/ui/reports.svg"
+"assets/icons/ui/timeline.svg" = "aptt/assets/icons/ui/timeline.svg"
+"assets/icons/ui/tools.svg" = "aptt/assets/icons/ui/tools.svg"
+"assets/icons/ui/core_planner.svg" = "aptt/assets/icons/ui/core_planner.svg"
+"assets/icons/ui/knowledge_base.svg" = "aptt/assets/icons/ui/knowledge_base.svg"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+src = ["src"]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["aptt", "vre"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true

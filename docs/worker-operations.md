@@ -1,0 +1,144 @@
+# APTT Background Worker Operations
+
+The Worker executes queued Nmap discovery/service-detection tasks, passive Subfinder domain-enumeration tasks, bounded ProjectDiscovery dnsx DNS inventory tasks, and low-impact ProjectDiscovery HTTPX origin probes through concrete adapters. Other catalog entries remain non-executable until their adapters are implemented.
+
+## Start the Worker
+
+The native Worker uses the same PostgreSQL database and migrations as the API and CLI. Apply migrations before starting it. In the standard Docker Compose installation, the Worker service is already started by the installer; do not launch a second Worker unless you intentionally want an additional consumer. The native command below is for a direct Python/source deployment or a deliberately separate Worker process:
+
+```bash
+alembic upgrade head
+aptt worker --worker-id worker-host-a --concurrency 1
+```
+
+Useful options:
+
+- `--worker-id`: stable, unique identity for this Worker process. By default APTT combines the OS user, hostname, and PID.
+- `--concurrency`: maximum simultaneous tasks, from 1 to 16. Start conservatively.
+- `--lease-seconds`: task ownership lease, from 5 to 3600 seconds; default 60.
+- `--poll-interval`: queue polling interval in seconds; default 1.
+- `--once`: claim and process at most one eligible task, then exit.
+- `--engagement-id`: restrict `--once` to one Engagement.
+
+The Worker requires Nmap, Subfinder, ProjectDiscovery HTTPX, and dnsx on `PATH`. The standard Compose Worker image installs Nmap, checksum-verified Subfinder v2.17.0, HTTPX v1.13.1, and dnsx v1.3.1 binaries for amd64/arm64. HTTPX is installed as `pd-httpx` to avoid colliding with the Python `httpx` package CLI; the interactive CLI image also includes Subfinder. Native/source deployments must install Nmap, Subfinder, dnsx, and ProjectDiscovery HTTPX as `pd-httpx` separately. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. If an external research source fails, the Worker records a warning and still saves the scan report rather than discarding successfully collected scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap, Subfinder, and HTTPX installed:
+
+```bash
+docker compose --env-file .env up --build -d postgres api worker
+docker compose --env-file .env logs -f worker
+```
+
+The Compose Worker has a 70-second shutdown grace period so it can stop claiming tasks and drain bounded Nmap executions (the current subprocess timeout is 60 seconds). Set `APTT_WORKER_ID` explicitly when overriding the default identity or managing replicas manually. Every concurrently running Worker must have a distinct ID.
+
+## Queue behavior
+
+Task creation follows the Engagement operating mode:
+
+- **Manual:** task remains `awaiting_operator` until `operator_start`.
+- **Assisted:** task remains `awaiting_approval` until the task's operational dispatch approval is recorded.
+- **Automated:** task enters `queued` when queue-time technical Scope/impact checks pass and no task-level operational approval is configured.
+
+These are task scheduling controls, not legal authorization checks or consent attestations. APTT does not ask users to confirm that they have legal permission; that responsibility remains with the operator.
+
+The Worker claims only `tool_id=nmap`, `tool_id=subfinder`, `tool_id=dnsx`, and `tool_id=httpx` tasks. Tasks for other catalog entries remain queued until an executable adapter is implemented. Supported task inputs are:
+
+**Nmap**
+
+- `action=active_scanning`; `tool_id=nmap`.
+- Supported profiles: `quick_tcp` (default), `top_tcp`, `syn_tcp`, `full_tcp`, `os_detection`, `nse`, `top_udp`, `common_udp`, and `tcp_udp`.
+- Targets may be one IP address, CIDR network, or DNS hostname. CIDR ranges must be fully contained in Scope. Hostnames are resolved during preflight, and resolved addresses are pinned to the execution request; every address must independently pass Scope checks. Resolution details are retained as a Task artifact.
+- Optional task inputs include a validated port/range selection, timing template (T0–T5), retry limit (0–10), and the `enrich` switch. NSE uses the bounded `default,safe` script set unless an explicitly supported task input overrides it.
+- UDP profiles have a bounded 300-second process timeout; full TCP has a bounded 3600-second timeout. The Worker does not treat an open port, DNS answer, or version match as a confirmed vulnerability or Attack Graph edge.
+
+**Subfinder**
+
+- `action=passive_collection`
+- `tool_id=subfinder`
+- `target` must be a valid DNS domain (not a URL, IP address, or CIDR range)
+- The Worker reuses the Task's persisted Scope decision and records a fresh execution-time decision before launching the process. It stores raw JSONL and stderr as immutable Task artifacts, then creates unverified domain observations with source names, root-domain context, Task ID, and tool version. Malformed JSONL is retained before the Task is failed; out-of-root results are discarded by the parser.
+
+
+**dnsx**
+
+- `action=low_impact_discovery`; `tool_id=dnsx`.
+- One explicit DNS domain only; URL, IP, CIDR, wildcard, wordlist, and expansion inputs are rejected.
+- Queries A, AAAA, CNAME, MX, NS, TXT, SRV, SOA, and CAA with one worker, one DNS attempt, a short timeout, and a strict rate limit. PTR is intentionally excluded because this task accepts a DNS domain, not an IP address or reverse-lookup range. No subdomain enumeration, brute force, recursion, or AXFR.
+- The exact domain receives a fresh Scope decision before launch and is revalidated immediately before process creation. DNS-derived addresses are inventory observations only and are not independently probed or treated as authorized scan targets.
+- Raw JSONL, stderr, and normalized JSON are retained as immutable Task artifacts. Domain and A/AAAA IP assets are unverified observations connected by provenance-bound `resolves_to` relationships, directed from the queried domain to each returned address. Invalid or wrong-family A/AAAA values fail parsing instead of being silently discarded. Other record values remain on the domain observation; no vulnerability finding or confirmed Attack Graph edge is created.
+
+**HTTPX**
+
+- `action=low_impact_discovery`
+- `tool_id=httpx`
+- `target` must be one absolute HTTP(S) origin; paths other than `/`, credentials, query strings, and fragments are rejected. Both IP-literal origins and DNS hostnames are supported.
+- For hostname targets, APTT resolves DNS once, records a Scope decision for the hostname and every returned IP using the same protocol/port, and refuses execution if any address is outside Scope. ProjectDiscovery HTTPX receives its documented JSONL `target` + `ip` input over a bounded private stdin pipe, preserving the hostname for Host and TLS SNI while pinning each connection to the authorized IP. The Worker revalidates the hostname and every pinned IP immediately before process creation; HTTPX does not resolve the hostname again.
+- The adapter performs one GET probe, disables scheme fallback, redirects, retries, and inherited proxy settings; it uses one worker thread, caps response reads/saves at 1 MiB, and uses a 10-second per-request timeout. Literal-IP targets do not use stdin; hostname mode sends only APTT-generated pinned JSONL records.
+- Raw JSONL, stderr, and normalized JSON are retained as immutable Task artifacts. Each distinct responding IP produces its own unverified URL asset observation, preserving per-address HTTP status, title, server, content type, technology labels, Task ID, and tool version. Multiple addresses share the normalized URL asset identity but remain separate append-only observations; repeated records for the same URL/IP pair are collapsed. A valid pinned endpoint IP is also recorded as an unverified IP asset and linked to the URL with a provenance-bound `serves_application` relationship. The Core Planner can expose these related endpoint/application assets during exact CWE asset resolution, but never converts the relationship into an automatic target binding or a confirmed Attack Graph edge. These are inventory observations, not vulnerability findings.
+- Hostname targets are resolved once and pinned through HTTPX's JSONL IP-input feature. Every DNS answer must independently pass the same protocol/port Scope policy, and all hostname/IP decisions are revalidated immediately before launch to prevent DNS rebinding and out-of-scope address selection.
+
+The Worker applies the selected Nmap profile rather than silently reducing every task to a fast TCP connect scan. TCP profiles use their declared connect/SYN, port-range, OS-detection, or safe NSE behavior; UDP and combined profiles use their bounded UDP port sets and timeouts. For discovered open TCP ports, a separate `-sV --version-light` pass runs only against ports with individual allowed Scope decisions. The execution-time gate revalidates every included port immediately before process creation and refuses the batch if the Scope policy version changes while those checks are being made. Ports denied by Scope are omitted and recorded as report warnings. Service detection is capped at 100 distinct ports per task.
+
+## Scope and execution boundary
+
+Before dispatch, APTT rechecks that the Engagement is active, its operating/impact profile has not changed, the task's Scope-decision lineage is intact, and the current Scope/impact policy still permits the task. Immediately before process creation, `PersistentScopeExecutionGate` checks the exact target/action/protocol context again and persists a fresh decision.
+
+A configured Scope policy with port-specific inclusions does not authorize the current all-fast-ports Nmap profiles; such a task is denied rather than silently scanning ports outside the permitted list. Subfinder uses the `passive_collection` action and domain target, without a port context. Explicit Unscoped mode skips target allowlist matching only. It does not establish legal authorization or bypass impact/action controls.
+
+## Run one Worker cycle from the TUI
+
+Open **Tasks** in the Textual workspace and select the active Engagement. **Run Worker once** claims and processes at most one eligible queued Task for that Engagement, then refreshes the queue, status, result, events, and artifact list. The button is disabled while that cycle is running. Each click creates a unique Worker identity; the action does not start a persistent daemon or replace the normal Compose Worker service. It uses the same PostgreSQL queue, lease handling, execution-time Scope gate, adapter allowlist, and artifact persistence as the native Worker. If no supported Task is eligible, the UI reports that no work was claimed.
+
+Use the continuously running Compose Worker for normal unattended queue processing. The TUI action is intended for a deliberate, bounded operator-triggered cycle.
+
+## Export Task artifacts from the TUI
+
+In **Tasks**, select a Task and one of its listed artifacts, enter a destination file path, and choose **Export artifact**. The workspace rechecks that the Task and artifact belong to the currently active Engagement, verifies the retrieved byte count and SHA-256 against immutable artifact metadata, and only then writes the file through a temporary file followed by an atomic replace. An existing file at the chosen destination is replaced. In the standard Compose CLI environment, use a path under `/app/data` so the export persists on the host after the CLI container exits. If the digest, size, Task binding, or Engagement binding does not match, export is refused.
+
+## Observe, cancel, and retrieve results
+
+```bash
+aptt tasks list --engagement-id <ENGAGEMENT_ID>
+aptt tasks show <TASK_ID>
+aptt tasks events <TASK_ID>
+aptt tasks artifacts <TASK_ID>
+aptt tasks artifacts <TASK_ID> --download <ARTIFACT_ID> --output /app/data/artifact.xml
+```
+
+Cancel a running task:
+
+```bash
+aptt tasks transition <TASK_ID> --action cancel --actor operator
+```
+
+The Worker polls cancellation state, cancels the execution coroutine, and relies on the subprocess executor to terminate the process group (SIGTERM followed by bounded SIGKILL escalation where supported). It then acknowledges cancellation in the task state machine. Finalization is serialized with cancellation by locking the task row in PostgreSQL: if cancellation wins the lock before a worker reports completion, failure, or policy blocking, the persisted outcome is **cancelled** and the late worker result is discarded. A completion already committed before the cancellation request remains completed. This prevents a late result from overwriting an operator cancellation.
+
+With the Compose CLI launcher, `/app/data` is mounted to the host app data directory; use that path for downloaded files so they persist after the one-off CLI container exits. Artifact metadata is available from `GET /v1/tasks/{task_id}/artifacts`; download raw bytes from `GET /v1/tasks/{task_id}/artifacts/{artifact_id}`. The response includes the SHA-256 digest in `X-Content-SHA256`. Normalized output is passed through the existing deterministic CVE/service research and follow-up planner; the resulting report is saved to the Engagement's report history and recommendations registry, with its originating task ID and attempt recorded in the report. Raw discovery and service-detection XML, stderr (when present), normalized JSON for each pass, and report JSON are stored as immutable task artifacts. Artifact names include the task attempt number, so a manual retry preserves the prior attempt's output rather than replacing it.
+
+## Failure and recovery semantics
+
+- A missing Nmap, Subfinder, or HTTPX binary, unsupported profile, nonzero exit, timeout, output-limit violation, or parse failure marks the task failed. When process output exists, raw bytes are retained before a parse failure is reported.
+- A Scope denial immediately before launch marks the task blocked; no process is created.
+- Worker heartbeats renew leases only while the same Worker owns a non-expired lease.
+- Expired leases are marked failed with an uncertain-outcome message. APTT does not automatically replay work whose external side effects may have occurred.
+- A graceful shutdown stops new claims and drains active tasks. If a Worker is killed abruptly outside container supervision, an Nmap child process may outlive its parent; expired-lease recovery records uncertainty but does not yet provide cross-platform PID/process-group recovery. Review the target and host before manually retrying.
+
+Worker actor IDs are currently caller-supplied audit labels, not authenticated user identities. Remote API security, authenticated operator identity, distributed priorities/dependencies, and adapters beyond Nmap, Subfinder, dnsx, and HTTPX remain separate implementation work.
+
+
+## Task retries
+
+Failed tasks can be retried without a configured maximum. The attempt counter is retained as audit and artifact lineage metadata; it does not prevent another retry. Each retry still follows the normal task state machine, current Scope and execution-impact checks, worker lease handling, and cancellation rules. A retry does not bypass policy or turn a blocked/cancelled/succeeded task into an executable task.
+
+
+## DNSX inventory semantics
+
+A DNSX task accepts one explicit DNS domain and requests A, AAAA, CNAME, MX, NS, TXT, SRV, SOA, and CAA records with bounded retries, timeout, concurrency, and request rate. PTR remains excluded from the domain-only task contract. The Worker stores the original JSONL response and a normalized JSON artifact for every attempt; stderr is retained separately when present. A malformed response or non-zero process exit fails the task after preserving the available artifacts, and malformed A/AAAA values are rejected rather than silently discarded.
+
+Successful results create unverified domain observations containing the complete supported record sets. A and AAAA values additionally create unverified IP-address observations and directed `resolves_to` relationships from the queried domain to each address. These are inventory observations only: they do not establish reachability, service exposure, vulnerability, or a confirmed Attack Graph path. Scope is evaluated before execution and revalidated by the persistent execution gate immediately before the process is launched.
+
+
+## DNS inventory semantics
+
+The dnsx Worker stores A/AAAA answers as unverified `resolves_to` relationships and stores CNAME, MX, and NS targets as hostname assets with directed `aliases_to`, `mail_routes_to`, and `uses_nameserver` relationships from the queried domain. MX preference is retained in the hostname observation and relationship evidence. Every edge records the raw DNS record, task, tool version, and `inference=false`; all remain unverified observations. These records do not establish reachability, service availability, vulnerability, or a confirmed Attack Graph path. TXT values remain attached to the domain observation. The parser validates CNAME/NS hostnames, MX exchange hostnames, and MX preference values (0–65535) before persistence while preserving the original record strings for evidence. Malformed hostname records or MX syntax fail parsing; raw and normalized task artifacts are retained for diagnosis, and no partial graph is committed from a failed parse. The Worker does not probe discovered hostname targets as part of DNS inventory.
+
+
+SRV records are retained verbatim and create unverified `advertises_service` inventory relationships to their target hostnames. The dnsx JSON schema exposes only the SRV target hostname (not priority, weight, or port), so APTT does not fabricate those fields. An SRV target of `.` is retained in the domain observation but creates no target relationship because it denotes an unavailable service. SOA records are retained as normalized JSON objects containing the primary nameserver, responsible mailbox, and timing/serial fields. dnsx exposes CAA values but omits the original flags and property tag from its JSON representation; APTT preserves those returned values and the raw dnsx artifact without reconstructing missing fields. Neither record family creates ownership, certificate-issuance, or attack-path edges. PTR requires a separate IP/reverse-lookup task contract and is not requested by this domain-only adapter. These additional record families remain unverified DNS observations and never establish reachability or exploitability.
