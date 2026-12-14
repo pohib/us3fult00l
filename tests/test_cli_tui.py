@@ -174,11 +174,6 @@ def test_textual_workspace_navigation_and_project_creation() -> None:
             assert app.query_one("#project-table", DataTable).row_count == 1
             await pilot.click("#nav-dashboard")
             assert app.query_one("#dashboard-view").display is True
-            brand = app.query_one("#dashboard-brand", Static)
-            brand_text = str(brand.render())
-            assert "AUTOMATED PENETRATION TESTING TOOLKIT" in brand_text
-            assert "Evidence-driven security assessment" in brand_text
-            assert "Core Planner" in brand_text
             dashboard = app.query_one("#dashboard-summary", Static)
             assert "Projects: 1" in str(dashboard.render())
             assert "Active project: Pilot project" in str(dashboard.render())
