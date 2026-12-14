@@ -9,6 +9,7 @@ from importlib.metadata import PackageNotFoundError, version
 PROJECT_NAME = "Automated Penetration Testing Toolkit"
 PROJECT_TAGLINE = "Evidence-driven security assessment and orchestration"
 FALLBACK_VERSION = "0.1.0"
+_RESET = "\033[0m"
 
 
 def get_version() -> str:
@@ -19,13 +20,47 @@ def get_version() -> str:
         return FALLBACK_VERSION
 
 
+def _supports_color() -> bool:
+    """Avoid ANSI styling in redirected output and explicitly plain terminals."""
+    return (
+        bool(getattr(sys.stdout, "isatty", lambda: False)())
+        and "NO_COLOR" not in os.environ
+        and os.environ.get("TERM", "").lower() != "dumb"
+    )
+
+
+def _gradient_logo(logo: str) -> str:
+    """Apply a left-to-right crimson-to-scarlet truecolor gradient."""
+    visible = [index for index, char in enumerate(logo) if not char.isspace()]
+    if not visible:
+        return logo
+
+    start = (92, 0, 18)
+    end = (255, 54, 72)
+    positions = {index: offset for offset, index in enumerate(visible)}
+    output: list[str] = []
+    active_color: tuple[int, int, int] | None = None
+
+    for index, char in enumerate(logo):
+        if char.isspace():
+            output.append(char)
+            continue
+        ratio = positions[index] / max(1, len(visible) - 1)
+        rgb = tuple(round(a + (b - a) * ratio) for a, b in zip(start, end))
+        color = (rgb[0], rgb[1], rgb[2])
+        if color != active_color:
+            output.append(f"\033[38;2;{color[0]};{color[1]};{color[2]}m")
+            active_color = color
+        output.append(char)
+
+    output.append(_RESET)
+    return "".join(output)
+
+
 def render_banner(*, color: bool | None = None) -> str:
-    """Render the CLI project banner without requiring a terminal UI library."""
+    """Render the APTT identity with a Red Team gradient when supported."""
     if color is None:
-        color = (
-            bool(getattr(sys.stdout, "isatty", lambda: False)())
-            and "NO_COLOR" not in os.environ
-        )
+        color = _supports_color()
 
     logo = (
         "    _    ____ _____ _____\n"
@@ -43,14 +78,14 @@ def render_banner(*, color: bool | None = None) -> str:
     if not color:
         return f"{logo}\n\n{details}"
 
-    red = "\033[1;31m"
-    muted = "\033[90m"
-    reset = "\033[0m"
+    crimson = "\033[38;2;190;24;48m"
+    muted = "\033[38;2;145;125;130m"
+    bright = "\033[1;38;2;245;65;78m"
     return (
-        f"{red}{logo}{reset}\n\n"
-        f"{red}{PROJECT_NAME}{reset}\n"
-        f"{muted}{PROJECT_TAGLINE}{reset}\n"
-        f"{muted}Version {get_version()}  |  CLI + TUI  |  PostgreSQL{reset}\n"
+        f"{_gradient_logo(logo)}\n\n"
+        f"{bright}{PROJECT_NAME}{_RESET}\n"
+        f"{muted}{PROJECT_TAGLINE}{_RESET}\n"
+        f"{crimson}Version {get_version()}  |  CLI + TUI  |  PostgreSQL{_RESET}\n"
         f"{muted}12-stage assessment lifecycle  |  Core Planner  |  "
-        f"Evidence-backed reporting{reset}"
+        f"Evidence-backed reporting{_RESET}"
     )
