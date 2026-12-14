@@ -44,6 +44,29 @@ APTT uses a **project-first workspace**, not one independent chat per target. Th
 - Create a separate engagement when the authorization, rules of engagement, time window, objectives, or assessment campaign materially differ. Keep it in the same project when it belongs to the same assessed environment; use a separate project for an unrelated customer/product/environment or when isolation is required.
 - Support multiple concurrent engagements in one project, multiple targets per engagement, multiple Access Contexts per asset, and parallel contextual tabs without mixing authorization boundaries.
 
+#### Independent stage entry and standalone assessments (mandatory product behavior)
+
+A lifecycle stage is an independently usable entry point, not a step in a required campaign-creation wizard. **An operator must be able to open any of the twelve stages and perform the supported work there without first creating a Project, Engagement, Campaign, or Task manually.** Campaigns are optional containers for coordinated multi-stage work; they are not prerequisites for using APTT.
+
+- From Stage Hub, an operator can enter any stage directly, regardless of whether earlier stages were run. The interface must not redirect the operator into a Recon-first flow or require completion of prior stages.
+- When a standalone stage needs persistent context, APTT prepares that context automatically through shared application/Core services. It may create or reuse the appropriate internal assessment/workspace records, but routine users must not be forced to understand or manually create implementation entities such as Project, Engagement, Campaign, Plan, or Task just to start an operation.
+- Ask only for inputs genuinely required by the selected operation. For example, a target may be requested when no suitable target is known; vulnerability research may start from an operator-supplied asset or imported evidence; internal stages may start from an explicitly supplied Access Context or imported internal inventory. Missing prerequisites are explained at the operation level and can be supplied/imported without running earlier stages.
+- Reuse operator preferences and saved assessment profiles, tool defaults, timeouts, rate/concurrency limits, and other non-secret configuration. Sensible defaults must make a first supported action straightforward; advanced configuration remains available but optional. Never silently reuse another assessment's authorization, Scope, credentials, approvals, or policy.
+- Standalone assessments and campaign workflows must use the same domain models, Core services, policy checks, task lifecycle, evidence storage, and provenance rules. Do not build a parallel standalone engine or a second set of campaign-only operations.
+- A campaign can be created at any time and can reference/link prior standalone assessment work and evidence without copying records or losing source lineage. It can define a custom route, skip/repeat/revisit stages, and include only the work the operator chooses.
+- The Global Tools Catalog remains available from every stage and outside campaigns. A tool must not be hidden merely because its nominal lifecycle phase differs from the current stage.
+- Stage entry and context preparation do not mean silent execution. Before dispatch, APTT still evaluates target identity, Scope/policy, required evidence and credentials, impact limits, operating mode, approvals, and stop conditions. It requests confirmation when required and explains exactly what is missing or denied.
+- CLI Shell and TUI must expose the same standalone-entry, campaign, stage-navigation, and global-tool capabilities. Neither interface may force the campaign setup flow for standalone work.
+
+Acceptance criteria:
+1. From a clean local workspace, each of the twelve stage entries can be opened without a manually created campaign or task.
+2. A supported operation can be prepared from only its minimum required input, with defaults applied and optional advanced settings available.
+3. No stage is blocked solely because an earlier stage was not completed; missing operation-specific evidence is shown as a resolvable prerequisite.
+4. Standalone results, tasks, findings, and evidence are persisted through the same Core/storage paths as campaign work, with complete provenance and isolation.
+5. Existing standalone work can be linked into a campaign without duplicating artifacts or changing their provenance.
+6. All global tools remain discoverable independently of campaign/stage navigation.
+7. CLI Shell and TUI tests prove equivalent access and behavior for these workflows.
+
 #### GUI interaction model
 - Provide a project catalog with create/open/archive/duplicate-template/export/import actions and recent projects.
 - Opening a project presents a project overview and an engagement selector. Opening an engagement enters its persistent workspace with tabs such as Overview, Scope, Targets & Assets, Reconnaissance, Findings, PoC Lab, Tasks, Sessions, Attack Paths, Evidence, Activity, and Reports.
