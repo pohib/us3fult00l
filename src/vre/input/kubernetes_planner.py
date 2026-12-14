@@ -324,14 +324,12 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
             "source_domain": "kubernetes_controller_runtime",
             "source_ref": f"kubernetes://{cluster_id}/assessment",
             "reason": (
-                (
-                    "Kubernetes audit and ownerReference observations do not establish "
-                    "controller causation or runtime access; required evidence is missing."
-                    if sequence_assessment != "audit_sequence_not_monotonic"
-                    else (
-                        "The exact-UID Kubernetes audit events are not ordered consistently "
-                        "with the owner chain; temporal correlation is inconclusive."
-                    )
+                "Kubernetes audit and ownerReference observations do not establish "
+                "controller causation or runtime access; required evidence is missing."
+                if sequence_assessment != "audit_sequence_not_monotonic"
+                else (
+                    "The exact-UID Kubernetes audit events are not ordered consistently "
+                    "with the owner chain; temporal correlation is inconclusive."
                 )
             ),
             "target": f"kubernetes://{cluster_id}/Pod:{chain.get('pod_name') or '*'}",
@@ -351,14 +349,12 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
                 "Do not create Attack Graph edges from temporal correlation alone.",
             ],
             "expected_evidence": (
-                (
-                    "Explicit controller reconciliation and runtime observations with "
-                    "object UID and source provenance."
-                    if sequence_assessment != "audit_sequence_not_monotonic"
-                    else (
-                        "A reconciled audit sequence with exact object UIDs and source "
-                        "provenance, or an explanation for the observed ordering."
-                    )
+                "Explicit controller reconciliation and runtime observations with "
+                "object UID and source provenance."
+                if sequence_assessment != "audit_sequence_not_monotonic"
+                else (
+                    "A reconciled audit sequence with exact object UIDs and source "
+                    "provenance, or an explanation for the observed ordering."
                 )
             ),
             "priority": "medium",
