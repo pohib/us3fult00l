@@ -32,8 +32,9 @@ def build_engagement_coverage_summary(
 ) -> CoverageSummary:
     """Summarize observed coverage and canonical unresolved gaps by domain.
 
-    Evidence counts include engagement-scoped asset observations and confirmed
-    stored relationships. Hypothesis relationships are deliberately excluded.
+    Coverage state considers asset observations, confirmed stored relationships,
+    and canonical EvidenceRecords. The evidence_record_count field counts only
+    unique, non-superseded EvidenceRecords. Hypothesis relationships are excluded.
     Resolved gaps remain historical and do not count as current coverage gaps.
     """
     node_domains = {node.asset_id: node.domain or "unknown" for node in surface.nodes}

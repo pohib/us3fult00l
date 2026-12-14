@@ -46,6 +46,16 @@ def test_coverage_marks_evidence_without_gaps_as_partial_not_complete() -> None:
     result = build_engagement_coverage_summary(
         surface=_surface(observations=2),
         evidence_gaps=[],
+        evidence_records=[
+            {
+                "record_id": f"evidence-record-{index}",
+                "engagement_id": ENGAGEMENT,
+                "subject_kind": "asset",
+                "subject_id": ASSET,
+                "context": {},
+            }
+            for index in range(2)
+        ],
     )
 
     assert result.overall_status == "partial"
@@ -124,5 +134,6 @@ def test_coverage_counts_confirmed_relationships_but_not_hypotheses() -> None:
     })
 
     result = build_engagement_coverage_summary(surface=surface, evidence_gaps=[])
-    assert result.dimensions[0].evidence_record_count == 1
+    assert result.dimensions[0].evidence_record_count == 0
+    assert "Confirmed asset relationships: 1." in result.dimensions[0].notes
     assert result.overall_status == "partial"
