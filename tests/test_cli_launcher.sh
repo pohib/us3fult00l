@@ -31,6 +31,8 @@ elif [[ "${1:-}" == "compose" && "$*" == *" run "* && "$*" == *" cli"* ]]; then
     printf 'COMPOSE_CONTAINER_SUMMARY\n'
   fi
   printf 'CLI_OUTPUT\n'
+elif [[ "${1:-}" == "compose" && "$*" == *" exec "* && "$*" == *" api aptt"* ]]; then
+  printf 'CLI_OUTPUT\n'
 fi
 DOCKER
 chmod +x "$APP/fake-bin/docker"
