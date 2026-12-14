@@ -31,6 +31,7 @@ from textual.widgets import (
 from vre.cli.branding import PROJECT_NAME, TUI_WORDMARK, get_version
 from vre.core.attack_graph import build_attack_graph_projection
 from vre.core.exceptions import ScanParseError
+from vre.application.standalone import prepare_standalone_assessment_context
 
 _RU = {
     "Evidence subject could not be loaded": "Не удалось загрузить объект доказательства",
@@ -4507,69 +4508,17 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#stage-open-planner", Button).disabled = not available
 
     def _prepare_standalone_stage_context(self, stage: dict[str, Any]) -> bool:
-        """Provision the minimum internal workspace context for a direct stage entry.
-
-        The operator does not have to create campaign records manually. The
-        existing Project/Engagement storage model remains the shared persistence
-        boundary, with conservative defaults and no inherited authorization.
-        """
-        if self._active_engagement_id() is not None:
-            return True
-
+        """Prepare the shared internal context for direct entry into a stage."""
         try:
-            project = self.active_project
-            if project is None:
-                project = next(
-                    (
-                        item for item in self.project_loader()
-                        if item.name == "Standalone Assessments" and item.status == "active"
-                    ),
-                    None,
-                )
-                if project is None:
-                    project = self.project_creator(
-                        "Standalone Assessments",
-                        "APTT-managed workspace for independent lifecycle-stage assessments.",
-                    )
-
-            stage_entry_points = {
-                "engagement_setup": "campaign_planning",
-                "external_reconnaissance": "external_reconnaissance",
-                "vulnerability_research": "vulnerability_research",
-                "poc_engineering": "exploit_poc",
-                "initial_access": "initial_access",
-                "internal_reconnaissance": "internal_reconnaissance",
-                "privilege_escalation_research": "privilege_escalation",
-                "persistence_research": "persistence_assessment",
-                "post_exploitation_research": "post_exploitation",
-                "lateral_movement_pivot_research": "lateral_movement",
-                "cleanup_recovery": "cleanup_recovery",
-                "reporting": "reporting",
-            }
-            stage_id = str(stage["stage_id"])
-            entry_point = stage_entry_points[stage_id]
-            assessment_name = f"Standalone · {stage['title']}"
-            engagement = next(
-                (
-                    item for item in self.engagement_loader(str(project.project_id))
-                    if item.name == assessment_name and item.status == "active"
-                ),
-                None,
-            )
-            if engagement is None:
-                engagement = self.engagement_creator(
-                    str(project.project_id),
-                    assessment_name,
-                    objective=f"Independent assessment stage: {stage['title']}",
-                    assessment_profile="black_box",
-                    operating_mode="manual",
-                    scope_mode="unscoped",
-                    execution_impact_profile="low_impact",
-                    lifecycle_entry_point=entry_point,
-                )
-
-            selected = self.context_service.select(
-                str(project.project_id), str(engagement.engagement_id)
+            prepared = prepare_standalone_assessment_context(
+                str(stage["stage_id"]),
+                context_service=self.context_service,
+                active_project=self.active_project,
+                active_engagement=self.active_engagement,
+                project_loader=self.project_loader,
+                project_creator=self.project_creator,
+                engagement_loader=self.engagement_loader,
+                engagement_creator=self.engagement_creator,
             )
         except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
             self._set_notice(
@@ -4577,9 +4526,9 @@ class OperatorWorkspaceApp(App[None]):
             )
             return False
 
-        self.active_project = selected.project
-        self.active_engagement = selected.engagement
-        self.selected_engagement_id = str(selected.engagement.engagement_id)
+        self.active_project = prepared.project
+        self.active_engagement = prepared.engagement
+        self.selected_engagement_id = str(prepared.engagement.engagement_id)
         self._update_context_label()
         self._refresh_dashboard()
         self._set_notice(
