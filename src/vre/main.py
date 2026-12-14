@@ -1117,6 +1117,32 @@ def run(argv: Sequence[str] | None = None) -> None:
         run_textual_workspace()
         return
     if args.command is None:
+        interactive_requested = os.environ.get("APTT_INTERACTIVE") == "1"
+        if not ((sys.stdin.isatty() and sys.stdout.isatty()) or interactive_requested):
+            parser.print_help()
+            return
+        print("\\n  APTT // SELECT INTERFACE\\n")
+        print("  [1] TUI  — Operator Workspace")
+        print("  [2] CLI  — Interactive Command Shell")
+        try:
+            choice = input("\\n  Select interface [1/2]: ").strip().casefold()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        if choice in {"1", "tui"}:
+            from vre.cli.branding import print_tui_banner
+            from vre.cli.tui import run_textual_workspace
+
+            print_tui_banner()
+            run_textual_workspace()
+        elif choice in {"2", "cli", "shell"}:
+            from vre.cli.shell import run_shell
+
+            run_shell(parser, run)
+        elif choice:
+            print(f"Unknown interface: {choice}", file=sys.stderr)
+        return
+    if args.command is None:
         # The launcher sets this only after verifying host TTYs and allocating
         # an interactive terminal for the container.
         interactive_requested = os.environ.get("APTT_INTERACTIVE") == "1"
