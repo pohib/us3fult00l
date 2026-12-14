@@ -110,7 +110,13 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="aptt",
         description="Automated Penetration Testing Toolkit — standalone CLI and local API.",
     )
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {get_version()}"
+    )
     subparsers = parser.add_subparsers(dest="command")
+    subparsers.add_parser(
+        "info", help="Display APTT project information and terminal banner."
+    )
 
     kb = subparsers.add_parser(
         "kb", help="Browse and validate the offline APTT Knowledge Base."
@@ -1083,6 +1089,9 @@ def _is_loopback_host(host: str) -> bool:
 def run(argv: Sequence[str] | None = None) -> None:
     parser = _build_parser()
     args = parser.parse_args(argv)
+    if args.command == "info":
+        print(render_banner())
+        return
     if args.command is None:
         # The launcher sets this only after verifying host TTYs and allocating
         # an interactive terminal for the container.
