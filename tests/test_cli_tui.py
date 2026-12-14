@@ -4918,6 +4918,7 @@ def test_tui_asset_selection_renders_evidence_classification_and_conflicts() -> 
             observation_loader=lambda _asset_id, _engagement_id: [observation],
             relationship_loader=lambda _engagement_id, *, asset_id=None: [],
         )
+        app.language = "en"
 
         async with app.run_test(size=(140, 60)):
             app._refresh_attack_surface_summary(engagement_id, asset_items)
