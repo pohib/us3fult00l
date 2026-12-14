@@ -325,7 +325,7 @@ def test_daemonset_change_correlates_multiple_new_pods_without_flattening_owners
                     "spec": {"containers": [{"name": "agent", "image": image}]},
                 })
         return parse_kubernetes_inventory_json(
-            json.dumps(objects), cluster_id="daemonset-audit"
+            json.dumps(objects), cluster_id="cluster-a"
         )
 
     before = snapshot("agent:v1", False)

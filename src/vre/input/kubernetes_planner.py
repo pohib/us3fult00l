@@ -179,7 +179,9 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
         ),
         "ambiguous_owner_uid": "a unique owner object UID in the selected cluster",
         "owner_not_found": "the referenced owner object with matching UID",
-        "owner_identity_mismatch": "an owner object matching the referenced UID, kind, name and namespace",
+        "owner_identity_mismatch": (
+            "an owner object matching the referenced UID, kind, name and namespace"
+        ),
         "controller_chain_invalid": "a complete acyclic controller chain within the depth limit",
     }
     for item in ownership.get("items", []):
@@ -222,7 +224,7 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
             "status": "unresolved",
             "missing_evidence": missing,
             "conditions": [
-                "Controller ownership is resolved only from one exact controller=true ownerReference.",
+                "Controller ownership requires one exact controller=true ownerReference.",
             ],
             "evidence_refs": evidence_refs,
             "confirmation_status": "not_confirmed",
@@ -377,11 +379,19 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
     raw_rbac_path_count = len(raw_paths)
     controller_chain_count = len(controller.get("chains", []))
     coverage_dimensions = []
-    for domain, evidence_count in (
+    coverage_inputs = [
         ("kubernetes_rbac", raw_rbac_path_count),
-        ("kubernetes_controller_ownership", int(ownership.get("controller_reference_count", 0))),
         ("kubernetes_controller_runtime", controller_chain_count),
-    ):
+    ]
+    if "controller_ownership_analysis" in analysis:
+        coverage_inputs.insert(
+            1,
+            (
+                "kubernetes_controller_ownership",
+                int(ownership.get("controller_reference_count", 0)),
+            ),
+        )
+    for domain, evidence_count in coverage_inputs:
         gap_count = sum(item["domain"] == domain for item in canonical_gaps)
         coverage_dimensions.append(CoverageDimension(
             domain=domain,

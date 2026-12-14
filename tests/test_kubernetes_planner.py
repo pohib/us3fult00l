@@ -125,7 +125,6 @@ def test_kubernetes_planner_turns_only_potential_paths_into_evidence_gaps() -> N
     assert set(coverage["assessed_domains"]) == {
         "kubernetes_rbac",
         "kubernetes_controller_runtime",
-        "kubernetes_controller_ownership",
     }
     assert "kubernetes_rbac" in coverage["domains_with_gaps"]
     assert "exhaustive" in coverage["interpretation"]
@@ -263,6 +262,7 @@ def test_kubernetes_planner_creates_non_executable_gap_for_ambiguous_controller_
         if item["evidence_gap_id"] == ownership_gap["gap_id"]
     )
     assert result["ownership_gap_count"] == 1
+    assert "kubernetes_controller_ownership" in result["coverage"]["assessed_domains"]
     assert ownership_gap["domain"] == "kubernetes_controller_ownership"
     assert ownership_gap["status"] == "unresolved"
     assert "one authoritative ownerReference" in ownership_gap["missing_evidence"][0]
