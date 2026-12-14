@@ -1,9 +1,5 @@
 from __future__ import annotations
 
-import datetime as dt
-
-from vre.core.attack_surface import build_attack_surface_map
-
 
 ENGAGEMENT = "engagement-00000000-0000-0000-0000-000000000001"
 OTHER_ENGAGEMENT = "engagement-00000000-0000-0000-000000000002"
@@ -11,6 +7,12 @@ ASSET_A = "asset-00000000-0000-0000-0000-000000000001"
 ASSET_B = "asset-00000000-0000-0000-0000-000000000002"
 ASSET_UNKNOWN = "asset-00000000-0000-0000-0000-000000000003"
 OBSERVED_AT = dt.datetime(2026, 12, 14, tzinfo=dt.UTC).isoformat()
+
+
+def _build_attack_surface_map(**kwargs):
+    from vre.core.attack_surface import build_attack_surface_map
+
+    return build_attack_surface_map(**kwargs)
 
 
 def _asset(asset_id: str, asset_type: str, value: str) -> dict[str, object]:
@@ -32,6 +34,8 @@ def _observation(
     observation_id: str = "observation-00000000-0000-0000-0000-000000000001",
     details: dict[str, object] | None = None,
 ) -> dict[str, object]:
+    import datetime as dt
+
     return {
         "observation_id": observation_id,
         "engagement_id": engagement_id,
@@ -67,7 +71,7 @@ def _relationship(
 
 
 def test_attack_surface_groups_existing_assets_and_preserves_provenance() -> None:
-    surface = build_attack_surface_map(
+    surface = _build_attack_surface_map(
         engagement_id=ENGAGEMENT,
         assets=[
             _asset(ASSET_A, "domain", "example.test"),
@@ -166,10 +170,10 @@ def test_attack_surface_is_deterministic_for_reordered_inputs() -> None:
         _asset(ASSET_B, "ip_address", "192.0.2.10"),
     ]
     relationships = [_relationship(ASSET_A, ASSET_B)]
-    first = build_attack_surface_map(
+    first = _build_attack_surface_map(
         engagement_id=ENGAGEMENT, assets=assets, observations=[], relationships=relationships
     )
-    second = build_attack_surface_map(
+    second = _build_attack_surface_map(
         engagement_id=ENGAGEMENT,
         assets=list(reversed(assets)),
         observations=[],

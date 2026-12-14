@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from vre.core.attack_surface import AttackSurfaceEdge, AttackSurfaceMap, AttackSurfaceNode
-from vre.core.coverage import build_engagement_coverage_summary
-
 
 ENGAGEMENT = "engagement-00000000-0000-0000-0000-000000000001"
 ASSET = "asset-00000000-0000-0000-0000-000000000001"
 
 
-def _surface(*, observations: int = 0, domain: str | None = "network") -> AttackSurfaceMap:
+def _surface(*, observations: int = 0, domain: str | None = "network"):
+    from vre.core.attack_surface import AttackSurfaceMap, AttackSurfaceNode
+
     return AttackSurfaceMap(
         engagement_id=ENGAGEMENT,
         nodes=[
@@ -22,6 +21,12 @@ def _surface(*, observations: int = 0, domain: str | None = "network") -> Attack
             )
         ],
     )
+
+
+def _build_coverage_summary(**kwargs):
+    from vre.core.coverage import build_engagement_coverage_summary
+
+    return build_engagement_coverage_summary(**kwargs)
 
 
 def _gap(
@@ -43,7 +48,7 @@ def _gap(
 
 
 def test_coverage_marks_evidence_without_gaps_as_partial_not_complete() -> None:
-    result = build_engagement_coverage_summary(
+    result = _build_coverage_summary(
         surface=_surface(observations=2),
         evidence_gaps=[],
         evidence_records=[
@@ -108,6 +113,8 @@ def test_coverage_keeps_gap_only_domains_not_assessed() -> None:
 
 
 def test_coverage_counts_confirmed_relationships_but_not_hypotheses() -> None:
+    from vre.core.attack_surface import AttackSurfaceEdge
+
     surface = _surface(observations=0).model_copy(update={
         "edges": [
             AttackSurfaceEdge(
