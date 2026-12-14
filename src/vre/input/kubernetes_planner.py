@@ -539,9 +539,10 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
     ]
     if "workload_service_account_analysis" in analysis:
         service_account_items = (service_account_analysis or {}).get("items", [])
+        # Count reviewed workloads, not only workloads with grant changes.
+        # A completed comparison with no delta is still assessed evidence.
         service_account_evidence_count = sum(
-            len(item.get("related_service_account_rbac_deltas", []))
-            for item in service_account_items if isinstance(item, dict)
+            1 for item in service_account_items if isinstance(item, dict)
         )
         coverage_inputs.insert(
             2,

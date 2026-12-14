@@ -374,3 +374,27 @@ def test_kubernetes_planner_ignores_removed_workload_service_account_grants():
         item["gap_type"] == "kubernetes_workload_service_account_rbac_change"
         for item in result["evidence_gaps"]
     )
+
+def test_kubernetes_planner_counts_reviewed_workloads_without_grant_deltas() -> None:
+    analysis = _analysis()
+    analysis["workload_service_account_analysis"] = {
+        "workload_count": 1,
+        "items": [{
+            "workload_uid": "deployment-uid",
+            "workload_kind": "Deployment",
+            "workload_name": "api",
+            "namespace": "production",
+            "related_service_account_rbac_deltas": [],
+        }],
+    }
+
+    result = build_kubernetes_follow_up_plan(analysis)
+
+    dimension = next(
+        item for item in result["coverage"]["dimensions"]
+        if item["domain"] == "kubernetes_workload_service_account_rbac"
+    )
+    assert dimension["evidence_record_count"] == 1
+    assert dimension["status"] == "assessed"
+    assert result["coverage"]["overall_status"] == "assessed_with_gaps"
+\n
