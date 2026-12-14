@@ -2379,13 +2379,23 @@ class OperatorWorkspaceApp(App[None]):
             "Kubernetes service": "Сервис Kubernetes",
             "Discovery candidates": "Кандидаты разведки",
             "Profile-incompatible candidates": "Несовместимые с профилем кандидаты",
-            "Select an entry-point type before discovery.": "Сначала выберите тип исходной точки.",
+            "Select an entry-point type before discovery.": (
+                "Сначала выберите тип исходной точки."
+            ),
             "Assessment discovery failed": "Не удалось выполнить подбор разведки",
-            "No compatible Core operations were found for this entry point and assessment profile.": (
+            (
+                "No compatible Core operations were found for this entry point and "
+                "assessment profile."
+            ): (
                 "Для этой исходной точки и профиля нет совместимых операций Core."
             ),
-            "No compatible discovery operations found.": "Совместимые операции разведки не найдены.",
-            "Select an operation, provide its inputs, and preview the plan. Discovery does not create Tasks or execute tools.": (
+            "No compatible discovery operations found.": (
+                "Совместимые операции разведки не найдены."
+            ),
+            (
+                "Select an operation, provide its inputs, and preview the plan. "
+                "Discovery does not create Tasks or execute tools."
+            ): (
                 "Выберите операцию, заполните входные данные и просмотрите план. "
                 "Разведка не создаёт задачи и не запускает инструменты."
             ),
