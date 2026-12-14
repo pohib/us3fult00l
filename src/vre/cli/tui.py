@@ -1418,12 +1418,13 @@ class OperatorWorkspaceApp(App[None]):
         text-style: bold;
     }
     #brand-banner {
-        height: 2;
-        padding: 0 2;
+        height: auto;
+        padding: 1;
         background: #1D1D24;
         color: #D8798A;
         text-style: bold;
         border-bottom: heavy #651B2A;
+        margin-bottom: 1;
     }
     Footer {
         background: #1D1D24;
@@ -2443,10 +2444,10 @@ class OperatorWorkspaceApp(App[None]):
 
     def compose(self) -> ComposeResult:
         yield Header()
-        yield Static(render_compact_header(), id="brand-banner")
         with Horizontal(id="workspace"):
             with Vertical(id="sidebar"):
-                yield Label("APTT", classes="section-title")
+                yield Static(render_compact_header(), id="brand-banner")
+
                 yield Button(self._tr("Dashboard"), id="nav-dashboard", variant="primary")
                 yield Button(self._tr("Assessment stages"), id="nav-stages")
                 yield Button(self._tr("Projects"), id="nav-projects")

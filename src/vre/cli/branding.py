@@ -22,9 +22,10 @@ def get_version() -> str:
 def render_compact_header() -> str:
     """Return a compact, two-line identity block suitable for a TUI."""
     return (
-        "A P T T  |  AUTOMATED PENETRATION TESTING TOOLKIT\n"
-        "RECON · RESEARCH · EVIDENCE · REPORTING"
-        f"  |  v{get_version()} · POSTGRESQL"
+        "A P T T\n"
+        "AUTOMATED PENETRATION\n"
+        "TESTING TOOLKIT\n"
+        f"v{get_version()} · POSTGRESQL"
     )
 
 

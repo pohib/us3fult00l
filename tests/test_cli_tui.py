@@ -3362,6 +3362,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "kb": "guided",
         "analyze": "guided",
         "history": "guided",
+        "info": "operational",
         "timeline": "guided",
         "findings": "guided",
         "recommendations": "guided",
