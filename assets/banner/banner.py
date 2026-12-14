@@ -62,8 +62,8 @@ INNER, ROWS, REST = W + 2, (H + 2) // 2, 44
 STOPS = [(255, 214, 140), (255, 96, 48), (232, 16, 48), (120, 0, 40)]
 WHITE, HOT = (255, 248, 235), (255, 190, 70)
 GLYPHS = "01ABCDEF<>/\\|#$%&*+=?"
-TITLE = "▰▰▰  AUTOMATED PENETRATION TESTING TOOLKIT  ▰▰▰"
-STAGES = "RECON  ◆  DISCOVERY  ◆  SCAN  ◆  ANALYZE  ◆  EXPLOIT  ◆  REPORT"
+TITLE = "▰▰▰  APTT // AUTOMATED PENETRATION TESTING TOOLKIT  ▰▰▰"
+STAGES = "RECON  ◆  SCAN  ◆  EXPLOIT  ◆  REPORT"
 INFO_LINES = (
     "PROJECTS  ◆  ENGAGEMENTS  ◆  SCOPE  ◆  ASSET INTELLIGENCE",
     "NETWORK  ◆  WEB/API  ◆  SOURCE/SBOM  ◆  DOCKER/KUBERNETES",
@@ -262,27 +262,11 @@ def compose(
     **style,
 ):
     body = [[" "] * INNER]
-    body += [[" "] + r + [" "] for r in grid]
-    body += [[" "] + r + [" "] for r in (mirror or [[" "] * W] * 2)]
     body += [
         divider(line),
         text_row(TITLE, (255, 225, 215), text[0]),
-        text_row(TAGLINE, (220, 170, 170), text[1]),
+        text_row(f"{STAGES}   ◢ {version} ◣", (255, 80, 70), text[8]),
     ]
-    info_colors = (
-        (245, 155, 155),
-        (230, 120, 130),
-        (205, 95, 115),
-        (180, 75, 100),
-        (160, 65, 90),
-        (145, 55, 80),
-        (130, 45, 70),
-    )
-    body.extend(
-        text_row(label, color, text[index + 2])
-        for index, (label, color) in enumerate(zip(INFO_LINES, info_colors, strict=True))
-    )
-    body.append(text_row(f"{STAGES}   ◢ {version} ◣", (255, 80, 70), text[8]))
     return [" " * (1 + shift) + row for row in frame(body, status, **style)]
 
 
