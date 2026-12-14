@@ -28,7 +28,7 @@ from textual.widgets import (
     TextArea,
 )
 
-from vre.cli.branding import PROJECT_NAME, get_version
+from vre.cli.branding import PROJECT_NAME, TUI_WORDMARK, get_version
 from vre.core.attack_graph import build_attack_graph_projection
 from vre.core.exceptions import ScanParseError
 
@@ -1854,7 +1854,7 @@ class OperatorWorkspaceApp(App[None]):
         worker_once_runner: Callable[[str], Any] | None = None,
     ) -> None:
         super().__init__()
-        self.title = "A P T T"
+        self.title = TUI_WORDMARK
         self.sub_title = f"{PROJECT_NAME} · v{get_version()} · PostgreSQL"
         from vre.application.assessment import import_scan_report, import_scan_report_file
         from vre.application.context import WorkspaceContextService
@@ -6849,7 +6849,7 @@ class OperatorWorkspaceApp(App[None]):
                 return
             if not active_screen.is_mounted:
                 return
-        self.title = self._tr("APTT Operator Workspace")
+        self.title = TUI_WORDMARK
         self.sub_title = self._tr("Assessment operations")
         labels = {
             "nav-dashboard": "Dashboard", "nav-stages": "Assessment stages",
