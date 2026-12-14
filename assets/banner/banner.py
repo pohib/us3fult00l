@@ -262,6 +262,8 @@ def compose(
     **style,
 ):
     body = [[" "] * INNER]
+    body += [[" "] + row + [" "] for row in grid]
+    body += [[" "] + row + [" "] for row in (mirror or [[" "] * W] * 2)]
     body += [
         divider(line),
         text_row(TITLE, (255, 225, 215), text[0]),
