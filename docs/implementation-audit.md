@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-14  
 Audited branch: `main`  
-Latest verified full green CI: [run 49152776173](https://github.com/pohib/us3fult00l/actions/runs/49152776173) for commit `96e2f61097f2f1d1a420978658c2565b6fe727d3` — Linux quality (Ruff and pytest: **1,285 passed, 3 warnings**), PostgreSQL schema upgrade/downgrade/re-upgrade, fuzz-smoke, Windows installer checks, and non-root container builds plus TCP/UDP execution checks passed. Scheduled fuzz campaign and GUI preview/package jobs were skipped by workflow conditions; they are not reported as passed.  
+Latest verified full green CI: [run 49303135633](https://github.com/pohib/us3fult00l/actions/runs/49303135633) for commit `d1fdda8875414a252408179658c483b80a803522f` — Linux quality (Ruff and pytest), PostgreSQL schema upgrade/downgrade/re-upgrade, fuzz-smoke, Windows installer checks, and non-root container builds plus TCP/UDP execution checks passed. Scheduled fuzz campaign and GUI preview/package jobs were skipped by workflow conditions; they are not reported as passed.  
 Project readiness snapshot: **36%** as of 2026-12-13; see [README](../README.md#project-readiness) and [weighted roadmap snapshot](roadmap.md#project-readiness-snapshot--2026-12-07). The percentage is a weighted product-readiness estimate, not test coverage or code volume.
 
 ## Scope and interpretation
@@ -1926,3 +1926,19 @@ were skipped by workflow conditions. These queue and Worker hardening changes
 do not complete distributed scheduling, process isolation, authenticated
 operator identity, or the full post-access lifecycle. Product readiness
 remains **36%**.
+
+
+## 2026-12-14 — TUI translation key disambiguation
+
+Task handoff priority options now use context-specific translation keys
+(`Low priority`, `Normal priority`, `High priority`, and `Critical priority`)
+so they do not collide with generic severity, relationship, or scan-timing
+labels in the shared Russian translation dictionary. The generic translations
+remain available to their existing screens. This avoids duplicate dictionary
+keys (Ruff F601) without deleting or changing unrelated UI vocabulary.
+
+The change is covered by the existing quality workflow; the latest verified
+green run before this audit update is
+[49303135633](https://github.com/pohib/us3fult00l/actions/runs/49303135633).
+The follow-up cleanup commit is awaiting its own CI result. No product
+readiness increase is claimed.
