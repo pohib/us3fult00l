@@ -88,7 +88,12 @@ def build_engagement_coverage_summary(
         domain = str(gap.get("domain") or "unknown")
         open_gaps[domain].append(gap)
 
-    domains = sorted(set(observation_counts) | set(confirmed_relationship_counts) | set(evidence_ids_by_domain) | set(open_gaps))
+    domains = sorted(
+        set(observation_counts)
+        | set(confirmed_relationship_counts)
+        | set(evidence_ids_by_domain)
+        | set(open_gaps)
+    )
     dimensions: list[CoverageDimension] = []
     assessed_domains: list[str] = []
     domains_with_gaps: list[str] = []

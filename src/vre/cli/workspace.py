@@ -1142,7 +1142,10 @@ def run_interactive_workspace(
                         ),
                     )
                     from vre.core.coverage import build_engagement_coverage_summary
-                    from vre.storage import (\n                        list_engagement_evidence_gaps,\n                        list_engagement_evidence_records,\n                    )
+                    from vre.storage import (
+                        list_engagement_evidence_gaps,
+                        list_engagement_evidence_records,
+                    )
 
                     coverage = build_engagement_coverage_summary(
                         surface=surface,
