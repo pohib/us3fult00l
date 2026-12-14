@@ -588,8 +588,9 @@ _RU = {
     "Refresh history": "Обновить историю", "Task handoff": "Передача в менеджер задач",
     "Create Task from ready plan": "Создать задачу из готового плана",
     "Task target": "Цель задачи", "Created by": "Кем создано",
-    "Task priority": "Приоритет задачи", "Low": "Низкий", "Normal": "Обычный",
-    "High": "Высокий", "Critical": "Критический", "Priority": "Приоритет",
+    "Task priority": "Приоритет задачи",
+    "Low priority": "Низкий", "Normal priority": "Обычный",
+    "High priority": "Высокий", "Critical priority": "Критический",
     "Approval required": "Требуется подтверждение",
     "No additional approval": "Без дополнительного подтверждения",
     "Third-party unknown": "Сторонняя цель: неизвестно",
@@ -3458,8 +3459,12 @@ class OperatorWorkspaceApp(App[None]):
                     with Horizontal():
                         yield Label(self._tr("Task priority"))
                         yield Select(
-                            [(self._tr("Low"), "25"), (self._tr("Normal"), "50"),
-                             (self._tr("High"), "75"), (self._tr("Critical"), "100")],
+                            [
+                                (self._tr("Low priority"), "25"),
+                                (self._tr("Normal priority"), "50"),
+                                (self._tr("High priority"), "75"),
+                                (self._tr("Critical priority"), "100"),
+                            ],
                             value="50", allow_blank=False, id="planner-priority",
                         )
                     yield Input(
