@@ -28,7 +28,7 @@ from textual.widgets import (
     TextArea,
 )
 
-from vre.cli.branding import render_compact_header
+from vre.cli.branding import PROJECT_NAME, get_version
 from vre.core.attack_graph import build_attack_graph_projection
 from vre.core.exceptions import ScanParseError
 
@@ -1414,17 +1414,11 @@ class OperatorWorkspaceApp(App[None]):
         color: #E8E3E5;
     }
     Header .header--title {
-        color: #E8E3E5;
-        text-style: bold;
-    }
-    #brand-banner {
-        height: auto;
-        padding: 1;
-        background: #1D1D24;
         color: #D8798A;
         text-style: bold;
-        border-bottom: heavy #651B2A;
-        margin-bottom: 1;
+    }
+    Header .header--subtitle {
+        color: #B0A6AA;
     }
     Footer {
         background: #1D1D24;
@@ -1860,6 +1854,8 @@ class OperatorWorkspaceApp(App[None]):
         worker_once_runner: Callable[[str], Any] | None = None,
     ) -> None:
         super().__init__()
+        self.title = "A P T T"
+        self.sub_title = f"{PROJECT_NAME} · v{get_version()} · PostgreSQL"
         from vre.application.assessment import import_scan_report, import_scan_report_file
         from vre.application.context import WorkspaceContextService
         from vre.application.preferences import WorkspacePreferencesStore
@@ -2446,8 +2442,7 @@ class OperatorWorkspaceApp(App[None]):
         yield Header()
         with Horizontal(id="workspace"):
             with Vertical(id="sidebar"):
-                yield Static(render_compact_header(), id="brand-banner")
-
+                yield Label("APTT", classes="section-title")
                 yield Button(self._tr("Dashboard"), id="nav-dashboard", variant="primary")
                 yield Button(self._tr("Assessment stages"), id="nav-stages")
                 yield Button(self._tr("Projects"), id="nav-projects")

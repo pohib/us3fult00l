@@ -19,16 +19,6 @@ def get_version() -> str:
         return FALLBACK_VERSION
 
 
-def render_compact_header() -> str:
-    """Return a compact identity block sized for the TUI navigation sidebar."""
-    return (
-        "A P T T\n"
-        "AUTOMATED PENETRATION\n"
-        "TESTING TOOLKIT\n"
-        f"v{get_version()} · POSTGRESQL"
-    )
-
-
 def render_banner(*, color: bool | None = None) -> str:
     """Render the CLI project banner without requiring a terminal UI library."""
     if color is None:
