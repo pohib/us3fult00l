@@ -1300,6 +1300,51 @@ def test_worker_tool_filter_rejects_conflicting_filter_arguments() -> None:
         )
 
 
+def test_worker_skips_oldest_task_blocked_by_dispatch_revalidation(monkeypatch) -> None:
+    project = create_project("Worker dispatch revalidation queue")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker dispatch revalidation engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+
+    def make_task(key: str, target: str):
+        return create_task(
+            engagement_id=engagement.engagement_id,
+            task_type="network_discovery",
+            target=target,
+            action="active_scanning",
+            tool_id="nmap",
+            idempotency_key=key,
+            created_by="worker-test",
+            input_data={"profile": "quick_tcp"},
+            third_party=False,
+        )
+
+    blocked_candidate = make_task("worker-dispatch-stale-first", "198.51.100.50")
+    eligible_candidate = make_task("worker-dispatch-eligible-second", "198.51.100.51")
+    from vre.storage import transition_task_record as apply_transition
+
+    def reject_stale_dispatch(task_id, action, **kwargs):
+        if task_id == blocked_candidate.task_id and action is TaskAction.DISPATCH:
+            raise ValueError("simulated dispatch-time Scope denial")
+        return apply_transition(task_id, action, **kwargs)
+
+    monkeypatch.setattr("vre.storage.transition_task_record", reject_stale_dispatch)
+    claimed = claim_next_task(
+        worker_id="worker-dispatch-revalidation",
+        actor="worker-dispatch-revalidation",
+        tool_ids=("nmap",),
+    )
+
+    assert claimed is not None
+    assert claimed.task_id == eligible_candidate.task_id
+    assert get_task(blocked_candidate.task_id).status is TaskStatus.BLOCKED
+    assert get_task(eligible_candidate.task_id).status is TaskStatus.RUNNING
+
+
 def test_worker_claims_globally_oldest_task_across_supported_adapters() -> None:
     from vre.storage import get_task
 

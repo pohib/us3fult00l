@@ -4336,7 +4336,7 @@ def claim_next_task(
     tool_ids: Sequence[str] | None = None,
     lease_seconds: int = 60,
 ) -> TaskRecord | None:
-    """Claim the globally oldest queued task matching the supported tool set."""
+    """Claim the oldest eligible task, skipping candidates blocked at dispatch."""
     normalized_worker = worker_id.strip()
     if not normalized_worker or len(normalized_worker) > 128:
         raise ValueError("Worker ID must contain 1 to 128 characters.")
@@ -4376,31 +4376,34 @@ def claim_next_task(
         + " AND ".join(filters)
         + " ORDER BY created_at, task_id LIMIT 1"
     )
-    with _connect() as connection:
-        row = connection.execute(query, tuple(parameters)).fetchone()
-    if row is None:
-        return None
-    try:
-        return transition_task_record(
-            row["task_id"], TaskAction.DISPATCH, actor=actor,
-            worker_id=normalized_worker, lease_seconds=lease_seconds,
-        )
-    except ValueError as exc:
-        # Another worker may win between the candidate lookup and row lock.
-        if "Only queued tasks" in str(exc) or "already leased" in str(exc):
+    # A dispatch-time policy/profile change can invalidate the oldest queued
+    # candidate. Block it and continue so one stale task cannot stall every
+    # otherwise eligible adapter in this Worker poll. Bound the work per poll.
+    for _ in range(100):
+        with _connect() as connection:
+            row = connection.execute(query, tuple(parameters)).fetchone()
+        if row is None:
             return None
-        # A stale engagement profile or newly denied Scope policy must not
-        # leave the same task queued for an endless retry loop.
         try:
-            transition_task_record(
-                row["task_id"],
-                TaskAction.BLOCK,
-                actor=actor,
-                error=f"Dispatch revalidation failed: {exc}"[:4000],
+            return transition_task_record(
+                row["task_id"], TaskAction.DISPATCH, actor=actor,
+                worker_id=normalized_worker, lease_seconds=lease_seconds,
             )
-        except ValueError:
-            pass
-        return None
+        except ValueError as exc:
+            # Another worker may win between the candidate lookup and row lock.
+            if "Only queued tasks" in str(exc) or "already leased" in str(exc):
+                return None
+            try:
+                transition_task_record(
+                    row["task_id"],
+                    TaskAction.BLOCK,
+                    actor=actor,
+                    error=f"Dispatch revalidation failed: {exc}"[:4000],
+                )
+            except ValueError:
+                # A concurrent state change won; let the next poll reconcile it.
+                return None
+    return None
 
 
 def heartbeat_task_lease(
