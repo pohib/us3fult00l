@@ -3835,9 +3835,45 @@ def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() ->
     asyncio.run(scenario())
 
 
-def test_tui_exposes_all_twelve_assessment_stages_and_routes_available_workflows() -> None:
+def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context() -> None:
     async def scenario() -> None:
-        app = OperatorWorkspaceApp(context_service=_ContextService())
+        context = _ContextService()
+        created = {"projects": [], "engagements": []}
+
+        def create_project(name, description):
+            project = SimpleNamespace(
+                project_id="standalone-project",
+                name=name,
+                status="active",
+                description=description or "",
+            )
+            context.projects[project.project_id] = project
+            created["projects"].append(project)
+            return project
+
+        def create_engagement(project_id, name, objective, **configuration):
+            engagement = SimpleNamespace(
+                engagement_id="standalone-engagement",
+                project_id=project_id,
+                name=name,
+                status="active",
+                objective=objective,
+                assessment_profile=configuration["assessment_profile"],
+                operating_mode=configuration["operating_mode"],
+                scope_mode=configuration["scope_mode"],
+                execution_impact_profile=configuration["execution_impact_profile"],
+            )
+            context.engagements[engagement.engagement_id] = engagement
+            created["engagements"].append((engagement, configuration))
+            return engagement
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: [],
+            project_creator=create_project,
+            engagement_loader=lambda _project_id: [],
+            engagement_creator=create_engagement,
+        )
         async with app.run_test(size=(140, 50)) as pilot:
             app.action_show_stages()
             await pilot.pause()
@@ -3849,8 +3885,8 @@ def test_tui_exposes_all_twelve_assessment_stages_and_routes_available_workflows
             app._select_assessment_stage("poc_engineering")
             assert app.query_one("#stage-open-planner", Button).disabled
 
-            # Stages without an implemented Core operation remain visible and
-            # disclose the gap instead of presenting a decorative runnable action.
+            # A stage without an implemented operation remains enterable and
+            # honestly displays its current implementation boundary.
             app._select_assessment_stage("external_reconnaissance")
             app.query_one("#stage-open", Button).scroll_visible(animate=False)
             await pilot.pause()
@@ -3858,14 +3894,27 @@ def test_tui_exposes_all_twelve_assessment_stages_and_routes_available_workflows
             await pilot.pause()
             assert app.query_one("#analyze-view").display
 
+            # Preparing an available operation must not redirect the operator
+            # into manual Project/Engagement creation.
             app.action_show_stages()
             app._select_assessment_stage("external_reconnaissance")
             app.query_one("#stage-open-planner", Button).scroll_visible(animate=False)
             await pilot.pause()
             app._open_selected_stage_operation()
             await pilot.pause()
-            assert app.query_one("#engagements-view").display
-            assert "active Engagement" in app.notice
+            assert len(created["projects"]) == 1
+            assert len(created["engagements"]) == 1
+            engagement, configuration = created["engagements"][0]
+            assert configuration == {
+                "assessment_profile": "black_box",
+                "operating_mode": "manual",
+                "scope_mode": "unscoped",
+                "execution_impact_profile": "low_impact",
+                "lifecycle_entry_point": "external_reconnaissance",
+            }
+            assert app.active_engagement.engagement_id == engagement.engagement_id
+            assert app.query_one("#planner-view").display
+            assert "not authorization" in app.notice
 
     asyncio.run(scenario())
 
