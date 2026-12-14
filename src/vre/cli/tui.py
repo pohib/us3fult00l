@@ -1668,6 +1668,20 @@ class OperatorWorkspaceApp(App[None]):
         background: #7D293A 14%;
     }
 
+    #dashboard-brand {
+        height: auto;
+        min-height: 7;
+        background: #251A20;
+        border: round #8C3548;
+        padding: 1 2;
+        margin-bottom: 1;
+        color: #E8E3E5;
+    }
+    #dashboard-brand .brand-mark {
+        color: #D8798A;
+        text-style: bold;
+    }
+
     #dashboard-view, #stages-view, #poc-view, #analyze-view, #projects-view, #engagements-view,
     #scope-view, #assets-view, #findings-view, #recommendations-view,
     #inventory-view, #planner-view, #tasks-view, #tools-view, #settings-view,
@@ -2468,6 +2482,17 @@ class OperatorWorkspaceApp(App[None]):
             with Vertical(id="main"):
                 yield Static("Loading workspace…", id="context")
                 with Vertical(id="dashboard-view"):
+                    yield Static(
+                        "[bold #D8798A]    _    ____ _____ _____[/]\n"
+                        "[bold #D8798A]   / \\  |  _ \\_   _|_   _|[/]\n"
+                        "[bold #D8798A]  / _ \\ | |_) || |   | |[/]\n"
+                        "[bold #D8798A] / ___ \\|  __/ | |   | |[/]\n"
+                        "[bold #D8798A]/_/   \\_\\_|    |_|   |_|[/]\n"
+                        "[bold]AUTOMATED PENETRATION TESTING TOOLKIT[/]\n"
+                        "[#B0A6AA]Evidence-driven security assessment and orchestration[/]\n"
+                        "[#B0A6AA]CLI + TUI · PostgreSQL · 12-stage lifecycle · Core Planner[/]",
+                        id="dashboard-brand",
+                    )
                     yield Label(
                         self._tr("Operator Dashboard"),
                         id="dashboard-title",
