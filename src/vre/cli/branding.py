@@ -15,7 +15,7 @@ from vre import __version__
 
 TUI_WORDMARK = "APTT"
 PROJECT_NAME = "Automated Penetration Testing Toolkit"
-PROJECT_TAGLINE = "Evidence-driven security assessment and orchestration"
+PROJECT_TAGLINE = "EVIDENCE-DRIVEN SECURITY ASSESSMENT & ORCHESTRATION"
 PROJECT_DETAILS = (
     f"{PROJECT_NAME}\n"
     f"{PROJECT_TAGLINE}\n"
@@ -136,7 +136,7 @@ def print_project_info(*, stream=None) -> None:
     muted = "\033[38;5;245m" if color else ""
     reset = "\033[0m" if color else ""
     sections = (
-        ("PLATFORM", "CLI  ◆  TUI  ◆  API  ◆  PostgreSQL  ◆  12-stage lifecycle"),
+        ("PLATFORM", "CLI + TUI + API  ◆  PostgreSQL  ◆  12-stage lifecycle"),
         ("ASSESSMENT", "Network  ◆  Web/API  ◆  Source/SBOM  ◆  Docker  ◆  Kubernetes"),
         ("CORE", "Assets  ◆  Evidence  ◆  Core Planner  ◆  Task Manager  ◆  Findings"),
         ("INTELLIGENCE", "CVE/CWE  ◆  PoC Engine  ◆  Attack Graph  ◆  Attack Paths"),
