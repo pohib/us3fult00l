@@ -35,6 +35,12 @@ compose() {
   docker_cli compose --progress quiet --env-file "$ENV_FILE" -f "$APP/compose.yaml" --project-directory "$APP" "$@"
 }
 
+# Informational commands never need the API, Worker or database services.
+if [[ "${1:-}" == "info" || "${1:-}" == "--version" ]]; then
+  compose run --no-deps --rm cli "$@"
+  exit $?
+fi
+
 # Help is local CLI functionality and must never start application services.
 if (($# == 0)); then
   if [[ -t 0 && -t 1 ]]; then
