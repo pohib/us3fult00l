@@ -397,4 +397,4 @@ def test_kubernetes_planner_counts_reviewed_workloads_without_grant_deltas() -> 
     assert dimension["evidence_record_count"] == 1
     assert dimension["status"] == "assessed"
     assert result["coverage"]["overall_status"] == "assessed_with_gaps"
-\n
+
