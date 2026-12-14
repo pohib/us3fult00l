@@ -117,7 +117,9 @@ def correlate_kubernetes_controller_audit_chains(
         item.uid for item in previous_inventory.objects if item.kind == "Pod"
     }
     results: list[KubernetesControllerAuditChain] = []
-    controller_chains = resolve_kubernetes_pod_controller_chains(inventory)
+    controller_chains = resolve_kubernetes_pod_controller_chains(
+        inventory, previous_inventory
+    )
     for pod in (
         item for item in inventory.objects
         if item.kind == "Pod" and item.uid not in previous_pod_uids

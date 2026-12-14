@@ -359,3 +359,75 @@ def test_daemonset_change_correlates_multiple_new_pods_without_flattening_owners
         ("daemonset-change", "pod-two"),
     }
     assert all(not item.causal_link_established for item in chains)
+
+
+def test_audit_chain_resolves_intermediate_owner_from_previous_snapshot():
+    daemon_uid, replica_uid, pod_uid = uid(70), uid(71), uid(72)
+    previous = parse_kubernetes_inventory_json(json.dumps([
+        {
+            "kind": "Deployment",
+            "metadata": {"uid": daemon_uid, "name": "web", "namespace": "apps"},
+            "spec": {"template": {"spec": {
+                "containers": [{"name": "web", "image": "web:v1"}]
+            }}},
+        },
+        {
+            "kind": "ReplicaSet",
+            "metadata": {
+                "uid": replica_uid, "name": "web-rs", "namespace": "apps",
+                "ownerReferences": [{
+                    "uid": daemon_uid, "kind": "Deployment", "name": "web",
+                    "controller": True,
+                }],
+            },
+        },
+    ]), cluster_id="cluster-a")
+    current = parse_kubernetes_inventory_json(json.dumps([
+        {
+            "kind": "Deployment",
+            "metadata": {"uid": daemon_uid, "name": "web", "namespace": "apps"},
+            "spec": {"template": {"spec": {
+                "containers": [{"name": "web", "image": "web:v2"}]
+            }}},
+        },
+        {
+            "kind": "Pod",
+            "metadata": {
+                "uid": pod_uid, "name": "web-pod", "namespace": "apps",
+                "ownerReferences": [{
+                    "uid": replica_uid, "kind": "ReplicaSet", "name": "web-rs",
+                    "controller": True,
+                }],
+            },
+            "spec": {"containers": [{"name": "web", "image": "web:v2"}]},
+        },
+    ]), cluster_id="cluster-a")
+    raw = [
+        event(daemon_uid, "web", "deployments", "apps",
+              "2026-12-06T05:30:00Z", "gap-a", "patch"),
+        event(replica_uid, "web-rs", "replicasets", "apps",
+              "2026-12-06T05:30:01Z", "gap-b"),
+        event(pod_uid, "web-pod", "pods", "",
+              "2026-12-06T05:30:02Z", "gap-c"),
+    ]
+    changes = diff_kubernetes_workload_templates(previous, current)
+    parsed = parse_kubernetes_audit_events_json(json.dumps(raw))
+    start = datetime(2026, 12, 6, 5, 0, tzinfo=UTC)
+    end = datetime(2026, 12, 6, 6, 0, tzinfo=UTC)
+    parents = correlate_kubernetes_audit_events(
+        changes, parsed, cluster_id="cluster-a",
+        previous_captured_at=start, current_captured_at=end,
+    )
+
+    chains = correlate_kubernetes_controller_audit_chains(
+        changes, parents, previous, current, parsed, cluster_id="cluster-a",
+        previous_captured_at=start, current_captured_at=end,
+    )
+
+    assert len(chains) == 1
+    assert chains[0].object_chain == (
+        f"Deployment/web[{daemon_uid}]",
+        f"ReplicaSet/web-rs[{replica_uid}]",
+        f"Pod/web-pod[{pod_uid}]",
+    )
+    assert chains[0].audit_event_ids == ("gap-a", "gap-b", "gap-c")

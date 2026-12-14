@@ -270,3 +270,32 @@ def test_kubernetes_planner_creates_non_executable_gap_for_ambiguous_controller_
     assert recommendation["command"].startswith("No command generated")
     assert result["findings_created"] is False
     assert result["attack_graph_edges_created"] is False
+
+
+def test_kubernetes_planner_creates_gap_for_non_monotonic_audit_sequence():
+    analysis = _analysis()
+    analysis["controller_analysis"]["chains"] = [{
+        "workload_uid": "workload-uid",
+        "pod_uid": "pod-uid",
+        "pod_name": "api-123",
+        "namespace": "production",
+        "missing_audit_objects": [],
+        "sequence_assessment": "audit_sequence_not_monotonic",
+        "audit_event_ids": ["later", "earlier"],
+    }]
+
+    result = build_kubernetes_follow_up_plan(analysis)
+
+    gap = next(
+        item for item in result["evidence_gaps"]
+        if item["gap_type"] == "kubernetes_controller_runtime_correlation"
+    )
+    assert "monotonic ResponseComplete" in gap["missing_evidence"][0]
+    assert gap["evidence_refs"]["sequence_assessment"] == "audit_sequence_not_monotonic"
+    assert gap["evidence_refs"]["audit_event_ids"] == ["later", "earlier"]
+    recommendation = next(
+        item for item in result["recommendations"]
+        if item["evidence_gap_id"] == gap["gap_id"]
+    )
+    assert "not ordered consistently" in recommendation["reason"]
+    assert recommendation["tool_executable"] is False

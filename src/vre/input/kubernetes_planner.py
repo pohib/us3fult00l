@@ -273,15 +273,21 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
     for chain in controller.get("chains", []):
         if not isinstance(chain, dict):
             continue
-        missing = sorted({
+        missing = {
             value for value in chain.get("missing_audit_objects", [])
             if isinstance(value, str) and value.strip()
-        })
+        }
+        sequence_assessment = chain.get("sequence_assessment")
+        if sequence_assessment == "audit_sequence_not_monotonic":
+            missing.add(
+                "a monotonic ResponseComplete event sequence for the exact owner UID chain"
+            )
         if not missing:
             continue
+        missing = sorted(missing)
         chain_id = _stable_id(
             f"{cluster_id}|controller-chain|{chain.get('workload_uid')}|"
-            f"{chain.get('pod_uid')}|{chain.get('intermediate_uid')}"
+            f"{chain.get('pod_uid')}|{sequence_assessment}"
         )
         gaps.append({
             "gap_id": chain_id,
@@ -307,6 +313,8 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
                 "workload_uid": chain.get("workload_uid"),
                 "pod_uid": chain.get("pod_uid"),
                 "intermediate_uid": chain.get("intermediate_uid"),
+                "sequence_assessment": sequence_assessment,
+                "audit_event_ids": chain.get("audit_event_ids", []),
             },
             "confirmation_status": "not_confirmed",
         })
@@ -316,8 +324,15 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
             "source_domain": "kubernetes_controller_runtime",
             "source_ref": f"kubernetes://{cluster_id}/assessment",
             "reason": (
-                "Kubernetes audit and ownerReference observations do not establish "
-                "controller causation or runtime access; required evidence is missing."
+                (
+                    "Kubernetes audit and ownerReference observations do not establish "
+                    "controller causation or runtime access; required evidence is missing."
+                    if sequence_assessment != "audit_sequence_not_monotonic"
+                    else (
+                        "The exact-UID Kubernetes audit events are not ordered consistently "
+                        "with the owner chain; temporal correlation is inconclusive."
+                    )
+                )
             ),
             "target": f"kubernetes://{cluster_id}/Pod:{chain.get('pod_name') or '*'}",
             "missing_data": missing,
@@ -331,12 +346,20 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
             "tool_selection_reason": "No command adapter is selected for this evidence review.",
             "tool_constraints": [
                 "Audit event ordering is not causal proof.",
+                "A non-monotonic event sequence must remain inconclusive.",
                 "Do not infer controller identity from audit usernames.",
                 "Do not create Attack Graph edges from temporal correlation alone.",
             ],
             "expected_evidence": (
-                "Explicit controller reconciliation and runtime observations with "
-                "object UID and source provenance."
+                (
+                    "Explicit controller reconciliation and runtime observations with "
+                    "object UID and source provenance."
+                    if sequence_assessment != "audit_sequence_not_monotonic"
+                    else (
+                        "A reconciled audit sequence with exact object UIDs and source "
+                        "provenance, or an explanation for the observed ordering."
+                    )
+                )
             ),
             "priority": "medium",
             "status": "suggested",
