@@ -12,17 +12,16 @@ FALLBACK_VERSION = "0.1.0"
 TUI_WORDMARK = "APTT"
 _RESET = "\033[0m"
 
-# Hand-drawn terminal lettering: angular A/P/T/T strokes with a restrained thorn
-# crest and tapered terminals. Keep it plain ASCII for reliable terminal rendering.
+# A hand-drawn, angular A/P/T/T wordmark. The strokes use terminal-safe
+# characters rather than decorative Unicode letterforms or block glyphs.
 _LOGO_UNICODE = (
-    "       /\\          .-._.-.          .-._.-.          .-._.-.\n"
-    "      /  \\         |  ___|          |  ___|          |  ___|\n"
-    "     / /\\ \\        | |              | |              | |\n"
-    "    / /  \\ \\       | |___           | |___           | |___\n"
-    "   / /____\\ \\      |  ___|          |  ___|          |  ___|\n"
-    "  /_/      \\_\\     | |              | |              | |\n"
-    "  | |      | |       |_|              |_|              |_|\n"
-    "  |_|      |_|        \\              \\              \\"
+    "       /\\          _______          __________          __________\n"
+    "      /  \\        |  ___  \\        |_______  |        |_______  |\n"
+    "     / /\\ \\       | |   | |                | |                | |\n"
+    "    / /__\\ \\      | |___| |                | |                | |\n"
+    "   / ______ \\     |  ____/                 | |                | |\n"
+    "  /_/      \\_\\    | |                      | |                | |\n"
+    "  |_|      |_|    |_|                      |_|                |_|"
 )
 _LOGO_ASCII = _LOGO_UNICODE
 
@@ -45,7 +44,7 @@ def _supports_color() -> bool:
 
 
 def _supports_unicode() -> bool:
-    """Check whether stdout can encode the custom block-letter wordmark."""
+    """Check whether stdout can encode the custom wordmark."""
     encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
     try:
         _LOGO_UNICODE.encode(encoding)
@@ -90,7 +89,7 @@ def render_banner(
     color: bool | None = None,
     unicode: bool | None = None,
 ) -> str:
-    """Render the APTT identity with a custom wordmark and Red Team gradient."""
+    """Render the APTT identity with its hand-drawn Red Team wordmark."""
     if color is None:
         color = _supports_color()
     if unicode is None:
