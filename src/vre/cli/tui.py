@@ -9264,7 +9264,10 @@ class OperatorWorkspaceApp(App[None]):
                 lines.append(f"  … {len(surface.edges) - 8} more relationships")
             lines.append(
                 self._tr(
-                    "Scope and prerequisites are not evaluated here; review candidates in Core Planner."
+                    (
+                        "Scope and prerequisites are not evaluated here; "
+                        "review candidates in Core Planner."
+                    )
                 )
             )
             panel.update("\\n".join(lines))
