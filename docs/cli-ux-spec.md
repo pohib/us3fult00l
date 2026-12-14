@@ -18,7 +18,10 @@ Neither surface is allowed to be a second-class implementation. Interactive acti
 
 ## Launch and navigation
 
-- A bare `aptt` launch in an interactive terminal opens the operator workspace; it must never start the HTTP API implicitly.
+- A bare `aptt` launch in an interactive terminal asks the operator to choose the Textual Operator Workspace (TUI) or the persistent CLI Shell; it must never start the HTTP API implicitly.
+- `aptt tui` and `aptt shell` enter those interfaces directly. The CLI Shell delegates to the same argparse parser and command dispatcher as one-shot CLI commands; it must not maintain a second command implementation.
+- The CLI Shell provides nested command completion, inline validity/option highlighting, persistent history, and a host-mediated `update` command that invokes `scripts/update.sh` and returns to the shell after the update.
+- The full animated banner appears only for `aptt info` and CLI Shell startup. TUI startup uses a distinct Operator Workspace banner; help/version output stays free of animation.
 - `aptt --help`, `aptt <command> --help`, and every explicit command remain non-interactive and safe for scripting.
 - In a non-TTY environment, bare `aptt` prints concise help and exits successfully; it must not block waiting for input.
 - The workspace has persistent navigation for Dashboard, Projects, Engagements, Scope, Assets, Evidence, Findings, Core Planner, Tasks, Tools, Reports, Timeline, and Settings/Diagnostics as those capabilities become available.
