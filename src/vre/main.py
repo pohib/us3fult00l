@@ -1843,6 +1843,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                     current_captured_at=current_captured_at,
                 )
                 output = dict(result)
+                output["analysis"] = result
                 if args.engagement_id:
                     persisted = save_kubernetes_assessment_analysis(
                         args.engagement_id,

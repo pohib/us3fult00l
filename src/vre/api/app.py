@@ -662,6 +662,7 @@ def analyze_engagement_kubernetes_endpoint(
                 key: value for key, value in persisted.items()
                 if key != "analysis"
             },
+            "analysis": result,
             **result,
         }
     except ScanParseError as exc:

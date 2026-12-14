@@ -421,7 +421,7 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
                 missing = [
                     "an independently observed authorization decision for the ServiceAccount",
                     "evidence that the workload's runtime identity and credentials are available",
-                    "the effective permissions after admission and authorization policy",
+                    "effective authorization and permissions after admission and authorization policy",
                 ]
                 target = f"{workload_kind}:{workload_name}"
                 evidence_refs = {
