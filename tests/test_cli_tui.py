@@ -4572,7 +4572,7 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
             await pilot.click("#nav-assets")
             await pilot.pause()
             assert app.query_one("#asset-classification-details", Static).has_class("hidden")
-            await pilot.click("#access-context-new")
+            app.query_one("#access-context-new", Button).scroll_visible()\n            await pilot.pause()\n            await pilot.click("#access-context-new")
             await pilot.pause()
             app.query_one("#access-context-principal", Input).value = "DOMAIN\\analyst"
             app.query_one("#access-context-source", Input).value = "winrm_observation"
