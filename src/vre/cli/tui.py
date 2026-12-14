@@ -591,7 +591,7 @@ _RU = {
     "Task target": "Цель задачи", "Created by": "Кем создано",
     "Task priority": "Приоритет задачи",
     "Low priority": "Низкий", "Normal priority": "Обычный",
-    "Critical priority": "Критический",
+    "High priority": "Высокий", "Critical priority": "Критический",
     "Approval required": "Требуется подтверждение",
     "No additional approval": "Без дополнительного подтверждения",
     "Third-party unknown": "Сторонняя цель: неизвестно",
