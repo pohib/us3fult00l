@@ -10,6 +10,7 @@ from datetime import datetime
 from vre.input.kubernetes import (
     KubernetesAuditEvent,
     KubernetesInventory,
+    analyze_kubernetes_controller_ownership,
     correlate_kubernetes_audit_events,
     correlate_kubernetes_workload_changes,
     diff_kubernetes_workload_templates,
@@ -23,7 +24,7 @@ from vre.input.kubernetes_rbac import (
     summarize_kubernetes_privilege_analysis,
 )
 
-KUBERNETES_ANALYZER_VERSION = "1.0"
+KUBERNETES_ANALYZER_VERSION = "1.1"
 
 
 def _inventory_summary(inventory: KubernetesInventory) -> dict[str, object]:
@@ -354,6 +355,14 @@ def analyze_kubernetes_assessment(
     service_account_analysis = correlate_kubernetes_workload_service_accounts(
         previous_inventory, current_inventory, rbac_delta
     )
+    controller_ownership_analysis = {
+        "previous": analyze_kubernetes_controller_ownership(
+            previous_inventory, current_inventory
+        ),
+        "current": analyze_kubernetes_controller_ownership(
+            current_inventory, previous_inventory
+        ),
+    }
 
     result = {
         "analysis_type": "kubernetes_inventory_rbac_temporal",
@@ -389,6 +398,7 @@ def analyze_kubernetes_assessment(
             "correlation_count": len(runtime_correlations),
             "correlations": [asdict(item) for item in runtime_correlations],
         },
+        "controller_ownership_analysis": controller_ownership_analysis,
         "controller_analysis": {
             "chain_count": len(controller_chains),
             "chains": [asdict(item) for item in controller_chains],

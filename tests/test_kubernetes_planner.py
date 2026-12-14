@@ -125,6 +125,7 @@ def test_kubernetes_planner_turns_only_potential_paths_into_evidence_gaps() -> N
     assert set(coverage["assessed_domains"]) == {
         "kubernetes_rbac",
         "kubernetes_controller_runtime",
+        "kubernetes_controller_ownership",
     }
     assert "kubernetes_rbac" in coverage["domains_with_gaps"]
     assert "exhaustive" in coverage["interpretation"]
@@ -232,3 +233,40 @@ def test_kubernetes_planner_does_not_claim_coverage_from_empty_evidence() -> Non
         and item["evidence_record_count"] == 0
         for item in result["coverage"]["dimensions"]
     )
+
+
+def test_kubernetes_planner_creates_non_executable_gap_for_ambiguous_controller_ownership():
+    analysis = _analysis()
+    analysis["controller_ownership_analysis"] = {
+        "current": {
+            "object_count": 1,
+            "controller_reference_count": 2,
+            "items": [{
+                "child_uid": "pod-ambiguous",
+                "child_kind": "Pod",
+                "child_name": "api",
+                "namespace": "production",
+                "status": "ambiguous_controller_references",
+                "controller_owner_uid": None,
+            }],
+        },
+    }
+
+    result = build_kubernetes_follow_up_plan(analysis)
+
+    ownership_gap = next(
+        item for item in result["evidence_gaps"]
+        if item["gap_type"] == "kubernetes_controller_ownership_resolution"
+    )
+    recommendation = next(
+        item for item in result["recommendations"]
+        if item["evidence_gap_id"] == ownership_gap["gap_id"]
+    )
+    assert result["ownership_gap_count"] == 1
+    assert ownership_gap["domain"] == "kubernetes_controller_ownership"
+    assert ownership_gap["status"] == "unresolved"
+    assert "one authoritative ownerReference" in ownership_gap["missing_evidence"][0]
+    assert recommendation["tool_executable"] is False
+    assert recommendation["command"].startswith("No command generated")
+    assert result["findings_created"] is False
+    assert result["attack_graph_edges_created"] is False

@@ -152,6 +152,107 @@ def resolve_kubernetes_controller_owner_chains(
     return chains
 
 
+
+def analyze_kubernetes_controller_ownership(
+    inventory: KubernetesInventory,
+    fallback: KubernetesInventory | None = None,
+) -> dict[str, object]:
+    """Explain which ownerReferences resolve and why ambiguous links are withheld."""
+    chains = resolve_kubernetes_controller_owner_chains(inventory, fallback)
+    objects_by_uid: dict[str, KubernetesInventoryItem] = {}
+    duplicate_uids: set[str] = set()
+    for item in inventory.objects:
+        if item.uid in objects_by_uid:
+            duplicate_uids.add(item.uid)
+        else:
+            objects_by_uid[item.uid] = item
+    for uid in duplicate_uids:
+        objects_by_uid.pop(uid, None)
+    if fallback is not None:
+        for item in fallback.objects:
+            if item.uid not in objects_by_uid and item.uid not in duplicate_uids:
+                objects_by_uid[item.uid] = item
+
+    rows: list[dict[str, object]] = []
+    counts: dict[str, int] = {}
+    for child in inventory.objects:
+        references = child.owner_references
+        if not references:
+            continue
+        controllers = [
+            reference for reference in references
+            if reference.get("controller") == "true"
+        ]
+        owner = None
+        if not controllers:
+            status = "non_controller_references_only"
+        elif len(controllers) > 1:
+            status = "ambiguous_controller_references"
+        else:
+            reference = controllers[0]
+            owner_uid = reference.get("uid", "")
+            owner = objects_by_uid.get(owner_uid)
+            if owner is None:
+                status = (
+                    "ambiguous_owner_uid" if owner_uid in duplicate_uids
+                    else "owner_not_found"
+                )
+            elif (
+                owner.kind != reference.get("kind")
+                or owner.name != reference.get("name")
+                or owner.namespace != child.namespace
+            ):
+                status = "owner_identity_mismatch"
+            elif child.uid not in chains:
+                status = "controller_chain_invalid"
+            else:
+                status = "resolved"
+        counts[status] = counts.get(status, 0) + 1
+        rows.append({
+            "child_uid": child.uid,
+            "child_kind": child.kind,
+            "child_name": child.name,
+            "namespace": child.namespace,
+            "status": status,
+            "owner_reference_count": len(references),
+            "controller_reference_count": len(controllers),
+            "controller_owner_uid": owner.uid if owner is not None else None,
+            "controller_owner_kind": owner.kind if owner is not None else None,
+            "controller_owner_name": owner.name if owner is not None else None,
+        })
+
+    unresolved_statuses = {
+        "ambiguous_controller_references",
+        "ambiguous_owner_uid",
+        "owner_not_found",
+        "owner_identity_mismatch",
+        "controller_chain_invalid",
+    }
+    return {
+        "object_count": len(rows),
+        "owner_reference_count": sum(len(item.owner_references) for item in inventory.objects),
+        "controller_reference_count": sum(
+            sum(reference.get("controller") == "true" for reference in item.owner_references)
+            for item in inventory.objects
+        ),
+        "resolved_controller_count": counts.get("resolved", 0),
+        "ambiguous_controller_count": sum(
+            counts.get(status, 0)
+            for status in ("ambiguous_controller_references", "ambiguous_owner_uid")
+        ),
+        "unresolved_controller_count": sum(
+            counts.get(status, 0) for status in unresolved_statuses
+        ),
+        "non_controller_only_count": counts.get("non_controller_references_only", 0),
+        "counts_by_status": dict(sorted(counts.items())),
+        "items": rows,
+        "interpretation": (
+            "Only a single controller=true ownerReference whose UID, kind, name and "
+            "namespace match an imported object is resolved. Non-controller references "
+            "are informational; ambiguous or incomplete controller links are withheld."
+        ),
+    }
+
 def resolve_kubernetes_pod_controller_chains(
     inventory: KubernetesInventory,
     fallback: KubernetesInventory | None = None,

@@ -169,6 +169,101 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
             ),
         })
 
+    # Ownership resolution is separate from temporal audit correlation. Missing or
+    # ambiguous controller references are explicit evidence gaps, never graph edges.
+    ownership = (analysis.get("controller_ownership_analysis") or {}).get("current") or {}
+    ownership_gaps = 0
+    missing_by_status = {
+        "ambiguous_controller_references": (
+            "one authoritative ownerReference with controller=true"
+        ),
+        "ambiguous_owner_uid": "a unique owner object UID in the selected cluster",
+        "owner_not_found": "the referenced owner object with matching UID",
+        "owner_identity_mismatch": "an owner object matching the referenced UID, kind, name and namespace",
+        "controller_chain_invalid": "a complete acyclic controller chain within the depth limit",
+    }
+    for item in ownership.get("items", []):
+        if not isinstance(item, dict):
+            continue
+        status = item.get("status")
+        missing_item = missing_by_status.get(status)
+        if missing_item is None:
+            continue
+        child_uid = str(item.get("child_uid") or "")
+        child_kind = str(item.get("child_kind") or "KubernetesObject")
+        child_name = str(item.get("child_name") or child_uid or "unknown")
+        gap_id = _stable_id(
+            f"{cluster_id}|controller-owner|{child_uid}|{status}"
+        )
+        missing = [missing_item]
+        owner_uid = item.get("controller_owner_uid")
+        subject_refs = [child_uid] if child_uid else []
+        if owner_uid:
+            subject_refs.append(str(owner_uid))
+        evidence_refs = {
+            "child_uid": child_uid,
+            "controller_owner_uid": owner_uid,
+            "controller_owner_kind": item.get("controller_owner_kind"),
+            "controller_owner_name": item.get("controller_owner_name"),
+            "resolution_status": status,
+        }
+        gaps.append({
+            "gap_id": gap_id,
+            "cluster_id": cluster_id,
+            "gap_type": "kubernetes_controller_ownership_resolution",
+            "domain": "kubernetes_controller_ownership",
+            "source_type": "kubernetes_assessment",
+            "source_ref": f"kubernetes://{cluster_id}/assessment",
+            "subject_refs": subject_refs,
+            "path_kind": "controller_owner_reference",
+            "actor": None,
+            "target": f"{child_kind}:{child_name}",
+            "target_namespace": item.get("namespace"),
+            "status": "unresolved",
+            "missing_evidence": missing,
+            "conditions": [
+                "Controller ownership is resolved only from one exact controller=true ownerReference.",
+            ],
+            "evidence_refs": evidence_refs,
+            "confirmation_status": "not_confirmed",
+        })
+        recommendations.append({
+            "recommendation_id": gap_id,
+            "evidence_gap_id": gap_id,
+            "source_domain": "kubernetes_controller_ownership",
+            "source_ref": f"kubernetes://{cluster_id}/assessment",
+            "reason": (
+                f"The controller relationship for {child_kind}/{child_name} is {status}; "
+                "the assessment withheld the relationship instead of inferring ownership."
+            ),
+            "target": f"kubernetes://{cluster_id}/{child_kind}:{child_name}",
+            "missing_data": missing,
+            "objective": "Resolve Kubernetes controller ownership evidence",
+            "tool": "kubernetes-evidence-review",
+            "command": (
+                "No command generated. Collect the missing owner object and exact "
+                "controller-reference evidence through the approved read-only workflow."
+            ),
+            "tool_executable": False,
+            "tool_selection_reason": "This is an evidence review, not an executable adapter.",
+            "tool_constraints": [
+                "Do not infer ownership from labels or matching names.",
+                "Do not promote ambiguous owner references to Attack Graph edges.",
+                "Do not treat controller ownership as proof of causation or compromise.",
+            ],
+            "expected_evidence": (
+                "A unique owner object with matching UID, kind, name and namespace, "
+                "plus an acyclic controller chain."
+            ),
+            "priority": "medium",
+            "status": "suggested",
+            "next_action": (
+                "Collect the missing owner object/reference evidence and rerun the "
+                "assessment; retain the unresolved relationship as a gap."
+            ),
+        })
+        ownership_gaps += 1
+
     # Temporal evidence is planned as a separate gap class. It must not be
     # conflated with static RBAC capability or used to infer causation.
     temporal_gaps = 0
@@ -284,6 +379,7 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
     coverage_dimensions = []
     for domain, evidence_count in (
         ("kubernetes_rbac", raw_rbac_path_count),
+        ("kubernetes_controller_ownership", int(ownership.get("controller_reference_count", 0))),
         ("kubernetes_controller_runtime", controller_chain_count),
     ):
         gap_count = sum(item["domain"] == domain for item in canonical_gaps)
@@ -323,11 +419,12 @@ def build_kubernetes_follow_up_plan(analysis: dict[str, Any]) -> dict[str, Any]:
     )
     return {
         "planner": "deterministic_kubernetes_follow_up",
-        "planner_version": "1.0",
+        "planner_version": "1.1",
         "cluster_id": cluster_id,
         "gap_count": len(gaps),
         "recommendation_count": len(recommendations),
         "temporal_gap_count": temporal_gaps,
+        "ownership_gap_count": ownership_gaps,
         "truncated_gap_count": truncated,
         "evidence_gaps": canonical_gaps,
         "coverage": coverage.model_dump(mode="json"),

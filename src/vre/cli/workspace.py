@@ -1162,6 +1162,13 @@ def run_interactive_workspace(
                         f"{analysis['runtime_analysis']['correlation_count']} · "
                         f"controller chains: {analysis['controller_analysis']['chain_count']}"
                     )
+                    ownership = analysis["controller_ownership_analysis"]["current"]
+                    write(
+                        "Controller ownership: "
+                        f"resolved {ownership['resolved_controller_count']} · "
+                        f"ambiguous {ownership['ambiguous_controller_count']} · "
+                        f"unresolved {ownership['unresolved_controller_count']}"
+                    )
                     for source_label, raw in (
                         ("Previous snapshot", previous_raw),
                         ("Current snapshot", current_raw),

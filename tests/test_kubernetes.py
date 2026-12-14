@@ -3120,3 +3120,69 @@ def test_kubernetes_controller_chain_uses_fallback_snapshot_for_omitted_ancestor
     assert [item.kind for item in chains["00000000-0000-0000-0000-000000009123"]] == [
         "ReplicaSet", "Deployment",
     ]
+
+
+def test_kubernetes_controller_ownership_analysis_explains_ambiguous_and_missing_links():
+    from vre.input.kubernetes import analyze_kubernetes_controller_ownership
+
+    objects = [
+        {"kind": "DaemonSet", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009131",
+            "name": "agent-a", "namespace": "system",
+        }},
+        {"kind": "DaemonSet", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009132",
+            "name": "agent-b", "namespace": "system",
+        }},
+        {"kind": "Pod", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009133",
+            "name": "resolved", "namespace": "system",
+            "ownerReferences": [{
+                "uid": "00000000-0000-0000-0000-000000009131",
+                "kind": "DaemonSet", "name": "agent-a", "controller": True,
+            }],
+        }},
+        {"kind": "Pod", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009134",
+            "name": "ambiguous", "namespace": "system",
+            "ownerReferences": [
+                {"uid": "00000000-0000-0000-0000-000000009131",
+                 "kind": "DaemonSet", "name": "agent-a", "controller": True},
+                {"uid": "00000000-0000-0000-0000-000000009132",
+                 "kind": "DaemonSet", "name": "agent-b", "controller": True},
+            ],
+        }},
+        {"kind": "Pod", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009135",
+            "name": "missing", "namespace": "system",
+            "ownerReferences": [{
+                "uid": "00000000-0000-0000-0000-000000009136",
+                "kind": "DaemonSet", "name": "missing", "controller": True,
+            }],
+        }},
+        {"kind": "Pod", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009137",
+            "name": "informational", "namespace": "system",
+            "ownerReferences": [{
+                "uid": "00000000-0000-0000-0000-000000009131",
+                "kind": "DaemonSet", "name": "agent-a", "controller": False,
+            }],
+        }},
+    ]
+    inventory = parse_kubernetes_inventory_json(
+        json.dumps(objects), cluster_id="ownership-analysis"
+    )
+
+    result = analyze_kubernetes_controller_ownership(inventory)
+
+    assert result["resolved_controller_count"] == 1
+    assert result["ambiguous_controller_count"] == 1
+    assert result["unresolved_controller_count"] == 2
+    assert result["non_controller_only_count"] == 1
+    statuses = {item["child_name"]: item["status"] for item in result["items"]}
+    assert statuses == {
+        "resolved": "resolved",
+        "ambiguous": "ambiguous_controller_references",
+        "missing": "owner_not_found",
+        "informational": "non_controller_references_only",
+    }

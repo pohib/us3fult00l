@@ -63,6 +63,9 @@ Map Services, Ingress/Gateway, NetworkPolicies, CNI enforcement, DNS, egress, an
 7. Correlate findings with audit logs, cloud IAM, node/runtime posture, image provenance, and ownership.
 8. Validate hypotheses with read-only or explicitly bounded tests. Do not create privileged pods, alter RBAC, or access secrets merely to prove a finding unless the separate action policy permits that exact operation.
 
+## Controller ownership and workload correlation
+Kubernetes ownerReferences are resolved by immutable UID together with exact kind, name, and namespace. Only one reference marked `controller: true` is treated as controller ownership; non-controller references remain informational. Multiple controller references, missing owners, identity mismatches, cycles, and over-depth chains are reported as unresolved evidence gaps rather than inferred workload links. DaemonSet, StatefulSet, Deployment/ReplicaSet, Job, and CronJob chains must preserve their intermediate controller objects. A Pod's owner chain does not prove that a controller caused a change, that a Pod is reachable, or that its ServiceAccount token was available.
+
 ## Evidence and interpretation
 Preserve sanitized YAML/JSON, resource UIDs, namespaces, labels, image digests, role/binding paths, policy versions, timestamps, audit event IDs, and collection principal. Redact tokens, kubeconfig credentials, secret data, private keys, and sensitive environment values. Report configuration evidence separately from runtime-confirmed reachability or privilege transition.
 

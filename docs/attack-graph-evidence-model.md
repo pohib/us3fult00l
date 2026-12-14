@@ -31,7 +31,7 @@ An asset relationship remains a statement about two assets, not an assertion tha
 
 A relationship can be hypothesized (inferred from indirect or incomplete evidence), observed (directly present in source data, without proving reachability), validated (a bounded check demonstrated the specific transition), contradicted (a check disproved the transition), or inconclusive (the check did not establish either outcome).
 
-DNS resolution, CNAME, MX, NS, SRV, and inventory-derived relationships are observations. They do not prove network reachability, service exposure, vulnerability, exploitability, or impact.
+DNS resolution, CNAME, MX, NS, SRV, and inventory-derived relationships are observations. They do not prove network reachability, service exposure, vulnerability, exploitability, or impact. Kubernetes controller edges are persisted only when exactly one `controller=true` ownerReference resolves by UID, kind, name, and namespace. Non-controller references remain informational; ambiguous, missing, mismatched, cyclic, or over-depth chains are withheld and surfaced as evidence gaps. These edges remain observed, not validated or confirmed attack paths.
 
 ## Persistence implementation
 
