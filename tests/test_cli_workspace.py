@@ -2772,3 +2772,44 @@ def test_workspace_discovers_from_entry_point_and_saves_advisory_core_plan() -> 
     assert any("Discovery candidates:" in line for line in output)
     assert any("Saved Discovery plan:" in line for line in output)
     assert any("no Task is created" in line for line in output)
+
+
+def test_workspace_classifies_asset_observations_without_mutating_inventory() -> None:
+    from vre.storage import add_asset_observation, list_asset_observations, list_assets
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    asset, observation = add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.44",
+        source="nmap_xml",
+        source_ref="report:classification-test",
+        confidence="high",
+        details={
+            "host": {"os_matches": ["Linux 6.1"]},
+            "services": [{
+                "service": "http",
+                "product": "nginx",
+                "version": "1.24",
+                "port": 443,
+                "protocol": "tcp",
+            }],
+        },
+    )
+    output: list[str] = []
+    answers = iter(["5", "16", "1", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    result_lines = "\n".join(output)
+    assert "Classification: classified" in result_lines
+    assert "platform: linux" in result_lines
+    assert "technology: nginx" in result_lines
+    assert "report:classification-test" in result_lines
+    assert "read-only projection" in result_lines
+    assert [item.observation_id for item in list_asset_observations(
+        asset.asset_id, engagement.engagement_id
+    )] == [observation.observation_id]
+    assert list_assets(engagement.engagement_id)[0]["observation_count"] == 1
