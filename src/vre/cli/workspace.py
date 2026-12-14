@@ -1132,9 +1132,35 @@ def run_interactive_workspace(
                             f"    {edge.source} · {edge.source_ref} · "
                             f"confidence={edge.confidence}"
                         )
+                    from vre.core.surface_workflows import build_surface_workflow_registry
+
+                    workflows = build_surface_workflow_registry(
+                        surface=surface,
+                        assessment_profile=str(
+                            getattr(active_engagement, "assessment_profile", "black_box")
+                            or "black_box"
+                        ),
+                    )
+                    write(
+                        f"Domain workflow candidates: {workflows.candidate_count} · "
+                        f"profile-incompatible: {workflows.profile_incompatible_count}"
+                    )
+                    for group in workflows.groups:
+                        write(f"  {group.domain} / {group.phase}")
+                        for candidate in group.candidates:
+                            write(
+                                f"    {candidate.status} · {candidate.title} · "
+                                f"{candidate.asset_type}:{candidate.asset_id[:8]}"
+                            )
+                    if workflows.unsupported_asset_ids:
+                        write(
+                            "No declared entry-point workflow for: "
+                            + ", ".join(item[:8] for item in workflows.unsupported_asset_ids)
+                        )
                     write(
                         "Read-only projection over existing assets and relationships. "
-                        "Hypotheses remain separate; no Tasks or tools are started."
+                        "Scope and prerequisites are not evaluated here; review candidates "
+                        "in Core Planner. No Tasks or tools are started."
                     )
                     read("Press Enter to return to Assets: ")
                     continue

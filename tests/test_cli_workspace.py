@@ -2813,3 +2813,31 @@ def test_workspace_classifies_asset_observations_without_mutating_inventory() ->
         asset.asset_id, engagement.engagement_id
     )] == [observation.observation_id]
     assert list_assets(engagement.engagement_id)[0]["observation_count"] == 1
+
+
+def test_workspace_attack_surface_map_shows_evidence_and_domain_workflows() -> None:
+    from vre.storage import add_asset_observation, list_tasks
+
+    engagement = _workspace_with_active_engagement(scope_mode="unscoped")
+    add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.77",
+        source="nmap_xml",
+        source_ref="report:surface-map",
+        confidence="high",
+        details={"services": [{"service": "https", "port": 443, "protocol": "tcp"}]},
+    )
+    output: list[str] = []
+    answers = iter(["5", "17", "", "0", "0"])
+    run_interactive_workspace(
+        input_fn=lambda _prompt: next(answers),
+        output_fn=output.append,
+    )
+
+    rendered = "\n".join(output)
+    assert "Attack Surface Map: 1 assets" in rendered
+    assert "network: 1 assets" in rendered
+    assert "Domain workflow candidates:" in rendered
+    assert "Core Planner" in rendered
+    assert list_tasks(engagement.engagement_id) == []

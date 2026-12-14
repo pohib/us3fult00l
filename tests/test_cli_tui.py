@@ -4930,5 +4930,7 @@ def test_tui_asset_selection_renders_evidence_classification_and_conflicts() -> 
             assert "platform: linux" in rendered
             assert "technology: nginx" in rendered
             assert "report:tui-classification" in rendered
+            assert "Domain workflow candidates" in surface_summary
+            assert "Scope and prerequisites are not evaluated here" in surface_summary
 
     asyncio.run(scenario())

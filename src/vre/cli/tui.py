@@ -2347,6 +2347,12 @@ class OperatorWorkspaceApp(App[None]):
     "Read-only projection over engagement assets and evidence.": (
         "Проекция активов и доказательств кампании только для чтения."
     ),
+    "Domain workflow candidates": "Кандидаты доменных процессов",
+    "profile-incompatible": "несовместимы с профилем",
+    "No declared entry-point workflow for:": "Нет объявленного процесса для точек входа:",
+    "Scope and prerequisites are not evaluated here; review candidates in Core Planner.": (
+        "Scope и предпосылки здесь не оцениваются; проверьте кандидатов в Core Planner."
+    ),
             "Container & Kubernetes": "Контейнеры и Kubernetes",
             "Core Planner": "Планировщик",
             "Tasks": "Задачи",
@@ -9221,6 +9227,34 @@ class OperatorWorkspaceApp(App[None]):
                     "  unknown: "
                     + ", ".join(asset_id[:8] for asset_id in surface.unknown_asset_ids)
                 )
+            from vre.core.surface_workflows import build_surface_workflow_registry
+
+            engagement = self.active_engagement
+            workflows = build_surface_workflow_registry(
+                surface=surface,
+                assessment_profile=str(
+                    getattr(engagement, "assessment_profile", "black_box") or "black_box"
+                ),
+            )
+            lines.append(
+                f"{self._tr('Domain workflow candidates')}: "
+                f"{workflows.candidate_count} · "
+                f"{self._tr('profile-incompatible')}: "
+                f"{workflows.profile_incompatible_count}"
+            )
+            for group in workflows.groups:
+                lines.append(f"  {group.domain} / {group.phase}")
+                for candidate in group.candidates[:4]:
+                    lines.append(
+                        f"    {candidate.status} · {candidate.title} · "
+                        f"{candidate.asset_type}:{candidate.asset_id[:8]}"
+                    )
+            if workflows.unsupported_asset_ids:
+                lines.append(
+                    self._tr("No declared entry-point workflow for:")
+                    + " "
+                    + ", ".join(item[:8] for item in workflows.unsupported_asset_ids)
+                )
             for edge in surface.edges[:8]:
                 lines.append(
                     f"  {edge.status.upper()} · {edge.relationship_type} · "
@@ -9228,6 +9262,11 @@ class OperatorWorkspaceApp(App[None]):
                 )
             if len(surface.edges) > 8:
                 lines.append(f"  … {len(surface.edges) - 8} more relationships")
+            lines.append(
+                self._tr(
+                    "Scope and prerequisites are not evaluated here; review candidates in Core Planner."
+                )
+            )
             panel.update("\\n".join(lines))
         except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
             panel.update(f"{self._tr('Attack Surface Map')}: {exc}")
