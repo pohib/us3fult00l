@@ -37,6 +37,23 @@ Neither surface is allowed to be a second-class implementation. Interactive acti
 - Creating an Engagement is a guided setup flow with sensible defaults. Operating Mode, Scope Mode, Assessment Profile, Execution-Impact Profile, Stealth Strategy, and lifecycle entry point remain independent settings.
 - Scope preview explains target/action/time decisions. Unscoped mode is visibly distinguished and is not presented as legal authorization or a bypass of independent controls.
 
+## Independent stage entry without campaign administration
+
+The Stage Hub is a direct working entry point, not a campaign setup wizard. A user must be able to open any of the twelve lifecycle stages and use its supported operations without first creating a Project, Engagement, Campaign, Plan, or Task by hand.
+
+- Opening a stage prepares or reuses the minimal internal assessment context through shared Core/application services. The UI must not expose internal record creation as a prerequisite for routine work.
+- Ask only for operation-specific required inputs. Do not ask the user to configure every possible setting before allowing a stage to open.
+- Apply saved operator preferences and safe defaults for profiles, tools, timeouts, rate/concurrency limits, and output handling. Advanced settings are optional and discoverable from the operation preview.
+- Never inherit another assessment's Scope, authorization context, credentials, approvals, or policy implicitly. If a valid policy/context is needed and unavailable, ask for that specific information and explain why.
+- A stage may be entered even when earlier stages have not been run. Show missing evidence or prerequisites for the selected operation, not a global lifecycle blocker. Allow importing or supplying the missing input directly.
+- A standalone assessment and a campaign use the same Core services, persistence, task lifecycle, evidence records, and provenance. Do not implement standalone work as a separate backend or duplicate existing Planner, Scope, Task Manager, or Evidence abstractions.
+- Campaign creation is optional. It can link existing standalone work and its evidence without copying artifacts or losing provenance. Operators can choose a standard or custom route, skip/repeat/revisit stages, and resume work.
+- The Global Tools Catalog is available from every stage and outside campaigns. Stage classification must not hide a tool from the catalog.
+- Context preparation is not task execution. All normal Scope, impact, operating-mode, approval, credential, and stop-condition checks remain in force before dispatch.
+- The CLI Shell and TUI must provide equivalent access to standalone stages, campaigns, and global tools. The bare-launch selector is a choice of interface, not a choice between different product capabilities.
+
+Acceptance: from an empty workspace, a user can open each stage, prepare any currently supported operation using only its minimum required input, and inspect its preview without manually creating campaign infrastructure. Tests must also prove that standalone evidence can later be linked to a campaign and remains traceable to its original source.
+
 ## Campaign management workspace
 
 - Scope is an engagement-owned, versioned policy, not a free-form target note. The workspace must create immutable policy versions with inclusion/exclusion rules, optional port/protocol constraints, permitted action categories, timezone-aware validity bounds, actor, and change reason. It must show policy history and persisted decisions.
