@@ -1604,7 +1604,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                     )
                 print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
             elif args.operation_action == "plan":
-                engagement_id = engagement_id
+                engagement_id = args.engagement_id
                 if engagement_id is None:
                     from vre.application.context import WorkspaceContextService
 
@@ -1620,7 +1620,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                     raise ValueError(f"Unknown engagement: {engagement_id}")
                 if engagement.status != "active":
                     raise ValueError("Engagement is not active.")
-                entry_point = entry_point or str(engagement.lifecycle_entry_point)
+                entry_point = args.entry_point or str(engagement.lifecycle_entry_point)
                 inputs = json.loads(args.inputs_json)
                 evidence = json.loads(args.evidence_json)
                 evidence_sources = json.loads(args.evidence_sources_json)
