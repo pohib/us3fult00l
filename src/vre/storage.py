@@ -4392,7 +4392,9 @@ def claim_next_task(
         except ValueError as exc:
             # Another worker may win between the candidate lookup and row lock.
             if "Only queued tasks" in str(exc) or "already leased" in str(exc):
-                return None
+                # A concurrent worker may have claimed this candidate. Its
+                # state is no longer queued, so select the next oldest task.
+                continue
             try:
                 transition_task_record(
                     row["task_id"],

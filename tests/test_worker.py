@@ -1300,6 +1300,54 @@ def test_worker_tool_filter_rejects_conflicting_filter_arguments() -> None:
         )
 
 
+def test_worker_retries_queue_selection_after_concurrent_claim(monkeypatch) -> None:
+    project = create_project("Worker concurrent queue claim")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker concurrent queue claim engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+
+    def make_task(key: str, target: str):
+        return create_task(
+            engagement_id=engagement.engagement_id,
+            task_type="network_discovery",
+            target=target,
+            action="active_scanning",
+            tool_id="nmap",
+            idempotency_key=key,
+            created_by="worker-test",
+            input_data={"profile": "quick_tcp"},
+            third_party=False,
+        )
+
+    concurrently_claimed = make_task("worker-race-first", "198.51.100.60")
+    next_candidate = make_task("worker-race-second", "198.51.100.61")
+    from vre.storage import transition_task_record as apply_transition
+
+    def simulate_other_worker_winning(task_id, action, **kwargs):
+        if task_id == concurrently_claimed.task_id and action is TaskAction.DISPATCH:
+            apply_transition(task_id, action, **kwargs)
+            raise ValueError("Only queued tasks can be dispatched.")
+        return apply_transition(task_id, action, **kwargs)
+
+    monkeypatch.setattr(
+        "vre.storage.transition_task_record", simulate_other_worker_winning
+    )
+    claimed = claim_next_task(
+        worker_id="worker-after-concurrent-claim",
+        actor="worker-after-concurrent-claim",
+        tool_ids=("nmap",),
+    )
+
+    assert claimed is not None
+    assert claimed.task_id == next_candidate.task_id
+    assert get_task(concurrently_claimed.task_id).status is TaskStatus.RUNNING
+    assert get_task(next_candidate.task_id).status is TaskStatus.RUNNING
+
+
 def test_worker_skips_oldest_task_blocked_by_dispatch_revalidation(monkeypatch) -> None:
     project = create_project("Worker dispatch revalidation queue")
     engagement = create_engagement(
