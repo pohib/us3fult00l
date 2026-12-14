@@ -4781,3 +4781,19 @@ def test_tui_post_access_candidate_uses_validated_lineage_and_binds_session_to_p
             assert linked_evidence[0]["artifact_sha256"] == "d" * 64
 
     asyncio.run(scenario())
+
+
+def test_tui_renders_branded_project_header() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            report_loader=lambda **_kwargs: [],
+        )
+        async with app.run_test(size=(100, 30)):
+            header = str(app.query_one("#brand-banner", Static).render())
+            assert "A P T T" in header
+            assert "AUTOMATED PENETRATION TESTING TOOLKIT" in header
+            assert "POSTGRESQL" in header
+
+    asyncio.run(scenario())
