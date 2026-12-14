@@ -3079,3 +3079,44 @@ def test_pod_controller_chain_stops_on_ambiguous_controller_references():
     assert resolve_kubernetes_pod_controller_chains(inventory)[
         "00000000-0000-0000-0000-000000009113"
     ] == ()
+
+
+def test_kubernetes_controller_chain_uses_fallback_snapshot_for_omitted_ancestors() -> None:
+    from vre.input.kubernetes import resolve_kubernetes_pod_controller_chains
+
+    previous_objects = [
+        {"kind": "Deployment", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009121",
+            "name": "web", "namespace": "apps",
+        }},
+        {"kind": "ReplicaSet", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009122",
+            "name": "web-rs", "namespace": "apps",
+            "ownerReferences": [{
+                "uid": "00000000-0000-0000-0000-000000009121",
+                "kind": "Deployment", "name": "web", "controller": True,
+            }],
+        }},
+    ]
+    current_objects = [{
+        "kind": "Pod", "metadata": {
+            "uid": "00000000-0000-0000-0000-000000009123",
+            "name": "web-pod", "namespace": "apps",
+            "ownerReferences": [{
+                "uid": "00000000-0000-0000-0000-000000009122",
+                "kind": "ReplicaSet", "name": "web-rs", "controller": True,
+            }],
+        },
+    }]
+    previous = parse_kubernetes_inventory_json(
+        json.dumps(previous_objects), cluster_id="fallback-chain"
+    )
+    current = parse_kubernetes_inventory_json(
+        json.dumps(current_objects), cluster_id="fallback-chain"
+    )
+
+    chains = resolve_kubernetes_pod_controller_chains(current, previous)
+
+    assert [item.kind for item in chains["00000000-0000-0000-0000-000000009123"]] == [
+        "ReplicaSet", "Deployment",
+    ]

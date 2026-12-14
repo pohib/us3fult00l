@@ -88,7 +88,9 @@ def resolve_kubernetes_controller_owner_chains(
     duplicate UIDs, cycles and chains deeper than 16 are not resolved.
     """
     if fallback is not None and fallback.cluster_id != inventory.cluster_id:
-        raise ValueError("Kubernetes controller-chain inventories must belong to the same cluster.")
+        raise ValueError(
+            "Kubernetes controller-chain inventories must belong to the same cluster."
+        )
 
     objects_by_uid: dict[str, KubernetesInventoryItem] = {}
     duplicate_uids: set[str] = set()
@@ -105,9 +107,7 @@ def resolve_kubernetes_controller_owner_chains(
                 objects_by_uid[item.uid] = item
 
     parent_by_child: dict[str, KubernetesInventoryItem] = {}
-    for child in inventory.objects:
-        if child.uid in duplicate_uids:
-            continue
+    for child in objects_by_uid.values():
         controllers = [
             reference for reference in child.owner_references
             if reference.get("controller") == "true"
