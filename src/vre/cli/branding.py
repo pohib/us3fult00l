@@ -45,7 +45,7 @@ def _load_banner_engine() -> ModuleType:
     return module
 
 
-def print_banner(*, stream=None, animated: bool = True, theme: str = "crimson") -> None:
+def print_banner(*, stream=None, animated: bool = True, theme: str = "random") -> None:
     """Print the shared APTT banner, animating only in an interactive terminal."""
     target = stream or sys.stdout
     _load_banner_engine().print_banner(

@@ -4,7 +4,6 @@ import re
 import shutil
 import sys
 import time
-from pathlib import Path
 
 # A с замочной скважиной, P с открытой чашей, T-клинки
 ART = {

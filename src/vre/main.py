@@ -18,7 +18,6 @@ from uuid import uuid4
 import uvicorn
 
 from vre.cli.branding import (
-    PROJECT_DETAILS,
     get_version,
     print_banner,
 )
@@ -1104,7 +1103,6 @@ def run(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.command == "info":
         print_banner()
-        print(PROJECT_DETAILS)
         return
     if args.command is None:
         # The launcher sets this only after verifying host TTYs and allocating

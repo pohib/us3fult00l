@@ -19,14 +19,14 @@ from vre.cli.branding import (
 def test_banner_uses_repository_art_and_current_package_version() -> None:
     rendered = render_banner()
 
-    assert PROJECT_NAME in rendered
+    assert PROJECT_NAME.upper() in rendered
     assert "OFFENSIVE CORE" in rendered
     assert f"v{__version__}" in rendered
     assert "v1.0.0" not in rendered
     assert get_version() == __version__
-    assert "Evidence-driven security assessment" in rendered
+    assert "EVIDENCE-DRIVEN SECURITY ASSESSMENT" in rendered
     assert "CLI + TUI" in rendered
-    assert "PostgreSQL" in rendered
+    assert "POSTGRESQL" in rendered
 
 
 def test_banner_engine_loads_the_user_supplied_asset() -> None:
