@@ -5039,7 +5039,10 @@ def test_tui_nmap_service_version_auto_mode_explains_follow_up_enrichment() -> N
             app.query_one("#tools-nmap-profile", Select).value = "top_tcp"
             app._refresh_nmap_argv_preview()
             rendered = str(app.query_one("#tools-nmap-argv-preview", Static).render())
-            assert "Automatic mode keeps APTT's post-discovery service-version enrichment." in rendered
+            assert (
+                "Automatic mode keeps APTT's post-discovery service-version enrichment."
+                in rendered
+            )
             assert '"-sV"' not in rendered
 
     asyncio.run(scenario())
