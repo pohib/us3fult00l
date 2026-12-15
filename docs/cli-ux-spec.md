@@ -354,3 +354,16 @@ Acceptance tests:
 5. The preview matches the exact argv passed to the process runner.
 6. Saved profiles restore options without requiring repeated flag entry.
 7. CLI Shell, TUI, and one-shot CLI resolve options through the same shared schema and builder.
+
+
+## Tool-option schema implementation progress — 2026-12-15
+
+The shared tool registry now carries typed native-option metadata. The Nmap capability declares documented controls for `-sV`, `-sC`, `-O`, `-p`, `-T0`–`-T5`, and `--script`, including descriptions, defaults, accepted values, conflicts, impact, and privilege metadata. The Nmap adapter accepts explicit service-version, default-script, OS-detection, custom NSE, port, and timing options, rejects invalid boolean values and conflicting script selectors, and avoids duplicate flags already supplied by a profile.
+
+The regular CLI and CLI Shell command grammar expose:
+- `aptt tools options nmap` (or `--json`) to inspect the option schema;
+- `aptt tools preview nmap --target ...` with explicit flags to validate settings and print the exact argv JSON array without executing the tool.
+
+The TUI Tools view now exposes boolean selectors for `-sV`, `-sC`, and `-O`, a live exact-argv preview, and schema-backed option descriptions in the selected-tool details. Custom NSE selectors are passed into the queued Task input. The CLI Shell now also offers a human-readable active Engagement/Project prompt, root-level completion for shell built-ins, and `help <command> <subcommand>` while retaining the regular argparse command surface.
+
+This is an initial shared-schema and Nmap interaction slice, not completion of the full requirement. Remaining work includes persisted per-tool profiles, a generic option editor for every executable adapter, full value editors for all Nmap options in both interfaces, and end-to-end CLI Shell/TUI parity tests for profile resolution and execution. Do not treat the tool-option milestone as accepted until those criteria pass CI and manual Windows/Kali terminal qualification.
