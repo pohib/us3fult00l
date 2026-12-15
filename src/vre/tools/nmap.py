@@ -176,6 +176,8 @@ class NmapAdapter:
         )
         retries = options.get("retries")
         if retries is not None:
+            if type(retries) is int:
+                retries = str(retries)
             if (
                 not isinstance(retries, str)
                 or not retries.isascii()
