@@ -1247,6 +1247,25 @@ _RU = {
     ),
     "Task ID (required for validation)": "ID задачи (обязателен для подтверждения)",
 }
+_STAGE_PHASES = {
+    "lateral_movement_pivot_research": "lateral_movement_research",
+}
+
+
+def _stage_operation_records(
+    stage: dict[str, Any],
+    operations: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return every registered Core operation belonging to a Stage Hub stage."""
+    phase = _STAGE_PHASES.get(str(stage["stage_id"]), str(stage["stage_id"]))
+    configured_ids = set(map(str, stage.get("operations", ())))
+    return [
+        item for item in operations
+        if str(item.get("phase", "")) == phase
+        or str(item.get("operation_id", "")) in configured_ids
+    ]
+
+
 _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
     {
         "stage_id": "engagement_setup",
@@ -4562,18 +4581,15 @@ class OperatorWorkspaceApp(App[None]):
         table.add_columns(
             self._tr("Stage"), self._tr("Status"), self._tr("Available operations")
         )
-        operations = {str(item["operation_id"]): item for item in self.operation_loader()}
+        registered_operations = self.operation_loader()
         for index, stage in enumerate(_ASSESSMENT_STAGES, start=1):
-            available = [
-                operations[operation_id]["title"]
-                for operation_id in stage["operations"]
-                if operation_id in operations
-            ]
+            available = _stage_operation_records(stage, registered_operations)
             table.add_row(
                 f"{index:02d} · {self._tr(stage['title'])}",
                 self._tr(stage["status"]),
-                ", ".join(self._tr(str(title)) for title in available)
-                if available else "—",
+                ", ".join(
+                    self._tr(str(item["title"])) for item in available
+                ) if available else "—",
                 key=stage["stage_id"],
             )
         if not any(item["stage_id"] == self.selected_assessment_stage_id
@@ -4597,14 +4613,7 @@ class OperatorWorkspaceApp(App[None]):
             item for item in _ASSESSMENT_STAGES
             if item["stage_id"] == self.selected_assessment_stage_id
         )
-        operation_index = {
-            str(item["operation_id"]): item for item in self.operation_loader()
-        }
-        available = [
-            operation_index[operation_id]
-            for operation_id in stage["operations"]
-            if operation_id in operation_index
-        ]
+        available = _stage_operation_records(stage, self.operation_loader())
         detail = (
             f"{self._tr(stage['title'])}\n"
             f"{self._tr(stage['summary'])}\n\n"

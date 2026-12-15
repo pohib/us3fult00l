@@ -3889,6 +3889,20 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context() -> None
 
             app._select_assessment_stage("external_reconnaissance")
             assert not app.query_one("#stage-open-planner", Button).disabled
+            from vre.cli.tui import _ASSESSMENT_STAGES, _stage_operation_records
+
+            stage = next(
+                item for item in _ASSESSMENT_STAGES
+                if item["stage_id"] == "external_reconnaissance"
+            )
+            dynamic_operation = {
+                "operation_id": "test.new_external_operation",
+                "phase": "external_reconnaissance",
+                "title": "New external operation",
+            }
+            assert dynamic_operation in _stage_operation_records(
+                stage, [dynamic_operation]
+            )
             stage_detail = str(app.query_one("#stage-details", Static).render())
             assert "network.service_inventory" in stage_detail
             assert "network_target" in stage_detail
