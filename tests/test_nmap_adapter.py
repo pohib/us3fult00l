@@ -333,3 +333,55 @@ def test_nmap_adapter_service_detection_accepts_cidr_targets() -> None:
         ports=(443,),
     )
     assert command.args[-1] == "192.0.2.0/24"
+
+
+def test_nmap_adapter_supports_explicit_native_flags_without_duplicates() -> None:
+    command = NmapAdapter().build_command(
+        target="192.0.2.10",
+        options={
+            "profile": "top_tcp",
+            "service_version": True,
+            "default_scripts": True,
+            "os_detection": True,
+            "timing": "T4",
+            "ports": "22,80,443",
+        },
+    )
+
+    assert command.args.count("-sV") == 1
+    assert command.args.count("-sC") == 1
+    assert command.args.count("-O") == 1
+    assert command.args.count("-T4") == 1
+    assert command.args.count("-p") == 1
+    assert command.args[command.args.index("-p") + 1] == "22,80,443"
+
+
+def test_nmap_adapter_accepts_custom_nse_scripts_outside_nse_profile() -> None:
+    command = NmapAdapter().build_command(
+        target="192.0.2.10",
+        options={"profile": "top_tcp", "scripts": "http-title,safe"},
+    )
+
+    assert command.args.count("--script") == 1
+    assert command.args[command.args.index("--script") + 1] == "http-title,safe"
+
+
+def test_nmap_adapter_rejects_conflicting_default_and_custom_scripts() -> None:
+    with pytest.raises(ValueError, match="-sC conflicts"):
+        NmapAdapter().build_command(
+            target="192.0.2.10",
+            options={
+                "profile": "top_tcp",
+                "default_scripts": True,
+                "scripts": "http-title",
+            },
+        )
+
+
+@pytest.mark.parametrize("key", ["service_version", "default_scripts", "os_detection"])
+def test_nmap_adapter_rejects_non_boolean_native_flags(key: str) -> None:
+    with pytest.raises(ValueError, match=key):
+        NmapAdapter().build_command(
+            target="192.0.2.10",
+            options={"profile": "top_tcp", key: "yes"},
+        )
