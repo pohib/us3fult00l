@@ -5094,6 +5094,7 @@ def test_dashboard_guided_campaign_flow_creates_project_and_engagement() -> None
             project_creator=create_project,
             engagement_loader=lambda _project_id: engagements,
             engagement_creator=create_engagement,
+            stealth_history_loader=lambda _engagement_id: [],
         )
         async with app.run_test(size=(120, 50)) as pilot:
             await pilot.click("#dashboard-campaign-start")
