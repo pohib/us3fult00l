@@ -2755,9 +2755,11 @@ def test_textual_nmap_task_is_created_without_extra_confirmation_and_uses_scope_
             app.query_one("#tools-nmap-scripts", Input).value = "http-title,safe"
             app.query_one("#tools-nmap-ports", Input).value = "22,80,443"
             app.query_one("#tools-actor", Input).value = "operator"
-            prepare_button.scroll_visible(animate=False)
+            app.query_one("#main").scroll_to_widget(
+                prepare_button, animate=False
+            )
             await pilot.pause()
-            await pilot.click(prepare_button)
+            await pilot.click("#tools-nmap-prepare")
             await pilot.pause()
             assert len(created) == 1
             assert created[0]["action"] is ScopeAction.ACTIVE_SCANNING
