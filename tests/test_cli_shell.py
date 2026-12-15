@@ -118,3 +118,10 @@ def test_cli_tool_options_and_preview_are_available_from_shell_grammar(capsys) -
     assert argv.count("-O") == 1
     assert argv[argv.index("-p") + 1] == "22,80,443"
     assert "-T4" in argv
+
+    run([
+        "tools", "preview", "nmap", "--target", "192.0.2.10",
+        "--profile", "top_udp", "--no-service-version",
+    ])
+    overridden_argv = json.loads(capsys.readouterr().out)
+    assert "-sV" not in overridden_argv
