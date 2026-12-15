@@ -90,7 +90,21 @@ class ToolOptionProfileStore:
                 valid = isinstance(value, str)
                 if valid and option.pattern is not None:
                     valid = re.fullmatch(option.pattern, value) is not None
+            if not valid and option.value_type == "integer" and isinstance(value, str):
+                # CLI input is textual; normalize bounded integer values before
+                # validating and persisting the schema-backed profile.
+                if value.isascii() and value.isdecimal():
+                    value = int(value)
+                    valid = (
+                        (option.minimum is None or value >= option.minimum)
+                        and (option.maximum is None or value <= option.maximum)
+                    )
             if not valid:
+                if capability.tool_id == "nmap" and key == "scripts":
+                    raise ValueError(
+                        "NSE scripts must be comma-separated Nmap categories "
+                        "or script names."
+                    )
                 expected = option.value_type
                 if option.choices:
                     expected += f" ({', '.join(option.choices)})"
@@ -109,6 +123,12 @@ class ToolOptionProfileStore:
                 continue
             for conflict in option.conflicts:
                 if validated.get(conflict):
+                    if capability.tool_id == "nmap" and {
+                        key, conflict
+                    } == {"default_scripts", "scripts"}:
+                        raise ValueError(
+                            "Nmap -sC conflicts with a custom --script selector."
+                        )
                     raise ValueError(
                         f"Conflicting {capability.tool_id} options: {key} and {conflict}."
                     )
