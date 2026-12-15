@@ -1738,7 +1738,6 @@ def test_cli_guided_campaign_start_creates_and_selects_workspace(
     answers = iter([
         "Internal network assessment",
         "Validate internal exposure and segmentation",
-        "N",
         "",
         "n",
     ])
