@@ -3772,6 +3772,25 @@ class OperatorWorkspaceApp(App[None]):
                         placeholder=self._tr("Max retries (optional, 0–10)"),
                         id="tools-nmap-retries",
                     )
+                    yield Label(
+                        self._tr("Additional native Nmap flags"),
+                        classes="field-label",
+                    )
+                    for flag_id, label, default in (
+                        ("tools-nmap-service-version", "-sV · Service/version detection", "false"),
+                        ("tools-nmap-default-scripts", "-sC · Default NSE scripts", "false"),
+                        ("tools-nmap-os-detection", "-O · OS fingerprinting", "false"),
+                    ):
+                        yield Label(self._tr(label))
+                        yield Select(
+                            [(self._tr("Disabled"), "false"), (self._tr("Enabled"), "true")],
+                            value=default, allow_blank=False, id=flag_id,
+                        )
+                    yield Static(
+                        self._tr("Enter a target to preview the exact Nmap argv."),
+                        id="tools-nmap-argv-preview",
+                        classes="view-panel",
+                    )
                     yield Input(
                         placeholder=self._tr("Target IP, CIDR or DNS hostname"),
                         id="tools-target",
@@ -5528,6 +5547,50 @@ class OperatorWorkspaceApp(App[None]):
             tool_id != "nuclei" or not bool(item.execution_adapter)
         )
 
+    def _refresh_nmap_argv_preview(self) -> None:
+        """Render the exact Nmap argument vector from the same adapter used by execution."""
+        preview = self.query_one("#tools-nmap-argv-preview", Static)
+        target = self.query_one("#tools-target", Input).value.strip()
+        if not target:
+            preview.update(self._tr("Enter a target to preview the exact Nmap argv."))
+            return
+        profile = str(self.query_one("#tools-nmap-profile", Select).value)
+        options: dict[str, str | bool] = {
+            "profile": profile,
+            "timing": str(self.query_one("#tools-nmap-timing", Select).value),
+        }
+        for key, selector_id in (
+            ("service_version", "tools-nmap-service-version"),
+            ("default_scripts", "tools-nmap-default-scripts"),
+            ("os_detection", "tools-nmap-os-detection"),
+        ):
+            options[key] = self.query_one(f"#{selector_id}", Select).value == "true"
+        ports = self.query_one("#tools-nmap-ports", Input).value.strip()
+        retries = self.query_one("#tools-nmap-retries", Input).value.strip()
+        scripts = self.query_one("#tools-nmap-scripts", Input).value.strip()
+        if ports:
+            options["ports"] = ports
+        if retries:
+            options["retries"] = retries
+        if scripts and (profile == "nse" or scripts != "default,safe"):
+            options["scripts"] = scripts
+        try:
+            from vre.tools.nmap import NmapAdapter
+
+            command = NmapAdapter().build_command(target=target, options=options)
+            import json
+
+            preview.update(
+                f"{self._tr('Exact argv (JSON array; no shell expansion)')}\\n"
+                + json.dumps(
+                    [command.executable, *command.args],
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            preview.update(f"{self._tr('Invalid Nmap options')}: {exc}")
+
     def _prepare_nmap_tool_task(self) -> None:
         if self.selected_tool_id != "nmap":
             self._set_notice(self._tr("Select the Nmap capability first."))
@@ -5563,6 +5626,15 @@ class OperatorWorkspaceApp(App[None]):
                 scripts = scripts or "default,safe"
                 task_input["scripts"] = scripts
                 command_options["scripts"] = scripts
+            for key, selector_id in (
+                ("service_version", "tools-nmap-service-version"),
+                ("default_scripts", "tools-nmap-default-scripts"),
+                ("os_detection", "tools-nmap-os-detection"),
+            ):
+                enabled = self.query_one(f"#{selector_id}", Select).value == "true"
+                if enabled:
+                    task_input[key] = True
+                    command_options[key] = True
             if ports:
                 task_input["ports"] = ports
                 command_options["ports"] = ports
@@ -5874,6 +5946,13 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('External reconnaissance workflow could not be queued')}: {exc}"
             )
 
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id in {
+            "tools-target", "tools-nmap-scripts", "tools-nmap-ports",
+            "tools-nmap-retries",
+        }:
+            self._refresh_nmap_argv_preview()
+
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "tasks-select" and event.value is not Select.NULL:
             self._show_task_details(str(event.value))
@@ -5887,6 +5966,12 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_timeline()
         elif event.select.id == "planner-operation":
             self._configure_planner_operation()
+        elif event.select.id in {
+            "tools-nmap-profile", "tools-nmap-timing",
+            "tools-nmap-service-version", "tools-nmap-default-scripts",
+            "tools-nmap-os-detection",
+        }:
+            self._refresh_nmap_argv_preview()
         elif (
             event.select.id == "planner-plan-select"
             and event.value is not Select.NULL
