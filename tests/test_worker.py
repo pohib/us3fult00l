@@ -73,13 +73,21 @@ def test_worker_dispatches_top_udp_profile_through_scope_checked_service(monkeyp
         tool_id="nmap",
         idempotency_key="worker-top-udp-001",
         created_by="worker-test",
-        input_data={"profile": "top_udp", "enrich": False},
+        input_data={
+            "profile": "top_udp",
+            "enrich": False,
+            "scripts": "http-title",
+            "service_version": True,
+            "default_scripts": False,
+            "os_detection": True,
+        },
         third_party=False,
     )
     calls = []
 
     async def fake_profile(
-        self, *, engagement_id, target, profile, third_party, task_id=None, attempt=1
+        self, *, engagement_id, target, profile, third_party, task_id=None, attempt=1,
+        **options,
     ):
         calls.append({
             "engagement_id": engagement_id,
@@ -88,6 +96,7 @@ def test_worker_dispatches_top_udp_profile_through_scope_checked_service(monkeyp
             "third_party": third_party,
             "task_id": task_id,
             "attempt": attempt,
+            "options": options,
         })
         return SimpleNamespace(
             process=ProcessResult(
@@ -119,6 +128,12 @@ def test_worker_dispatches_top_udp_profile_through_scope_checked_service(monkeyp
         "third_party": False,
         "task_id": task.task_id,
         "attempt": 1,
+        "options": {
+            "scripts": "http-title",
+            "service_version": True,
+            "default_scripts": False,
+            "os_detection": True,
+        },
     }]
 
 
