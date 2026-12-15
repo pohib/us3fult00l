@@ -23,6 +23,7 @@ _STYLE = Style.from_dict({
     # Prompt identity, workspace context and operator input have distinct roles.
     "": "#ffffff bold",
     "prompt": "#b3263e bold",
+    "prompt.separator": "#f2ead8 bold",
     "context": "#c9a66b bold",
     "argument": "#ffffff bold",
     "completion-menu": "bg:#171717 #e8dfd0",
@@ -527,7 +528,7 @@ def run_shell(
             prompt_parts = [("class:prompt", "aptt")]
             if context_label:
                 prompt_parts.append(("class:context", f"[{context_label}]"))
-            prompt_parts.append(("class:prompt", " > "))
+            prompt_parts.append(("class:prompt.separator", " > "))
             raw = session.prompt(prompt_parts)
         except (EOFError, KeyboardInterrupt):
             print()
