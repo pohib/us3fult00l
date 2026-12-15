@@ -1063,7 +1063,11 @@ class TaskWorker:
         # New Tasks with an explicit service_version setting either run -sV
         # in the primary argv or disable it entirely. Preserve the historical
         # follow-up enrichment only for Tasks created before this option existed.
-        if discovered_tcp_ports and "service_version" not in task.input:
+        if (
+            discovered_tcp_ports
+            and "service_version" not in task.input
+            and profile not in {"top_udp", "common_udp"}
+        ):
             service_detection_ports = discovered_tcp_ports
             service_detection = None
             try:
