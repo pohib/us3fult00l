@@ -60,7 +60,13 @@ def _command_tree(
                 "list": None,
                 "open": {name: None for name in stage_ids},
                 **{
-                    name: {"operations": None, "plan": None, "task": None}
+                    name: {
+                        "operations": None,
+                        "plan": None,
+                        "task": None,
+                        "activity": None,
+                        "history": None,
+                    }
                     for name in stage_ids
                 },
             }
@@ -155,6 +161,64 @@ def _list_stage_operations(stage_id: str) -> None:
             print(
                 "     Required evidence: "
                 + ", ".join(str(item.get("key", "")) for item in evidence)
+            )
+
+
+def _list_stage_activity(stage_id: str) -> None:
+    """Summarize one stage's plans and its shared Engagement activity."""
+    from vre.application.context import WorkspaceContextService
+    from vre.core.operations import list_stage_operations
+    from vre.storage import (
+        get_engagement_findings,
+        list_core_operation_plans,
+        list_engagement_evidence_records,
+        list_tasks,
+    )
+
+    try:
+        engagement = WorkspaceContextService().restore().engagement
+        if engagement is None:
+            print("No active assessment. Open a stage or campaign first.")
+            return
+        stage_operations = list_stage_operations(stage_id)
+        operation_ids = {str(item["operation_id"]) for item in stage_operations}
+        plans = [
+            item for item in list_core_operation_plans(
+                str(engagement.engagement_id), limit=100
+            )
+            if str(item.get("operation_id", "")) in operation_ids
+        ]
+        tasks = list_tasks(str(engagement.engagement_id), limit=200)
+        findings = get_engagement_findings(str(engagement.engagement_id))
+        evidence = list_engagement_evidence_records(
+            str(engagement.engagement_id), limit=None
+        )
+    except Exception as exc:
+        print(f"Could not load stage activity: {exc}")
+        return
+
+    print(f"STAGE ACTIVITY // {stage_id}")
+    print(
+        f"Plans: {len(plans)}  ·  Tasks: {len(tasks)}  ·  "
+        f"Findings: {len(findings)}  ·  Evidence records: {len(evidence)}"
+    )
+    if plans:
+        latest = plans[0]
+        operation = next(
+            (
+                item for item in stage_operations
+                if str(item["operation_id"]) == str(latest.get("operation_id"))
+            ),
+            None,
+        )
+        title = str(operation["title"]) if operation else str(latest["operation_id"])
+        plan = latest.get("plan", {})
+        print(f"Latest plan: {title} · {plan.get('status', 'unknown')}")
+        missing = plan.get("missing_prerequisites", ())
+        if missing:
+            print(
+                "Unresolved prerequisites: "
+                + ", ".join(str(item.get("key", "")) for item in missing)
             )
 
 
@@ -567,6 +631,9 @@ def run_shell(
                     dispatch(["stages", "open", stage_arguments[1]])
                 else:
                     dispatch(["stages", *stage_arguments])
+                continue
+            if len(stage_arguments) == 2 and stage_arguments[1] in {"activity", "history"}:
+                _list_stage_activity(stage_arguments[0])
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] == "operations":
                 _list_stage_operations(stage_arguments[0])

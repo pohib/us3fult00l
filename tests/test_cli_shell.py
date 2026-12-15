@@ -12,6 +12,7 @@ from vre.cli.shell import (
     _guided_stage_plan,
     _guided_stage_task,
     _guided_task_action,
+    _list_stage_activity,
     _list_stage_operations,
 )
 from vre.main import _build_parser
@@ -524,10 +525,67 @@ def test_stage_operation_discovery_filters_by_lifecycle_phase(monkeypatch, capsy
     assert "Web vulnerability scan" not in output
 
 
+def test_stage_activity_shows_stage_plans_and_shared_engagement_records(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    import vre.storage as storage
+
+    from vre.application import context
+    from vre.core import operations
+
+    class FakeContext:
+        def restore(self):
+            return SimpleNamespace(
+                engagement=SimpleNamespace(engagement_id="engagement-1")
+            )
+
+    monkeypatch.setattr(context, "WorkspaceContextService", FakeContext)
+    monkeypatch.setattr(
+        operations,
+        "list_stage_operations",
+        lambda _stage_id: [
+            {"operation_id": "network.service_inventory", "title": "Service inventory"}
+        ],
+    )
+    monkeypatch.setattr(
+        storage,
+        "list_core_operation_plans",
+        lambda _engagement_id, limit: [
+            {
+                "operation_id": "network.service_inventory",
+                "plan": {
+                    "status": "needs_prerequisites",
+                    "missing_prerequisites": [{"key": "network_target"}],
+                },
+            }
+        ],
+    )
+    monkeypatch.setattr(storage, "list_tasks", lambda _engagement_id, limit: [object()])
+    monkeypatch.setattr(storage, "get_engagement_findings", lambda _engagement_id: [object()])
+    monkeypatch.setattr(
+        storage, "list_engagement_evidence_records",
+        lambda _engagement_id, limit: [object(), object()],
+    )
+
+    _list_stage_activity("external_reconnaissance")
+
+    output = capsys.readouterr().out
+    assert "Plans: 1" in output
+    assert "Tasks: 1" in output
+    assert "Findings: 1" in output
+    assert "Evidence records: 2" in output
+    assert "Latest plan: Service inventory · needs_prerequisites" in output
+    assert "Unresolved prerequisites: network_target" in output
+
+
 def test_shell_stage_completion_exposes_operation_discovery():
     tree = _command_tree(_build_parser())
 
     assert "operations" in tree["stage"]["external_reconnaissance"]
+    assert "activity" in tree["stage"]["external_reconnaissance"]
+    assert "history" in tree["stage"]["external_reconnaissance"]
 
 
 
