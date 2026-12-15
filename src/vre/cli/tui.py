@@ -5642,7 +5642,7 @@ class OperatorWorkspaceApp(App[None]):
             normalized_target = adapter.normalize_target(target)
             task_input = {"profile": profile}
             command_options = {"profile": profile}
-            if profile == "nse":
+            if profile == "nse" or (scripts and scripts != "default,safe"):
                 scripts = scripts or "default,safe"
                 task_input["scripts"] = scripts
                 command_options["scripts"] = scripts
