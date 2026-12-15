@@ -185,6 +185,9 @@ def run_shell(
             continue
         if command in {"exit", "quit"}:
             return
+        if command == "campaign":
+            dispatch(["campaign", "start"])
+            continue
         if command == "stage":
             dispatch(["stages", "list"])
             continue
