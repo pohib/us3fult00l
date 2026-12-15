@@ -5530,7 +5530,27 @@ class OperatorWorkspaceApp(App[None]):
             f"{', '.join(item.output_formats) or self._tr('Not declared')}\\n"
             f"{self._tr('Limitations')}: {item.notes or self._tr('No additional notes.')}\n"
             f"{self._tr('Catalog presence does not imply execution support.')}"
+            + (
+                "\\n\\n" + self._tr("Documented native options") + ":\\n"
+                + "\\n".join(
+                    f"{option.flag} ({option.key}) — {option.description} "
+                    f"[{option.value_type}; default={option.default!r}; "
+                    f"impact={option.impact}; privilege={option.privilege}]"
+                    + (
+                        f"; {self._tr('choices')}: {', '.join(option.choices)}"
+                        if option.choices else ""
+                    )
+                    + (
+                        f"; {self._tr('conflicts')}: {', '.join(option.conflicts)}"
+                        if option.conflicts else ""
+                    )
+                    for option in item.options
+                )
+                if item.options else ""
+            )
         )
+        if tool_id == "nmap":
+            self._refresh_nmap_argv_preview()
         self.query_one("#tools-nmap-prepare", Button).disabled = (
             tool_id != "nmap" or not bool(item.execution_adapter)
         )
