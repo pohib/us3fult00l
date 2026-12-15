@@ -5029,6 +5029,8 @@ def test_tui_tool_details_show_native_option_descriptions() -> None:
             assert "-sC (default_scripts)" in rendered
             assert "-O (os_detection)" in rendered
             assert "Probe open ports to identify service names and versions." in rendered
+            assert "scope=required" in rendered
+            assert "approval=not required" in rendered
 
     asyncio.run(scenario())
 
