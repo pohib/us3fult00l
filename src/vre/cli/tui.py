@@ -7455,9 +7455,13 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#settings-output-label", Label).update(self._tr("Result density"))
         self._set_select_options_preserving_value(
             self.query_one("#tools-nmap-timing", Select),
-            [(f"T{i} · {self._tr(label)}", f"T{i}") for i, label in enumerate(
-                ("Paranoid", "Sneaky", "Polite", "Normal", "Aggressive", "Insane")
-            )],
+            [(self._tr("Automatic / profile default"), "auto")]
+            + [
+                (f"T{i} · {self._tr(label)}", f"T{i}")
+                for i, label in enumerate(
+                    ("Paranoid", "Sneaky", "Polite", "Normal", "Aggressive", "Insane")
+                )
+            ],
         )
         self._set_select_options_preserving_value(
             self.query_one("#tools-nmap-profile", Select),
