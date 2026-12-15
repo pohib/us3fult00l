@@ -5834,7 +5834,8 @@ class OperatorWorkspaceApp(App[None]):
                     indent=2,
                     sort_keys=True,
                 )
-                if self._tool_profile_draft else self._tr("No saved options; adapter defaults apply.")
+                if self._tool_profile_draft
+                else self._tr("No saved options; adapter defaults apply.")
             )
         )
 
@@ -5958,9 +5959,9 @@ class OperatorWorkspaceApp(App[None]):
         try:
             from uuid import uuid4
 
+            from vre.application.tool_profiles import ToolOptionProfileStore
             from vre.core.tasks import TaskStatus
             from vre.storage import create_task
-            from vre.application.tool_profiles import ToolOptionProfileStore
             from vre.tools.nmap import NmapAdapter
 
             adapter = NmapAdapter()
