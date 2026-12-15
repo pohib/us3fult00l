@@ -58,6 +58,8 @@ class ToolOption(BaseModel):
     conflicts: tuple[str, ...] = ()
     impact: str = "low"
     privilege: str = "none"
+    scope_required: bool = True
+    approval_required: bool = False
 
 
 class ToolCapability(
