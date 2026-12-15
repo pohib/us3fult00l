@@ -76,3 +76,12 @@ def test_cli_engagement_setup_stage_does_not_create_standalone_assessment(
     assert result["engagement"] is None
     assert result["engagement_id"] is None
     assert "aptt campaign start" in result["notice"]
+
+
+def test_cli_operations_list_can_filter_by_any_stage():
+    args = _build_parser().parse_args([
+        "operations", "list", "--stage", "external_reconnaissance"
+    ])
+    assert args.command == "operations"
+    assert args.operation_action == "list"
+    assert args.stage == "external_reconnaissance"

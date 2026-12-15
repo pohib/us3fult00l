@@ -314,6 +314,17 @@ def _build_parser() -> argparse.ArgumentParser:
         "list", help="List selectable Core operations and prerequisites."
     )
     operation_list.add_argument("--domain")
+    operation_list.add_argument(
+        "--stage",
+        choices=(
+            "engagement_setup", "external_reconnaissance", "vulnerability_research",
+            "poc_engineering", "initial_access", "internal_reconnaissance",
+            "privilege_escalation_research", "persistence_research",
+            "post_exploitation_research", "lateral_movement_pivot_research",
+            "cleanup_recovery", "reporting",
+        ),
+        help="Limit results to operations registered for one lifecycle stage.",
+    )
     operation_list.add_argument("--json", action="store_true", help="Print JSON.")
     operation_plan = operation_sub.add_parser(
         "plan", help="Evaluate one selected operation from an explicit entry point."
@@ -1504,6 +1515,11 @@ def run(argv: Sequence[str] | None = None) -> None:
         try:
             if args.operation_action == "list":
                 operations_found = list_core_operations(domain=args.domain)
+                if args.stage is not None:
+                    operations_found = [
+                        item for item in operations_found
+                        if item["phase"] == args.stage
+                    ]
                 print(json.dumps(
                     operations_found,
                     ensure_ascii=False,
@@ -2750,12 +2766,33 @@ def run(argv: Sequence[str] | None = None) -> None:
                     )
                 print(result["notice"])
                 if engagement is not None:
-                    print("Browse available operations with: aptt operations list")
-                    print(
-                        "Plan an operation with: aptt operations plan "
-                        f"--operation-id <ID> --inputs-json '{{...}}' "
-                        f"(active assessment: {result['engagement_id']})"
-                    )
+                    stage_operations = [
+                        item for item in list_core_operations()
+                        if item["phase"] == args.stage_id
+                    ]
+                    if stage_operations:
+                        print("AVAILABLE OPERATIONS")
+                        for item in stage_operations:
+                            print(f"  • {item['title']}  [{item['operation_id']}]")
+                            for prerequisite in item["prerequisites"]:
+                                if prerequisite["kind"] == "input":
+                                    print(
+                                        f"      {prerequisite['key']}: "
+                                        f"{prerequisite['description']}"
+                                    )
+                        print(
+                            "Filter operations with: "
+                            f"aptt operations list --stage {args.stage_id}"
+                        )
+                        print(
+                            "Plan an operation using the active workspace context: "
+                            "aptt operations plan --operation-id <operation>"
+                        )
+                    else:
+                        print(
+                            "No Core operation is registered for this stage yet. "
+                            "Use the related workspace to review existing data."
+                        )
             return
         parser.parse_args(["stages", "--help"])
         return
