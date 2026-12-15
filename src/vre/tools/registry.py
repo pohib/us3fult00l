@@ -207,7 +207,9 @@ BUILTIN_TOOL_CAPABILITIES = (
             ),
             ToolOption(
                 key="default_scripts", flag="-sC",
-                description="Run Nmap's default NSE script set; scripts may send additional probes.",
+                description=(
+                    "Run Nmap's default NSE script set; scripts may send additional probes."
+                ),
                 default=False, impact="active", privilege="none",
                 conflicts=("scripts",),
             ),
@@ -223,7 +225,10 @@ BUILTIN_TOOL_CAPABILITIES = (
             ),
             ToolOption(
                 key="timing", flag="-T",
-                description="Set timing template: T0 paranoid through T5 insane; faster templates are noisier.",
+                description=(
+                    "Set timing template: T0 paranoid through T5 insane; "
+                    "faster templates are noisier."
+                ),
                 value_type="enum", default="T2",
                 choices=("T0", "T1", "T2", "T3", "T4", "T5"),
                 impact="active",
