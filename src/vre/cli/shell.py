@@ -39,7 +39,31 @@ def _command_tree(parser: argparse.ArgumentParser) -> dict[str, object]:
         if isinstance(choices, dict):
             for name, child in choices.items():
                 result[name] = _command_tree(child) or None
+    # Shell built-ins complement, but never replace, the regular CLI grammar.
+    for name in ("help", "clear", "exit", "quit", "update", "self-update"):
+        result.setdefault(name, None)
     return result
+
+
+def _workspace_prompt_label() -> str:
+    """Resolve human-readable active context without making it mandatory."""
+    try:
+        from vre.application.context_store import WorkspaceContextStore
+        from vre.storage import get_engagement, get_project
+
+        context = WorkspaceContextStore().load()
+        if context.engagement_id:
+            engagement = get_engagement(context.engagement_id)
+            if engagement is not None:
+                return str(engagement.name)
+        if context.project_id:
+            project = get_project(context.project_id)
+            if project is not None:
+                return str(project.name)
+    except Exception:
+        # A shell must remain usable when the optional local context or DB is absent.
+        return ""
+    return ""
 
 
 class _CommandLexer(Lexer):
@@ -111,7 +135,9 @@ def run_shell(
     print("APTT SHELL  ·  help  /  update  /  exit")
     while True:
         try:
-            raw = session.prompt([("class:prompt", "aptt"), ("", " » ")])
+            context_label = _workspace_prompt_label()
+            prompt_label = f"aptt[{context_label}]" if context_label else "aptt"
+            raw = session.prompt([("class:prompt", prompt_label), ("", " » ")])
         except (EOFError, KeyboardInterrupt):
             print()
             return
@@ -122,6 +148,17 @@ def run_shell(
             return
         if command in {"help", "?"}:
             print(parser.format_help())
+            continue
+        if command.startswith("help "):
+            help_arguments = shlex.split(command)[1:]
+            try:
+                parser.parse_args([*help_arguments, "--help"])
+            except SystemExit as exc:
+                if exc.code not in (None, 0):
+                    print(
+                        f"\\033[38;5;196mHelp lookup failed: {exc.code}\\033[0m",
+                        file=sys.stderr,
+                    )
             continue
         if command == "clear":
             os.system("cls" if os.name == "nt" else "clear")
