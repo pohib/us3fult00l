@@ -4610,9 +4610,35 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr(stage['note'])}"
         )
         if available:
-            detail += "\n\n" + self._tr("Available operations") + ":\n" + "\n".join(
-                f"• {self._tr(str(item['title']))} — {item['operation_id']}"
-                for item in available
+            operation_details = []
+            for item in available:
+                operation_details.append(
+                    f"• {self._tr(str(item['title']))} — {item['operation_id']}"
+                )
+                summary = item.get("summary")
+                if summary:
+                    operation_details.append(f"  {self._tr(str(summary))}")
+                entry_points = item.get("entry_points", ())
+                if entry_points:
+                    operation_details.append(
+                        f"  {self._tr('Entry points')}: {', '.join(map(str, entry_points))}"
+                    )
+                required_inputs = [
+                    prerequisite
+                    for prerequisite in item.get("prerequisites", ())
+                    if prerequisite.get("kind") == "input"
+                ]
+                if required_inputs:
+                    operation_details.append(
+                        f"  {self._tr('Required inputs')}: "
+                        + ", ".join(
+                            str(prerequisite.get("key", ""))
+                            for prerequisite in required_inputs
+                        )
+                    )
+            detail += (
+                "\n\n" + self._tr("Available operations") + ":\n"
+                + "\n".join(operation_details)
             )
         else:
             detail += "\n\n" + self._tr(
