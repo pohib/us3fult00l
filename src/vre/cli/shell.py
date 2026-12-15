@@ -40,7 +40,7 @@ def _command_tree(
         choices = getattr(action, "choices", None)
         if isinstance(choices, dict):
             for name, child in choices.items():
-                result[name] = _command_tree(child, include_builtins=False) or None
+                result[name] = _command_tree(child, include_builtins=False)
     # Shell built-ins complement, but never replace, the regular CLI grammar.
     if include_builtins:
         for name in ("help", "clear", "exit", "quit", "update", "self-update"):
