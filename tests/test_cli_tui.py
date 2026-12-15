@@ -3889,6 +3889,10 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context() -> None
 
             app._select_assessment_stage("external_reconnaissance")
             assert not app.query_one("#stage-open-planner", Button).disabled
+            stage_detail = str(app.query_one("#stage-details", Static).render())
+            assert "network.service_inventory" in stage_detail
+            assert "network_target" in stage_detail
+            assert "Required inputs" in stage_detail
             for stage_id in (
                 "external_reconnaissance", "vulnerability_research", "poc_engineering",
                 "initial_access", "internal_reconnaissance",
