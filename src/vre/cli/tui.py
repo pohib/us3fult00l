@@ -3777,13 +3777,20 @@ class OperatorWorkspaceApp(App[None]):
                         classes="field-label",
                     )
                     for flag_id, label, default in (
-                        ("tools-nmap-service-version", "-sV · Service/version detection", "false"),
+                        ("tools-nmap-service-version", "-sV · Service/version detection", "auto"),
                         ("tools-nmap-default-scripts", "-sC · Default NSE scripts", "false"),
                         ("tools-nmap-os-detection", "-O · OS fingerprinting", "false"),
                     ):
                         yield Label(self._tr(label))
                         yield Select(
-                            [(self._tr("Disabled"), "false"), (self._tr("Enabled"), "true")],
+                            (
+                                [(self._tr("Automatic"), "auto"),
+                                 (self._tr("Disabled"), "false"),
+                                 (self._tr("Enabled"), "true")]
+                                if flag_id == "tools-nmap-service-version"
+                                else [(self._tr("Disabled"), "false"),
+                                      (self._tr("Enabled"), "true")]
+                            ),
                             value=default, allow_blank=False, id=flag_id,
                         )
                     yield Static(
@@ -5579,8 +5586,12 @@ class OperatorWorkspaceApp(App[None]):
             "profile": profile,
             "timing": str(self.query_one("#tools-nmap-timing", Select).value),
         }
+        service_version_mode = self.query_one(
+            "#tools-nmap-service-version", Select
+        ).value
+        if service_version_mode != "auto":
+            options["service_version"] = service_version_mode == "true"
         for key, selector_id in (
-            ("service_version", "tools-nmap-service-version"),
             ("default_scripts", "tools-nmap-default-scripts"),
             ("os_detection", "tools-nmap-os-detection"),
         ):
@@ -5600,13 +5611,20 @@ class OperatorWorkspaceApp(App[None]):
             command = NmapAdapter().build_command(target=target, options=options)
             import json
 
+            argv_text = json.dumps(
+                [command.executable, *command.args],
+                ensure_ascii=False,
+                indent=2,
+            )
+            if service_version_mode == "auto":
+                argv_text += (
+                    "\\n\\n" + self._tr(
+                        "Automatic mode keeps APTT's post-discovery service-version enrichment."
+                    )
+                )
             preview.update(
                 f"{self._tr('Exact argv (JSON array; no shell expansion)')}\\n"
-                + json.dumps(
-                    [command.executable, *command.args],
-                    ensure_ascii=False,
-                    indent=2,
-                )
+                + argv_text
             )
         except (OSError, RuntimeError, ValueError) as exc:
             preview.update(f"{self._tr('Invalid Nmap options')}: {exc}")
@@ -5651,7 +5669,10 @@ class OperatorWorkspaceApp(App[None]):
                 ("default_scripts", "tools-nmap-default-scripts"),
                 ("os_detection", "tools-nmap-os-detection"),
             ):
-                enabled = self.query_one(f"#{selector_id}", Select).value == "true"
+                selected = self.query_one(f"#{selector_id}", Select).value
+                if key == "service_version" and selected == "auto":
+                    continue
+                enabled = selected == "true"
                 task_input[key] = enabled
                 command_options[key] = enabled
             if ports:
