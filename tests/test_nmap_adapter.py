@@ -399,6 +399,7 @@ def test_nmap_explicit_false_overrides_flags_in_profile_defaults() -> None:
 
     assert "-O" not in os_profile.args
     assert "-sV" not in udp_profile.args
+    assert "--version-light" not in udp_profile.args
 
 
 def test_nmap_automatic_option_values_preserve_profile_defaults() -> None:
