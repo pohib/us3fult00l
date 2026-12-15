@@ -3402,7 +3402,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             "list", "plan", "refresh", "history", "handoff", "task-results",
             "review-artifact", "reviews",
         },
-        "tools": {"list", "status", "options", "preview"},
+        "tools": {"list", "status", "options", "configure", "preview"},
         "poc": {"create", "list", "show", "revise", "validate"},
         "context": {"show", "use", "clear"},
         "campaign": {"start", "open", "list"},
