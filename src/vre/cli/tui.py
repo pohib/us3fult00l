@@ -5615,11 +5615,15 @@ class OperatorWorkspaceApp(App[None]):
                 indent=2,
             )
             if service_version_mode == "auto":
-                argv_text += (
-                    "\n\n" + self._tr(
-                        "Automatic mode keeps APTT's post-discovery service-version enrichment."
+                automatic_note = (
+                    "Automatic mode preserves the profile's built-in -sV flag."
+                    if profile in {"top_udp", "common_udp"}
+                    else (
+                        "Automatic mode keeps APTT's post-discovery "
+                        "service-version enrichment."
                     )
                 )
+                argv_text += "\n\n" + self._tr(automatic_note)
             preview.update(
                 f"{self._tr('Exact argv (JSON array; no shell expansion)')}\n"
                 + argv_text
