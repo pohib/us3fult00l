@@ -36,6 +36,8 @@ from vre.core.exceptions import ScanParseError
 _RU = {
     "Start new campaign": "Начать кампанию",
     "Tool option profile": "Профиль параметров инструмента",
+    "Required": "Обязательный",
+    "Optional": "Необязательный",
     "Select a native option": "Выберите параметр инструмента",
     "Enter a value or '-' to clear": "Введите значение или '-' для очистки",
     "Apply option to profile draft": "Применить к черновику профиля",
@@ -5720,6 +5722,7 @@ class OperatorWorkspaceApp(App[None]):
         details = (
             f"{option.flag} · {option.key}\n{self._tr(option.description)}\n"
             f"{self._tr('Default')}: {option.default!r} · "
+            f"{self._tr('Required') if option.required else self._tr('Optional')} · "
             f"{self._tr('Impact')}: {option.impact} · "
             f"{self._tr('Privilege')}: {option.privilege} · "
             f"{self._tr('Scope')}: "
