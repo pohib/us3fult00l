@@ -7,6 +7,8 @@ import json
 import os
 import shlex
 import sys
+from contextlib import redirect_stdout
+from io import StringIO
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from uuid import uuid4
@@ -470,6 +472,28 @@ def run_shell(
     """Run a persistent shell; every feature is dispatched by the main CLI."""
     from vre.cli.branding import print_shell_banner
 
+    raw_dispatch = dispatch
+
+    def shell_dispatch(arguments: Sequence[str] | None) -> object:
+        """Render successful command output in the shell's result color."""
+        argv = list(arguments or [])
+        # These flows intentionally prompt during dispatch; keep their prompts live.
+        interactive = (
+            argv[:2] in (["campaign", "start"], ["campaign", "open"])
+            or argv[:2] == ["tools", "configure"]
+        )
+        if interactive:
+            return raw_dispatch(argv)
+        output = StringIO()
+        with redirect_stdout(output):
+            result = raw_dispatch(argv)
+        rendered = output.getvalue()
+        if rendered:
+            sys.stdout.write(f"\\033[38;2;155;230;168m{rendered}\\033[0m")
+            sys.stdout.flush()
+        return result
+
+    dispatch = shell_dispatch
     tree = _command_tree(parser)
     command_names = set(tree)
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
