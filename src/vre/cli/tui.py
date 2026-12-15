@@ -5539,7 +5539,9 @@ class OperatorWorkspaceApp(App[None]):
                 + "\n".join(
                     f"{option.flag} ({option.key}) — {option.description} "
                     f"[{option.value_type}; default={option.default!r}; "
-                    f"impact={option.impact}; privilege={option.privilege}]"
+                    f"impact={option.impact}; privilege={option.privilege}; "
+                    f"scope={'required' if option.scope_required else 'not required'}; "
+                    f"approval={'required' if option.approval_required else 'not required'}]"
                     + (
                         f"; {self._tr('choices')}: {', '.join(option.choices)}"
                         if option.choices else ""
