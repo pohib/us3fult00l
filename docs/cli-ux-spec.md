@@ -309,3 +309,48 @@ These command names illustrate the intended interaction only; the canonical name
 - Invalid command tokens use bright red; options retain a neutral warm tone.
 - The prompt may use the APTT crimson accent without tinting the operator's typed arguments red.
 - Palette behavior is covered by automated tests so future theme changes cannot silently regress it.
+
+
+### Per-tool option configuration
+
+Every integrated external tool must expose a discoverable, documented option schema to both CLI Shell and TUI. APTT must not reduce tool configuration to a small fixed set of presets or an opaque free-form command string.
+
+For each supported option, the interface must show:
+- the exact native flag or argument (for example, Nmap `-sV`);
+- a concise, accurate description of what it does;
+- value type, accepted values/range, defaults, and whether a value is required;
+- compatibility/conflicts with other options and the selected scan profile;
+- operational impact, privilege requirements, and any scope/approval implications where relevant.
+
+Operators must be able to combine documented options, edit their values, enable/disable boolean flags, and provide additional custom arguments when supported. Presets are starting points, not ceilings; explicit options override preset defaults predictably. The final argv preview must show the exact argument vector APTT intends to execute, with no shell-string interpolation.
+
+Nmap is the reference acceptance example: operators can enable or disable `-sV` (service/version detection), `-sC` (default NSE scripts), `-O` (OS detection), choose `-p` ports/ranges, timing template `-T0`–`-T5`, and configure `--script` selectors. Each control must explain the flag and validate its value before execution. The same interaction model must scale to every subsequently integrated tool.
+
+CLI Shell requirements:
+- `tools configure nmap` (or an equivalent discoverable command) opens an interactive option editor without losing the normal command-oriented workflow.
+- The same options remain directly expressible through command arguments/config profiles for scripting and automation.
+- A saved per-tool profile can be reused by subsequent runs and scoped to the active campaign when appropriate.
+- Missing required values are prompted for; already configured values are not repeatedly requested.
+- Help/completion expose option names, aliases, value syntax, and descriptions.
+
+TUI requirements:
+- Tool details provide grouped, searchable options with descriptions, defaults, validation, and contextual help.
+- Boolean flags use explicit toggles; enumerations use selectors; numeric/string/list values use suitable editors.
+- Profile selection pre-populates controls, while operators can change individual flags and inspect the resulting command preview.
+- Both interfaces call the same option schema, validation, profile resolution, and command builder; neither may maintain a separate tool-argument implementation.
+
+Execution requirements:
+- Build an argv vector, never a shell command string.
+- Reject invalid values, unsafe argument injection, unsupported flags, and incompatible combinations before launch.
+- Preserve the existing Scope Gate, impact policy, operator approvals, execution limits, output capture, and evidence provenance.
+- Display the effective configuration and exact argv preview before an execution that requires confirmation.
+- Record the selected profile, effective options, tool version, argv, exit status, stdout/stderr, and resulting evidence in run history.
+
+Acceptance tests:
+1. Every executable adapter publishes option metadata consumed by both CLI Shell and TUI.
+2. Nmap `-sV`, `-sC`, `-O`, ports, timing, and NSE script options are independently configurable and accurately described.
+3. Explicit options override profile defaults without duplicate/conflicting flags.
+4. Invalid values and unsupported arguments are rejected before process launch.
+5. The preview matches the exact argv passed to the process runner.
+6. Saved profiles restore options without requiring repeated flag entry.
+7. CLI Shell, TUI, and one-shot CLI resolve options through the same shared schema and builder.
