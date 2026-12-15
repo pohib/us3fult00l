@@ -139,6 +139,9 @@ def run_shell(
     except Exception:
         # Completion must never prevent the regular CLI shell from starting.
         pass
+    # Short, memorable stage entry keeps the twelve-stage workflow discoverable.
+    if isinstance(tree.get("stages"), dict):
+        tree["stage"] = tree["stages"]
     command_names = set(tree)
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
     history_file = config_home / "aptt" / "shell_history"
@@ -167,6 +170,15 @@ def run_shell(
             continue
         if command in {"exit", "quit"}:
             return
+        if command == "stage":
+            dispatch(["stages", "list"])
+            continue
+        if command.startswith("stage "):
+            stage_arguments = shlex.split(command)[1:]
+            if len(stage_arguments) == 1 and stage_arguments[0] != "list":
+                stage_arguments = ["open", stage_arguments[0]]
+            dispatch(["stages", *stage_arguments])
+            continue
         if command in {"help", "?"}:
             print(parser.format_help())
             continue
