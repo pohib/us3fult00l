@@ -118,7 +118,7 @@ def test_cli_tool_options_and_preview_are_available_from_shell_grammar(capsys) -
     from vre.main import run
 
     tree = _command_tree(_build_parser())
-    assert {"list", "status", "options", "preview"} <= set(tree["tools"])
+    assert {"list", "status", "options", "configure", "preview"} <= set(tree["tools"])
 
     run(["tools", "options", "nmap"])
     options_output = capsys.readouterr().out
