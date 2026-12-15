@@ -5531,8 +5531,8 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Limitations')}: {item.notes or self._tr('No additional notes.')}\n"
             f"{self._tr('Catalog presence does not imply execution support.')}"
             + (
-                "\\n\\n" + self._tr("Documented native options") + ":\\n"
-                + "\\n".join(
+                "\n\n" + self._tr("Documented native options") + ":\n"
+                + "\n".join(
                     f"{option.flag} ({option.key}) — {option.description} "
                     f"[{option.value_type}; default={option.default!r}; "
                     f"impact={option.impact}; privilege={option.privilege}]"
