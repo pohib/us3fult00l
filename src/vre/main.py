@@ -2695,47 +2695,67 @@ def run(argv: Sequence[str] | None = None) -> None:
             try:
                 context_service = WorkspaceContextService()
                 current = context_service.restore()
-                prepared = prepare_standalone_assessment_context(
-                    args.stage_id,
-                    context_service=context_service,
-                    active_project=current.project,
-                    active_engagement=current.engagement,
-                )
+                if args.stage_id == "engagement_setup":
+                    project = current.project
+                    engagement = current.engagement
+                    notice = (
+                        "Engagement Setup is the workspace entry point. "
+                        "Use aptt campaign start to create a Project and campaign, "
+                        "or select an existing context with aptt context use."
+                    )
+                else:
+                    prepared = prepare_standalone_assessment_context(
+                        args.stage_id,
+                        context_service=context_service,
+                        active_project=current.project,
+                        active_engagement=current.engagement,
+                    )
+                    project = prepared.project
+                    engagement = prepared.engagement
+                    notice = (
+                        "Standalone context prepared. Manual execution and low-impact ceiling. "
+                        "Unscoped mode has no target allowlist and is not authorization."
+                    )
             except (OSError, RuntimeError, ValueError, TypeError) as exc:
                 print(f"aptt stages: {exc}", file=sys.stderr)
                 raise SystemExit(2) from exc
             result = {
                 "stage_id": args.stage_id,
                 "stage": stage_titles[args.stage_id],
-                "project": prepared.project.name,
-                "engagement": prepared.engagement.name,
-                "engagement_id": prepared.engagement.engagement_id,
-                "assessment_profile": prepared.engagement.assessment_profile,
-                "operating_mode": prepared.engagement.operating_mode,
-                "scope_mode": prepared.engagement.scope_mode,
-                "execution_impact_profile": prepared.engagement.execution_impact_profile,
-                "notice": (
-                    "Standalone context prepared. Manual execution and low-impact ceiling. "
-                    "Unscoped mode has no target allowlist and is not authorization."
+                "project": project.name if project else None,
+                "engagement": engagement.name if engagement else None,
+                "engagement_id": engagement.engagement_id if engagement else None,
+                "assessment_profile": (
+                    engagement.assessment_profile if engagement else None
                 ),
+                "operating_mode": engagement.operating_mode if engagement else None,
+                "scope_mode": engagement.scope_mode if engagement else None,
+                "execution_impact_profile": (
+                    engagement.execution_impact_profile if engagement else None
+                ),
+                "notice": notice,
             }
             if args.json:
                 print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
             else:
                 print(f"APTT // {result['stage']}")
-                print(f"Assessment: {result['engagement']}")
-                print(
-                    f"Profile: {result['assessment_profile']} · Mode: {result['operating_mode']} "
-                    f"· Impact: {result['execution_impact_profile']} "
-                    f"· Scope: {result['scope_mode']}"
-                )
+                print(f"Project: {result['project'] or 'Not selected'}")
+                print(f"Assessment: {result['engagement'] or 'Not selected'}")
+                if engagement is not None:
+                    print(
+                        f"Profile: {result['assessment_profile']} · "
+                        f"Mode: {result['operating_mode']} · "
+                        f"Impact: {result['execution_impact_profile']} · "
+                        f"Scope: {result['scope_mode']}"
+                    )
                 print(result["notice"])
-                print("Browse available operations with: aptt operations list")
-                print(
-                    "Plan an operation with: aptt operations plan "
-                    f"--operation-id <ID> --inputs-json '{{...}}' "
-                    f"(active assessment: {result['engagement_id']})"
-                )
+                if engagement is not None:
+                    print("Browse available operations with: aptt operations list")
+                    print(
+                        "Plan an operation with: aptt operations plan "
+                        f"--operation-id <ID> --inputs-json '{{...}}' "
+                        f"(active assessment: {result['engagement_id']})"
+                    )
             return
         parser.parse_args(["stages", "--help"])
         return
