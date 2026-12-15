@@ -55,7 +55,7 @@ def _command_tree(
             result["stage"] = {
                 "list": None,
                 **{
-                    name: {"plan": None, "task": None}
+                    name: {"operations": None, "plan": None, "task": None}
                     for name in (open_tree if isinstance(open_tree, dict) else {})
                 },
             }
@@ -119,6 +119,26 @@ class _CommandLexer:
             line = document.lines[index]
             return [("class:argument", line)] if line else []
         return get_line
+
+
+def _list_stage_operations(stage_id: str) -> None:
+    """Show only the Core operations registered for a lifecycle stage."""
+    from vre.core.operations import list_core_operations
+
+    stage_phase = {
+        "lateral_movement_pivot_research": "lateral_movement_research",
+    }.get(stage_id, stage_id)
+    operations = [
+        item for item in list_core_operations()
+        if item["phase"] == stage_phase
+    ]
+    if not operations:
+        print("No registered Core operations for this stage yet.")
+        return
+    print(f"OPERATIONS // {stage_id}")
+    for index, item in enumerate(operations, start=1):
+        print(f"  {index}. {item['title']} [{item['operation_id']}]")
+        print(f"     {item.get('description') or 'No description available.'}")
 
 
 def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
@@ -505,6 +525,9 @@ def run_shell(
                     dispatch(["stages", "open", stage_arguments[1]])
                 else:
                     dispatch(["stages", *stage_arguments])
+                continue
+            if len(stage_arguments) == 2 and stage_arguments[1] == "operations":
+                _list_stage_operations(stage_arguments[0])
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] == "plan":
                 dispatch(["stages", "open", stage_arguments[0]])
