@@ -2002,3 +2002,10 @@ Acceptance criteria:
 ### CLI Shell palette acceptance
 
 The Shell must render typed arguments in warm cream (`#f2ead8`), valid commands in clearly visible light green (`#9BE6A8`), and invalid commands in red. Muted olive/ swamp green is not acceptable for valid commands. Automated tests must assert these semantic colors.
+
+
+### Per-tool configuration parity (CLI Shell + TUI)
+
+Every integrated tool must publish a shared, machine-readable option schema. Each option is individually configurable and documented with its native flag, description, type, accepted values, default, conflicts, and execution impact. Presets are convenient starting points only: operators can combine flags, change values, save profiles, and supply supported custom arguments. The CLI Shell offers a command-driven interactive editor plus explicit arguments for scripting; the TUI offers searchable grouped controls and a live argv preview. Both consume the same metadata, validation, profile resolution, and command builder.
+
+Nmap is the baseline: configure `-sV`, `-sC`, `-O`, `-p`, `-T0`–`-T5`, and `--script` independently, with clear descriptions and validation. The final process invocation is an argv vector, not a shell string. Invalid or conflicting options must be rejected before launch. Existing Scope Gate, impact controls, approvals, execution limits, output capture, and evidence provenance remain mandatory. New tools cannot be considered integrated until their option schema is available in both interfaces and covered by shared tests.
