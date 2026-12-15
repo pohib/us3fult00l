@@ -5,10 +5,10 @@ import hashlib
 import ipaddress
 import re
 
+from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ParseResult
 from vre.input.nmap_xml import parse_nmap_xml
-from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.tools.adapter import (
     ProcessResult,
     ToolAvailability,
