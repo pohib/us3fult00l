@@ -505,7 +505,7 @@ def run_shell(
                 dispatch_exit = exc
         rendered = output.getvalue()
         if rendered:
-            sys.stdout.write(f"\\033[38;2;155;230;168m{rendered}\\033[0m")
+            sys.stdout.write(f"\033[38;2;155;230;168m{rendered}\033[0m")
             sys.stdout.flush()
         if dispatch_exit is not None:
             raise dispatch_exit

@@ -554,7 +554,7 @@ def test_shell_renders_successful_command_output_in_green(monkeypatch, tmp_path,
     shell_module.run_shell(_build_parser(), dispatch)
 
     output = capsys.readouterr().out
-    assert "\\033[38;2;155;230;168mPROJECTS\\n\\033[0m" in output
+    assert "\033[38;2;155;230;168mPROJECTS\n\033[0m" in output
 
 
 
