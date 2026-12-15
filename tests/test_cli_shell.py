@@ -42,6 +42,8 @@ def test_shell_stage_shortcut_exposes_all_twelve_stage_entry_points() -> None:
     }
     assert expected <= set(tree["stage"])
     assert "list" in tree["stage"]
+    assert "open" in tree["stage"]
+    assert "external_reconnaissance" in tree["stage"]["open"]
     assert "plan" in tree["stage"]["external_reconnaissance"]
     assert "task" in tree["stage"]["external_reconnaissance"]
     assert {"list", "start", "approve", "cancel", "retry"} <= set(tree["task"])
