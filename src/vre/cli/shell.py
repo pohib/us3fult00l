@@ -15,7 +15,6 @@ from prompt_toolkit.history import FileHistory
 from prompt_toolkit.styles import Style
 
 UPDATE_REQUEST_EXIT = 42
-_WORD = re.compile(r"\S+")
 _STYLE = Style.from_dict({
     # Partial input is never validated or highlighted while typing.
     "": "#f2ead8",
