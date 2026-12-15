@@ -18,11 +18,11 @@ from prompt_toolkit.styles import Style
 
 UPDATE_REQUEST_EXIT = 42
 _STYLE = Style.from_dict({
-    # Partial input is never validated or highlighted while typing.
-    "": "#f2ead8",
-    "prompt": "#f2ead8 bold",
-    "context": "#d94b5b bold",
-    "argument": "#f2ead8",
+    # Prompt identity, workspace context and operator input have distinct roles.
+    "": "#ffffff bold",
+    "prompt": "#b3263e bold",
+    "context": "#c9a66b bold",
+    "argument": "#ffffff bold",
     "completion-menu": "bg:#171717 #e8dfd0",
     "completion-menu.completion.current": "bg:#651b2a #fff4e3",
 })
@@ -495,6 +495,17 @@ def run_shell(
             continue
         if command.startswith("stage "):
             stage_arguments = shlex.split(command)[1:]
+            # Accept both the explicit CLI grammar (stage open <id>) and the
+            # concise shell form (stage <id>). Never treat the word "open"
+            # itself as a lifecycle stage identifier.
+            if stage_arguments[:1] == ["open"]:
+                if len(stage_arguments) == 1:
+                    dispatch(["stages", "list"])
+                elif len(stage_arguments) == 2:
+                    dispatch(["stages", "open", stage_arguments[1]])
+                else:
+                    dispatch(["stages", *stage_arguments])
+                continue
             if len(stage_arguments) == 2 and stage_arguments[1] == "plan":
                 dispatch(["stages", "open", stage_arguments[0]])
                 _guided_stage_plan(stage_arguments[0], session, dispatch)
