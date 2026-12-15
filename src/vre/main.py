@@ -403,6 +403,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "status", help="Probe installed versions of implemented adapters."
     )
     tool_status.add_argument("--json", action="store_true", help="Print JSON.")
+    tool_options = tool_sub.add_parser(
+        "options", help="Inspect documented native options for a tool."
+    )
+    tool_options.add_argument("tool_id", nargs="?")
+    tool_options.add_argument("--json", action="store_true", help="Print JSON.")
 
     context = subparsers.add_parser(
         "context", help="Show, select, or clear the active local workspace context."
@@ -1814,6 +1819,44 @@ def run(argv: Sequence[str] | None = None) -> None:
                     )
                     print(f"    actions: {', '.join(capability.actions)}")
                     print(f"    APTT execution adapter: {capability.execution_adapter}")
+        elif args.tools_action == "options":
+            registry = create_default_tool_registry()
+            capabilities = (
+                [registry.get(args.tool_id)]
+                if args.tool_id else registry.list()
+            )
+            capabilities = [item for item in capabilities if item is not None]
+            if args.tool_id and not capabilities:
+                print(f"Unknown tool: {args.tool_id}", file=sys.stderr)
+                raise SystemExit(2)
+            payload = [
+                {
+                    "tool_id": item.tool_id,
+                    "display_name": item.display_name,
+                    "options": [option.model_dump(mode="json") for option in item.options],
+                }
+                for item in capabilities
+            ]
+            if args.json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                for item in payload:
+                    print(f"{item['tool_id']} · {item['display_name']}")
+                    if not item["options"]:
+                        print("    No native option schema declared.")
+                    for option in item["options"]:
+                        default = option["default"]
+                        default_text = "none" if default is None else repr(default)
+                        print(
+                            f"    {option['flag']:<16} {option['key']} "
+                            f"[{option['value_type']}; default={default_text}; "
+                            f"impact={option['impact']}; privilege={option['privilege']}]"
+                        )
+                        print(f"        {option['description']}")
+                        if option["choices"]:
+                            print(f"        choices: {', '.join(option['choices'])}")
+                        if option["conflicts"]:
+                            print(f"        conflicts: {', '.join(option['conflicts'])}")
         else:
             parser.parse_args(["tools", "--help"])
         return
