@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import shlex
 import sys
 from collections.abc import Callable, Sequence
@@ -13,19 +12,15 @@ from pathlib import Path
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import NestedCompleter
 from prompt_toolkit.history import FileHistory
-from prompt_toolkit.lexers import Lexer
 from prompt_toolkit.styles import Style
 
 UPDATE_REQUEST_EXIT = 42
 _WORD = re.compile(r"\S+")
 _STYLE = Style.from_dict({
-    # Typed input is warm cream; valid commands use a clearly visible
-    # light green (not muted/olive green), while invalid tokens stay red.
+    # Partial input is never validated or highlighted while typing.
     "": "#f2ead8",
-    "prompt": "#d94b5b bold",
-    "command": "#9BE6A8 bold",
-    "option": "#c7bca8",
-    "invalid": "#ff334f bold underline",
+    "prompt": "#f2ead8 bold",
+    "context": "#d94b5b bold",
     "argument": "#f2ead8",
     "completion-menu": "bg:#171717 #e8dfd0",
     "completion-menu.completion.current": "bg:#651b2a #fff4e3",
@@ -105,49 +100,17 @@ def _workspace_prompt_label() -> str:
     return ""
 
 
-class _CommandLexer(Lexer):
-    """Highlight known commands and flags while the operator types."""
+class _CommandLexer:
+    """Keep all in-progress input cream; validation happens after Enter."""
 
-    def __init__(self, command_tree: dict[str, object]) -> None:
-        self.command_tree = command_tree
+    def __init__(self, _command_tree: dict[str, object]) -> None:
+        pass
 
     def lex_document(self, document):
         def get_line(index: int):
             line = document.lines[index]
-            formatted: list[tuple[str, str]] = []
-            cursor = 0
-            first = True
-            next_level: object = self.command_tree
-            for match in _WORD.finditer(line):
-                if match.start() > cursor:
-                    formatted.append(("", line[cursor:match.start()]))
-                word = match.group()
-                if word.startswith("-"):
-                    style = "class:option"
-                elif first:
-                    style = (
-                        "class:command"
-                        if word in self.command_tree
-                        else "class:invalid"
-                    )
-                    next_level = self.command_tree.get(word)
-                    first = False
-                elif isinstance(next_level, dict):
-                    if word in next_level:
-                        style = "class:command"
-                        next_level = next_level[word]
-                    else:
-                        style = "class:invalid"
-                        next_level = None
-                else:
-                    style = "class:argument"
-                formatted.append((style, word))
-                cursor = match.end()
-            if cursor < len(line):
-                formatted.append(("", line[cursor:]))
-            return formatted
+            return [("class:argument", line)] if line else []
         return get_line
-
 
 def run_shell(
     parser: argparse.ArgumentParser,
@@ -175,8 +138,11 @@ def run_shell(
     while True:
         try:
             context_label = _workspace_prompt_label()
-            prompt_label = f"aptt[{context_label}]" if context_label else "aptt"
-            raw = session.prompt([("class:prompt", prompt_label), ("", " » ")])
+            prompt_parts = [("class:prompt", "aptt")]
+            if context_label:
+                prompt_parts.append(("class:context", f"[{context_label}]"))
+            prompt_parts.append(("class:prompt", " > "))
+            raw = session.prompt(prompt_parts)
         except (EOFError, KeyboardInterrupt):
             print()
             return
