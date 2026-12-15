@@ -36,20 +36,14 @@ def test_shell_stage_shortcut_exposes_all_twelve_stage_entry_points() -> None:
     assert "list" in tree["stage"]
 
 
-def test_shell_lexer_marks_valid_invalid_commands_and_options() -> None:
+def test_shell_keeps_partial_and_invalid_input_cream_until_enter() -> None:
     tree = _command_tree(_build_parser())
     lexer = _CommandLexer(tree)
-    get_line = lexer.lex_document(Document("projects list --json"))
-    tokens = get_line(0)
 
-    assert ("class:command", "projects") in tokens
-    assert ("class:command", "list") in tokens
-    assert ("class:option", "--json") in tokens
+    for value in ("projects", "projects list --json", "madeup", "projects not-a-command"):
+        tokens = lexer.lex_document(Document(value))(0)
+        assert tokens == [("class:argument", value)]
 
-    invalid = _CommandLexer(tree).lex_document(Document("madeup list"))(0)
-    assert ("class:invalid", "madeup") in invalid
-    invalid_subcommand = _CommandLexer(tree).lex_document(Document("projects not-a-command"))(0)
-    assert ("class:invalid", "not-a-command") in invalid_subcommand
 
 
 def test_tui_banner_has_distinct_workspace_identity() -> None:
@@ -62,10 +56,11 @@ def test_tui_banner_has_distinct_workspace_identity() -> None:
     assert "READY // ASSESSMENT" not in rendered
 
 
-def test_shell_uses_cream_input_and_light_green_valid_commands() -> None:
+def test_shell_uses_cream_input_and_separate_context_color() -> None:
     assert _STYLE.get_attrs_for_style_str("").color == "f2ead8"
     assert _STYLE.get_attrs_for_style_str("class:argument").color == "f2ead8"
-    assert _STYLE.get_attrs_for_style_str("class:command").color.lower() == "9be6a8"
+    assert _STYLE.get_attrs_for_style_str("class:context").color.lower() == "d94b5b"
+    assert _STYLE.get_attrs_for_style_str("class:prompt").color == "f2ead8"
 
 
 def test_shell_completion_exposes_builtins_only_at_root() -> None:
