@@ -150,6 +150,9 @@ class NmapExecutionService:
         ports: str | None = None,
         timing: str = "T2",
         retries: str | None = None,
+        service_version: bool = False,
+        default_scripts: bool = False,
+        os_detection: bool = False,
     ) -> NmapExecutionResult:
         """Run one supported discovery, OS-detection, or NSE profile under Scope."""
         if not 1 <= attempt <= 10:
@@ -254,6 +257,9 @@ class NmapExecutionService:
                 ),
                 "timing": timing,
                 **({"retries": retries} if retries is not None else {}),
+                "service_version": service_version,
+                "default_scripts": default_scripts,
+                "os_detection": os_detection,
             },
             executable_path=availability.executable_path,
         )
@@ -313,6 +319,9 @@ class NmapExecutionService:
         ports: str | None = None,
         timing: str = "T2",
         retries: str | None = None,
+        service_version: bool = False,
+        default_scripts: bool = False,
+        os_detection: bool = False,
     ) -> NmapExecutionResult:
         """Backward-compatible entry point for the original quick TCP profile."""
         return await self.run_discovery_profile(
@@ -325,6 +334,9 @@ class NmapExecutionService:
             ports=ports,
             timing=timing,
             retries=retries,
+            service_version=service_version,
+            default_scripts=default_scripts,
+            os_detection=os_detection,
         )
 
     async def run_service_detection(
