@@ -101,6 +101,16 @@ to work around an authentication error.
 The explicit CLI provides `aptt stages list` and `aptt stages open <stage_id>`. After opening a stage, `aptt operations plan --operation-id <ID>` can resolve the active assessment and its lifecycle entry point without requiring the operator to copy internal IDs. The stage catalog is:
 `engagement_setup`, `external_reconnaissance`, `vulnerability_research`, `poc_engineering`, `initial_access`, `internal_reconnaissance`, `privilege_escalation_research`, `persistence_research`, `post_exploitation_research`, `lateral_movement_pivot_research`, `cleanup_recovery`, and `reporting`.
 
+Campaigns can be created or resumed without manually entering internal IDs:
+
+```bash
+aptt campaign start
+aptt campaign list
+aptt campaign open "Quarterly perimeter review"
+```
+
+Inside CLI Shell, enter `campaign` to start the guided flow. In the TUI Dashboard, **Start new campaign** opens the Project step and then the Engagement setup form; selecting an existing Project continues directly to campaign setup. Campaign creation persists the active workspace context. The default `scoped` mode is fail-closed until a versioned Scope Policy is configured; no target is implicitly authorized.
+
 The explicit command inventory, current guided-workflow coverage, and CLI UX completion criteria are tracked in [CLI UX feature coverage](docs/cli-ux-coverage.md) and [the interaction specification](docs/cli-ux-spec.md). The interactive workspace now guides scanner analysis from a file or pasted output, including format selection and enrichment/history controls, and provides a Report History workflow for reviewing and comparing saved assessments. The Tool Catalog can prepare Nmap `quick_tcp`, `top_tcp`, `syn_tcp`, `full_tcp`, `os_detection`, `nse`, `top_udp`, `common_udp`, and `tcp_udp` tasks through the same persisted Scope task flow as Task Manager, with IP, CIDR, and DNS hostname targets; CIDR ranges are checked for full containment in Scope, and hostname lookups are pinned to resolved IP addresses and retained as Task artifacts. The form also provides validated port/range selection, timing templates (T0–T5), and optional retry limits (0–10); it also prepares passive Subfinder domain-enumeration tasks, low-impact HTTPX origin probes, and single-domain dnsx DNS inventory tasks through the same persisted Scope flow. Operator start/approval follows the selected operating mode, and catalog-only integrations are not shown as executable. The Textual Task Manager can run one Worker cycle for the active Engagement, then refresh task status, results, events, and artifacts without starting a background daemon. It can also export selected Task artifacts after validating Engagement ownership, byte count, and SHA-256. New Core capabilities are developed with matching CLI and interactive TUI workflows in parallel. The TUI now also has a dedicated Assessment Stages navigator with all twelve lifecycle areas, arbitrary entry, stage-specific maturity notes, and links to the existing workspaces/Core operations. It does not imply that all twelve workflows are implemented: PoC authoring/validation, exploit execution, session management, persistence, lateral movement, and cleanup remain explicit product gaps.
 
 
