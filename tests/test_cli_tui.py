@@ -5112,7 +5112,9 @@ def test_dashboard_guided_campaign_flow_creates_project_and_engagement() -> None
 
             app.query_one("#engagement-name", Input).value = "External perimeter"
             app.query_one("#engagement-objective", Input).value = "Review exposed services"
-            await pilot.click("#engagement-save")
+            save_button = app.query_one("#engagement-save", Button)
+            save_button.focus()
+            await pilot.press("enter")
             await pilot.pause()
 
             assert app.active_engagement.name == "External perimeter"
