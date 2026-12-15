@@ -2498,12 +2498,25 @@ def run(argv: Sequence[str] | None = None) -> None:
                     note("  [N] Create a new Project")
                     for index, item in enumerate(projects, start=1):
                         note(f"  [{index}] {item.name}")
-                    selection = ask("Choose Project [N]: ")
+                    selection = ask("Choose Project by number or name [N]: ")
                     if selection.isdigit() and 1 <= int(selection) <= len(projects):
                         project = projects[int(selection) - 1]
                     elif selection and selection.casefold() not in {"n", "new"}:
-                        note("Campaign setup cancelled: invalid Project selection.")
-                        return
+                        matches = [
+                            item for item in projects
+                            if item.name.casefold() == selection.casefold()
+                        ]
+                        if len(matches) == 1:
+                            project = matches[0]
+                        elif len(matches) > 1:
+                            note(
+                                "Campaign setup cancelled: Project name is ambiguous; "
+                                "choose its list number."
+                            )
+                            return
+                        else:
+                            note("Campaign setup cancelled: invalid Project selection.")
+                            return
                 if project is None:
                     project_name = ask(
                         f"New Project name [{name}]: "
