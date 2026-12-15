@@ -90,7 +90,7 @@ class NmapAdapter:
             "syn_tcp": ("-sS", "-T2", "--top-ports", "1000"),
             "full_tcp": ("-sT", "-T2", "-p-"),
             "os_detection": ("-sS", "-T2", "--top-ports", "1000", "-O"),
-            "nse": ("-sT", "-T2", "--top-ports", "1000", "--script"),
+            "nse": ("-sT", "-T2", "--top-ports", "1000"),
             "top_udp": (
                 "-sU", "-sV", "--version-light", "-T2",
                 "--max-retries", "2", "--top-ports", "100",
