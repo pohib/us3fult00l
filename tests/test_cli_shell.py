@@ -499,6 +499,10 @@ def test_stage_operation_discovery_filters_by_lifecycle_phase(monkeypatch, capsy
                 "operation_id": "network.service_inventory",
                 "title": "Network service inventory",
                 "description": "Identify exposed services.",
+                "entry_points": ["network_target"],
+                "prerequisites": [
+                    {"kind": "input", "key": "network_target", "description": "Target network"}
+                ],
                 "phase": "external_reconnaissance",
             },
             {
@@ -515,6 +519,8 @@ def test_stage_operation_discovery_filters_by_lifecycle_phase(monkeypatch, capsy
     output = capsys.readouterr().out
     assert "Network service inventory" in output
     assert "Identify exposed services." in output
+    assert "Entry points: network_target" in output
+    assert "Required inputs: network_target" in output
     assert "Web vulnerability scan" not in output
 
 

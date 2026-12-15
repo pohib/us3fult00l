@@ -137,7 +137,25 @@ def _list_stage_operations(stage_id: str) -> None:
     print(f"OPERATIONS // {stage_id}")
     for index, item in enumerate(operations, start=1):
         print(f"  {index}. {item['title']} [{item['operation_id']}]")
-        print(f"     {item.get('description') or 'No description available.'}")
+        summary = item.get("summary") or item.get("description")
+        if summary:
+            print(f"     {summary}")
+        entry_points = item.get("entry_points", ())
+        if entry_points:
+            print(f"     Entry points: {', '.join(map(str, entry_points))}")
+        prerequisites = item.get("prerequisites", ())
+        inputs = [item for item in prerequisites if item.get("kind") == "input"]
+        evidence = [item for item in prerequisites if item.get("kind") != "input"]
+        if inputs:
+            print(
+                "     Required inputs: "
+                + ", ".join(str(item.get("key", "")) for item in inputs)
+            )
+        if evidence:
+            print(
+                "     Required evidence: "
+                + ", ".join(str(item.get("key", "")) for item in evidence)
+            )
 
 
 def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
