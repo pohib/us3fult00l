@@ -2457,27 +2457,36 @@ def run(argv: Sequence[str] | None = None) -> None:
                     file=sys.stderr,
                 )
                 raise SystemExit(2)
+            def ask(prompt: str) -> str:
+                if args.json:
+                    print(prompt, end="", file=sys.stderr)
+                    return input().strip()
+                return input(prompt).strip()
+
+            def note(message: str = "") -> None:
+                print(message, file=sys.stderr if args.json else sys.stdout)
+
             try:
-                print("APTT // NEW CAMPAIGN")
-                name = input("Campaign name: ").strip()
+                note("APTT // NEW CAMPAIGN")
+                name = ask("Campaign name: ")
                 if not name:
-                    print("Campaign setup cancelled: a name is required.")
+                    note("Campaign setup cancelled: a name is required.")
                     return
-                objective = input("Objective (optional): ").strip()
+                objective = ask("Objective (optional): ")
                 projects = [
                     item for item in list_projects() if item.status == "active"
                 ]
                 project = None
                 if projects:
-                    print("Project:")
-                    print("  [N] Create a new Project")
+                    note("Project:")
+                    note("  [N] Create a new Project")
                     for index, item in enumerate(projects, start=1):
-                        print(f"  [{index}] {item.name}")
-                    selection = input("Choose Project [N]: ").strip()
+                        note(f"  [{index}] {item.name}")
+                    selection = ask("Choose Project [N]: ")
                     if selection.isdigit() and 1 <= int(selection) <= len(projects):
                         project = projects[int(selection) - 1]
                     elif selection and selection.casefold() not in {"n", "new"}:
-                        print("Campaign setup cancelled: invalid Project selection.")
+                        note("Campaign setup cancelled: invalid Project selection.")
                         return
                 if project is None:
                     project_name = input(
@@ -2493,11 +2502,11 @@ def run(argv: Sequence[str] | None = None) -> None:
                 entry_point = "external_reconnaissance"
                 if customize:
                     def choose(label, choices, default):
-                        print(f"{label}:")
+                        note(f"{label}:")
                         for index, value in enumerate(choices, start=1):
                             marker = " (default)" if value == default else ""
-                            print(f"  [{index}] {value}{marker}")
-                        answer = input(f"Choose [default: {default}]: ").strip()
+                            note(f"  [{index}] {value}{marker}")
+                        answer = ask(f"Choose [default: {default}]: ")
                         if not answer:
                             return default
                         if answer.isdigit() and 1 <= int(answer) <= len(choices):
