@@ -121,6 +121,22 @@ def run_shell(
     from vre.cli.branding import print_shell_banner
 
     tree = _command_tree(parser)
+    # Positional tool IDs are intentionally registry-backed rather than
+    # hard-coded into argparse choices, so expose them to shell completion.
+    try:
+        from vre.tools.registry import create_default_tool_registry
+
+        tools_tree = tree.get("tools")
+        if isinstance(tools_tree, dict):
+            options_tree = tools_tree.get("options")
+            if isinstance(options_tree, dict):
+                options_tree.update({
+                    item.tool_id: None
+                    for item in create_default_tool_registry().list()
+                })
+    except Exception:
+        # Completion must never prevent the regular CLI shell from starting.
+        pass
     command_names = set(tree)
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
     history_file = config_home / "aptt" / "shell_history"
