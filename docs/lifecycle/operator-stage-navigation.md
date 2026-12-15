@@ -8,8 +8,9 @@ The Assessment Stages view gives operators one entry point for the twelve APTT l
 
 - Open **Assessment Stages** from the TUI sidebar or Dashboard, or press `G`.
 - Select any of the twelve rows to inspect its purpose, current implementation boundary, and registered Core operations.
-- **Open stage workspace** routes to the closest existing workspace for that area.
-- Where Core operations are registered, select an operation and use **Open selected operation in Core Planner**. An active Engagement is required.
+- **Open stage workspace** routes to the closest existing workspace for that area. Every stage except Engagement Setup automatically reuses the active Engagement or prepares a stage-specific standalone assessment context; operators do not need to create Projects or Engagements manually.
+- The standalone context uses the shared Project/Engagement models and preserves provenance. Its defaults are manual, low-impact, and unscoped; unscoped mode is not authorization and does not bypass Scope, impact, approval, or Worker gates.
+- Where Core operations are registered, select an operation and use **Open selected operation in Core Planner**. The same resolved context is reused.
 - Stages without registered operations disable the Planner action and explain the missing capability. Their related workspace is for reviewing existing evidence or guidance only.
 
 The navigator does not change the Engagement's persisted lifecycle entry point. It also does not impose phase ordering or silently create tasks.
