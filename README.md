@@ -522,9 +522,6 @@ This helper is intentionally not being developed toward a complete SAST engine. 
 
 Python 3.12 is the minimum supported runtime; the Docker image uses Python 3.15. See `pyproject.toml` for dependencies and commands.
 
-**Repository workflow:** ongoing APTT development is performed directly on `main`. Do not create new feature/development branches or split routine implementation across parallel branches. Existing legacy branches are integration sources only: inspect their changes, bring only missing and verified work into `main`, and do not continue development on them. A change is not considered complete until its relevant CI checks pass.
-
-
 ## Responsible use
 
 You are responsible for independently ensuring that you have the legal right and permission to assess every system you select. This is a legal responsibility notice, not an in-application authorization confirmation: APTT does not ask users to attest to authorization or require a separate authorization approval step. Scope, operating mode, and impact policies are technical controls and do not establish legal permission.
