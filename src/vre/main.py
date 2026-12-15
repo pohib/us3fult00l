@@ -408,6 +408,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     tool_options.add_argument("tool_id", nargs="?")
     tool_options.add_argument("--json", action="store_true", help="Print JSON.")
+    tool_configure = tool_sub.add_parser(
+        "configure", help="Edit and save a validated per-tool option profile."
+    )
+    tool_configure.add_argument("tool_id")
+    tool_configure.add_argument(
+        "--options-json", help="Replace the profile from a JSON object (for scripting)."
+    )
+    tool_configure.add_argument("--json", action="store_true", help="Print JSON.")
     tool_preview = tool_sub.add_parser(
         "preview", help="Validate options and preview the exact argv without execution."
     )
