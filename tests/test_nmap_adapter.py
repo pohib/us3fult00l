@@ -385,3 +385,26 @@ def test_nmap_adapter_rejects_non_boolean_native_flags(key: str) -> None:
             target="192.0.2.10",
             options={"profile": "top_tcp", key: "yes"},
         )
+
+
+def test_nmap_explicit_false_overrides_flags_in_profile_defaults() -> None:
+    os_profile = NmapAdapter().build_command(
+        target="192.0.2.10",
+        options={"profile": "os_detection", "os_detection": False},
+    )
+    udp_profile = NmapAdapter().build_command(
+        target="192.0.2.10",
+        options={"profile": "top_udp", "service_version": False},
+    )
+
+    assert "-O" not in os_profile.args
+    assert "-sV" not in udp_profile.args
+
+
+def test_nmap_automatic_option_values_preserve_profile_defaults() -> None:
+    command = NmapAdapter().build_command(
+        target="192.0.2.10",
+        options={"profile": "top_udp"},
+    )
+
+    assert "-sV" in command.args
