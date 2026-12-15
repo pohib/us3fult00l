@@ -154,7 +154,9 @@ def test_nse_execution_uses_tcp_scope_and_script_selector(monkeypatch) -> None:
     )
 
 
-def _assert_profile_execution(monkeypatch, profile, expected_prefix, protocol) -> None:
+def _assert_profile_execution(
+    monkeypatch, profile, expected_prefix, protocol, extra_options=None
+) -> None:
     adapter = NmapAdapter()
     async def detect():
         return ToolAvailability(
@@ -196,6 +198,7 @@ def _assert_profile_execution(monkeypatch, profile, expected_prefix, protocol) -
             profile=profile,
             third_party=False,
             task_id="12345678-1234-5678-1234-567812345679",
+            **(extra_options or {}),
         )
     )
     assert result.parsed is not None
@@ -445,3 +448,17 @@ def test_service_detection_reuses_pinned_hostname_addresses(monkeypatch) -> None
 
     assert result.process is process_result
     assert recorded[0].target == "scanner.example.test"
+
+
+def test_explicit_native_flags_reach_the_nmap_execution_argv(monkeypatch) -> None:
+    _assert_profile_execution(
+        monkeypatch,
+        "top_tcp",
+        ("-sT", "-T2", "--top-ports", "1000", "-sV", "-sC", "-O"),
+        "tcp",
+        extra_options={
+            "service_version": True,
+            "default_scripts": True,
+            "os_detection": True,
+        },
+    )
