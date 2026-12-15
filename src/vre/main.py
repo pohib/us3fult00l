@@ -429,9 +429,15 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     tool_preview.add_argument("--retries")
     tool_preview.add_argument("--scripts")
-    tool_preview.add_argument("--service-version", action="store_true")
-    tool_preview.add_argument("--default-scripts", action="store_true")
-    tool_preview.add_argument("--os-detection", action="store_true")
+    tool_preview.add_argument(
+        "--service-version", action=argparse.BooleanOptionalAction, default=None
+    )
+    tool_preview.add_argument(
+        "--default-scripts", action=argparse.BooleanOptionalAction, default=None
+    )
+    tool_preview.add_argument(
+        "--os-detection", action=argparse.BooleanOptionalAction, default=None
+    )
     tool_preview.add_argument("--json", action="store_true", help="Print JSON.")
 
     context = subparsers.add_parser(
@@ -1888,11 +1894,11 @@ def run(argv: Sequence[str] | None = None) -> None:
             options = {
                 "profile": args.profile,
                 "timing": args.timing,
-                "service_version": args.service_version,
-                "default_scripts": args.default_scripts,
-                "os_detection": args.os_detection,
             }
-            for key in ("ports", "retries", "scripts"):
+            for key in (
+                "service_version", "default_scripts", "os_detection",
+                "ports", "retries", "scripts",
+            ):
                 value = getattr(args, key)
                 if value is not None:
                     options[key] = value
