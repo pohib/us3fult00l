@@ -246,3 +246,57 @@ For every stage, the menu must show its purpose, current implementation maturity
 A stage with no implemented operation may open a related evidence or guidance workspace, but must be labeled as incomplete and must not expose a decorative action that appears executable. In particular, PoC Engineering must not imply that public PoC reference lookup is equivalent to PoC authoring, revision management, validation, repair, or exploit execution. Initial Access must not imply that the generic Task Manager is an exploit adapter or that an attempt creates a confirmed Access Context.
 
 Acceptance requires all twelve stages to be discoverable, arbitrary entry to work without forcing earlier stages, stage-specific operation lists to match the Core registry, active Engagement context to be enforced before planning, unimplemented capabilities to be explicit, and all navigation/plan actions to reuse existing shared services without duplicating policy logic.
+
+## Command-first CLI Shell (not a menu collection)
+
+The persistent CLI Shell is a **real command-line shell with contextual convenience**, not a menu-driven GUI substitute. The goal is not to minimize the number of commands. The goal is to eliminate repetitive setup, unnecessary identifiers, and long repeated flag lists while retaining the expressiveness and speed of a proper CLI.
+
+### Preserve the command interface
+
+- Keep the ordinary CLI command tree, subcommands, useful arguments/options, help, nested completion, history, scripting, machine-readable output, and deterministic exit behavior.
+- Do not replace commands with menus, remove advanced options, or force every operation through a wizard.
+- Every supported one-shot command must also be callable from the persistent Shell through the same parser/dispatcher and Core services. The Shell must not fork command semantics or implement a second business layer.
+- Users can choose direct commands, guided prompts, contextual pickers, or previews according to the task. Menus are optional aids for discovery/navigation, never the only way to operate.
+- Keep ordinary `aptt <command> ...` invocations fast, non-interactive, backward-compatible, and suitable for scripts/CI. `aptt --help` and command help must not launch the Shell or TUI.
+
+### Context removes repetition, not capability
+
+- After `campaign open <name-or-selector>` (or an equivalent context command), show the active campaign/engagement in the prompt and resolve routine commands against that context.
+- Reuse the active context's target selection, Scope/policy, assessment profile, operating mode, impact profile, strategy, and saved tool preferences when applicable and unambiguous.
+- Do not make the user repeatedly type UUIDs, campaign IDs, engagement IDs, or the same long set of flags for every operation. Human-readable names and contextual selection are the normal path; explicit IDs remain available for scripting and diagnostics.
+- Ask only for missing inputs that are genuinely required by the chosen operation. Do not ask the user to manually create internal Campaign/Engagement/Task/Plan/Evidence records just to run a normal workflow; create and link them through shared application services.
+- Keep all existing explicit flags/options as deliberate overrides. Precedence is deterministic: explicit command arguments > active workspace/session context > user configuration > documented defaults. Display the effective values in previews where they affect an action.
+- Context is visible, persistent according to user settings, and explicitly switchable/clearable. Never silently change the active engagement or carry Scope, authorization, credentials, approvals, or policy across engagement boundaries.
+- Entering a standalone stage remains possible without a campaign. Campaign context is a convenience for coordinated work, not a prerequisite for all commands or tools.
+
+### Illustrative usage
+
+```text
+$ aptt
+aptt> campaign open internal-audit
+aptt[internal-audit]> stages open reconnaissance
+aptt[internal-audit/reconnaissance]> scan
+aptt[internal-audit/reconnaissance]> findings
+aptt[internal-audit/reconnaissance]> tools run nmap
+```
+
+These command names illustrate the intended interaction only; the canonical names must come from the implemented command registry. The same actions must remain available through one-shot commands and explicit options. The Shell must not require menu navigation to execute them.
+
+### Launch contract
+
+- Bare `aptt` in a TTY offers the existing interface selector: TUI or CLI Shell.
+- `aptt tui` and `aptt shell` launch the selected interface directly.
+- `aptt <command> ...` continues to run the ordinary CLI command directly.
+- In non-TTY environments, bare launch must not block for interactive input.
+- Startup banners are limited to the already specified `info` and interactive interface entry points; ordinary help and one-shot commands remain concise and fast.
+
+### Acceptance tests
+
+1. The Shell can execute the same registered commands and options as one-shot CLI, with equivalent results and exit semantics.
+2. After opening a campaign, routine commands resolve the active context without repeated internal IDs or repeated configuration flags.
+3. An explicit flag overrides the contextual value and the effective configuration is visible in the operation preview.
+4. The Shell can execute commands directly without entering a menu or wizard.
+5. Guided input is invoked only for missing required values or by explicit user choice; it preserves already entered values on validation errors.
+6. New Core operations are exposed through shared registration/dispatch mechanisms, not duplicated Shell-only implementations.
+7. Existing one-shot CLI, help, CI/headless, TUI, and Shell launch paths remain independently tested.
+
