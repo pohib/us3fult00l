@@ -221,7 +221,14 @@ BUILTIN_TOOL_CAPABILITIES = (
             ToolOption(
                 key="ports", flag="-p",
                 description="Select TCP/UDP ports or ranges, e.g. 22,80,443 or 1-1024.",
-                value_type="string", default=None, impact="active",
+                value_type="string", default=None, minimum=1, maximum=65535,
+                impact="active",
+            ),
+            ToolOption(
+                key="retries", flag="--max-retries",
+                description="Limit retransmissions per probe; accepted values are 0 through 10.",
+                value_type="integer", default=None, minimum=0, maximum=10,
+                impact="active",
             ),
             ToolOption(
                 key="timing", flag="-T",
