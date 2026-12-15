@@ -35,6 +35,29 @@ from vre.core.exceptions import ScanParseError
 
 _RU = {
     "Start new campaign": "Начать кампанию",
+    "Tool option profile": "Профиль параметров инструмента",
+    "Select a native option": "Выберите параметр инструмента",
+    "Enter a value or '-' to clear": "Введите значение или '-' для очистки",
+    "Apply option to profile draft": "Применить к черновику профиля",
+    "Save tool profile": "Сохранить профиль инструмента",
+    "Reset saved profile": "Сбросить сохранённый профиль",
+    "Profile draft": "Черновик профиля",
+    "No saved options; adapter defaults apply.": (
+        "Нет сохранённых параметров; используются настройки адаптера."
+    ),
+    "Updated profile draft": "Черновик профиля обновлён",
+    "Saved tool profile": "Профиль инструмента сохранён",
+    "Reset saved tool profile": "Профиль инструмента сброшен",
+    "Invalid tool profile option": "Недопустимый параметр профиля",
+    "Tool profile could not be saved": "Не удалось сохранить профиль инструмента",
+    "Tool profile could not be reset": "Не удалось сбросить профиль инструмента",
+    "Tool profile could not be loaded": "Не удалось загрузить профиль инструмента",
+    "Enabled": "Включено",
+    "Disabled": "Отключено",
+    "Privilege": "Привилегии",
+    "Approval": "Подтверждение",
+    "Choices": "Варианты",
+    "Range": "Диапазон",
     "Create a campaign in the active Project. Safe defaults are preselected.": (
         "Создайте кампанию в активном проекте. Безопасные настройки уже выбраны."
     ),
@@ -5663,9 +5686,15 @@ class OperatorWorkspaceApp(App[None]):
             return
         from vre.application.tool_profiles import ToolOptionProfileStore
 
-        self._tool_profile_draft = ToolOptionProfileStore().get_profile(
-            capability.tool_id
-        )
+        try:
+            self._tool_profile_draft = ToolOptionProfileStore().get_profile(
+                capability.tool_id
+            )
+        except (OSError, ValueError) as exc:
+            self._tool_profile_draft = {}
+            self._set_notice(
+                f"{self._tr('Tool profile could not be loaded')}: {exc}"
+            )
         editor.remove_class("hidden")
         option_select = self.query_one("#tools-option-select", Select)
         self._set_select_options_preserving_value(
@@ -7503,7 +7532,11 @@ class OperatorWorkspaceApp(App[None]):
             "planner-history-refresh": "Refresh history",
             "planner-handoff": "Create Task from ready plan",
             "planner-review-save": "Record artifact review",
-            "tools-search-button": "Search", "tools-nmap-prepare": "Create Nmap Task",
+            "tools-search-button": "Search",
+            "tools-option-apply": "Apply option to profile draft",
+            "tools-profile-save": "Save tool profile",
+            "tools-profile-reset": "Reset saved profile",
+            "tools-nmap-prepare": "Create Nmap Task",
             "docker-container-import": "Import containers",
             "docker-image-import": "Import images", "k8s-rbac-review": "Review RBAC",
             "k8s-inventory-import": "Import Kubernetes",
@@ -7688,6 +7721,15 @@ class OperatorWorkspaceApp(App[None]):
             "The catalog describes declared capabilities. Presence in the catalog "
             "does not imply execution support."
         ))
+        self.query_one("#tools-profile-editor-title", Label).update(
+            self._tr("Tool option profile")
+        )
+        self.query_one("#tools-option-select", Select).prompt = self._tr(
+            "Select a native option"
+        )
+        self.query_one("#tools-option-value-input", Input).placeholder = self._tr(
+            "Enter a value or '-' to clear"
+        )
         self.query_one("#language-label", Label).update(self._tr("Workspace language"))
         self.query_one("#settings-theme-label", Label).update(self._tr("Color theme"))
         self.query_one("#settings-output-label", Label).update(self._tr("Result density"))
