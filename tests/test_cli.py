@@ -1770,7 +1770,7 @@ def test_cli_campaign_start_reuses_selected_project_and_customizes_independent_s
     capsys, monkeypatch, tmp_path
 ) -> None:
     from vre.main import run
-    from vre.storage import create_project, list_projects, list_engagements
+    from vre.storage import create_project, list_engagements, list_projects
 
     project = create_project("Existing client")
     monkeypatch.setenv("APTT_INTERACTIVE", "1")
@@ -1813,7 +1813,7 @@ def test_cli_campaign_open_by_name_and_list_use_human_readable_context(
     from vre.storage import create_engagement, create_project
 
     project = create_project("Campaign customer")
-    engagement = create_engagement(
+    create_engagement(
         project.project_id,
         "Quarterly perimeter review",
         scope_mode="scoped",

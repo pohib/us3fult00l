@@ -2408,11 +2408,20 @@ def run(argv: Sequence[str] | None = None) -> None:
                     )
                     raise SystemExit(2)
                 if not campaigns:
-                    print("No active campaigns. Start one with: aptt campaign start", file=sys.stderr if args.json else sys.stdout)
+                    print(
+                        "No active campaigns. Start one with: aptt campaign start",
+                        file=sys.stderr if args.json else sys.stdout,
+                    )
                     return
-                print("Select a campaign to resume:", file=sys.stderr if args.json else sys.stdout)
+                print(
+                    "Select a campaign to resume:",
+                    file=sys.stderr if args.json else sys.stdout,
+                )
                 for index, (project, engagement) in enumerate(campaigns, start=1):
-                    print(f"  [{index}] {engagement.name}  —  {project.name}", file=sys.stderr if args.json else sys.stdout)
+                    print(
+                        f"  [{index}] {engagement.name}  —  {project.name}",
+                        file=sys.stderr if args.json else sys.stdout,
+                    )
                 try:
                     if args.json:
                         print("Campaign number (or q to cancel) [1]: ", end="", file=sys.stderr)
@@ -2423,7 +2432,10 @@ def run(argv: Sequence[str] | None = None) -> None:
                     print("\nCampaign selection cancelled.")
                     return
                 if choice.casefold() in {"q", "quit", "cancel"}:
-                    print("Campaign selection cancelled.", file=sys.stderr if args.json else sys.stdout)
+                    print(
+                        "Campaign selection cancelled.",
+                        file=sys.stderr if args.json else sys.stdout,
+                    )
                     return
                 if not choice:
                     choice = "1"
