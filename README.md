@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/IMG_9788.gif">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/IMG_9789.gif">
+    <img src="docs/assets/aptt-banner-light.gif" alt="APTT: Automated Penetration Testing Toolkit" width="100%">
+  </picture>
+</p>
+
 # Automated Penetration Testing Toolkit (APTT)
 
 APTT is being developed as a standalone platform for authorized penetration testing, with a shared Core, CLI, native GUI, local API, persistent engagement workspace, and pluggable tool integrations. The current implementation includes the CLI/API foundation and an early API-backed PySide6 desktop shell that is now transitional; the selected target GUI is Tauri 2 + React + TypeScript with the Python Core retained; the complete GUI workspace and end-to-end assessment lifecycle remain in development. **No LLM is required to run APTT.**
