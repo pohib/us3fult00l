@@ -1883,7 +1883,9 @@ def run(argv: Sequence[str] | None = None) -> None:
                             f"[{option['value_type']}; default={default_text}; "
                             f"impact={option['impact']}; privilege={option['privilege']}; "
                             f"scope={'required' if option['scope_required'] else 'not required'}; "
-                            f"approval={'required' if option['approval_required'] else 'not required'}]"
+                            "approval="
+                            f"{'required' if option['approval_required'] else 'not required'}]"
+
                         )
                         print(f"        {option['description']}")
                         if option["choices"]:
