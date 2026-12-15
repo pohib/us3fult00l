@@ -211,15 +211,17 @@ class NmapAdapter:
                 target_argument = ",".join(normalized_addresses)
             else:
                 raise ValueError("Resolved target addresses are only valid for DNS hostnames.")
-        def enabled(key: str) -> bool:
-            value = options.get(key, False)
+        def selected(key: str) -> bool | None:
+            value = options.get(key)
+            if value is None:
+                return None
             if isinstance(value, bool):
                 return value
-            raise ValueError(f"Nmap {key} must be a boolean.")
+            raise ValueError(f"Nmap {key} must be a boolean or omitted.")
 
-        service_version = enabled("service_version")
-        default_scripts = enabled("default_scripts")
-        os_detection = enabled("os_detection")
+        service_version = selected("service_version")
+        default_scripts = selected("default_scripts")
+        os_detection = selected("os_detection")
         scripts_value = options.get("scripts")
         if default_scripts and scripts_value is not None:
             raise ValueError("Nmap -sC conflicts with a custom --script selector.")
@@ -236,12 +238,15 @@ class NmapAdapter:
                     "or script names."
                 )
             profile_options = (*profile_options, "--script", scripts_value)
-        if service_version and "-sV" not in profile_options:
-            profile_options = (*profile_options, "-sV")
-        if default_scripts and "-sC" not in profile_options:
-            profile_options = (*profile_options, "-sC")
-        if os_detection and "-O" not in profile_options:
-            profile_options = (*profile_options, "-O")
+        for flag, enabled in (
+            ("-sV", service_version),
+            ("-sC", default_scripts),
+            ("-O", os_detection),
+        ):
+            if enabled is True and flag not in profile_options:
+                profile_options = (*profile_options, flag)
+            elif enabled is False:
+                profile_options = tuple(arg for arg in profile_options if arg != flag)
         return ToolCommand(
             executable=executable_path or self.binary_name,
             target=normalized_target,
