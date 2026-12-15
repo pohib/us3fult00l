@@ -422,7 +422,11 @@ def _build_parser() -> argparse.ArgumentParser:
         default="quick_tcp",
     )
     tool_preview.add_argument("--ports")
-    tool_preview.add_argument("--timing", choices=("T0", "T1", "T2", "T3", "T4", "T5"), default="T2")
+    tool_preview.add_argument(
+        "--timing",
+        choices=("T0", "T1", "T2", "T3", "T4", "T5"),
+        default="T2",
+    )
     tool_preview.add_argument("--retries")
     tool_preview.add_argument("--scripts")
     tool_preview.add_argument("--service-version", action="store_true")
