@@ -2148,6 +2148,8 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_assessment_stage_id = "external_reconnaissance"
         self.selected_operation_plan_id: str | None = None
         self.selected_tool_id: str | None = None
+        self._tool_profile_capability: Any | None = None
+        self._tool_profile_draft: dict[str, Any] = {}
         self._planner_artifacts: list[dict[str, Any]] = []
         self.parse_docker_inspect_json = parse_docker_inspect_json
         self.parse_docker_image_inspect_json = parse_docker_image_inspect_json
@@ -3745,6 +3747,43 @@ class OperatorWorkspaceApp(App[None]):
                             "Select a tool to inspect its integration and execution limits."
                         ),
                         id="tools-details", markup=False)
+                    with Vertical(id="tools-profile-editor", classes="hidden"):
+                        yield Label(
+                            self._tr("Tool option profile"),
+                            id="tools-profile-editor-title",
+                            classes="section-title",
+                        )
+                        yield Select(
+                            [],
+                            allow_blank=True,
+                            prompt=self._tr("Select a native option"),
+                            id="tools-option-select",
+                        )
+                        yield Static("", id="tools-option-description", classes="view-panel")
+                        yield Select(
+                            [],
+                            allow_blank=True,
+                            id="tools-option-value-select",
+                        )
+                        yield Input(
+                            placeholder=self._tr("Enter a value or '-' to clear"),
+                            id="tools-option-value-input",
+                        )
+                        yield Button(
+                            self._tr("Apply option to profile draft"),
+                            id="tools-option-apply",
+                        )
+                        yield Static("", id="tools-profile-draft", classes="view-panel")
+                        with Horizontal():
+                            yield Button(
+                                self._tr("Save tool profile"),
+                                id="tools-profile-save",
+                                variant="primary",
+                            )
+                            yield Button(
+                                self._tr("Reset saved profile"),
+                                id="tools-profile-reset",
+                            )
                     yield Label(self._tr("Prepare supported Nmap task"), id="tools-nmap-form-title",
                         classes="section-title")
                     yield Label(self._tr("Nmap discovery profile"), id="tools-profile-label")
@@ -5592,6 +5631,7 @@ class OperatorWorkspaceApp(App[None]):
                 if getattr(item, "options", ()) else ""
             )
         )
+        self._refresh_tool_profile_editor(item)
         if tool_id == "nmap":
             self._refresh_nmap_argv_preview()
         self.query_one("#tools-nmap-prepare", Button).disabled = (
@@ -5609,6 +5649,202 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#tools-nuclei-prepare", Button).disabled = (
             tool_id != "nuclei" or not bool(item.execution_adapter)
         )
+
+    def _refresh_tool_profile_editor(self, capability: Any) -> None:
+        options = tuple(getattr(capability, "options", ()))
+        editor = self.query_one("#tools-profile-editor")
+        self._tool_profile_capability = capability if options else None
+        if not options:
+            editor.add_class("hidden")
+            self._tool_profile_draft = {}
+            self.query_one("#tools-option-select", Select).set_options([])
+            self.query_one("#tools-option-description", Static).update("")
+            self.query_one("#tools-profile-draft", Static).update("")
+            return
+        from vre.application.tool_profiles import ToolOptionProfileStore
+
+        self._tool_profile_draft = ToolOptionProfileStore().get_profile(
+            capability.tool_id
+        )
+        editor.remove_class("hidden")
+        option_select = self.query_one("#tools-option-select", Select)
+        self._set_select_options_preserving_value(
+            option_select,
+            [(f"{item.flag} · {item.key}", item.key) for item in options],
+        )
+        if option_select.value in (None, Select.NULL):
+            option_select.value = options[0].key
+        self._load_tool_profile_option(str(option_select.value))
+        self._render_tool_profile_draft()
+
+    def _load_tool_profile_option(self, key: str) -> None:
+        capability = self._tool_profile_capability
+        if capability is None:
+            return
+        option = next(
+            (item for item in capability.options if item.key == key),
+            None,
+        )
+        if option is None:
+            return
+        saved = self._tool_profile_draft.get(key, option.default)
+        details = (
+            f"{option.flag} · {option.key}\n{self._tr(option.description)}\n"
+            f"{self._tr('Default')}: {option.default!r} · "
+            f"{self._tr('Impact')}: {option.impact} · "
+            f"{self._tr('Privilege')}: {option.privilege} · "
+            f"{self._tr('Scope')}: "
+            f"{self._tr('required') if option.scope_required else self._tr('not required')} · "
+            f"{self._tr('Approval')}: "
+            f"{self._tr('required') if option.approval_required else self._tr('not required')}"
+        )
+        if option.choices:
+            details += f"\n{self._tr('Choices')}: {', '.join(option.choices)}"
+        if option.minimum is not None or option.maximum is not None:
+            details += (
+                f"\n{self._tr('Range')}: "
+                f"{option.minimum if option.minimum is not None else '−∞'}.."
+                f"{option.maximum if option.maximum is not None else '∞'}"
+            )
+        if option.conflicts:
+            details += f"\n{self._tr('Conflicts')}: {', '.join(option.conflicts)}"
+        self.query_one("#tools-option-description", Static).update(details)
+
+        value_select = self.query_one("#tools-option-value-select", Select)
+        value_input = self.query_one("#tools-option-value-input", Input)
+        if option.value_type == "boolean":
+            value_select.display = True
+            value_input.display = False
+            self._set_select_options_preserving_value(
+                value_select,
+                [
+                    (self._tr("Enabled"), "true"),
+                    (self._tr("Disabled"), "false"),
+                ],
+            )
+            if saved is None:
+                value_select.value = "false"
+            else:
+                value_select.value = "true" if saved else "false"
+        elif option.value_type == "enum":
+            value_select.display = True
+            value_input.display = False
+            self._set_select_options_preserving_value(
+                value_select,
+                [(value, value) for value in option.choices],
+            )
+            if saved is not None:
+                value_select.value = str(saved)
+            elif option.choices:
+                value_select.value = option.choices[0]
+        else:
+            value_select.display = False
+            value_input.display = True
+            value_input.value = "" if saved is None else str(saved)
+            value_input.placeholder = self._tr(
+                "Enter a value or '-' to clear"
+            )
+
+    def _apply_tool_profile_option(self) -> None:
+        capability = self._tool_profile_capability
+        if capability is None:
+            return
+        key = self.query_one("#tools-option-select", Select).value
+        option = next(
+            (item for item in capability.options if item.key == key),
+            None,
+        )
+        if option is None:
+            return
+        if option.value_type == "boolean":
+            raw: Any = (
+                self.query_one("#tools-option-value-select", Select).value == "true"
+            )
+        elif option.value_type == "enum":
+            raw = self.query_one("#tools-option-value-select", Select).value
+        else:
+            entered = self.query_one("#tools-option-value-input", Input).value.strip()
+            if not entered:
+                return
+            if entered == "-":
+                candidate = dict(self._tool_profile_draft)
+                candidate.pop(key, None)
+                raw = None
+            elif option.value_type == "integer":
+                try:
+                    raw = int(entered, 10)
+                except ValueError:
+                    self._set_notice(f"{key} must be an integer.")
+                    return
+            else:
+                raw = entered
+        candidate = dict(self._tool_profile_draft)
+        if raw is None:
+            candidate.pop(key, None)
+        else:
+            candidate[key] = raw
+        try:
+            from vre.application.tool_profiles import ToolOptionProfileStore
+
+            validated = ToolOptionProfileStore.validate(capability, candidate)
+        except ValueError as exc:
+            self._set_notice(f"{self._tr('Invalid tool profile option')}: {exc}")
+            return
+        self._tool_profile_draft = validated
+        self._render_tool_profile_draft()
+        self._load_tool_profile_option(str(key))
+        self._set_notice(f"{self._tr('Updated profile draft')}: {key}")
+
+    def _render_tool_profile_draft(self) -> None:
+        self.query_one("#tools-profile-draft", Static).update(
+            f"{self._tr('Profile draft')}\n"
+            + (
+                json.dumps(
+                    self._tool_profile_draft,
+                    ensure_ascii=False,
+                    indent=2,
+                    sort_keys=True,
+                )
+                if self._tool_profile_draft else self._tr("No saved options; adapter defaults apply.")
+            )
+        )
+
+    def _save_tool_profile(self) -> None:
+        capability = self._tool_profile_capability
+        if capability is None:
+            return
+        try:
+            from vre.application.tool_profiles import ToolOptionProfileStore
+
+            saved = ToolOptionProfileStore().save_profile(
+                capability, self._tool_profile_draft
+            )
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Tool profile could not be saved')}: {exc}")
+            return
+        self._tool_profile_draft = saved
+        self._render_tool_profile_draft()
+        if capability.tool_id == "nmap":
+            self._refresh_nmap_argv_preview()
+        self._set_notice(f"{self._tr('Saved tool profile')}: {capability.tool_id}")
+
+    def _reset_tool_profile(self) -> None:
+        capability = self._tool_profile_capability
+        if capability is None:
+            return
+        try:
+            from vre.application.tool_profiles import ToolOptionProfileStore
+
+            ToolOptionProfileStore().reset_profile(capability.tool_id)
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Tool profile could not be reset')}: {exc}")
+            return
+        self._tool_profile_draft = {}
+        self._render_tool_profile_draft()
+        self._load_tool_profile_option(str(self.query_one("#tools-option-select", Select).value))
+        if capability.tool_id == "nmap":
+            self._refresh_nmap_argv_preview()
+        self._set_notice(f"{self._tr('Reset saved tool profile')}: {capability.tool_id}")
 
     def _refresh_nmap_argv_preview(self) -> None:
         """Render the exact Nmap argument vector from the same adapter used by execution."""
@@ -6052,6 +6288,8 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_timeline()
         elif event.select.id == "planner-operation":
             self._configure_planner_operation()
+        elif event.select.id == "tools-option-select" and event.value is not Select.NULL:
+            self._load_tool_profile_option(str(event.value))
         elif event.select.id in {
             "tools-nmap-profile", "tools-nmap-timing",
             "tools-nmap-service-version", "tools-nmap-default-scripts",
@@ -7996,6 +8234,12 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_tools_catalog(self.query_one("#tools-search", Input).value)
         elif button_id == "tools-status-check":
             asyncio.create_task(self._probe_tool_adapter_status())
+        elif button_id == "tools-option-apply":
+            self._apply_tool_profile_option()
+        elif button_id == "tools-profile-save":
+            self._save_tool_profile()
+        elif button_id == "tools-profile-reset":
+            self._reset_tool_profile()
         elif button_id == "tools-nmap-prepare":
             self._prepare_nmap_tool_task()
         elif button_id == "tools-subfinder-prepare":
