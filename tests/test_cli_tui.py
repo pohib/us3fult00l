@@ -5015,3 +5015,17 @@ def test_tui_nmap_option_editor_previews_exact_argv() -> None:
             assert '"-p"' in rendered
 
     asyncio.run(scenario())
+
+
+def test_tui_tool_details_show_native_option_descriptions() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        async with app.run_test(size=(140, 60)):
+            app._select_tool("nmap")
+            rendered = str(app.query_one("#tools-details", Static).render())
+            assert "-sV (service_version)" in rendered
+            assert "-sC (default_scripts)" in rendered
+            assert "-O (os_detection)" in rendered
+            assert "Probe open ports to identify service names and versions." in rendered
+
+    asyncio.run(scenario())
