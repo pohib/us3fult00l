@@ -4992,3 +4992,26 @@ def test_tui_asset_selection_renders_evidence_classification_and_conflicts() -> 
             assert "Scope and prerequisites are not evaluated here" in surface_summary
 
     asyncio.run(scenario())
+
+
+def test_tui_nmap_option_editor_previews_exact_argv() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        async with app.run_test(size=(140, 60)):
+            app.query_one("#tools-target", Input).value = "192.0.2.10"
+            app.query_one("#tools-nmap-profile", Select).value = "top_tcp"
+            app.query_one("#tools-nmap-timing", Select).value = "T4"
+            app.query_one("#tools-nmap-service-version", Select).value = "true"
+            app.query_one("#tools-nmap-default-scripts", Select).value = "true"
+            app.query_one("#tools-nmap-os-detection", Select).value = "true"
+            app.query_one("#tools-nmap-ports", Input).value = "22,80,443"
+            app._refresh_nmap_argv_preview()
+            rendered = str(app.query_one("#tools-nmap-argv-preview", Static).render())
+            assert '"-sV"' in rendered
+            assert '"-sC"' in rendered
+            assert '"-O"' in rendered
+            assert '"-T4"' in rendered
+            assert '"22,80,443"' in rendered
+            assert '"-p"' in rendered
+
+    asyncio.run(scenario())
