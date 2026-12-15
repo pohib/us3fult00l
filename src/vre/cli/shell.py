@@ -32,16 +32,19 @@ _STYLE = Style.from_dict({
 })
 
 
-def _command_tree(parser: argparse.ArgumentParser) -> dict[str, object]:
+def _command_tree(
+    parser: argparse.ArgumentParser, *, include_builtins: bool = True
+) -> dict[str, object]:
     result: dict[str, object] = {}
     for action in parser._actions:
         choices = getattr(action, "choices", None)
         if isinstance(choices, dict):
             for name, child in choices.items():
-                result[name] = _command_tree(child) or None
+                result[name] = _command_tree(child, include_builtins=False) or None
     # Shell built-ins complement, but never replace, the regular CLI grammar.
-    for name in ("help", "clear", "exit", "quit", "update", "self-update"):
-        result.setdefault(name, None)
+    if include_builtins:
+        for name in ("help", "clear", "exit", "quit", "update", "self-update"):
+            result.setdefault(name, None)
     return result
 
 
