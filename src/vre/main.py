@@ -408,6 +408,27 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     tool_options.add_argument("tool_id", nargs="?")
     tool_options.add_argument("--json", action="store_true", help="Print JSON.")
+    tool_preview = tool_sub.add_parser(
+        "preview", help="Validate options and preview the exact argv without execution."
+    )
+    tool_preview.add_argument("tool_id", choices=("nmap",))
+    tool_preview.add_argument("--target", required=True)
+    tool_preview.add_argument(
+        "--profile",
+        choices=(
+            "quick_tcp", "top_tcp", "syn_tcp", "full_tcp", "os_detection",
+            "nse", "top_udp", "common_udp", "tcp_udp",
+        ),
+        default="quick_tcp",
+    )
+    tool_preview.add_argument("--ports")
+    tool_preview.add_argument("--timing", choices=("T0", "T1", "T2", "T3", "T4", "T5"), default="T2")
+    tool_preview.add_argument("--retries")
+    tool_preview.add_argument("--scripts")
+    tool_preview.add_argument("--service-version", action="store_true")
+    tool_preview.add_argument("--default-scripts", action="store_true")
+    tool_preview.add_argument("--os-detection", action="store_true")
+    tool_preview.add_argument("--json", action="store_true", help="Print JSON.")
 
     context = subparsers.add_parser(
         "context", help="Show, select, or clear the active local workspace context."
@@ -1857,6 +1878,28 @@ def run(argv: Sequence[str] | None = None) -> None:
                             print(f"        choices: {', '.join(option['choices'])}")
                         if option["conflicts"]:
                             print(f"        conflicts: {', '.join(option['conflicts'])}")
+        elif args.tools_action == "preview":
+            from vre.tools.nmap import NmapAdapter
+
+            options = {
+                "profile": args.profile,
+                "timing": args.timing,
+                "service_version": args.service_version,
+                "default_scripts": args.default_scripts,
+                "os_detection": args.os_detection,
+            }
+            for key in ("ports", "retries", "scripts"):
+                value = getattr(args, key)
+                if value is not None:
+                    options[key] = value
+            command = NmapAdapter().build_command(
+                target=args.target, options=options
+            )
+            argv = [command.executable, *command.args]
+            if args.json:
+                print(json.dumps({"argv": argv}, ensure_ascii=False, indent=2))
+            else:
+                print(json.dumps(argv, ensure_ascii=False, indent=2))
         else:
             parser.parse_args(["tools", "--help"])
         return
