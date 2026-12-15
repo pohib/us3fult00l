@@ -3778,19 +3778,16 @@ class OperatorWorkspaceApp(App[None]):
                     )
                     for flag_id, label, default in (
                         ("tools-nmap-service-version", "-sV · Service/version detection", "auto"),
-                        ("tools-nmap-default-scripts", "-sC · Default NSE scripts", "false"),
-                        ("tools-nmap-os-detection", "-O · OS fingerprinting", "false"),
+                        ("tools-nmap-default-scripts", "-sC · Default NSE scripts", "auto"),
+                        ("tools-nmap-os-detection", "-O · OS fingerprinting", "auto"),
                     ):
                         yield Label(self._tr(label))
                         yield Select(
-                            (
-                                [(self._tr("Automatic"), "auto"),
-                                 (self._tr("Disabled"), "false"),
-                                 (self._tr("Enabled"), "true")]
-                                if flag_id == "tools-nmap-service-version"
-                                else [(self._tr("Disabled"), "false"),
-                                      (self._tr("Enabled"), "true")]
-                            ),
+                            [
+                                (self._tr("Automatic / profile default"), "auto"),
+                                (self._tr("Disabled"), "false"),
+                                (self._tr("Enabled"), "true"),
+                            ],
                             value=default, allow_blank=False, id=flag_id,
                         )
                     yield Static(
@@ -5589,13 +5586,14 @@ class OperatorWorkspaceApp(App[None]):
         service_version_mode = self.query_one(
             "#tools-nmap-service-version", Select
         ).value
-        if service_version_mode != "auto":
-            options["service_version"] = service_version_mode == "true"
         for key, selector_id in (
+            ("service_version", "tools-nmap-service-version"),
             ("default_scripts", "tools-nmap-default-scripts"),
             ("os_detection", "tools-nmap-os-detection"),
         ):
-            options[key] = self.query_one(f"#{selector_id}", Select).value == "true"
+            selected = self.query_one(f"#{selector_id}", Select).value
+            if selected != "auto":
+                options[key] = selected == "true"
         ports = self.query_one("#tools-nmap-ports", Input).value.strip()
         retries = self.query_one("#tools-nmap-retries", Input).value.strip()
         scripts = self.query_one("#tools-nmap-scripts", Input).value.strip()
@@ -5670,7 +5668,7 @@ class OperatorWorkspaceApp(App[None]):
                 ("os_detection", "tools-nmap-os-detection"),
             ):
                 selected = self.query_one(f"#{selector_id}", Select).value
-                if key == "service_version" and selected == "auto":
+                if selected == "auto":
                     continue
                 enabled = selected == "true"
                 task_input[key] = enabled
