@@ -4002,10 +4002,45 @@ def test_textual_red_team_styles_cover_multiline_and_choice_controls() -> None:
 
 
 
-def test_tui_routes_poc_engineering_stage_to_poc_workbench() -> None:
+def test_tui_routes_poc_engineering_stage_to_poc_workbench_with_standalone_context() -> None:
     async def scenario() -> None:
+        context = _ContextService()
+        projects = []
+        engagements = []
+
+        def create_project(name, description):
+            project = SimpleNamespace(
+                project_id="poc-standalone-project",
+                name=name,
+                status="active",
+                description=description or "",
+            )
+            projects.append(project)
+            context.projects[project.project_id] = project
+            return project
+
+        def create_engagement(project_id, name, objective, **configuration):
+            engagement = SimpleNamespace(
+                engagement_id="poc-standalone-engagement",
+                project_id=project_id,
+                name=name,
+                status="active",
+                objective=objective,
+                assessment_profile=configuration["assessment_profile"],
+                operating_mode=configuration["operating_mode"],
+                scope_mode=configuration["scope_mode"],
+                execution_impact_profile=configuration["execution_impact_profile"],
+            )
+            engagements.append((engagement, configuration))
+            context.engagements[engagement.engagement_id] = engagement
+            return engagement
+
         app = OperatorWorkspaceApp(
-            context_service=_ContextService(),
+            context_service=context,
+            project_loader=lambda: projects,
+            project_creator=create_project,
+            engagement_loader=lambda _project_id: engagements,
+            engagement_creator=create_engagement,
             poc_loader=lambda: [],
         )
         async with app.run_test(size=(140, 50)) as pilot:
@@ -4015,6 +4050,9 @@ def test_tui_routes_poc_engineering_stage_to_poc_workbench() -> None:
             await pilot.pause()
             assert app.query_one("#poc-view").display
             assert app.query_one("#poc-table", DataTable).row_count == 0
+            assert app.active_engagement.engagement_id == "poc-standalone-engagement"
+            assert engagements[0][1]["lifecycle_entry_point"] == "exploit_poc"
+            assert "not authorization" in app.notice
 
     asyncio.run(scenario())
 
