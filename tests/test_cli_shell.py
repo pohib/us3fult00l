@@ -91,3 +91,30 @@ def test_shell_completion_exposes_tool_option_schema_command() -> None:
     tree = _command_tree(_build_parser())
 
     assert "options" in tree["tools"]
+
+
+def test_cli_tool_options_and_preview_are_available_from_shell_grammar(capsys) -> None:
+    import json
+
+    from vre.main import run
+
+    tree = _command_tree(_build_parser())
+    assert {"list", "status", "options", "preview"} <= set(tree["tools"])
+
+    run(["tools", "options", "nmap"])
+    options_output = capsys.readouterr().out
+    assert "-sV" in options_output
+    assert "-sC" in options_output
+    assert "-O" in options_output
+
+    run([
+        "tools", "preview", "nmap", "--target", "192.0.2.10",
+        "--profile", "top_tcp", "--service-version", "--default-scripts",
+        "--os-detection", "--ports", "22,80,443", "--timing", "T4",
+    ])
+    argv = json.loads(capsys.readouterr().out)
+    assert argv.count("-sV") == 1
+    assert argv.count("-sC") == 1
+    assert argv.count("-O") == 1
+    assert argv[argv.index("-p") + 1] == "22,80,443"
+    assert "-T4" in argv
