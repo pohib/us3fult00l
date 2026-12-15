@@ -81,7 +81,7 @@ class NmapAdapter:
         return NmapAdapter.normalize_target(target)
 
     def build_command(
-        self, *, target: str, options: dict[str, str], executable_path: str | None = None
+        self, *, target: str, options: dict[str, object], executable_path: str | None = None
     ) -> ToolCommand:
         profile = options.get("profile", "quick_tcp")
         profile_args = {
