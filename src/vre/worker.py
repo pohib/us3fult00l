@@ -965,7 +965,10 @@ class TaskWorker:
                 "task_id": task.task_id,
                 "attempt": task.attempt,
             }
-            for option in ("ports", "timing", "retries"):
+            for option in (
+                "ports", "timing", "retries", "service_version",
+                "default_scripts", "os_detection",
+            ):
                 if task.input.get(option) is not None:
                     quick_kwargs[option] = task.input[option]
             result = await service.run_quick_tcp(**quick_kwargs)
@@ -978,7 +981,7 @@ class TaskWorker:
                 "task_id": task.task_id,
                 "attempt": task.attempt,
             }
-            if profile == "nse":
+            if task.input.get("scripts") is not None or profile == "nse":
                 profile_kwargs["scripts"] = task.input.get("scripts", "default,safe")
             if task.input.get("ports"):
                 profile_kwargs["ports"] = task.input["ports"]
@@ -986,6 +989,9 @@ class TaskWorker:
                 profile_kwargs["timing"] = task.input["timing"]
             if task.input.get("retries") is not None:
                 profile_kwargs["retries"] = task.input["retries"]
+            for option in ("service_version", "default_scripts", "os_detection"):
+                if task.input.get(option) is not None:
+                    profile_kwargs[option] = task.input[option]
             result = await service.run_discovery_profile(**profile_kwargs)
 
         process = result.process
