@@ -51,3 +51,37 @@ def test_shell_uses_cream_input_and_light_green_valid_commands() -> None:
     assert _STYLE.get_attrs_for_style_str("").color == "f2ead8"
     assert _STYLE.get_attrs_for_style_str("class:argument").color == "f2ead8"
     assert _STYLE.get_attrs_for_style_str("class:command").color == "9be6a8"
+
+
+def test_shell_completion_exposes_builtins_only_at_root() -> None:
+    tree = _command_tree(_build_parser())
+
+    assert {"help", "clear", "exit", "quit", "update", "self-update"} <= set(tree)
+    assert "help" not in tree["projects"]
+
+
+def test_shell_prompt_uses_active_engagement_name(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import vre.application.context_store as context_store
+    import vre.storage as storage
+    from vre.cli.shell import _workspace_prompt_label
+
+    class FakeStore:
+        def load(self):
+            return SimpleNamespace(
+                project_id="project-id",
+                engagement_id="engagement-id",
+            )
+
+    monkeypatch.setattr(context_store, "WorkspaceContextStore", FakeStore)
+    monkeypatch.setattr(
+        storage, "get_engagement",
+        lambda _identifier: SimpleNamespace(name="Internal audit"),
+    )
+    monkeypatch.setattr(
+        storage, "get_project",
+        lambda _identifier: SimpleNamespace(name="Security project"),
+    )
+
+    assert _workspace_prompt_label() == "Internal audit"
