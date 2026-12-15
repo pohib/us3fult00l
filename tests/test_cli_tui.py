@@ -2755,11 +2755,11 @@ def test_textual_nmap_task_is_created_without_extra_confirmation_and_uses_scope_
             app.query_one("#tools-nmap-scripts", Input).value = "http-title,safe"
             app.query_one("#tools-nmap-ports", Input).value = "22,80,443"
             app.query_one("#tools-actor", Input).value = "operator"
-            app.query_one("#main").scroll_to_widget(
-                prepare_button, animate=False
-            )
-            await pilot.pause()
-            await pilot.click("#tools-nmap-prepare")
+            # The tools form can extend below the small CI viewport. Exercise
+            # the same accessible keyboard activation used by the TUI rather
+            # than asking Pilot to click an off-screen coordinate.
+            prepare_button.focus()
+            await pilot.press("enter")
             await pilot.pause()
             assert len(created) == 1
             assert created[0]["action"] is ScopeAction.ACTIVE_SCANNING
