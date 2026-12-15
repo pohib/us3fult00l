@@ -5050,3 +5050,73 @@ def test_tui_nmap_service_version_auto_mode_explains_follow_up_enrichment() -> N
             assert '"-sV"' not in rendered
 
     asyncio.run(scenario())
+
+
+
+def test_dashboard_guided_campaign_flow_creates_project_and_engagement() -> None:
+    async def scenario() -> None:
+        context = _ContextService()
+        projects = []
+        engagements = []
+
+        def create_project(name, description):
+            project = SimpleNamespace(
+                project_id="campaign-project-1",
+                name=name,
+                status="active",
+                description=description or "",
+            )
+            projects.append(project)
+            context.projects[project.project_id] = project
+            return project
+
+        def create_engagement(project_id, name, objective, **configuration):
+            engagement = SimpleNamespace(
+                engagement_id="campaign-engagement-1",
+                project_id=project_id,
+                name=name,
+                status="active",
+                objective=objective,
+                assessment_profile=configuration["assessment_profile"],
+                operating_mode=configuration["operating_mode"],
+                scope_mode=configuration["scope_mode"],
+                execution_impact_profile=configuration["execution_impact_profile"],
+                stealth_strategy={},
+                lifecycle_entry_point=configuration["lifecycle_entry_point"],
+            )
+            engagements.append(engagement)
+            context.engagements[engagement.engagement_id] = engagement
+            return engagement
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            project_loader=lambda: projects,
+            project_creator=create_project,
+            engagement_loader=lambda _project_id: engagements,
+            engagement_creator=create_engagement,
+        )
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.click("#dashboard-campaign-start")
+            await pilot.pause()
+            assert not app.query_one("#project-form").has_class("hidden")
+
+            app.query_one("#project-name", Input).value = "Client assessment"
+            app.query_one("#project-description", Input).value = "Authorized test workspace"
+            await pilot.click("#project-save")
+            await pilot.pause()
+            assert app.active_project.name == "Client assessment"
+            assert not app.query_one("#engagement-form").has_class("hidden")
+
+            app.query_one("#engagement-name", Input).value = "External perimeter"
+            app.query_one("#engagement-objective", Input).value = "Review exposed services"
+            await pilot.click("#engagement-save")
+            await pilot.pause()
+
+            assert app.active_engagement.name == "External perimeter"
+            assert app.active_engagement.project_id == app.active_project.project_id
+            assert context.engagement.engagement_id == "campaign-engagement-1"
+            assert app._campaign_setup_pending is False
+            assert len(projects) == 1
+            assert len(engagements) == 1
+
+    asyncio.run(scenario())
