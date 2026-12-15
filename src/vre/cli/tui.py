@@ -3728,7 +3728,7 @@ class OperatorWorkspaceApp(App[None]):
                         self._tr(
                             "Select a tool to inspect its integration and execution limits."
                         ),
-                        id="tools-details")
+                        id="tools-details", markup=False)
                     yield Label(self._tr("Prepare supported Nmap task"), id="tools-nmap-form-title",
                         classes="section-title")
                     yield Label(self._tr("Nmap discovery profile"), id="tools-profile-label")
@@ -5548,9 +5548,9 @@ class OperatorWorkspaceApp(App[None]):
                         f"; {self._tr('conflicts')}: {', '.join(option.conflicts)}"
                         if option.conflicts else ""
                     )
-                    for option in item.options
+                    for option in getattr(item, "options", ())
                 )
-                if item.options else ""
+                if getattr(item, "options", ()) else ""
             )
         )
         if tool_id == "nmap":
