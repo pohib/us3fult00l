@@ -189,3 +189,18 @@ def test_executable_capability_contract_matches_worker_dispatch_registry() -> No
     assert set(EXECUTABLE_WORKER_TOOL_IDS) == {
         "nmap", "subfinder", "httpx", "dnsx", "nuclei"
     }
+
+
+def test_nmap_registry_exposes_machine_readable_native_option_metadata() -> None:
+    nmap = create_default_tool_registry().get("nmap")
+
+    assert nmap is not None
+    options = {item.key: item for item in nmap.options}
+    assert { "service_version", "default_scripts", "os_detection", "ports", "timing", "scripts" } <= set(options)
+    assert options["service_version"].flag == "-sV"
+    assert options["default_scripts"].flag == "-sC"
+    assert options["os_detection"].flag == "-O"
+    assert options["ports"].flag == "-p"
+    assert options["timing"].choices == ("T0", "T1", "T2", "T3", "T4", "T5")
+    assert options["scripts"].flag == "--script"
+    assert "default_scripts" in options["scripts"].conflicts
