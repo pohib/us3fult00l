@@ -4589,7 +4589,12 @@ class OperatorWorkspaceApp(App[None]):
             if item["stage_id"] == self.selected_assessment_stage_id
         )
         view = str(stage["workspace"])
-        if view in {"findings", "tasks", "inventory", "assets", "reports"}:
+        # Every independently entered assessment stage (except setup itself)
+        # resolves the same persistent standalone/active context. In particular,
+        # Analyze and PoC must not be context-free side doors: their imports,
+        # findings and PoC revisions need the same provenance boundary as the
+        # other stage workspaces.
+        if stage["stage_id"] != "engagement_setup":
             if not self._prepare_standalone_stage_context(stage):
                 return
         if view == "poc":
