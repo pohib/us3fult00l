@@ -150,9 +150,9 @@ class NmapExecutionService:
         ports: str | None = None,
         timing: str = "T2",
         retries: str | None = None,
-        service_version: bool = False,
-        default_scripts: bool = False,
-        os_detection: bool = False,
+        service_version: bool | None = None,
+        default_scripts: bool | None = None,
+        os_detection: bool | None = None,
     ) -> NmapExecutionResult:
         """Run one supported discovery, OS-detection, or NSE profile under Scope."""
         if not 1 <= attempt <= 10:
@@ -320,9 +320,9 @@ class NmapExecutionService:
         ports: str | None = None,
         timing: str = "T2",
         retries: str | None = None,
-        service_version: bool = False,
-        default_scripts: bool = False,
-        os_detection: bool = False,
+        service_version: bool | None = None,
+        default_scripts: bool | None = None,
+        os_detection: bool | None = None,
     ) -> NmapExecutionResult:
         """Backward-compatible entry point for the original quick TCP profile."""
         return await self.run_discovery_profile(
