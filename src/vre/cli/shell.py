@@ -7,9 +7,9 @@ import json
 import os
 import shlex
 import sys
+from collections.abc import Callable, Sequence
 from contextlib import redirect_stdout
 from io import StringIO
-from collections.abc import Callable, Sequence
 from pathlib import Path
 from uuid import uuid4
 
