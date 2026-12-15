@@ -1997,3 +1997,8 @@ Acceptance criteria:
 5. Bare launch selection, direct `shell`/`tui` launch, and fast non-interactive commands all work without loading unrelated interactive runtimes.
 6. CLI Shell and TUI use shared Core services and have functional parity for implemented capabilities.
 
+
+
+### CLI Shell palette acceptance
+
+The Shell must render typed arguments in warm cream (`#f2ead8`), valid commands in clearly visible light green (`#9BE6A8`), and invalid commands in red. Muted olive/ swamp green is not acceptable for valid commands. Automated tests must assert these semantic colors.
