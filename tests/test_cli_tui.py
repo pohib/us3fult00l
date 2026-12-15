@@ -3372,6 +3372,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "tools": "guided",
         "poc": "guided",
         "context": "guided",
+        "campaign": "guided",
         "projects": "guided",
         "engagements": "guided",
         "assets": "guided",
@@ -3405,6 +3406,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "tools": {"list", "status", "options", "preview"},
         "poc": {"create", "list", "show", "revise", "validate"},
         "context": {"show", "use", "clear"},
+        "campaign": {"start", "open", "list"},
         "projects": {"create", "list", "show", "set-status"},
         "engagements": {
             "create", "report", "set-stealth-strategy", "stealth-history",
