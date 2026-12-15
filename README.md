@@ -46,27 +46,42 @@ PostgreSQL volume):
 
 ```bash
 cd ~/.local/share/aptt/app
-git pull --ff-only
-bash scripts/install.sh
+bash scripts/update.sh
 ```
 
 If APTT was installed as root, use `/root/.local/share/aptt/app` instead.
+The updater performs a fast-forward-only Git update, refreshes the launcher,
+rebuilds the runtime images, applies migrations, and restarts services. It
+refuses to overwrite local changes and never deletes the PostgreSQL volume.
 
-**Update an existing Windows installation** by rerunning the PowerShell installer:
+You can also update directly from the interactive CLI Shell: enter `aptt`,
+choose **CLI Shell**, then run the built-in command:
+
+```text
+aptt> update
+```
+
+The Shell hands control back to the host launcher, runs the same
+`scripts/update.sh` workflow, and reopens the Shell after a successful update.
+This built-in is available only inside CLI Shell; ordinary one-shot commands
+remain unchanged.
+
+**Update an existing Windows installation** by rerunning the PowerShell
+installer:
 
 ~~~powershell
 Set-ExecutionPolicy -Scope Process Bypass
 irm https://raw.githubusercontent.com/pohib/us3fult00l/main/scripts/install.ps1 | iex
 ~~~
 
-The Windows updater performs a fast-forward-only checkout update and preserves
-its existing `.env` and PostgreSQL volume. On macOS, update the installed
-checkout before running the refreshed installer:
+The Windows updater performs a fast-forward-only checkout update, refreshes
+the launcher, rebuilds the runtime image, applies migrations, and preserves
+the existing `.env` and PostgreSQL volume. macOS uses the same dedicated
+Linux updater command:
 
 ~~~bash
 cd ~/.local/share/aptt/app
-git pull --ff-only
-bash scripts/install.sh
+bash scripts/update.sh
 ~~~
 The installer now checks Debian package status with `dpkg-query` and skips
 `apt-get update` when all system dependencies are already present. It will
@@ -132,7 +147,7 @@ This percentage represents APTT's readiness as a complete product, not the volum
 
 ### 1. CLI (interactive workspace foundation and command interface available)
 
-The current CLI provides explicit commands for analysis, workspaces, Scope, Core planning, tasks, tools, and reports. Bare `aptt` now asks the operator to choose the Textual Operator Workspace (TUI) or the persistent interactive CLI Shell; non-TTY invocation prints help without blocking. Use `aptt tui` or `aptt shell` to enter an interface directly. The CLI Shell reuses the regular argparse command tree and dispatcher, so new CLI commands are automatically available there with command completion, inline command/option highlighting, persistent history, and `help`, `clear`, `exit`, and `update` built-ins. The `update` built-in returns control to the host launcher, which runs the same `scripts/update.sh` workflow and then reopens the shell. The full animated project banner is reserved for `aptt info` and CLI Shell startup; TUI startup has its own compact Operator Workspace banner, while `-h`/`--help` never animate. The workspace supports Project and Engagement selection/creation, independent campaign setup choices, and a searchable tool catalog with integration, execution-adapter, platform, action, format, and limitation details. The explicit command interface remains available for scripts and CI. The Assessment Stages menu is available from the sidebar, Dashboard, or `G` shortcut. It lists all twelve lifecycle areas, allows independent entry, shows registered Core operations and implementation boundaries, opens the related workspace, and routes supported operations into Core Planner. Stages without implemented operations are visibly marked rather than presented as executable. This is still an early workspace foundation, not the finished operator experience; Planner, Scope, task queue, progress, reports, and persistent context navigation remain open. See the [CLI interaction specification](docs/cli-ux-spec.md) for the intended navigation, context handling, guided workflows, and acceptance gates.
+The current CLI provides explicit commands for analysis, workspaces, Scope, Core planning, tasks, tools, and reports. Bare `aptt` now asks the operator to choose the Textual Operator Workspace (TUI) or the persistent interactive CLI Shell; non-TTY invocation prints help without blocking. Use `aptt tui` or `aptt shell` to enter an interface directly. The CLI Shell reuses the regular argparse command tree and dispatcher, so new CLI commands are automatically available there with command completion, inline command/option highlighting, persistent history, and `help`, `clear`, `exit`, and `update` built-ins. The `update` built-in invokes the host-side `scripts/update.sh` updater and returns to the Shell when the update completes. Tool configuration is discoverable through `aptt tools options nmap`; `aptt tools preview nmap --target ...` validates options and prints the exact argv without executing Nmap. The TUI exposes the same Nmap option controls and live argv preview; persistent profiles and generic editors for every executable adapter remain in development. The `update` built-in returns control to the host launcher, which runs the same `scripts/update.sh` workflow and then reopens the shell. The full animated project banner is reserved for `aptt info` and CLI Shell startup; TUI startup has its own compact Operator Workspace banner, while `-h`/`--help` never animate. The workspace supports Project and Engagement selection/creation, independent campaign setup choices, and a searchable tool catalog with integration, execution-adapter, platform, action, format, and limitation details. The explicit command interface remains available for scripts and CI. The Assessment Stages menu is available from the sidebar, Dashboard, or `G` shortcut. It lists all twelve lifecycle areas, allows independent entry, shows registered Core operations and implementation boundaries, opens the related workspace, and routes supported operations into Core Planner. Stages without implemented operations are visibly marked rather than presented as executable. This is still an early workspace foundation, not the finished operator experience; Planner, Scope, task queue, progress, reports, and persistent context navigation remain open. See the [CLI interaction specification](docs/cli-ux-spec.md) for the intended navigation, context handling, guided workflows, and acceptance gates.
 
 Pass raw scanner output as a file or through stdin. APTT identifies supported formats and parses them itself; you do not need to convert terminal output into JSON.
 
