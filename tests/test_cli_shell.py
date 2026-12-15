@@ -34,6 +34,7 @@ def test_shell_stage_shortcut_exposes_all_twelve_stage_entry_points() -> None:
     }
     assert expected <= set(tree["stage"])
     assert "list" in tree["stage"]
+    assert "plan" in tree["stage"]["external_reconnaissance"]
 
 
 def test_shell_keeps_partial_and_invalid_input_cream_until_enter() -> None:
