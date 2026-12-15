@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shlex
 import sys
@@ -111,6 +112,92 @@ class _CommandLexer:
             return [("class:argument", line)] if line else []
         return get_line
 
+
+def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
+    """Collect Core operation inputs interactively without exposing UUIDs or JSON flags."""
+    from vre.core.operations import list_core_operations
+
+    operations = [
+        item for item in list_core_operations()
+        if item["phase"] == stage_id
+    ]
+    if not operations:
+        print("No registered Core operations for this stage yet.")
+        return
+
+    print("AVAILABLE OPERATIONS")
+    for index, item in enumerate(operations, start=1):
+        print(f"  {index}. {item['title']}")
+    selected = session.prompt([("class:prompt", "Select operation [1] > ")]).strip()
+    if not selected:
+        operation = operations[0]
+    elif selected.isdigit() and 1 <= int(selected) <= len(operations):
+        operation = operations[int(selected) - 1]
+    else:
+        matches = [
+            item for item in operations
+            if selected.casefold() in {
+                str(item["operation_id"]).casefold(),
+                str(item["title"]).casefold(),
+            }
+        ]
+        if len(matches) != 1:
+            print("Select one operation by its number or exact name.")
+            return
+        operation = matches[0]
+
+    entry_points = list(operation["entry_points"])
+    if "*" in entry_points:
+        entry_point = "*"
+    elif len(entry_points) == 1:
+        entry_point = str(entry_points[0])
+    else:
+        print("ENTRY POINTS")
+        for index, value in enumerate(entry_points, start=1):
+            print(f"  {index}. {value}")
+        choice = session.prompt([("class:prompt", "Entry point [1] > ")]).strip()
+        if not choice:
+            entry_point = str(entry_points[0])
+        elif choice.isdigit() and 1 <= int(choice) <= len(entry_points):
+            entry_point = str(entry_points[int(choice) - 1])
+        elif choice in entry_points:
+            entry_point = choice
+        else:
+            print("Invalid entry point selection.")
+            return
+
+    inputs = {}
+    for prerequisite in operation["prerequisites"]:
+        if prerequisite["kind"] != "input":
+            continue
+        key = str(prerequisite["key"])
+        if key == "engagement_id":
+            try:
+                from vre.application.context import WorkspaceContextService
+
+                active = WorkspaceContextService().restore().engagement
+                if active is not None:
+                    inputs[key] = str(active.engagement_id)
+                    continue
+            except (OSError, RuntimeError, ValueError, TypeError):
+                pass
+        description = str(prerequisite["description"])
+        answer = session.prompt([
+            ("class:prompt", f"{key} — {description} > ")
+        ]).strip()
+        if not answer:
+            print(f"Required input is missing: {key}.")
+            return
+        inputs[key] = answer
+
+    print(f"Planning: {operation['title']}")
+    dispatch([
+        "operations", "plan",
+        "--operation-id", str(operation["operation_id"]),
+        "--entry-point", entry_point,
+        "--inputs-json", json.dumps(inputs, ensure_ascii=False),
+    ])
+
 def run_shell(
     parser: argparse.ArgumentParser,
     dispatch: Callable[[Sequence[str] | None], object],
@@ -158,9 +245,16 @@ def run_shell(
             continue
         if command.startswith("stage "):
             stage_arguments = shlex.split(command)[1:]
-            if len(stage_arguments) == 1 and stage_arguments[0] != "list":
-                stage_arguments = ["open", stage_arguments[0]]
-            dispatch(["stages", *stage_arguments])
+            if len(stage_arguments) == 2 and stage_arguments[1] == "plan":
+                dispatch(["stages", "open", stage_arguments[0]])
+                _guided_stage_plan(stage_arguments[0], session, dispatch)
+            elif len(stage_arguments) == 2 and stage_arguments[0] == "plan":
+                dispatch(["stages", "open", stage_arguments[1]])
+                _guided_stage_plan(stage_arguments[1], session, dispatch)
+            elif len(stage_arguments) == 1 and stage_arguments[0] != "list":
+                dispatch(["stages", "open", stage_arguments[0]])
+            else:
+                dispatch(["stages", *stage_arguments])
             continue
         if command in {"help", "?"}:
             print(parser.format_help())
