@@ -1322,8 +1322,11 @@ _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
             "Review an access hypothesis, validate prerequisites and policy, select a "
             "PoC revision, and record only evidence-backed outcomes."
         ),
-        "status": "Not implemented",
-        "note": "No exploit execution adapter or confirmed Access Context workflow.",
+        "status": "Partially implemented",
+        "note": (
+            "Readiness review is available; exploit execution adapters and confirmed "
+            "Access Context/session workflows remain unimplemented."
+        ),
         "workspace": "tasks",
         "operations": ("access.initial_access_readiness",),
     },
@@ -1362,7 +1365,10 @@ _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
             "privilege-escalation workflows are incomplete."
         ),
         "workspace": "inventory",
-        "operations": ("kubernetes.rbac_path_review",),
+        "operations": (
+            "kubernetes.rbac_path_review",
+            "privilege_escalation.path_review",
+        ),
     },
     {
         "stage_id": "persistence_research",
@@ -1371,10 +1377,10 @@ _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
             "Assess persistence mechanisms, ownership, changes, defensive controls, "
             "and restoration obligations."
         ),
-        "status": "Not implemented",
+        "status": "Partially implemented",
         "note": (
-            "Asset and evidence views are available, but a dedicated persistence "
-            "assessment workflow is not implemented."
+            "Evidence-based persistence research is available; mechanism execution "
+            "and restoration workflows remain unimplemented."
         ),
         "workspace": "assets",
         "operations": ("persistence.research_review",),
@@ -1386,10 +1392,10 @@ _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
             "Assess effective access, reachable resources, and impact with minimal, "
             "attributable evidence collection."
         ),
-        "status": "Not implemented",
+        "status": "Partially implemented",
         "note": (
-            "Asset and evidence views are available, but session-bound "
-            "post-exploitation workflows are not implemented."
+            "Evidence review is available; session-bound post-exploitation actions "
+            "remain unimplemented."
         ),
         "workspace": "assets",
         "operations": ("post_exploitation.evidence_review",),
@@ -1401,10 +1407,10 @@ _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
             "Analyze trust relationships, candidate paths, vantage changes, and "
             "independently verified access transitions."
         ),
-        "status": "Not implemented",
+        "status": "Partially implemented",
         "note": (
-            "Asset and relationship views are available, but validated lateral-movement "
-            "and pivot workflows are not implemented."
+            "Candidate path research is available; validated pivot execution "
+            "remains unimplemented."
         ),
         "workspace": "assets",
         "operations": ("lateral_movement.path_review",),
@@ -1416,10 +1422,10 @@ _ASSESSMENT_STAGES: tuple[dict[str, Any], ...] = (
             "Track temporary artifacts, restoration procedures, residual state, and "
             "independently verified cleanup results."
         ),
-        "status": "Not implemented",
+        "status": "Partially implemented",
         "note": (
-            "Task history is available; cleanup obligations, restoration execution, "
-            "and verification are not implemented."
+            "Recovery review is available; cleanup execution, restoration, and "
+            "independent verification remain unimplemented."
         ),
         "workspace": "tasks",
         "operations": ("cleanup.recovery_review",),
