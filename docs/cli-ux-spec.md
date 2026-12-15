@@ -300,3 +300,12 @@ These command names illustrate the intended interaction only; the canonical name
 6. New Core operations are exposed through shared registration/dispatch mechanisms, not duplicated Shell-only implementations.
 7. Existing one-shot CLI, help, CI/headless, TUI, and Shell launch paths remain independently tested.
 
+
+
+### CLI Shell syntax palette
+
+- Untyped text and argument values use warm cream (`#f2ead8`).
+- Recognized command and subcommand tokens use clearly visible light green (`#9BE6A8`), never muted olive or swamp green.
+- Invalid command tokens use bright red; options retain a neutral warm tone.
+- The prompt may use the APTT crimson accent without tinting the operator's typed arguments red.
+- Palette behavior is covered by automated tests so future theme changes cannot silently regress it.
