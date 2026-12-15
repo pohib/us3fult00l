@@ -152,9 +152,12 @@ class ToolOptionProfileStore:
             if key in schema_keys and value is not None
         }
         merged = self.validate(capability, {**saved, **explicit})
-        resolved = dict(overrides)
-        for key, value in merged.items():
-            resolved[key] = value
+        resolved = {
+            key: value
+            for key, value in overrides.items()
+            if key not in schema_keys or value is not None
+        }
+        resolved.update(merged)
         return resolved
 
     def _write(self, profiles: dict[str, dict[str, Any]]) -> None:
