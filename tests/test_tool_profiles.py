@@ -104,7 +104,7 @@ def test_nmap_adapter_applies_saved_profile_and_explicit_run_overrides(tmp_path)
     store = ToolOptionProfileStore(tmp_path / "profiles.json")
     store.save_profile(
         capability,
-        {"timing": "T4", "service_version": True},
+        {"timing": "T4", "service_version": True, "retries": 3},
     )
     adapter = NmapAdapter(profile_store=store)
 
@@ -114,6 +114,7 @@ def test_nmap_adapter_applies_saved_profile_and_explicit_run_overrides(tmp_path)
     )
     assert "-T4" in profiled.args
     assert profiled.args.count("-sV") == 1
+    assert profiled.args[profiled.args.index("--max-retries") + 1] == "3"
 
     overridden = adapter.build_command(
         target="192.0.2.10",
