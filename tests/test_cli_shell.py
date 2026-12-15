@@ -83,6 +83,8 @@ def test_shell_uses_bold_white_input_red_aptt_and_distinct_context() -> None:
     assert prompt_style.bold is True
     assert context_style.color.lower() == "c9a66b"
     assert context_style.color != prompt_style.color
+    separator_style = _STYLE.get_attrs_for_style_str("class:prompt.separator")
+    assert separator_style.color == "f2ead8"
 
 
 def test_shell_completion_exposes_builtins_only_at_root() -> None:
@@ -195,7 +197,7 @@ def test_bare_campaign_shell_command_starts_guided_campaign(monkeypatch, tmp_pat
     assert prompts[0] == [
         ("class:prompt", "aptt"),
         ("class:context", "[host]"),
-        ("class:prompt", " > "),
+        ("class:prompt.separator", " > "),
     ]
 
 
