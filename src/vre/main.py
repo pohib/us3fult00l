@@ -2317,7 +2317,8 @@ def run(argv: Sequence[str] | None = None) -> None:
                 print(f"Assessment: {result['engagement']}")
                 print(
                     f"Profile: {result['assessment_profile']} · Mode: {result['operating_mode']} "
-                    f"· Impact: {result['execution_impact_profile']} · Scope: {result['scope_mode']}"
+                    f"· Impact: {result['execution_impact_profile']} "
+                    f"· Scope: {result['scope_mode']}"
                 )
                 print(result["notice"])
                 print("Browse available operations with: aptt operations list")
