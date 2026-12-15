@@ -52,6 +52,7 @@ class ToolOption(BaseModel):
     value_type: Literal["boolean", "string", "enum", "integer"] = "boolean"
     default: str | int | bool | None = None
     choices: tuple[str, ...] = ()
+    pattern: str | None = None
     minimum: int | None = None
     maximum: int | None = None
     required: bool = False
@@ -223,8 +224,9 @@ BUILTIN_TOOL_CAPABILITIES = (
             ToolOption(
                 key="ports", flag="-p",
                 description="Select TCP/UDP ports or ranges, e.g. 22,80,443 or 1-1024.",
-                value_type="string", default=None, minimum=1, maximum=65535,
-                impact="active",
+                value_type="string", default=None,
+                pattern=r"^[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*$",
+                minimum=1, maximum=65535, impact="active",
             ),
             ToolOption(
                 key="retries", flag="--max-retries",
@@ -245,8 +247,9 @@ BUILTIN_TOOL_CAPABILITIES = (
             ToolOption(
                 key="scripts", flag="--script",
                 description="Select NSE categories or script names (comma-separated).",
-                value_type="string", default=None, impact="active",
-                conflicts=("default_scripts",),
+                value_type="string", default=None,
+                pattern=r"^[a-z0-9][a-z0-9_.-]*(?:,[a-z0-9][a-z0-9_.-]*)*$",
+                impact="active", conflicts=("default_scripts",),
             ),
         ),
         notes=(
