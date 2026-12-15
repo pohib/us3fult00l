@@ -54,11 +54,13 @@ def _command_tree(
         stages = result.get("stages")
         if isinstance(stages, dict):
             open_tree = stages.get("open")
+            stage_ids = tuple(open_tree) if isinstance(open_tree, dict) else ()
             result["stage"] = {
                 "list": None,
+                "open": {name: None for name in stage_ids},
                 **{
                     name: {"operations": None, "plan": None, "task": None}
-                    for name in (open_tree if isinstance(open_tree, dict) else {})
+                    for name in stage_ids
                 },
             }
             result["task"] = {
