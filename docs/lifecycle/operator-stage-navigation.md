@@ -47,3 +47,8 @@ Engagement Setup is the campaign entry point rather than a Core operation. A reg
 - Keep navigation presentation-only and reuse shared Core/application services.
 - Add a regression test whenever a stage gains or loses an operation or a related workspace changes.
 - Update the README readiness percentage only when verified implementation criteria change. A navigation entry alone is not a completed lifecycle capability.
+
+
+## Task Manager shortcuts
+
+After a ready Worker-backed plan is handed off with `stage <stage_id> task`, the CLI Shell can manage Tasks without UUID entry: `task list`, `task start`, `task approve`, `task cancel` and `task retry`. These actions select Tasks by number or unique target/name in the active Engagement. Starting and approving are explicit operator actions; they do not occur during planning or Task creation.

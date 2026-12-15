@@ -379,3 +379,8 @@ All twelve stage identifiers remain stable. Engagement Setup routes to campaign 
 ## Guided Task handoff from a lifecycle stage
 
 The CLI Shell supports `stage <stage_id> task` after a plan has been saved. It lists ready plans for the active stage and current Engagement, lets the operator select a plan by number or name, derives the supported Worker tool and target from the saved plan, and prompts for third-party status and approval requirements. It creates a Task with an internally generated idempotency key; the operator does not enter plan, engagement or task UUIDs. Task creation never starts the Worker. Only currently mapped Worker operations (Nmap, Subfinder, dnsx, HTTPX and Nuclei) are offered; research-only operations remain available for manual review until an execution adapter is implemented.
+
+
+## Task Manager shortcuts
+
+The CLI Shell provides `task list`, `task start`, `task approve`, `task cancel`, `task retry`, `task show` and `task events`. These commands use the active Engagement, list eligible Tasks by number/name, and keep Task UUIDs internal. `task start` performs the explicit operator-start transition; if approval is required, use `task approve` after reviewing the Task. A queued Task may be claimed by an available Worker. No Task action is inferred from merely creating a plan or Task.

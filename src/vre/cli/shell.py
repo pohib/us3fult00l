@@ -59,6 +59,10 @@ def _command_tree(
                     for name in (open_tree if isinstance(open_tree, dict) else {})
                 },
             }
+            result["task"] = {
+                "list": None, "start": None, "approve": None,
+                "cancel": None, "retry": None, "show": None, "events": None,
+            }
         tools_tree = result.get("tools")
         if isinstance(tools_tree, dict):
             options_tree = tools_tree.get("options")
@@ -344,6 +348,101 @@ def _guided_stage_task(stage_id: str, session) -> None:
     print(f"Tool: {worker_tools[operation_id]} · Status: {task['status']}")
     print("Worker was not started. Review and start the Task from Task Manager.")
 
+
+def _guided_task_action(action: str, session, dispatch) -> None:
+    """Select Tasks by list position and apply a lifecycle action without UUID input."""
+    from vre.application.context import WorkspaceContextService
+    from vre.core.tasks import TaskAction
+    from vre.storage import list_tasks, transition_task_record
+
+    context = WorkspaceContextService().restore()
+    active_engagement = context.engagement
+    if active_engagement is None:
+        print("No active assessment. Open a stage or campaign first.")
+        return
+    tasks = list_tasks(str(active_engagement.engagement_id))
+    if not tasks:
+        print("No Tasks exist in the active assessment.")
+        return
+
+    action_map = {
+        "start": TaskAction.OPERATOR_START,
+        "approve": TaskAction.APPROVE,
+        "cancel": TaskAction.CANCEL,
+        "retry": TaskAction.RETRY,
+    }
+    eligible_statuses = {
+        "start": {"awaiting_operator"},
+        "approve": {"awaiting_approval"},
+        "cancel": {"awaiting_operator", "awaiting_approval", "queued", "running"},
+        "retry": {"failed"},
+        "show": {str(getattr(task.status, "value", task.status)) for task in tasks},
+        "events": {str(getattr(task.status, "value", task.status)) for task in tasks},
+    }
+
+    def status_of(task) -> str:
+        return str(getattr(task.status, "value", task.status))
+
+    def label_of(task) -> str:
+        task_type = str(getattr(task.task_type, "value", task.task_type))
+        return f"{task_type} · {task.target} · {task.tool_id} · {status_of(task)}"
+
+    if action == "list":
+        print("TASK MANAGER")
+        for index, task in enumerate(tasks, start=1):
+            print(f"  {index}. {label_of(task)}")
+        return
+    if action not in {*action_map, "show", "events"}:
+        print("Usage: task [list|start|approve|cancel|retry|show|events]")
+        return
+
+    candidates = [
+        task for task in tasks
+        if status_of(task) in eligible_statuses[action]
+    ]
+    if not candidates:
+        print(f"No Tasks are eligible for '{action}' in the active assessment.")
+        return
+    print(f"TASKS AVAILABLE FOR {action.upper()}")
+    for index, task in enumerate(candidates, start=1):
+        print(f"  {index}. {label_of(task)}")
+    selected = session.prompt([("class:prompt", "Select Task [1] > ")]).strip()
+    if not selected:
+        task = candidates[0]
+    elif selected.isdigit() and 1 <= int(selected) <= len(candidates):
+        task = candidates[int(selected) - 1]
+    else:
+        matches = [
+            item for item in candidates
+            if selected.casefold() in label_of(item).casefold()
+        ]
+        if len(matches) != 1:
+            print("Select one Task by its number or a unique name/target.")
+            return
+        task = matches[0]
+
+    task_id = str(task.task_id)
+    if action in {"show", "events"}:
+        dispatch(["tasks", action, task_id])
+        return
+    try:
+        updated = transition_task_record(
+            task_id,
+            action_map[action],
+            actor="cli",
+        )
+    except (ValueError, RuntimeError) as exc:
+        print(f"Task transition rejected: {exc}")
+        return
+    new_status = status_of(updated)
+    print(f"Task {candidates.index(task) + 1} is now {new_status}.")
+    if action == "start" and new_status == "awaiting_approval":
+        print("Explicit approval is required. Use 'task approve' when ready.")
+    elif action in {"start", "approve"} and new_status == "queued":
+        print("Task queued. A Worker may claim it when available.")
+    elif action == "cancel":
+        print("Cancellation was recorded; a running Worker must acknowledge it.")
+
 def run_shell(
     parser: argparse.ArgumentParser,
     dispatch: Callable[[Sequence[str] | None], object],
@@ -388,6 +487,11 @@ def run_shell(
             continue
         if command == "stage":
             dispatch(["stages", "list"])
+            continue
+        if command == "task" or command.startswith("task "):
+            task_arguments = shlex.split(command)[1:]
+            action = task_arguments[0] if task_arguments else "list"
+            _guided_task_action(action, session, dispatch)
             continue
         if command.startswith("stage "):
             stage_arguments = shlex.split(command)[1:]

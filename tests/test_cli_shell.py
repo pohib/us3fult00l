@@ -11,6 +11,7 @@ from vre.cli.shell import (
     _CommandLexer,
     _guided_stage_plan,
     _guided_stage_task,
+    _guided_task_action,
 )
 from vre.main import _build_parser
 
@@ -42,6 +43,7 @@ def test_shell_stage_shortcut_exposes_all_twelve_stage_entry_points() -> None:
     assert "list" in tree["stage"]
     assert "plan" in tree["stage"]["external_reconnaissance"]
     assert "task" in tree["stage"]["external_reconnaissance"]
+    assert {"list", "start", "approve", "cancel", "retry"} <= set(tree["task"])
 
 
 def test_shell_keeps_partial_and_invalid_input_cream_until_enter() -> None:
@@ -367,3 +369,53 @@ def test_shell_guides_task_handoff_from_ready_stage_plan(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "Created Task: task-1" in output
     assert "Worker was not started" in output
+
+
+def test_shell_task_start_selects_by_number_without_uuid(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    import vre.storage
+    from vre.application import context
+    from vre.core.tasks import TaskAction
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    task = SimpleNamespace(
+        task_id="task-internal-uuid",
+        task_type="network_scan",
+        target="192.0.2.10",
+        tool_id="nmap",
+        status="awaiting_operator",
+        priority=50,
+    )
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    class FakeSession:
+        def prompt(self, *_args, **_kwargs):
+            return "1"
+
+    captured = {}
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    monkeypatch.setattr(vre.storage, "list_tasks", lambda _id: [task])
+    monkeypatch.setattr(
+        vre.storage,
+        "transition_task_record",
+        lambda task_id, action, actor: (
+            captured.update(task_id=task_id, action=action, actor=actor)
+            or SimpleNamespace(status="queued")
+        ),
+    )
+
+    _guided_task_action("start", FakeSession(), lambda _args: None)
+
+    assert captured == {
+        "task_id": "task-internal-uuid",
+        "action": TaskAction.OPERATOR_START,
+        "actor": "cli",
+    }
+    output = capsys.readouterr().out
+    assert "Task 1 is now queued." in output
+    assert "Worker was not started" not in output
+    assert "task-internal-uuid" not in output
