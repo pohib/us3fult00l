@@ -133,7 +133,10 @@ class ToolOptionProfileStore:
         profiles = self._load()
         removed = profiles.pop(tool_id.casefold(), None) is not None
         if removed:
-            self._write(profiles)
+            if profiles:
+                self._write(profiles)
+            else:
+                self.path.unlink(missing_ok=True)
         return removed
 
     def resolve_options(
