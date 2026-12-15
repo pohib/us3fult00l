@@ -120,9 +120,12 @@ def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
     """Collect Core operation inputs interactively without exposing UUIDs or JSON flags."""
     from vre.core.operations import list_core_operations
 
+    stage_phase = {
+        "lateral_movement_pivot_research": "lateral_movement_research",
+    }.get(stage_id, stage_id)
     operations = [
         item for item in list_core_operations()
-        if item["phase"] == stage_id
+        if item["phase"] == stage_phase
     ]
     if not operations:
         print("No registered Core operations for this stage yet.")

@@ -5,6 +5,7 @@ import hashlib
 import ipaddress
 import re
 
+from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ParseResult
 from vre.input.nmap_xml import parse_nmap_xml
@@ -24,12 +25,18 @@ _PORT_SELECTOR = re.compile(r"^[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*$")
 class NmapAdapter:
     """Build validated Nmap commands and normalize their XML output."""
 
-    def __init__(self, binary_name: str = "nmap") -> None:
+    def __init__(
+        self,
+        binary_name: str = "nmap",
+        *,
+        profile_store: ToolOptionProfileStore | None = None,
+    ) -> None:
         self.binary_name = binary_name
         capability = create_default_tool_registry().get("nmap")
         if capability is None:
             raise RuntimeError("Nmap capability is missing from the built-in registry.")
         self._capability = capability
+        self._profile_store = profile_store or ToolOptionProfileStore()
 
     @property
     def capability(self) -> ToolCapability:
@@ -83,6 +90,7 @@ class NmapAdapter:
     def build_command(
         self, *, target: str, options: dict[str, object], executable_path: str | None = None
     ) -> ToolCommand:
+        options = self._profile_store.resolve_options(self._capability, options)
         profile = options.get("profile", "quick_tcp")
         profile_args = {
             "quick_tcp": ("-sT", "-T2", "-F"),
@@ -168,6 +176,8 @@ class NmapAdapter:
         )
         retries = options.get("retries")
         if retries is not None:
+            if type(retries) is int:
+                retries = str(retries)
             if (
                 not isinstance(retries, str)
                 or not retries.isascii()

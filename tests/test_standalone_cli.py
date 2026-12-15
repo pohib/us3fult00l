@@ -85,3 +85,11 @@ def test_cli_operations_list_can_filter_by_any_stage():
     assert args.command == "operations"
     assert args.operation_action == "list"
     assert args.stage == "external_reconnaissance"
+
+
+def test_cli_operations_list_maps_lateral_movement_stage_to_core_phase(capsys):
+    from vre.main import run
+
+    run(["operations", "list", "--stage", "lateral_movement_pivot_research"])
+    operations = json.loads(capsys.readouterr().out)
+    assert any(item["operation_id"] == "lateral_movement.path_review" for item in operations)

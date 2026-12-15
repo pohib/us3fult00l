@@ -114,7 +114,7 @@ def test_cli_tool_options_and_preview_are_available_from_shell_grammar(capsys) -
     from vre.main import run
 
     tree = _command_tree(_build_parser())
-    assert {"list", "status", "options", "preview"} <= set(tree["tools"])
+    assert {"list", "status", "options", "configure", "preview"} <= set(tree["tools"])
 
     run(["tools", "options", "nmap"])
     options_output = capsys.readouterr().out
@@ -217,3 +217,77 @@ def test_shell_guides_stage_operation_planning_without_uuid_or_json_flags(monkey
         "--entry-point", "network_target",
         "--inputs-json", '{"target": "192.0.2.10"}',
     ]]
+
+
+def test_cli_tool_profile_configuration_persists_and_affects_preview(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    import json
+
+    from vre.main import run
+
+    profile_path = tmp_path / "tool-profiles.json"
+    monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(profile_path))
+
+    run([
+        "tools",
+        "configure",
+        "nmap",
+        "--options-json",
+        '{"timing": "T4", "service_version": true}',
+        "--json",
+    ])
+    configured = json.loads(capsys.readouterr().out)
+    assert configured["tool_id"] == "nmap"
+    assert configured["profile"] == {"service_version": True, "timing": "T4"}
+
+    run(["tools", "options", "nmap"])
+    assert "Saved profile" in capsys.readouterr().out
+
+    run(["tools", "preview", "nmap", "--target", "192.0.2.10", "--json"])
+    preview = json.loads(capsys.readouterr().out)["argv"]
+    assert "-T4" in preview
+    assert preview.count("-sV") == 1
+
+    run([
+        "tools",
+        "preview",
+        "nmap",
+        "--target",
+        "192.0.2.10",
+        "--timing",
+        "T1",
+        "--no-service-version",
+        "--json",
+    ])
+    overridden = json.loads(capsys.readouterr().out)["argv"]
+    assert "-T1" in overridden
+    assert "-sV" not in overridden
+
+def test_cli_tool_configure_interactively_prompts_and_saves_profile(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    import io
+    import json
+
+    from vre.main import run
+
+    class TTYInput(io.StringIO):
+        def isatty(self):
+            return True
+
+    monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(tmp_path / "profiles.json"))
+    monkeypatch.setattr(
+        "sys.stdin",
+        TTYInput("true\n\n\n22,80\n3\nT4\n\n"),
+    )
+
+    run(["tools", "configure", "nmap", "--json"])
+    result = json.loads(capsys.readouterr().out)
+    assert result["tool_id"] == "nmap"
+    assert result["profile"] == {
+        "service_version": True,
+        "ports": "22,80",
+        "retries": 3,
+        "timing": "T4",
+    }
