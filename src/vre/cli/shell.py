@@ -53,7 +53,10 @@ def _command_tree(
             open_tree = stages.get("open")
             result["stage"] = {
                 "list": None,
-                **(open_tree if isinstance(open_tree, dict) else {}),
+                **{
+                    name: {"plan": None}
+                    for name in (open_tree if isinstance(open_tree, dict) else {})
+                },
             }
         tools_tree = result.get("tools")
         if isinstance(tools_tree, dict):
