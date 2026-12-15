@@ -5029,3 +5029,17 @@ def test_tui_tool_details_show_native_option_descriptions() -> None:
             assert "Probe open ports to identify service names and versions." in rendered
 
     asyncio.run(scenario())
+
+
+def test_tui_nmap_service_version_auto_mode_explains_follow_up_enrichment() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        async with app.run_test(size=(140, 60)):
+            app.query_one("#tools-target", Input).value = "192.0.2.10"
+            app.query_one("#tools-nmap-profile", Select).value = "top_tcp"
+            app._refresh_nmap_argv_preview()
+            rendered = str(app.query_one("#tools-nmap-argv-preview", Static).render())
+            assert "Automatic mode keeps APTT's post-discovery service-version enrichment." in rendered
+            assert '"-sV"' not in rendered
+
+    asyncio.run(scenario())
