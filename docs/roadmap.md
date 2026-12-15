@@ -1960,3 +1960,40 @@ The lifecycle documentation plan tracks the specifications and traceability mate
 - [ ] Audit documentation consistency, internal links, terminology, and implementation-readiness claims.
 
 See [the lifecycle documentation plan](documentation-workstream.md) for the detailed scope, status definitions, deliverables, and current documentation progress.
+
+### Command-first CLI Shell with contextual convenience (mandatory UX requirement)
+
+The persistent CLI Shell is a **command-line environment first**, not a menu collection and not a terminal copy of the GUI. Interactive guidance must reduce repetitive administration without taking commands away from experienced operators.
+
+- Preserve the full ordinary CLI command surface, subcommands, meaningful arguments/options, help, completion, scripting behavior, machine-readable output, and non-interactive CI usage. Do not remove or hide commands merely to make the Shell look more interactive.
+- The Shell uses the same parser/dispatcher and Core application services as one-shot `aptt ...` commands. It must not maintain a second command implementation or duplicate business logic.
+- The operator may use explicit commands naturally, while contextual prompts, pickers, previews, and guided input are available when they genuinely reduce friction. Menus are optional navigation aids, not the primary or exclusive interaction model.
+- Opening a campaign establishes a visible active context. Subsequent commands resolve the active campaign/engagement, target, Scope/policy, profiles, strategy, and saved preferences automatically where unambiguous. Do not require repeated UUIDs or long sets of flags for routine actions.
+- Command-line arguments remain available as explicit overrides. Configuration precedence is deterministic and documented: explicit command arguments override active context; active context overrides user configuration; documented defaults are last.
+- Ask only for missing, operation-specific required inputs. Do not force users through a full setup wizard or ask them to recreate Campaign, Engagement, Task, Plan, or other internal records for each action. APTT creates and links internal records through shared services as needed.
+- Context selection and switching are explicit, visible, persistent according to user settings, and safe: never silently switch the active engagement or inherit another engagement's authorization, Scope, credentials, approvals, or policy.
+- Provide concise command examples and contextual suggestions, but preserve discoverability of the complete command tree through `help`, `--help`, and completion.
+- Bare `aptt` offers the interface choice (TUI or CLI Shell); `aptt tui` and `aptt shell` enter directly. Existing one-shot commands such as `aptt <command> ...` remain compatible, fast, and non-interactive.
+- New Core capabilities become available through the shared command registry/parser-dispatcher and the TUI's shared application services. Adding a capability must not require reimplementing its business logic separately for Shell and TUI.
+
+Illustrative interaction (names are examples; actual command names follow the canonical command registry):
+
+```text
+$ aptt
+aptt> campaign open internal-audit
+aptt[internal-audit]> stages open reconnaissance
+aptt[internal-audit/reconnaissance]> scan
+aptt[internal-audit/reconnaissance]> findings
+aptt[internal-audit/reconnaissance]> tools run nmap
+```
+
+The same operations must remain callable through explicit one-shot commands and scriptable arguments when needed. This example does not prescribe removing flags or making the Shell menu-driven.
+
+Acceptance criteria:
+1. An operator can perform routine campaign actions without repeatedly supplying internal IDs or the same configuration flags.
+2. Every supported ordinary CLI command remains callable inside the Shell with the same semantics as one-shot CLI invocation.
+3. Explicit arguments override contextual defaults predictably; help and completion expose both normal commands and available contextual behavior.
+4. The Shell remains usable without navigating menus; guided prompts appear only for missing required inputs or when explicitly requested.
+5. Bare launch selection, direct `shell`/`tui` launch, and fast non-interactive commands all work without loading unrelated interactive runtimes.
+6. CLI Shell and TUI use shared Core services and have functional parity for implemented capabilities.
+
