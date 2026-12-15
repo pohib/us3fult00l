@@ -966,7 +966,7 @@ class TaskWorker:
                 "attempt": task.attempt,
             }
             for option in (
-                "ports", "timing", "retries", "service_version",
+                "scripts", "ports", "timing", "retries", "service_version",
                 "default_scripts", "os_detection",
             ):
                 if task.input.get(option) is not None:
