@@ -568,6 +568,16 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
 )
 
 _OPERATION_INDEX = {item.operation_id: item for item in _OPERATIONS}
+_STAGE_PHASE_ALIASES = {
+    "lateral_movement_pivot_research": "lateral_movement_research",
+}
+
+
+def stage_phase(stage_id: str) -> str:
+    """Resolve the Core phase represented by a lifecycle Stage Hub identifier."""
+    return _STAGE_PHASE_ALIASES.get(stage_id, stage_id)
+
+
 def list_core_operations(*, domain: str | None = None) -> list[dict[str, object]]:
     """Return stable operation metadata, optionally filtered by domain."""
     items = _OPERATIONS
@@ -581,6 +591,12 @@ def list_core_operations(*, domain: str | None = None) -> list[dict[str, object]
         }
         for item in items
     ]
+
+
+def list_stage_operations(stage_id: str) -> list[dict[str, object]]:
+    """Return all registered Core operations for one lifecycle stage."""
+    phase = stage_phase(stage_id)
+    return [item for item in list_core_operations() if item["phase"] == phase]
 
 
 def build_operation_plan(

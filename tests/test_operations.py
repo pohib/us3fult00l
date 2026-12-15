@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from vre.core.operations import build_operation_plan, list_core_operations
+from vre.core.operations import (
+    build_operation_plan,
+    list_core_operations,
+    list_stage_operations,
+    stage_phase,
+)
 
 
 def test_operation_registry_is_stable_and_exposes_prerequisites() -> None:
@@ -20,6 +25,21 @@ def test_operation_registry_is_stable_and_exposes_prerequisites() -> None:
         "kubernetes.rbac_bindings",
         "kubernetes.audit_events",
     }
+
+
+def test_stage_operation_catalog_covers_every_registered_phase_operation() -> None:
+    assert stage_phase("lateral_movement_pivot_research") == "lateral_movement_research"
+    assert stage_phase("internal_reconnaissance") == "internal_reconnaissance"
+    all_operations = list_core_operations()
+    for stage_id in {str(item["phase"]) for item in all_operations}:
+        expected = {
+            item["operation_id"] for item in all_operations
+            if item["phase"] == stage_phase(stage_id)
+        }
+        actual = {
+            item["operation_id"] for item in list_stage_operations(stage_id)
+        }
+        assert actual == expected
 
 
 def test_arbitrary_entry_point_does_not_require_earlier_lifecycle_phases() -> None:

@@ -31,6 +31,7 @@ from vre.core.operations import (
     build_campaign_operation_candidates,
     build_operation_plan,
     list_core_operations,
+    list_stage_operations,
 )
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
 from vre.core.task_handoff import handoff_core_operation_plan
@@ -2869,13 +2870,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                     )
                 print(result["notice"])
                 if engagement is not None:
-                    stage_phase = {
-                        "lateral_movement_pivot_research": "lateral_movement_research",
-                    }.get(args.stage_id, args.stage_id)
-                    stage_operations = [
-                        item for item in list_core_operations()
-                        if item["phase"] == stage_phase
-                    ]
+                    stage_operations = list_stage_operations(args.stage_id)
                     if stage_operations:
                         print("AVAILABLE OPERATIONS")
                         for item in stage_operations:

@@ -130,13 +130,9 @@ def _list_stage_operations(stage_id: str) -> None:
     """Show only the Core operations registered for a lifecycle stage."""
     from vre.core.operations import list_core_operations
 
-    stage_phase = {
-        "lateral_movement_pivot_research": "lateral_movement_research",
-    }.get(stage_id, stage_id)
-    operations = [
-        item for item in list_core_operations()
-        if item["phase"] == stage_phase
-    ]
+    from vre.core.operations import list_stage_operations
+
+    operations = list_stage_operations(stage_id)
     if not operations:
         print("No registered Core operations for this stage yet.")
         return
@@ -148,15 +144,9 @@ def _list_stage_operations(stage_id: str) -> None:
 
 def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
     """Collect Core operation inputs interactively without exposing UUIDs or JSON flags."""
-    from vre.core.operations import list_core_operations
+    from vre.core.operations import list_stage_operations
 
-    stage_phase = {
-        "lateral_movement_pivot_research": "lateral_movement_research",
-    }.get(stage_id, stage_id)
-    operations = [
-        item for item in list_core_operations()
-        if item["phase"] == stage_phase
-    ]
+    operations = list_stage_operations(stage_id)
     if not operations:
         print("No registered Core operations for this stage yet.")
         return
