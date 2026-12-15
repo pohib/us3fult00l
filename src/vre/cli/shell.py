@@ -7,9 +7,9 @@ import json
 import os
 import shlex
 import sys
-from uuid import uuid4
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from uuid import uuid4
 
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import NestedCompleter

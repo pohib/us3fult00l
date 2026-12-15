@@ -5,7 +5,13 @@ import io
 from prompt_toolkit.document import Document
 
 from vre.cli.branding import print_tui_banner
-from vre.cli.shell import _STYLE, _command_tree, _CommandLexer, _guided_stage_plan, _guided_stage_task
+from vre.cli.shell import (
+    _STYLE,
+    _command_tree,
+    _CommandLexer,
+    _guided_stage_plan,
+    _guided_stage_task,
+)
 from vre.main import _build_parser
 
 
