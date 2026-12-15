@@ -62,6 +62,8 @@ def test_tool_option_profile_rejects_unknown_and_invalid_values(tmp_path):
         store.save_profile(capability, {"retries": 11})
     with pytest.raises(ValueError, match="service_version"):
         store.save_profile(capability, {"service_version": "true"})
+    with pytest.raises(ValueError, match="ports"):
+        store.save_profile(capability, {"ports": "22;id"})
 
 
 def test_tool_option_profile_enforces_declared_conflicts(tmp_path):
