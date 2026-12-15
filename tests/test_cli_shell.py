@@ -14,6 +14,7 @@ def test_shell_command_tree_tracks_regular_cli_commands() -> None:
 
     assert "projects" in tree
     assert "engagements" in tree
+    assert "campaign" in tree
     assert "operations" in tree
     assert "evidence" in tree
     assert "shell" in tree
@@ -145,3 +146,29 @@ def test_cli_tool_options_and_preview_are_available_from_shell_grammar(capsys) -
     ])
     overridden_argv = json.loads(capsys.readouterr().out)
     assert "-sV" not in overridden_argv
+
+
+
+def test_bare_campaign_shell_command_starts_guided_campaign(monkeypatch, tmp_path) -> None:
+    from vre.cli import shell as shell_module
+
+    commands = iter(["campaign", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    dispatched = []
+
+    shell_module.run_shell(
+        _build_parser(),
+        lambda arguments: dispatched.append(list(arguments or [])),
+    )
+
+    assert dispatched == [["campaign", "start"]]

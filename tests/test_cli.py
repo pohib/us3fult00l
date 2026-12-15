@@ -1845,3 +1845,33 @@ def test_cli_campaign_open_rejects_ambiguous_names(capsys) -> None:
         run(["campaign", "open", "Same campaign name"])
     assert exc.value.code == 2
     assert "ambiguous" in capsys.readouterr().err.lower()
+
+
+
+def test_cli_campaign_start_can_select_project_by_name(
+    capsys, monkeypatch, tmp_path
+) -> None:
+    from vre.main import run
+    from vre.storage import create_project, list_engagements, list_projects
+
+    project = create_project("Existing client workspace")
+    monkeypatch.setenv("APTT_INTERACTIVE", "1")
+    monkeypatch.setenv(
+        "APTT_WORKSPACE_CONTEXT_FILE", str(tmp_path / "workspace-context.json")
+    )
+    answers = iter([
+        "Web security review",
+        "Review authentication boundaries",
+        "Existing client workspace",
+        "n",
+    ])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
+
+    run(["campaign", "start"])
+    output = capsys.readouterr().out
+
+    assert "Existing client workspace" in output
+    assert len(list_projects()) == 1
+    campaigns = list_engagements(project.project_id)
+    assert len(campaigns) == 1
+    assert campaigns[0].name == "Web security review"
