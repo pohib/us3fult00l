@@ -127,7 +127,8 @@ class ToolOptionProfileStore:
                         key, conflict
                     } == {"default_scripts", "scripts"}:
                         raise ValueError(
-                            "Nmap -sC conflicts with a custom --script selector."
+                            "Conflicting nmap options: Nmap -sC conflicts with "
+                            "a custom --script selector."
                         )
                     raise ValueError(
                         f"Conflicting {capability.tool_id} options: {key} and {conflict}."
