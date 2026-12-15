@@ -5,7 +5,7 @@ import io
 from prompt_toolkit.document import Document
 
 from vre.cli.branding import print_tui_banner
-from vre.cli.shell import _STYLE, _command_tree, _CommandLexer
+from vre.cli.shell import _STYLE, _command_tree, _CommandLexer, _guided_stage_plan
 from vre.main import _build_parser
 
 
@@ -175,3 +175,44 @@ def test_bare_campaign_shell_command_starts_guided_campaign(monkeypatch, tmp_pat
         ("class:context", "[host]"),
         ("class:prompt", " > "),
     ]
+
+
+def test_shell_guides_stage_operation_planning_without_uuid_or_json_flags(monkeypatch):
+    from vre.core import operations
+
+    monkeypatch.setattr(
+        operations,
+        "list_core_operations",
+        lambda: [{
+            "operation_id": "network.service_inventory",
+            "title": "Network service inventory",
+            "phase": "external_reconnaissance",
+            "entry_points": ["network_target", "ip"],
+            "prerequisites": [{
+                "kind": "input",
+                "key": "target",
+                "description": "One IP, CIDR, or hostname.",
+            }],
+        }],
+    )
+
+    class FakeSession:
+        def __init__(self):
+            self.answers = iter(["1", "1", "192.0.2.10"])
+
+        def prompt(self, *_args, **_kwargs):
+            return next(self.answers)
+
+    dispatched = []
+    _guided_stage_plan(
+        "external_reconnaissance",
+        FakeSession(),
+        lambda arguments: dispatched.append(list(arguments)),
+    )
+
+    assert dispatched == [[
+        "operations", "plan",
+        "--operation-id", "network.service_inventory",
+        "--entry-point", "network_target",
+        "--inputs-json", '{"target": "192.0.2.10"}',
+    ]]
