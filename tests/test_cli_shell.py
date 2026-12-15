@@ -5,7 +5,7 @@ import io
 from prompt_toolkit.document import Document
 
 from vre.cli.branding import print_tui_banner
-from vre.cli.shell import _STYLE, _command_tree, _CommandLexer, _guided_stage_plan
+from vre.cli.shell import _STYLE, _command_tree, _CommandLexer, _guided_stage_plan, _guided_stage_task
 from vre.main import _build_parser
 
 
@@ -35,6 +35,7 @@ def test_shell_stage_shortcut_exposes_all_twelve_stage_entry_points() -> None:
     assert expected <= set(tree["stage"])
     assert "list" in tree["stage"]
     assert "plan" in tree["stage"]["external_reconnaissance"]
+    assert "task" in tree["stage"]["external_reconnaissance"]
 
 
 def test_shell_keeps_partial_and_invalid_input_cream_until_enter() -> None:
@@ -291,3 +292,72 @@ def test_cli_tool_configure_interactively_prompts_and_saves_profile(
         "retries": 3,
         "timing": "T4",
     }
+
+
+def test_shell_guides_task_handoff_from_ready_stage_plan(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    import vre.storage
+    from vre.application import context
+    from vre.core import operations, task_handoff
+
+    engagement = SimpleNamespace(
+        engagement_id="engagement-1",
+        status="active",
+    )
+    plan_record = {
+        "plan_id": "plan-internal-uuid",
+        "operation_id": "network.service_inventory",
+        "request": {"inputs": {"target": "192.0.2.10"}},
+        "plan": {
+            "status": "ready_for_analysis",
+            "execution_gate": {"action_category": "active_scanning"},
+        },
+    }
+    operation = {
+        "operation_id": "network.service_inventory",
+        "phase": "external_reconnaissance",
+        "title": "Network service inventory",
+    }
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    class FakeSession:
+        def __init__(self):
+            self.answers = iter(["1", "no", "yes"])
+
+        def prompt(self, *_args, **_kwargs):
+            return next(self.answers)
+
+    captured = {}
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    monkeypatch.setattr(vre.storage, "get_engagement", lambda _id: engagement)
+    monkeypatch.setattr(
+        vre.storage, "list_core_operation_plans",
+        lambda _id, limit: [plan_record],
+    )
+    monkeypatch.setattr(operations, "list_core_operations", lambda: [operation])
+    monkeypatch.setattr(
+        task_handoff,
+        "handoff_core_operation_plan",
+        lambda **kwargs: (
+            captured.update(kwargs)
+            or {"task": {"task_id": "task-1", "status": "queued"}}
+        ),
+    )
+
+    _guided_stage_task("external_reconnaissance", FakeSession())
+
+    assert captured["engagement_id"] == "engagement-1"
+    assert captured["stored_plan"] is plan_record
+    assert captured["target"] == "192.0.2.10"
+    assert captured["tool_id"] == "nmap"
+    assert captured["created_by"] == "cli"
+    assert captured["third_party"] is False
+    assert captured["approval_required"] is True
+    assert len(captured["idempotency_key"]) == 36
+    output = capsys.readouterr().out
+    assert "Created Task: task-1" in output
+    assert "Worker was not started" in output

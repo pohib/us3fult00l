@@ -7,6 +7,7 @@ import json
 import os
 import shlex
 import sys
+from uuid import uuid4
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -54,7 +55,7 @@ def _command_tree(
             result["stage"] = {
                 "list": None,
                 **{
-                    name: {"plan": None}
+                    name: {"plan": None, "task": None}
                     for name in (open_tree if isinstance(open_tree, dict) else {})
                 },
             }
@@ -204,6 +205,145 @@ def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
         "--inputs-json", json.dumps(inputs, ensure_ascii=False),
     ])
 
+
+def _guided_stage_task(stage_id: str, session) -> None:
+    """Create a Task from a ready, supported stage plan without exposing UUIDs."""
+    from vre.application.context import WorkspaceContextService
+    from vre.core.operations import list_core_operations
+    from vre.core.task_handoff import handoff_core_operation_plan
+    from vre.storage import get_engagement, list_core_operation_plans
+
+    context = WorkspaceContextService().restore()
+    active_engagement = context.engagement
+    if active_engagement is None:
+        print("No active assessment. Open a stage or campaign first.")
+        return
+    engagement_id = str(active_engagement.engagement_id)
+    engagement = get_engagement(engagement_id)
+    if engagement is None or engagement.status != "active":
+        print("The active assessment is not available for Task creation.")
+        return
+
+    stage_phase = {
+        "lateral_movement_pivot_research": "lateral_movement_research",
+    }.get(stage_id, stage_id)
+    operations = {
+        item["operation_id"]: item
+        for item in list_core_operations()
+        if item["phase"] == stage_phase
+    }
+    worker_tools = {
+        "network.service_inventory": "nmap",
+        "network.subdomain_enumeration": "subfinder",
+        "network.dns_resolution": "dnsx",
+        "web.endpoint_inventory": "httpx",
+        "web.vulnerability_scan": "nuclei",
+    }
+    plans = list_core_operation_plans(engagement_id, limit=100)
+    ready = [
+        item for item in plans
+        if item["operation_id"] in operations
+        and item["operation_id"] in worker_tools
+        and isinstance(item.get("plan"), dict)
+        and item["plan"].get("status") == "ready_for_analysis"
+    ]
+    if not ready:
+        print(
+            "No ready Worker-backed plan exists for this stage. "
+            "Use 'stage <stage_id> plan' first and resolve its prerequisites."
+        )
+        return
+
+    print("READY TASK PLANS")
+    for index, item in enumerate(ready, start=1):
+        operation = operations[item["operation_id"]]
+        print(f"  {index}. {operation['title']}")
+    selected = session.prompt([("class:prompt", "Select plan [1] > ")]).strip()
+    if not selected:
+        stored_plan = ready[0]
+    elif selected.isdigit() and 1 <= int(selected) <= len(ready):
+        stored_plan = ready[int(selected) - 1]
+    else:
+        matches = [
+            item for item in ready
+            if selected.casefold() in {
+                str(item["operation_id"]).casefold(),
+                str(operations[item["operation_id"]]["title"]).casefold(),
+            }
+        ]
+        if len(matches) != 1:
+            print("Select one plan by its number or exact name.")
+            return
+        stored_plan = matches[0]
+
+    operation_id = str(stored_plan["operation_id"])
+    operation = operations[operation_id]
+    request = stored_plan.get("request")
+    inputs = request.get("inputs", {}) if isinstance(request, dict) else {}
+    if not isinstance(inputs, dict):
+        inputs = {}
+    target_key = {
+        "network.service_inventory": "target",
+        "network.subdomain_enumeration": "domain",
+        "network.dns_resolution": "domain",
+        "web.endpoint_inventory": "base_url",
+        "web.vulnerability_scan": "base_url",
+    }[operation_id]
+    target = inputs.get(target_key)
+    if not isinstance(target, str) or not target.strip():
+        target = session.prompt([("class:prompt", f"{target_key} > ")]).strip()
+    if not target:
+        print(f"Required Task target is missing: {target_key}.")
+        return
+
+    third_party_raw = session.prompt([
+        ("class:prompt", "Third-party target? [unknown/yes/no] > ")
+    ]).strip().casefold()
+    if third_party_raw in {"yes", "y"}:
+        third_party = True
+    elif third_party_raw in {"no", "n"}:
+        third_party = False
+    elif third_party_raw in {"", "unknown", "u"}:
+        third_party = None
+    else:
+        print("Enter yes, no, or unknown for third-party status.")
+        return
+
+    action_category = str(
+        stored_plan["plan"].get("execution_gate", {}).get("action_category", "")
+    )
+    approval_default = action_category != "passive_collection"
+    approval_prompt = (
+        "Require explicit approval before start? [Y/n] > "
+        if approval_default else "Require explicit approval before start? [y/N] > "
+    )
+    approval_raw = session.prompt([("class:prompt", approval_prompt)]).strip().casefold()
+    if approval_raw in {"yes", "y"}:
+        approval_required = True
+    elif approval_raw in {"no", "n"}:
+        approval_required = False
+    elif approval_raw == "":
+        approval_required = approval_default
+    else:
+        print("Enter yes or no for the approval requirement.")
+        return
+
+    result = handoff_core_operation_plan(
+        engagement_id=engagement_id,
+        engagement=engagement,
+        stored_plan=stored_plan,
+        target=target.strip(),
+        tool_id=worker_tools[operation_id],
+        idempotency_key=str(uuid4()),
+        created_by="cli",
+        approval_required=approval_required,
+        third_party=third_party,
+    )
+    task = result["task"]
+    print(f"Created Task: {task['task_id']}")
+    print(f"Tool: {worker_tools[operation_id]} · Status: {task['status']}")
+    print("Worker was not started. Review and start the Task from Task Manager.")
+
 def run_shell(
     parser: argparse.ArgumentParser,
     dispatch: Callable[[Sequence[str] | None], object],
@@ -254,9 +394,15 @@ def run_shell(
             if len(stage_arguments) == 2 and stage_arguments[1] == "plan":
                 dispatch(["stages", "open", stage_arguments[0]])
                 _guided_stage_plan(stage_arguments[0], session, dispatch)
+            elif len(stage_arguments) == 2 and stage_arguments[1] == "task":
+                dispatch(["stages", "open", stage_arguments[0]])
+                _guided_stage_task(stage_arguments[0], session)
             elif len(stage_arguments) == 2 and stage_arguments[0] == "plan":
                 dispatch(["stages", "open", stage_arguments[1]])
                 _guided_stage_plan(stage_arguments[1], session, dispatch)
+            elif len(stage_arguments) == 2 and stage_arguments[0] == "task":
+                dispatch(["stages", "open", stage_arguments[1]])
+                _guided_stage_task(stage_arguments[1], session)
             elif len(stage_arguments) == 1 and stage_arguments[0] != "list":
                 dispatch(["stages", "open", stage_arguments[0]])
             else:

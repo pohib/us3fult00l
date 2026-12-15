@@ -2371,7 +2371,9 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             )
             assert "Attempt 1" in review_history
             assert "accepted" in review_history
-            app.query_one("#planner-tool-select", Select).value = "nmap"
+            assert app.query_one("#planner-target", Input).value == "192.0.2.10"
+            assert app.query_one("#planner-tool-select", Select).value == "nmap"
+            assert app.query_one("#planner-approval", Select).value == "true"
             app.query_one("#planner-priority", Select).value = "75"
             app.query_one("#planner-handoff-confirm", Input).value = "HANDOFF"
             app.query_one("#main").scroll_to_widget(

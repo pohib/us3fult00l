@@ -374,3 +374,8 @@ This is an initial shared-schema and Nmap interaction slice, not completion of t
 The persistent Shell supports `stage <stage_id>` to open any lifecycle stage and `stage <stage_id> plan` to launch guided Core planning. The Shell reuses the active campaign context when one exists; otherwise, the stage entry prepares a standalone assessment context. The guided planner lists registered operations for the selected stage, accepts a number or operation name, selects an entry point when needed, and prompts for required inputs. It must not require manual UUID entry or JSON construction. Planning remains separate from Task creation, approval and Worker execution; the shared Core policy gates remain authoritative.
 
 All twelve stage identifiers remain stable. Engagement Setup routes to campaign setup; every other stage exposes its currently registered Core operations. A stage may be independently enterable even when its full execution workflow is not yet implemented.
+
+
+## Guided Task handoff from a lifecycle stage
+
+The CLI Shell supports `stage <stage_id> task` after a plan has been saved. It lists ready plans for the active stage and current Engagement, lets the operator select a plan by number or name, derives the supported Worker tool and target from the saved plan, and prompts for third-party status and approval requirements. It creates a Task with an internally generated idempotency key; the operator does not enter plan, engagement or task UUIDs. Task creation never starts the Worker. Only currently mapped Worker operations (Nmap, Subfinder, dnsx, HTTPX and Nuclei) are offered; research-only operations remain available for manual review until an execution adapter is implemented.

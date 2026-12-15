@@ -5333,12 +5333,34 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#planner-task-results", Static).update(
                 "\n".join(plan_lines)
             )
-            domain_target = {
+            operation_id = str(stored["operation_id"])
+            target_key = {
+                "network.service_inventory": "target",
+                "network.subdomain_enumeration": "domain",
+                "network.dns_resolution": "domain",
+                "web.endpoint_inventory": "base_url",
+                "web.vulnerability_scan": "base_url",
+            }.get(operation_id) or {
                 "network": "target", "web_api": "base_url", "source": "source_ref",
                 "kubernetes": "cluster_id",
             }.get(str(operation["domain"]), "")
-            default_target = str(inputs.get(domain_target, "")) if domain_target else ""
+            default_target = str(inputs.get(target_key, "")) if target_key else ""
             self.query_one("#planner-target", Input).value = default_target
+            default_tool = {
+                "network.service_inventory": "nmap",
+                "network.subdomain_enumeration": "subfinder",
+                "network.dns_resolution": "dnsx",
+                "web.endpoint_inventory": "httpx",
+                "web.vulnerability_scan": "nuclei",
+            }.get(operation_id)
+            if default_tool is not None:
+                self.query_one("#planner-tool-select", Select).value = default_tool
+            action_category = str(
+                plan_data.get("execution_gate", {}).get("action_category", "")
+            )
+            self.query_one("#planner-approval", Select).value = (
+                "false" if action_category == "passive_collection" else "true"
+            )
             results = self.operation_task_results_loader(engagement_id, plan_id)
             result_lines = list(plan_lines)
             result_lines.append(self._tr("Linked Task results and artifacts:"))
