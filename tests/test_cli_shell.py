@@ -48,6 +48,6 @@ def test_tui_banner_has_distinct_workspace_identity() -> None:
 
 
 def test_shell_uses_cream_input_and_light_green_valid_commands() -> None:
-    assert _STYLE.get_attrs_for_style("").color == "#f2ead8"
-    assert _STYLE.get_attrs_for_style("class:argument").color == "#f2ead8"
-    assert _STYLE.get_attrs_for_style("class:command").color == "#9be6a8"
+    assert _STYLE.get_attrs_for_style_str("").color == "#f2ead8"
+    assert _STYLE.get_attrs_for_style_str("class:argument").color == "#f2ead8"
+    assert _STYLE.get_attrs_for_style_str("class:command").color == "#9be6a8"
