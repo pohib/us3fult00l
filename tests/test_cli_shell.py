@@ -7,8 +7,8 @@ from prompt_toolkit.document import Document
 from vre.cli.branding import print_tui_banner
 from vre.cli.shell import (
     _STYLE,
-    _CommandLexer,
     _command_tree,
+    _CommandLexer,
     _guided_stage_plan,
     _guided_stage_task,
     _guided_task_action,
