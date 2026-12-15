@@ -2408,18 +2408,22 @@ def run(argv: Sequence[str] | None = None) -> None:
                     )
                     raise SystemExit(2)
                 if not campaigns:
-                    print("No active campaigns. Start one with: aptt campaign start")
+                    print("No active campaigns. Start one with: aptt campaign start", file=sys.stderr if args.json else sys.stdout)
                     return
-                print("Select a campaign to resume:")
+                print("Select a campaign to resume:", file=sys.stderr if args.json else sys.stdout)
                 for index, (project, engagement) in enumerate(campaigns, start=1):
-                    print(f"  [{index}] {engagement.name}  —  {project.name}")
+                    print(f"  [{index}] {engagement.name}  —  {project.name}", file=sys.stderr if args.json else sys.stdout)
                 try:
-                    choice = input("Campaign number (or q to cancel) [1]: ").strip()
+                    if args.json:
+                        print("Campaign number (or q to cancel) [1]: ", end="", file=sys.stderr)
+                        choice = input().strip()
+                    else:
+                        choice = input("Campaign number (or q to cancel) [1]: ").strip()
                 except (EOFError, KeyboardInterrupt):
                     print("\nCampaign selection cancelled.")
                     return
                 if choice.casefold() in {"q", "quit", "cancel"}:
-                    print("Campaign selection cancelled.")
+                    print("Campaign selection cancelled.", file=sys.stderr if args.json else sys.stdout)
                     return
                 if not choice:
                     choice = "1"
@@ -2489,12 +2493,12 @@ def run(argv: Sequence[str] | None = None) -> None:
                         note("Campaign setup cancelled: invalid Project selection.")
                         return
                 if project is None:
-                    project_name = input(
+                    project_name = ask(
                         f"New Project name [{name}]: "
-                    ).strip() or name
-                customize = input(
+                    ) or name
+                customize = ask(
                     "Customize profile/mode/scope/impact/entry stage? [y/N]: "
-                ).strip().casefold() in {"y", "yes"}
+                ).casefold() in {"y", "yes"}
                 profile = "black_box"
                 mode = "manual"
                 scope_mode = "scoped"
