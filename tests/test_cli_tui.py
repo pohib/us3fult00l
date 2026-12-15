@@ -5162,3 +5162,40 @@ def test_dashboard_guided_campaign_flow_creates_project_and_engagement() -> None
             assert len(engagements) == 1
 
     asyncio.run(scenario())
+
+
+def test_tui_generic_tool_profile_editor_saves_enum_and_boolean_options(
+    monkeypatch, tmp_path
+) -> None:
+    async def scenario() -> None:
+        from vre.application.tool_profiles import ToolOptionProfileStore
+
+        monkeypatch.setenv(
+            "APTT_TOOL_PROFILES_FILE",
+            str(tmp_path / "tool-profiles.json"),
+        )
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        async with app.run_test(size=(140, 50)):
+            app._select_tool("nmap")
+            assert not app.query_one("#tools-profile-editor").has_class("hidden")
+
+            option_select = app.query_one("#tools-option-select", Select)
+            option_select.value = "timing"
+            app._load_tool_profile_option("timing")
+            value_select = app.query_one("#tools-option-value-select", Select)
+            assert value_select.display
+            value_select.value = "T4"
+            app._apply_tool_profile_option()
+
+            option_select.value = "service_version"
+            app._load_tool_profile_option("service_version")
+            value_select.value = "true"
+            app._apply_tool_profile_option()
+            app._save_tool_profile()
+
+            assert ToolOptionProfileStore().get_profile("nmap") == {
+                "timing": "T4",
+                "service_version": True,
+            }
+
+    asyncio.run(scenario())
