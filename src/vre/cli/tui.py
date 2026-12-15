@@ -34,6 +34,16 @@ from vre.core.attack_graph import build_attack_graph_projection
 from vre.core.exceptions import ScanParseError
 
 _RU = {
+    "Start new campaign": "Начать кампанию",
+    "Create a campaign in the active Project. Safe defaults are preselected.": (
+        "Создайте кампанию в активном проекте. Безопасные настройки уже выбраны."
+    ),
+    "Select a Project to continue campaign setup, or create a new Project.": (
+        "Выберите проект для продолжения настройки кампании или создайте новый."
+    ),
+    "Create a Project; the campaign form will open automatically afterward.": (
+        "Создайте проект — после этого автоматически откроется форма кампании."
+    ),
     "Evidence subject could not be loaded": "Не удалось загрузить объект доказательства",
     "Add evidence record": "Добавить запись доказательства",
     "Select evidence subject": "Выберите объект доказательства",
@@ -2201,6 +2211,7 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_engagement_id: str | None = None
         self.editing_project_id: str | None = None
         self.editing_engagement_id: str | None = None
+        self._campaign_setup_pending = False
         self.notice = ""
 
     def _tr(self, value: str) -> str:
@@ -2564,6 +2575,11 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(
                             self._tr("1 · Assessment stages"), id="dashboard-stages",
                             variant="primary"
+                        )
+                        yield Button(
+                            self._tr("Start new campaign"),
+                            id="dashboard-campaign-start",
+                            variant="primary",
                         )
                         yield Button(self._tr("2 · Projects"), id="dashboard-projects")
                         yield Button(self._tr("3 · Campaigns"), id="dashboard-engagements")
@@ -4425,6 +4441,12 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_dashboard()
         self._refresh_engagements()
         self._set_notice(f"{self._tr('Selected project')}: {selected.project.name}")
+        if self._campaign_setup_pending:
+            self.action_show_engagements()
+            self._show_engagement_form()
+            self._set_notice(
+                f"Project selected: {selected.project.name}. Continue campaign setup."
+            )
 
     def _select_engagement(self, engagement_id: str) -> None:
         if self.active_project is None:
@@ -6098,6 +6120,31 @@ class OperatorWorkspaceApp(App[None]):
     def action_show_engagements(self) -> None:
         self._show_view("engagements")
         self._refresh_engagements()
+
+    def _start_campaign_setup(self) -> None:
+        """Start the guided TUI campaign flow without requiring manual IDs."""
+        self._campaign_setup_pending = True
+        if self.active_project is not None and self.active_project.status == "active":
+            self.action_show_engagements()
+            self._show_engagement_form()
+            self._set_notice(
+                "Create a campaign in the active Project. Safe defaults are preselected."
+            )
+            return
+
+        active_projects = [
+            item for item in self.project_loader() if item.status == "active"
+        ]
+        self.action_show_projects()
+        if active_projects:
+            self._set_notice(
+                "Select a Project to continue campaign setup, or create a new Project."
+            )
+            return
+        self._start_project_creation()
+        self._set_notice(
+            "Create a Project; the campaign form will open automatically afterward."
+        )
 
     def action_show_settings(self) -> None:
         self._show_view("settings")
@@ -7794,6 +7841,8 @@ class OperatorWorkspaceApp(App[None]):
             self._change_language("ru")
         elif button_id == "dashboard-stages":
             self.action_show_stages()
+        elif button_id == "dashboard-campaign-start":
+            self._start_campaign_setup()
         elif button_id == "nav-stages":
             self.action_show_stages()
         elif button_id == "stage-open":
@@ -8025,6 +8074,7 @@ class OperatorWorkspaceApp(App[None]):
             self._start_project_edit()
         elif button_id == "project-cancel":
             self.editing_project_id = None
+            self._campaign_setup_pending = False
             self.query_one("#project-form").add_class("hidden")
             self.query_one("#project-save", Button).label = self._tr("Create project")
         elif button_id == "project-save":
@@ -8037,6 +8087,7 @@ class OperatorWorkspaceApp(App[None]):
             self._start_engagement_edit()
         elif button_id == "engagement-cancel":
             self.editing_engagement_id = None
+            self._campaign_setup_pending = False
             self.query_one("#engagement-form").add_class("hidden")
             self.query_one("#engagement-save", Button).label = self._tr("Create engagement")
         elif button_id == "engagement-save":
@@ -8128,6 +8179,12 @@ class OperatorWorkspaceApp(App[None]):
         self._render_project_details(selected_project)
         if selected_engagement is not None:
             self._render_engagement_details(selected_project, selected_engagement)
+        if self._campaign_setup_pending and not editing_id:
+            self.action_show_engagements()
+            self._show_engagement_form()
+            self._set_notice(
+                f"Project selected: {selected_project.name}. Continue campaign setup."
+            )
 
     def _archive_active_project(self) -> None:
         if self.active_project is None:
@@ -8291,6 +8348,8 @@ class OperatorWorkspaceApp(App[None]):
         self._render_engagement_details(selected_project, selected_engagement)
         notice = "Engagement updated" if editing_id else "Created and selected engagement"
         self._set_notice(f"{self._tr(notice)}: {engagement.name}")
+        if not editing_id:
+            self._campaign_setup_pending = False
 
     def _close_active_engagement(self) -> None:
         if self.active_project is None or self.active_engagement is None:

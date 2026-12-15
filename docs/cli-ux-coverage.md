@@ -136,7 +136,11 @@ Automated UX-CLI-6 implementation acceptance requires the command/argument inven
 
 The Dashboard is the guided entry point for the assessment workflow. It exposes direct navigation to Projects, Campaigns (Engagements), Core Planner, and Tasks, and explains the sequence from workspace setup through Task handoff. Creating an Engagement now includes an explicit starting lifecycle phase selector covering all supported entry points, including campaign planning, reconnaissance, vulnerability assessment/research, PoC research, access, internal operations, cleanup, and reporting. The selected phase is persisted through the existing Core `create_engagement` service. Editing campaign metadata does not silently rewrite the original entry point.
 
-The Dashboard guards Planner and Task Manager navigation when no active Engagement exists and directs the operator to campaign selection instead of opening an empty workspace.
+The TUI Dashboard's **Start new campaign** action begins a guided flow: it creates a Project when none is selected, or lets the operator select/create a Project, then opens the existing Engagement form with the independent profile, mode, Scope, impact, and lifecycle-entry controls. Successful creation selects the new Engagement through `WorkspaceContextService`.
+
+CLI Shell's bare `campaign` command starts the same guided flow. Explicit CLI commands provide `campaign start`, `campaign list`, and `campaign open [name]`. Start asks for a campaign name and objective, optionally reuses an active Project, and applies documented defaults unless the operator chooses advanced settings. Open resolves an exact human-readable name or offers an interactive numbered picker; ambiguous names are rejected instead of selecting the wrong campaign. Both creation and resume persist the active context. JSON mode keeps prompts and menus on stderr so stdout remains machine-readable.
+
+The Dashboard guards Planner and Task Manager navigation when no active Engagement exists and directs the operator to campaign selection instead of opening an empty workspace. Campaign setup does not execute tools, grant authorization, or bypass versioned Scope, impact, approval, or Worker gates. A scoped campaign without an Engagement-owned Scope Policy remains fail-closed.
 
 
 ## Terminal visual regression hardening
