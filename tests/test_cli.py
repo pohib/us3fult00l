@@ -1721,3 +1721,128 @@ def test_cli_version_flag_reports_distribution_version(capsys) -> None:
 
     assert result.value.code == 0
     assert capsys.readouterr().out.startswith("aptt ")
+
+
+
+def test_cli_guided_campaign_start_creates_and_selects_workspace(
+    capsys, monkeypatch, tmp_path
+) -> None:
+    from vre.application.context import WorkspaceContextService
+    from vre.main import run
+    from vre.storage import list_engagements, list_projects
+
+    monkeypatch.setenv("APTT_INTERACTIVE", "1")
+    monkeypatch.setenv(
+        "APTT_WORKSPACE_CONTEXT_FILE", str(tmp_path / "workspace-context.json")
+    )
+    answers = iter([
+        "Internal network assessment",
+        "Validate internal exposure and segmentation",
+        "N",
+        "",
+        "n",
+    ])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
+
+    run(["campaign", "start"])
+    output = capsys.readouterr().out
+
+    projects = list_projects()
+    assert len(projects) == 1
+    assert projects[0].name == "Internal network assessment"
+    engagements = list_engagements(projects[0].project_id)
+    assert len(engagements) == 1
+    campaign = engagements[0]
+    assert campaign.name == "Internal network assessment"
+    assert campaign.objective == "Validate internal exposure and segmentation"
+    assert campaign.assessment_profile == "black_box"
+    assert campaign.operating_mode == "manual"
+    assert campaign.scope_mode == "scoped"
+    assert campaign.execution_impact_profile == "passive"
+    assert "context saved" in output.lower()
+    assert "no target is implicitly authorized" in output.lower()
+
+    restored = WorkspaceContextService().restore()
+    assert restored.project.project_id == projects[0].project_id
+    assert restored.engagement.engagement_id == campaign.engagement_id
+
+
+def test_cli_campaign_start_reuses_selected_project_and_customizes_independent_settings(
+    capsys, monkeypatch, tmp_path
+) -> None:
+    from vre.main import run
+    from vre.storage import create_project, list_projects, list_engagements
+
+    project = create_project("Existing client")
+    monkeypatch.setenv("APTT_INTERACTIVE", "1")
+    monkeypatch.setenv(
+        "APTT_WORKSPACE_CONTEXT_FILE", str(tmp_path / "workspace-context.json")
+    )
+    answers = iter([
+        "Web application review",
+        "Review authentication and access control",
+        "1",
+        "y",
+        "2",  # gray_box
+        "2",  # assisted
+        "1",  # scoped
+        "2",  # low_impact
+        "12",  # reporting
+    ])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
+
+    run(["campaign", "start", "--json"])
+    import json
+    result = json.loads(capsys.readouterr().out)
+
+    assert result["project"] == "Existing client"
+    engagement = result["engagement"]
+    assert engagement["name"] == "Web application review"
+    assert engagement["assessment_profile"] == "gray_box"
+    assert engagement["operating_mode"] == "assisted"
+    assert engagement["scope_mode"] == "scoped"
+    assert engagement["execution_impact_profile"] == "low_impact"
+    assert engagement["lifecycle_entry_point"] == "reporting"
+    assert len(list_projects()) == 1
+    assert len(list_engagements(project.project_id)) == 1
+
+
+def test_cli_campaign_open_by_name_and_list_use_human_readable_context(
+    capsys, monkeypatch, tmp_path
+) -> None:
+    from vre.main import run
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("Campaign customer")
+    engagement = create_engagement(
+        project.project_id,
+        "Quarterly perimeter review",
+        scope_mode="scoped",
+    )
+    monkeypatch.setenv(
+        "APTT_WORKSPACE_CONTEXT_FILE", str(tmp_path / "workspace-context.json")
+    )
+
+    run(["campaign", "open", "Quarterly perimeter review"])
+    opened = capsys.readouterr().out
+    assert "Quarterly perimeter review" in opened
+    assert "Campaign customer" in opened
+
+    run(["campaign", "list"])
+    listed = capsys.readouterr().out
+    assert "Quarterly perimeter review" in listed
+    assert "Campaign customer" in listed
+
+
+def test_cli_campaign_open_rejects_ambiguous_names(capsys) -> None:
+    from vre.main import run
+    from vre.storage import create_engagement, create_project
+
+    for project_name in ("Client A", "Client B"):
+        project = create_project(project_name)
+        create_engagement(project.project_id, "Same campaign name")
+
+    with pytest.raises(SystemExit) as exc:
+        run(["campaign", "open", "Same campaign name"])
+    assert exc.value.code == 2
+    assert "ambiguous" in capsys.readouterr().err.lower()
