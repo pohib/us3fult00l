@@ -433,7 +433,7 @@ def _build_parser() -> argparse.ArgumentParser:
     tool_preview.add_argument(
         "--timing",
         choices=("T0", "T1", "T2", "T3", "T4", "T5"),
-        default="T2",
+        default=None,
     )
     tool_preview.add_argument("--retries")
     tool_preview.add_argument("--scripts")
@@ -1880,6 +1880,9 @@ def run(argv: Sequence[str] | None = None) -> None:
                     print(f"    actions: {', '.join(capability.actions)}")
                     print(f"    APTT execution adapter: {capability.execution_adapter}")
         elif args.tools_action == "options":
+            from vre.application.tool_profiles import ToolOptionProfileStore
+
+            profile_store = ToolOptionProfileStore()
             registry = create_default_tool_registry()
             capabilities = (
                 [registry.get(args.tool_id)]
@@ -1894,6 +1897,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                     "tool_id": item.tool_id,
                     "display_name": item.display_name,
                     "options": [option.model_dump(mode="json") for option in item.options],
+                    "profile": profile_store.get_profile(item.tool_id),
                 }
                 for item in capabilities
             ]
@@ -1904,6 +1908,11 @@ def run(argv: Sequence[str] | None = None) -> None:
                     print(f"{item['tool_id']} · {item['display_name']}")
                     if not item["options"]:
                         print("    No native option schema declared.")
+                    if item["profile"]:
+                        print(
+                            "    Saved profile: "
+                            + json.dumps(item["profile"], ensure_ascii=False, sort_keys=True)
+                        )
                     for option in item["options"]:
                         default = option["default"]
                         default_text = "none" if default is None else repr(default)
