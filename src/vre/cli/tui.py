@@ -1016,6 +1016,8 @@ _RU = {
     ),
     "Stage": "Этап",
     "Available operations": "Доступные операции",
+    "Entry points": "Точки входа",
+    "Required inputs": "Обязательные входные данные",
     (
         "Select a stage to inspect its workflow, current implementation boundary, and "
         "available Core operations."
