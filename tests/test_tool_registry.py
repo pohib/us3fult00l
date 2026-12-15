@@ -210,3 +210,5 @@ def test_nmap_registry_exposes_machine_readable_native_option_metadata() -> None
     assert options["timing"].choices == ("T0", "T1", "T2", "T3", "T4", "T5")
     assert options["scripts"].flag == "--script"
     assert "default_scripts" in options["scripts"].conflicts
+    assert all(option.scope_required for option in options.values())
+    assert not any(option.approval_required for option in options.values())
