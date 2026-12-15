@@ -318,7 +318,7 @@ class NmapExecutionService:
         attempt: int = 1,
         scripts: str | None = None,
         ports: str | None = None,
-        timing: str = "T2",
+        timing: str | None = None,
         retries: str | None = None,
         service_version: bool | None = None,
         default_scripts: bool | None = None,
