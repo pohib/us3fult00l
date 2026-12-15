@@ -1924,6 +1924,89 @@ def run(argv: Sequence[str] | None = None) -> None:
                             print(f"        choices: {', '.join(option['choices'])}")
                         if option["conflicts"]:
                             print(f"        conflicts: {', '.join(option['conflicts'])}")
+        elif args.tools_action == "configure":
+            from vre.application.tool_profiles import ToolOptionProfileStore
+
+            registry = create_default_tool_registry()
+            capability = registry.get(args.tool_id)
+            if capability is None:
+                print(f"Unknown tool: {args.tool_id}", file=sys.stderr)
+                raise SystemExit(2)
+            if not capability.options:
+                print(
+                    f"No native option schema is declared for {capability.tool_id}.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2)
+            store = ToolOptionProfileStore()
+            try:
+                if args.options_json is not None:
+                    values = json.loads(args.options_json)
+                    if not isinstance(values, dict):
+                        raise ValueError("Tool profile JSON must be an object.")
+                else:
+                    if not sys.stdin.isatty():
+                        raise ValueError(
+                            "Interactive configuration requires a TTY; "
+                            "use --options-json for scripting."
+                        )
+                    values = store.get_profile(capability.tool_id)
+                    output = sys.stderr if args.json else sys.stdout
+                    for option in capability.options:
+                        current = values.get(option.key, option.default)
+                        current_text = "unset" if current is None else str(current)
+                        choices = (
+                            f" Choices: {', '.join(option.choices)}."
+                            if option.choices else ""
+                        )
+                        bounds = ""
+                        if option.minimum is not None or option.maximum is not None:
+                            bounds = (
+                                f" Range: {option.minimum if option.minimum is not None else '−∞'}"
+                                f"..{option.maximum if option.maximum is not None else '∞'}."
+                            )
+                        print(
+                            f"{option.key} ({option.flag}) — {option.description}\n"
+                            f"  Current/default: {current_text}.{choices}{bounds}\n"
+                            "  Enter a value, blank to keep, or '-' to clear: ",
+                            end="",
+                            file=output,
+                            flush=True,
+                        )
+                        raw = input().strip()
+                        if not raw:
+                            continue
+                        if raw == "-":
+                            values.pop(option.key, None)
+                        elif option.value_type == "boolean":
+                            normalized = raw.casefold()
+                            if normalized in {"true", "yes", "y", "1"}:
+                                values[option.key] = True
+                            elif normalized in {"false", "no", "n", "0"}:
+                                values[option.key] = False
+                            else:
+                                raise ValueError(
+                                    f"{option.key} must be true or false."
+                                )
+                        elif option.value_type == "integer":
+                            try:
+                                values[option.key] = int(raw, 10)
+                            except ValueError as exc:
+                                raise ValueError(
+                                    f"{option.key} must be an integer."
+                                ) from exc
+                        else:
+                            values[option.key] = raw
+                saved = store.save_profile(capability, values)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                print(f"aptt tools configure: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            result = {"tool_id": capability.tool_id, "profile": saved}
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                print(f"Saved {capability.tool_id} option profile:")
+                print(json.dumps(saved, ensure_ascii=False, indent=2))
         elif args.tools_action == "preview":
             from vre.tools.nmap import NmapAdapter
 
