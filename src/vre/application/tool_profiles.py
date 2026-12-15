@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -87,6 +88,8 @@ class ToolOptionProfileStore:
                 valid = isinstance(value, str) and value in option.choices
             else:
                 valid = isinstance(value, str)
+                if valid and option.pattern is not None:
+                    valid = re.fullmatch(option.pattern, value) is not None
             if not valid:
                 expected = option.value_type
                 if option.choices:
