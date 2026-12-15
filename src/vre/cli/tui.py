@@ -28,10 +28,10 @@ from textual.widgets import (
     TextArea,
 )
 
+from vre.application.standalone import prepare_standalone_assessment_context
 from vre.cli.branding import PROJECT_NAME, TUI_WORDMARK, get_version
 from vre.core.attack_graph import build_attack_graph_projection
 from vre.core.exceptions import ScanParseError
-from vre.application.standalone import prepare_standalone_assessment_context
 
 _RU = {
     "Evidence subject could not be loaded": "Не удалось загрузить объект доказательства",
