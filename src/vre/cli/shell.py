@@ -485,12 +485,21 @@ def run_shell(
         if interactive:
             return raw_dispatch(argv)
         output = StringIO()
+        dispatch_exit: SystemExit | None = None
+        result: object = None
         with redirect_stdout(output):
-            result = raw_dispatch(argv)
+            try:
+                result = raw_dispatch(argv)
+            except SystemExit as exc:
+                # argparse uses SystemExit for -h/--help; preserve its output
+                # and return control to the persistent shell afterwards.
+                dispatch_exit = exc
         rendered = output.getvalue()
         if rendered:
             sys.stdout.write(f"\\033[38;2;155;230;168m{rendered}\\033[0m")
             sys.stdout.flush()
+        if dispatch_exit is not None:
+            raise dispatch_exit
         return result
 
     dispatch = shell_dispatch
