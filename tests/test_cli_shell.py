@@ -172,3 +172,49 @@ def test_bare_campaign_shell_command_starts_guided_campaign(monkeypatch, tmp_pat
     )
 
     assert dispatched == [["campaign", "start"]]
+
+
+def test_cli_tool_profile_configuration_persists_and_affects_preview(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    import json
+
+    from vre.main import run
+
+    profile_path = tmp_path / "tool-profiles.json"
+    monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(profile_path))
+
+    run([
+        "tools",
+        "configure",
+        "nmap",
+        "--options-json",
+        '{"timing": "T4", "service_version": true}',
+        "--json",
+    ])
+    configured = json.loads(capsys.readouterr().out)
+    assert configured["tool_id"] == "nmap"
+    assert configured["profile"] == {"service_version": True, "timing": "T4"}
+
+    run(["tools", "options", "nmap"])
+    assert "Saved profile" in capsys.readouterr().out
+
+    run(["tools", "preview", "nmap", "--target", "192.0.2.10", "--json"])
+    preview = json.loads(capsys.readouterr().out)["argv"]
+    assert "-T4" in preview
+    assert preview.count("-sV") == 1
+
+    run([
+        "tools",
+        "preview",
+        "nmap",
+        "--target",
+        "192.0.2.10",
+        "--timing",
+        "T1",
+        "--no-service-version",
+        "--json",
+    ])
+    overridden = json.loads(capsys.readouterr().out)["argv"]
+    assert "-T1" in overridden
+    assert "-sV" not in overridden
