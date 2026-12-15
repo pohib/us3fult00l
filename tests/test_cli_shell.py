@@ -545,3 +545,33 @@ def test_shell_renders_successful_command_output_in_green(monkeypatch, tmp_path,
 
     output = capsys.readouterr().out
     assert "\\033[38;2;155;230;168mPROJECTS\\n\\033[0m" in output
+
+
+
+def test_shell_preserves_argparse_help_output_and_continues(monkeypatch, tmp_path, capsys):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["projects -h", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+
+    def dispatch(arguments):
+        assert list(arguments) == ["projects", "-h"]
+        print("usage: aptt projects")
+        raise SystemExit(0)
+
+    shell_module.run_shell(_build_parser(), dispatch)
+
+    output = capsys.readouterr().out
+    assert "usage: aptt projects" in output
+    assert output.count("usage: aptt projects") == 1
