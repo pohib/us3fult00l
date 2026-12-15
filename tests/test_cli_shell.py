@@ -91,6 +91,8 @@ def test_shell_completion_exposes_tool_option_schema_command() -> None:
     tree = _command_tree(_build_parser())
 
     assert "options" in tree["tools"]
+    assert "nmap" in tree["tools"]["options"]
+    assert "dnsx" in tree["tools"]["options"]
 
 
 def test_cli_tool_options_and_preview_are_available_from_shell_grammar(capsys) -> None:
