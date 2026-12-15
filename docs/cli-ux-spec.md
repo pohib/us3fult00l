@@ -20,7 +20,9 @@ Neither surface is allowed to be a second-class implementation. Interactive acti
 
 - A bare `aptt` launch in an interactive terminal asks the operator to choose the Textual Operator Workspace (TUI) or the persistent CLI Shell; it must never start the HTTP API implicitly.
 - `aptt tui` and `aptt shell` enter those interfaces directly. The CLI Shell delegates to the same argparse parser and command dispatcher as one-shot CLI commands; it must not maintain a second command implementation.
-- The CLI Shell provides nested command completion, inline validity/option highlighting, persistent history, and a host-mediated `update` command that invokes `scripts/update.sh` and returns to the shell after the update.
+- The CLI Shell provides nested command completion, persistent history, and a host-mediated `update` command that invokes `scripts/update.sh` and returns to the shell after the update.
+- Prompt styling is semantic: the literal `aptt` identity is bold red, the active workspace context is a distinct warm neutral, and all operator-entered text is bold white. Command output is styled independently; successful result output uses green, while errors use red. Partial input is never marked invalid while the operator is still typing.
+- The concise stage grammar accepts both `stage <stage_id>` and `stage open <stage_id>`; `stage open` without an identifier lists the stages. `stage <stage_id> operations` discovers operations for that stage, while `stage <stage_id> plan` guides operation planning without requiring hand-written JSON or internal IDs.
 - The full animated banner appears only for `aptt info` and CLI Shell startup. TUI startup uses a distinct Operator Workspace banner; help/version output stays free of animation.
 - `aptt --help`, `aptt <command> --help`, and every explicit command remain non-interactive and safe for scripting.
 - In a non-TTY environment, bare `aptt` prints concise help and exits successfully; it must not block waiting for input.
