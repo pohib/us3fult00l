@@ -110,6 +110,8 @@ def test_cli_tool_options_and_preview_are_available_from_shell_grammar(capsys) -
     assert "-sV" in options_output
     assert "-sC" in options_output
     assert "-O" in options_output
+    assert "scope=required" in options_output
+    assert "approval=not required" in options_output
 
     run([
         "tools", "preview", "nmap", "--target", "192.0.2.10",
