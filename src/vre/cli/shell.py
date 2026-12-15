@@ -45,6 +45,8 @@ def _command_tree(
     if include_builtins:
         for name in ("help", "clear", "exit", "quit", "update", "self-update"):
             result.setdefault(name, None)
+        # Nested help lookups follow the same grammar as the CLI itself.
+        result["help"] = _command_tree(parser, include_builtins=False)
     return result
 
 
