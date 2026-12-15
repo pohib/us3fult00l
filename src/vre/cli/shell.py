@@ -633,6 +633,7 @@ def run_shell(
                     dispatch(["stages", *stage_arguments])
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] in {"activity", "history"}:
+                dispatch(["stages", "open", stage_arguments[0]])
                 _list_stage_activity(stage_arguments[0])
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] == "operations":
