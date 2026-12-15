@@ -141,7 +141,12 @@ def run_shell(
         pass
     # Short, memorable stage entry keeps the twelve-stage workflow discoverable.
     if isinstance(tree.get("stages"), dict):
-        tree["stage"] = tree["stages"]
+        stage_tree = tree["stages"]
+        open_tree = stage_tree.get("open")
+        tree["stage"] = {
+            "list": None,
+            **(open_tree if isinstance(open_tree, dict) else {}),
+        }
     command_names = set(tree)
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
     history_file = config_home / "aptt" / "shell_history"
