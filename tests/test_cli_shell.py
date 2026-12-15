@@ -530,9 +530,10 @@ def test_stage_activity_shows_stage_plans_and_shared_engagement_records(
 ):
     from types import SimpleNamespace
 
+    import vre.storage as storage
+
     from vre.application import context
     from vre.core import operations
-    import vre.storage as storage
 
     class FakeContext:
         def restore(self):
