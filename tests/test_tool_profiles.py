@@ -93,3 +93,33 @@ def test_tool_option_profile_rejects_malformed_store(tmp_path):
 
     with pytest.raises(ValueError, match="Unsupported or malformed"):
         store.list_profiles()
+
+
+def test_nmap_adapter_applies_saved_profile_and_explicit_run_overrides(tmp_path):
+    from vre.tools.nmap import NmapAdapter
+
+    capability = _nmap_capability()
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+    store.save_profile(
+        capability,
+        {"timing": "T4", "service_version": True},
+    )
+    adapter = NmapAdapter(profile_store=store)
+
+    profiled = adapter.build_command(
+        target="192.0.2.10",
+        options={"profile": "quick_tcp", "timing": None, "service_version": None},
+    )
+    assert "-T4" in profiled.args
+    assert profiled.args.count("-sV") == 1
+
+    overridden = adapter.build_command(
+        target="192.0.2.10",
+        options={
+            "profile": "quick_tcp",
+            "timing": "T1",
+            "service_version": False,
+        },
+    )
+    assert "-T1" in overridden.args
+    assert "-sV" not in overridden.args
