@@ -85,3 +85,9 @@ def test_shell_prompt_uses_active_engagement_name(monkeypatch) -> None:
     )
 
     assert _workspace_prompt_label() == "Internal audit"
+
+
+def test_shell_completion_exposes_tool_option_schema_command() -> None:
+    tree = _command_tree(_build_parser())
+
+    assert "options" in tree["tools"]
