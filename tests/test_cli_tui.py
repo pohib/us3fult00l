@@ -3907,6 +3907,12 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context() -> None
             assert "network.service_inventory" in stage_detail
             assert "network_target" in stage_detail
             assert "Required inputs" in stage_detail
+            assert app.query_one("#stage-activity", Static)
+            assert app.query_one("#stage-open-tasks", Button)
+            assert app.query_one("#stage-open-findings", Button)
+            assert app.query_one("#stage-open-assets", Button)
+            assert app.query_one("#stage-open-tools", Button)
+            assert app.query_one("#stage-open-reports", Button)
             for stage_id in (
                 "external_reconnaissance", "vulnerability_research", "poc_engineering",
                 "initial_access", "internal_reconnaissance",

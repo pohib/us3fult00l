@@ -1523,15 +1523,15 @@ def run(argv: Sequence[str] | None = None) -> None:
     if args.command == "operations":
         try:
             if args.operation_action == "list":
-                operations_found = list_core_operations(domain=args.domain)
                 if args.stage is not None:
-                    stage_phase = {
-                        "lateral_movement_pivot_research": "lateral_movement_research",
-                    }.get(args.stage, args.stage)
-                    operations_found = [
-                        item for item in operations_found
-                        if item["phase"] == stage_phase
-                    ]
+                    operations_found = list_stage_operations(args.stage)
+                    if args.domain is not None:
+                        operations_found = [
+                            item for item in operations_found
+                            if item["domain"] == args.domain
+                        ]
+                else:
+                    operations_found = list_core_operations(domain=args.domain)
                 print(json.dumps(
                     operations_found,
                     ensure_ascii=False,

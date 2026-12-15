@@ -390,6 +390,17 @@ _RU = {
         "Проект архивирован, но не удалось очистить сохранённый контекст: ",
     "APTT Operator Workspace": "Рабочее пространство APTT",
     "Assessment operations": "Операции тестирования безопасности",
+    "Stage activity · shared Engagement context": "Активность этапа · общий контекст оценки",
+    "No active assessment context. Open this stage to prepare one; existing records will then appear here.": (
+        "Нет активного контекста оценки. Откройте этап, чтобы подготовить его; "
+        "здесь появятся существующие записи."
+    ),
+    "Could not load stage activity": "Не удалось загрузить активность этапа",
+    "Stage plans": "Планы этапа",
+    "Evidence records": "Записи доказательств",
+    "Latest plan": "Последний план",
+    "Unresolved prerequisites": "Невыполненные предпосылки",
+    "Task queue": "Очередь задач",
     "Active project": "Активный проект", "Active engagement": "Активная кампания",
     "Selected project": "Выбран проект", "Selected engagement": "Выбрана кампания",
     "Created and selected project": "Проект создан и выбран",
@@ -1247,17 +1258,14 @@ _RU = {
     ),
     "Task ID (required for validation)": "ID задачи (обязателен для подтверждения)",
 }
-_STAGE_PHASES = {
-    "lateral_movement_pivot_research": "lateral_movement_research",
-}
-
-
 def _stage_operation_records(
     stage: dict[str, Any],
     operations: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Return every registered Core operation belonging to a Stage Hub stage."""
-    phase = _STAGE_PHASES.get(str(stage["stage_id"]), str(stage["stage_id"]))
+    from vre.core.operations import stage_phase
+
+    phase = stage_phase(str(stage["stage_id"]))
     configured_ids = set(map(str, stage.get("operations", ())))
     return [
         item for item in operations
@@ -2665,11 +2673,21 @@ class OperatorWorkspaceApp(App[None]):
                     yield Select([], allow_blank=True,
                         prompt=self._tr("No Core operation available for this stage"),
                         id="stage-operation")
+                    yield Static(
+                        self._tr("Stage activity is shared with the active Engagement."),
+                        id="stage-activity", classes="view-panel",
+                    )
                     with Horizontal(classes="workflow-actions"):
                         yield Button(self._tr("Open stage workspace"), id="stage-open",
                             variant="primary")
                         yield Button(self._tr("Open selected operation in Core Planner"),
                             id="stage-open-planner", disabled=True)
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(self._tr("Tasks"), id="stage-open-tasks")
+                        yield Button(self._tr("Findings"), id="stage-open-findings")
+                        yield Button(self._tr("Assets & Evidence"), id="stage-open-assets")
+                        yield Button(self._tr("Tools"), id="stage-open-tools")
+                        yield Button(self._tr("Reports"), id="stage-open-reports")
                 with Vertical(id="poc-view", classes="hidden"):
                     yield Label(self._tr("PoC Engine"), id="poc-title", classes="section-title")
                     yield Static(
@@ -4657,6 +4675,7 @@ class OperatorWorkspaceApp(App[None]):
                 "its dedicated workflow is not implemented."
             )
         self.query_one("#stage-details", Static).update(detail)
+        self._render_stage_activity(stage, available)
         stage_operation = self.query_one("#stage-operation", Select)
         self._set_select_options_preserving_value(
             stage_operation,
@@ -4671,6 +4690,78 @@ class OperatorWorkspaceApp(App[None]):
         if available and stage_operation.value in (None, Select.NULL):
             stage_operation.value = str(available[0]["operation_id"])
         self.query_one("#stage-open-planner", Button).disabled = not available
+
+    def _render_stage_activity(
+        self,
+        stage: dict[str, Any],
+        operations: Sequence[dict[str, Any]],
+    ) -> None:
+        """Summarize stage plans and shared Engagement records in the Stage Hub."""
+        panel = self.query_one("#stage-activity", Static)
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            panel.update(self._tr(
+                "No active assessment context. Open this stage to prepare one; "
+                "existing records will then appear here."
+            ))
+            return
+        operation_ids = {str(item["operation_id"]) for item in operations}
+        try:
+            plans = self.operation_plan_history_loader(engagement_id, limit=100)
+            stage_plans = [
+                item for item in plans
+                if str(item.get("operation_id", "")) in operation_ids
+            ]
+            tasks = self.task_loader(engagement_id, limit=200)
+            findings = self.finding_loader(engagement_id)
+            evidence = self.evidence_record_loader(engagement_id)
+        except Exception as exc:
+            panel.update(f"{self._tr('Could not load stage activity')}: {exc}")
+            return
+
+        lines = [
+            self._tr("Stage activity · shared Engagement context"),
+            (
+                f"{self._tr('Stage plans')}: {len(stage_plans)}  ·  "
+                f"{self._tr('Tasks')}: {len(tasks)}  ·  "
+                f"{self._tr('Findings')}: {len(findings)}  ·  "
+                f"{self._tr('Evidence records')}: {len(evidence)}"
+            ),
+        ]
+        if stage_plans:
+            latest = stage_plans[0]
+            plan = latest.get("plan", {})
+            operation = next(
+                (
+                    item for item in operations
+                    if str(item["operation_id"]) == str(latest.get("operation_id"))
+                ),
+                None,
+            )
+            title = str(operation["title"]) if operation else str(latest["operation_id"])
+            lines.append(
+                f"{self._tr('Latest plan')}: {self._tr(title)} · "
+                f"{self._tr(str(plan.get('status', 'unknown')))}"
+            )
+            missing = plan.get("missing_prerequisites", ())
+            if missing:
+                lines.append(
+                    f"{self._tr('Unresolved prerequisites')}: "
+                    + ", ".join(str(item.get("key", "")) for item in missing)
+                )
+        if tasks:
+            statuses: dict[str, int] = {}
+            for task in tasks:
+                status = str(getattr(task, "status", "unknown"))
+                statuses[status] = statuses.get(status, 0) + 1
+            lines.append(
+                f"{self._tr('Task queue')}: "
+                + ", ".join(
+                    f"{self._tr(status)} {count}"
+                    for status, count in sorted(statuses.items())
+                )
+            )
+        panel.update("\n".join(lines))
 
     def _prepare_standalone_stage_context(self, stage: dict[str, Any]) -> bool:
         """Prepare the shared internal context for direct entry into a stage."""
@@ -4700,6 +4791,9 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Standalone assessment context prepared')}: "
             f"{self._tr(stage['title'])}. Manual execution, low-impact ceiling. "
             f"{self._tr('Unscoped mode has no target allowlist and is not authorization.')}"
+        )
+        self._render_stage_activity(
+            stage, _stage_operation_records(stage, self.operation_loader())
         )
         return True
 
@@ -7636,6 +7730,11 @@ class OperatorWorkspaceApp(App[None]):
             "dashboard-stages": "1 · Assessment stages",
             "stage-open": "Open stage workspace",
             "stage-open-planner": "Open selected operation in Core Planner",
+            "stage-open-tasks": "Tasks",
+            "stage-open-findings": "Findings",
+            "stage-open-assets": "Assets & Evidence",
+            "stage-open-tools": "Tools",
+            "stage-open-reports": "Reports",
             "project-new": "＋ New project",
             "project-archive": "Archive active project",
             "project-edit": "Edit active project",
@@ -8225,6 +8324,16 @@ class OperatorWorkspaceApp(App[None]):
             self._open_selected_stage_workspace()
         elif button_id == "stage-open-planner":
             self._open_selected_stage_operation()
+        elif button_id == "stage-open-tasks":
+            self.action_show_tasks()
+        elif button_id == "stage-open-findings":
+            self.action_show_findings()
+        elif button_id == "stage-open-assets":
+            self.action_show_assets()
+        elif button_id == "stage-open-tools":
+            self.action_show_tools()
+        elif button_id == "stage-open-reports":
+            self.action_show_reports()
         elif button_id == "nav-poc":
             self.action_show_poc()
         elif button_id == "poc-create":
