@@ -2561,7 +2561,7 @@ def test_textual_subfinder_task_is_available_without_extra_confirmation(monkeypa
             assert prepare_button.disabled is False
             app.query_one("#tools-subfinder-target", Input).value = "Example.COM."
             app.query_one("#tools-actor", Input).value = "operator"
-            prepare_button.scroll_visible(animate=False)
+            app.query_one("#main").scroll_to_widget(prepare_button, animate=False)
             await pilot.pause()
             await pilot.click(prepare_button)
             await pilot.pause()
@@ -3400,7 +3400,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             "list", "plan", "refresh", "history", "handoff", "task-results",
             "review-artifact", "reviews",
         },
-        "tools": {"list", "status"},
+        "tools": {"list", "status", "options", "preview"},
         "poc": {"create", "list", "show", "revise", "validate"},
         "context": {"show", "use", "clear"},
         "projects": {"create", "list", "show", "set-status"},
