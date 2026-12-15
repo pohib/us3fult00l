@@ -128,8 +128,6 @@ class _CommandLexer:
 
 def _list_stage_operations(stage_id: str) -> None:
     """Show only the Core operations registered for a lifecycle stage."""
-    from vre.core.operations import list_core_operations
-
     from vre.core.operations import list_stage_operations
 
     operations = list_stage_operations(stage_id)
