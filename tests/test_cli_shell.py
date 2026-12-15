@@ -148,16 +148,19 @@ def test_bare_campaign_shell_command_starts_guided_campaign(monkeypatch, tmp_pat
     from vre.cli import shell as shell_module
 
     commands = iter(["campaign", "exit"])
+    prompts = []
 
     class FakeSession:
         def __init__(self, **_kwargs):
             pass
 
-        def prompt(self, *_args, **_kwargs):
+        def prompt(self, message, **_kwargs):
+            prompts.append(message)
             return next(commands)
 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
     monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
     dispatched = []
 
@@ -167,3 +170,8 @@ def test_bare_campaign_shell_command_starts_guided_campaign(monkeypatch, tmp_pat
     )
 
     assert dispatched == [["campaign", "start"]]
+    assert prompts[0] == [
+        ("class:prompt", "aptt"),
+        ("class:context", "[host]"),
+        ("class:prompt", " > "),
+    ]
