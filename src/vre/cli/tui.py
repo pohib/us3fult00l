@@ -5652,9 +5652,8 @@ class OperatorWorkspaceApp(App[None]):
                 ("os_detection", "tools-nmap-os-detection"),
             ):
                 enabled = self.query_one(f"#{selector_id}", Select).value == "true"
-                if enabled:
-                    task_input[key] = True
-                    command_options[key] = True
+                task_input[key] = enabled
+                command_options[key] = enabled
             if ports:
                 task_input["ports"] = ports
                 command_options["ports"] = ports
