@@ -211,18 +211,37 @@ class NmapAdapter:
                 target_argument = ",".join(normalized_addresses)
             else:
                 raise ValueError("Resolved target addresses are only valid for DNS hostnames.")
-        if profile == "nse":
-            scripts = options.get("scripts", "default,safe")
+        def enabled(key: str) -> bool:
+            value = options.get(key, False)
+            if isinstance(value, bool):
+                return value
+            raise ValueError(f"Nmap {key} must be a boolean.")
+
+        service_version = enabled("service_version")
+        default_scripts = enabled("default_scripts")
+        os_detection = enabled("os_detection")
+        scripts_value = options.get("scripts")
+        if default_scripts and scripts_value is not None:
+            raise ValueError("Nmap -sC conflicts with a custom --script selector.")
+        if profile == "nse" and scripts_value is None:
+            scripts_value = "default,safe"
+        if scripts_value is not None:
             if (
-                not isinstance(scripts, str)
-                or len(scripts) > 512
-                or not _NSE_SELECTOR.fullmatch(scripts)
+                not isinstance(scripts_value, str)
+                or len(scripts_value) > 512
+                or not _NSE_SELECTOR.fullmatch(scripts_value)
             ):
                 raise ValueError(
                     "NSE scripts must be comma-separated Nmap categories "
                     "or script names."
                 )
-            profile_options = (*profile_options, scripts)
+            profile_options = (*profile_options, "--script", scripts_value)
+        if service_version and "-sV" not in profile_options:
+            profile_options = (*profile_options, "-sV")
+        if default_scripts and "-sC" not in profile_options:
+            profile_options = (*profile_options, "-sC")
+        if os_detection and "-O" not in profile_options:
+            profile_options = (*profile_options, "-O")
         return ToolCommand(
             executable=executable_path or self.binary_name,
             target=normalized_target,
