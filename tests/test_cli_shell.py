@@ -11,6 +11,7 @@ from vre.cli.shell import (
     _CommandLexer,
     _guided_stage_plan,
     _guided_stage_task,
+    _list_stage_operations,
     _guided_task_action,
 )
 from vre.main import _build_parser
@@ -481,3 +482,39 @@ def test_shell_stage_open_without_stage_lists_available_stages(monkeypatch, tmp_
     )
 
     assert dispatched == [["stages", "list"]]
+
+
+def test_stage_operation_discovery_filters_by_lifecycle_phase(monkeypatch, capsys):
+    from vre.core import operations
+
+    monkeypatch.setattr(
+        operations,
+        "list_core_operations",
+        lambda: [
+            {
+                "operation_id": "network.service_inventory",
+                "title": "Network service inventory",
+                "description": "Identify exposed services.",
+                "phase": "external_reconnaissance",
+            },
+            {
+                "operation_id": "web.vulnerability_scan",
+                "title": "Web vulnerability scan",
+                "description": "Inspect web applications.",
+                "phase": "vulnerability_research",
+            },
+        ],
+    )
+
+    _list_stage_operations("external_reconnaissance")
+
+    output = capsys.readouterr().out
+    assert "Network service inventory" in output
+    assert "Identify exposed services." in output
+    assert "Web vulnerability scan" not in output
+
+
+def test_shell_stage_completion_exposes_operation_discovery():
+    tree = _command_tree(_build_parser())
+
+    assert "operations" in tree["stage"]["external_reconnaissance"]
