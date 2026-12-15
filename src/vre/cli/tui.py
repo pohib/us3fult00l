@@ -5618,12 +5618,12 @@ class OperatorWorkspaceApp(App[None]):
             )
             if service_version_mode == "auto":
                 argv_text += (
-                    "\\n\\n" + self._tr(
+                    "\n\n" + self._tr(
                         "Automatic mode keeps APTT's post-discovery service-version enrichment."
                     )
                 )
             preview.update(
-                f"{self._tr('Exact argv (JSON array; no shell expansion)')}\\n"
+                f"{self._tr('Exact argv (JSON array; no shell expansion)')}\n"
                 + argv_text
             )
         except (OSError, RuntimeError, ValueError) as exc:
