@@ -5,7 +5,7 @@ import io
 from prompt_toolkit.document import Document
 
 from vre.cli.branding import print_tui_banner
-from vre.cli.shell import _command_tree, _CommandLexer
+from vre.cli.shell import _STYLE, _command_tree, _CommandLexer
 from vre.main import _build_parser
 
 
@@ -45,3 +45,9 @@ def test_tui_banner_has_distinct_workspace_identity() -> None:
     assert "APTT // OFFENSIVE CORE" in rendered
     assert "TUI // OPERATOR WORKSPACE" in rendered
     assert "READY // ASSESSMENT" not in rendered
+
+
+def test_shell_uses_cream_input_and_light_green_valid_commands() -> None:
+    assert _STYLE.get_attrs_for_style("").color == "#f2ead8"
+    assert _STYLE.get_attrs_for_style("class:argument").color == "#f2ead8"
+    assert _STYLE.get_attrs_for_style("class:command").color == "#9be6a8"
