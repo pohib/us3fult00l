@@ -440,6 +440,27 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     tool_preview.add_argument("--json", action="store_true", help="Print JSON.")
 
+    campaign = subparsers.add_parser(
+        "campaign",
+        help="Create, list, or resume a human-readable assessment campaign.",
+    )
+    campaign_sub = campaign.add_subparsers(dest="campaign_action")
+    campaign_start = campaign_sub.add_parser(
+        "start", help="Guided campaign setup with safe defaults and saved context."
+    )
+    campaign_start.add_argument(
+        "--json", action="store_true", help="Print the created campaign as JSON."
+    )
+    campaign_open = campaign_sub.add_parser(
+        "open", help="Resume an active campaign by name or interactive selection."
+    )
+    campaign_open.add_argument("name", nargs="?")
+    campaign_open.add_argument("--json", action="store_true")
+    campaign_list = campaign_sub.add_parser(
+        "list", help="List campaigns across active Projects."
+    )
+    campaign_list.add_argument("--json", action="store_true")
+
     context = subparsers.add_parser(
         "context", help="Show, select, or clear the active local workspace context."
     )
@@ -2316,6 +2337,253 @@ def run(argv: Sequence[str] | None = None) -> None:
             print(f"aptt: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
         return
+    if args.command == "campaign":
+        from vre.application.context import WorkspaceContextService
+
+        context_service = WorkspaceContextService(
+            get_project=get_project,
+            get_engagement=get_engagement,
+        )
+        if args.campaign_action == "list":
+            campaigns = [
+                {"project": project.name, "engagement": engagement}
+                for project in list_projects()
+                if project.status == "active"
+                for engagement in list_engagements(project.project_id)
+                if engagement.status == "active"
+            ]
+            if args.json:
+                print(json.dumps(
+                    [
+                        {
+                            "project": item["project"],
+                            **item["engagement"].model_dump(mode="json"),
+                        }
+                        for item in campaigns
+                    ],
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif not campaigns:
+                print("No active campaigns. Start one with: aptt campaign start")
+            else:
+                for index, item in enumerate(campaigns, start=1):
+                    engagement = item["engagement"]
+                    print(
+                        f"{index:2d}. {engagement.name}  "
+                        f"[{item['project']}]  "
+                        f"{engagement.assessment_profile}/"
+                        f"{engagement.operating_mode}/"
+                        f"{engagement.execution_impact_profile}"
+                    )
+            return
+
+        if args.campaign_action == "open":
+            campaigns = [
+                (project, engagement)
+                for project in list_projects()
+                if project.status == "active"
+                for engagement in list_engagements(project.project_id)
+                if engagement.status == "active"
+            ]
+            if args.name:
+                matches = [
+                    pair for pair in campaigns
+                    if pair[1].name.casefold() == args.name.casefold()
+                ]
+                if len(matches) != 1:
+                    message = (
+                        f"No active campaign named {args.name!r}."
+                        if not matches else
+                        f"Campaign name {args.name!r} is ambiguous; use interactive selection."
+                    )
+                    print(f"aptt campaign: {message}", file=sys.stderr)
+                    raise SystemExit(2)
+                project, engagement = matches[0]
+            else:
+                if not sys.stdin.isatty() and not os.environ.get("APTT_INTERACTIVE") == "1":
+                    print(
+                        "aptt campaign open requires a campaign name in non-interactive mode.",
+                        file=sys.stderr,
+                    )
+                    raise SystemExit(2)
+                if not campaigns:
+                    print("No active campaigns. Start one with: aptt campaign start")
+                    return
+                print("Select a campaign to resume:")
+                for index, (project, engagement) in enumerate(campaigns, start=1):
+                    print(f"  [{index}] {engagement.name}  —  {project.name}")
+                try:
+                    choice = input("Campaign number (or q to cancel) [1]: ").strip()
+                except (EOFError, KeyboardInterrupt):
+                    print("\nCampaign selection cancelled.")
+                    return
+                if choice.casefold() in {"q", "quit", "cancel"}:
+                    print("Campaign selection cancelled.")
+                    return
+                if not choice:
+                    choice = "1"
+                if not choice.isdigit() or not 1 <= int(choice) <= len(campaigns):
+                    print("aptt campaign: invalid campaign selection.", file=sys.stderr)
+                    raise SystemExit(2)
+                project, engagement = campaigns[int(choice) - 1]
+            try:
+                selected = context_service.select(
+                    str(project.project_id), str(engagement.engagement_id)
+                )
+            except (OSError, ValueError) as exc:
+                print(f"aptt campaign: could not open campaign: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            result = {
+                "project": selected.project.name,
+                "engagement": selected.engagement.model_dump(mode="json"),
+                "context_saved": True,
+            }
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            else:
+                print(
+                    f"Campaign resumed: {selected.engagement.name}\n"
+                    f"Project: {selected.project.name}\n"
+                    "Workspace context saved. Use 'stage <stage_id>' or "
+                    "'operations list' to continue."
+                )
+            return
+
+        if args.campaign_action == "start":
+            if not sys.stdin.isatty() and os.environ.get("APTT_INTERACTIVE") != "1":
+                print(
+                    "aptt campaign start is interactive; use the guided CLI Shell or TUI.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2)
+            try:
+                print("APTT // NEW CAMPAIGN")
+                name = input("Campaign name: ").strip()
+                if not name:
+                    print("Campaign setup cancelled: a name is required.")
+                    return
+                objective = input("Objective (optional): ").strip()
+                projects = [
+                    item for item in list_projects() if item.status == "active"
+                ]
+                project = None
+                if projects:
+                    print("Project:")
+                    print("  [N] Create a new Project")
+                    for index, item in enumerate(projects, start=1):
+                        print(f"  [{index}] {item.name}")
+                    selection = input("Choose Project [N]: ").strip()
+                    if selection.isdigit() and 1 <= int(selection) <= len(projects):
+                        project = projects[int(selection) - 1]
+                    elif selection and selection.casefold() not in {"n", "new"}:
+                        print("Campaign setup cancelled: invalid Project selection.")
+                        return
+                if project is None:
+                    project_name = input(
+                        f"New Project name [{name}]: "
+                    ).strip() or name
+                customize = input(
+                    "Customize profile/mode/scope/impact/entry stage? [y/N]: "
+                ).strip().casefold() in {"y", "yes"}
+                profile = "black_box"
+                mode = "manual"
+                scope_mode = "scoped"
+                impact = "passive"
+                entry_point = "external_reconnaissance"
+                if customize:
+                    def choose(label, choices, default):
+                        print(f"{label}:")
+                        for index, value in enumerate(choices, start=1):
+                            marker = " (default)" if value == default else ""
+                            print(f"  [{index}] {value}{marker}")
+                        answer = input(f"Choose [default: {default}]: ").strip()
+                        if not answer:
+                            return default
+                        if answer.isdigit() and 1 <= int(answer) <= len(choices):
+                            return choices[int(answer) - 1]
+                        raise ValueError(f"Invalid {label} selection.")
+                    profile = choose(
+                        "Assessment profile",
+                        ["black_box", "gray_box", "white_box", "hybrid"],
+                        profile,
+                    )
+                    mode = choose(
+                        "Operating mode", ["manual", "assisted", "automated"], mode
+                    )
+                    scope_mode = choose(
+                        "Scope mode", ["scoped", "unscoped"], scope_mode
+                    )
+                    impact = choose(
+                        "Execution impact",
+                        ["passive", "low_impact", "active", "intrusive"],
+                        impact,
+                    )
+                    entry_point = choose(
+                        "Lifecycle entry point",
+                        [
+                            "engagement_setup", "external_reconnaissance",
+                            "vulnerability_research", "poc_engineering",
+                            "initial_access", "internal_reconnaissance",
+                            "privilege_escalation_research", "persistence_research",
+                            "post_exploitation_research",
+                            "lateral_movement_pivot_research", "cleanup_recovery",
+                            "reporting",
+                        ],
+                        entry_point,
+                    )
+            except (EOFError, KeyboardInterrupt):
+                print("\nCampaign setup cancelled.")
+                return
+            except ValueError as exc:
+                print(f"aptt campaign: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+
+            try:
+                if project is None:
+                    project = create_project(project_name)
+                engagement = create_engagement(
+                    project_id=str(project.project_id),
+                    name=name,
+                    objective=objective,
+                    assessment_profile=profile,
+                    operating_mode=mode,
+                    scope_mode=scope_mode,
+                    execution_impact_profile=impact,
+                    lifecycle_entry_point=entry_point,
+                )
+                selected = context_service.select(
+                    str(project.project_id), str(engagement.engagement_id)
+                )
+            except (OSError, ValueError) as exc:
+                print(f"aptt campaign: could not create campaign: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            result = {
+                "project": selected.project.name,
+                "engagement": selected.engagement.model_dump(mode="json"),
+                "context_saved": True,
+                "scope_notice": (
+                    "Scoped mode is fail-closed until an Engagement-owned Scope policy "
+                    "is configured. No target is implicitly authorized."
+                ),
+            }
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            else:
+                print(
+                    f"Campaign created and selected: {selected.engagement.name}\n"
+                    f"Project: {selected.project.name}\n"
+                    f"Profile: {profile} · Mode: {mode} · Scope: {scope_mode} "
+                    f"· Impact: {impact}\n"
+                    f"Starting stage: {entry_point}\n"
+                    "Workspace context saved. Configure Scope before scoped operations; "
+                    "no target is implicitly authorized."
+                )
+            return
+
+        parser.parse_args(["campaign", "--help"])
+        return
+
     if args.command == "context":
         from vre.application.context import WorkspaceContextService
 
