@@ -3383,6 +3383,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "serve": "operational",
         "shell": "operational",
         "tui": "operational",
+        "stages": "guided",
     }
     assert set(command_action.choices) == set(coverage)
     assert set(coverage.values()) <= {"guided", "partial", "operational"}
@@ -3418,6 +3419,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "evidence": {"add", "list"},
         "scope": {"set", "show", "history", "evaluate", "decisions"},
         "recon": {"start"},
+        "stages": {"list", "open"},
     }
     for family, expected_actions in nested_coverage.items():
         nested_action = next(
