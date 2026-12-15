@@ -5539,6 +5539,9 @@ class OperatorWorkspaceApp(App[None]):
                 + "\n".join(
                     f"{option.flag} ({option.key}) — {option.description} "
                     f"[{option.value_type}; default={option.default!r}; "
+                    f"{'required' if option.required else 'optional'}; "
+                    f"range={option.minimum if option.minimum is not None else '−∞'}"
+                    f"..{option.maximum if option.maximum is not None else '∞'}; "
                     f"impact={option.impact}; privilege={option.privilege}; "
                     f"scope={'required' if option.scope_required else 'not required'}; "
                     f"approval={'required' if option.approval_required else 'not required'}]"
