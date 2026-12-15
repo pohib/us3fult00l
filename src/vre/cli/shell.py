@@ -41,6 +41,40 @@ def _command_tree(
         if isinstance(choices, dict):
             for name, child in choices.items():
                 result[name] = _command_tree(child, include_builtins=False)
+        elif not action.option_strings and choices is not None:
+            # Positional argparse choices (for example stages open <stage_id>)
+            # are valid completion tokens even though they are not subparsers.
+            try:
+                for choice in choices:
+                    result[str(choice)] = None
+            except TypeError:
+                pass
+
+    # These are part of the root command grammar, not runtime-only prompt
+    # decoration: tests, help completion and the live shell must agree.
+    if parser.prog == "aptt":
+        stages = result.get("stages")
+        if isinstance(stages, dict):
+            open_tree = stages.get("open")
+            result["stage"] = {
+                "list": None,
+                **(open_tree if isinstance(open_tree, dict) else {}),
+            }
+        tools_tree = result.get("tools")
+        if isinstance(tools_tree, dict):
+            options_tree = tools_tree.get("options")
+            if isinstance(options_tree, dict):
+                try:
+                    from vre.tools.registry import create_default_tool_registry
+
+                    options_tree.update({
+                        item.tool_id: None
+                        for item in create_default_tool_registry().list()
+                    })
+                except Exception:
+                    # Registry availability must not prevent shell startup.
+                    pass
+
     # Shell built-ins complement, but never replace, the regular CLI grammar.
     if include_builtins:
         for name in ("help", "clear", "exit", "quit", "update", "self-update"):
@@ -123,30 +157,6 @@ def run_shell(
     from vre.cli.branding import print_shell_banner
 
     tree = _command_tree(parser)
-    # Positional tool IDs are intentionally registry-backed rather than
-    # hard-coded into argparse choices, so expose them to shell completion.
-    try:
-        from vre.tools.registry import create_default_tool_registry
-
-        tools_tree = tree.get("tools")
-        if isinstance(tools_tree, dict):
-            options_tree = tools_tree.get("options")
-            if isinstance(options_tree, dict):
-                options_tree.update({
-                    item.tool_id: None
-                    for item in create_default_tool_registry().list()
-                })
-    except Exception:
-        # Completion must never prevent the regular CLI shell from starting.
-        pass
-    # Short, memorable stage entry keeps the twelve-stage workflow discoverable.
-    if isinstance(tree.get("stages"), dict):
-        stage_tree = tree["stages"]
-        open_tree = stage_tree.get("open")
-        tree["stage"] = {
-            "list": None,
-            **(open_tree if isinstance(open_tree, dict) else {}),
-        }
     command_names = set(tree)
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
     history_file = config_home / "aptt" / "shell_history"
