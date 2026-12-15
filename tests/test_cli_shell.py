@@ -58,6 +58,8 @@ def test_shell_completion_exposes_builtins_only_at_root() -> None:
 
     assert {"help", "clear", "exit", "quit", "update", "self-update"} <= set(tree)
     assert "help" not in tree["projects"]
+    assert "projects" in tree["help"]
+    assert "list" in tree["help"]["projects"]
 
 
 def test_shell_prompt_uses_active_engagement_name(monkeypatch) -> None:
