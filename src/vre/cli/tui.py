@@ -3780,9 +3780,16 @@ class OperatorWorkspaceApp(App[None]):
                         id="tools-nmap-ports",
                     )
                     yield Select(
-                        [(f"T{i} · {self._tr(label)}", f"T{i}") for i, label in enumerate(
-                            ("Paranoid", "Sneaky", "Polite", "Normal", "Aggressive", "Insane")
-                        )], value="T2", allow_blank=False, id="tools-nmap-timing",
+                        [(self._tr("Automatic / profile default"), "auto")]
+                        + [
+                            (f"T{i} · {self._tr(label)}", f"T{i}")
+                            for i, label in enumerate(
+                                ("Paranoid", "Sneaky", "Polite", "Normal", "Aggressive", "Insane")
+                            )
+                        ],
+                        value="auto",
+                        allow_blank=False,
+                        id="tools-nmap-timing",
                     )
                     yield Input(
                         placeholder=self._tr("Max retries (optional, 0–10)"),
@@ -5611,10 +5618,10 @@ class OperatorWorkspaceApp(App[None]):
             preview.update(self._tr("Enter a target to preview the exact Nmap argv."))
             return
         profile = str(self.query_one("#tools-nmap-profile", Select).value)
-        options: dict[str, str | bool] = {
-            "profile": profile,
-            "timing": str(self.query_one("#tools-nmap-timing", Select).value),
-        }
+        options: dict[str, str | bool] = {"profile": profile}
+        timing = str(self.query_one("#tools-nmap-timing", Select).value)
+        if timing != "auto":
+            options["timing"] = timing
         service_version_mode = self.query_one(
             "#tools-nmap-service-version", Select
         ).value
@@ -5688,12 +5695,16 @@ class OperatorWorkspaceApp(App[None]):
 
             from vre.core.tasks import TaskStatus
             from vre.storage import create_task
+            from vre.application.tool_profiles import ToolOptionProfileStore
             from vre.tools.nmap import NmapAdapter
 
             adapter = NmapAdapter()
             normalized_target = adapter.normalize_target(target)
-            task_input = {"profile": profile}
-            command_options = {"profile": profile}
+            saved_profile = ToolOptionProfileStore().get_profile("nmap")
+            task_input = {"profile": profile, **saved_profile}
+            command_options = {"profile": profile, **saved_profile}
+            if profile == "nse" and scripts == "default,safe" and "scripts" in saved_profile:
+                scripts = str(saved_profile["scripts"])
             if profile == "nse" or (scripts and scripts != "default,safe"):
                 scripts = scripts or "default,safe"
                 task_input["scripts"] = scripts
@@ -5712,8 +5723,9 @@ class OperatorWorkspaceApp(App[None]):
             if ports:
                 task_input["ports"] = ports
                 command_options["ports"] = ports
-            task_input["timing"] = timing
-            command_options["timing"] = timing
+            if timing != "auto":
+                task_input["timing"] = timing
+                command_options["timing"] = timing
             if retries:
                 task_input["retries"] = retries
                 command_options["retries"] = retries
