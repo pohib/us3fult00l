@@ -41,6 +41,25 @@ IntegrationLevel = Literal["catalog_only", "command_guidance", "import_only"]
 EXECUTABLE_WORKER_TOOL_IDS = ("nmap", "subfinder", "httpx", "dnsx", "nuclei")
 
 
+class ToolOption(BaseModel):
+    """Discoverable, validated option metadata shared by every operator interface."""
+
+    model_config = ConfigDict(frozen=True)
+
+    key: str = Field(pattern=r"^[a-z][a-z0-9_]{1,63}$")
+    flag: str
+    description: str
+    value_type: Literal["boolean", "string", "enum", "integer"] = "boolean"
+    default: str | int | bool | None = None
+    choices: tuple[str, ...] = ()
+    minimum: int | None = None
+    maximum: int | None = None
+    required: bool = False
+    conflicts: tuple[str, ...] = ()
+    impact: str = "low"
+    privilege: str = "none"
+
+
 class ToolCapability(
         BaseModel,
     ):
@@ -58,6 +77,7 @@ class ToolCapability(
     integration_level: IntegrationLevel = "catalog_only"
     execution_adapter: bool = False
     notes: str = ""
+    options: tuple[ToolOption, ...] = ()
 
 
 class ToolCapabilityRegistry:
@@ -179,6 +199,42 @@ BUILTIN_TOOL_CAPABILITIES = (
         output_formats=("nmap_text", "nmap_xml", "nmap_grepable"),
         integration_level="command_guidance",
         execution_adapter=True,
+        options=(
+            ToolOption(
+                key="service_version", flag="-sV",
+                description="Probe open ports to identify service names and versions.",
+                default=False, impact="active", privilege="none",
+            ),
+            ToolOption(
+                key="default_scripts", flag="-sC",
+                description="Run Nmap's default NSE script set; scripts may send additional probes.",
+                default=False, impact="active", privilege="none",
+                conflicts=("scripts",),
+            ),
+            ToolOption(
+                key="os_detection", flag="-O",
+                description="Enable TCP/IP stack fingerprinting to infer the operating system.",
+                default=False, impact="active", privilege="raw-sockets",
+            ),
+            ToolOption(
+                key="ports", flag="-p",
+                description="Select TCP/UDP ports or ranges, e.g. 22,80,443 or 1-1024.",
+                value_type="string", default=None, impact="active",
+            ),
+            ToolOption(
+                key="timing", flag="-T",
+                description="Set timing template: T0 paranoid through T5 insane; faster templates are noisier.",
+                value_type="enum", default="T2",
+                choices=("T0", "T1", "T2", "T3", "T4", "T5"),
+                impact="active",
+            ),
+            ToolOption(
+                key="scripts", flag="--script",
+                description="Select NSE categories or script names (comma-separated).",
+                value_type="string", default=None, impact="active",
+                conflicts=("default_scripts",),
+            ),
+        ),
         notes=(
             "The adapter builds quick_tcp, top_tcp (top 1000 TCP ports), syn_tcp "
             "(SYN scan of the top 1000 TCP ports), full_tcp (all 65535 TCP ports), "
