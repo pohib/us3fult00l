@@ -3880,6 +3880,10 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context() -> None
             project_creator=create_project,
             engagement_loader=lambda _project_id: [],
             engagement_creator=create_engagement,
+            finding_loader=lambda _engagement_id: [],
+            evidence_record_loader=lambda _engagement_id: [],
+            operation_plan_history_loader=lambda *_args, **_kwargs: [],
+            task_loader=lambda *_args, **_kwargs: [],
         )
         async with app.run_test(size=(140, 50)) as pilot:
             app.action_show_stages()
@@ -3954,6 +3958,11 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context() -> None
                 "lifecycle_entry_point": "external_reconnaissance",
             }
             assert app.active_engagement.engagement_id == engagement.engagement_id
+            stage_activity = str(app.query_one("#stage-activity", Static).render())
+            assert "Stage plans: 0" in stage_activity
+            assert "Tasks: 0" in stage_activity
+            assert "Findings: 0" in stage_activity
+            assert "Evidence records: 0" in stage_activity
             assert app.query_one("#planner-view").display
             assert "not authorization" in app.notice
 

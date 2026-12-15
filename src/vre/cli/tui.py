@@ -391,7 +391,10 @@ _RU = {
     "APTT Operator Workspace": "Рабочее пространство APTT",
     "Assessment operations": "Операции тестирования безопасности",
     "Stage activity · shared Engagement context": "Активность этапа · общий контекст оценки",
-    "No active assessment context. Open this stage to prepare one; existing records will then appear here.": (
+    (
+        "No active assessment context. Open this stage to prepare one; "
+        "existing records will then appear here."
+    ): (
         "Нет активного контекста оценки. Откройте этап, чтобы подготовить его; "
         "здесь появятся существующие записи."
     ),
@@ -1926,6 +1929,7 @@ class OperatorWorkspaceApp(App[None]):
         operation_plan_saver: Callable[..., Any] | None = None,
         operation_plan_getter: Callable[..., Any] | None = None,
         operation_plan_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
+        task_loader: Callable[..., Sequence[Any]] | None = None,
         operation_evidence_resolver: Callable[..., dict[str, Any]] | None = None,
         operation_reviewed_evidence_loader: Callable[..., dict[str, Any]] | None = None,
         operation_handoff: Callable[..., Any] | None = None,
@@ -2198,7 +2202,7 @@ class OperatorWorkspaceApp(App[None]):
         self.database_url = settings.database_url
         self.selected_report_id: int | None = None
         self.selected_timeline_event_id: str | None = None
-        self.task_loader = list_tasks
+        self.task_loader = task_loader or list_tasks
         self.task_getter = get_task
         self.task_transition = transition_task_record
         self.task_events_loader = list_task_events
