@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from vre.application.tool_profiles import ToolOptionProfileStore
+from vre.tools.registry import create_default_tool_registry
+
+
+def _nmap_capability():
+    capability = create_default_tool_registry().get("nmap")
+    assert capability is not None
+    return capability
+
+
+def test_tool_option_profile_round_trips_and_resolves_explicit_overrides(tmp_path):
+    capability = _nmap_capability()
+    store = ToolOptionProfileStore(tmp_path / "tool-profiles.json")
+
+    saved = store.save_profile(
+        capability,
+        {"timing": "T4", "service_version": True, "retries": 3},
+    )
+
+    assert saved == {"timing": "T4", "service_version": True, "retries": 3}
+    assert store.get_profile("NMAP") == saved
+    assert json.loads(store.path.read_text(encoding="utf-8")) == {
+        "schema_version": 1,
+        "profiles": {"nmap": saved},
+    }
+
+    resolved = store.resolve_options(
+        capability,
+        {
+            "profile": "quick_tcp",
+            "timing": None,
+            "service_version": None,
+            "default_scripts": False,
+            "resolved_targets": "192.0.2.10",
+        },
+    )
+    assert resolved == {
+        "profile": "quick_tcp",
+        "timing": "T4",
+        "service_version": True,
+        "default_scripts": False,
+        "retries": 3,
+        "resolved_targets": "192.0.2.10",
+    }
+
+
+def test_tool_option_profile_rejects_unknown_and_invalid_values(tmp_path):
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+    capability = _nmap_capability()
+
+    with pytest.raises(ValueError, match="Unsupported nmap option"):
+        store.save_profile(capability, {"unsafe_flag": True})
+    with pytest.raises(ValueError, match="timing"):
+        store.save_profile(capability, {"timing": "T9"})
+    with pytest.raises(ValueError, match="retries"):
+        store.save_profile(capability, {"retries": 11})
+    with pytest.raises(ValueError, match="service_version"):
+        store.save_profile(capability, {"service_version": "true"})
+
+
+def test_tool_option_profile_enforces_declared_conflicts(tmp_path):
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+    capability = _nmap_capability()
+
+    with pytest.raises(ValueError, match="Conflicting nmap options"):
+        store.save_profile(
+            capability,
+            {"default_scripts": True, "scripts": "safe"},
+        )
+
+
+def test_tool_option_profile_reset_removes_only_the_selected_tool(tmp_path):
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+    capability = _nmap_capability()
+    store.save_profile(capability, {"timing": "T3"})
+
+    assert store.reset_profile("nmap") is True
+    assert store.get_profile("nmap") == {}
+    assert store.reset_profile("nmap") is False
+    assert store.path.exists() is False
+
+
+def test_tool_option_profile_rejects_malformed_store(tmp_path):
+    path = tmp_path / "profiles.json"
+    path.write_text('{"schema_version": 99, "profiles": {}}', encoding="utf-8")
+    store = ToolOptionProfileStore(path)
+
+    with pytest.raises(ValueError, match="Unsupported or malformed"):
+        store.list_profiles()
