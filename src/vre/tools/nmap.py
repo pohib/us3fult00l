@@ -247,6 +247,10 @@ class NmapAdapter:
                 profile_options = (*profile_options, flag)
             elif enabled is False:
                 profile_options = tuple(arg for arg in profile_options if arg != flag)
+                if flag == "-sV":
+                    profile_options = tuple(
+                        arg for arg in profile_options if arg != "--version-light"
+                    )
         return ToolCommand(
             executable=executable_path or self.binary_name,
             target=normalized_target,
