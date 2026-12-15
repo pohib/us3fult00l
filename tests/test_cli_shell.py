@@ -21,6 +21,20 @@ def test_shell_command_tree_tracks_regular_cli_commands() -> None:
     assert "plan" in tree["operations"]
 
 
+def test_shell_stage_shortcut_exposes_all_twelve_stage_entry_points() -> None:
+    tree = _command_tree(_build_parser())
+
+    expected = {
+        "engagement_setup", "external_reconnaissance", "vulnerability_research",
+        "poc_engineering", "initial_access", "internal_reconnaissance",
+        "privilege_escalation_research", "persistence_research",
+        "post_exploitation_research", "lateral_movement_pivot_research",
+        "cleanup_recovery", "reporting",
+    }
+    assert expected <= set(tree["stage"])
+    assert "list" in tree["stage"]
+
+
 def test_shell_lexer_marks_valid_invalid_commands_and_options() -> None:
     tree = _command_tree(_build_parser())
     lexer = _CommandLexer(tree)
