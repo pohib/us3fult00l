@@ -218,3 +218,32 @@ def test_cli_tool_profile_configuration_persists_and_affects_preview(
     overridden = json.loads(capsys.readouterr().out)["argv"]
     assert "-T1" in overridden
     assert "-sV" not in overridden
+
+
+def test_cli_tool_configure_interactively_prompts_and_saves_profile(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    import io
+    import json
+
+    from vre.main import run
+
+    class TTYInput(io.StringIO):
+        def isatty(self):
+            return True
+
+    monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(tmp_path / "profiles.json"))
+    monkeypatch.setattr(
+        "sys.stdin",
+        TTYInput("true\n\n\n22,80\n3\nT4\n\n"),
+    )
+
+    run(["tools", "configure", "nmap", "--json"])
+    result = json.loads(capsys.readouterr().out)
+    assert result["tool_id"] == "nmap"
+    assert result["profile"] == {
+        "service_version": True,
+        "ports": "22,80",
+        "retries": 3,
+        "timing": "T4",
+    }
