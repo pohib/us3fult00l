@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/IMG_9788.gif">
-    <source media="(prefers-color-scheme: light)" srcset="assets/IMG_9789.gif">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/IMG_9789.gif">
+    <source media="(prefers-color-scheme: light)" srcset="assets/IMG_9788.gif">
     <img src="docs/assets/aptt-banner-light.gif" alt="APTT: Automated Penetration Testing Toolkit" width="100%">
   </picture>
 </p>
