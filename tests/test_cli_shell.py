@@ -66,11 +66,20 @@ def test_tui_banner_has_distinct_workspace_identity() -> None:
     assert "READY // ASSESSMENT" not in rendered
 
 
-def test_shell_uses_cream_input_and_separate_context_color() -> None:
-    assert _STYLE.get_attrs_for_style_str("").color == "f2ead8"
-    assert _STYLE.get_attrs_for_style_str("class:argument").color == "f2ead8"
-    assert _STYLE.get_attrs_for_style_str("class:context").color.lower() == "d94b5b"
-    assert _STYLE.get_attrs_for_style_str("class:prompt").color == "f2ead8"
+def test_shell_uses_bold_white_input_red_aptt_and_distinct_context() -> None:
+    default_style = _STYLE.get_attrs_for_style_str("")
+    input_style = _STYLE.get_attrs_for_style_str("class:argument")
+    prompt_style = _STYLE.get_attrs_for_style_str("class:prompt")
+    context_style = _STYLE.get_attrs_for_style_str("class:context")
+
+    assert default_style.color == "ffffff"
+    assert default_style.bold is True
+    assert input_style.color == "ffffff"
+    assert input_style.bold is True
+    assert prompt_style.color.lower() == "b3263e"
+    assert prompt_style.bold is True
+    assert context_style.color.lower() == "c9a66b"
+    assert context_style.color != prompt_style.color
 
 
 def test_shell_completion_exposes_builtins_only_at_root() -> None:
@@ -419,3 +428,56 @@ def test_shell_task_start_selects_by_number_without_uuid(monkeypatch, capsys):
     assert "Task 1 is now queued." in output
     assert "Worker was not started" not in output
     assert "task-internal-uuid" not in output
+
+
+
+def test_shell_stage_open_explicit_form_dispatches_stage_id(monkeypatch, tmp_path):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["stage open external_reconnaissance", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    dispatched = []
+
+    shell_module.run_shell(
+        _build_parser(),
+        lambda arguments: dispatched.append(list(arguments or [])),
+    )
+
+    assert dispatched == [["stages", "open", "external_reconnaissance"]]
+
+
+def test_shell_stage_open_without_stage_lists_available_stages(monkeypatch, tmp_path):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["stage open", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    dispatched = []
+
+    shell_module.run_shell(
+        _build_parser(),
+        lambda arguments: dispatched.append(list(arguments or [])),
+    )
+
+    assert dispatched == [["stages", "list"]]
