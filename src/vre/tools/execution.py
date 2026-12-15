@@ -319,7 +319,7 @@ class NmapExecutionService:
         scripts: str | None = None,
         ports: str | None = None,
         timing: str | None = None,
-        retries: str | None = None,
+        retries: int | str | None = None,
         service_version: bool | None = None,
         default_scripts: bool | None = None,
         os_detection: bool | None = None,
