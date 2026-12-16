@@ -41,4 +41,22 @@ if (-not $installer.Contains('"Authorization": "Bearer " + os.environ["APTT_API_
     throw "Windows installer health check must authenticate with the configured API token."
 }
 
+if (-not $installer.Contains('git clone --filter=blob:none --depth 1 --sparse')) {
+    throw "Windows installer must use a shallow sparse clone."
+}
+if (-not $installer.Contains('git -C $App sparse-checkout set --no-cone @runtimePaths')) {
+    throw "Windows installer must configure a non-cone runtime-only sparse checkout."
+}
+foreach ($path in @("'/assets/'", "'/knowledge-base/'", "'/migrations/'", "'/scripts/'", "'/src/'")) {
+    if (-not $installer.Contains($path)) {
+        throw "Windows runtime checkout is missing required path pattern: $path"
+    }
+}
+if ($installer.Contains("'/tests/'") -or $installer.Contains("'/docs/'")) {
+    throw "Windows runtime checkout must not include tests or contributor documentation."
+}
+if (-not $installer.Contains('if ($createdCheckout)')) {
+    throw "Windows installer must clean up a newly-created checkout after sparse setup failure."
+}
+
 Write-Host "Windows installer syntax and launcher contract tests passed."
