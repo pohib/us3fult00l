@@ -566,6 +566,9 @@ def test_stage_operation_discovery_filters_by_lifecycle_phase(monkeypatch, capsy
                 "prerequisites": [
                     {"kind": "input", "key": "network_target", "description": "Target network"}
                 ],
+                "assessment_profiles": ["black_box", "hybrid"],
+                "action_category": "active_scanning",
+                "expected_evidence": ["network.services"],
                 "phase": "external_reconnaissance",
             },
             {
@@ -584,6 +587,9 @@ def test_stage_operation_discovery_filters_by_lifecycle_phase(monkeypatch, capsy
     assert "Identify exposed services." in output
     assert "Entry points: network_target" in output
     assert "Required inputs: network_target" in output
+    assert "Assessment profiles: black_box, hybrid" in output
+    assert "Action category: active_scanning" in output
+    assert "Produces evidence: network.services" in output
     assert "Web vulnerability scan" not in output
 
 

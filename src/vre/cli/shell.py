@@ -246,6 +246,15 @@ def _list_stage_operations(stage_id: str) -> None:
                 "     Required evidence: "
                 + ", ".join(str(item.get("key", "")) for item in evidence)
             )
+        profiles = item.get("assessment_profiles", ())
+        if profiles:
+            print(f"     Assessment profiles: {', '.join(map(str, profiles))}")
+        action_category = item.get("action_category")
+        if action_category:
+            print(f"     Action category: {action_category}")
+        expected = item.get("expected_evidence", ())
+        if expected:
+            print(f"     Produces evidence: {', '.join(map(str, expected))}")
 
 
 def _list_stage_activity(stage_id: str) -> None:
@@ -317,7 +326,17 @@ def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
 
     print("AVAILABLE OPERATIONS")
     for index, item in enumerate(operations, start=1):
-        print(f"  {index}. {item['title']}")
+        print(f"  {index}. {item['title']} [{item['operation_id']}]")
+        summary = item.get("summary")
+        if summary:
+            print(f"     {summary}")
+        required_evidence = [
+            prerequisite.get("key", "")
+            for prerequisite in item.get("prerequisites", ())
+            if prerequisite.get("kind") == "evidence"
+        ]
+        if required_evidence:
+            print("     Evidence prerequisites: " + ", ".join(map(str, required_evidence)))
     selected = session.prompt([("class:prompt", "Select operation [1] > ")]).strip()
     if not selected:
         operation = operations[0]
