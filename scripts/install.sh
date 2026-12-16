@@ -102,7 +102,15 @@ main() {
   mkdir -p "$ROOT_DIR"
   if [ ! -d "$APP/.git" ]; then
     [ ! -e "$APP" ] || die "$APP exists but is not a Git checkout. Move it aside before installing."
-    git clone "$REPO_URL" "$APP" || die "Unable to clone the APTT repository."
+    # Fetch only the runtime source tree. The repository keeps its full
+    # development history and tests on GitHub; a user installation receives
+    # only the files needed to build and run APTT.
+    git clone --filter=blob:none --depth 1 --sparse "$REPO_URL" "$APP" \
+      || die "Unable to clone the APTT repository."
+    git -C "$APP" sparse-checkout set --cone \
+      .dockerignore Dockerfile README.md alembic.ini compose.yaml pyproject.toml \
+      assets knowledge-base migrations scripts src \
+      || die "Unable to prepare the APTT runtime-only checkout."
   else
     say "Using existing checkout; install.sh does not pull source updates."
     say "To update APTT, run: bash \"$APP/scripts/update.sh\""
