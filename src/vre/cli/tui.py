@@ -113,6 +113,11 @@ _RU = {
     ),
     "Evidence record could not be appended": "Не удалось добавить запись доказательства",
     "Evidence record appended": "Запись доказательства добавлена",
+    "Evidence Records": "Записи доказательств",
+    "Evidence subject type": "Тип объекта доказательства",
+    "Add evidence record to selected subject": "Добавить доказательство к выбранному объекту",
+    "Evidence actor": "Оператор",
+    "Evidence context JSON": "Контекст доказательства JSON",
     "Attack Paths": "Пути атаки",
     "Attack Graph": "Граф атак",
     "Build engagement report": "Собрать отчёт кампании",
@@ -3120,6 +3125,71 @@ class OperatorWorkspaceApp(App[None]):
                     yield Label(self._tr("Evidence observations"), id="evidence-observations-title",
                         classes="section-title")
                     yield DataTable(id="asset-evidence-table")
+                    yield Label(self._tr("Evidence Records"), id="evidence-records-title",
+                        classes="section-title")
+                    yield DataTable(id="evidence-record-table", cursor_type="row")
+                    yield Button(self._tr("Add evidence record to selected subject"),
+                        id="evidence-record-new", variant="primary")
+                    with Vertical(id="evidence-record-form", classes="editor hidden"):
+                        yield Label(self._tr("Evidence subject type"),
+                            id="evidence-record-subject-kind-label")
+                        yield Select(
+                            [(self._tr("Asset"), "asset"),
+                             (self._tr("Relationship"), "relationship"),
+                             (self._tr("Finding"), "finding"),
+                             (self._tr("Attack Path claim"), "path_claim")],
+                            value="asset", allow_blank=False,
+                            id="evidence-record-subject-kind",
+                        )
+                        yield Select([], allow_blank=True,
+                            prompt=self._tr("Select evidence subject"),
+                            id="evidence-record-subject")
+                        yield Select(
+                            [(self._tr("Observation"), "observation"),
+                             (self._tr("Validation"), "validation"),
+                             (self._tr("Contradiction"), "contradiction"),
+                             (self._tr("Review"), "review")],
+                            value="observation", allow_blank=False,
+                            id="evidence-record-kind",
+                        )
+                        yield Select(
+                            [(self._tr("Observed"), "observed"),
+                             (self._tr("Validated"), "validated"),
+                             (self._tr("Contradicted"), "contradicted"),
+                             (self._tr("Inconclusive"), "inconclusive")],
+                            value="observed", allow_blank=False,
+                            id="evidence-record-outcome",
+                        )
+                        yield Input(value="manual", placeholder=self._tr("Evidence source"),
+                            id="evidence-record-source")
+                        yield Input(value="operator", placeholder=self._tr("Evidence actor"),
+                            id="evidence-record-actor")
+                        yield Input(placeholder=self._tr("Source version (optional)"),
+                            id="evidence-record-version")
+                        yield Input(placeholder=self._tr("Task ID (required for validation)"),
+                            id="evidence-record-task")
+                        yield Input(placeholder=self._tr("Source reference (optional)"),
+                            id="evidence-record-ref")
+                        yield Input(placeholder=self._tr("Immutable Task Artifact ID"),
+                            id="evidence-record-artifact")
+                        yield Input(placeholder=self._tr("Artifact SHA-256"),
+                            id="evidence-record-sha256")
+                        yield Input(placeholder=self._tr("Observed at (ISO-8601, optional)"),
+                            id="evidence-record-observed-at")
+                        yield Input(value="{}", placeholder=self._tr("Evidence context JSON"),
+                            id="evidence-record-context")
+                        yield Input(
+                            placeholder=self._tr("Supersedes evidence record ID (optional)"),
+                            id="evidence-record-supersedes",
+                        )
+                        yield Static(self._tr(
+                            "Validated evidence requires a succeeded in-scope Task and an "
+                            "immutable Task Artifact whose SHA-256 is verified."
+                        ), id="evidence-record-note")
+                        with Horizontal(classes="workflow-actions"):
+                            yield Button(self._tr("Append evidence record"),
+                                id="evidence-record-save", variant="success")
+                            yield Button(self._tr("Cancel"), id="evidence-record-cancel")
                     yield Label(self._tr("Asset relationships"), id="asset-relationships-title",
                         classes="section-title")
                     yield DataTable(id="asset-relationship-table")
@@ -4274,6 +4344,9 @@ class OperatorWorkspaceApp(App[None]):
             "Last observed")
         self.query_one("#asset-evidence-table", DataTable).add_columns("Source", "Reference",
             "Confidence", "Observed", "Created by")
+        self.query_one("#evidence-record-table", DataTable).add_columns(
+            "Subject", "Kind", "Outcome", "Source", "Recorded", "Actor"
+        )
         self.query_one("#asset-relationship-table", DataTable).add_columns(
             "From", "Relationship", "To", "Source", "Confidence"
         )
@@ -6544,6 +6617,8 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_kb()
         elif event.select.id == "timeline-type-filter":
             self._refresh_timeline()
+        elif event.select.id == "evidence-record-subject-kind":
+            self._refresh_evidence_record_subjects()
         elif event.select.id == "planner-operation":
             self._configure_planner_operation()
         elif event.select.id == "tools-option-select" and event.value is not Select.NULL:
@@ -7783,6 +7858,9 @@ class OperatorWorkspaceApp(App[None]):
             "attack-path-create": "Create path claim",
             "attack-path-evaluate": "Evaluate selected path",
             "attack-path-evidence-new": "Add evidence record",
+            "evidence-record-new": "Add evidence record to selected subject",
+            "evidence-record-save": "Append evidence record",
+            "evidence-record-cancel": "Cancel",
             "attack-path-evidence-save": "Append evidence record",
             "attack-path-evidence-cancel": "Cancel",
             "finding-update": "Update finding",
@@ -7889,6 +7967,8 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#planner-title", Label).update(self._tr("Core Planner"))
         self.query_one("#tools-title", Label).update(self._tr("Tools"))
         for widget_id, label in {
+            "evidence-records-title": "Evidence Records",
+            "evidence-record-subject-kind-label": "Evidence subject type",
             "planner-inputs-label": "Required operator inputs",
             "planner-evidence-source-label": "Trusted evidence artifact (optional)",
             "planner-history-title": "Saved plan history",
@@ -7909,6 +7989,16 @@ class OperatorWorkspaceApp(App[None]):
         }.items():
             self.query_one(f"#{widget_id}", Label).update(self._tr(label))
         for widget_id, placeholder in {
+            "evidence-record-source": "Evidence source",
+            "evidence-record-actor": "Evidence actor",
+            "evidence-record-version": "Source version (optional)",
+            "evidence-record-task": "Task ID (required for validation)",
+            "evidence-record-ref": "Source reference (optional)",
+            "evidence-record-artifact": "Immutable Task Artifact ID",
+            "evidence-record-sha256": "Artifact SHA-256",
+            "evidence-record-observed-at": "Observed at (ISO-8601, optional)",
+            "evidence-record-context": "Evidence context JSON",
+            "evidence-record-supersedes": "Supersedes evidence record ID (optional)",
             "planner-target": "Task target",
             "docker-container-source-name": "Source name (optional)",
             "docker-image-source-name": "Source name (optional)",
@@ -8272,6 +8362,7 @@ class OperatorWorkspaceApp(App[None]):
             "scope-decisions-table": ("Version", "Target", "Action", "Decision", "Reason"),
             "asset-table": ("Type", "Asset", "Observations", "Last observed"),
             "asset-evidence-table": ("Source", "Reference", "Confidence", "Observed", "Created by"),
+            "evidence-record-table": ("Subject", "Kind", "Outcome", "Source", "Recorded", "Actor"),
             "asset-relationship-table": ("From", "Relationship", "To", "Source", "Confidence"),
             "access-context-table": (
                 "Principal", "Method", "Privilege", "State", "Asset", "Updated"
@@ -8584,6 +8675,12 @@ class OperatorWorkspaceApp(App[None]):
                 self.query_one("#asset-value", Input).focus()
         elif button_id == "asset-save":
             self._add_asset_observation()
+        elif button_id == "evidence-record-new":
+            self._show_evidence_record_form()
+        elif button_id == "evidence-record-save":
+            self._add_evidence_record()
+        elif button_id == "evidence-record-cancel":
+            self.query_one("#evidence-record-form").add_class("hidden")
         elif button_id == "access-context-new":
             if self._require_active_engagement() is not None:
                 self.query_one("#access-context-form").remove_class("hidden")
@@ -9932,6 +10029,7 @@ class OperatorWorkspaceApp(App[None]):
         table = self.query_one("#asset-table", DataTable)
         table.clear()
         self.query_one("#asset-evidence-table", DataTable).clear()
+        self.query_one("#evidence-record-table", DataTable).clear()
         self.query_one("#asset-relationship-table", DataTable).clear()
         self.query_one("#asset-classification-details", Static).update("")
         self.query_one("#asset-classification-details", Static).add_class("hidden")
@@ -9962,7 +10060,12 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#attack-path-evaluate", Button).disabled = True
             self.query_one("#attack-path-evidence-new", Button).disabled = True
             self.query_one("#attack-path-evidence-form").add_class("hidden")
+            self.query_one("#evidence-record-form").add_class("hidden")
+            self.query_one("#evidence-record-new", Button).disabled = True
             return
+        self.query_one("#evidence-record-new", Button).disabled = False
+        self._refresh_evidence_records()
+        self._refresh_evidence_record_subjects()
         asset_items = list(self.asset_loader(engagement_id))
         self._refresh_attack_surface_summary(engagement_id, asset_items)
         for item in asset_items:
@@ -9983,6 +10086,154 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_attack_paths(asset_items)
         if self.selected_asset_id:
             self._select_asset(self.selected_asset_id)
+
+    def _refresh_evidence_records(self) -> None:
+        table = self.query_one("#evidence-record-table", DataTable)
+        table.clear()
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            return
+        try:
+            records = self.evidence_record_loader(engagement_id)
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self._set_notice(f"{self._tr('Could not load evidence records')}: {exc}")
+            return
+        for record in records:
+            table.add_row(
+                f"{record.subject_kind}:{str(record.subject_id)[:12]}",
+                self._tr(str(record.evidence_kind)),
+                self._tr(str(record.outcome)),
+                str(record.source),
+                str(record.recorded_at),
+                str(record.actor),
+                key=str(record.record_id),
+            )
+
+    def _refresh_evidence_record_subjects(self) -> None:
+        engagement_id = self._active_engagement_id()
+        kind = self.query_one("#evidence-record-subject-kind", Select).value
+        options: list[tuple[str, str]] = []
+        if engagement_id is not None and kind == "asset":
+            for item in self.asset_loader(engagement_id):
+                asset = item.get("asset") if isinstance(item, dict) else item
+                if asset is None:
+                    continue
+                options.append((
+                    f"{asset.canonical_value} · {self._tr(asset.asset_type)}",
+                    str(asset.asset_id),
+                ))
+        elif engagement_id is not None and kind == "relationship":
+            assets = {
+                str(item["asset"].asset_id): str(item["asset"].canonical_value)
+                for item in self.asset_loader(engagement_id)
+            }
+            for item in self.relationship_loader(engagement_id):
+                source = assets.get(str(item.source_asset_id), str(item.source_asset_id)[:8])
+                target = assets.get(str(item.target_asset_id), str(item.target_asset_id)[:8])
+                options.append((
+                    f"{source} → {self._tr(str(item.relationship_type))} → {target}",
+                    str(item.relationship_id),
+                ))
+        elif engagement_id is not None and kind == "finding":
+            for item in self.finding_loader(engagement_id):
+                finding = getattr(item, "finding", item)
+                title = str(getattr(finding, "title", "Finding"))
+                host = str(getattr(finding, "host", "") or "")
+                options.append((
+                    f"{title} · {host}" if host else title,
+                    str(item.finding_id),
+                ))
+        elif engagement_id is not None and kind == "path_claim":
+            for item in self.attack_path_claim_loader(engagement_id):
+                options.append((
+                    f"{self._tr('Attack Path claim')} · {item.impact_objective}",
+                    str(item.claim_id),
+                ))
+        subject_select = self.query_one("#evidence-record-subject", Select)
+        self._set_select_options_preserving_value(subject_select, options)
+        if options and subject_select.value in (None, Select.NULL):
+            subject_select.value = options[0][1]
+
+    def _show_evidence_record_form(self) -> None:
+        if self._require_active_engagement() is None:
+            return
+        self._refresh_evidence_record_subjects()
+        self.query_one("#evidence-record-form").remove_class("hidden")
+        self.query_one("#evidence-record-subject").focus()
+
+    def _add_evidence_record(self) -> None:
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None:
+            return
+        subject_kind = self.query_one("#evidence-record-subject-kind", Select).value
+        subject_id = self.query_one("#evidence-record-subject", Select).value
+        if subject_kind in (None, Select.NULL) or subject_id in (None, Select.NULL):
+            self._set_notice(self._tr("Select an evidence subject."))
+            return
+        evidence_kind = str(self.query_one("#evidence-record-kind", Select).value)
+        outcome = str(self.query_one("#evidence-record-outcome", Select).value)
+        if outcome == "validated" and evidence_kind != "validation":
+            self._set_notice(self._tr("Validated outcome requires validation evidence kind."))
+            return
+        if outcome == "contradicted" and evidence_kind != "contradiction":
+            self._set_notice(self._tr("Contradicted outcome requires contradiction evidence kind."))
+            return
+        source = self.query_one("#evidence-record-source", Input).value.strip()
+        actor = self.query_one("#evidence-record-actor", Input).value.strip()
+        if not source or not actor:
+            self._set_notice(self._tr("Evidence source and actor are required."))
+            return
+        task_id = self.query_one("#evidence-record-task", Input).value.strip() or None
+        artifact_id = self.query_one("#evidence-record-artifact", Input).value.strip() or None
+        artifact_sha256 = self.query_one("#evidence-record-sha256", Input).value.strip() or None
+        if outcome == "validated" and task_id is None:
+            self._set_notice(self._tr(
+                "Validated evidence requires a succeeded in-scope Task."
+            ))
+            return
+        if outcome == "validated" and (artifact_id is None or artifact_sha256 is None):
+            self._set_notice(self._tr(
+                "Validated evidence requires an immutable Task Artifact and SHA-256."
+            ))
+            return
+        try:
+            context = self._parse_json_object(
+                self.query_one("#evidence-record-context", Input).value,
+                "Evidence context",
+            )
+            record = self.evidence_record_adder(
+                engagement_id,
+                subject_kind=str(subject_kind),
+                subject_id=str(subject_id),
+                evidence_kind=evidence_kind,
+                outcome=outcome,
+                source=source,
+                actor=actor,
+                source_version=(
+                    self.query_one("#evidence-record-version", Input).value.strip() or None
+                ),
+                task_id=task_id,
+                source_ref=(
+                    self.query_one("#evidence-record-ref", Input).value.strip() or None
+                ),
+                artifact_id=artifact_id,
+                artifact_sha256=artifact_sha256,
+                observed_at=self._parse_optional_timestamp(
+                    self.query_one("#evidence-record-observed-at", Input).value
+                ),
+                context=context,
+                supersedes_id=(
+                    self.query_one("#evidence-record-supersedes", Input).value.strip() or None
+                ),
+            )
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self._set_notice(f"{self._tr('Evidence record could not be appended')}: {exc}")
+            return
+        self.query_one("#evidence-record-form").add_class("hidden")
+        self._refresh_evidence_records()
+        self._set_notice(
+            f"{self._tr('Evidence record appended')}: {str(record.record_id)[:8]}"
+        )
 
     def _refresh_attack_surface_summary(
         self, engagement_id: str, asset_items: Sequence[dict[str, Any]]

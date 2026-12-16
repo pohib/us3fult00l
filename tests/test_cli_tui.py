@@ -3987,6 +3987,62 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context() -> None
     asyncio.run(scenario())
 
 
+def test_textual_evidence_records_support_asset_and_finding_subjects() -> None:
+    async def scenario() -> None:
+        from uuid import uuid4
+
+        engagement_id = str(uuid4())
+        finding = SimpleNamespace(
+            finding_id="finding-1",
+            finding=SimpleNamespace(title="Exposed admin panel", host="192.0.2.10"),
+        )
+        asset = SimpleNamespace(
+            asset_id="asset-1", asset_type="hostname",
+            canonical_value="app.example.test", display_name="Application",
+        )
+        captured = {}
+
+        def add_evidence(_engagement_id, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(record_id="evidence-record-1")
+
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+            asset_loader=lambda _engagement_id: [{
+                "asset": asset, "observation_count": 1, "latest_observed_at": None,
+            }],
+            relationship_loader=lambda _engagement_id: [],
+            finding_loader=lambda _engagement_id: [finding],
+            attack_path_claim_loader=lambda _engagement_id: [],
+            evidence_record_loader=lambda _engagement_id: [],
+            evidence_record_adder=add_evidence,
+            report_loader=lambda **_kwargs: [],
+            access_context_loader=lambda _engagement_id: [],
+        )
+        async with app.run_test(size=(140, 60)):
+            app._select_project("project-1")
+            app._select_engagement(engagement_id)
+            app._refresh_evidence_record_subjects()
+            subject_kind = app.query_one("#evidence-record-subject-kind", Select)
+            subject_kind.value = "finding"
+            app._refresh_evidence_record_subjects()
+            subject = app.query_one("#evidence-record-subject", Select)
+            assert subject.value == "finding-1"
+            app.query_one("#evidence-record-kind", Select).value = "observation"
+            app.query_one("#evidence-record-outcome", Select).value = "observed"
+            app.query_one("#evidence-record-source", Input).value = "manual"
+            app.query_one("#evidence-record-actor", Input).value = "operator"
+            app.query_one("#evidence-record-context", Input).value = "{}"
+            app._add_evidence_record()
+            assert captured["subject_kind"] == "finding"
+            assert captured["subject_id"] == "finding-1"
+            assert captured["evidence_kind"] == "observation"
+            assert captured["outcome"] == "observed"
+
+    asyncio.run(scenario())
+
+
 def test_textual_visual_system_has_resting_panel_and_scrollbar_contrast() -> None:
     css = OperatorWorkspaceApp.CSS
     assert "border: round #4A2630" in css
