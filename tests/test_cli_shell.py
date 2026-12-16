@@ -14,6 +14,7 @@ from vre.cli.shell import (
     _guided_task_action,
     _list_stage_activity,
     _list_stage_operations,
+    _with_active_engagement_id,
 )
 from vre.main import _build_parser
 
