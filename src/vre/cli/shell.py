@@ -628,8 +628,8 @@ def _guided_evidence_action(action: str, session, dispatch) -> None:
     from vre.application.context import WorkspaceContextService
     from vre.storage import (
         get_engagement_findings,
-        list_assets,
         list_asset_relationships,
+        list_assets,
         list_engagement_attack_path_claims,
     )
 
