@@ -107,10 +107,14 @@ main() {
     # only the files needed to build and run APTT.
     git clone --filter=blob:none --depth 1 --sparse "$REPO_URL" "$APP" \
       || die "Unable to clone the APTT repository."
-    git -C "$APP" sparse-checkout set --no-cone \
+    if ! git -C "$APP" sparse-checkout set --no-cone \
       '/*' '!/*/' \
-      '/assets/' '/knowledge-base/' '/migrations/' '/scripts/' '/src/' \
-      || die "Unable to prepare the APTT runtime-only checkout."
+      '/assets/' '/knowledge-base/' '/migrations/' '/scripts/' '/src/'; then
+      # Do not leave a half-prepared checkout behind: a subsequent installer
+      # run would otherwise mistake it for a complete existing installation.
+      rm -rf -- "$APP"
+      die "Unable to prepare the APTT runtime-only checkout."
+    fi
   else
     say "Using existing checkout; install.sh does not pull source updates."
     say "To update APTT, run: bash \"$APP/scripts/update.sh\""
