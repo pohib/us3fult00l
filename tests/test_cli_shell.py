@@ -499,6 +499,62 @@ def test_shell_task_start_selects_by_number_without_uuid(monkeypatch, capsys):
 
 
 
+
+def test_shell_task_artifacts_can_be_selected_and_downloaded_without_uuid_input(
+    monkeypatch, tmp_path, capsys
+):
+    from types import SimpleNamespace
+
+    import vre.storage
+    from vre.application import context
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    task = SimpleNamespace(
+        task_id="task-internal-id",
+        task_type="network_scan",
+        target="192.0.2.10",
+        tool_id="nmap",
+        status="completed",
+        priority=50,
+    )
+    artifact = {
+        "artifact_id": "artifact-internal-id",
+        "name": "nmap-output.xml",
+        "media_type": "application/xml",
+        "size_bytes": 128,
+        "sha256": "a" * 64,
+    }
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    class FakeSession:
+        def __init__(self):
+            self.answers = iter(
+                ["1", "yes", "1", str(tmp_path / "nmap-output.xml"), "yes"]
+            )
+
+        def prompt(self, *_args, **_kwargs):
+            return next(self.answers)
+
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    monkeypatch.setattr(vre.storage, "list_tasks", lambda _id: [task])
+    monkeypatch.setattr(vre.storage, "list_task_artifacts", lambda _id: [artifact])
+    dispatched = []
+
+    _guided_task_action("artifacts", FakeSession(), lambda args: dispatched.append(list(args)))
+
+    assert dispatched == [[
+        "tasks", "artifacts", "task-internal-id",
+        "--download", "artifact-internal-id",
+        "--output", str(tmp_path / "nmap-output.xml"),
+        "--overwrite",
+    ]]
+    output = capsys.readouterr().out
+    assert "nmap-output.xml" in output
+    assert "SHA-256:" in output
+
 def test_shell_stage_open_explicit_form_dispatches_stage_id(monkeypatch, tmp_path):
     from vre.cli import shell as shell_module
 
@@ -658,6 +714,7 @@ def test_shell_stage_completion_exposes_operation_discovery():
 
 def test_shell_renders_successful_command_output_in_green(monkeypatch, tmp_path):
     from prompt_toolkit.formatted_text import ANSI
+
     from vre.cli import shell as shell_module
 
     commands = iter(["projects list", "exit"])

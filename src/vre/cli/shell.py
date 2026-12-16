@@ -103,6 +103,7 @@ def _command_tree(
             result["task"] = {
                 "list": None, "start": None, "approve": None,
                 "cancel": None, "retry": None, "show": None, "events": None,
+                "artifacts": None,
             }
         tools_tree = result.get("tools")
         if isinstance(tools_tree, dict):
@@ -552,7 +553,7 @@ def _guided_task_action(action: str, session, dispatch) -> None:
     """Select Tasks by list position and apply a lifecycle action without UUID input."""
     from vre.application.context import WorkspaceContextService
     from vre.core.tasks import TaskAction
-    from vre.storage import list_tasks, transition_task_record
+    from vre.storage import list_task_artifacts, list_tasks, transition_task_record
 
     context = WorkspaceContextService().restore()
     active_engagement = context.engagement
@@ -577,6 +578,7 @@ def _guided_task_action(action: str, session, dispatch) -> None:
         "retry": {"failed"},
         "show": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "events": {str(getattr(task.status, "value", task.status)) for task in tasks},
+        "artifacts": {str(getattr(task.status, "value", task.status)) for task in tasks},
     }
 
     def status_of(task) -> str:
@@ -591,8 +593,8 @@ def _guided_task_action(action: str, session, dispatch) -> None:
         for index, task in enumerate(tasks, start=1):
             print(f"  {index}. {label_of(task)}")
         return
-    if action not in {*action_map, "show", "events"}:
-        print("Usage: task [list|start|approve|cancel|retry|show|events]")
+    if action not in {*action_map, "show", "events", "artifacts"}:
+        print("Usage: task [list|start|approve|cancel|retry|show|events|artifacts]")
         return
 
     candidates = [
@@ -623,6 +625,62 @@ def _guided_task_action(action: str, session, dispatch) -> None:
     task_id = str(task.task_id)
     if action in {"show", "events"}:
         dispatch(["tasks", action, task_id])
+        return
+    if action == "artifacts":
+        artifacts = list_task_artifacts(task_id)
+        if not artifacts:
+            print("No artifacts have been produced by this Task.")
+            return
+        print("TASK ARTIFACTS")
+        for index, artifact in enumerate(artifacts, start=1):
+            print(
+                f"  {index}. {artifact.get('name', 'unnamed')} · "
+                f"{artifact.get('media_type', 'unknown')} · "
+                f"{artifact.get('size_bytes', 0)} bytes"
+            )
+            print(f"     SHA-256: {artifact.get('sha256', 'unavailable')}")
+        download = session.prompt([
+            ("class:prompt", "Download an artifact? [y/N] > ")
+        ]).strip().casefold()
+        if download not in {"y", "yes"}:
+            return
+        selected_artifact = session.prompt([
+            ("class:prompt", "Select artifact [1] > ")
+        ]).strip()
+        if not selected_artifact:
+            artifact = artifacts[0]
+        elif selected_artifact.isdigit() and 1 <= int(selected_artifact) <= len(artifacts):
+            artifact = artifacts[int(selected_artifact) - 1]
+        else:
+            matches = [
+                item for item in artifacts
+                if selected_artifact.casefold() in str(item.get("name", "")).casefold()
+            ]
+            if len(matches) != 1:
+                print("Select one artifact by its number or a unique name.")
+                return
+            artifact = matches[0]
+        destination = session.prompt([
+            ("class:prompt", "Download destination path > ")
+        ]).strip()
+        if not destination:
+            print("Artifact download cancelled: destination path is required.")
+            return
+        output_path = Path(destination).expanduser()
+        arguments = [
+            "tasks", "artifacts", task_id,
+            "--download", str(artifact["artifact_id"]),
+            "--output", str(output_path),
+        ]
+        if output_path.exists():
+            overwrite = session.prompt([
+                ("class:prompt", "File exists. Overwrite? [y/N] > ")
+            ]).strip().casefold()
+            if overwrite not in {"y", "yes"}:
+                print("Artifact download cancelled; existing file was preserved.")
+                return
+            arguments.append("--overwrite")
+        dispatch(arguments)
         return
     try:
         updated = transition_task_record(
