@@ -52,6 +52,14 @@ jobs:
           ldconfig -p | grep -q 'libEGL.so.1' || missing+=(libegl1)
           ldconfig -p | grep -q 'libGL.so.1' || missing+=(libgl1)
           if (("${#missing[@]}" > 0)); then
+            # Third-party Microsoft package feeds can intermittently return 403 on
+            # hosted runners and make apt-get update fail before Ubuntu packages
+            # are installed. Qt runtime dependencies come from Ubuntu's archives.
+            while IFS= read -r -d '' source; do
+              if grep -q 'packages.microsoft.com' "$source"; then
+                sudo mv "$source" "$source.disabled"
+              fi
+            done < <(find /etc/apt/sources.list.d -maxdepth 1 -type f -print0)
             sudo apt-get update -qq
             sudo apt-get install --yes --no-install-recommends "${missing[@]}"
           fi
