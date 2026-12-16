@@ -680,8 +680,6 @@ def run_shell(
         except (KeyboardInterrupt, EOFError):
             print("\nCancelled; returning to APTT Shell.")
             return False
-        except (KeyboardInterrupt, EOFError):
-            print("\nCancelled; returning to APTT Shell.")
         except (OSError, ValueError) as exc:
             print(f"\033[38;5;196m{exc}\033[0m", file=sys.stderr)
             return False
@@ -807,5 +805,7 @@ def run_shell(
         except SystemExit as exc:
             if exc.code not in (None, 0):
                 print(f"\033[38;5;196mCommand exited with status {exc.code}\033[0m")
+        except (KeyboardInterrupt, EOFError):
+            print("\nCancelled; returning to APTT Shell.")
         except (OSError, ValueError) as exc:
             print(f"\033[38;5;196m{exc}\033[0m", file=sys.stderr)
