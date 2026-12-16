@@ -3130,6 +3130,11 @@ class OperatorWorkspaceApp(App[None]):
                         title=self._tr("Evidence Records"), collapsed=True,
                         id="evidence-records-panel",
                     ):
+                        yield Label(
+                            self._tr("Evidence Records"),
+                            id="evidence-records-title",
+                            classes="section-title",
+                        )
                         yield DataTable(id="evidence-record-table", cursor_type="row")
                         yield Button(self._tr("Add evidence record to selected subject"),
                             id="evidence-record-new", variant="primary")
