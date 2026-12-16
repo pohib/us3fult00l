@@ -81,7 +81,13 @@ def _command_tree(
             ) if isinstance(open_tree, dict) else ()
             result["stage"] = {
                 "list": None,
-                "open": {name: None for name in stage_ids},
+                "open": {
+                    name: {
+                        option: value for option, value in open_tree.items()
+                        if option.startswith("-")
+                    }
+                    for name in stage_ids
+                },
                 **{
                     name: {
                         "operations": None,
@@ -175,7 +181,12 @@ class _CommandLexer:
             recognized: set[int] = set()
             for position, match in enumerate(matches):
                 token = re.sub(r"""^["']|["']$""", "", match.group())
-                if not token or token.startswith("-") or not isinstance(node, dict) or token not in node:
+                if (
+                    not token
+                    or token.startswith("-")
+                    or not isinstance(node, dict)
+                    or token not in node
+                ):
                     break
                 recognized.add(position)
                 child = node[token]
