@@ -609,6 +609,34 @@ def test_shell_stage_open_explicit_form_dispatches_stage_id(monkeypatch, tmp_pat
     assert dispatched == [["stages", "open", "external_reconnaissance"]]
 
 
+def test_shell_stage_context_is_persisted_in_prompt_until_back(monkeypatch, tmp_path):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["stage open external_reconnaissance", "back", "exit"])
+    prompts = []
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, prompt_parts, **_kwargs):
+            prompts.append(prompt_parts)
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+
+    shell_module.run_shell(
+        _build_parser(),
+        lambda _arguments: None,
+    )
+
+    assert ("class:context", "[external_reconnaissance]") in prompts[1]
+    assert ("class:context", "[host]") in prompts[2]
+
+
 def test_shell_stage_open_without_stage_lists_available_stages(monkeypatch, tmp_path):
     from vre.cli import shell as shell_module
 

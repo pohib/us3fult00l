@@ -806,6 +806,7 @@ def run_shell(
     dispatch = shell_dispatch
     tree = _command_tree(parser)
     command_names = set(tree)
+    active_stage_id: str | None = None
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
     history_file = config_home / "aptt" / "shell_history"
     history_file.parent.mkdir(parents=True, exist_ok=True)
@@ -822,7 +823,7 @@ def run_shell(
     print("APTT SHELL  ·  help  /  update  /  exit")
     while True:
         try:
-            context_label = _workspace_prompt_label()
+            context_label = active_stage_id or _workspace_prompt_label()
             prompt_parts = [("class:prompt", "aptt")]
             if context_label:
                 prompt_parts.append(("class:context", f"[{context_label}]"))
@@ -860,33 +861,56 @@ def run_shell(
                 if len(stage_arguments) == 1:
                     run_shell_action(dispatch, ["stages", "list"])
                 elif len(stage_arguments) == 2:
-                    run_shell_action(dispatch, ["stages", "open", stage_arguments[1]])
+                    if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
+                        active_stage_id = stage_arguments[1]
                 else:
                     run_shell_action(dispatch, ["stages", *stage_arguments])
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] in {"activity", "history"}:
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
-                    _list_stage_activity(stage_arguments[0])
+                    active_stage_id = stage_arguments[0]
+                    _list_stage_activity(active_stage_id)
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] == "operations":
-                _list_stage_operations(stage_arguments[0])
+                if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
+                    active_stage_id = stage_arguments[0]
+                    _list_stage_operations(active_stage_id)
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] == "plan":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
-                    run_shell_action(_guided_stage_plan, stage_arguments[0], session, dispatch)
+                    active_stage_id = stage_arguments[0]
+                    run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch)
             elif len(stage_arguments) == 2 and stage_arguments[1] == "task":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
-                    run_shell_action(_guided_stage_task, stage_arguments[0], session)
+                    active_stage_id = stage_arguments[0]
+                    run_shell_action(_guided_stage_task, active_stage_id, session)
             elif len(stage_arguments) == 2 and stage_arguments[0] == "plan":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
-                    run_shell_action(_guided_stage_plan, stage_arguments[1], session, dispatch)
+                    active_stage_id = stage_arguments[1]
+                    run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch)
             elif len(stage_arguments) == 2 and stage_arguments[0] == "task":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
-                    run_shell_action(_guided_stage_task, stage_arguments[1], session)
+                    active_stage_id = stage_arguments[1]
+                    run_shell_action(_guided_stage_task, active_stage_id, session)
             elif len(stage_arguments) == 1 and stage_arguments[0] != "list":
-                run_shell_action(dispatch, ["stages", "open", stage_arguments[0]])
+                if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
+                    active_stage_id = stage_arguments[0]
             else:
                 run_shell_action(dispatch, ["stages", *stage_arguments])
+            continue
+        if command == "back" and active_stage_id is not None:
+            active_stage_id = None
+            print("Returned to the global APTT workspace.")
+            continue
+        if active_stage_id is not None and command in {"operations", "plan", "task", "activity", "history"}:
+            if command == "operations":
+                _list_stage_operations(active_stage_id)
+            elif command == "plan":
+                run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch)
+            elif command == "task":
+                run_shell_action(_guided_stage_task, active_stage_id, session)
+            else:
+                _list_stage_activity(active_stage_id)
             continue
         if command in {"help", "?"}:
             print(parser.format_help())
