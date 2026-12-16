@@ -203,11 +203,29 @@ install_linux_dependencies() {
   command -v apt-get >/dev/null 2>&1 || die "Automatic installation currently supports APT-based distributions."
  
   local packages=()
+  local docker_package_status=""
+
   dpkg-query -s ca-certificates 2>/dev/null | grep -q 'Status: install ok installed' || packages+=(ca-certificates)
   command -v curl >/dev/null 2>&1 || packages+=(curl)
   command -v git >/dev/null 2>&1 || packages+=(git)
-  command -v docker >/dev/null 2>&1 || packages+=(docker.io)
- 
+
+  # Kali splits the Docker daemon (docker.io) and client binary (docker-cli)
+  # into separate packages. Debian/Ubuntu's docker.io package normally ships
+  # both, so keep their package selection distro-specific.
+  if ! command -v docker >/dev/null 2>&1; then
+    case "${ID:-}" in
+      kali) packages+=(docker-cli) ;;
+      *)    packages+=(docker.io) ;;
+    esac
+  fi
+
+  if dpkg-query -W -f='${Status}' docker.io 2>/dev/null | grep -q 'install ok installed'; then
+    docker_package_status="installed"
+  fi
+  if [ -z "$docker_package_status" ] && ! command -v dockerd >/dev/null 2>&1; then
+    packages+=(docker.io)
+  fi
+
   if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
     case "${ID:-}" in
       kali|debian) packages+=(docker-compose) ;;
@@ -215,17 +233,30 @@ install_linux_dependencies() {
       *) packages+=(docker-compose) ;;
     esac
   fi
- 
+
   if (("${#packages[@]}")); then
-    say "Installing missing packages: ${packages[*]}"
+    # De-duplicate package names while preserving their order.
+    local unique_packages=() package
+    for package in "${packages[@]}"; do
+      case " ${unique_packages[*]} " in
+        *" $package "*) ;;
+        *) unique_packages+=("$package") ;;
+      esac
+    done
+    say "Installing missing packages: ${unique_packages[*]}"
     run_privileged apt-get update
-    run_privileged apt-get install -y --no-install-recommends "${packages[@]}"
+    run_privileged apt-get install -y --no-install-recommends "${unique_packages[@]}"
   fi
- 
+
   command -v git >/dev/null 2>&1 || die "Git installation failed."
-  command -v docker >/dev/null 2>&1 || die "Docker Engine installation failed."
-  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is unavailable after package installation."
- 
+  if ! command -v docker >/dev/null 2>&1; then
+    if [ "${ID:-}" = "kali" ]; then
+      die "Docker CLI is still unavailable after installing docker-cli. Check: dpkg -L docker-cli"
+    fi
+    die "Docker CLI is unavailable after installing Docker Engine. Check: dpkg -L docker.io"
+  fi
+  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is unavailable after package installation. Install the Docker Compose v2 CLI plugin and rerun the installer."
+
   if ! getent group docker >/dev/null 2>&1; then
     run_privileged groupadd --system docker
   fi
