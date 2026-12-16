@@ -93,6 +93,7 @@ def _command_tree(
                     name: {
                         "operations": None,
                         "plan": None,
+                        "run": None,
                         "task": None,
                         "activity": None,
                         "history": None,
@@ -136,7 +137,7 @@ def _command_tree(
 
     # Shell built-ins complement, but never replace, the regular CLI grammar.
     if include_builtins:
-        for name in ("help", "clear", "exit", "quit", "update", "self-update"):
+        for name in ("help", "clear", "exit", "quit", "back", "plan", "run", "activity", "history", "update", "self-update"):
             result.setdefault(name, None)
         # Nested help lookups follow the same grammar as the CLI itself.
         result["help"] = _command_tree(parser, include_builtins=False)
@@ -447,8 +448,8 @@ def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
     ])
 
 
-def _guided_stage_task(stage_id: str, session) -> None:
-    """Create a Task from a ready, supported stage plan without exposing UUIDs."""
+def _guided_stage_task(stage_id: str, session, *, start_after_handoff: bool = False) -> None:
+    """Create a Task from a ready stage plan; optionally queue it after confirmation."""
     from vre.application.context import WorkspaceContextService
     from vre.core.operations import list_core_operations
     from vre.core.task_handoff import handoff_core_operation_plan
@@ -583,7 +584,38 @@ def _guided_stage_task(stage_id: str, session) -> None:
     task = result["task"]
     print(f"Created Task: {task['task_id']}")
     print(f"Tool: {worker_tools[operation_id]} · Status: {task['status']}")
-    print("Worker was not started. Review and start the Task from Task Manager.")
+    if not start_after_handoff:
+        print("Worker was not started. Review and start the Task from Task Manager.")
+        return
+
+    start = session.prompt([
+        ("class:prompt", "Queue this Task for the Worker now? [y/N] > ")
+    ]).strip().casefold()
+    if start not in {"y", "yes"}:
+        print("Task remains awaiting operator start.")
+        return
+    from vre.core.tasks import TaskAction
+    from vre.storage import transition_task_record
+
+    updated = transition_task_record(
+        str(task["task_id"]), TaskAction.OPERATOR_START, actor="cli"
+    )
+    status = str(getattr(updated.status, "value", updated.status))
+    print(f"Task status: {status}")
+    if status == "awaiting_approval":
+        approval = session.prompt([
+            ("class:prompt", "Explicit approval is required. Approve this Task? [y/N] > ")
+        ]).strip().casefold()
+        if approval not in {"y", "yes"}:
+            print("Task remains awaiting approval.")
+            return
+        updated = transition_task_record(
+            str(task["task_id"]), TaskAction.APPROVE, actor="cli"
+        )
+        status = str(getattr(updated.status, "value", updated.status))
+        print(f"Task status: {status}")
+    if status == "queued":
+        print("Task queued. A Worker may claim it when available.")
 
 
 def _guided_task_action(action: str, session, dispatch) -> None:
@@ -876,7 +908,15 @@ def run_shell(
                     active_stage_id = stage_arguments[0]
                     _list_stage_operations(active_stage_id)
                 continue
-            if len(stage_arguments) == 2 and stage_arguments[1] == "plan":
+            if len(stage_arguments) == 2 and stage_arguments[1] == "run":
+                if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
+                    active_stage_id = stage_arguments[0]
+                    if run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch):
+                        run_shell_action(
+                            _guided_stage_task, active_stage_id, session,
+                            start_after_handoff=True,
+                        )
+            elif len(stage_arguments) == 2 and stage_arguments[1] == "plan":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
                     active_stage_id = stage_arguments[0]
                     run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch)
@@ -902,11 +942,17 @@ def run_shell(
             active_stage_id = None
             print("Returned to the global APTT workspace.")
             continue
-        if active_stage_id is not None and command in {"operations", "plan", "task", "activity", "history"}:
+        if active_stage_id is not None and command in {"operations", "plan", "run", "task", "activity", "history"}:
             if command == "operations":
                 _list_stage_operations(active_stage_id)
             elif command == "plan":
                 run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch)
+            elif command == "run":
+                if run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch):
+                    run_shell_action(
+                        _guided_stage_task, active_stage_id, session,
+                        start_after_handoff=True,
+                    )
             elif command == "task":
                 run_shell_action(_guided_stage_task, active_stage_id, session)
             else:
