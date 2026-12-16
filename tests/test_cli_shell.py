@@ -686,6 +686,76 @@ def test_shell_stage_context_is_persisted_in_prompt_until_back(monkeypatch, tmp_
     assert ("class:context", "[host]") in prompts[2]
 
 
+def test_stage_help_lists_context_commands_and_registered_operations(monkeypatch, capsys):
+    from vre.cli import shell as shell_module
+    from vre.core import operations
+
+    monkeypatch.setattr(
+        operations,
+        "list_stage_operations",
+        lambda _stage_id: [
+            {"title": "Network service inventory", "operation_id": "network.service_inventory"}
+        ],
+    )
+
+    shell_module._print_stage_help("external_reconnaissance")
+
+    output = capsys.readouterr().out
+    assert "APTT STAGE // external_reconnaissance" in output
+    assert "operations" in output
+    assert "plan" in output
+    assert "run" in output
+    assert "activity" in output
+    assert "back" in output
+
+
+def test_stage_help_can_show_focused_command_description(capsys):
+    from vre.cli.shell import _print_stage_help
+
+    _print_stage_help("reporting", "plan")
+
+    output = capsys.readouterr().out
+    assert "Select an operation" in output
+    assert "operations" not in output
+
+
+def test_shell_back_returns_to_global_command_context(monkeypatch, tmp_path):
+    from vre.cli import shell as shell_module
+
+    commands = iter([
+        "stage open external_reconnaissance",
+        "help",
+        "back",
+        "help",
+        "projects list",
+        "exit",
+    ])
+    prompts = []
+    dispatched = []
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, prompt_parts, **_kwargs):
+            prompts.append(prompt_parts)
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+
+    shell_module.run_shell(_build_parser(), lambda args: dispatched.append(list(args or [])))
+
+    assert ("class:context", "[external_reconnaissance]") in prompts[1]
+    assert ("class:context", "[host]") in prompts[3]
+    assert dispatched == [
+        ["stages", "open", "external_reconnaissance"],
+        ["projects", "list"],
+    ]
+
+
 def test_shell_stage_open_without_stage_lists_available_stages(monkeypatch, tmp_path):
     from vre.cli import shell as shell_module
 

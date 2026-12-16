@@ -300,6 +300,45 @@ def _list_stage_operations(stage_id: str) -> None:
             print(f"     Produces evidence: {', '.join(map(str, expected))}")
 
 
+def _print_stage_help(stage_id: str, topic: str | None = None) -> None:
+    """Show the commands available in the active lifecycle-stage context."""
+    commands = {
+        "operations": "List Core operations registered for this stage.",
+        "plan": "Select an operation, collect its required inputs and create a plan.",
+        "run": "Plan an operation, review the handoff and continue through Task workflow.",
+        "task": "Review and manage Tasks created from this stage's operation plans.",
+        "activity": "Show plans, Tasks, findings and evidence for the active Engagement.",
+        "history": "Show this stage's recent activity and plan history.",
+        "back": "Return to the global APTT Shell command context.",
+        "help": "Show this stage command reference.",
+    }
+    if topic == "operations":
+        _list_stage_operations(stage_id)
+        return
+    if topic in {"activity", "history"}:
+        _list_stage_activity(stage_id)
+        return
+    if topic is not None and topic not in commands:
+        print(f"Unknown stage command: {topic}")
+        print("Use 'help' to list commands available in this stage.")
+        return
+
+    print(f"APTT STAGE // {stage_id}")
+    print("Available commands:")
+    for name, description in commands.items():
+        if topic is None or topic == name:
+            print(f"  {name:<10} {description}")
+    if topic is None:
+        print("\nExamples:")
+        print("  operations    List operations available in this stage")
+        print("  plan          Select an operation and prepare its plan")
+        print("  run           Plan and continue to Task handoff")
+        print("  task          Review Tasks associated with this stage")
+        print("  activity      Review plans, findings and evidence")
+        print("  back          Return to the global APTT Shell")
+        print("\nUse 'help <command>' for a focused command description.")
+
+
 def _list_stage_activity(stage_id: str) -> None:
     """Summarize one stage's plans and its shared Engagement activity."""
     from vre.application.context import WorkspaceContextService
@@ -1146,10 +1185,14 @@ def run_shell(
             continue
         if command == "back":
             if active_stage_id is None:
-                print("Already at the global APTT workspace.")
+                print("Already at the global APTT Shell.")
             else:
+                previous_stage = active_stage_id
                 active_stage_id = None
-                print("Returned to the global APTT workspace.")
+                print(
+                    f"Left stage '{previous_stage}'. Returned to the global APTT Shell. "
+                    "The selected Project/Engagement workspace is preserved."
+                )
             continue
         if active_stage_id is None and command in {"plan", "run", "activity"}:
             print("Open a stage first with 'stage open <stage_id>'.")
@@ -1173,10 +1216,19 @@ def run_shell(
                 _list_stage_activity(active_stage_id)
             continue
         if command in {"help", "?"}:
-            print(parser.format_help())
+            if active_stage_id is not None:
+                _print_stage_help(active_stage_id)
+            else:
+                print(parser.format_help())
+                print("Inside a lifecycle stage, use 'help' for stage commands and 'back' to return here.")
             continue
         if command.startswith("help "):
             help_arguments = shlex.split(command)[1:]
+            if active_stage_id is not None and help_arguments[0] in {
+                "operations", "plan", "run", "task", "activity", "history", "back", "help"
+            }:
+                _print_stage_help(active_stage_id, help_arguments[0])
+                continue
             try:
                 parser.parse_args([*help_arguments, "--help"])
             except SystemExit as exc:
