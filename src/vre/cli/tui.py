@@ -1035,10 +1035,17 @@ _RU = {
     "Required evidence": "Необходимые доказательства",
     "Assessment profiles": "Профили оценки",
     "Action category": "Категория действия",
+    "Produces evidence": "Результаты-доказательства",
     "passive_collection": "Пассивный сбор",
     "low_impact_discovery": "Обнаружение с низким воздействием",
     "active_scanning": "Активное сканирование",
-    "intrusive_validation": "Инвазивная проверка",
+    "authenticated_checks": "Аутентифицированные проверки",
+    "diagnostic_validation": "Диагностическая проверка",
+    "exploit_execution": "Выполнение эксплойта",
+    "post_access_research": "Исследование после доступа",
+    "persistence_validation": "Проверка закрепления",
+    "lateral_movement_validation": "Проверка горизонтального перемещения",
+    "cleanup": "Очистка",
     (
         "Select a stage to inspect its workflow, current implementation boundary, and "
         "available Core operations."
@@ -4708,6 +4715,12 @@ class OperatorWorkspaceApp(App[None]):
                     operation_details.append(
                         f"  {self._tr('Action category')}: "
                         f"{self._tr(str(action_category))}"
+                    )
+                expected_evidence = item.get("expected_evidence", ())
+                if expected_evidence:
+                    operation_details.append(
+                        f"  {self._tr('Produces evidence')}: "
+                        + ", ".join(map(str, expected_evidence))
                     )
             detail += (
                 "\n\n" + self._tr("Available operations") + ":\n"
