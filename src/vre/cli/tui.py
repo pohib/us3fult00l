@@ -18,6 +18,7 @@ from textual.app import App, ComposeResult, ScreenStackError
 from textual.containers import Horizontal, Vertical
 from textual.widgets import (
     Button,
+    Collapsible,
     DataTable,
     Footer,
     Header,
@@ -3125,70 +3126,73 @@ class OperatorWorkspaceApp(App[None]):
                     yield Label(self._tr("Evidence observations"), id="evidence-observations-title",
                         classes="section-title")
                     yield DataTable(id="asset-evidence-table")
-                    yield Label(self._tr("Evidence Records"), id="evidence-records-title",
-                        classes="section-title")
-                    yield DataTable(id="evidence-record-table", cursor_type="row")
-                    yield Button(self._tr("Add evidence record to selected subject"),
-                        id="evidence-record-new", variant="primary")
-                    with Vertical(id="evidence-record-form", classes="editor hidden"):
-                        yield Label(self._tr("Evidence subject type"),
-                            id="evidence-record-subject-kind-label")
-                        yield Select(
-                            [(self._tr("Asset"), "asset"),
-                             (self._tr("Relationship"), "relationship"),
-                             (self._tr("Finding"), "finding"),
-                             (self._tr("Attack Path claim"), "path_claim")],
-                            value="asset", allow_blank=False,
-                            id="evidence-record-subject-kind",
-                        )
-                        yield Select([], allow_blank=True,
-                            prompt=self._tr("Select evidence subject"),
-                            id="evidence-record-subject")
-                        yield Select(
-                            [(self._tr("Observation"), "observation"),
-                             (self._tr("Validation"), "validation"),
-                             (self._tr("Contradiction"), "contradiction"),
-                             (self._tr("Review"), "review")],
-                            value="observation", allow_blank=False,
-                            id="evidence-record-kind",
-                        )
-                        yield Select(
-                            [(self._tr("Observed"), "observed"),
-                             (self._tr("Validated"), "validated"),
-                             (self._tr("Contradicted"), "contradicted"),
-                             (self._tr("Inconclusive"), "inconclusive")],
-                            value="observed", allow_blank=False,
-                            id="evidence-record-outcome",
-                        )
-                        yield Input(value="manual", placeholder=self._tr("Evidence source"),
-                            id="evidence-record-source")
-                        yield Input(value="operator", placeholder=self._tr("Evidence actor"),
-                            id="evidence-record-actor")
-                        yield Input(placeholder=self._tr("Source version (optional)"),
-                            id="evidence-record-version")
-                        yield Input(placeholder=self._tr("Task ID (required for validation)"),
-                            id="evidence-record-task")
-                        yield Input(placeholder=self._tr("Source reference (optional)"),
-                            id="evidence-record-ref")
-                        yield Input(placeholder=self._tr("Immutable Task Artifact ID"),
-                            id="evidence-record-artifact")
-                        yield Input(placeholder=self._tr("Artifact SHA-256"),
-                            id="evidence-record-sha256")
-                        yield Input(placeholder=self._tr("Observed at (ISO-8601, optional)"),
-                            id="evidence-record-observed-at")
-                        yield Input(value="{}", placeholder=self._tr("Evidence context JSON"),
-                            id="evidence-record-context")
-                        yield Input(
-                            placeholder=self._tr("Supersedes evidence record ID (optional)"),
-                            id="evidence-record-supersedes",
-                        )
-                        yield Static(self._tr(
-                            "Validated evidence requires a succeeded in-scope Task and an "
-                            "immutable Task Artifact whose SHA-256 is verified."
-                        ), id="evidence-record-note")
-                        with Horizontal(classes="workflow-actions"):
-                            yield Button(self._tr("Append evidence record"),
-                                id="evidence-record-save", variant="success")
+                    with Collapsible(
+                        title=self._tr("Evidence Records"), collapsed=True,
+                        id="evidence-records-panel",
+                    ):
+                        yield DataTable(id="evidence-record-table", cursor_type="row")
+                        yield Button(self._tr("Add evidence record to selected subject"),
+                            id="evidence-record-new", variant="primary")
+                        with Vertical(id="evidence-record-form", classes="editor hidden"):
+                            yield Label(self._tr("Evidence subject type"),
+                                id="evidence-record-subject-kind-label")
+                            yield Select(
+                                [(self._tr("Asset"), "asset"),
+                                 (self._tr("Relationship"), "relationship"),
+                                 (self._tr("Finding"), "finding"),
+                                 (self._tr("Attack Path claim"), "path_claim")],
+                                value="asset", allow_blank=False,
+                                id="evidence-record-subject-kind",
+                            )
+                            yield Select([], allow_blank=True,
+                                prompt=self._tr("Select evidence subject"),
+                                id="evidence-record-subject")
+                            yield Select(
+                                [(self._tr("Observation"), "observation"),
+                                 (self._tr("Validation"), "validation"),
+                                 (self._tr("Contradiction"), "contradiction"),
+                                 (self._tr("Review"), "review")],
+                                value="observation", allow_blank=False,
+                                id="evidence-record-kind",
+                            )
+                            yield Select(
+                                [(self._tr("Observed"), "observed"),
+                                 (self._tr("Validated"), "validated"),
+                                 (self._tr("Contradicted"), "contradicted"),
+                                 (self._tr("Inconclusive"), "inconclusive")],
+                                value="observed", allow_blank=False,
+                                id="evidence-record-outcome",
+                            )
+                            yield Input(value="manual", placeholder=self._tr("Evidence source"),
+                                id="evidence-record-source")
+                            yield Input(value="operator", placeholder=self._tr("Evidence actor"),
+                                id="evidence-record-actor")
+                            yield Input(placeholder=self._tr("Source version (optional)"),
+                                id="evidence-record-version")
+                            yield Input(placeholder=self._tr("Task ID (required for validation)"),
+                                id="evidence-record-task")
+                            yield Input(placeholder=self._tr("Source reference (optional)"),
+                                id="evidence-record-ref")
+                            yield Input(placeholder=self._tr("Immutable Task Artifact ID"),
+                                id="evidence-record-artifact")
+                            yield Input(placeholder=self._tr("Artifact SHA-256"),
+                                id="evidence-record-sha256")
+                            yield Input(placeholder=self._tr("Observed at (ISO-8601, optional)"),
+                                id="evidence-record-observed-at")
+                            yield Input(value="{}", placeholder=self._tr("Evidence context JSON"),
+                                id="evidence-record-context")
+                            yield Input(
+                                placeholder=self._tr("Supersedes evidence record ID (optional)"),
+                                id="evidence-record-supersedes",
+                            )
+                            yield Static(self._tr(
+                                "Validated evidence requires a succeeded in-scope Task and an "
+                                "immutable Task Artifact whose SHA-256 is verified."
+                            ), id="evidence-record-note")
+                            with Horizontal(classes="workflow-actions"):
+                                yield Button(self._tr("Append evidence record"),
+                                    id="evidence-record-save", variant="success")
+
                             yield Button(self._tr("Cancel"), id="evidence-record-cancel")
                     yield Label(self._tr("Asset relationships"), id="asset-relationships-title",
                         classes="section-title")

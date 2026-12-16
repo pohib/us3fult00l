@@ -621,6 +621,206 @@ def _guided_stage_task(stage_id: str, session, *, start_after_handoff: bool = Fa
         print("Task queued. A Worker may claim it when available.")
 
 
+def _guided_evidence_action(action: str, session, dispatch) -> None:
+    """Add Evidence Records by human-readable subject selection in the active workspace."""
+    from getpass import getuser
+
+    from vre.application.context import WorkspaceContextService
+    from vre.storage import (
+        get_engagement_findings,
+        list_assets,
+        list_asset_relationships,
+        list_engagement_attack_path_claims,
+    )
+
+    context = WorkspaceContextService().restore()
+    engagement = context.engagement
+    if engagement is None:
+        print("No active assessment. Open a stage or campaign first.")
+        return
+    engagement_status = str(getattr(engagement.status, "value", engagement.status))
+    if engagement_status != "active":
+        print("No active assessment. Open a stage or campaign first.")
+        return
+    engagement_id = str(engagement.engagement_id)
+    if action == "list":
+        dispatch(["evidence", "list", "--engagement-id", engagement_id])
+        return
+    if action != "add":
+        print("Usage: evidence [list|add]")
+        return
+
+    assets = list_assets(engagement_id)
+    asset_labels = {
+        str(item["asset"].asset_id): (
+            f"{item['asset'].canonical_value} · {item['asset'].asset_type}"
+        )
+        for item in assets
+    }
+    relationships = list_asset_relationships(engagement_id)
+    findings = get_engagement_findings(engagement_id)
+    claims = list_engagement_attack_path_claims(engagement_id)
+    subject_groups = {
+        "asset": [
+            (label, subject_id) for subject_id, label in asset_labels.items()
+        ],
+        "relationship": [
+            (
+                f"{asset_labels.get(str(item.source_asset_id), str(item.source_asset_id)[:8])} "
+                f"→ {item.relationship_type} → "
+                f"{asset_labels.get(str(item.target_asset_id), str(item.target_asset_id)[:8])}",
+                str(item.relationship_id),
+            )
+            for item in relationships
+        ],
+        "finding": [
+            (
+                f"{item.finding.title} · {item.finding.host}",
+                str(item.finding_id),
+            )
+            for item in findings
+        ],
+        "path_claim": [
+            (f"Attack Path · {item.impact_objective}", str(item.claim_id))
+            for item in claims
+        ],
+    }
+    subject_kinds = (
+        ("asset", "Assets"),
+        ("relationship", "Relationships"),
+        ("finding", "Findings"),
+        ("path_claim", "Attack Path claims"),
+    )
+    print("EVIDENCE SUBJECT TYPE")
+    for index, (_, label) in enumerate(subject_kinds, start=1):
+        print(f"  {index}. {label}")
+    raw_kind = session.prompt([
+        ("class:prompt", "Select subject type [1] > ")
+    ]).strip()
+    if not raw_kind:
+        subject_kind = "asset"
+    elif raw_kind.isdigit() and 1 <= int(raw_kind) <= len(subject_kinds):
+        subject_kind = subject_kinds[int(raw_kind) - 1][0]
+    else:
+        matches = [
+            value for value, label in subject_kinds
+            if raw_kind.casefold() in {value.casefold(), label.casefold()}
+        ]
+        if len(matches) != 1:
+            print("Select one subject type by number or exact name.")
+            return
+        subject_kind = matches[0]
+
+    subjects = subject_groups[subject_kind]
+    if not subjects:
+        print(f"No {subject_kind.replace('_', ' ')} subjects exist in the active assessment.")
+        return
+    print("EVIDENCE SUBJECT")
+    for index, (label, _) in enumerate(subjects, start=1):
+        print(f"  {index}. {label}")
+    raw_subject = session.prompt([
+        ("class:prompt", "Select subject [1] > ")
+    ]).strip()
+    if not raw_subject:
+        subject_label, subject_id = subjects[0]
+    elif raw_subject.isdigit() and 1 <= int(raw_subject) <= len(subjects):
+        subject_label, subject_id = subjects[int(raw_subject) - 1]
+    else:
+        matches = [
+            item for item in subjects if raw_subject.casefold() in item[0].casefold()
+        ]
+        if len(matches) != 1:
+            print("Select one subject by number or a unique name.")
+            return
+        subject_label, subject_id = matches[0]
+
+    evidence_kinds = {"observation", "validation", "contradiction", "review"}
+    outcomes = {"observed", "validated", "contradicted", "inconclusive"}
+    evidence_kind = session.prompt([
+        ("class:prompt", "Evidence kind [observation] > ")
+    ]).strip().casefold() or "observation"
+    outcome = session.prompt([
+        ("class:prompt", "Outcome [observed] > ")
+    ]).strip().casefold() or "observed"
+    if evidence_kind not in evidence_kinds or outcome not in outcomes:
+        print("Choose a supported evidence kind and outcome.")
+        return
+    if outcome == "validated" and evidence_kind != "validation":
+        print("Validated outcome requires validation evidence kind.")
+        return
+    if outcome == "contradicted" and evidence_kind != "contradiction":
+        print("Contradicted outcome requires contradiction evidence kind.")
+        return
+
+    source = session.prompt([
+        ("class:prompt", "Evidence source [manual] > ")
+    ]).strip() or "manual"
+    actor = session.prompt([
+        ("class:prompt", f"Actor [{getuser()}] > ")
+    ]).strip() or getuser()
+    source_version = session.prompt([
+        ("class:prompt", "Source version (optional) > ")
+    ]).strip()
+    task_id = session.prompt([
+        ("class:prompt", "Task ID (required for validation) > ")
+    ]).strip()
+    source_ref = session.prompt([
+        ("class:prompt", "Source reference (optional) > ")
+    ]).strip()
+    artifact_id = session.prompt([
+        ("class:prompt", "Immutable Task Artifact ID > ")
+    ]).strip()
+    artifact_sha256 = session.prompt([
+        ("class:prompt", "Artifact SHA-256 > ")
+    ]).strip()
+    observed_at = session.prompt([
+        ("class:prompt", "Observed at (ISO-8601, optional) > ")
+    ]).strip()
+    context_json = session.prompt([
+        ("class:prompt", "Evidence context JSON [{}] > ")
+    ]).strip() or "{}"
+    supersedes_id = session.prompt([
+        ("class:prompt", "Supersedes evidence record ID (optional) > ")
+    ]).strip()
+    try:
+        evidence_context = json.loads(context_json)
+    except json.JSONDecodeError as exc:
+        print(f"Evidence context must be valid JSON: {exc.msg}")
+        return
+    if not isinstance(evidence_context, dict):
+        print("Evidence context must be a JSON object.")
+        return
+    if outcome == "validated" and not all((task_id, artifact_id, artifact_sha256)):
+        print("Validated evidence requires a Task ID, immutable Artifact ID, and SHA-256.")
+        return
+
+    arguments = [
+        "evidence", "add",
+        "--engagement-id", engagement_id,
+        "--subject-kind", subject_kind,
+        "--subject-id", subject_id,
+        "--kind", evidence_kind,
+        "--outcome", outcome,
+        "--source", source,
+        "--actor", actor,
+        "--context-json", json.dumps(evidence_context, ensure_ascii=False),
+    ]
+    optional = (
+        ("--source-version", source_version),
+        ("--task-id", task_id),
+        ("--source-ref", source_ref),
+        ("--artifact-id", artifact_id),
+        ("--artifact-sha256", artifact_sha256),
+        ("--observed-at", observed_at),
+        ("--supersedes-id", supersedes_id),
+    )
+    for flag, value in optional:
+        if value:
+            arguments.extend((flag, value))
+    print(f"Evidence subject: {subject_label}")
+    dispatch(arguments)
+
+
 def _guided_task_action(action: str, session, dispatch) -> None:
     """Select Tasks by list position and apply a lifecycle action without UUID input."""
     from vre.application.context import WorkspaceContextService
@@ -940,6 +1140,9 @@ def run_shell(
                     active_stage_id = stage_arguments[0]
             else:
                 run_shell_action(dispatch, ["stages", *stage_arguments])
+            continue
+        if command == "evidence add":
+            run_shell_action(_guided_evidence_action, "add", session, dispatch)
             continue
         if command == "back":
             if active_stage_id is None:

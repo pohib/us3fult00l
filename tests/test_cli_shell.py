@@ -612,6 +612,51 @@ def test_shell_stage_open_explicit_form_dispatches_stage_id(monkeypatch, tmp_pat
     assert dispatched == [["stages", "open", "external_reconnaissance"]]
 
 
+def test_shell_guides_evidence_add_with_human_readable_subject_selection(monkeypatch):
+    from types import SimpleNamespace
+
+    import vre.storage
+    from vre.application import context
+
+    engagement = SimpleNamespace(engagement_id="engagement-1", status="active")
+    asset = SimpleNamespace(
+        asset_id="asset-1", asset_type="hostname", canonical_value="app.example.test"
+    )
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    class FakeSession:
+        def __init__(self):
+            self.answers = iter([
+                "1", "1", "observation", "observed", "manual", "operator",
+                "", "", "", "", "", "", "{}", "",
+            ])
+
+        def prompt(self, *_args, **_kwargs):
+            return next(self.answers)
+
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    monkeypatch.setattr(
+        vre.storage, "list_assets",
+        lambda _engagement_id: [{"asset": asset}],
+    )
+    monkeypatch.setattr(vre.storage, "list_asset_relationships", lambda _id: [])
+    monkeypatch.setattr(vre.storage, "get_engagement_findings", lambda _id: [])
+    monkeypatch.setattr(
+        vre.storage, "list_engagement_attack_path_claims", lambda _id: []
+    )
+    captured = []
+    _guided_evidence_action("add", FakeSession(), lambda args: captured.append(list(args)))
+
+    assert captured
+    arguments = captured[0]
+    assert arguments[arguments.index("--subject-kind") + 1] == "asset"
+    assert arguments[arguments.index("--subject-id") + 1] == "asset-1"
+    assert arguments[arguments.index("--context-json") + 1] == "{}"
+
+
 def test_shell_stage_context_is_persisted_in_prompt_until_back(monkeypatch, tmp_path):
     from vre.cli import shell as shell_module
 
