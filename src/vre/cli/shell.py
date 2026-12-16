@@ -717,7 +717,7 @@ def _guided_task_action(action: str, session, dispatch) -> None:
                 print("Artifact download cancelled; existing file was preserved.")
                 return
             arguments.append("--overwrite")
-        dispatch(_with_active_engagement_id(parser, arguments))
+        dispatch(arguments)
         return
     try:
         updated = transition_task_record(
@@ -921,7 +921,7 @@ def run_shell(
                     file=sys.stderr,
                 )
                 continue
-            dispatch(arguments)
+            dispatch(_with_active_engagement_id(parser, arguments))
         except SystemExit as exc:
             if exc.code not in (None, 0):
                 print(f"\033[38;5;196mCommand exited with status {exc.code}\033[0m")
