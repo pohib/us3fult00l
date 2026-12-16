@@ -156,6 +156,21 @@ def test_shell_prompt_uses_active_engagement_name(monkeypatch) -> None:
     assert _workspace_prompt_label() == "Internal audit"
 
 
+def test_shell_completion_includes_argparse_options_and_enum_values() -> None:
+    tree = _command_tree(_build_parser())
+
+    assert {"-h", "--help"} <= set(tree["projects"])
+    assert "--json" in tree["stages"]["open"]["external_reconnaissance"]
+    preview = tree["tools"]["preview"]["nmap"]
+    assert "--target" in preview
+    assert preview["--timing"] == {
+        "T0": None, "T1": None, "T2": None,
+        "T3": None, "T4": None, "T5": None,
+    }
+    assert "--options-json" in tree["tools"]["configure"]["nmap"]
+    assert "--json" in tree["tools"]["options"]["nmap"]
+
+
 def test_shell_completion_exposes_tool_option_schema_command() -> None:
     tree = _command_tree(_build_parser())
 

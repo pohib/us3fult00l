@@ -36,17 +36,37 @@ def _command_tree(
     parser: argparse.ArgumentParser, *, include_builtins: bool = True
 ) -> dict[str, object]:
     result: dict[str, object] = {}
+    option_nodes: dict[str, object] = {}
     for action in parser._actions:
         choices = getattr(action, "choices", None)
+        if action.option_strings:
+            values = (
+                {str(choice): None for choice in choices}
+                if choices is not None and not isinstance(choices, dict)
+                else None
+            )
+            for option in action.option_strings:
+                option_nodes[option] = values
         if isinstance(choices, dict):
             for name, child in choices.items():
                 result[name] = _command_tree(child, include_builtins=False)
         elif not action.option_strings and choices is not None:
-            # Positional argparse choices (for example stages open <stage_id>)
-            # are valid completion tokens even though they are not subparsers.
+            # Positional argparse choices are valid completion tokens and lead
+            # to the flags belonging to the same parser.
             try:
                 for choice in choices:
                     result[str(choice)] = None
+            except TypeError:
+                pass
+
+    result.update(option_nodes)
+    # After a positional choice, offer this parser's options, such as --json.
+    for action in parser._actions:
+        choices = getattr(action, "choices", None)
+        if not action.option_strings and choices is not None and not isinstance(choices, dict):
+            try:
+                for choice in choices:
+                    result[str(choice)] = dict(option_nodes)
             except TypeError:
                 pass
 
@@ -56,7 +76,9 @@ def _command_tree(
         stages = result.get("stages")
         if isinstance(stages, dict):
             open_tree = stages.get("open")
-            stage_ids = tuple(open_tree) if isinstance(open_tree, dict) else ()
+            stage_ids = tuple(
+                name for name in open_tree if not name.startswith("-")
+            ) if isinstance(open_tree, dict) else ()
             result["stage"] = {
                 "list": None,
                 "open": {name: None for name in stage_ids},
@@ -82,10 +104,24 @@ def _command_tree(
                 try:
                     from vre.tools.registry import create_default_tool_registry
 
+                    option_completions = {
+                        name: value for name, value in options_tree.items()
+                        if name.startswith("-")
+                    }
                     options_tree.update({
-                        item.tool_id: None
+                        item.tool_id: dict(option_completions)
                         for item in create_default_tool_registry().list()
                     })
+                    configure_tree = tools_tree.get("configure")
+                    if isinstance(configure_tree, dict):
+                        configure_options = {
+                            name: value for name, value in configure_tree.items()
+                            if name.startswith("-")
+                        }
+                        configure_tree.update({
+                            item.tool_id: dict(configure_options)
+                            for item in create_default_tool_registry().list()
+                        })
                 except Exception:
                     # Registry availability must not prevent shell startup.
                     pass
@@ -139,7 +175,7 @@ class _CommandLexer:
             recognized: set[int] = set()
             for position, match in enumerate(matches):
                 token = re.sub(r"""^["']|["']$""", "", match.group())
-                if not token or not isinstance(node, dict) or token not in node:
+                if not token or token.startswith("-") or not isinstance(node, dict) or token not in node:
                     break
                 recognized.add(position)
                 child = node[token]
