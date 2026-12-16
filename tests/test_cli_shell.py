@@ -11,6 +11,7 @@ from vre.cli.shell import (
     _CommandLexer,
     _guided_stage_plan,
     _guided_stage_task,
+    _guided_evidence_action,
     _guided_task_action,
     _list_stage_activity,
     _list_stage_operations,
