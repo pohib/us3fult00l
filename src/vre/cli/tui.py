@@ -4684,7 +4684,10 @@ class OperatorWorkspaceApp(App[None]):
                     operation_details.append(
                         f"  {self._tr('Required inputs')}: "
                         + ", ".join(
-                            str(prerequisite.get("key", ""))
+                            (
+                                f"{prerequisite.get('key', '')} — "
+                                f"{prerequisite.get('description', '')}"
+                            ).rstrip(" —")
                             for prerequisite in required_inputs
                         )
                     )
@@ -4697,7 +4700,10 @@ class OperatorWorkspaceApp(App[None]):
                     operation_details.append(
                         f"  {self._tr('Required evidence')}: "
                         + ", ".join(
-                            str(prerequisite.get("key", ""))
+                            (
+                                f"{prerequisite.get('key', '')} — "
+                                f"{prerequisite.get('description', '')}"
+                            ).rstrip(" —")
                             for prerequisite in required_evidence
                         )
                     )

@@ -48,7 +48,7 @@ def test_shell_stage_shortcut_exposes_all_twelve_stage_entry_points() -> None:
     assert "--json" in tree["stage"]["open"]["external_reconnaissance"]
     assert "plan" in tree["stage"]["external_reconnaissance"]
     assert "task" in tree["stage"]["external_reconnaissance"]
-    assert {"list", "start", "approve", "cancel", "retry"} <= set(tree["task"])
+    assert {"list", "start", "approve", "cancel", "retry", "show", "events", "artifacts"} <= set(tree["task"])
 
 
 def test_shell_highlights_only_recognized_command_tokens() -> None:
@@ -86,6 +86,28 @@ def test_shell_highlights_only_recognized_command_tokens() -> None:
         ("class:command", "external_reconnaissance"),
     ]
 
+
+
+def test_shell_injects_active_engagement_for_required_nested_commands(monkeypatch):
+    from types import SimpleNamespace
+
+    from vre.application import context
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(
+                engagement=SimpleNamespace(engagement_id="active-engagement")
+            )
+
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    parser = _build_parser()
+
+    assert _with_active_engagement_id(parser, ["findings", "list"]) == [
+        "findings", "list", "--engagement-id", "active-engagement"
+    ]
+    assert _with_active_engagement_id(
+        parser, ["findings", "list", "--engagement-id", "explicit-engagement"]
+    ) == ["findings", "list", "--engagement-id", "explicit-engagement"]
 
 def test_shell_keeps_partial_and_unknown_input_cream_until_enter() -> None:
     tree = _command_tree(_build_parser())
@@ -532,7 +554,7 @@ def test_shell_task_artifacts_can_be_selected_and_downloaded_without_uuid_input(
     class FakeSession:
         def __init__(self):
             self.answers = iter(
-                ["1", "yes", "1", str(tmp_path / "nmap-output.xml"), "yes"]
+                ["1", "yes", "1", str(destination), "yes"]
             )
 
         def prompt(self, *_args, **_kwargs):
@@ -541,6 +563,8 @@ def test_shell_task_artifacts_can_be_selected_and_downloaded_without_uuid_input(
     monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
     monkeypatch.setattr(vre.storage, "list_tasks", lambda _id: [task])
     monkeypatch.setattr(vre.storage, "list_task_artifacts", lambda _id: [artifact])
+    destination = tmp_path / "nmap-output.xml"
+    destination.write_text("existing output", encoding="utf-8")
     dispatched = []
 
     _guided_task_action("artifacts", FakeSession(), lambda args: dispatched.append(list(args)))
@@ -548,7 +572,7 @@ def test_shell_task_artifacts_can_be_selected_and_downloaded_without_uuid_input(
     assert dispatched == [[
         "tasks", "artifacts", "task-internal-id",
         "--download", "artifact-internal-id",
-        "--output", str(tmp_path / "nmap-output.xml"),
+        "--output", str(destination),
         "--overwrite",
     ]]
     output = capsys.readouterr().out

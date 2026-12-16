@@ -164,6 +164,43 @@ def _workspace_prompt_label() -> str:
     return ""
 
 
+def _with_active_engagement_id(
+    parser: argparse.ArgumentParser,
+    arguments: Sequence[str],
+) -> list[str]:
+    """Fill a required engagement flag from the active shell context."""
+    resolved = list(arguments)
+    if not resolved or "--help" in resolved or "-h" in resolved:
+        return resolved
+
+    selected_parser = parser
+    for token in resolved:
+        for action in selected_parser._actions:
+            if isinstance(action, argparse._SubParsersAction) and token in action.choices:
+                selected_parser = action.choices[token]
+                break
+
+    requires_engagement = any(
+        action.required and "--engagement-id" in action.option_strings
+        for action in selected_parser._actions
+    )
+    if not requires_engagement or any(
+        token == "--engagement-id" or token.startswith("--engagement-id=")
+        for token in resolved
+    ):
+        return resolved
+
+    try:
+        from vre.application.context import WorkspaceContextService
+
+        active = WorkspaceContextService().restore().engagement
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return resolved
+    if active is None:
+        return resolved
+    return [*resolved, "--engagement-id", str(active.engagement_id)]
+
+
 class _CommandLexer:
     """Highlight recognized command tokens without marking partial input invalid."""
 
@@ -680,7 +717,7 @@ def _guided_task_action(action: str, session, dispatch) -> None:
                 print("Artifact download cancelled; existing file was preserved.")
                 return
             arguments.append("--overwrite")
-        dispatch(arguments)
+        dispatch(_with_active_engagement_id(parser, arguments))
         return
     try:
         updated = transition_task_record(
