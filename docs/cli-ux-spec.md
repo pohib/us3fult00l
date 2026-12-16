@@ -83,7 +83,7 @@ Acceptance: from an empty workspace, a user can open each stage, prepare any cur
 
 - Routine workflows use guided prompts, searchable pickers, and validated forms instead of requiring users to write JSON.
 - Advanced users can edit structured values when appropriate; validation errors are shown at the field that caused them.
-- Every prompt has a clear cancel/back path. Invalid input preserves already entered values.
+- Every prompt has a clear cancel/back path. In CLI Shell, Ctrl+C clears the active input line or cancels the current guided action and returns to the prompt; Ctrl+D exits. Invalid input preserves already entered values.
 - Errors explain what failed, why it failed, and the next useful action. Raw tracebacks are available only in explicit diagnostic mode.
 - Results use readable tables, summaries, severity/status indicators, and expandable details. Large results support filtering, sorting, and pagination.
 - Provide copy-to-clipboard where supported and safe; otherwise display selectable text.

@@ -664,6 +664,28 @@ def run_shell(
             raise dispatch_exit
         return result
 
+    def run_shell_action(action, *args) -> bool:
+        """Keep guided workflows and command dispatch cancellable in-place."""
+        try:
+            action(*args)
+            return True
+        except SystemExit as exc:
+            if exc.code not in (None, 0):
+                print(
+                    f"\033[38;5;196mCommand exited with status {exc.code}\033[0m",
+                    file=sys.stderr,
+                )
+                return False
+            return True
+        except (KeyboardInterrupt, EOFError):
+            print("\nCancelled; returning to APTT Shell.")
+            return False
+        except (KeyboardInterrupt, EOFError):
+            print("\nCancelled; returning to APTT Shell.")
+        except (OSError, ValueError) as exc:
+            print(f"\033[38;5;196m{exc}\033[0m", file=sys.stderr)
+            return False
+
     dispatch = shell_dispatch
     tree = _command_tree(parser)
     command_names = set(tree)
@@ -689,7 +711,11 @@ def run_shell(
                 prompt_parts.append(("class:context", f"[{context_label}]"))
             prompt_parts.append(("class:prompt.separator", " > "))
             raw = session.prompt(prompt_parts)
-        except (EOFError, KeyboardInterrupt):
+        except KeyboardInterrupt:
+            # Ctrl+C clears the current input line; only Ctrl+D exits the shell.
+            print()
+            continue
+        except EOFError:
             print()
             return
         command = raw.strip()
@@ -698,15 +724,15 @@ def run_shell(
         if command in {"exit", "quit"}:
             return
         if command == "campaign":
-            dispatch(["campaign", "start"])
+            run_shell_action(dispatch, ["campaign", "start"])
             continue
         if command in {"stage", "stages"}:
-            dispatch(["stages", "list"])
+            run_shell_action(dispatch, ["stages", "list"])
             continue
         if command == "task" or command.startswith("task "):
             task_arguments = shlex.split(command)[1:]
             action = task_arguments[0] if task_arguments else "list"
-            _guided_task_action(action, session, dispatch)
+            run_shell_action(_guided_task_action, action, session, dispatch)
             continue
         if command.startswith("stage "):
             stage_arguments = shlex.split(command)[1:]
@@ -715,35 +741,35 @@ def run_shell(
             # itself as a lifecycle stage identifier.
             if stage_arguments[:1] == ["open"]:
                 if len(stage_arguments) == 1:
-                    dispatch(["stages", "list"])
+                    run_shell_action(dispatch, ["stages", "list"])
                 elif len(stage_arguments) == 2:
-                    dispatch(["stages", "open", stage_arguments[1]])
+                    run_shell_action(dispatch, ["stages", "open", stage_arguments[1]])
                 else:
-                    dispatch(["stages", *stage_arguments])
+                    run_shell_action(dispatch, ["stages", *stage_arguments])
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] in {"activity", "history"}:
-                dispatch(["stages", "open", stage_arguments[0]])
-                _list_stage_activity(stage_arguments[0])
+                if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
+                    _list_stage_activity(stage_arguments[0])
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] == "operations":
                 _list_stage_operations(stage_arguments[0])
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] == "plan":
-                dispatch(["stages", "open", stage_arguments[0]])
-                _guided_stage_plan(stage_arguments[0], session, dispatch)
+                if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
+                    run_shell_action(_guided_stage_plan, stage_arguments[0], session, dispatch)
             elif len(stage_arguments) == 2 and stage_arguments[1] == "task":
-                dispatch(["stages", "open", stage_arguments[0]])
-                _guided_stage_task(stage_arguments[0], session)
+                if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
+                    run_shell_action(_guided_stage_task, stage_arguments[0], session)
             elif len(stage_arguments) == 2 and stage_arguments[0] == "plan":
-                dispatch(["stages", "open", stage_arguments[1]])
-                _guided_stage_plan(stage_arguments[1], session, dispatch)
+                if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
+                    run_shell_action(_guided_stage_plan, stage_arguments[1], session, dispatch)
             elif len(stage_arguments) == 2 and stage_arguments[0] == "task":
-                dispatch(["stages", "open", stage_arguments[1]])
-                _guided_stage_task(stage_arguments[1], session)
+                if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
+                    run_shell_action(_guided_stage_task, stage_arguments[1], session)
             elif len(stage_arguments) == 1 and stage_arguments[0] != "list":
-                dispatch(["stages", "open", stage_arguments[0]])
+                run_shell_action(dispatch, ["stages", "open", stage_arguments[0]])
             else:
-                dispatch(["stages", *stage_arguments])
+                run_shell_action(dispatch, ["stages", *stage_arguments])
             continue
         if command in {"help", "?"}:
             print(parser.format_help())

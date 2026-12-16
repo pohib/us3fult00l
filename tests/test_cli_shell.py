@@ -723,6 +723,68 @@ def test_bare_stages_shell_command_lists_stages_instead_of_help(
     assert dispatched == [["stages", "list"]]
 
 
+def test_shell_ctrl_c_at_prompt_clears_input_without_exiting(
+    monkeypatch, tmp_path
+):
+    from vre.cli import shell as shell_module
+
+    responses = iter([KeyboardInterrupt(), "exit"])
+    prompt_calls = []
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            prompt_calls.append(True)
+            response = next(responses)
+            if isinstance(response, BaseException):
+                raise response
+            return response
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+
+    shell_module.run_shell(_build_parser(), lambda _arguments: None)
+
+    assert len(prompt_calls) == 2
+
+
+def test_shell_ctrl_c_during_stage_plan_returns_to_shell(
+    monkeypatch, tmp_path, capsys
+):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["stage external_reconnaissance plan", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+
+    def cancel_plan(*_args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(shell_module, "_guided_stage_plan", cancel_plan)
+    dispatched = []
+    shell_module.run_shell(
+        _build_parser(),
+        lambda arguments: dispatched.append(list(arguments or [])),
+    )
+
+    assert dispatched == [["stages", "open", "external_reconnaissance"]]
+    assert "Cancelled; returning to APTT Shell." in capsys.readouterr().out
+
+
 def test_shell_preserves_argparse_help_output_and_continues(monkeypatch, tmp_path, capsys):
     from vre.cli import shell as shell_module
 
