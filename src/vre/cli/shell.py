@@ -13,8 +13,9 @@ from io import StringIO
 from pathlib import Path
 from uuid import uuid4
 
-from prompt_toolkit import PromptSession
+from prompt_toolkit import PromptSession, print_formatted_text
 from prompt_toolkit.completion import NestedCompleter
+from prompt_toolkit.formatted_text import ANSI
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.styles import Style
 
@@ -676,8 +677,13 @@ def run_shell(
                 dispatch_exit = exc
         rendered = output.getvalue()
         if rendered:
-            sys.stdout.write(f"\033[38;2;155;230;168m{rendered}\033[0m")
-            sys.stdout.flush()
+            # Parse ANSI as formatted terminal output instead of writing escape
+            # sequences through a prompt_toolkit session's stdout abstraction.
+            print_formatted_text(
+                ANSI(f"\033[38;2;155;230;168m{rendered}\033[0m"),
+                style=_STYLE,
+                end="",
+            )
         if dispatch_exit is not None:
             raise dispatch_exit
         return result
@@ -814,8 +820,9 @@ def run_shell(
             if arguments[0] not in command_names and arguments[0] not in {
                 "-h", "--help", "--version"
             }:
-                print(
-                    f"\033[38;5;196mUnknown command: {arguments[0]}\033[0m",
+                print_formatted_text(
+                    ANSI(f"\033[38;5;196mUnknown command: {arguments[0]}\033[0m"),
+                    style=_STYLE,
                     file=sys.stderr,
                 )
                 continue
