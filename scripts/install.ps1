@@ -56,14 +56,45 @@ if (-not $engineReady) {
 }
 
 New-Item -ItemType Directory -Force -Path $Root, $Bin | Out-Null
+$createdCheckout = $false
 if (-not (Test-Path (Join-Path $App ".git"))) {
     if (Test-Path $App) { throw "The APTT directory exists but is not a Git checkout: $App" }
-    git clone $RepoUrl $App
+    Write-Host "[APTT] Downloading the APTT runtime files..."
+    git clone --filter=blob:none --depth 1 --sparse $RepoUrl $App
     if ($LASTEXITCODE -ne 0) { throw "Unable to clone APTT repository." }
-} else {
+    $createdCheckout = $true
+}
+
+# Keep the installed checkout lean: root runtime files plus only the directories
+# required to build and run APTT. Tests, CI, fuzz corpora and contributor docs
+# remain available in the GitHub repository, not in end-user installations.
+$runtimePaths = @(
+    '/*',
+    '!/*/',
+    '/assets/',
+    '/knowledge-base/',
+    '/migrations/',
+    '/scripts/',
+    '/src/'
+)
+git -C $App sparse-checkout set --no-cone @runtimePaths
+if ($LASTEXITCODE -ne 0) {
+    if ($createdCheckout) {
+        Remove-Item -LiteralPath $App -Recurse -Force
+    }
+    throw "Unable to prepare the APTT runtime-only checkout."
+}
+
+if (-not $createdCheckout) {
+    Write-Host "[APTT] Updating the existing APTT checkout..."
     git -C $App pull --ff-only
     if ($LASTEXITCODE -ne 0) { throw "Unable to update existing APTT checkout. Resolve local changes first." }
+    # Re-apply after pull so newly introduced runtime directories are handled
+    # by the same allow-list on every install/update run.
+    git -C $App sparse-checkout set --no-cone @runtimePaths
+    if ($LASTEXITCODE -ne 0) { throw "Unable to refresh the APTT runtime-only checkout." }
 }
+Write-Host "[APTT] Checkout: $(git -C $App rev-parse --short HEAD)"
 
 if (-not (Test-Path $EnvFile)) {
     $secretBytes = New-Object byte[] 32
