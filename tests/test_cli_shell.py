@@ -62,7 +62,21 @@ def test_shell_highlights_only_recognized_command_tokens() -> None:
         ("class:command", "projects"),
         ("class:argument", " "),
         ("class:command", "list"),
-        ("class:argument", " --json"),
+        ("class:argument", " "),
+        ("class:command", "--json"),
+    ]
+    assert lexer.lex_document(
+        Document("tools preview nmap --timing T4")
+    )(0) == [
+        ("class:command", "tools"),
+        ("class:argument", " "),
+        ("class:command", "preview"),
+        ("class:argument", " "),
+        ("class:command", "nmap"),
+        ("class:argument", " "),
+        ("class:command", "--timing"),
+        ("class:argument", " "),
+        ("class:command", "T4"),
     ]
     assert lexer.lex_document(Document("stages open external_reconnaissance"))(0) == [
         ("class:command", "stages"),

@@ -1032,6 +1032,13 @@ _RU = {
     "Available operations": "Доступные операции",
     "Entry points": "Точки входа",
     "Required inputs": "Обязательные входные данные",
+    "Required evidence": "Необходимые доказательства",
+    "Assessment profiles": "Профили оценки",
+    "Action category": "Категория действия",
+    "passive_collection": "Пассивный сбор",
+    "low_impact_discovery": "Обнаружение с низким воздействием",
+    "active_scanning": "Активное сканирование",
+    "intrusive_validation": "Инвазивная проверка",
     (
         "Select a stage to inspect its workflow, current implementation boundary, and "
         "available Core operations."
@@ -4676,6 +4683,31 @@ class OperatorWorkspaceApp(App[None]):
                             str(prerequisite.get("key", ""))
                             for prerequisite in required_inputs
                         )
+                    )
+                required_evidence = [
+                    prerequisite
+                    for prerequisite in item.get("prerequisites", ())
+                    if prerequisite.get("kind") == "evidence"
+                ]
+                if required_evidence:
+                    operation_details.append(
+                        f"  {self._tr('Required evidence')}: "
+                        + ", ".join(
+                            str(prerequisite.get("key", ""))
+                            for prerequisite in required_evidence
+                        )
+                    )
+                profiles = item.get("assessment_profiles", ())
+                if profiles:
+                    operation_details.append(
+                        f"  {self._tr('Assessment profiles')}: "
+                        + ", ".join(self._tr(str(profile)) for profile in profiles)
+                    )
+                action_category = item.get("action_category")
+                if action_category:
+                    operation_details.append(
+                        f"  {self._tr('Action category')}: "
+                        f"{self._tr(str(action_category))}"
                     )
             detail += (
                 "\n\n" + self._tr("Available operations") + ":\n"

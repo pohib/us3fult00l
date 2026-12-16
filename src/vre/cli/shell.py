@@ -183,7 +183,6 @@ class _CommandLexer:
                 token = re.sub(r"""^["']|["']$""", "", match.group())
                 if (
                     not token
-                    or token.startswith("-")
                     or not isinstance(node, dict)
                     or token not in node
                 ):
