@@ -3915,8 +3915,14 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context() -> None
             assert app.query_one("#stage-open-tasks", Button)
             assert app.query_one("#stage-open-findings", Button)
             assert app.query_one("#stage-open-assets", Button)
+            assert app.query_one("#stage-open-scope", Button)
+            assert app.query_one("#stage-open-attack-graph", Button)
+            assert app.query_one("#stage-open-recommendations", Button)
             assert app.query_one("#stage-open-tools", Button)
             assert app.query_one("#stage-open-reports", Button)
+            assert app.query_one("#stage-open-timeline", Button)
+            assert app.query_one("#stage-open-poc", Button)
+            assert app.query_one("#stage-open-kb", Button)
             for stage_id in (
                 "external_reconnaissance", "vulnerability_research", "poc_engineering",
                 "initial_access", "internal_reconnaissance",

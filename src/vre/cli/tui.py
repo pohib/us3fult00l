@@ -2690,8 +2690,16 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(self._tr("Tasks"), id="stage-open-tasks")
                         yield Button(self._tr("Findings"), id="stage-open-findings")
                         yield Button(self._tr("Assets & Evidence"), id="stage-open-assets")
+                        yield Button(self._tr("Scope"), id="stage-open-scope")
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(self._tr("Attack Graph"), id="stage-open-attack-graph")
+                        yield Button(self._tr("Recommendations"), id="stage-open-recommendations")
                         yield Button(self._tr("Tools"), id="stage-open-tools")
                         yield Button(self._tr("Reports"), id="stage-open-reports")
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(self._tr("Timeline"), id="stage-open-timeline")
+                        yield Button(self._tr("PoC Engine"), id="stage-open-poc")
+                        yield Button(self._tr("Knowledge Base"), id="stage-open-kb")
                 with Vertical(id="poc-view", classes="hidden"):
                     yield Label(self._tr("PoC Engine"), id="poc-title", classes="section-title")
                     yield Static(
@@ -7739,6 +7747,12 @@ class OperatorWorkspaceApp(App[None]):
             "stage-open-assets": "Assets & Evidence",
             "stage-open-tools": "Tools",
             "stage-open-reports": "Reports",
+            "stage-open-scope": "Scope",
+            "stage-open-attack-graph": "Attack Graph",
+            "stage-open-recommendations": "Recommendations",
+            "stage-open-timeline": "Timeline",
+            "stage-open-poc": "PoC Engine",
+            "stage-open-kb": "Knowledge Base",
             "project-new": "＋ New project",
             "project-archive": "Archive active project",
             "project-edit": "Edit active project",
@@ -8338,6 +8352,18 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_tools()
         elif button_id == "stage-open-reports":
             self.action_show_reports()
+        elif button_id == "stage-open-scope":
+            self.action_show_scope()
+        elif button_id == "stage-open-attack-graph":
+            self.action_show_attack_graph()
+        elif button_id == "stage-open-recommendations":
+            self.action_show_recommendations()
+        elif button_id == "stage-open-timeline":
+            self.action_show_timeline()
+        elif button_id == "stage-open-poc":
+            self.action_show_poc()
+        elif button_id == "stage-open-kb":
+            self.action_show_kb()
         elif button_id == "nav-poc":
             self.action_show_poc()
         elif button_id == "poc-create":
