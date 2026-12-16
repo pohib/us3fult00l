@@ -8,9 +8,10 @@ WINDOWS_INSTALLER="$ROOT/scripts/install.ps1"
 
 bash -n "$LINUX_INSTALLER"
 grep -Fq 'git clone --filter=blob:none --depth 1 --sparse' "$LINUX_INSTALLER"
-grep -Fq 'git -C "$APP" sparse-checkout set --cone' "$LINUX_INSTALLER"
-grep -Fq 'assets knowledge-base migrations scripts src' "$LINUX_INSTALLER"
-! grep -Fq 'tests' <(sed -n '/sparse-checkout set --cone/,/|| die/p' "$LINUX_INSTALLER")
+grep -Fq 'git -C "$APP" sparse-checkout set --no-cone' "$LINUX_INSTALLER"
+grep -Fq "'/*' '!/*/'" "$LINUX_INSTALLER"
+grep -Fq "'/assets/' '/knowledge-base/' '/migrations/' '/scripts/' '/src/'" "$LINUX_INSTALLER"
+! grep -Fq "'/tests/'" <(sed -n '/sparse-checkout set --no-cone/,/|| die/p' "$LINUX_INSTALLER")
 test "$(head -n 1 "$LINUX_INSTALLER")" = "#!/usr/bin/env bash"
 ! grep -Fxq "Install" "$LINUX_INSTALLER"
 bash -n "$ROOT/scripts/update.sh"
