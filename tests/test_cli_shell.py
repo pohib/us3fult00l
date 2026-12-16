@@ -110,7 +110,7 @@ def test_shell_uses_bold_white_input_red_aptt_and_distinct_context() -> None:
     assert default_style.bold is True
     assert input_style.color == "ffffff"
     assert input_style.bold is True
-    assert command_style.color.lower() == "79c98b"
+    assert command_style.color.lower() == "9be6a8"
     assert command_style.bold is True
     assert prompt_style.color.lower() == "b3263e"
     assert prompt_style.bold is True
@@ -734,3 +734,4 @@ def test_shell_preserves_argparse_help_output_and_continues(monkeypatch, tmp_pat
     output = capsys.readouterr().out
     assert "usage: aptt projects" in output
     assert output.count("usage: aptt projects") == 1
+    assert "\033[38;2;155;230;168m" not in output

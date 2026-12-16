@@ -26,6 +26,7 @@ _STYLE = Style.from_dict({
     "prompt.separator": "#f2ead8 bold",
     "context": "#c9a66b bold",
     "argument": "#ffffff bold",
+    "command": "#9BE6A8 bold",
     "completion-menu": "bg:#171717 #e8dfd0",
     "completion-menu.completion.current": "bg:#651b2a #fff4e3",
 })
@@ -145,15 +146,25 @@ class _CommandLexer:
                 node = child if isinstance(child, dict) else None
 
             fragments = []
+
+            def append(style: str, value: str) -> None:
+                if not value:
+                    return
+                if fragments and fragments[-1][0] == style:
+                    previous_style, previous_value = fragments[-1]
+                    fragments[-1] = (previous_style, previous_value + value)
+                else:
+                    fragments.append((style, value))
+
             cursor = 0
             for position, match in enumerate(matches):
                 if match.start() > cursor:
-                    fragments.append(("class:argument", line[cursor:match.start()]))
+                    append("class:argument", line[cursor:match.start()])
                 style = "class:command" if position in recognized else "class:argument"
-                fragments.append((style, match.group()))
+                append(style, match.group())
                 cursor = match.end()
             if cursor < len(line):
-                fragments.append(("class:argument", line[cursor:]))
+                append("class:argument", line[cursor:])
             return fragments
 
         return get_line
@@ -577,13 +588,16 @@ def run_shell(
     def shell_dispatch(arguments: Sequence[str] | None) -> object:
         """Render successful command output in the shell's result color."""
         argv = list(arguments or [])
-        # These flows intentionally prompt during dispatch; keep their prompts live.
-        interactive = (
+        # Keep terminal-owned output (banner animation and argparse help) live.
+        # Guided flows also retain direct stdin/stdout for their prompts.
+        direct_output = (
             argv[:1] == ["info"]
+            or "-h" in argv
+            or "--help" in argv
             or argv[:2] in (["campaign", "start"], ["campaign", "open"])
             or argv[:2] == ["tools", "configure"]
         )
-        if interactive:
+        if direct_output:
             return raw_dispatch(argv)
         output = StringIO()
         dispatch_exit: SystemExit | None = None
