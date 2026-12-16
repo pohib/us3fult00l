@@ -62,8 +62,8 @@ def test_shell_highlights_only_recognized_command_tokens() -> None:
     assert lexer.lex_document(Document("projects"))(0) == [
         ("class:command", "projects")
     ]
-    assert lexer.lex_document(Document("projects list --json"))(0) == [
-        ("class:command", "projects"),
+    assert lexer.lex_document(Document("stages list --json"))(0) == [
+        ("class:command", "stages"),
         ("class:argument", " "),
         ("class:command", "list"),
         ("class:argument", " "),
