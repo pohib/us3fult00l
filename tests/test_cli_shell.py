@@ -1045,6 +1045,32 @@ def test_shell_ctrl_c_during_stage_plan_returns_to_shell(
     assert "Cancelled; returning to APTT Shell." in capsys.readouterr().out
 
 
+def test_shell_help_documents_update_builtin(monkeypatch, tmp_path, capsys):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["help", "help update", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+
+    shell_module.run_shell(_build_parser(), lambda _args: None)
+
+    output = capsys.readouterr().out
+    assert "CLI SHELL BUILT-INS" in output
+    assert "Run scripts/update.sh" in output
+    assert "APTT CLI SHELL // update" in output
+    assert "not as 'aptt update'" in output
+
+
 def test_shell_preserves_argparse_help_output_and_continues(monkeypatch, tmp_path, capsys):
     from vre.cli import shell as shell_module
 

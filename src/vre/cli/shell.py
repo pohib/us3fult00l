@@ -144,6 +144,9 @@ def _command_tree(
             result.setdefault(name, None)
         # Nested help lookups follow the same grammar as the CLI itself.
         result["help"] = _command_tree(parser, include_builtins=False)
+        help_tree = result["help"]
+        if isinstance(help_tree, dict):
+            help_tree.update({"update": None, "self-update": None, "back": None})
     return result
 
 
@@ -1220,10 +1223,38 @@ def run_shell(
                 _print_stage_help(active_stage_id)
             else:
                 print(parser.format_help())
-                print("Inside a lifecycle stage, use 'help' for stage commands and 'back' to return here.")
+                print("CLI SHELL BUILT-INS")
+                print("  help [command]  Show CLI or focused command help.")
+                print("  clear           Clear the terminal.")
+                print("  back            Return from a lifecycle stage to the global Shell.")
+                print("  exit / quit     Close CLI Shell.")
+                print(
+                    "  update          Run scripts/update.sh, refresh the installed "
+                    "APTT version, then reopen CLI Shell."
+                )
+                print(
+                    "  self-update     Alias for update. Built into CLI Shell; "
+                    "not a one-shot aptt command."
+                )
+                print(
+                    "Inside a lifecycle stage, use 'help' for stage commands "
+                    "and 'back' to return here."
+                )
             continue
         if command.startswith("help "):
             help_arguments = shlex.split(command)[1:]
+            if help_arguments and help_arguments[0] in {"update", "self-update"}:
+                print("APTT CLI SHELL // update")
+                print(
+                    "Runs the host-side scripts/update.sh updater. It performs "
+                    "the installation update, refreshes the launcher and "
+                    "dependencies as required, then reopens CLI Shell."
+                )
+                print(
+                    "Usage: update (or self-update). This is a Shell built-in; "
+                    "run it from the interactive CLI Shell, not as 'aptt update'."
+                )
+                continue
             if active_stage_id is not None and help_arguments[0] in {
                 "operations", "plan", "run", "task", "activity", "history", "back", "help"
             }:
