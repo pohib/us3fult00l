@@ -61,7 +61,10 @@ if (-not (Test-Path (Join-Path $App ".git"))) {
     if (Test-Path $App) { throw "The APTT directory exists but is not a Git checkout: $App" }
     Write-Host "[APTT] Downloading the APTT runtime files..."
     git clone --filter=blob:none --depth 1 --sparse $RepoUrl $App
-    if ($LASTEXITCODE -ne 0) { throw "Unable to clone APTT repository." }
+    if ($LASTEXITCODE -ne 0) {
+        if (Test-Path $App) { Remove-Item -LiteralPath $App -Recurse -Force }
+        throw "Unable to clone APTT repository."
+    }
     $createdCheckout = $true
 }
 
