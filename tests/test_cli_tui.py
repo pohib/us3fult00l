@@ -4802,11 +4802,13 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
             assert app.query_one("#access-context-table", DataTable).row_count == 1
             assert "No live session was opened" in app.notice
 
+            # Engagement selection also refreshes the Dashboard's Stage Hub
+            # activity summary. Verify that analysis performs its own fresh
+            # append-only lineage read, independent of earlier view refreshes.
+            loads_before_analysis = len(evidence_loads)
             app._analyze_selected_access_context()
             await pilot.pause()
-            # The Assets & Evidence view loads its table; analysis then reloads
-            # the append-only lineage at the decision boundary.
-            assert evidence_loads == [engagement_id, engagement_id]
+            assert evidence_loads[loads_before_analysis:] == [engagement_id]
             assert app.query_one("#post-access-analysis-table", DataTable).row_count == 1
             post_access_summary = str(
                 app.query_one("#post-access-summary", Static).render()
