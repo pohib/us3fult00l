@@ -137,7 +137,10 @@ def _command_tree(
 
     # Shell built-ins complement, but never replace, the regular CLI grammar.
     if include_builtins:
-        for name in ("help", "clear", "exit", "quit", "back", "plan", "run", "activity", "history", "update", "self-update"):
+        for name in (
+            "help", "clear", "exit", "quit", "back", "plan", "run", "activity",
+            "update", "self-update",
+        ):
             result.setdefault(name, None)
         # Nested help lookups follow the same grammar as the CLI itself.
         result["help"] = _command_tree(parser, include_builtins=False)
@@ -938,11 +941,19 @@ def run_shell(
             else:
                 run_shell_action(dispatch, ["stages", *stage_arguments])
             continue
-        if command == "back" and active_stage_id is not None:
-            active_stage_id = None
-            print("Returned to the global APTT workspace.")
+        if command == "back":
+            if active_stage_id is None:
+                print("Already at the global APTT workspace.")
+            else:
+                active_stage_id = None
+                print("Returned to the global APTT workspace.")
             continue
-        if active_stage_id is not None and command in {"operations", "plan", "run", "task", "activity", "history"}:
+        if active_stage_id is None and command in {"plan", "run", "activity"}:
+            print("Open a stage first with 'stage open <stage_id>'.")
+            continue
+        if active_stage_id is not None and command in {
+            "operations", "plan", "run", "task", "activity", "history"
+        }:
             if command == "operations":
                 _list_stage_operations(active_stage_id)
             elif command == "plan":
