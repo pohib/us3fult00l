@@ -49,7 +49,10 @@ def test_shell_stage_shortcut_exposes_all_twelve_stage_entry_points() -> None:
     assert "--json" in tree["stage"]["open"]["external_reconnaissance"]
     assert "plan" in tree["stage"]["external_reconnaissance"]
     assert "task" in tree["stage"]["external_reconnaissance"]
-    assert {"list", "start", "approve", "cancel", "retry", "show", "events", "artifacts"} <= set(tree["task"])
+    expected_task_commands = {
+        "list", "start", "approve", "cancel", "retry", "show", "events", "artifacts"
+    }
+    assert expected_task_commands <= set(tree["task"])
 
 
 def test_shell_highlights_only_recognized_command_tokens() -> None:
