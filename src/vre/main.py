@@ -1979,7 +1979,9 @@ def run(argv: Sequence[str] | None = None) -> None:
                             "Interactive configuration requires a TTY; "
                             "use --options-json for scripting."
                         )
-                    values = store.get_profile(capability.tool_id)
+                    values = store.validate(
+                        capability, store.get_profile(capability.tool_id)
+                    )
                     output = sys.stderr if args.json else sys.stdout
                     for option in capability.options:
                         current = values.get(option.key, option.default)
@@ -1994,38 +1996,49 @@ def run(argv: Sequence[str] | None = None) -> None:
                                 f" Range: {option.minimum if option.minimum is not None else '−∞'}"
                                 f"..{option.maximum if option.maximum is not None else '∞'}."
                             )
-                        print(
-                            f"{option.key} ({option.flag}) — {option.description}\n"
-                            f"  Current/default: {current_text}.{choices}{bounds}\n"
-                            "  Enter a value, blank to keep, or '-' to clear: ",
-                            end="",
-                            file=output,
-                            flush=True,
-                        )
-                        raw = input().strip()
-                        if not raw:
-                            continue
-                        if raw == "-":
-                            values.pop(option.key, None)
-                        elif option.value_type == "boolean":
-                            normalized = raw.casefold()
-                            if normalized in {"true", "yes", "y", "1"}:
-                                values[option.key] = True
-                            elif normalized in {"false", "no", "n", "0"}:
-                                values[option.key] = False
-                            else:
-                                raise ValueError(
-                                    f"{option.key} must be true or false."
-                                )
-                        elif option.value_type == "integer":
+                        while True:
+                            print(
+                                f"{option.key} ({option.flag}) — {option.description}\n"
+                                f"  Current/default: {current_text}.{choices}{bounds}\n"
+                                "  Enter a value, blank to keep, or '-' to clear: ",
+                                end="",
+                                file=output,
+                                flush=True,
+                            )
+                            raw = input().strip()
+                            if not raw:
+                                break
+                            candidate = dict(values)
                             try:
-                                values[option.key] = int(raw, 10)
+                                if raw == "-":
+                                    candidate.pop(option.key, None)
+                                elif option.value_type == "boolean":
+                                    normalized = raw.casefold()
+                                    if normalized in {"true", "yes", "y", "1"}:
+                                        candidate[option.key] = True
+                                    elif normalized in {"false", "no", "n", "0"}:
+                                        candidate[option.key] = False
+                                    else:
+                                        raise ValueError(
+                                            f"{option.key} must be true or false."
+                                        )
+                                elif option.value_type == "integer":
+                                    try:
+                                        candidate[option.key] = int(raw, 10)
+                                    except ValueError as exc:
+                                        raise ValueError(
+                                            f"{option.key} must be an integer."
+                                        ) from exc
+                                else:
+                                    candidate[option.key] = raw
+                                values = store.validate(capability, candidate)
                             except ValueError as exc:
-                                raise ValueError(
-                                    f"{option.key} must be an integer."
-                                ) from exc
-                        else:
-                            values[option.key] = raw
+                                print(
+                                    f"  Invalid value: {exc} Try again or enter '-' to clear.",
+                                    file=output,
+                                )
+                                continue
+                            break
                 saved = store.save_profile(capability, values)
             except (OSError, ValueError, json.JSONDecodeError) as exc:
                 print(f"aptt tools configure: {exc}", file=sys.stderr)

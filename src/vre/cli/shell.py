@@ -779,7 +779,7 @@ def run_shell(
             except SystemExit as exc:
                 if exc.code not in (None, 0):
                     print(
-                        f"\\033[38;5;196mHelp lookup failed: {exc.code}\\033[0m",
+                        f"\033[38;5;196mHelp lookup failed: {exc.code}\033[0m",
                         file=sys.stderr,
                     )
             continue

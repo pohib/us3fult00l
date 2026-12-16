@@ -50,6 +50,35 @@ def test_tool_option_profile_round_trips_and_resolves_explicit_overrides(tmp_pat
     }
 
 
+def test_cli_tool_configure_reprompts_invalid_values_and_keeps_valid_entries(
+    monkeypatch, tmp_path, capsys
+):
+    from vre import main
+
+    profile_path = tmp_path / "tool-profiles.json"
+    monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(profile_path))
+
+    class InteractiveInput:
+        @staticmethod
+        def isatty() -> bool:
+            return True
+
+    monkeypatch.setattr(main.sys, "stdin", InteractiveInput())
+    responses = iter(["yes", "", "", "", "eleven", "3", "T4", "safe"])
+    monkeypatch.setattr("builtins.input", lambda: next(responses))
+
+    main.run(["tools", "configure", "nmap"])
+
+    saved = ToolOptionProfileStore(profile_path).get_profile("nmap")
+    assert saved == {
+        "service_version": True,
+        "retries": 3,
+        "timing": "T4",
+        "scripts": "safe",
+    }
+    assert "Invalid value: retries must be an integer." in capsys.readouterr().out
+
+
 def test_tool_option_profile_rejects_unknown_and_invalid_values(tmp_path):
     store = ToolOptionProfileStore(tmp_path / "profiles.json")
     capability = _nmap_capability()
