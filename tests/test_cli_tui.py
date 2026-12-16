@@ -3911,12 +3911,18 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context() -> None
             assert "network.service_inventory" in stage_detail
             assert "network_target" in stage_detail
             assert "Required inputs" in stage_detail
-            assert "Required evidence" in stage_detail
-            assert "network.services —" in stage_detail
             assert "Assessment profiles" in stage_detail
             assert "Action category" in stage_detail
             assert "Produces evidence" in stage_detail
             assert "network.services" in stage_detail
+
+            app._select_assessment_stage("vulnerability_research")
+            research_detail = str(app.query_one("#stage-details", Static).render())
+            assert "Required evidence" in research_detail
+            assert "source.components —" in research_detail
+            assert "source.findings —" in research_detail
+
+            app._select_assessment_stage("external_reconnaissance")
             assert app.query_one("#stage-activity", Static)
             assert app.query_one("#stage-open-tasks", Button)
             assert app.query_one("#stage-open-findings", Button)
