@@ -120,15 +120,42 @@ def _workspace_prompt_label() -> str:
 
 
 class _CommandLexer:
-    """Keep all in-progress input cream; validation happens after Enter."""
+    """Highlight recognized command tokens without marking partial input invalid."""
 
-    def __init__(self, _command_tree: dict[str, object]) -> None:
-        pass
+    def __init__(self, command_tree: dict[str, object]) -> None:
+        self.command_tree = command_tree
 
     def lex_document(self, document):
         def get_line(index: int):
             line = document.lines[index]
-            return [("class:argument", line)] if line else []
+            if not line:
+                return []
+
+            import re
+
+            matches = list(re.finditer(r"\S+", line))
+            node: dict[str, object] | None = self.command_tree
+            recognized: set[int] = set()
+            for position, match in enumerate(matches):
+                token = re.sub(r"""^["']|["']$""", "", match.group())
+                if not token or not isinstance(node, dict) or token not in node:
+                    break
+                recognized.add(position)
+                child = node[token]
+                node = child if isinstance(child, dict) else None
+
+            fragments = []
+            cursor = 0
+            for position, match in enumerate(matches):
+                if match.start() > cursor:
+                    fragments.append(("class:argument", line[cursor:match.start()]))
+                style = "class:command" if position in recognized else "class:argument"
+                fragments.append((style, match.group()))
+                cursor = match.end()
+            if cursor < len(line):
+                fragments.append(("class:argument", line[cursor:]))
+            return fragments
+
         return get_line
 
 
@@ -552,7 +579,8 @@ def run_shell(
         argv = list(arguments or [])
         # These flows intentionally prompt during dispatch; keep their prompts live.
         interactive = (
-            argv[:2] in (["campaign", "start"], ["campaign", "open"])
+            argv[:1] == ["info"]
+            or argv[:2] in (["campaign", "start"], ["campaign", "open"])
             or argv[:2] == ["tools", "configure"]
         )
         if interactive:
@@ -611,7 +639,7 @@ def run_shell(
         if command == "campaign":
             dispatch(["campaign", "start"])
             continue
-        if command == "stage":
+        if command in {"stage", "stages"}:
             dispatch(["stages", "list"])
             continue
         if command == "task" or command.startswith("task "):

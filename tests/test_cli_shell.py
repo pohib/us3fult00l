@@ -50,13 +50,42 @@ def test_shell_stage_shortcut_exposes_all_twelve_stage_entry_points() -> None:
     assert {"list", "start", "approve", "cancel", "retry"} <= set(tree["task"])
 
 
-def test_shell_keeps_partial_and_invalid_input_cream_until_enter() -> None:
+def test_shell_highlights_only_recognized_command_tokens() -> None:
     tree = _command_tree(_build_parser())
     lexer = _CommandLexer(tree)
 
-    for value in ("projects", "projects list --json", "madeup", "projects not-a-command"):
-        tokens = lexer.lex_document(Document(value))(0)
-        assert tokens == [("class:argument", value)]
+    assert lexer.lex_document(Document("projects"))(0) == [
+        ("class:command", "projects")
+    ]
+    assert lexer.lex_document(Document("projects list --json"))(0) == [
+        ("class:command", "projects"),
+        ("class:argument", " "),
+        ("class:command", "list"),
+        ("class:argument", " --json"),
+    ]
+    assert lexer.lex_document(Document("stages open external_reconnaissance"))(0) == [
+        ("class:command", "stages"),
+        ("class:argument", " "),
+        ("class:command", "open"),
+        ("class:argument", " "),
+        ("class:command", "external_reconnaissance"),
+    ]
+
+
+def test_shell_keeps_partial_and_unknown_input_cream_until_enter() -> None:
+    tree = _command_tree(_build_parser())
+    lexer = _CommandLexer(tree)
+
+    assert lexer.lex_document(Document("proj"))(0) == [
+        ("class:argument", "proj")
+    ]
+    assert lexer.lex_document(Document("madeup"))(0) == [
+        ("class:argument", "madeup")
+    ]
+    assert lexer.lex_document(Document("projects not-a-command"))(0) == [
+        ("class:command", "projects"),
+        ("class:argument", " not-a-command"),
+    ]
 
 
 
@@ -73,6 +102,7 @@ def test_tui_banner_has_distinct_workspace_identity() -> None:
 def test_shell_uses_bold_white_input_red_aptt_and_distinct_context() -> None:
     default_style = _STYLE.get_attrs_for_style_str("")
     input_style = _STYLE.get_attrs_for_style_str("class:argument")
+    command_style = _STYLE.get_attrs_for_style_str("class:command")
     prompt_style = _STYLE.get_attrs_for_style_str("class:prompt")
     context_style = _STYLE.get_attrs_for_style_str("class:context")
 
@@ -80,6 +110,8 @@ def test_shell_uses_bold_white_input_red_aptt_and_distinct_context() -> None:
     assert default_style.bold is True
     assert input_style.color == "ffffff"
     assert input_style.bold is True
+    assert command_style.color.lower() == "79c98b"
+    assert command_style.bold is True
     assert prompt_style.color.lower() == "b3263e"
     assert prompt_style.bold is True
     assert context_style.color.lower() == "c9a66b"
@@ -613,6 +645,66 @@ def test_shell_renders_successful_command_output_in_green(monkeypatch, tmp_path,
     output = capsys.readouterr().out
     assert "\033[38;2;155;230;168mPROJECTS\n\033[0m" in output
 
+
+
+def test_shell_info_dispatch_keeps_stdout_attached_for_banner_animation(
+    monkeypatch, tmp_path, capsys
+):
+    import sys
+
+    from vre.cli import shell as shell_module
+
+    commands = iter(["info", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    attached_streams = []
+
+    def dispatch(arguments):
+        attached_streams.append(sys.stdout)
+        print("INFO-OUTPUT")
+
+    shell_module.run_shell(_build_parser(), dispatch)
+
+    assert attached_streams
+    assert not isinstance(attached_streams[0], io.StringIO)
+    assert "INFO-OUTPUT" in capsys.readouterr().out
+
+
+def test_bare_stages_shell_command_lists_stages_instead_of_help(
+    monkeypatch, tmp_path
+):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["stages", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    dispatched = []
+    shell_module.run_shell(
+        _build_parser(),
+        lambda arguments: dispatched.append(list(arguments or [])),
+    )
+
+    assert dispatched == [["stages", "list"]]
 
 
 def test_shell_preserves_argparse_help_output_and_continues(monkeypatch, tmp_path, capsys):
