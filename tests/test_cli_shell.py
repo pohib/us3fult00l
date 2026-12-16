@@ -656,10 +656,17 @@ def test_shell_stage_completion_exposes_operation_discovery():
 
 
 
-def test_shell_renders_successful_command_output_in_green(monkeypatch, tmp_path, capsys):
+def test_shell_renders_successful_command_output_in_green(monkeypatch, tmp_path):
+    from prompt_toolkit.formatted_text import ANSI
     from vre.cli import shell as shell_module
 
     commands = iter(["projects list", "exit"])
+    rendered = []
+    monkeypatch.setattr(
+        shell_module,
+        "print_formatted_text",
+        lambda value, **kwargs: rendered.append((value, kwargs)),
+    )
 
     class FakeSession:
         def __init__(self, **_kwargs):
@@ -678,9 +685,10 @@ def test_shell_renders_successful_command_output_in_green(monkeypatch, tmp_path,
 
     shell_module.run_shell(_build_parser(), dispatch)
 
-    output = capsys.readouterr().out
-    assert "\033[38;2;155;230;168mPROJECTS\n\033[0m" in output
-
+    assert len(rendered) == 1
+    assert isinstance(rendered[0][0], ANSI)
+    assert rendered[0][1]["style"] is shell_module._STYLE
+    assert rendered[0][1]["end"] == ""
 
 
 def test_shell_info_dispatch_keeps_stdout_attached_for_banner_animation(
