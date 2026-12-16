@@ -4024,6 +4024,7 @@ def test_textual_evidence_records_support_asset_and_finding_subjects() -> None:
             app._select_project("project-1")
             app._select_engagement(engagement_id)
             app._refresh_evidence_record_subjects()
+            assert app.query_one("#evidence-record-subject", Select).value == "asset-1"
             subject_kind = app.query_one("#evidence-record-subject-kind", Select)
             subject_kind.value = "finding"
             app._refresh_evidence_record_subjects()
@@ -4803,7 +4804,9 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
 
             app._analyze_selected_access_context()
             await pilot.pause()
-            assert evidence_loads == [engagement_id]
+            # The Assets & Evidence view loads its table; analysis then reloads
+            # the append-only lineage at the decision boundary.
+            assert evidence_loads == [engagement_id, engagement_id]
             assert app.query_one("#post-access-analysis-table", DataTable).row_count == 1
             post_access_summary = str(
                 app.query_one("#post-access-summary", Static).render()
