@@ -1137,7 +1137,10 @@ def test_shell_output_preserves_command_colors_without_blanket_green(monkeypatch
     monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
     monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "")
     monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
-    monkeypatch.setattr(shell_module, "print_formatted_text", lambda value, **_kwargs: rendered.append(value))
+    monkeypatch.setattr(
+        shell_module, "print_formatted_text",
+        lambda value, **_kwargs: rendered.append(value),
+    )
     def dispatch(_args):
         print("ordinary output")
         print("\033[31merror\033[0m")

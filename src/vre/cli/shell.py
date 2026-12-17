@@ -974,7 +974,9 @@ def _guided_task_action(action: str, session, dispatch) -> None:
         else:
             print("Select an artifact by its number.")
             return
-        decision = session.prompt([("class:prompt", "Review decision [accept/reject] > ")]).strip().casefold()
+        decision = session.prompt([
+            ("class:prompt", "Review decision [accept/reject] > ")
+        ]).strip().casefold()
         if decision in {"accept", "accepted", "a", "yes", "y"}:
             decision = "accepted"
         elif decision in {"reject", "rejected", "r", "no", "n"}:
