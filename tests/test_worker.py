@@ -2065,3 +2065,34 @@ def test_worker_refreshes_core_candidates_only_after_successful_task_completion(
     completed = get_task(task.task_id)
     assert completed is not None and completed.status is TaskStatus.SUCCEEDED
     assert calls == [(task.task_id, "worker-feedback-test")]
+
+def test_worker_persists_partial_stdout_and_stderr_before_task_finalization(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre.worker import TaskWorker, WorkerConfig
+
+    captured = []
+    monkeypatch.setattr(
+        "vre.worker.save_task_artifact",
+        lambda task_id, **kwargs: captured.append((task_id, kwargs)),
+    )
+    task = SimpleNamespace(
+        tool_id="nmap",
+        task_id="12345678-1234-5678-1234-567812345678",
+        attempt=2,
+    )
+    failure = RuntimeError("Nmap timed out")
+    failure.partial_result = SimpleNamespace(
+        stdout=b"partial Nmap XML",
+        stderr=b"WARNING: partial diagnostic",
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="partial-output-test"))
+
+    asyncio.run(worker._persist_partial_process_output(task, failure))
+
+    assert len(captured) == 2
+    assert captured[0][1]["content"] == b"partial Nmap XML"
+    assert captured[0][1]["name"].endswith(".partial.stdout.txt")
+    assert captured[1][1]["content"] == b"WARNING: partial diagnostic"
+    assert captured[1][1]["name"].endswith(".partial.stderr.txt")
+    assert all(item[1]["expected_attempt"] == 2 for item in captured)
