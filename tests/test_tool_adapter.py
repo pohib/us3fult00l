@@ -242,3 +242,30 @@ def test_executor_output_limit_retains_already_captured_output() -> None:
     partial = caught.value.partial_result
     assert partial is not None
     assert b"captured-before-limit" in partial.stdout
+
+def test_executor_cancellation_retains_partial_stdout_and_stderr() -> None:
+    async def run():
+        executor = SubprocessExecutor(AllowGate())
+        task = asyncio.create_task(
+            executor.execute(
+                make_command(args=(
+                    "-c",
+                    "import sys, time; "
+                    "print('cancel-out', flush=True); "
+                    "print('cancel-err', file=sys.stderr, flush=True); "
+                    "time.sleep(5)",
+                )),
+                context=make_context(),
+            )
+        )
+        await asyncio.sleep(0.2)
+        task.cancel()
+        await task
+
+    with pytest.raises(asyncio.CancelledError) as caught:
+        asyncio.run(run())
+
+    partial = caught.value.partial_result
+    assert partial is not None
+    assert b"cancel-out" in partial.stdout
+    assert b"cancel-err" in partial.stderr
