@@ -60,7 +60,7 @@ an LLM, Open WebUI, remote agent, or always-on HTTP listener. An early API-backe
   Compose lifecycle output and do not rebuild images or rerun migrations for
   each command.
 - **Future components:** Tauri 2 + React + TypeScript GUI migration, broader executable adapters, full
-  multi-domain lifecycle workspaces, PoC engineering, session/C2 management,
+  multi-domain lifecycle workspaces, complete PoC generation/validation/execution lifecycle, session/C2 management,
   native platform packages, and optional LLM provider integrations.
 
 ## Persistence
@@ -91,17 +91,18 @@ non-destructive password-mismatch recovery.
 - A matching banner is not proof of vulnerability. CVE applicability requires
   product/version evidence and source correlation; CWE is a distinct weakness
   taxonomy and does not replace CVE.
-- Public PoC metadata is not proof that a PoC works. PoC generation and
-  execution remain separate; downloaded/generated PoCs are not automatically
-  executed.
+- Public PoC metadata is not proof that a PoC works. APTT currently supports
+  PoC identities, immutable source revisions, and non-executing static validation;
+  generation, applicability analysis, runtime validation, and execution remain
+  separate incomplete capabilities. Downloaded/generated PoCs are not automatically executed.
 - The API binds to loopback in the standard deployment. Compose host requests
   may require the bearer token because the container receives them over the
   Docker bridge. Do not expose the API on a LAN or public network until
   authenticated users/roles, TLS, request limits, and remote-access controls
   are complete.
-- The Worker launches only the four explicitly registered, bounded adapters
-  (Nmap, Subfinder, HTTPX, dnsx). Other tool catalog entries are not executable
-  integrations merely because they appear in the catalog or are installed.
+- The Worker launches only the five explicitly registered, bounded adapters
+  (Nmap, Subfinder, HTTPX, dnsx, Nuclei). Other tool catalog entries are not
+  executable integrations merely because they appear in the catalog or are installed.
 
 
 ## Attack Graph evidence semantics
